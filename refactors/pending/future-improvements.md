@@ -123,3 +123,9 @@ Prerequisites:
 
 - A9 lands.
 - A9's timing shows that declaring pays off on S16 and S16d.
+
+## pico-js: reduce the default scheduler's added size
+
+The built-in default scheduler frees a node only once it has been unneeded for 2 outermost updates (`disposeOlderThanUpdates(2)` in idle time), and limits each drain to the idle deadline. That default adds about 1.13 KB minified (1,114 B with esbuild, 1,136 B with rollup's output minified by esbuild, about 590 B gzipped) to an app that keeps the default scheduler. An app that imports only `disposeAll` and sets its own scheduler adds nothing. The idle-deadline budget accounts for about 460 B of the addition. Most of the rest is `drainOlderEntries` and `disposeOlderThanUpdates`.
+
+The size should come down. One avenue is to let cascade entries that a cut-off drain did not reach age normally, as entries queued by updates do, instead of keeping them in a front segment that the next drain frees whatever its minimum age. That drops the front segment, its slice and the boundary shift, an estimated 120 to 160 B. It gives up the bound that frees a released dependency chain within one drain after the cut-off, so a chain of depth k again waits about k times the minimum age.
