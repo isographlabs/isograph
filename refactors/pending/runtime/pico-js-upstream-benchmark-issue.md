@@ -1,6 +1,6 @@
 # Would you accept benchmarks for reader lifetimes, batched writes, and projection fan-out?
 
-We’ve been using this suite to compare JavaScript reactivity libraries. Some operations we see during navigation and rendering were hard to isolate with the existing cases. We implemented eight workload families, with 37 configurations, in a fork. Would you be interested in an upstream PR for these workloads, or for a subset? [Implementation and verification](https://github.com/rbalicki2/js-reactivity-benchmark/pull/1).
+I’ve been using this suite to compare JavaScript reactivity libraries. Some operations I see during navigation and rendering were hard to isolate with the existing cases. I implemented eight workload families, with 37 configurations, in a fork. Would you be interested in an upstream PR for these workloads, or for a subset? [Implementation and verification](https://github.com/rbalicki2/js-reactivity-benchmark/pull/1).
 
 1. Two effects read `cond ? x.read() : null` and `cond ? null : x.read()`. Flipping `cond` changes which effect reads `x`. If the inputs to `x` are unchanged, the second effect should reuse the cached result.
 2. After 100 effects unsubscribe from `x`, a write to `x` should cost the same as if those effects had never subscribed.
@@ -13,7 +13,56 @@ We’ve been using this suite to compare JavaScript reactivity libraries. Some o
 
 The benchmarks measure elapsed time and separately count how often computations and effects run.
 
-We ran the cases in Node and Chrome with the suite’s 13 default adapters. Each produced 471 timings and 10 explicit capability skips. The proposal works with the frameworks already in the suite.
+I ran the cases in Node and Chrome with the suite’s 13 default adapters. Each produced 471 timings and 10 explicit capability skips. The proposal works with the frameworks already in the suite.
+
+<details>
+<summary>Alien Signals and Preact Signals results for all 37 configurations</summary>
+
+I ran Alien Signals 3.1.2 and Preact Signals 2.8.0 (Signals Core 1.13.0) in Node 24 and Chrome. Times are microseconds per benchmark operation, calculated from the fastest of five timed samples. Each operation performs the entire named workload. For example, one `repeatedBatchWrites 100` operation includes all 100 writes.
+
+The last two columns count calls during a separate correctness run of four operations per configuration, or 40 for the projection cases. These counts matched between Node and Chrome. In the projection rows, “rare” means the selected field changes on 5% of record writes, “always” means 100%, and “stable” means 0%. “+ local” alternates a record write with a local update to one reader.
+
+| Case | Configuration | Node Alien (µs) | Node Preact (µs) | Chrome Alien (µs) | Chrome Preact (µs) | Alien calls | Preact calls |
+|---:|---|---:|---:|---:|---:|---|---|
+| 1 | `moveBetweenEffects` | 0.0560 | 0.0858 | 0.0625 | 0.1150 | reader=8, derived=2 | reader=8, derived=0 |
+| 1 | `replaceEffect dispose first` | 0.0602 | 0.0578 | 0.07812 | 0.06562 | reader=4, derived=4 | reader=4, derived=0 |
+| 1 | `replaceEffect create first` | 0.0264 | 0.0478 | 0.05000 | 0.03928 | reader=4, derived=0 | reader=4, derived=0 |
+| 1 | `hideAndShow` | 0.10 | 0.12 | 0.1273 | 0.1429 | reader=8, derived=4 | reader=8, derived=0 |
+| 2 | `effectChurn write after dispose 100` | 5.00 | 5.00 | 4.750 | 5.909 | reader=400, shared=4 | reader=400, shared=4 |
+| 2 | `effectChurn write before dispose 100` | 6.50 | 7.50 | 8.636 | 9.286 | reader=800, shared=8 | reader=800, shared=5 |
+| 2 | `effectChurn write after dispose 10000` | 460.0 | 525.0 | 500 | 516.7 | reader=40000, shared=4 | reader=40000, shared=4 |
+| 2 | `effectChurn write before dispose 10000` | 710.0 | 785.0 | 650.0 | 650.0 | reader=80000, shared=8 | reader=80000, shared=5 |
+| 2 | `writesAfterChurn 0` | 0.00724 | 0.0190 | 0.009375 | 0.02604 | no callbacks | no callbacks |
+| 2 | `writesAfterChurn 100` | 0.0234 | 0.0222 | 0.02589 | 0.02054 | reader=0, shared=0 | reader=0, shared=0 |
+| 2 | `writesAfterChurn 10000` | 0.0242 | 0.0159 | 0.03000 | 0.01786 | reader=0, shared=0 | reader=0, shared=0 |
+| 3 | `unobservedComputed 1` | 0.0437 | 0.065 | 0.05000 | 0.04750 | reader=4, observed=4, unobserved=0 | reader=4, observed=4, unobserved=0 |
+| 3 | `unobservedComputed 100` | 0.3590 | 0.07550 | 0.5000 | 0.07810 | reader=4, observed=4, unobserved=0 | reader=4, observed=4, unobserved=0 |
+| 3 | `unobservedComputed 10000` | 90.00 | 0.05950 | 79.55 | 0.08825 | reader=4, observed=4, unobserved=0 | reader=4, observed=4, unobserved=0 |
+| 4 | `reorder 2` | 0.0649 | 0.0916 | 0.1000 | 0.1364 | reader=4, list=4, item=0 | reader=4, list=4, item=0 |
+| 4 | `reorder 100` | 1.565 | 1.575 | 2.031 | 1.750 | reader=4, list=4, item=0 | reader=4, list=4, item=0 |
+| 4 | `reorder 10000` | 217.5 | 170.0 | 250 | 150.0 | reader=4, list=4, item=0 | reader=4, list=4, item=0 |
+| 5 | `repeatedBatchWrites 100` | 0.8900 | 0.6575 | 0.7812 | 0.9766 | reader=4, derived=4 | reader=4, derived=4 |
+| 5 | `repeatedBatchWrites 10000` | 110.0 | 70.00 | 108.3 | 85.71 | reader=4, derived=4 | reader=4, derived=4 |
+| 6 | `writesThenRead 100` | 1.102 | 1.542 | 1.786 | 1.667 | derived=4 | derived=4 |
+| 6 | `writesThenRead 10000` | 155.0 | 120.0 | 183.3 | 143.8 | derived=4 | derived=4 |
+| 7 | `projectedField rare 1` | 0.1775 | 0.2025 | 0.2120 | 0.2120 | reader=2, projection=40 | reader=2, projection=40 |
+| 7 | `projectedField rare 10` | 0.3600 | 0.3050 | 0.5273 | 0.4167 | reader=20, projection=40 | reader=20, projection=40 |
+| 7 | `projectedField rare 100` | 1.25 | 1.074 | 2.045 | 1.125 | reader=200, projection=40 | reader=200, projection=40 |
+| 7 | `projectedField rare 1000` | 11.38 | 9.125 | 16.25 | 10.83 | reader=2000, projection=40 | reader=2000, projection=40 |
+| 7 | `projectedField always 1` | 0.1325 | 0.1350 | 0.1918 | 0.1871 | reader=40, projection=40 | reader=40, projection=40 |
+| 7 | `projectedField always 10` | 0.4212 | 0.4025 | 0.6250 | 0.4297 | reader=400, projection=40 | reader=400, projection=40 |
+| 7 | `projectedField always 100` | 2.375 | 2.25 | 3.068 | 2.679 | reader=4000, projection=40 | reader=4000, projection=40 |
+| 7 | `projectedField always 1000` | 25.12 | 22.75 | 31.25 | 20.00 | reader=40000, projection=40 | reader=40000, projection=40 |
+| 8 | `projectedField rare + local 1` | 0.1231 | 0.1350 | 0.1491 | 0.1674 | reader=21, projection=20 | reader=21, projection=20 |
+| 8 | `projectedField rare + local 10` | 0.2288 | 0.1850 | 0.3516 | 0.2864 | reader=30, projection=20 | reader=30, projection=20 |
+| 8 | `projectedField rare + local 100` | 0.8650 | 0.7062 | 1.250 | 0.8333 | reader=120, projection=20 | reader=120, projection=20 |
+| 8 | `projectedField rare + local 1000` | 8.875 | 6.875 | 10.42 | 7.188 | reader=1020, projection=20 | reader=1020, projection=20 |
+| 8 | `projectedField stable + local 1` | 0.1350 | 0.1425 | 0.1797 | 0.1484 | reader=20, projection=20 | reader=20, projection=20 |
+| 8 | `projectedField stable + local 10` | 0.2300 | 0.2188 | 0.2678 | 0.2567 | reader=20, projection=20 | reader=20, projection=20 |
+| 8 | `projectedField stable + local 100` | 0.9075 | 1.048 | 1.094 | 0.8333 | reader=20, projection=20 | reader=20, projection=20 |
+| 8 | `projectedField stable + local 1000` | 7.25 | 7.125 | 9.583 | 6.562 | reader=20, projection=20 | reader=20, projection=20 |
+
+</details>
 
 <!-- End of proposed GitHub issue. -->
 
