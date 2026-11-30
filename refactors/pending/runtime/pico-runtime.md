@@ -1,6 +1,6 @@
 # Runtime: resolver results in the store
 
-Status: under discussion. Not approved for implementation. It changes the landed code in `libs/isograph-runtime/src` and assumes `@isograph/pico-js` (`refactors/pending/runtime/pico-js.md`) has shipped.
+Status: under discussion. Not approved for implementation. It changes the landed code in `libs/isograph-runtime/src` and assumes `@isograph/pico-js` ([Isograph PR #1027](https://github.com/isographlabs/isograph/pull/1027)) has shipped.
 
 Upstream paths are under `../isograph/libs/isograph-react/src/core` unless they name another directory.
 
@@ -1160,7 +1160,7 @@ Each is one commit, in order, and each is independently shippable.
 - Retention and the fetch decision (`retainEntrypoint` keeps a `Retain` of the entrypoint's root resolver node, and `IfNecessary` reads the root node with `readDerivedNode`)
 - The runtime's `scheduler.schedule`, which decides when pico-js frees the resolver nodes that nothing retains and no other node reads
 - Subscriptions and React observers as retains with an `onChange` (`retainDerivedNode(node, onChange)`), in place of `callSubscriptions` re-reading every subscription after each write. pico-js calls the `onChange` with the node's value at the end of each update that changed it. A subscription releases its retain when it stops.
-- A selector that many components read has a retain with an `onChange` while a mounted component needs its updates, and only a plain retain while its screen is retained and not mounted. A node is brought up to date at the end of each update exactly while it has a retain with an `onChange` (`refactors/pending/runtime/pico-js-where-it-wins.md`).
+- A selector that many components read has a retain with an `onChange` while a mounted component needs its updates, and only a plain retain while its screen is retained and not mounted. A node is brought up to date at the end of each update exactly while it has a retain with an `onChange` ([performance notes](../../../../plan-iso/pico/pico-js-where-it-wins.md)).
 - Values with lifecycles
 - Optimistic layers
 - Request state, browser state, and client roots as source nodes

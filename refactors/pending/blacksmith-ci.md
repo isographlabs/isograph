@@ -16,21 +16,7 @@ Tags:
 
 A contributor still opens the GitHub Actions tab. Job logs show the Blacksmith tag as the runner. `all-checks-passed` still gates merge. An org member signed into `app.blacksmith.sh` sees the same run under Run History.
 
-Blacksmith bills after 3000 x64 2vCPU-equivalent minutes per org per month. A wall minute on `blacksmith-4vcpu-ubuntu-2404` counts as 2 of those. A wall minute on `blacksmith-4vcpu-ubuntu-2404-arm` counts as 1.25. A wall minute on `blacksmith-4vcpu-windows-2025` counts as 4. A wall minute on `blacksmith-6vcpu-macos-latest` counts as 20. Paid rates: Ubuntu x64 4vCPU `$0.008/min`, Ubuntu ARM 4vCPU `$0.005/min`, Windows 4vCPU `$0.016/min`, macOS 6vCPU `$0.08/min`. Artifact upload and GitHub Pages stay on GitHub's bill.
-
-## Change 1: Blacksmith GitHub App on `isographlabs`
-
-An `isographlabs` org owner:
-
-1. Opens `https://app.blacksmith.sh` and signs in with GitHub.
-2. Installs the Blacksmith GitHub App on the `isographlabs` organization, repository `isograph` only.
-3. In GitHub: Organization Settings → Actions → Runner groups → the group Blacksmith created. Enable public repositories. Restrict the group to `isographlabs/isograph`.
-4. In GitHub: `isographlabs/isograph` Settings → Actions → General → Fork pull request workflows. "Require approval for first-time contributors" stays on.
-5. In the Blacksmith dashboard settings, branch-protected caches stay on (the default).
-
-Until step 3, a job with a `blacksmith-*` tag queues with "Waiting for a runner to pick up this job". After step 3, a push to `isographlabs/isograph` that already has a Blacksmith tag is picked up. A first-time fork PR still waits on GitHub approval; after approval it runs on Blacksmith with GitHub's read-only `GITHUB_TOKEN` and no secrets.
-
-The App mints a one-hour JIT runner token per job. Linux and Windows jobs boot in Firecracker microVMs from GitHub's runner images. macOS jobs boot from GitHub's corresponding macOS image on M4.
+The runner group must be enabled for this repository before changing the workflow tags.
 
 ## Change 2: Linux x64 jobs
 

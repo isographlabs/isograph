@@ -1,6 +1,6 @@
 # Close the validation gaps from the parity inventory
 
-This doc closes the eight validation gaps of `refactors/pending/upstream-parity.md` (Validation, and the `__typename`, identity, and list-argument bullets of Schema and GraphQL and of Language and parser):
+This doc closes the eight validation gaps of the [upstream parity inventory](../../../plan-iso/i2/upstream-parity.md) (Validation, and the `__typename`, identity, and list-argument bullets of Schema and GraphQL and of Language and parser):
 
 1. Merge and generation errors reach only the daemon log (`crates/isograph_cli/src/compile.rs:84-99`).
 2. Schema field arguments are not checked against the schema.
