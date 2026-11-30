@@ -2,14 +2,14 @@
 
 We’ve been using this suite to compare JavaScript reactivity libraries. Some operations we see during navigation and rendering were hard to isolate with the existing cases. We implemented eight workload families, with 37 configurations, in a fork. Would you be interested in an upstream PR for these workloads, or for a subset? [Implementation and verification](https://github.com/rbalicki2/js-reactivity-benchmark/pull/1).
 
-1. One effect reads `cond ? x.read() : null`. Another reads `cond ? null : x.read()`. When `cond` flips, does briefly losing its last reader make `x` recompute even though its inputs stayed the same?
-2. Subscribe 100 effects to `x`, then unsubscribe them all. Is the next write to `x` slower than if those effects had never existed?
-3. Read each of 100 computed values once. They all depend on `x`. If nobody reads them again, does each write to `x` still do work for them?
-4. A list reads `[a, b, c]`, then reads `[c, b, a]`. What does reversing the read order cost when none of the items changed?
-5. Write `x` 100 times in one batch. Its effect runs once. Does each write still walk the same readers?
-6. Write `x` 100 times in separate batches, then read `2 * x` once. Did the engine recompute any intermediate values nobody read?
-7. A thousand rows display `user.name`. When only `user.email` changes, does the engine visit all thousand readers?
-8. Now let one row rerun because it was selected and read `user.name` again. Does the next email change visit the other 999 readers?
+1. Two effects read `cond ? x.read() : null` and `cond ? null : x.read()`. Flipping `cond` transfers the reader. If the inputs to `x` are unchanged, the new reader should reuse its cached value.
+2. After 100 effects unsubscribe from a value, writing it should cost the same as if those effects had never subscribed.
+3. If 100 computations read `x` once and nobody reads them again, later writes to `x` should cost the same regardless of how many such computations exist.
+4. When a list reads `[c, b, a]` after reading `[a, b, c]`, the list should update its order without recomputing the unchanged items.
+5. Changing a value 100 times in one batch should do the same propagation work as changing it once.
+6. If `x` changes in 100 separate batches before anyone reads the computed value `2 * x`, that value should recompute once, on the read.
+7. If 1,000 effects read `user.name` through one shared computation, changing only `user.email` should cost the same as if the name had one reader.
+8. If one of 1,000 effects rereads `user.name` because its own selection changed, the next email-only update should still skip the other 999 readers.
 
 The benchmarks measure elapsed time and separately count how often computations and effects run.
 
