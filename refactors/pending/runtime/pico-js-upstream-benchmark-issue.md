@@ -1,17 +1,24 @@
-Proposal: benchmark cases for graph operations the suite does not test
+# Would you accept benchmarks for reader lifetimes, batched writes, and projection fan-out?
 
-The suite has no case for the eight operations below, and each of them occurs in large apps. Would you accept PRs that add them?
+We’ve been using this suite to compare JavaScript reactivity libraries. Some operations we see during navigation and rendering were hard to isolate with the existing cases. We implemented eight workload families, with 37 configurations, in a fork. Would you be interested in an upstream PR for these workloads, or for a subset? [Implementation and verification](https://github.com/rbalicki2/js-reactivity-benchmark/pull/1).
 
-| Case | Operation | Needs |
-| --- | --- | --- |
-| 1 | A computed briefly has no reader, then is read again | effect returns a disposer (variant b) |
-| 2 | Disposed effects leave nothing behind while the input keeps changing | effect returns a disposer |
-| 3 | A computed that was read once and has no effect, while its input changes | - |
-| 4 | A computed reads the same computeds in a different order | - |
-| 5 | One batch writes the same input many times | - |
-| 6 | Many writes with no effect, then one read | - |
-| 7 | A rarely changing projection read by many effects | - |
-| 8 | A rarely changing projection read by many effects that also rerun for other reasons | - |
+1. **Hand a computed value from one reader to another.** Its input stays fixed while two effects switch which one reads it. Variants replace the effect in either order or hide and then show the reader in separate batches. This measures the cost of losing the last reader briefly.
+2. **Create and dispose effects repeatedly.** Groups of effects read a shared computation and are disposed while writes continue. This measures the cost of effect lifetimes and how much work later writes still trigger.
+3. **Write after a one-time read.** One computation still has an effect. Its siblings were read once and have no readers. Increasing the sibling count shows whether those old reads add work to a write.
+4. **Read the same dependencies in reverse order.** A list alternates between forward and reverse traversal of unchanged item computations. This separates maintaining dependency order from computing new item values.
+5. **Write one input repeatedly in a batch.** An effect observes the final result. Varying the number of writes exposes propagation work within a batch even when the effect runs just once.
+6. **Make several writes before a single read.** Each write happens in its own batch. A computation with no effect is read after the last write. This measures what the engine does during the writes and on the eventual read.
+7. **Project one field to many readers.** A record changes on every write, but its shared projected field rarely changes. Increasing the number of readers shows whether an unchanged projection still costs time proportional to its fan-out.
+8. **Let readers rerun independently between record writes.** Each reader also has a local input. Updating one local input makes that reader reread the shared projection. This measures whether that changes the cost of the next record write for everyone else.
+
+The elapsed times and counts answer different questions. Two implementations can deliver exactly the same values and run the same number of effects, yet take different amounts of time to propagate an update through the graph. We’d like to report both. The disposal variants need a way to stop an individual effect through the adapter.
+
+We ran the cases in Node and Chrome with the suite’s 13 default adapters. Each produced 471 timings and 10 explicit capability skips. The proposal works with the frameworks already in the suite.
+
+<!-- End of proposed GitHub issue. -->
+
+<details>
+<summary>Local reference: workload examples and additional harness proposals</summary>
 
 ## Cases
 
@@ -196,3 +203,5 @@ for (let i = 1; i <= writes; i++) {
 - Report the first, unwarmed run.
 
 Happy to open PRs for any of these. Case 1b and case 2 need `effect` to return its disposer.
+
+</details>
