@@ -2,14 +2,14 @@
 
 We’ve been using this suite to compare JavaScript reactivity libraries. Some operations we see during navigation and rendering were hard to isolate with the existing cases. We implemented eight workload families, with 37 configurations, in a fork. Would you be interested in an upstream PR for these workloads, or for a subset? [Implementation and verification](https://github.com/rbalicki2/js-reactivity-benchmark/pull/1).
 
-1. Two effects read `cond ? x.read() : null` and `cond ? null : x.read()`. Flipping `cond` transfers the reader. If the inputs to `x` are unchanged, the new reader should reuse its cached value.
-2. After 100 effects unsubscribe from a value, writing it should cost the same as if those effects had never subscribed.
-3. If 100 computations read `x` once and nobody reads them again, later writes to `x` should cost the same regardless of how many such computations exist.
-4. When a list reads `[c, b, a]` after reading `[a, b, c]`, the list should update its order without recomputing the unchanged items.
+1. Two effects read `cond ? x.read() : null` and `cond ? null : x.read()`. Flipping `cond` changes which effect reads `x`. If the inputs to `x` are unchanged, the second effect should reuse the cached result.
+2. After 100 effects unsubscribe from `x`, a write to `x` should cost the same as if those effects had never subscribed.
+3. A write to `x` feeds one active reader and 100 computations that were read once and have no subscribers. The work per write should be independent of the number of unused computations.
+4. A list changes its read order from `[a, b, c]` to `[c, b, a]`. Recomputing the list should require zero recomputations of the unchanged items.
 5. Changing a value 100 times in one batch should do the same propagation work as changing it once.
-6. If `x` changes in 100 separate batches before anyone reads the computed value `2 * x`, that value should recompute once, on the read.
-7. If 1,000 effects read `user.name` through one shared computation, changing only `user.email` should cost the same as if the name had one reader.
-8. If one of 1,000 effects rereads `user.name` because its own selection changed, the next email-only update should still skip the other 999 readers.
+6. An unsubscribed computation returns `2 * x`. After 100 writes to `x` in separate batches, one read should require one recomputation.
+7. A shared computation selects `user.name` from a user record. Replacing the record with one that changes only the email should require one name check, regardless of how many effects read the name.
+8. One of 1,000 effects rereads the shared name computation when its local input changes. A subsequent email-only update should still skip the other 999 readers.
 
 The benchmarks measure elapsed time and separately count how often computations and effects run.
 
