@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
     'data-driven-dependencies',
     'parameters',
     'faq',
+    { type: 'link', label: 'Pico', href: '/pico/' },
     {
       type: 'category',
       label: 'How Isograph works',

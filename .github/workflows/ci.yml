@@ -118,6 +118,10 @@ jobs:
       - name: Lint
         run: cd ./demos/${{ matrix.target.folder }} && pnpm lint
 
+  pico-js:
+    name: pico-js
+    uses: ./.github/workflows/pico-js.yml
+
   build-js-packages:
     name: Build js packages
     runs-on: ubuntu-latest
@@ -296,6 +300,7 @@ jobs:
       [
         build-fixtures,
         build-js-packages,
+        pico-js,
         build-cli,
         build-cli-linux,
         build-json-schema,
