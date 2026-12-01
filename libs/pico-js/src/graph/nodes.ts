@@ -53,6 +53,12 @@ export type SourceNode<in out TValue> = {
   readonly [sourceBrand]: (value: TValue) => TValue;
 };
 
+/** A source dependency can be read regardless of which values its writer accepts. */
+export type SourceDependency = {
+  readonly value: unknown;
+  readonly [sourceBrand]: unknown;
+};
+
 declare const derivedBrand: unique symbol;
 export type DerivedNode<TValue> = { readonly [derivedBrand]: TValue };
 
