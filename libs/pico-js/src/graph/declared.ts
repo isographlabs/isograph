@@ -1,5 +1,5 @@
 import { DEPENDENTS_NOT_NECESSARILY_ALL_DIRTY } from '../state';
-import { linkSourceEdge, type SourceEdge } from './edges';
+import { linkSourceEdge, moveBeforeBeyondStop, type SourceEdge } from './edges';
 import {
   createDerivedNode as createNode,
   type CallingNode,
@@ -8,7 +8,7 @@ import {
   type MutableSourceNode,
   type SourceDependency,
 } from './nodes';
-import { readDerived, readSource } from './pull';
+import { pull, readDerived, readSource } from './pull';
 
 type Dependency = SourceDependency | DerivedNode<unknown>;
 type Dependencies = ReadonlyArray<Dependency>;
@@ -100,16 +100,37 @@ export function createDerivedNode<
   const [inputs, compute] = args;
   const reads: Dependencies = inputs.reads ?? [];
   const mayRead: Dependencies = inputs.mayRead ?? [];
-  const fixedSources =
-    mayRead.length === 0 && reads.every(isSource) ? reads : undefined;
-  return createNode<T>((calling, previous) => {
-    const values =
-      fixedSources === undefined
-        ? reads.map((node) => readInput(calling, node))
-        : collectSources(calling as MutableDerivedNode<unknown>, fixedSources);
-    // The collectors fill one slot for each declared input in tuple order.
-    const read: ReadDeclared<M> = (node) =>
-      readInput(calling, node) as ValueOf<typeof node>;
+  const single = reads.length === 1 ? reads[0] : undefined;
+  let collect: (caller: MutableDerivedNode<unknown>) => ReadonlyArray<unknown>;
+  if (single !== undefined && isSource(single)) {
+    collect = (caller) => {
+      if (caller.firstSourceDependency === undefined)
+        return [readSource(caller, single)];
+      single.dependentsStatus = DEPENDENTS_NOT_NECESSARILY_ALL_DIRTY;
+      caller.lastSourceDependency = caller.firstSourceDependency;
+      return [single.value];
+    };
+  } else if (single !== undefined) {
+    const input = single as MutableDerivedNode<unknown>;
+    collect = (caller) => {
+      const edge = caller.firstDerivedDependency;
+      if (edge === undefined) return [readDerived(caller, input)];
+      const value = pull(input);
+      if (input.beyondStop !== undefined) moveBeforeBeyondStop(edge);
+      caller.lastDerivedDependency = edge;
+      return [value];
+    };
+  } else if (mayRead.length === 0 && reads.every(isSource)) {
+    collect = (caller) => collectSources(caller, reads);
+  } else {
+    collect = (caller) => reads.map((input) => readInput(caller, input));
+  }
+  const read: ReadDeclared<M> = (input) =>
+    readInput(node as MutableDerivedNode<T>, input) as ValueOf<typeof input>;
+  const node: DerivedNode<T> = createNode<T>((caller, previous) => {
+    // The collector fills one slot for each declared input in tuple order.
+    const values = collect(caller as MutableDerivedNode<unknown>);
     return compute(values as DependencyValues<R>, read, previous);
   });
+  return node;
 }

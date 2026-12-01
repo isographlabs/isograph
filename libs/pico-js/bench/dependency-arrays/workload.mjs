@@ -53,11 +53,11 @@ function conditional() {
     right = source(0);
   const n = inline
     ? p.createDerivedNode((c) =>
-        p.readSource(c, p.readSource(c, selected) ? left : right),
+        p.readSource(c, p.readSource(c, selected) === true ? left : right),
       )
     : p.createDerivedNode(
         { reads: [selected], mayRead: [left, right] },
-        ([pick], read) => read(pick ? left : right),
+        ([pick], read) => read(pick === true ? left : right),
       );
   p.retainDerivedNode(n);
   return (i) => {
