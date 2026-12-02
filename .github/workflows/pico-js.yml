@@ -15,10 +15,10 @@ jobs:
       - name: Test Puchi
         run: pnpm exec vitest run libs/puchi/test
       - name: Test
-        run: pnpm --filter @isograph/pico-js test
+        run: pnpm --filter @isograph/pico test
       - name: Random differential test
-        run: pnpm --filter @isograph/pico-js test:random
+        run: pnpm --filter @isograph/pico test:random
         env:
           PICO_JS_RANDOM_SEEDS: 2000
       - name: Exhaustive model check
-        run: pnpm --filter @isograph/pico-js test:exhaustive
+        run: pnpm --filter @isograph/pico test:exhaustive

@@ -4,7 +4,7 @@ slug: /
 
 # pico-js
 
-The TypeScript package `@isograph/pico-js` caches values computed from changing inputs. Each computation records the nodes it reads. When a source changes, pico-js uses those dependencies to decide which results it needs to recompute.
+The TypeScript package `@isograph/pico` caches values computed from changing inputs. Each computation records the nodes it reads. When a source changes, pico-js uses those dependencies to decide which results it needs to recompute.
 
 ## Priorities
 

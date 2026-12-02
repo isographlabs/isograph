@@ -4,7 +4,7 @@ slug: /puchi
 
 # `@isograph/puchi`
 
-Puchi wraps `@isograph/pico-js` with callable sources and derived values. A derived computation records the sources and derived values it reads. The caller never passes a node to a read.
+Puchi wraps `@isograph/pico` with callable sources and derived values. A derived computation records the sources and derived values it reads. The caller never passes a node to a read.
 
 Isograph publishes main builds under the `main` npm tag. A release tag publishes the stable version.
 
