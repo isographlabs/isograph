@@ -18,10 +18,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Test
-        run: pnpm --filter @isograph/pico-js test
+        run: pnpm --filter @isograph/pico test
       - name: Random differential test
-        run: pnpm --filter @isograph/pico-js test:random
+        run: pnpm --filter @isograph/pico test:random
         env:
           PICO_JS_RANDOM_SEEDS: 2000
       - name: Exhaustive model check
-        run: pnpm --filter @isograph/pico-js test:exhaustive
+        run: pnpm --filter @isograph/pico test:exhaustive
