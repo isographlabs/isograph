@@ -38,7 +38,7 @@ const builds = [
   },
   {
     folder: 'pico-js',
-    packageName: '@isograph/pico-js',
+    packageName: '@isograph/pico',
   },
   {
     folder: 'puchi',

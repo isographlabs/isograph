@@ -445,7 +445,7 @@ importers:
 
   libs/puchi:
     dependencies:
-      '@isograph/pico-js':
+      '@isograph/pico':
         specifier: workspace:*
         version: link:../pico-js
     devDependencies:

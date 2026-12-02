@@ -21,7 +21,7 @@
     "tsc-force": "tsc --build --clean && tsc --build --force"
   },
   "dependencies": {
-    "@isograph/pico-js": "workspace:*"
+    "@isograph/pico": "workspace:*"
   },
   "devDependencies": {
     "typescript": "5.6.3"
