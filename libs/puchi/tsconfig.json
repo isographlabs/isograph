@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.build.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "paths": {
+      "@isograph/pico-js": ["../pico-js/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
