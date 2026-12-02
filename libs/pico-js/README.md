@@ -10,7 +10,15 @@ The TypeScript package `@isograph/pico` caches values computed from changing inp
 
 pico-js prioritizes speed over convenience. The caller decides when a source value has changed and writes the new value. A computation can return its previous result when the new result is equivalent, letting pico-js skip dependent work with a `===` check. The [contracts](#contracts) describe what callers must provide. [Puchi](../puchi/README.md) wraps Pico with callable signals, callback-style batches, and error handling.
 
-## Example
+## Getting started
+
+Install the build from Isograph’s main branch. The functions in both examples are named exports of `@isograph/pico`.
+
+```sh
+npm install @isograph/pico@main
+```
+
+### Read a cached computation
 
 `doubled` returns twice the value of `number`. A retain keeps the computed value cached between reads.
 
@@ -32,26 +40,34 @@ releaseRetain(retain);
 
 `number.value` returns the most recently committed value. Inside the computation, `readSource(callingNode, number)` also records the dependency on `number`.
 
-A retain can also register a callback. With the source still at 3, creating this retain brings `doubled` up to date. The callback first runs when the result changes.
+### React to a change
+
+A cart total depends on two sources. An `onChange` callback receives the new total after both writes in the batch take effect. Use a separate read to display the initial total.
 
 ```ts
-const subscription = retainDerivedNode(doubled, (value) => console.log(value));
-writeSource(number, 4); // Recomputes doubled and logs 8 before the write returns.
-readDerivedOutsideComputation(doubled); // 8. The computation did not run again.
+const price = createSourceNode(10);
+const quantity = createSourceNode(2);
+const total = createDerivedNode(
+  (caller) => readSource(caller, price) * readSource(caller, quantity),
+);
+const subscription = retainDerivedNode(total, (value) => console.log(value));
+readDerivedOutsideComputation(total); // 20. The callback has not run yet.
+
+startWriteBatch();
+try {
+  writeSource(price, 12);
+  writeSource(quantity, 3);
+} finally {
+  endWriteBatch(); // Logs 36 once, before this call returns.
+}
+
 releaseRetain(subscription);
+writeSource(quantity, 4); // The released subscription receives no further updates.
 ```
 
 ## API
 
-- `createSourceNode(value)` creates a source node.
-- `writeSource(source, value)` updates a source.
-- `createDerivedNode(computation)` creates a derived node. `computation(callingNode, previous)` returns its value. `previous` has the type `TValue | undefined`. It is `undefined` the first time the node computes, and again the first time it computes after pico-js has disposed it.
-- `readSource(callingNode, source)` and `readDerived(callingNode, node)` read a node from inside a computation.
-- `readDerivedOutsideComputation(node)` reads a derived node from outside a computation.
-- `retainDerivedNode(node, onChange?)` computes the node if it is not up to date, keeps it cached between reads, and returns a retain. `releaseRetain(retain)` releases the retain.
-- `startWriteBatch()` and `endWriteBatch()` group updates.
-- [Disposing nodes](./docs/disposing-nodes.md) describes when pico-js releases unused cached values and how to customize cleanup.
-- `SourceNode<T>.value` gives the current value without recording a dependency. `DerivedNode` and `Retain` are opaque handles. You pass them to the functions above. `CallingNode` is the type of the `callingNode` a computation receives.
+The [Pico API reference](./docs/api.md) lists each function, its return value, and where you can call it. [Disposing nodes](./docs/disposing-nodes.md) explains when Pico drops cached results and how to customize cleanup.
 
 ## Advanced usage
 
