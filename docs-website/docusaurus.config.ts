@@ -31,6 +31,19 @@ const config: Config = {
     locales: ['en'],
   },
 
+  plugins: [
+    [
+      '@docusaurus/plugin-content-docs',
+      {
+        id: 'pico',
+        path: '../libs',
+        include: ['pico-js/README.md', 'pico-js/docs/*.md', 'puchi/README.md'],
+        routeBasePath: 'pico',
+        sidebarPath: './pico-sidebars.ts',
+      },
+    ],
+  ],
+
   presets: [
     [
       'classic',

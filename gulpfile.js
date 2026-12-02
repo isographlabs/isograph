@@ -36,6 +36,14 @@ const builds = [
     folder: 'isograph-swc-plugin',
     packageName: '@isograph/plugin-swc',
   },
+  {
+    folder: 'pico-js',
+    packageName: '@isograph/pico-js',
+  },
+  {
+    folder: 'puchi',
+    packageName: '@isograph/puchi',
+  },
 ];
 
 const setMainVersion = async () => {
