@@ -116,7 +116,7 @@ repos:
         pass_filenames: false
       - id: pico-js-test
         name: engine test
-        entry: pnpm --filter @isograph/pico-js test
+        entry: pnpm --filter @isograph/pico test
         language: system
         files: '^libs/pico-js/'
         pass_filenames: false
@@ -124,13 +124,13 @@ repos:
       # CI runs 2,000.
       - id: pico-js-random
         name: engine random test
-        entry: env PICO_JS_RANDOM_SEEDS=1000 pnpm --filter @isograph/pico-js test:random
+        entry: env PICO_JS_RANDOM_SEEDS=1000 pnpm --filter @isograph/pico test:random
         language: system
         files: '^libs/pico-js/'
         pass_filenames: false
       - id: pico-js-typecheck
         name: engine typecheck
-        entry: pnpm --filter @isograph/pico-js tsc
+        entry: pnpm --filter @isograph/pico tsc
         language: system
         files: '^(libs/pico-js/|tsconfig\.build\.json$)'
         pass_filenames: false

@@ -12,7 +12,7 @@ import {
   type CallingNode,
   type DerivedNode,
   type Retain,
-} from '@isograph/pico-js';
+} from '@isograph/pico';
 
 export type Equal<T> = (previous: T, next: T) => boolean;
 type Compute<T> = (previous: T | undefined) => T;
