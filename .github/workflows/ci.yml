@@ -156,6 +156,30 @@ jobs:
         # parameter passed to the CLI.
         run: pnpm test
 
+  build-pico-demos:
+    name: Build Pico demos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: rbalicki2/pico-js-visualizer
+          ref: af15ddd0e2fb965383f9993c93149b5ef415f38e
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pico-demos
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
   build-website:
     name: Build website
     runs-on: ubuntu-latest
@@ -320,7 +344,7 @@ jobs:
   deploy-website:
     name: Deploy website
     runs-on: ubuntu-latest
-    needs: [all-checks-passed]
+    needs: [all-checks-passed, build-pico-demos]
     if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && github.ref == 'refs/heads/main' || github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     defaults:
       run:
@@ -338,6 +362,11 @@ jobs:
         with:
           name: docusaurus-build
           path: docs-website/build
+      - name: Include Pico demos
+        uses: actions/download-artifact@v4
+        with:
+          name: pico-demos
+          path: docs-website/build/demos/pico
       - name: Setup Pages
         uses: actions/configure-pages@v4
       - name: Upload custom

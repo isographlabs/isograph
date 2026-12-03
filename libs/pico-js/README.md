@@ -2,9 +2,11 @@
 slug: /
 ---
 
-# pico-js
+# Introduction to Pico
 
-The TypeScript package `@isograph/pico` caches values computed from changing inputs. Each computation records the nodes it reads. When a source changes, pico-js uses those dependencies to decide which results it needs to recompute.
+Pico is a TypeScript signals library for computing values from changing inputs. A source holds a value you can write. A derived node computes a value from the sources or other derived nodes it reads. Pico records those dependencies so a later read can reuse the cached result when the inputs are unchanged.
+
+In the [Pico Explorer](https://isograph.dev/demos/pico/), you can edit a source and watch what happens to the nodes that depend on it. The [performance demos](https://isograph.dev/demos/) let you run the same workloads with Pico and other signals libraries.
 
 ## Priorities
 

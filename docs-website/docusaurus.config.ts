@@ -93,6 +93,8 @@ const config: Config = {
           position: 'left',
           label: 'Documentation',
         },
+        { to: '/pico/', label: 'Pico', position: 'left' },
+        { to: '/demos/', label: 'Demos', position: 'left' },
         { to: '/blog', label: 'Blog', position: 'left' },
         {
           href: 'https://discord.gg/qcHUxb6deQ',
