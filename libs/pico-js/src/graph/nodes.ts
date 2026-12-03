@@ -45,7 +45,12 @@ export type MutableSourceNode<TValue> = SourceNode<TValue> & {
   value: TValue;
   firstDependent: SourceEdge | undefined;
   // A write can skip marking until a read puts a clean reader back on the list.
-  dependentsStatus: DependentsStatus;
+  dependentsStatus: DependentsStatus | PendingWriteStatus;
+};
+
+declare const pendingWriteBrand: unique symbol;
+export type PendingWriteStatus = number & {
+  readonly [pendingWriteBrand]: true;
 };
 
 type DependentsStatus =
