@@ -159,10 +159,14 @@ function verifyDerivedDependencies(
       }
       nodeBeingVerified = edgeBackToReader.dependent;
       if (nodeBeingVerified.status !== DIRTY) {
-        // A is still MAYBE_DIRTY. Step from A → B1 to A → B2 in A's inputs.
-        // After the last input, the outer loop sees undefined and marks A CLEAN.
         nextInputEdge = edgeBackToReader.nextDependencyEdge;
-        break;
+        if (nextInputEdge !== undefined) {
+          break;
+        }
+        // The reader's last input kept its value. Finish the reader here
+        // before unwinding to its own reader.
+        nodeBeingVerified.status = CLEAN;
+        continue;
       }
       if (nodeBeingVerified === requestedNode) {
         // A direct input changed. The caller will rerun A and read its inputs.
