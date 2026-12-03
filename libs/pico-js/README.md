@@ -22,29 +22,26 @@ npm install @isograph/pico@main
 
 ### Read a cached computation
 
-`doubled` returns twice the value of `number`. A retain keeps the computed value cached between reads.
+`doubled` returns twice the value of `number`. A second computation reads `doubled` and appends a unit. Changing the unit reruns only the computation that reads it.
 
 ```ts
 const number = createSourceNode(2);
-const doubled = createDerivedNode(
-  (callingNode) => 2 * readSource(callingNode, number),
+const unit = createSourceNode('cm');
+const doubled = createDerivedNode((caller) => 2 * readSource(caller, number));
+const label = createDerivedNode(
+  (caller) => `${readDerived(caller, doubled)} ${readSource(caller, unit)}`,
 );
 
-const retain = retainDerivedNode(doubled); // Computes 4 for the first time.
-readDerivedOutsideComputation(doubled); // 4. The computation did not run again.
-readDerivedOutsideComputation(doubled); // 4. The computation did not run again.
-
-writeSource(number, 3); // Marks doubled for recomputation.
-readDerivedOutsideComputation(doubled); // 6. The computation ran again.
-readDerivedOutsideComputation(doubled); // 6. The computation did not run again.
-releaseRetain(retain);
+const subscription = retainDerivedNode(label, (value) => console.log(value));
+// Computes doubled (4) and label ("4 cm"). Registration does not log a value.
+writeSource(unit, 'mm'); // Logs "4 mm". The label reuses the cached 4.
+writeSource(number, 3); // Logs "6 mm". Both computations run again.
+releaseRetain(subscription);
 ```
-
-`number.value` returns the most recently committed value. Inside the computation, `readSource(callingNode, number)` also records the dependency on `number`.
 
 ### React to a change
 
-A cart total depends on two sources. An `onChange` callback receives the new total after both writes in the batch take effect. Use a separate read to display the initial total.
+A cart total depends on two sources. An `onChange` callback receives the new total after both writes in the batch take effect.
 
 ```ts
 const price = createSourceNode(10);
@@ -53,7 +50,7 @@ const total = createDerivedNode(
   (caller) => readSource(caller, price) * readSource(caller, quantity),
 );
 const subscription = retainDerivedNode(total, (value) => console.log(value));
-readDerivedOutsideComputation(total); // 20. The callback has not run yet.
+// Registration computes the initial total of 20. The callback runs on changes.
 
 startWriteBatch();
 try {
