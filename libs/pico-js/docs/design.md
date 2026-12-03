@@ -11,17 +11,21 @@ const a = createSourceNode(1);
 const b = createSourceNode(2);
 const useA = createSourceNode(true);
 
-const sum = createDerivedNode(
-  (callingNode) => readSource(callingNode, a) + readSource(callingNode, b),
-);
-const doubled = createDerivedNode(
-  (callingNode) => readDerived(callingNode, sum) * 2,
-);
-const chosen = createDerivedNode((callingNode) =>
-  readSource(callingNode, useA)
+function computeSum(callingNode: CallingNode) {
+  return readSource(callingNode, a) + readSource(callingNode, b);
+}
+function computeDoubled(callingNode: CallingNode) {
+  return readDerived(callingNode, sum) * 2;
+}
+function computeChosen(callingNode: CallingNode) {
+  return readSource(callingNode, useA)
     ? readSource(callingNode, a)
-    : readSource(callingNode, b),
-);
+    : readSource(callingNode, b);
+}
+
+const sum = createDerivedNode(computeSum);
+const doubled = createDerivedNode(computeDoubled);
+const chosen = createDerivedNode(computeChosen);
 
 const doubledRetain = retainDerivedNode(doubled);
 retainDerivedNode(chosen);
@@ -50,7 +54,15 @@ Suppose `a` is 10 and `b` is 2. Both `sum` (12) and `doubled` (24) are `CLEAN`. 
 
 A node with a callback has at least one retain with an `onChange` function. When marking first reaches such a node and takes it out of `CLEAN`, pico-js queues it for the flush. A second walk marks its dependents `MAYBE_DIRTY` so later reads will verify them, but leaves callbacks reached only through that walk off the queue. At the end of the update, the flush refreshes each queued node. If one needs the value of another queued node, the read refreshes that dependency first.
 
-Retain `doubled` with a callback, `retainDerivedNode(doubled, (value) => console.log(value))`. `writeSource(a, 10)` marks `sum` `DIRTY`, and when marking reaches `doubled` it makes `doubled` `MAYBE_DIRTY` and puts it on the flush queue. The flush recomputes `sum` to 12 and `doubled` to 24, and the callback logs 24.
+A second retain on `doubled` registers `logDoubled` for changes.
+
+```ts
+function logDoubled(value: number) {
+  console.log(value);
+}
+retainDerivedNode(doubled, logDoubled);
+```
+`writeSource(a, 10)` marks `sum` `DIRTY`, and when marking reaches `doubled` it makes `doubled` `MAYBE_DIRTY` and puts it on the flush queue. The flush recomputes `sum` to 12 and `doubled` to 24, and `logDoubled` logs 24.
 
 Now give `sum` a callback and leave `doubled` lazy. Writing the original value, `writeSource(a, 1)`, still queues `sum` because Pico treats every source write as an update. The flush recomputes `sum` to 3. Its result stayed equal, so reading `doubled` can reuse the cached 6.
 
@@ -82,7 +94,15 @@ Because only dependents that became `CLEAN` since the last beyond walk sit befor
 
 ### When callbacks run
 
-Callbacks run last, for every node on the flush queue whose value changed, and only after the flush has refreshed every node on the flush queue. They never run at the moment the value of a node on the flush queue changes. Retain `doubled` with a callback, as in "Nodes with callbacks", and retain `sum` with the callback `() => console.log(readDerivedOutsideComputation(doubled))`. `writeSource(a, 10)` puts `sum` on the flush queue and marks `doubled` `MAYBE_DIRTY` with `MARKED_BEYOND`, without putting `doubled` on the flush queue. The flush recomputes `sum` to 12, and only then marks `doubled` `DIRTY` and appends it to the flush queue behind `sum`. The flush refreshes `doubled` to 24 before it calls any callback, and the callback of `sum` then logs 24. By the time the first callback runs, both nodes hold their final values for this update.
+Callbacks run last, for every node on the flush queue whose value changed, and only after the flush has refreshed every node on the flush queue. They never run at the moment the value of a node on the flush queue changes. Suppose `doubled` has the `logDoubled` callback from "Nodes with callbacks" and a callback on `sum` reads `doubled`.
+
+```ts
+function logDoubledAfterSumChanges() {
+  console.log(readDerivedOutsideComputation(doubled));
+}
+retainDerivedNode(sum, logDoubledAfterSumChanges);
+```
+`writeSource(a, 10)` puts `sum` on the flush queue and marks `doubled` `MAYBE_DIRTY` with `MARKED_BEYOND`, without putting `doubled` on the flush queue. The flush recomputes `sum` to 12, and only then marks `doubled` `DIRTY` and appends it to the flush queue behind `sum`. The flush refreshes `doubled` to 24 before it calls any callback, and `logDoubledAfterSumChanges` then logs 24. By the time the first callback runs, both nodes hold their final values for this update.
 
 ## Dynamic dependencies
 

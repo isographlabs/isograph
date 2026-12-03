@@ -11,17 +11,21 @@ const a = createSourceNode(1);
 const b = createSourceNode(2);
 const useA = createSourceNode(true);
 
-const sum = createDerivedNode(
-  (callingNode) => readSource(callingNode, a) + readSource(callingNode, b),
-);
-const doubled = createDerivedNode(
-  (callingNode) => readDerived(callingNode, sum) * 2,
-);
-const chosen = createDerivedNode((callingNode) =>
-  readSource(callingNode, useA)
+function computeSum(callingNode: CallingNode) {
+  return readSource(callingNode, a) + readSource(callingNode, b);
+}
+function computeDoubled(callingNode: CallingNode) {
+  return readDerived(callingNode, sum) * 2;
+}
+function computeChosen(callingNode: CallingNode) {
+  return readSource(callingNode, useA)
     ? readSource(callingNode, a)
-    : readSource(callingNode, b),
-);
+    : readSource(callingNode, b);
+}
+
+const sum = createDerivedNode(computeSum);
+const doubled = createDerivedNode(computeDoubled);
+const chosen = createDerivedNode(computeChosen);
 
 const doubledRetain = retainDerivedNode(doubled);
 retainDerivedNode(chosen);

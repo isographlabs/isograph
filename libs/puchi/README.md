@@ -15,22 +15,30 @@ npm install @isograph/puchi@main
 ```ts
 const price = source(10);
 const quantity = source(2);
-const total = derived(() => price() * quantity());
+
+function computeTotal() {
+  return price() * quantity();
+}
+const total = derived(computeTotal);
 
 const totals: number[] = [];
-const stop = subscribe(total, (value) => totals.push(value));
+function recordTotal(value: number) {
+  return totals.push(value);
+}
+const stop = subscribe(total, recordTotal);
 total(); // 20
 
-batch(() => {
+function updateCart() {
   price.set(12);
   quantity.set(3);
-});
+}
+batch(updateCart);
 total(); // 36
 totals; // [36]
 stop();
 ```
 
-The listener receives 36 when the batch commits both writes. Subscribing does not deliver the initial 20. Calling `total()` gives the current value at either point.
+Subscribing runs `computeTotal` and caches 20. The first call to `total()` reads that cached value. When the batch commits both writes, `computeTotal` returns 36 and `recordTotal` appends 36 to `totals`.
 
 ## Sources, derived values and subscriptions
 
@@ -62,14 +70,28 @@ type Equal<T> = (previous: T, next: T) => boolean;
 Sources and derived values compare successive values with `===` by default. A source can take an equality function as its second argument. Each `set` compares its argument with the last value the source accepted, including earlier writes in the same batch. When the comparison returns true, the source keeps that value and skips the write. A derived value can take an equality function in the same position. An equal result keeps its previous identity and skips notifications to dependents. These comparisons assume that previously stored objects stay immutable. A source invokes its comparator from `set`. If that comparator throws, the exception reaches the caller before the value changes. A derived value invokes its comparator inside the computation and handles a thrown exception according to the chosen constructor.
 
 ```ts
-const point = source({ x: 1, y: 2 }, (a, b) => a.x === b.x && a.y === b.y);
-const x = derived(
-  () => ({ value: point().x }),
-  (a, b) => a.value === b.value,
-);
+const point = source({ x: 1, y: 2 }, function pointsEqual(a, b) {
+  return a.x === b.x && a.y === b.y;
+});
+
+function computeX() {
+  return { value: point().x };
+}
+const x = derived(computeX, function valuesEqual(a, b) {
+  return a.value === b.value;
+});
 ```
 
-A computation can receive its previous successful result, as in `derived<number>((previous) => Math.max(previous ?? 0, price()))`, while Pico still has that result cached. It receives `undefined` on its first run, after a failed run, and after Pico disposes its cached value. Computations and equality functions run synchronously. Reads before a throw remain dependencies, so changing one of those inputs can make a failed computation succeed on its next run.
+A computation can receive its previous successful result while Pico still has that result cached.
+
+```ts
+function computePeakPrice(previous: number | undefined) {
+  return Math.max(previous ?? 0, price());
+}
+const peakPrice = derived(computePeakPrice);
+```
+
+`computePeakPrice` receives `undefined` on its first run, after a failed run, and after Pico disposes its cached value. Computations and equality functions run synchronously. Reads before a throw remain dependencies, so changing one of those inputs can make a failed computation succeed on its next run.
 
 ## Errors
 
@@ -103,11 +125,13 @@ Each constructor accepts the same computation and optional equality function as 
 
 ```ts
 const text = source('broken');
-const count = derivedResult(() => {
+
+function computeCount() {
   const n = Number(text());
   if (!Number.isFinite(n)) throw new RangeError('Expected a number');
   return n;
-});
+}
+const count = derivedResult(computeCount);
 
 const first = count();
 if (!first.ok) console.error(first.error);

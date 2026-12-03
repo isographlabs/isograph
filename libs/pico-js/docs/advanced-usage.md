@@ -11,18 +11,27 @@ A computation receives its previous result as its second argument. Returning tha
 ```ts
 const numbers = createSourceNode([1, 2, 3, 4]);
 
-const evens = createDerivedNode<ReadonlyArray<number>>(
-  (callingNode, previous) => {
-    const next = readSource(callingNode, numbers).filter((n) => n % 2 === 0);
-    if (
-      previous?.length === next.length &&
-      next.every((n, i) => n === previous[i])
-    ) {
-      return previous;
-    }
-    return next;
-  },
-);
+function isEven(n: number) {
+  return n % 2 === 0;
+}
+
+function computeEvens(
+  callingNode: CallingNode,
+  previous: ReadonlyArray<number> | undefined,
+): ReadonlyArray<number> {
+  const next = readSource(callingNode, numbers).filter(isEven);
+  if (
+    previous?.length === next.length &&
+    next.every(function matchesPrevious(n, i) {
+      return n === previous[i];
+    })
+  ) {
+    return previous;
+  }
+  return next;
+}
+
+const evens = createDerivedNode(computeEvens);
 ```
 
 `filter` returns a new array every time, so without the check every update to `numbers` would give `evens` a new value. With it, updating `numbers` to `[1, 2, 5, 4]` leaves `evens` as the same `[2, 4]` array, and a node that reads only `evens` does not recompute.
@@ -35,16 +44,19 @@ A computation records only the nodes it reads on its most recent run. In this ex
 const useLeft = createSourceNode(true);
 const left = createSourceNode(10);
 const right = createSourceNode(20);
-const selected = createDerivedNode((callingNode) =>
-  readSource(callingNode, useLeft)
+
+function computeSelected(callingNode: CallingNode) {
+  return readSource(callingNode, useLeft)
     ? readSource(callingNode, left)
-    : readSource(callingNode, right),
-);
+    : readSource(callingNode, right);
+}
+
+const selected = createDerivedNode(computeSelected);
 const selection = retainDerivedNode(selected);
 writeSource(useLeft, false);
-readDerivedOutsideComputation(selected); // 20. The computation ran and now depends on useLeft and right.
+readDerivedOutsideComputation(selected); // 20. computeSelected now reads useLeft and right.
 writeSource(left, 11);
-readDerivedOutsideComputation(selected); // 20. The computation did not run again.
+readDerivedOutsideComputation(selected); // 20. Pico reused the result of computeSelected.
 releaseRetain(selection);
 ```
 
@@ -59,9 +71,9 @@ const multipleNodes = new Map<number, DerivedNode<number>>();
 function multipleOfNumber(factor: number): DerivedNode<number> {
   let node = multipleNodes.get(factor);
   if (node === undefined) {
-    node = createDerivedNode(
-      (callingNode) => readSource(callingNode, number) * factor,
-    );
+    node = createDerivedNode(function computeMultiple(callingNode) {
+      return readSource(callingNode, number) * factor;
+    });
     multipleNodes.set(factor, node);
   }
   return node;
@@ -82,7 +94,11 @@ A batch publishes all of its writes together. A second write to the same source 
 
 ```ts
 const number = createSourceNode(2);
-const doubled = createDerivedNode((caller) => 2 * readSource(caller, number));
+
+function computeDoubled(callingNode: CallingNode) {
+  return 2 * readSource(callingNode, number);
+}
+const doubled = createDerivedNode(computeDoubled);
 
 startWriteBatch();
 try {

@@ -23,13 +23,16 @@ These rules define the supported API. The failure descriptions below refer to th
   ```ts
   const query = createSourceNode('a');
   const requested = createSourceNode({ page: 3, query: 'a' });
-  const page = createDerivedNode((callingNode) => {
+
+  function computePage(callingNode: CallingNode) {
     const { page, query: requestedFor } = readSource(callingNode, requested);
     return requestedFor === readSource(callingNode, query) ? page : 1;
-  });
+  }
+
+  const page = createDerivedNode(computePage);
   ```
 
-  Starting work outside the graph from a callback, for example a fetch, is fine, and the `writeSource` from its response runs outside the flush. A write that must follow a change can be deferred with `queueMicrotask(() => writeSource(...))`, which runs after the flush returns.
+  Starting work outside the graph from a callback, for example a fetch, is fine, and the `writeSource` from its response runs outside the flush. If a function named `writeResponse` writes the response to a source, `queueMicrotask(writeResponse)` defers the write until after the flush returns.
 
 - Release each retain exactly once. The behavior of a second release of the same retain is unspecified. A retain that is never released keeps its node and everything the node depends on cached for good.
 - A write batch must not span an `await`. Requests using the same module share its batch state. Another request’s writes can join an open batch and its callbacks can be delayed. See [server requests](./lifetimes.md#server-requests).
