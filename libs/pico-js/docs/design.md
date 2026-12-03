@@ -62,6 +62,7 @@ function logDoubled(value: number) {
 }
 retainDerivedNode(doubled, logDoubled);
 ```
+
 `writeSource(a, 10)` marks `sum` `DIRTY`, and when marking reaches `doubled` it makes `doubled` `MAYBE_DIRTY` and puts it on the flush queue. The flush recomputes `sum` to 12 and `doubled` to 24, and `logDoubled` logs 24.
 
 Now give `sum` a callback and leave `doubled` lazy. Writing the original value, `writeSource(a, 1)`, still queues `sum` because Pico treats every source write as an update. The flush recomputes `sum` to 3. Its result stayed equal, so reading `doubled` can reuse the cached 6.
@@ -102,6 +103,7 @@ function logDoubledAfterSumChanges() {
 }
 retainDerivedNode(sum, logDoubledAfterSumChanges);
 ```
+
 `writeSource(a, 10)` puts `sum` on the flush queue and marks `doubled` `MAYBE_DIRTY` with `MARKED_BEYOND`, without putting `doubled` on the flush queue. The flush recomputes `sum` to 12, and only then marks `doubled` `DIRTY` and appends it to the flush queue behind `sum`. The flush refreshes `doubled` to 24 before it calls any callback, and `logDoubledAfterSumChanges` then logs 24. By the time the first callback runs, both nodes hold their final values for this update.
 
 ## Dynamic dependencies
