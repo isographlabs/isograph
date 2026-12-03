@@ -27,37 +27,44 @@ npm install @isograph/pico@main
 ```ts
 const number = createSourceNode(2);
 const unit = createSourceNode('cm');
-const doubled = createDerivedNode((caller) => 2 * readSource(caller, number));
-const label = createDerivedNode(
-  (caller) => `${readDerived(caller, doubled)} ${readSource(caller, unit)}`,
-);
+const doubled = createDerivedNode(function computeDouble(caller) {
+  return 2 * readSource(caller, number);
+});
+const label = createDerivedNode(function computeLabel(caller) {
+  return `${readDerived(caller, doubled)} ${readSource(caller, unit)}`;
+});
 
-const subscription = retainDerivedNode(label, (value) => console.log(value));
-// Computes doubled (4) and label ("4 cm"). Registration does not log a value.
-writeSource(unit, 'mm'); // Logs "4 mm". The label reuses the cached 4.
-writeSource(number, 3); // Logs "6 mm". Both computations run again.
+const subscription = retainDerivedNode(label, function logLabel(value) {
+  console.log(value);
+});
+// computeLabel reads doubled, so computeDouble runs and returns 4.
+// computeLabel returns "4 cm". Pico stores the initial label without calling logLabel.
+writeSource(unit, 'mm'); // computeLabel reuses the cached 4. logLabel prints "4 mm".
+writeSource(number, 3); // computeDouble and computeLabel both rerun. logLabel prints "6 mm".
 releaseRetain(subscription);
 ```
 
 ### React to a change
 
-A cart total depends on two sources. An `onChange` callback receives the new total after both writes in the batch take effect.
+Retaining `total` immediately calls `computeTotal`, which returns `20`. Pico caches that value. The first call to `logTotal` comes when the batch changes the total to `36`.
 
 ```ts
 const price = createSourceNode(10);
 const quantity = createSourceNode(2);
-const total = createDerivedNode(
-  (caller) => readSource(caller, price) * readSource(caller, quantity),
-);
-const subscription = retainDerivedNode(total, (value) => console.log(value));
-// Registration computes the initial total of 20. The callback runs on changes.
+const total = createDerivedNode(function computeTotal(caller) {
+  return readSource(caller, price) * readSource(caller, quantity);
+});
+
+const subscription = retainDerivedNode(total, function logTotal(value) {
+  console.log(value);
+}); // computeTotal returns 20. Nothing is logged.
 
 startWriteBatch();
 try {
   writeSource(price, 12);
   writeSource(quantity, 3);
 } finally {
-  endWriteBatch(); // Logs 36 once, before this call returns.
+  endWriteBatch(); // computeTotal returns 36, then logTotal prints 36 before this call returns.
 }
 
 releaseRetain(subscription);
