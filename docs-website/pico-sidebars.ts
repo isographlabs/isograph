@@ -11,6 +11,11 @@ const sidebars: SidebarsConfig = {
         { type: 'doc', id: 'pico-js/docs/api', label: 'Pico API reference' },
         {
           type: 'doc',
+          id: 'pico-js/docs/advanced-usage',
+          label: 'Advanced usage',
+        },
+        {
+          type: 'doc',
           id: 'pico-js/docs/lifetimes',
           label: 'Node lifetimes and SSR',
         },
