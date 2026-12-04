@@ -18,7 +18,7 @@ How elegant! Unfortunately, there's a cost to figuring out which work you can sk
 
 I wanted a signals library for the next version of Isograph, so I built [Pico](https://isograph.dev/pico). I designed the API, decided on the contracts the user must uphold, and reviewed the code. A succession of coding agents wrote the implementation, profiled it, and kept trying changes against the benchmarks.
 
-Across 57 workloads comparing 15 signals libraries, Pico had the fastest median time on 35. It won nine of the original 20 workloads and 26 of the 37 I added during development. See the [full benchmark results](https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md) and [four whimsical performance demos](https://isograph.dev/demos/).
+Across 57 workloads comparing 15 signals libraries, Pico had the fastest median time on 35. See the [full benchmark results](https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md) and [four whimsical performance demos](https://isograph.dev/demos/).
 
 <!-- truncate -->
 
