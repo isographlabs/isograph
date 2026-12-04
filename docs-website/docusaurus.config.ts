@@ -76,7 +76,7 @@ const config: Config = {
       },
       {
         name: 'twitter:card',
-        content: 'https://isograph.dev/img/isograph_logo.png',
+        content: 'summary_large_image',
       },
     ],
 
