@@ -58,7 +58,11 @@ export default function PicoDemos(): JSX.Element {
         <h1>Pico demos</h1>
         <p className={styles.intro}>
           Run the same workload with different signals libraries on your device,
-          or open Pico Explorer to see how a dependency graph updates.
+          or open Pico Explorer to see how a dependency graph updates. Read the{' '}
+          <a href="/blog/2026/12/03/building-the-worlds-fastest-signals-library/">
+            Pico announcement
+          </a>
+          .
         </p>
         <div className={styles.grid}>
           {demos.map(({ title, slug, image, description }) => (
