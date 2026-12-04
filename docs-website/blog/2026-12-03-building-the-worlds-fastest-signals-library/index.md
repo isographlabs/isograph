@@ -4,7 +4,7 @@ authors: [robertbalicki]
 
 # Building Pico, the world's fastest signals library
 
-<a href="https://isograph.dev/pico/" target="_self">Pico documentation</a> ⋄ <a href="https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md" target="_self">Benchmark results</a> ⋄ <a href="https://isograph.dev/demos/" target="_self">Demos</a>
+<a href="https://isograph.dev/pico/" target="_self">Pico documentation</a> ⋄ <a href="https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md" target="_self">Benchmark results</a> ⋄ <a href="https://isograph.dev/pico/demos/" target="_self">Demos</a>
 
 It is a trite observation that, while hardware continues getting faster, user-facing applications remain slow. Are lazy developers to blame? High-level frameworks? Cold, hard economics? Higher standards? Whatever the ultimate cause, the mechanism is the same: our applications run more code than is necessary. Applications aren't snappy because they use some fancy new algorithm. They're fast when they avoid doing unnecessary work.
 
@@ -18,7 +18,7 @@ How elegant! Unfortunately, there's a cost to figuring out which work you can sk
 
 I wanted a signals library for the next version of Isograph, so I built [Pico](https://isograph.dev/pico). I designed the API, decided on the contracts the user must uphold, and reviewed the code. A succession of coding agents wrote the implementation, profiled it, and kept trying changes against the benchmarks.
 
-Across 57 workloads comparing 15 signals libraries, Pico had the fastest median time on 35. See the [full benchmark results](https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md) and [four whimsical performance demos](https://isograph.dev/demos/).
+Across 57 workloads comparing 15 signals libraries, Pico had the fastest median time on 35. See the [full benchmark results](https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md) and [four whimsical performance demos](https://isograph.dev/pico/demos/).
 
 <!-- truncate -->
 

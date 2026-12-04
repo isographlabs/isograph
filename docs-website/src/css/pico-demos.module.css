@@ -1,0 +1,60 @@
+.page {
+  width: min(100% - 2 * var(--ifm-spacing-horizontal), 65rem);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 3rem) 0;
+}
+
+.page h1 {
+  margin-bottom: 0.4rem;
+}
+
+.intro {
+  max-width: 42rem;
+  margin-bottom: 1.5rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  display: block;
+  overflow: hidden;
+  color: var(--ifm-font-color-base);
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 0.7rem;
+}
+
+.card:hover,
+.card:focus-visible {
+  color: var(--ifm-font-color-base);
+  border-color: var(--ifm-link-color);
+  text-decoration: none;
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2;
+  object-fit: cover;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.caption {
+  padding: 0.9rem 1.1rem 1.1rem;
+}
+
+.caption h2 {
+  margin: 0 0 0.3rem;
+  color: var(--ifm-link-color);
+  font-size: 1.35rem;
+}
+
+.caption p {
+  margin: 0;
+  line-height: 1.5;
+}

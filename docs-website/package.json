@@ -5,7 +5,7 @@
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
-    "build": "docusaurus build && mkdir -p build/demos/pico && tar -xzf vendor/pico-demos.tar.gz -C build/demos/pico",
+    "build": "docusaurus build && mkdir -p build/pico/demos/play && tar -xzf vendor/pico-demos.tar.gz -C build/pico/demos/play",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
