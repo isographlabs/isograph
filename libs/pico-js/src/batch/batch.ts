@@ -1,4 +1,8 @@
-import { FLUSH_IDLE } from '../state';
+import {
+  FLUSH_IDLE,
+  DEPENDENTS_KNOWN_TO_BE_ALL_DIRTY,
+  DEPENDENTS_NOT_NECESSARILY_ALL_DIRTY,
+} from '../state';
 import {
   markedUnneededCount,
   markDependentsOfWrittenSource,
@@ -7,6 +11,7 @@ import {
 import type {
   MutableDerivedNode,
   MutableSourceNode,
+  PendingWriteStatus,
   SourceNode,
 } from '../graph/nodes';
 import { disposeMarkedUnneededNodes } from '../disposal/cleanup';
@@ -19,18 +24,21 @@ export function writeSource<TValue>(
   source: SourceNode<TValue>,
   value: TValue,
 ): void {
-  if (firstPendingSource !== CLOSED_BATCH) {
-    // Each entry keeps the value paired with its source at this call. The
-    // batch erases the value type because different sources can share a batch.
+  if (pendingCount !== CLOSED_BATCH) {
     const pending = source as MutableSourceNode<unknown>;
-    if (firstPendingSource === pending) {
-      firstPendingValue = value;
-    } else if (firstPendingSource === undefined) {
-      firstPendingSource = pending;
-      firstPendingValue = value;
+    const status = pending.dependentsStatus;
+    let index;
+    if (status <= DEPENDENTS_KNOWN_TO_BE_ALL_DIRTY) {
+      index = pendingCount++;
+      // No dependent runs during a batch. Keep the original status in the
+      // low bit and use the remaining bits for this source's array position.
+      pending.dependentsStatus = ((index + 1) * 2 +
+        status) as PendingWriteStatus;
+      sources[index] = pending;
     } else {
-      (otherWrites ??= new Map()).set(pending, value);
+      index = Math.floor(status / 2) - 1;
     }
+    values[index] = value;
     return;
   }
   const firstDependentToMark = storeSourceValueAndFindDependentsToMark(
@@ -44,17 +52,11 @@ export function writeSource<TValue>(
   countUpdateAndScheduleCleanupIfIdle();
 }
 
-// CLOSED_BATCH means no batch is open. undefined means the open batch has no writes.
-const CLOSED_BATCH = Symbol('closed batch');
-
-let firstPendingSource:
-  | MutableSourceNode<unknown>
-  | undefined
-  | typeof CLOSED_BATCH = CLOSED_BATCH;
-
-let firstPendingValue: unknown;
-
-let otherWrites: Map<MutableSourceNode<unknown>, unknown> | undefined;
+// A nonnegative count tracks distinct sources staged in the open batch.
+const CLOSED_BATCH = -1;
+let pendingCount = CLOSED_BATCH;
+const sources: Array<MutableSourceNode<unknown> | undefined> = [];
+const values: Array<unknown> = [];
 
 export function flushQueuedNodesOrDisposeMarkedNodes(
   queue: Array<MutableDerivedNode<unknown>> | undefined,
@@ -75,33 +77,34 @@ function countUpdateAndScheduleCleanupIfIdle(): void {
 
 /** Open one synchronous write batch. Callers must not nest batches or read or retain nodes inside one. */
 export function startWriteBatch(): void {
-  if (firstPendingSource !== CLOSED_BATCH)
+  if (pendingCount !== CLOSED_BATCH)
     throw new Error('A write batch is already open.');
-  firstPendingSource = undefined;
+  pendingCount = 0;
 }
 
 /** Publish the last write to each source, refresh the graph, then notify subscribers. */
 export function endWriteBatch(): void {
-  const source = firstPendingSource;
-  if (source === CLOSED_BATCH) return;
-  firstPendingSource = CLOSED_BATCH;
+  const count = pendingCount;
+  if (count === CLOSED_BATCH) return;
+  pendingCount = CLOSED_BATCH;
   let queue: Array<MutableDerivedNode<unknown>> | undefined;
-  if (source !== undefined) {
-    const firstDependentToMark = storeSourceValueAndFindDependentsToMark(
-      source,
-      firstPendingValue,
-    );
-    firstPendingValue = undefined;
-    if (firstDependentToMark !== undefined)
-      queue = markDependentsOfWrittenSource(undefined, firstDependentToMark);
-    if (otherWrites !== undefined) {
-      for (const [other, value] of otherWrites) {
-        const edge = storeSourceValueAndFindDependentsToMark(other, value);
-        if (edge !== undefined)
-          queue = markDependentsOfWrittenSource(queue, edge);
-      }
-      otherWrites = undefined;
-    }
+  for (let index = 0; index < count; index += 1) {
+    const source = sources[index]!;
+    const value = values[index];
+    sources[index] = undefined;
+    values[index] = undefined;
+    source.dependentsStatus =
+      (source.dependentsStatus & 1) === 0
+        ? DEPENDENTS_NOT_NECESSARILY_ALL_DIRTY
+        : DEPENDENTS_KNOWN_TO_BE_ALL_DIRTY;
+    const edge = storeSourceValueAndFindDependentsToMark(source, value);
+    if (edge !== undefined) queue = markDependentsOfWrittenSource(queue, edge);
+  }
+  if (count > 1) {
+    // Keep the slot used for one-source batches and release the backing
+    // storage of a large batch before any subscriber runs.
+    sources.length = 1;
+    values.length = 1;
   }
   flushQueuedNodesOrDisposeMarkedNodes(queue);
   countUpdateAndScheduleCleanupIfIdle();
@@ -117,7 +120,7 @@ export function endWriteBatch(): void {
  * only nesting of operations outside a batch, and the flush state covers it.
  */
 export function scheduleCleanupIfOutsideBatchAndFlush(): void {
-  if (firstPendingSource === CLOSED_BATCH && flushState === FLUSH_IDLE) {
+  if (pendingCount === CLOSED_BATCH && flushState === FLUSH_IDLE) {
     scheduleCleanupIfRequested();
   }
 }
