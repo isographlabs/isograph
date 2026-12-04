@@ -43,11 +43,8 @@ Subscribing runs `computeTotal` and caches 20. The first call to `total()` reads
 ## Sources, derived values and subscriptions
 
 ```ts
-function source<T>(initial: T, equal?: Equal<T>): Source<T>;
-function derived<T>(
-  compute: (previous: T | undefined) => T,
-  equal?: Equal<T>,
-): Derived<T>;
+function source<T>(initial: T): Source<T>;
+function derived<T>(compute: (previous: T | undefined) => T): Derived<T>;
 function batch<T>(fn: () => T): T;
 function subscribe<T>(
   node: Source<T> | Derived<T>,
@@ -61,26 +58,9 @@ function subscribe<T>(
 - `batch(fn)` accepts a synchronous function and returns its result. The body may write sources and stop subscriptions. Reading a signal, subscribing, or nesting a batch throws. Puchi commits writes before returning or rethrowing an exception from the body. If the body returns a promise, the batch closes immediately. Writes after an `await` occur in a later update.
 - `subscribe(node, listener, onError?)` accepts either kind of reader. Start the subscription outside computations, subscribers and batches. The returned stop function is idempotent and may run in a batch. Call it outside computations and subscribers. A subscriber may read final values. Defer writes until the subscriber has returned.
 
-## Equality
+## Reusing a previous value
 
-```ts
-type Equal<T> = (previous: T, next: T) => boolean;
-```
-
-Sources and derived values compare successive values with `===` by default. A source can take an equality function as its second argument. Each `set` compares its argument with the last value the source accepted, including earlier writes in the same batch. When the comparison returns true, the source keeps that value and skips the write. A derived value can take an equality function in the same position. An equal result keeps its previous identity and skips notifications to dependents. These comparisons assume that previously stored objects stay immutable. A source invokes its comparator from `set`. If that comparator throws, the exception reaches the caller before the value changes. A derived value invokes its comparator inside the computation and handles a thrown exception according to the chosen constructor.
-
-```ts
-const point = source({ x: 1, y: 2 }, function pointsEqual(a, b) {
-  return a.x === b.x && a.y === b.y;
-});
-
-function computeX() {
-  return { value: point().x };
-}
-const x = derived(computeX, function valuesEqual(a, b) {
-  return a.value === b.value;
-});
-```
+Puchi compares values with `===`. If your application needs a deep comparison, you can compare before calling `set`, or return the previous result from a derived computation when the two results are equivalent.
 
 A computation can receive its previous successful result while Pico still has that result cached.
 
@@ -91,30 +71,26 @@ function computePeakPrice(previous: number | undefined) {
 const peakPrice = derived(computePeakPrice);
 ```
 
-`computePeakPrice` receives `undefined` on its first run, after a failed run, and after Pico disposes its cached value. Computations and equality functions run synchronously. Reads before a throw remain dependencies, so changing one of those inputs can make a failed computation succeed on its next run.
+`computePeakPrice` receives `undefined` on its first run, after a failed run, and after Pico disposes its cached value. Computations run synchronously. Reads before a throw remain dependencies, so changing one of those inputs can make a failed computation succeed on its next run.
 
 ## Errors
 
 ```ts
 function derivedResult<T>(
   compute: (previous: T | undefined) => T,
-  equal?: Equal<T>,
 ): Derived<Result<T>>;
 function derivedOrNull<T>(
   compute: (previous: T | undefined) => T,
-  equal?: Equal<T>,
 ): Derived<T | null>;
 function derivedOrError<T>(
   compute: (previous: T | undefined) => T,
-  equal?: Equal<T>,
 ): Derived<T | Err>;
 function derivedOrSymbol<T>(
   compute: (previous: T | undefined) => T,
-  equal?: Equal<T>,
 ): Derived<T | typeof FAILED>;
 ```
 
-Each constructor accepts the same computation and optional equality function as `derived`. The computation must be synchronous and pure. It may read other Puchi signals, and its dependencies must form an acyclic graph. Its return type determines how callers can distinguish failure from a successful value. `Result<T>` exposes a readonly `ok` discriminator and either a readonly `value: T` when true or a readonly `error: unknown` when false.
+Each constructor accepts the same computation as `derived`. The computation must be synchronous and pure. It may read other Puchi signals, and its dependencies must form an acyclic graph. Its return type determines how callers can distinguish failure from a successful value. `Result<T>` exposes a readonly `ok` discriminator and either a readonly `value: T` when true or a readonly `error: unknown` when false.
 
 `derived(fn)` catches an exception inside Pico. Reading the derived value rethrows the original exception to the reader. If a second Puchi computation reads that value, the second computation can catch the exception itself or use one of these constructors.
 
