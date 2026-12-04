@@ -160,7 +160,6 @@ Looking back, the following principles were identified by the agent as generally
 - **Don’t repeat a check the caller already made.** Suppose `drain(queue)` checks whether the queue is empty. Put the actual work in `drainNonempty(queue)` and let `drain` call it after the check. A caller that just pushed an item can go straight to `drainNonempty`. The article [Push ifs up and fors down](https://matklad.github.io/2023/11/15/push-ifs-up-and-fors-down.html) makes this point much more elegantly than I ever could.
 - **Move a check outside the loop when its result holds for every iteration.** Suppose a flag selects whether to copy or transform a batch of records. Check the flag once per batch, then run either the copy loop or the transform loop. That saves one branch per record.
 
-
 ### API tradeoffs
 
 - **Keep only the work required for correctness in the core library.** Let callers opt into everything else. For example, Pico requires a computation to return normally. If a computation can throw, its author can catch the exception inside that computation and choose a fallback. Pico can call every other computation directly.
