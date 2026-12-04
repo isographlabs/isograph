@@ -78,6 +78,10 @@ The usual sequence (according to Astra 6.2 High) was to establish a baseline, pr
 
 For the most part, I used one main agent at a time (it could employ subagents), and 99% of the library was done in a week.
 
+I reran seven fixed workloads on 12 revisions of Pico. From November 23 to December 3, throughput increased 4.38× on the geometric mean across those workloads.
+
+![Pico throughput across 12 revisions, relative to the November 23 prototype.](pico-performance-history.png)
+
 ### Retrospective on the process
 
 The overall workflow worked well (subjectively), perhaps because Pico is the perfect target library for agentic hill climbing. The API is small. There was a pre-existing benchmark. Correct behavior is easy to determine (the agents got it wrong a few times, but it didn't take much clarification), so a comprehensive test suite is feasible. The agents could draw on a large body of ideas from the literature.
