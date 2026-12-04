@@ -17,14 +17,14 @@ test('a rejected nested batch leaves the outer writes pending', () => {
   unsubscribe();
 });
 
-test('source equality compares against earlier writes in the open batch', () => {
-  const record = source({ id: 0, name: 'initial' }, (a, b) => a.id === b.id);
-  const first = { id: 1, name: 'first' };
+test('a batch can restore the original source object after a pending write', () => {
+  const initial = { id: 0 };
+  const record = source(initial);
   batch(() => {
-    record.set(first);
-    record.set({ id: 1, name: 'second' });
+    record.set({ id: 1 });
+    record.set(initial);
   });
-  expect(record()).toBe(first);
+  expect(record()).toBe(initial);
 });
 
 test('a computation tracks reads after a nested computation fails', () => {
