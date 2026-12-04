@@ -2,7 +2,7 @@
 authors: [robertbalicki]
 ---
 
-# Building the world's fastest signals library
+# Building Pico, the world's fastest signals library
 
 It is a trite observation that, while hardware continues getting faster, user-facing applications remain slow. Are lazy developers to blame? High-level frameworks? Cold, hard economics? Higher standards? Whatever the ultimate cause, the mechanism is the same: our applications run more code than is necessary. Applications aren't snappy because they use some fancy new algorithm. They're fast when they avoid doing unnecessary work.
 
