@@ -30,7 +30,7 @@ Done as part of GitHub actions.
 
 ### Pico demos
 
-The gallery lives at `/pico/demos/`. The production build serves the Explorer at `/pico/demos/play/` and the four demos beneath it. The archive in `vendor/pico-demos.tar.gz` contains the public Vite output from visualizer revision `f1c9af7e2d0ae72abdac03fa7dca8dd989305871`. To update it, run `pnpm install --frozen-lockfile && pnpm test && pnpm build` in the visualizer checkout. From that checkout, run the following command with the path to the Isograph checkout, then update the revision above.
+The gallery lives at `/pico/demos/`. The production build serves the Explorer at `/pico/demos/play/` and the four demos beneath it. The archive in `vendor/pico-demos.tar.gz` contains the public Vite output from visualizer revision `f74d4bf74e294668fde249ab6bfc4bf8c867be10`. To update it, run `pnpm install --frozen-lockfile && pnpm test && pnpm build` in the visualizer checkout. From that checkout, run the following command with the path to the Isograph checkout, then update the revision above.
 
 ```sh
 COPYFILE_DISABLE=1 tar -czf /path/to/isograph/docs-website/vendor/pico-demos.tar.gz -C dist .
