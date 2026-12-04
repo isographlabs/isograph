@@ -6,13 +6,13 @@
     "access": "public"
   },
   "files": [
-    "LICENSE-MIT",
+    "LICENSE-MIT-0",
     "dist",
     "src"
   ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
-  "license": "MIT",
+  "license": "MIT-0",
   "scripts": {
     "compile-libs": "tsdown",
     "watch-libs": "tsdown --watch",
