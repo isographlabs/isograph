@@ -1,5 +1,7 @@
 ---
 authors: [robertbalicki]
+description: How I built Pico, a JavaScript signals library, by profiling real workloads and benchmarking changes to its dependency graph, scheduler, and memory use.
+image: ./pico-social.png
 ---
 
 # Building Pico, the world's fastest signals library
