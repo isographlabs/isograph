@@ -100,11 +100,11 @@ export function endWriteBatch(): void {
     const edge = storeSourceValueAndFindDependentsToMark(source, value);
     if (edge !== undefined) queue = markDependentsOfWrittenSource(queue, edge);
   }
-  if (count > 1) {
-    // Keep the slot used for one-source batches and release the backing
-    // storage of a large batch before any subscriber runs.
-    sources.length = 1;
-    values.length = 1;
+  // Reuse the first 256 cleared slots after a larger batch. Both arrays
+  // discard slots beyond that limit before subscribers run.
+  if (count > 256) {
+    sources.length = 256;
+    values.length = 256;
   }
   flushQueuedNodesOrDisposeMarkedNodes(queue);
   countUpdateAndScheduleCleanupIfIdle();
