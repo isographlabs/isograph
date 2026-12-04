@@ -22,55 +22,29 @@ Install the build from Isograph’s main branch. The functions in both examples 
 npm install @isograph/pico@main
 ```
 
-### Read a cached computation
-
-`doubled` returns twice the value of `number`. A second computation reads `doubled` and appends a unit. Changing the unit reruns only the computation that reads it.
+### Double a number
 
 ```ts
 const number = createSourceNode(2);
-const unit = createSourceNode('cm');
 const doubled = createDerivedNode(function computeDouble(caller) {
   return 2 * readSource(caller, number);
 });
-const label = createDerivedNode(function computeLabel(caller) {
-  return `${readDerived(caller, doubled)} ${readSource(caller, unit)}`;
-});
-
-const subscription = retainDerivedNode(label, function logLabel(value) {
-  console.log(value);
-});
-// computeLabel reads doubled, so computeDouble runs and returns 4.
-// computeLabel returns "4 cm". Pico stores the initial label without calling logLabel.
-writeSource(unit, 'mm'); // computeLabel reuses the cached 4. logLabel prints "4 mm".
-writeSource(number, 3); // computeDouble and computeLabel both rerun. logLabel prints "6 mm".
-releaseRetain(subscription);
 ```
 
-### React to a change
+Creating `doubled` calls neither `computeDouble` nor `logLabel`, the callback below.
 
-Retaining `total` immediately calls `computeTotal`, which returns `20`. Pico caches that value. The first call to `logTotal` comes when the batch changes the total to `36`.
+### Log the next change
 
 ```ts
-const price = createSourceNode(10);
-const quantity = createSourceNode(2);
-const total = createDerivedNode(function computeTotal(caller) {
-  return readSource(caller, price) * readSource(caller, quantity);
-});
-
-const subscription = retainDerivedNode(total, function logTotal(value) {
+function logLabel(value: number) {
   console.log(value);
-}); // computeTotal returns 20. Nothing is logged.
-
-startWriteBatch();
-try {
-  writeSource(price, 12);
-  writeSource(quantity, 3);
-} finally {
-  endWriteBatch(); // computeTotal returns 36, then logTotal prints 36 before this call returns.
 }
 
+const subscription = retainDerivedNode(doubled, logLabel);
+// computeDouble runs and returns 4. Pico caches 4 without calling logLabel.
+
+writeSource(number, 3); // computeDouble returns 6. logLabel prints 6.
 releaseRetain(subscription);
-writeSource(quantity, 4); // The released subscription receives no further updates.
 ```
 
 ## API
