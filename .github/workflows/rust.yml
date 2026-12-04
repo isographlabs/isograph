@@ -9,72 +9,142 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: rustfmt
       - name: Run cargo fmt --check
+        if: steps.passed.outputs.cache-hit != 'true'
         run: ./scripts/check-rustfmt.sh
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   cargo-clippy:
     name: cargo clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: clippy
       - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   cargo-clippy-cli:
     name: cargo clippy isograph_cli
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-clippy-cli-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: clippy
       - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo clippy --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --all-targets -- -D warnings
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   cargo-test:
     name: Run cargo test (excluding relay tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-test-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: rustfmt
       - name: Run cargo test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   swc-plugin:
     name: SWC plugin
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-swc-plugin-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', 'scripts/**', '.github/workflows/ci.yml', '.github/workflows/rust.yml', 'libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           target: wasm32-wasip1
           components: rustfmt, clippy
       - uses: ./.github/actions/setup-js
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Run cargo fmt --check
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo fmt --manifest-path crates/swc_isograph_plugin/Cargo.toml -- --check
       - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo clippy --manifest-path crates/swc_isograph_plugin/Cargo.toml --all-targets -- -D warnings
       - name: Run cargo test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test --manifest-path crates/swc_isograph_plugin/Cargo.toml
       - name: Build the wasm plugin
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/plugin-swc build
       - name: Test the wasm plugin under @swc/core
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/plugin-swc test
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

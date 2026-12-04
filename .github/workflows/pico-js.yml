@@ -9,16 +9,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'libs/puchi/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'vitest.config.ts', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
       - uses: ./.github/actions/setup-js
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Build Pico and Puchi
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/puchi... run compile-libs
       - name: Test Puchi
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm exec vitest run libs/puchi/test
       - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test
       - name: Random differential test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:random
         env:
           PICO_JS_RANDOM_SEEDS: 2000
       - name: Exhaustive model check
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:exhaustive
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

@@ -379,7 +379,6 @@ mod tests {
         use std::sync::atomic::AtomicU32;
         use std::sync::atomic::Ordering;
         use std::thread;
-        use std::u32;
 
         use rand::Rng;
         use rand::thread_rng;

@@ -8,7 +8,7 @@ Pico is a TypeScript signals library for computing values from changing inputs. 
 
 [Puchi](../puchi/README.md) makes Pico easier to use at some cost to performance. For example, you can read a source with `price()` because Puchi tracks the current computation for you.
 
-In the <a href="https://isograph.dev/demos/pico/" target="_self">Pico Explorer</a>, you can edit a source and watch what happens to the nodes that depend on it. The <a href="https://isograph.dev/demos/" target="_self">performance demos</a> let you run the same workloads with Pico and other signals libraries.
+In the <a href="https://isograph.dev/pico/demos/play/" target="_self">Pico Explorer</a>, you can edit a source and watch what happens to the nodes that depend on it. The <a href="https://isograph.dev/pico/demos/" target="_self">performance demos</a> let you run the same workloads with Pico and other signals libraries.
 
 ## Priorities
 

@@ -26,19 +26,30 @@ jobs:
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the build. On an exact hit, the binary
+      # comes from the cache and the build steps are skipped.
+      - name: Restore isograph binary
+        id: binary-cache
+        uses: actions/cache@v4
+        with:
+          path: artifact/${{ inputs.artifact-file }}
+          key: isograph-bin-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           override: true
           target: ${{ inputs.target }}
       - name: Enable longer pathnames for git
-        if: inputs.longpaths
+        if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.longpaths
         run: git config --system core.longpaths true
       - name: 'Build isograph (${{inputs.target}})'
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         run: cargo build --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --release --target ${{ inputs.target }}
       - name: Name the artifact isograph_cli
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           src="target/${{ inputs.target }}/release/${{ inputs.build-name }}"
@@ -56,20 +67,34 @@ jobs:
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-isograph-bin-test-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           override: true
       - uses: actions/download-artifact@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           name: ${{ inputs.artifact-name }}
           path: artifact
       - name: Make the artifact executable
-        if: runner.os != 'Windows'
+        if: steps.passed.outputs.cache-hit != 'true' && runner.os != 'Windows'
         run: chmod +x "artifact/${{ inputs.artifact-file }}"
       - name: 'Test isograph (${{inputs.target}})'
+        if: steps.passed.outputs.cache-hit != 'true'
         env:
           ISOGRAPH_BIN: ${{ github.workspace }}/artifact/${{ inputs.artifact-file }}
         run: cargo test --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --tests
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

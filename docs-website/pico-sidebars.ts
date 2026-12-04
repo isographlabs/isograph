@@ -8,6 +8,7 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       items: [
         { type: 'doc', id: 'pico-js/README', label: 'Introduction to Pico' },
+        { type: 'link', href: '/pico/demos/', label: 'Demos' },
         { type: 'doc', id: 'pico-js/docs/api', label: 'Pico API reference' },
         {
           type: 'doc',

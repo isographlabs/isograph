@@ -74,17 +74,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-vscode-extension-${{ hashFiles('vscode-extension/**', '.github/workflows/ci.yml') }}
       - uses: actions/setup-node@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           node-version: '22.9.0'
       - run: npm ci
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: vscode-extension
       - run: npm run typecheck
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: vscode-extension
       - run: npm run lint
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: vscode-extension
       - run: npm run prettier-check
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: vscode-extension
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   all-checks-passed:
     name: All checks passed
