@@ -14,7 +14,6 @@ import {
   type Retain,
 } from '@isograph/pico';
 
-export type Equal<T> = (previous: T, next: T) => boolean;
 type Compute<T> = (previous: T | undefined) => T;
 type Listener<T> = (value: T) => unknown;
 type ErrorHandler = (error: unknown) => unknown;
@@ -57,10 +56,6 @@ export const FAILED: unique symbol = Symbol('puchi.failed');
 let executionContext: CallingNode | 'subscriber' | undefined;
 let isWriteBatchOpen = false;
 
-function strictEqual<T>(previous: T, next: T): boolean {
-  return previous === next;
-}
-
 function requireOutsideComputationOrSubscriber(): void {
   if (executionContext !== undefined) {
     throw new Error(
@@ -69,10 +64,7 @@ function requireOutsideComputationOrSubscriber(): void {
   }
 }
 
-export function source<T>(
-  initial: T,
-  equal: Equal<T> = strictEqual,
-): Source<T> {
+export function source<T>(initial: T): Source<T> {
   const handle = createSourceNode(initial);
   // During a batch, handle.value still holds the committed value. Compare
   // each set with the last accepted write, including pending writes.
@@ -88,7 +80,7 @@ export function source<T>(
     {
       set(value: T) {
         requireOutsideComputationOrSubscriber();
-        if (!equal(lastAcceptedValue, value)) {
+        if (lastAcceptedValue !== value) {
           lastAcceptedValue = value;
           writeSource(handle, value);
         }
@@ -110,10 +102,7 @@ export function batch<T>(fn: () => T): T {
   }
 }
 
-function createResultNode<T>(
-  compute: Compute<T>,
-  equal: Equal<T>,
-): DerivedNode<Result<T>> {
+function createResultNode<T>(compute: Compute<T>): DerivedNode<Result<T>> {
   return createDerivedNode<Result<T>>((caller, previous) => {
     // A nested derived read can enter another computation. Restore its caller
     // in finally so subsequent reads still belong to the outer computation.
@@ -121,7 +110,7 @@ function createResultNode<T>(
     executionContext = caller;
     try {
       const value = compute(previous?.ok === true ? previous.value : undefined);
-      return previous?.ok === true && equal(previous.value, value)
+      return previous?.ok === true && previous.value === value
         ? previous
         : ({ ok: true, value } as Result<T>);
     } catch (error) {
@@ -218,26 +207,19 @@ function identity<T>(value: T): T {
   return value;
 }
 
-export function derived<T>(
-  compute: Compute<T>,
-  equal: Equal<T> = strictEqual,
-): Derived<T> {
-  return createDerivedReader(createResultNode(compute, equal), valueOrThrow);
+export function derived<T>(compute: Compute<T>): Derived<T> {
+  return createDerivedReader(createResultNode(compute), valueOrThrow);
 }
 
-export function derivedResult<T>(
-  compute: Compute<T>,
-  equal: Equal<T> = strictEqual,
-): Derived<Result<T>> {
-  return createDerivedReader(createResultNode(compute, equal), identity);
+export function derivedResult<T>(compute: Compute<T>): Derived<Result<T>> {
+  return createDerivedReader(createResultNode(compute), identity);
 }
 
 function createDerivedWithFallback<T, F>(
   compute: Compute<T>,
-  equal: Equal<T>,
   fallback: (cause: unknown) => F,
 ): Derived<T | F> {
-  const result = createResultNode(compute, equal);
+  const result = createResultNode(compute);
   const handle = createDerivedNode((caller) => {
     const state = readDerived(caller, result);
     return state.ok ? state.value : fallback(state.error);
@@ -245,29 +227,18 @@ function createDerivedWithFallback<T, F>(
   return createDerivedReader(handle, identity);
 }
 
-export function derivedOrNull<T>(
-  compute: Compute<T>,
-  equal: Equal<T> = strictEqual,
-): Derived<T | null> {
-  return createDerivedWithFallback(compute, equal, () => null);
+export function derivedOrNull<T>(compute: Compute<T>): Derived<T | null> {
+  return createDerivedWithFallback(compute, () => null);
 }
 
-export function derivedOrError<T>(
-  compute: Compute<T>,
-  equal: Equal<T> = strictEqual,
-): Derived<T | Err> {
-  return createDerivedWithFallback(compute, equal, (error) => new Err(error));
+export function derivedOrError<T>(compute: Compute<T>): Derived<T | Err> {
+  return createDerivedWithFallback(compute, (error) => new Err(error));
 }
 
 export function derivedOrSymbol<T>(
   compute: Compute<T>,
-  equal: Equal<T> = strictEqual,
 ): Derived<T | typeof FAILED> {
-  return createDerivedWithFallback<T, typeof FAILED>(
-    compute,
-    equal,
-    () => FAILED,
-  );
+  return createDerivedWithFallback<T, typeof FAILED>(compute, () => FAILED);
 }
 
 export function subscribe<T>(
