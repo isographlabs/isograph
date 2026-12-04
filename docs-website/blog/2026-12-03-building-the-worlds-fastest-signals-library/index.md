@@ -78,9 +78,11 @@ The usual sequence (according to Astra 6.2 High) was to establish a baseline, pr
 
 For the most part, I used one main agent at a time (it could employ subagents), and 99% of the library was done in a week.
 
-I reran seven fixed workloads on 12 revisions of Pico. From November 23 to December 3, throughput increased 4.38× on the geometric mean across those workloads.
+I reran seven workloads on 108 revisions of Pico. By the end of the first day, their geometric mean throughput had reached 4.71× the prototype’s. It finished at 4.38×. Summing a 32-way diamond gained another 16% after day one, while cached reads lost 47%.
 
-![Pico throughput across 12 revisions, relative to the November 23 prototype.](pico-performance-history.png)
+I also measured subscriptions and batches on the 99 revisions that supported them. The last two changes raised throughput for 256 writes in one batch by 1.70× and then another 1.40×. Even after those gains, the batch ran at 56% of the first compatible revision’s throughput.
+
+![Throughput by revision for nine Pico workloads. The first seven run on all 108 source revisions. Batching and subscriptions start at the tenth.](pico-performance-history.png)
 
 ### Retrospective on the process
 
