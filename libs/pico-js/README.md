@@ -16,13 +16,9 @@ pico-js prioritizes speed over convenience. The caller decides when a source val
 
 ## Getting started
 
-Install the build from Isograph’s main branch. The functions in both examples are named exports of `@isograph/pico`.
+Install Pico with `npm install @isograph/pico@main`. The examples use named exports from `@isograph/pico`.
 
-```sh
-npm install @isograph/pico@main
-```
-
-### Double a number
+### Read a cached value
 
 ```ts
 const number = createSourceNode(2);
@@ -31,19 +27,25 @@ const doubled = createDerivedNode(function computeDouble(caller) {
 });
 ```
 
-Creating `doubled` calls neither `computeDouble` nor `logLabel`, the callback below.
+When a computation first calls `readDerived(caller, doubled)`, `computeDouble` runs and returns `4`. A second read returns the cached `4` without running `computeDouble` again.
 
-### Log the next change
+```ts
+writeSource(number, 3);
+```
+
+The write marks `doubled` dirty. The next read runs `computeDouble` and returns `6`. Further reads reuse `6` while the input stays unchanged and the value remains cached.
+
+### React to a change
+
+Creating `doubled` does not call `logLabel`. Retaining it registers `logLabel` for future changes.
 
 ```ts
 function logLabel(value: number) {
   console.log(value);
 }
 
-const subscription = retainDerivedNode(doubled, logLabel);
-// computeDouble runs and returns 4. Pico caches 4 without calling logLabel.
-
-writeSource(number, 3); // computeDouble returns 6. logLabel prints 6.
+const subscription = retainDerivedNode(doubled, logLabel); // Nothing is logged.
+writeSource(number, 4); // logLabel prints 8.
 releaseRetain(subscription);
 ```
 
