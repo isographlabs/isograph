@@ -9,19 +9,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v2
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', 'tsconfig.json', 'tsconfig.build.json', 'tsdown.config.ts', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
+      - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
       - name: Install dependencies
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test
       - name: Random differential test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:random
         env:
           PICO_JS_RANDOM_SEEDS: 2000
       - name: Exhaustive model check
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:exhaustive
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

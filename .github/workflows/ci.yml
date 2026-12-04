@@ -66,18 +66,33 @@ jobs:
           - folder: demos/vite-demo
           - folder: libs/isograph-react
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-build-demos-${{ matrix.target.folder }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', format('{0}/**', matrix.target.folder)) }}
       - name: 'Download cli binary'
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/download-artifact@v4
         with:
           name: isograph_cli-linux-x64
           path: artifacts/linux-x64
       - name: Make artifact executable
+        if: steps.passed.outputs.cache-hit != 'true'
         run: chmod +x ./artifacts/linux-x64/isograph_cli
       - name: 'Build project'
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cd ./${{ matrix.target.folder }} && ../../artifacts/linux-x64/isograph_cli --config ./isograph.config.json
       - name: 'Check working directory status'
+        if: steps.passed.outputs.cache-hit != 'true'
         run: './scripts/check-git-status.sh'
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   build-json-schema:
     name: Build json schema
@@ -95,28 +110,46 @@ jobs:
           - folder: pet-demo
           - folder: vite-demo
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-typecheck-demos-${{ matrix.target.folder }}-${{ hashFiles('libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', '.node-version', 'tsconfig.json', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.oxlintrc.json', 'vitest.config.ts', 'vitest.workspace.ts', '.github/workflows/ci.yml') }}
       - name: Cache turbo
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
       - name: Install dependencies
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build JS files
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm compile-libs
       - name: Typecheck
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cd ./demos/${{ matrix.target.folder }} && pnpm tsc
       - name: Lint
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cd ./demos/${{ matrix.target.folder }} && pnpm lint
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   pico-js:
     name: pico-js
@@ -128,33 +161,50 @@ jobs:
     needs: [build-swc]
     timeout-minutes: 15 # in case unit test goes into infinite loop
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-build-js-packages-${{ hashFiles('libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', '.node-version', 'tsconfig.json', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.oxlintrc.json', 'vitest.config.ts', 'vitest.workspace.ts', '.github/workflows/ci.yml', 'docs-website/package.json') }}
       - name: Cache turbo
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@v4
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
       - name: Install dependencies
+        if: steps.passed.outputs.cache-hit != 'true'
         # this used to be --frozen-lockfile --ignore-scripts
         # see pnpm-workspace.yaml's onlyBuildDependencies key to see which packages need scripts
         run: pnpm install --frozen-lockfile
       - name: Build
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm compile-libs
       - name: Run unit tests
+        if: steps.passed.outputs.cache-hit != 'true'
         # Note: unit tests have to run after building, because the unit tests
         # rely on Isograph, which relies on @isograph/react being a valid input
         #
         # This can be overcome, if necessary, e.g. if "@isograph/react" was a
         # parameter passed to the CLI.
         run: pnpm test
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   build-website:
     name: Build website
@@ -163,16 +213,28 @@ jobs:
       run:
         working-directory: ./docs-website
     steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the build. On an exact hit, the built
+      # site comes from the cache and the build steps are skipped.
+      - name: Restore built website
+        id: website-cache
+        uses: actions/cache@v4
+        with:
+          path: docs-website/build
+          key: website-${{ hashFiles('docs-website/**', 'libs/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', '.github/workflows/ci.yml') }}
+      - uses: pnpm/action-setup@v4
+        if: steps.website-cache.outputs.cache-hit != 'true'
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        if: steps.website-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
       - name: Install dependencies
+        if: steps.website-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build website
+        if: steps.website-cache.outputs.cache-hit != 'true'
         run: pnpm build
       - name: Upload artifact
         id: upload-artifact
@@ -189,10 +251,10 @@ jobs:
     name: Run prettier
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
@@ -207,10 +269,10 @@ jobs:
     name: Run lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
@@ -223,42 +285,82 @@ jobs:
     name: cargo fmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-fmt-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: rustfmt
       - name: Run cargo fmt
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo fmt
       - name: 'Check working directory status'
+        if: steps.passed.outputs.cache-hit != 'true'
         run: './scripts/check-git-status.sh'
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   cargo-clippy:
     name: cargo clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-clippy-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: clippy
       - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo clippy
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   cargo-test:
     name: Run cargo test (excluding relay tests)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-cargo-test-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           components: rustfmt
       - name: Run cargo test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 
   build-fixtures:
     name: Build fixtures
@@ -271,27 +373,37 @@ jobs:
     name: Build swc
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      # The key hashes every input of the build. On an exact hit, the plugin
+      # comes from the cache and the build steps are skipped.
+      - name: Restore swc plugin
+        id: swc-cache
+        uses: actions/cache@v4
+        with:
+          path: target/wasm32-wasip1/release/swc_isograph_plugin.wasm
+          key: swc-plugin-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
+        if: steps.swc-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           target: wasm32-wasip1
           toolchain: stable
           components: rustfmt
       - uses: awalsh128/cache-apt-pkgs-action@v1
+        if: steps.swc-cache.outputs.cache-hit != 'true'
         with:
           packages: musl-tools # provides musl-gcc
           version: 1.0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org/
-          cache: 'pnpm'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      # The cargo half of the root build-swc script. The release jobs run the
+      # package's prepack, which copies the plugin into libs/isograph-swc-plugin.
       - name: Build swc
-        run: pnpm build-swc
+        if: steps.swc-cache.outputs.cache-hit != 'true'
+        run: cargo rustc -p swc_isograph_plugin --release --target wasm32-wasip1 -- -C link-arg=--allow-undefined
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swc_isograph_plugin-wasm
+          path: target/wasm32-wasip1/release/swc_isograph_plugin.wasm
+          if-no-files-found: error
 
   all-checks-passed:
     name: All checks passed
@@ -326,10 +438,10 @@ jobs:
       run:
         working-directory: ./docs-website
     steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - name: Use Node.js 22
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'pnpm'
@@ -367,7 +479,7 @@ jobs:
       )
     needs: [all-checks-passed]
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - name: Cache turbo
         uses: actions/cache@v4
         with:
@@ -375,7 +487,7 @@ jobs:
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@v4
       # Node 24 ships npm 11.5.1+, required for OIDC trusted publishing.
       - uses: actions/setup-node@v4
         with:
@@ -430,19 +542,12 @@ jobs:
           chmod +x libs/isograph-compiler/artifacts/macos-arm64/isograph_cli
           chmod +x libs/isograph-compiler/artifacts/win-x64/isograph_cli.exe
 
-      # TODO do not rebuild the swc plugin
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+      # The swc plugin's prepack copies the plugin from this path during publish.
+      - name: Download swc plugin
+        uses: actions/download-artifact@v4
         with:
-          target: wasm32-wasip1
-          toolchain: stable
-          components: rustfmt
-      - uses: awalsh128/cache-apt-pkgs-action@v1
-        with:
-          packages: musl-tools # provides musl-gcc
-          version: 1.0
-      - name: Build swc
-        run: pnpm build-swc
+          name: swc_isograph_plugin-wasm
+          path: target/wasm32-wasip1/release
 
       # Do not set NODE_AUTH_TOKEN. npm would use it and skip OIDC.
       - name: Publish to NPM
@@ -454,7 +559,7 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs: [all-checks-passed]
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - name: Cache turbo
         uses: actions/cache@v4
         with:
@@ -462,7 +567,7 @@ jobs:
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@v4
       # Node 24 ships npm 11.5.1+, required for OIDC trusted publishing.
       - uses: actions/setup-node@v4
         with:
@@ -511,19 +616,12 @@ jobs:
           chmod +x libs/isograph-compiler/artifacts/macos-arm64/isograph_cli
           chmod +x libs/isograph-compiler/artifacts/win-x64/isograph_cli.exe
 
-      # TODO do not rebuild the swc plugin
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+      # The swc plugin's prepack copies the plugin from this path during publish.
+      - name: Download swc plugin
+        uses: actions/download-artifact@v4
         with:
-          target: wasm32-wasip1
-          toolchain: stable
-          components: rustfmt
-      - uses: awalsh128/cache-apt-pkgs-action@v1
-        with:
-          packages: musl-tools # provides musl-gcc
-          version: 1.0
-      - name: Build swc
-        run: pnpm build-swc
+          name: swc_isograph_plugin-wasm
+          path: target/wasm32-wasip1/release
 
       # Do not set NODE_AUTH_TOKEN. npm would use it and skip OIDC.
       - name: Publish latest version to NPM

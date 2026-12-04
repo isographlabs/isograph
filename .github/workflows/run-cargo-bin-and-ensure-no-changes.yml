@@ -13,18 +13,32 @@ jobs:
     name: Run ${{ inputs.binary }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job, including the files the binaries
+      # write outside crates/. An exact hit means these inputs already passed,
+      # and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-${{ inputs.binary }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/run-cargo-bin-and-ensure-no-changes.yml', 'libs/isograph-compiler/isograph-config-schema.json') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           override: true
           target: x86_64-unknown-linux-musl
       - name: Build ${{ inputs.binary }} with cargo
+        if: steps.passed.outputs.cache-hit != 'true'
         run: cargo build --bin ${{ inputs.binary }} --target x86_64-unknown-linux-musl --release
-      - name: Make artifact executable
-        run: chmod +x ./target/x86_64-unknown-linux-musl/release/${{ inputs.binary }}
       - name: Run ${{ inputs.binary }}
+        if: steps.passed.outputs.cache-hit != 'true'
         run: ./target/x86_64-unknown-linux-musl/release/${{ inputs.binary }} ${{ inputs.params }}
       - name: Check working directory status
+        if: steps.passed.outputs.cache-hit != 'true'
         run: './scripts/check-git-status.sh'
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

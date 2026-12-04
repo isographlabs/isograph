@@ -29,45 +29,39 @@ jobs:
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
     steps:
-      - uses: actions/checkout@v2
-      - name: Cache turbo
+      # more info here:- https://github.com/rust-lang/cargo/issues/13020
+      - name: Enable longer pathnames for git
+        if: inputs.longpaths
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      # The key hashes every input of the build. On an exact hit, the binary
+      # comes from the cache and the build steps are skipped.
+      - name: Restore compiler binary
+        id: binary-cache
         uses: actions/cache@v4
         with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ inputs.artifact-name }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-${{ inputs.artifact-name }}-
-      - uses: pnpm/action-setup@v2
-      - name: Use Node.js 22
-        uses: actions/setup-node@v3
-        with:
-          node-version: 22
-          cache: 'pnpm'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+          path: target/${{ inputs.target }}/release/${{ inputs.build-name }}
+          key: isograph-cli-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           override: true
           target: ${{ inputs.target }}
-      # more info here:- https://github.com/rust-lang/cargo/issues/13020
-      - name: Enable longer pathnames for git
-        if: inputs.longpaths
-        run: git config --system core.longpaths true
       - name: Install cross
-        if: inputs.cross
-        uses: actions-rs/cargo@v1
+        if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.cross
+        uses: taiki-e/install-action@v2
         with:
-          command: install
-          args: cross
+          tool: cross
       - uses: awalsh128/cache-apt-pkgs-action@v1
-        if: inputs.musl
+        if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.musl
         with:
           packages: musl-tools # provides musl-gcc
           version: 1.0
-      - name: 'Build isograph_cli with cargo (${{inputs.target}})'
-        run: pnpm exec turbo ${{ inputs.cross && 'cross' || 'build-compiler' }} -- --target ${{ inputs.target }} --release
+      - name: 'Build isograph_cli (${{ inputs.target }})'
+        if: steps.binary-cache.outputs.cache-hit != 'true'
+        run: ${{ inputs.cross && 'cross' || 'cargo' }} build --color=always --target ${{ inputs.target }} --release
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact-name }}
