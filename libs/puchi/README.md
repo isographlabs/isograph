@@ -4,7 +4,7 @@ slug: /puchi
 
 # `@isograph/puchi`
 
-Puchi wraps `@isograph/pico` with callable sources and derived values. A derived computation records the sources and derived values it reads. The caller never passes a node to a read.
+Puchi makes [Pico](../pico-js/README.md) easier to use at some cost to performance. For example, a computation reads a price with `price()` instead of `readSource(caller, price)`. To support that shorthand, Puchi saves and restores the current computation each time a derived function runs.
 
 Isograph publishes main builds under the `main` npm tag. A release tag publishes the stable version.
 
