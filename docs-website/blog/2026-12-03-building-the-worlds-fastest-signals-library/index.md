@@ -1,10 +1,14 @@
 ---
 authors: [robertbalicki]
+description: How I built Pico, a JavaScript signals library, by profiling real workloads and benchmarking changes to its dependency graph, scheduler, and memory use.
+image: ./pico-social.png
 ---
 
 # Building Pico, the world's fastest signals library
 
 <a href="https://isograph.dev/pico/" target="_self">Pico documentation</a> ⋄ <a href="https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md" target="_self">Benchmark results</a> ⋄ <a href="https://isograph.dev/pico/demos/" target="_self">Demos</a>
+
+![Introducing Pico. A cartoon farmer says “It’s fast!”](introducing-pico.png)
 
 It is a trite observation that, while hardware continues getting faster, user-facing applications remain slow. Are lazy developers to blame? High-level frameworks? Cold, hard economics? Higher standards? Whatever the ultimate cause, the mechanism is the same: our applications run more code than is necessary. Applications aren't snappy because they use some fancy new algorithm. They're fast when they avoid doing unnecessary work.
 
@@ -73,6 +77,10 @@ An [existing reactivity benchmark suite](https://github.com/milomg/js-reactivity
 The usual sequence (according to Astra 6.2 High) was to establish a baseline, profile a real workload, test one change in isolation, then combine the winners and run the full suite on the PR build. A confirmed slowdown sent the changes back for diagnosis or removal.
 
 For the most part, I used one main agent at a time (it could employ subagents), and 99% of the library was done in a week.
+
+I reran seven fixed workloads on 12 revisions of Pico. From November 23 to December 3, throughput increased 4.38× on the geometric mean across those workloads.
+
+![Pico throughput across 12 revisions, relative to the November 23 prototype.](pico-performance-history.png)
 
 ### Retrospective on the process
 
