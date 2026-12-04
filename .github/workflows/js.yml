@@ -29,18 +29,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-babel-plugin-${{ hashFiles('libs/**', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/js.yml') }}
       - uses: ./.github/actions/setup-js
+        if: steps.passed.outputs.cache-hit != 'true'
       - name: Typecheck
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin typecheck
       - name: Build JS files
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm compile-libs
       - name: Test @isograph/disposable-types
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/disposable-types test
       - name: Test the runtime
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/runtime test
       - name: Typecheck the pet demo
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter pet-demo typecheck
       - name: Fetch and read in the pet demo
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter pet-demo fetch-and-read
       - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed

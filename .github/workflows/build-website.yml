@@ -12,8 +12,18 @@ jobs:
         working-directory: ./docs-website
     steps:
       - uses: actions/checkout@v4
+      # The key hashes every input of the build. On an exact hit, the built
+      # site comes from the cache and the build steps are skipped.
+      - name: Restore built website
+        id: website-cache
+        uses: actions/cache@v4
+        with:
+          path: docs-website/build
+          key: website-${{ hashFiles('docs-website/**', 'libs/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
       - uses: ./.github/actions/setup-js
+        if: steps.website-cache.outputs.cache-hit != 'true'
       - name: Build website
+        if: steps.website-cache.outputs.cache-hit != 'true'
         run: pnpm build
       - name: Upload artifact
         id: upload-artifact
