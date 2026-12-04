@@ -12,7 +12,7 @@ In the <a href="https://isograph.dev/demos/pico/" target="_self">Pico Explorer</
 
 ## Priorities
 
-pico-js prioritizes speed over convenience. The caller decides when a source value has changed and writes the new value. A computation can return its previous result when the new result is equivalent, letting pico-js skip dependent work with a `===` check. The [contracts](#contracts) describe what callers must provide.
+pico-js prioritizes speed over convenience. The caller decides when a source value has changed and writes the new value. A computation can return its previous result when the new result is equivalent, letting pico-js skip dependent work with a `===` check. Before using Pico, read the [contracts your code must satisfy](./docs/contracts.md).
 
 ## Getting started
 
@@ -76,10 +76,6 @@ writeSource(quantity, 4); // The released subscription receives no further updat
 ## API
 
 The [Pico API reference](./docs/api.md) lists each function, its return value, and where you can call it. [Disposing nodes](./docs/disposing-nodes.md) explains when Pico drops cached results and how to customize cleanup. See [Advanced usage](./docs/advanced-usage.md) for examples of reusing results, switching dependencies, and grouping writes.
-
-## Contracts
-
-Open one synchronous write batch at a time. Inside it, write sources and release retains. Read nodes and create retains after `endWriteBatch()` returns. The [contracts](./docs/contracts.md) cover computations, callbacks, equality, and cleanup.
 
 ## Guarantees
 
