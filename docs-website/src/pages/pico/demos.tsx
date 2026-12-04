@@ -19,11 +19,11 @@ const demos = [
       'Everyone passes the potato to one person. Change who passes to whom and see how quickly each library finds who holds it after a given number of passes.',
   },
   {
-    title: 'Directory sizes in Git history',
+    title: 'The repository weigh-in',
     slug: 'directory-sizes/',
     image: 'directory-sizes',
     description:
-      'Put a repository on the scale. Replay real commits and see how quickly each library updates folder sizes as files grow, shrink, or move.',
+      'Put a Git repository on the scale. Replay real commits and see how quickly each library updates folder sizes as files grow, shrink, or move.',
   },
   {
     title: 'Premier League standings',
