@@ -8,6 +8,8 @@ image: ./pico-social.png
 
 <a href="https://isograph.dev/pico/" target="_self">Pico documentation</a> ⋄ <a href="https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md" target="_self">Benchmark results</a> ⋄ <a href="https://isograph.dev/pico/demos/" target="_self">Demos</a>
 
+![Introducing Pico. A cartoon farmer says “It’s fast!”](introducing-pico.png)
+
 It is a trite observation that, while hardware continues getting faster, user-facing applications remain slow. Are lazy developers to blame? High-level frameworks? Cold, hard economics? Higher standards? Whatever the ultimate cause, the mechanism is the same: our applications run more code than is necessary. Applications aren't snappy because they use some fancy new algorithm. They're fast when they avoid doing unnecessary work.
 
 Consider a multiplayer game, where a server sends an updated `{ name, latestLocation }` record every second. The location changes frequently, but the name does not. Should a component that reads only the name re-render every second? Clearly not. Yet the default is often to subscribe to the whole record and re-render on every update.
