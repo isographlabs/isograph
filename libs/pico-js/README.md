@@ -16,7 +16,7 @@ pico-js prioritizes speed over convenience. The caller decides when a source val
 
 ## Getting started
 
-Install Pico with `npm install @isograph/pico@main`. The examples use named exports from `@isograph/pico`.
+Install Pico with `npm install @isograph/pico`. The examples use named exports from `@isograph/pico`.
 
 ### Read a cached value
 

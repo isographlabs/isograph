@@ -1,6 +1,6 @@
 {
   "name": "@isograph/puchi",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "description": "Callable sources and derived values with batching, subscriptions, and recoverable errors for pico-js.",
   "publishConfig": {
     "access": "public"

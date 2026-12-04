@@ -6,10 +6,10 @@ slug: /puchi
 
 Puchi makes [Pico](../pico-js/README.md) easier to use at some cost to performance. For example, a computation reads a price with `price()` instead of `readSource(caller, price)`. To support that shorthand, Puchi saves and restores the current computation each time a derived function runs.
 
-Isograph publishes builds from the `main` branch under the `main` npm tag. A release tag publishes the stable version.
+Install the stable release with npm.
 
 ```sh
-npm install @isograph/puchi@main
+npm install @isograph/puchi
 ```
 
 ```ts

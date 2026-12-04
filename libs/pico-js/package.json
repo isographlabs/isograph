@@ -1,6 +1,6 @@
 {
   "name": "@isograph/pico",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "description": "A graph of source nodes and derived nodes, recomputed on read when an input changed.",
   "publishConfig": {
     "access": "public"

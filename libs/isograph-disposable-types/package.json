@@ -1,6 +1,6 @@
 {
   "name": "@isograph/disposable-types",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "description": "Common types for disposable items",
   "homepage": "https://isograph.dev",
   "main": "./dist/index.cjs",
