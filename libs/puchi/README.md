@@ -16,29 +16,19 @@ npm install @isograph/puchi@main
 const price = source(10);
 const quantity = source(2);
 
-function computeTotal() {
+const subtotal = derived(function computeSubtotal() {
   return price() * quantity();
-}
-const total = derived(computeTotal);
+});
+const total = derived(function computeTotal() {
+  return subtotal() + 5; // Shipping costs $5.
+});
 
-const totals: number[] = [];
-function recordTotal(value: number) {
-  return totals.push(value);
-}
-const stop = subscribe(total, recordTotal);
-total(); // 20
-
-function updateCart() {
-  price.set(12);
-  quantity.set(3);
-}
-batch(updateCart);
-total(); // 36
-totals; // [36]
-stop();
+total(); // 25
+quantity.set(3);
+total(); // 35
 ```
 
-Subscribing runs `computeTotal` and caches 20. The first call to `total()` reads that cached value. When the batch commits both writes, `computeTotal` returns 36 and `recordTotal` appends 36 to `totals`.
+Calling `subtotal()` inside `computeTotal` registers `subtotal` as a dependency of `total`. After the quantity changes, the next read of `total()` recomputes the subtotal and adds shipping.
 
 ## Sources, derived values and subscriptions
 
