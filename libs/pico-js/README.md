@@ -2,144 +2,80 @@
 slug: /
 ---
 
-# pico-js
+# Introduction to Pico
 
-The TypeScript package `@isograph/pico` caches values computed from changing inputs. Each computation records the nodes it reads. When a source changes, pico-js uses those dependencies to decide which results it needs to recompute.
+Pico is a TypeScript signals library for computing values from changing inputs. A source holds a value you can write. A derived node computes a value from the sources or other derived nodes it reads. Pico records those dependencies so a later read can reuse the cached result when the inputs are unchanged.
+
+[Puchi](../puchi/README.md) wraps Pico with callable signals, callback-style batches, and error handling.
+
+In the <a href="https://isograph.dev/demos/pico/" target="_self">Pico Explorer</a>, you can edit a source and watch what happens to the nodes that depend on it. The <a href="https://isograph.dev/demos/" target="_self">performance demos</a> let you run the same workloads with Pico and other signals libraries.
 
 ## Priorities
 
-pico-js prioritizes speed over convenience. The caller decides when a source value has changed and writes the new value. A computation can return its previous result when the new result is equivalent, letting pico-js skip dependent work with a `===` check. The [contracts](#contracts) describe what callers must provide. [Puchi](../puchi/README.md) wraps Pico with callable signals, callback-style batches, and error handling.
+pico-js prioritizes speed over convenience. The caller decides when a source value has changed and writes the new value. A computation can return its previous result when the new result is equivalent, letting pico-js skip dependent work with a `===` check. The [contracts](#contracts) describe what callers must provide.
 
-## Example
+## Getting started
 
-`doubled` returns twice the value of `number`. A retain keeps the computed value cached between reads.
+Install the build from Isograph’s main branch. The functions in both examples are named exports of `@isograph/pico`.
+
+```sh
+npm install @isograph/pico@main
+```
+
+### Read a cached computation
+
+`doubled` returns twice the value of `number`. A second computation reads `doubled` and appends a unit. Changing the unit reruns only the computation that reads it.
 
 ```ts
 const number = createSourceNode(2);
-const doubled = createDerivedNode(
-  (callingNode) => 2 * readSource(callingNode, number),
-);
+const unit = createSourceNode('cm');
+const doubled = createDerivedNode(function computeDouble(caller) {
+  return 2 * readSource(caller, number);
+});
+const label = createDerivedNode(function computeLabel(caller) {
+  return `${readDerived(caller, doubled)} ${readSource(caller, unit)}`;
+});
 
-const retain = retainDerivedNode(doubled); // Computes 4 for the first time.
-readDerivedOutsideComputation(doubled); // 4. The computation did not run again.
-readDerivedOutsideComputation(doubled); // 4. The computation did not run again.
-
-writeSource(number, 3); // Marks doubled for recomputation.
-readDerivedOutsideComputation(doubled); // 6. The computation ran again.
-readDerivedOutsideComputation(doubled); // 6. The computation did not run again.
-releaseRetain(retain);
+const subscription = retainDerivedNode(label, function logLabel(value) {
+  console.log(value);
+});
+// computeLabel reads doubled, so computeDouble runs and returns 4.
+// computeLabel returns "4 cm". Pico stores the initial label without calling logLabel.
+writeSource(unit, 'mm'); // computeLabel reuses the cached 4. logLabel prints "4 mm".
+writeSource(number, 3); // computeDouble and computeLabel both rerun. logLabel prints "6 mm".
+releaseRetain(subscription);
 ```
 
-`number.value` returns the most recently committed value. Inside the computation, `readSource(callingNode, number)` also records the dependency on `number`.
+### React to a change
 
-A retain can also register a callback. With the source still at 3, creating this retain brings `doubled` up to date. The callback first runs when the result changes.
+Retaining `total` immediately calls `computeTotal`, which returns `20`. Pico caches that value. The first call to `logTotal` comes when the batch changes the total to `36`.
 
 ```ts
-const subscription = retainDerivedNode(doubled, (value) => console.log(value));
-writeSource(number, 4); // Recomputes doubled and logs 8 before the write returns.
-readDerivedOutsideComputation(doubled); // 8. The computation did not run again.
+const price = createSourceNode(10);
+const quantity = createSourceNode(2);
+const total = createDerivedNode(function computeTotal(caller) {
+  return readSource(caller, price) * readSource(caller, quantity);
+});
+
+const subscription = retainDerivedNode(total, function logTotal(value) {
+  console.log(value);
+}); // computeTotal returns 20. Nothing is logged.
+
+startWriteBatch();
+try {
+  writeSource(price, 12);
+  writeSource(quantity, 3);
+} finally {
+  endWriteBatch(); // computeTotal returns 36, then logTotal prints 36 before this call returns.
+}
+
 releaseRetain(subscription);
+writeSource(quantity, 4); // The released subscription receives no further updates.
 ```
 
 ## API
 
-- `createSourceNode(value)` creates a source node.
-- `writeSource(source, value)` updates a source.
-- `createDerivedNode(computation)` creates a derived node. `computation(callingNode, previous)` returns its value. `previous` has the type `TValue | undefined`. It is `undefined` the first time the node computes, and again the first time it computes after pico-js has disposed it.
-- `readSource(callingNode, source)` and `readDerived(callingNode, node)` read a node from inside a computation.
-- `readDerivedOutsideComputation(node)` reads a derived node from outside a computation.
-- `retainDerivedNode(node, onChange?)` computes the node if it is not up to date, keeps it cached between reads, and returns a retain. `releaseRetain(retain)` releases the retain.
-- `startWriteBatch()` and `endWriteBatch()` group updates.
-- [Disposing nodes](./docs/disposing-nodes.md) describes when pico-js releases unused cached values and how to customize cleanup.
-- `SourceNode<T>.value` gives the current value without recording a dependency. `DerivedNode` and `Retain` are opaque handles. You pass them to the functions above. `CallingNode` is the type of the `callingNode` a computation receives.
-
-## Advanced usage
-
-### Returning the previous value
-
-A computation receives its previous result as its second argument. Returning that same value lets dependents reuse their cached results unless another dependency changed. This matters for operations such as `filter`, which allocate a new array even if all the elements stay the same.
-
-```ts
-const numbers = createSourceNode([1, 2, 3, 4]);
-
-const evens = createDerivedNode<ReadonlyArray<number>>(
-  (callingNode, previous) => {
-    const next = readSource(callingNode, numbers).filter((n) => n % 2 === 0);
-    if (
-      previous?.length === next.length &&
-      next.every((n, i) => n === previous[i])
-    ) {
-      return previous;
-    }
-    return next;
-  },
-);
-```
-
-`filter` returns a new array every time, so without the check every update to `numbers` would give `evens` a new value. With it, updating `numbers` to `[1, 2, 5, 4]` leaves `evens` as the same `[2, 4]` array, and a node that reads only `evens` does not recompute.
-
-### Changing dependencies
-
-A computation records only the nodes it reads on its most recent run. In this example, `selected` initially depends on `useLeft` and `left`. After the switch, writes to `left` no longer invalidate it.
-
-```ts
-const useLeft = createSourceNode(true);
-const left = createSourceNode(10);
-const right = createSourceNode(20);
-const selected = createDerivedNode((callingNode) =>
-  readSource(callingNode, useLeft)
-    ? readSource(callingNode, left)
-    : readSource(callingNode, right),
-);
-const selection = retainDerivedNode(selected);
-writeSource(useLeft, false);
-readDerivedOutsideComputation(selected); // 20. The computation ran and now depends on useLeft and right.
-writeSource(left, 11);
-readDerivedOutsideComputation(selected); // 20. The computation did not run again.
-releaseRetain(selection);
-```
-
-### Nodes with parameters
-
-A computation receives only `callingNode` and `previous`. For a value that depends on a parameter, create one derived node per parameter value, and look each node up however suits your app. For example, with a map:
-
-```ts
-const multipleNodes = new Map<number, DerivedNode<number>>();
-
-function multipleOfNumber(factor: number): DerivedNode<number> {
-  let node = multipleNodes.get(factor);
-  if (node === undefined) {
-    node = createDerivedNode(
-      (callingNode) => readSource(callingNode, number) * factor,
-    );
-    multipleNodes.set(factor, node);
-  }
-  return node;
-}
-```
-
-### Retaining nodes
-
-A retain keeps a derived result cached while a caller needs it. A component typically retains on mount and releases on unmount. [Node lifetimes and SSR](./docs/lifetimes.md) covers request-scoped state and cleanup.
-
-### Reacting to changes
-
-The flush runs in two phases. First, pico-js refreshes the affected nodes that have callbacks. Then it calls `onChange` once for each retain whose node changed value. Each callback can read the final value of any derived node. Outside a batch, the flush finishes before `writeSource` returns. Inside a batch, `endWriteBatch` runs the flush. Releasing a node’s last callback retain makes the node lazy again.
-
-### Grouping updates
-
-A batch publishes all of its writes together. A second write to the same source replaces the pending value. Change callbacks run before `endWriteBatch()` returns.
-
-```ts
-startWriteBatch();
-try {
-  writeSource(number, 5);
-  writeSource(number, 6);
-} finally {
-  endWriteBatch();
-}
-readDerivedOutsideComputation(doubled); // 12
-```
+The [Pico API reference](./docs/api.md) lists each function, its return value, and where you can call it. [Disposing nodes](./docs/disposing-nodes.md) explains when Pico drops cached results and how to customize cleanup. See [Advanced usage](./docs/advanced-usage.md) for examples of reusing results, switching dependencies, and grouping writes.
 
 ## Contracts
 
