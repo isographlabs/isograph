@@ -11,17 +11,21 @@ const a = createSourceNode(1);
 const b = createSourceNode(2);
 const useA = createSourceNode(true);
 
-const sum = createDerivedNode(
-  (callingNode) => readSource(callingNode, a) + readSource(callingNode, b),
-);
-const doubled = createDerivedNode(
-  (callingNode) => readDerived(callingNode, sum) * 2,
-);
-const chosen = createDerivedNode((callingNode) =>
-  readSource(callingNode, useA)
+function computeSum(callingNode: CallingNode) {
+  return readSource(callingNode, a) + readSource(callingNode, b);
+}
+function computeDoubled(callingNode: CallingNode) {
+  return readDerived(callingNode, sum) * 2;
+}
+function computeChosen(callingNode: CallingNode) {
+  return readSource(callingNode, useA)
     ? readSource(callingNode, a)
-    : readSource(callingNode, b),
-);
+    : readSource(callingNode, b);
+}
+
+const sum = createDerivedNode(computeSum);
+const doubled = createDerivedNode(computeDoubled);
+const chosen = createDerivedNode(computeChosen);
 
 const doubledRetain = retainDerivedNode(doubled);
 retainDerivedNode(chosen);
@@ -72,7 +76,9 @@ This scheduler uses the idle deadline as its disposal budget.
 function drainInIdleTime(deadline: IdleDeadline) {
   disposeOlderThanUpdates(2, deadline);
 }
-scheduler.schedule = () => requestIdleCallback(drainInIdleTime);
+scheduler.schedule = function scheduleIdleDrain() {
+  return requestIdleCallback(drainInIdleTime);
+};
 ```
 
 It differs from the default in one case: when a drain runs out of time with old nodes left, the default asks for another idle callback at once, and this one waits for the next call into pico-js.
@@ -94,13 +100,15 @@ function disposeInIdleTime(deadline: IdleDeadline) {
   }
   requestIdleCallback(disposeInIdleTime);
 }
-scheduler.schedule = () => requestIdleCallback(disposeInIdleTime);
+scheduler.schedule = function scheduleIdleDisposal() {
+  return requestIdleCallback(disposeInIdleTime);
+};
 ```
 
 To dispose only when you choose, make `schedule` do nothing and call `disposeAll()` yourself, outside a write batch, a computation, and a change callback, for example when your app is idle. The contract then requires you to call `disposeAll()`, or to drain `disposeNext()`, later. Until you do, unneeded nodes stay cached, except that an update still disposes the unneeded nodes it marks:
 
 ```ts
-scheduler.schedule = () => {};
+scheduler.schedule = function skipScheduling() {};
 ```
 
 ## Disposal functions
@@ -122,7 +130,9 @@ const MIN_AGE = 2;
 function disposeOldInIdleTime() {
   disposeOlderThanUpdates(MIN_AGE);
 }
-scheduler.schedule = () => requestIdleCallback(disposeOldInIdleTime);
+scheduler.schedule = function scheduleOldNodeDisposal() {
+  return requestIdleCallback(disposeOldInIdleTime);
+};
 ```
 
 A scheduler can keep its own record of the unneeded nodes with `takeUnneeded` and `disposeIfUnneeded`, for example to age them by wall-clock time, which pico-js itself does not read. This one is opt-in: it records in a `Map` the time at which it took each node, disposes a node 5 s after it took it last, and in the same idle callback disposes the nodes that those disposals leave unneeded, since nothing else runs during the callback. Taking a node again resets its time, and a node that is needed when its turn comes is forgotten, because pico-js queues it again when it becomes unneeded:
