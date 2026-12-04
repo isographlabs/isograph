@@ -112,7 +112,7 @@ struct OwnLineBlockComments<W: WriteJs> {
 }
 
 macro_rules! delegate_write {
-    ($name:ident($($arg:ident: $ty:ty),*)) => {
+    ($name:ident($($arg:ident: $ty:ty),* $(,)?)) => {
         fn $name(&mut self, $($arg: $ty),*) -> swc_ecma_codegen::Result {
             self.last_write = LastWrite::Other;
             self.inner.$name($($arg),*)
@@ -136,18 +136,18 @@ impl<W: WriteJs> WriteJs for OwnLineBlockComments<W> {
     delegate_write!(write_punct(span: Option<Span>, s: &'static str, commit_pending_semi: bool));
     delegate_write!(commit_pending_semi());
     delegate_write!(end_scope());
-    delegate_write!(start_scope(
-        name: Option<&str>,
-        kind: ScopeKind,
-        is_stack_frame: bool,
-        is_hidden: bool,
-        original_span: Option<Span>
-    ));
-    delegate_write!(add_scope_variable(
-        name: &str,
-        expression: Option<&str>,
-        storage: BindingStorage
-    ));
+    delegate_write!(
+        start_scope(
+            name: Option<&str>,
+            kind: ScopeKind,
+            is_stack_frame: bool,
+            is_hidden: bool,
+            original_span: Option<Span>,
+        )
+    );
+    delegate_write!(
+        add_scope_variable(name: &str, expression: Option<&str>, storage: BindingStorage)
+    );
 
     fn write_space(&mut self) -> swc_ecma_codegen::Result {
         match std::mem::replace(&mut self.last_write, LastWrite::Other) {
