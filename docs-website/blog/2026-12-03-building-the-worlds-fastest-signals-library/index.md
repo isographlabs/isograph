@@ -4,7 +4,7 @@ authors: [robertbalicki]
 
 # Building Pico, the world's fastest signals library
 
-[Pico documentation](https://isograph.dev/pico/) ⋄ [Benchmark results](https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md) ⋄ [Demos](https://isograph.dev/demos/)
+<a href="https://isograph.dev/pico/" target="_self">Pico documentation</a> ⋄ <a href="https://github.com/rbalicki2/js-reactivity-benchmark/blob/62b6a56c69ba8243a3b1dc1c9b7f12923a20ed7a/results/published/README.md" target="_self">Benchmark results</a> ⋄ <a href="https://isograph.dev/demos/" target="_self">Demos</a>
 
 It is a trite observation that, while hardware continues getting faster, user-facing applications remain slow. Are lazy developers to blame? High-level frameworks? Cold, hard economics? Higher standards? Whatever the ultimate cause, the mechanism is the same: our applications run more code than is necessary. Applications aren't snappy because they use some fancy new algorithm. They're fast when they avoid doing unnecessary work.
 
@@ -172,5 +172,3 @@ Looking back, the following principles were identified by the agent as generally
 Toward the end of the week, I asked the agent what was innovative about Pico. It said "nothing." Every technique we used had precedent in some other library or in the literature. "It's in the convex hull, meatbag, now go back to the salt mines!" I was a little miffed, needless to say.
 
 But on reflection, the answer is encouraging. I knew what I wanted from a signals library and which workloads mattered for Isograph. I had no particular expertise writing blazing fast JavaScript. I would not have guessed that checking whether an array was empty before setting its length to zero would improve performance. But agents have time on their hands, and they dutifully tried many different combinations, slowly accruing performance gains. There are many other libraries out there, similarly waiting to be hill climbed, by someone with some time to kill over the holidays!
-
-Oh, and while Pico was written by bots, this blog post was mostly written the old-fashioned way.
