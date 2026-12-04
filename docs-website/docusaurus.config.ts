@@ -2,6 +2,8 @@ import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 import { themes as prismThemes } from 'prism-react-renderer';
 
+import picoDemos from './plugins/picoDemos';
+
 const lightTheme = prismThemes.github;
 lightTheme.plain.backgroundColor = 'rgba(0, 0, 0, 0.02)';
 
@@ -32,6 +34,7 @@ const config: Config = {
   },
 
   plugins: [
+    picoDemos,
     [
       '@docusaurus/plugin-content-docs',
       {
@@ -66,7 +69,7 @@ const config: Config = {
   ],
 
   themeConfig: {
-    image: 'img/isograph_logo.png',
+    image: 'img/isograph-social.png',
 
     metadata: [
       {
@@ -75,8 +78,16 @@ const config: Config = {
           'Isograph, GraphQL, React, data, JavaScript, framework, compiler',
       },
       {
-        name: 'twitter:card',
-        content: 'summary_large_image',
+        property: 'og:type',
+        content: 'website',
+      },
+      {
+        property: 'og:site_name',
+        content: 'Isograph',
+      },
+      {
+        name: 'twitter:site',
+        content: '@isographlabs',
       },
     ],
 

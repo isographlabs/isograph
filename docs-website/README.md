@@ -36,4 +36,6 @@ The gallery lives at `/pico/demos/`. The production build serves the Explorer at
 COPYFILE_DISABLE=1 tar -czf /path/to/isograph/docs-website/vendor/pico-demos.tar.gz -C dist .
 ```
 
+The Docusaurus build extracts the archive and adds static social preview tags to the demo pages. The gallery and these tags use the titles and descriptions from `src/data/picoDemos.ts`.
+
 Run `pnpm build && pnpm serve` in `docs-website` to preview the demos and documentation together.
