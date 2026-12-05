@@ -43,10 +43,10 @@ function subscribe<T>(
 ): () => void;
 ```
 
-- `Source<T>` is callable. For a handle named `price`, `price()` returns its value, and its readonly `set` property accepts `(value: T) => void`. The read records a dependency when a computation is running. Call `set` outside computations and subscribers.
+- `Source<T>` is callable. For a handle named `price`, `price()` returns its value, and its readonly `set` property accepts `(value: T) => void`. The read records a dependency when a computation is running. Call `set` outside computations and subscribers. A `set` inside either throws.
 - `Derived<T>` is a callable reader without a setter. Reading it inside another computation records a dependency. A top-level read gets the current value. Use `subscribe` to retain the computation and react to changed results.
 - `batch(fn)` accepts a synchronous function and returns its result. The body may write sources and stop subscriptions. Reading a signal, subscribing, or nesting a batch throws. Puchi commits writes before returning or rethrowing an exception from the body. If the body returns a promise, the batch closes immediately. Writes after an `await` occur in a later update.
-- `subscribe(node, listener, onError?)` accepts either kind of reader. Start the subscription outside computations, subscribers and batches. The returned stop function is idempotent and may run in a batch. Call it outside computations and subscribers. A subscriber may read final values. Defer writes until the subscriber has returned.
+- `subscribe(node, listener, onError?)` accepts either kind of reader. Start the subscription outside computations, subscribers and batches. The returned stop function is idempotent and may run in a batch. Call it outside computations and subscribers. A subscriber may read final values. A `set` or `batch` inside a subscriber throws, and the error goes to the subscription's `onError` unless the listener catches it. To write in response to a change, defer the write until the subscriber has returned, for example with `queueMicrotask`.
 
 ## Reusing a previous value
 

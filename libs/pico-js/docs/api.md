@@ -43,7 +43,7 @@ function endWriteBatch(): void;
 
 - `writeSource(source, value)` publishes immediately outside a batch. The call brings affected nodes with callbacks up to date and delivers changes before returning. Writes inside a batch stage the last value supplied for each source. Pico does no equality check at the source. Skip the write yourself when the application considers the old and new values equivalent.
 - `startWriteBatch()` opens a batch shared by this module instance. Starting a second batch throws and leaves the first batch open. Inside the batch, you can write sources and release retains.
-- `endWriteBatch()` publishes the final values together, then runs change callbacks before returning. Pair it with `startWriteBatch()` in the same synchronous turn, using `finally` if the body can throw. Closing the batch commits preceding writes even when the body threw. Calling it with no batch open has no effect.
+- `endWriteBatch()` publishes the final values together, then runs change callbacks before returning. Pair it with `startWriteBatch()` in the same synchronous turn, using `finally` if the body can throw. Call `writeSource`, `startWriteBatch()` and `endWriteBatch()` outside computations and change callbacks. Closing the batch commits preceding writes even when the body threw. Calling it with no batch open has no effect.
 
 ## Retaining and subscribing
 
@@ -59,7 +59,7 @@ function releaseRetain<T>(retain: Retain<T>): void;
 - `Retain<T>` is an opaque handle for one registration. A node can have several retains, each with its own lifetime.
 - `releaseRetain(retain)` ends that registration. Release each handle exactly once, outside computations and callbacks. A release inside a batch takes effect before the batch delivers callbacks. A derived node becomes eligible for disposal when it has neither retains nor dependents.
 
-A change callback may read current derived values with `readDerivedOutsideComputation`. If the application needs to write or change registrations in response, it can schedule the work after the callback returns.
+A change callback may read current derived values with `readDerivedOutsideComputation` and must not call anything else in Pico. A write, a batch, a retain, a release, or a disposal inside a callback has unspecified behavior. To write or change registrations in response to a change, schedule the work after the flush, for example with `queueMicrotask`. See the [contracts](./contracts.md#contracts-for-correctness).
 
 ## Disposal and scheduling
 
