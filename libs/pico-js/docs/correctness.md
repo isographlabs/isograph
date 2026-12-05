@@ -227,7 +227,6 @@ The [recursive resolver benchmark](https://github.com/isographlabs/isograph/pull
 
 ## Outside the contract
 
-The [contracts page](./contracts.md#contracts-for-correctness) describes known consequences of violating a contract. Once an exception escapes into pico-js, the engine state is unspecified. Two documented failure modes follow directly from the code.
+The [contracts page](./contracts.md#contracts-for-correctness) describes known consequences of violating a contract. Once an exception escapes into pico-js, the engine state is unspecified. One failure mode follows directly from the code.
 
-- A write inside an `onChange` to a source that a node with a callback depends on reaches `flushQueuedNodesOrDisposeMarkedNodes` (batch/batch.ts) with no batch open, which calls `refreshQueuedNodesAndNotifyCallbacks` without looking at the flush state. The nested `refreshQueuedNodesAndNotifyCallbacks` refreshes its flush queue, then its `notifyRetainsOfChangedNodes` starts at index 0 of the list of changed nodes. The outer `notifyRetainsOfChangedNodes` cleared that entry before it called the running `onChange`, and `changedCount` is still the outer count, which is at least 1, so the nested loop reads `value` of `undefined` and throws a `TypeError`. A write to a source that no node with a callback depends on returns from `markDependentsOfWrittenSource` with no flush queue, so `flushQueuedNodesOrDisposeMarkedNodes` only disposes the unneeded nodes it marked.
 - A computation that reads its own node, or a node above it, pulls a node that is not `CLEAN` (by C, with the running node counted as not `CLEAN`), and that pull reaches the running node's computation again, so the recursion does not end.
