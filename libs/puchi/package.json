@@ -16,6 +16,7 @@
   "scripts": {
     "compile-libs": "tsdown",
     "watch-libs": "tsdown --watch",
+    "test": "pnpm --filter @isograph/pico compile-libs && PICO_TARGET=development vitest run && PICO_TARGET=default vitest run",
     "prepack": "pnpm --filter @isograph/puchi... run compile-libs",
     "tsc": "tsc -b",
     "tsc-force": "tsc --build --clean && tsc --build --force"
@@ -24,7 +25,8 @@
     "@isograph/pico": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "vitest": "^2.1.2"
   },
   "repository": {
     "type": "git",

@@ -16,7 +16,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', 'tsconfig.json', 'tsconfig.build.json', 'tsdown.config.ts', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
+          key: passed-pico-js-${{ hashFiles('libs/pico-js/**', 'libs/puchi/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.npmrc', 'tsconfig.json', 'tsconfig.build.json', 'tsdown.config.ts', '.github/workflows/ci.yml', '.github/workflows/pico-js.yml') }}
       - uses: pnpm/action-setup@v4
         if: steps.passed.outputs.cache-hit != 'true'
       - name: Use Node.js 22
@@ -31,6 +31,9 @@ jobs:
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test
+      - name: Puchi against both Pico builds
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/puchi test
       - name: Random differential test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test:random

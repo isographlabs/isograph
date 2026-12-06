@@ -6,6 +6,10 @@ slug: /api
 
 These are the named exports of `@isograph/pico`. The [getting started examples](../README.md#getting-started) show a cached computation and a subscription. Pico assumes that values stay immutable and that computations are synchronous, pure and acyclic. A computation or change callback must handle any exception before it reaches Pico. The [contracts](./contracts.md) describe the consequences of breaking these assumptions.
 
+## Public and internal
+
+The public API is the named exports listed on this page and their TypeScript types. The only public field is `value` on a `SourceNode`, which is read-only, and the only assignable property is `scheduler.schedule`. `DerivedNode`, `CallingNode` and `Retain` are opaque: their types expose no fields. Every other property of a node, an edge or a retain, such as `status`, `firstDependent` or `onChange`, is internal. `@isograph/pico` ships these fields under shortened names, while `@isograph/pico/development` keeps the names from the source, so code that reads or writes an internal field, as `node.status` or as the string `'status'`, works against one build and breaks against the other. Internal fields can also change in any release.
+
 ## Creating nodes
 
 ```ts

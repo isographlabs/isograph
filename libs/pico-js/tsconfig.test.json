@@ -4,6 +4,11 @@
     "target": "ES2022",
     "noUnusedLocals": false
   },
-  "include": ["test/**/*.ts", "test-random/**/*.ts", "test-exhaustive/**/*.ts"],
+  "include": [
+    "test/**/*.ts",
+    "test-random/**/*.ts",
+    "test-exhaustive/**/*.ts",
+    "rename-fields.test.ts"
+  ],
   "exclude": ["**/node_modules", "**/dist"]
 }

@@ -17,10 +17,10 @@
   "scripts": {
     "compile-libs": "tsdown",
     "watch-libs": "tsdown --watch",
-    "test": "vitest run",
+    "test": "vitest run && tsdown && PICO_TARGET=development vitest run && PICO_TARGET=default vitest run",
     "test-watch": "vitest watch",
-    "test:random": "vitest run --config vitest.random.config.ts",
-    "test:exhaustive": "vitest run --config vitest.exhaustive.config.ts",
+    "test:random": "vitest run --config vitest.random.config.ts && tsdown && PICO_TARGET=development vitest run --config vitest.random.config.ts && PICO_TARGET=default vitest run --config vitest.random.config.ts",
+    "test:exhaustive": "vitest run --config vitest.exhaustive.config.ts && tsdown && PICO_TARGET=development vitest run --config vitest.exhaustive.config.ts && PICO_TARGET=default vitest run --config vitest.exhaustive.config.ts",
     "coverage": "vitest run --coverage",
     "prepack": "pnpm run test && pnpm run compile-libs",
     "tsc": "tsc -b",
@@ -28,6 +28,7 @@
   },
   "dependencies": {},
   "devDependencies": {
+    "esbuild": "0.21.5",
     "typescript": "5.6.3",
     "vitest": "^2.1.2"
   },
@@ -44,6 +45,12 @@
       "module": "./dist/index.mjs",
       "node": "./dist/index.cjs",
       "default": "./dist/index.mjs"
+    },
+    "./development": {
+      "module-sync": "./dist/development/index.mjs",
+      "module": "./dist/development/index.mjs",
+      "node": "./dist/development/index.cjs",
+      "default": "./dist/development/index.mjs"
     },
     "./package.json": "./package.json"
   }

@@ -18,6 +18,10 @@ pico-js prioritizes speed over convenience. The caller decides when a source val
 
 Install Pico with `npm install @isograph/pico`. The examples use named exports from `@isograph/pico`.
 
+`@isograph/pico/development` serves the same API with the field names of the source, for debugging. `@isograph/pico` shortens those names to keep bundles small.
+
+The two builds are separate copies of Pico: each has its own batch and scheduler, and a node created by one has field names the other does not read. An app uses one build throughout. To debug with `@isograph/pico/development`, alias `@isograph/pico` to it in your bundler, so that libraries that import Pico get the same build.
+
 ### Read a cached value
 
 ```ts

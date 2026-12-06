@@ -19,7 +19,6 @@ import {
   writeSource,
   type DerivedNode,
 } from '../src/index';
-import { drainReachedTimeLimit } from '../src/disposal/age-drain';
 import { internal } from './internal';
 import { statusOf } from './status';
 
@@ -646,7 +645,6 @@ describe('disposeOlderThanUpdates with a budget', () => {
       UNCOMPUTED,
       CLEAN,
     ]);
-    expect(drainReachedTimeLimit).toBe(false);
   });
 
   test('a drain cut off by its budget requests exactly one schedule call, at the next outermost operation, and none while idle', async () => {
@@ -659,7 +657,6 @@ describe('disposeOlderThanUpdates with a budget', () => {
     readDerivedOutsideComputation(reader);
     scheduleCalls = 0;
     expect(disposeOlderThanUpdates(1, deadlineAllowing(1))).toBe(2);
-    expect(drainReachedTimeLimit).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(scheduleCalls).toBe(0);
     readDerivedOutsideComputation(reader);
@@ -670,12 +667,13 @@ describe('disposeOlderThanUpdates with a budget', () => {
   test('a sequence of zero-time deadlines empties the old entries in as many drains as there are old entries', () => {
     const nodes = oldNodes(6);
     const zero: IdleDeadline = { didTimeout: true, timeRemaining: () => 0 };
-    let drains = 0;
-    do {
+    const disposed = () =>
+      nodes.filter((node) => statusOf(node) === UNCOMPUTED).length;
+    // Each drain disposes one old entry before it checks the time.
+    const disposedAfterEachDrain = nodes.map(() => {
       disposeOlderThanUpdates(1, zero);
-      drains += 1;
-    } while (drainReachedTimeLimit && drains <= nodes.length);
-    expect(drains).toBe(nodes.length);
-    expect(nodes.every((node) => statusOf(node) === UNCOMPUTED)).toBe(true);
+      return disposed();
+    });
+    expect(disposedAfterEachDrain).toEqual(nodes.map((_, index) => index + 1));
   });
 });
