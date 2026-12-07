@@ -575,7 +575,6 @@ mod tests {
                 text: QueryText(QUERY_TEXT.to_owned()),
                 file_name: file_name.map(|name| name.intern().to::<ArtifactFileName>()),
                 normalization_ast: NormalizationAst {
-                    discriminator_response_key: "__typename".intern().to(),
                     root: NormalizationRootRecord {
                         entity_name: entity("Query"),
                         id: FixedRecordId::root(),

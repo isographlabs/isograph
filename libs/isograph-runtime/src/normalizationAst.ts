@@ -1,9 +1,6 @@
 /** The default export of a `normalization_ast.ts` artifact, whose operation's root entity is
  * `TEntityName`. */
 export type NormalizationAst<TEntityName extends EntityName = EntityName> = {
-  /** The response key under which every composite response object holds its concrete
-   * entity's name. */
-  readonly discriminatorResponseKey: string;
   /** The record the top-level selections are written onto. */
   readonly root: NormalizationRootRecord<TEntityName>;
   readonly selections: NormalizationSelectionSet;
@@ -46,7 +43,8 @@ export type NormalizationCompositeTarget = {
 export type NormalizationEntity =
   /** Every response object is of `entityName`. */
   | { readonly kind: 'Known'; readonly entityName: EntityName }
-  /** The response object's value under `discriminatorResponseKey` names its entity. */
+  /** The response object's value under the config's `discriminatorResponseKey` names its
+   * entity. */
   | { readonly kind: 'Discriminator' };
 
 /** How a response object's record id is found. */

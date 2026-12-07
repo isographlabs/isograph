@@ -4,7 +4,7 @@ import feed from '../fixtures/store/src/__isograph/Query/Feed/normalization_ast'
 import petDetail from '../fixtures/store/src/__isograph/Query/PetDetail/normalization_ast';
 import petLists from '../fixtures/store/src/__isograph/Query/PetLists/normalization_ast';
 import { garbageCollect } from '../src/garbageCollection';
-import { normalize } from '../src/normalize';
+import { normalize } from './runtime';
 import type { EntityName } from '../src/normalizationAst';
 import type { RecordId, Store } from '../src/store';
 import {

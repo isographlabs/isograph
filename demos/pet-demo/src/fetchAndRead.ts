@@ -4,7 +4,7 @@ import {
   read,
   readAndSubscribe,
   type ReadResult,
-} from '@isograph/runtime';
+} from './isograph';
 import { HomeRouteEntrypoint as homeRoute } from './HomeRoute';
 import { mockNetworkFunction } from './mockNetwork';
 import { PetDetailRouteEntrypoint as petDetailRoute } from './PetDetailRoute';

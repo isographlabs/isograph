@@ -9,7 +9,7 @@ import {
   type RetainedQuery,
   type Store,
   unretainQuery,
-} from '../src/index';
+} from './runtime';
 import {
   deferredNetwork,
   petDetailResponse,

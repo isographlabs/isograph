@@ -13,7 +13,7 @@ import {
   readAndSubscribe,
   type SubscriptionResult,
   subscriptionSnapshot,
-} from '../src/index';
+} from './runtime';
 import { deferredNetwork, petDetailResponse, queryRoot } from './fixtures';
 
 afterEach(() => {

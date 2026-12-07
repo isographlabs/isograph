@@ -36,7 +36,7 @@ import petSummaryNormalizationAst from '../fixtures/store/src/__isograph/Query/P
 import petSummaryReaderArtifact from '../fixtures/store/src/__isograph/Query/PetSummary/resolver_reader';
 import searchNormalizationAst from '../fixtures/store/src/__isograph/Query/Search/normalization_ast';
 import searchReaderArtifact from '../fixtures/store/src/__isograph/Query/Search/resolver_reader';
-import { normalize } from '../src/normalize';
+import { normalize } from './runtime';
 import {
   read,
   readButDoNotEvaluate,

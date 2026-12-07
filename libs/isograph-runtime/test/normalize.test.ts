@@ -7,7 +7,7 @@ import petDetail from '../fixtures/store/src/__isograph/Query/PetDetail/normaliz
 import petLists from '../fixtures/store/src/__isograph/Query/PetLists/normalization_ast';
 import search from '../fixtures/store/src/__isograph/Query/Search/normalization_ast';
 import setTagline from '../fixtures/store/src/__isograph/Mutation/SetTagline/normalization_ast';
-import { normalize } from '../src/normalize';
+import { normalize } from './runtime';
 import type { JsonObject, JsonValue, Store, StoreLink } from '../src/store';
 import {
   petDetailPet,

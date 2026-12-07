@@ -54,10 +54,6 @@ pub(crate) fn kind(value: &str) -> ArtifactObjectEntry {
 
 fn ast_value(ast: &NormalizationAst) -> ArtifactValue {
     ArtifactValue::Object(vec![
-        entry(
-            "discriminatorResponseKey",
-            string(ast.discriminator_response_key),
-        ),
         entry("root", root_record_value(&ast.root)),
         entry("selections", selection_set_value(&ast.selections)),
     ])
@@ -272,7 +268,6 @@ mod tests {
 
     fn ast(root: &str, selections: Vec<NormalizationNode>) -> NormalizationAst {
         NormalizationAst {
-            discriminator_response_key: name("__typename"),
             root: NormalizationRootRecord {
                 entity_name: entity(root),
                 id: FixedRecordId::root(),
@@ -362,10 +357,6 @@ mod tests {
         assert_eq!(
             lines.last().copied(),
             "export default normalizationAst;".wrap_some()
-        );
-        assert!(
-            text.contains("discriminatorResponseKey: \"__typename\""),
-            "{text}"
         );
     }
 

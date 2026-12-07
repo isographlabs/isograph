@@ -1,4 +1,5 @@
 export type { IsographEntrypoint } from './entrypoint';
+export type { RuntimeConfig } from './config';
 export type {
   Argument,
   Arguments,
