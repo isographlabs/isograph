@@ -84,6 +84,14 @@ New edges prepend at `firstDependent`, so neither node needs a tail pointer: a s
 
 The runtime imports named states and bit masks from `src/state.ts`. Both package builds inline their numeric values, so a check such as `node.status === CLEAN` compiles to `node.status === 3`.
 
+## Field names in the build
+
+A minifier renames variables but keeps property names. The package therefore ships two builds. `@isograph/pico` resolves to the default build in `dist`, which renames the fields of nodes, edges and retains to abbreviations of one to three letters, so `node.status === CLEAN` ships as `node.st === 3` and `firstDependent` as `fd`. `@isograph/pico/development` serves the same API from the build in `dist/development`, which keeps the field names of `src`, for debugging. Each build has ESM and CommonJS files, a source map and its own type declarations, which are identical for the two builds.
+
+The map in `field-names.ts` fixes each short name, so the ESM and CommonJS builds agree. `value` keeps its name because `SourceNode` exposes it. Its type requires an entry for every string-named field of `MutableDerivedNode`, `MutableSourceNode`, `Edge` and `MutableRetain` except `value`, and no other entry, so `tsc` fails when a field has no short name. The default build renames each field wherever it appears as a property, a key or a string literal whose whole value is the field name, such as `'status'` in `Object.defineProperty(node, 'status', …)`. esbuild applies the map without checking it, so the build checks it: the build fails when two fields share a short name, and when a short name is also a property that the build keeps. The renaming shrinks the minified and gzipped bundle of the full entry by about 240 bytes.
+
+`pnpm test`, `pnpm test:random` and `pnpm test:exhaustive` run each suite against `src`, then build the package and run it against both builds. For the default build, the tests' own reads of internal fields are renamed with the same map. The assertions on `drainReachedTimeLimit`, which is module state of `src`, run only against `src`.
+
 ## Runtime checks
 
 Starting a batch checks whether one is already open. Callers enforce the restrictions on reads, writes, and computations described in the [contracts](./contracts.md).
