@@ -1,11 +1,11 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { selectionSetDataAreEqual } from './areEqualWithDeepComparison';
+import type { EntityName } from './normalizationAst';
 import type {
-  EntityName,
   ReaderArtifact,
   ResolverParam,
   SelectionSetData,
-} from './artifacts';
+} from './readerAst';
 import type { IsographEnvironment } from './environment';
 import {
   readButDoNotEvaluate,

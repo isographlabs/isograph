@@ -2,7 +2,7 @@ import type {
   ReaderSelection,
   ReaderSelectionSet,
   SelectionSetData,
-} from './artifacts';
+} from './readerAst';
 import { isArray } from './util';
 
 /** Whether two reads of `selections` hold equal values, upstream's rule. */

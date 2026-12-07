@@ -1,11 +1,7 @@
 import { type ItemCleanupPair, ParentCache } from '@isograph/disposable-types';
-import type {
-  EntityName,
-  ExtractParameters,
-  IsographEntrypoint,
-  NormalizationAst,
-  ResolverParam,
-} from './artifacts';
+import type { IsographEntrypoint } from './entrypoint';
+import type { EntityName, NormalizationAst } from './normalizationAst';
+import type { ExtractParameters, ResolverParam } from './readerAst';
 import { check } from './check';
 import {
   type IsographEnvironment,

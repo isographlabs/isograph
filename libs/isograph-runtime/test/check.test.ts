@@ -7,7 +7,7 @@ import nestedQuery from '../fixtures/store/src/__isograph/Query/NestedQuery/norm
 import petDetail from '../fixtures/store/src/__isograph/Query/PetDetail/normalization_ast';
 import petLists from '../fixtures/store/src/__isograph/Query/PetLists/normalization_ast';
 import search from '../fixtures/store/src/__isograph/Query/Search/normalization_ast';
-import type { NormalizationAst } from '../src/artifacts';
+import type { NormalizationAst } from '../src/normalizationAst';
 import { check } from '../src/check';
 import { normalize } from '../src/normalize';
 import type { JsonObject, Store, Variables } from '../src/store';

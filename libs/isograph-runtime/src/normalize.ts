@@ -3,7 +3,7 @@ import type {
   NormalizationCompositeTarget,
   NormalizationSelection,
   NormalizationSelectionSet,
-} from './artifacts';
+} from './normalizationAst';
 import { recordLink } from './recordId';
 import type {
   CompositeValue,
