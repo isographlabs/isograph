@@ -13,9 +13,6 @@ use crate::merged_selection::{
 /// The normalization AST of one query's response.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NormalizationAst {
-    /// The protocol's discriminator, selected with no alias in every composite response
-    /// object: its selectable name is its response key.
-    pub discriminator_response_key: SelectableName,
     /// The record the top-level selections are written onto.
     pub root: NormalizationRootRecord,
     pub selections: NormalizationSelectionSet,
@@ -107,11 +104,9 @@ pub struct IntegerOutOfRange(pub i64);
 /// `selections`.
 pub fn normalization_ast(
     selections: &CompletedSelectionMap,
-    discriminator_response_key: SelectableName,
     root_entity: EntityName,
 ) -> Result<NormalizationAst, IntegerOutOfRange> {
     NormalizationAst {
-        discriminator_response_key,
         root: NormalizationRootRecord {
             entity_name: root_entity,
             id: FixedRecordId::root(),
@@ -331,8 +326,7 @@ mod tests {
             roots.reference(),
         )
         .expect("the test's top level completes");
-        normalization_ast(completed.reference(), name("__typename"), entity("Query"))
-            .expect("the test has no integers")
+        normalization_ast(completed.reference(), entity("Query")).expect("the test has no integers")
     }
 
     #[test]
@@ -360,7 +354,6 @@ mod tests {
                 id: FixedRecordId::root(),
             }
         );
-        assert_eq!(ast.discriminator_response_key, name("__typename"));
         assert_eq!(
             ast.selections,
             NormalizationSelectionSet(vec![NormalizationNode::Selection(NormalizationSelection {

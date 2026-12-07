@@ -89,12 +89,8 @@ pub fn query_for_entrypoint<TProfile: CompilationProfile>(
         roots.reference(),
     )
     .map_err(EntrypointQueryError::TopLevel)?;
-    let normalization_ast = normalization_ast(
-        selections.reference(),
-        TProfile::NetworkProtocol::discriminator(),
-        roots.operation,
-    )
-    .map_err(EntrypointQueryError::IntegerOutOfRange)?;
+    let normalization_ast = normalization_ast(selections.reference(), roots.operation)
+        .map_err(EntrypointQueryError::IntegerOutOfRange)?;
     let ProtocolQueryText { text, file_name } = TProfile::NetworkProtocol::query_text(
         protocol_options(db).reference(),
         &EntrypointOperation {

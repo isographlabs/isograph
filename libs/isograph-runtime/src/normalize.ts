@@ -1,3 +1,4 @@
+import type { RuntimeConfig } from './config';
 import type {
   NormalizationAst,
   NormalizationCompositeTarget,
@@ -29,6 +30,7 @@ type ResponsePath = ReadonlyArray<string | number>;
 /** Writes `response` into `store` from `ast.root` down, by `ast` and `variables`. Throws on a
  * response that does not match `ast` (Errors). */
 export function normalize(
+  config: RuntimeConfig,
   store: Store,
   ast: NormalizationAst,
   response: JsonObject,
@@ -36,7 +38,7 @@ export function normalize(
 ): void {
   const normalization: Normalization = {
     store,
-    discriminatorResponseKey: ast.discriminatorResponseKey,
+    discriminatorResponseKey: config.discriminatorResponseKey,
     variables,
   };
   writeSelections(

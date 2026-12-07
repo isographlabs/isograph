@@ -1,7 +1,6 @@
 import type { NormalizationAst } from '@isograph/runtime';
 
 const normalizationAst: NormalizationAst<'Query'> = {
-  discriminatorResponseKey: '__typename',
   root: {
     entityName: 'Query',
     id: '__ROOT',

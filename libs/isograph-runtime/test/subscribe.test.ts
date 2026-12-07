@@ -29,7 +29,7 @@ import {
   type SubscriptionResult,
   subscriptionSnapshot,
   type Variables,
-} from '../src/index';
+} from './runtime';
 import {
   deferredNetwork,
   feedResponse,

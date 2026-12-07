@@ -1,4 +1,5 @@
 import { type ItemCleanupPair, ParentCache } from '@isograph/disposable-types';
+import type { RuntimeConfig } from './config';
 import type { IsographEntrypoint } from './entrypoint';
 import type { EntityName, NormalizationAst } from './normalizationAst';
 import type { ExtractParameters, ResolverParam } from './readerAst';
@@ -42,6 +43,7 @@ export function getOrCreateCacheForArtifact<
   TOutput,
   TEntityName extends EntityName,
 >(
+  config: RuntimeConfig,
   environment: IsographEnvironment,
   entrypoint: IsographEntrypoint<TParam, TOutput, TEntityName>,
   variables: ExtractParameters<TParam>,
@@ -54,7 +56,7 @@ export function getOrCreateCacheForArtifact<
     return existing;
   }
   const created = new ParentCache(() =>
-    fetchEntrypoint(environment, entrypoint, variables, fetchOptions),
+    fetchEntrypoint(config, environment, entrypoint, variables, fetchOptions),
   );
   environment.networkRequestCache.set(key, created);
   return created;
@@ -69,6 +71,7 @@ export function fetchEntrypoint<
   TOutput,
   TEntityName extends EntityName,
 >(
+  config: RuntimeConfig,
   environment: IsographEnvironment,
   entrypoint: IsographEntrypoint<TParam, TOutput, TEntityName>,
   variables: ExtractParameters<TParam>,
@@ -77,6 +80,7 @@ export function fetchEntrypoint<
   switch (fetchOptions?.shouldFetch ?? DEFAULT_SHOULD_FETCH_VALUE) {
     case 'Yes':
       return makeNetworkRequest(
+        config,
         environment,
         entrypoint,
         variables,
@@ -96,7 +100,13 @@ export function fetchEntrypoint<
             entrypoint.normalizationAst,
             variables,
           )
-        : makeNetworkRequest(environment, entrypoint, variables, fetchOptions);
+        : makeNetworkRequest(
+            config,
+            environment,
+            entrypoint,
+            variables,
+            fetchOptions,
+          );
   }
 }
 
@@ -125,6 +135,7 @@ function makeNetworkRequest<
   TOutput,
   TEntityName extends EntityName,
 >(
+  config: RuntimeConfig,
   environment: IsographEnvironment,
   entrypoint: IsographEntrypoint<TParam, TOutput, TEntityName>,
   variables: ExtractParameters<TParam>,
@@ -137,6 +148,7 @@ function makeNetworkRequest<
         return;
       }
       normalize(
+        config,
         environment.store,
         entrypoint.normalizationAst,
         response,

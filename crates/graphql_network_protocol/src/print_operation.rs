@@ -1012,8 +1012,8 @@ mod tests {
             roots.reference(),
         )
         .expect("the test's top level completes");
-        let ast = normalization_ast(completed.reference(), name("__typename"), operation)
-            .expect("the test's integers fit");
+        let ast =
+            normalization_ast(completed.reference(), operation).expect("the test's integers fit");
         let plan = GraphQLFetchPlan {
             operation_type,
             wrapper: EntrypointWrapper::Unwrapped(roots),
@@ -1173,7 +1173,6 @@ mod tests {
                 "{}",
                 text.0
             );
-            assert_eq!(ast.discriminator_response_key, name("__typename"));
         }
     }
 
@@ -1352,7 +1351,7 @@ mod tests {
         )
         .expect("the map has a selection");
         assert_eq!(
-            normalization_ast(completed.reference(), name("__typename"), entity("Query")),
+            normalization_ast(completed.reference(), entity("Query")),
             IntegerOutOfRange(4_294_967_296).wrap_err()
         );
         let in_range = CompletedSelectionMap::top_level::<GraphQLNetworkProtocol>(
@@ -1364,9 +1363,7 @@ mod tests {
             root_entities_of(OperationType::Query).reference(),
         )
         .expect("the map has a selection");
-        assert!(
-            normalization_ast(in_range.reference(), name("__typename"), entity("Query")).is_ok()
-        );
+        assert!(normalization_ast(in_range.reference(), entity("Query")).is_ok());
     }
 
     /// The plan of an operation of `operation_type`, with `Query` and `Mutation` as root

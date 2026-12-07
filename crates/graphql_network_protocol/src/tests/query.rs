@@ -631,10 +631,6 @@ fn the_pet_demo_asts_are_their_queries_without_the_discriminator() {
             },
             "{field}"
         );
-        assert_eq!(
-            artifact.normalization_ast.discriminator_response_key,
-            selectable("__typename")
-        );
     }
 }
 
