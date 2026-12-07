@@ -2,7 +2,7 @@ import type {
   Arguments,
   ArgumentValue,
   NormalizationSelection,
-} from './artifacts';
+} from './normalizationAst';
 import type { JsonValue, StoreKey, Variables } from './store';
 import { ownValue, stableCopy } from './util';
 

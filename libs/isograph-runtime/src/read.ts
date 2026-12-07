@@ -1,13 +1,11 @@
+import type { Arguments, ArgumentValue, EntityName } from './normalizationAst';
 import type {
-  Arguments,
-  ArgumentValue,
-  EntityName,
   ReaderArtifact,
   ReaderSelection,
   ReaderSelectionSet,
   ResolverParam,
   SelectionSetData,
-} from './artifacts';
+} from './readerAst';
 import {
   linkAt,
   storeRecord,

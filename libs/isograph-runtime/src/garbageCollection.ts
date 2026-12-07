@@ -2,7 +2,7 @@ import type {
   EntityName,
   NormalizationAst,
   NormalizationSelectionSet,
-} from './artifacts';
+} from './normalizationAst';
 import type {
   RecordId,
   Store,

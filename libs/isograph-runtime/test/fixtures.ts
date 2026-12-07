@@ -1,7 +1,7 @@
 import type {
   NormalizationSelection,
   NormalizationSelectionSet,
-} from '../src/artifacts';
+} from '../src/normalizationAst';
 import type {
   IsographNetworkFunction,
   IsographOperation,

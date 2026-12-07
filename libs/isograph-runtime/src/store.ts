@@ -1,4 +1,4 @@
-import type { EntityName } from './artifacts';
+import type { EntityName } from './normalizationAst';
 import { isArray, ownValue } from './util';
 
 /** Every record: `EntityName`, then record id, then the record. */

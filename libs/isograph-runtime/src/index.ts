@@ -1,11 +1,10 @@
+export type { IsographEntrypoint } from './entrypoint';
 export type {
   Argument,
   Arguments,
   ArgumentValue,
   Condition,
   EntityName,
-  ExtractParameters,
-  IsographEntrypoint,
   NormalizationAst,
   NormalizationCompositeTarget,
   NormalizationConditional,
@@ -15,6 +14,9 @@ export type {
   NormalizationRootRecord,
   NormalizationSelection,
   NormalizationSelectionSet,
+} from './normalizationAst';
+export type {
+  ExtractParameters,
   ReaderArtifact,
   ReaderLinkedSelection,
   ReaderRefinementSelection,
@@ -24,7 +26,7 @@ export type {
   ReaderSelectionSet,
   ResolverParam,
   SelectionSetData,
-} from './artifacts';
+} from './readerAst';
 export type {
   CompositeValue,
   JsonObject,

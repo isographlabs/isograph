@@ -5,7 +5,7 @@ import type {
   NormalizationEntity,
   NormalizationIdentity,
   NormalizationSelection,
-} from './artifacts';
+} from './normalizationAst';
 import type { JsonObject, RecordId, StoreLink, Variables } from './store';
 import { argumentChunks } from './storeKey';
 import { ownValue } from './util';

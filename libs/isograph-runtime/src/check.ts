@@ -1,4 +1,7 @@
-import type { NormalizationAst, NormalizationSelectionSet } from './artifacts';
+import type {
+  NormalizationAst,
+  NormalizationSelectionSet,
+} from './normalizationAst';
 import type { Store, StoreLink, StoreRecord, Variables } from './store';
 import { linksIn, storeRecord } from './store';
 import { storeKey } from './storeKey';
