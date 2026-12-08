@@ -58,7 +58,7 @@ from_ref_args=(--all-files)
 if git rev-parse --verify --quiet HEAD >/dev/null; then
   parent=$(git rev-parse HEAD)
   parents=(-p "$parent")
-  from_ref_args=(--from-ref "$parent" --to-ref HEAD --files .)
+  from_ref_args=(--from-ref "$parent" --to-ref HEAD)
 fi
 if [[ -f "$git_dir/MERGE_HEAD" ]]; then
   while read -r p; do
@@ -120,13 +120,13 @@ if [[ -f "$wt/pnpm-lock.yaml" ]]; then
   fi
 fi
 
-if ! command -v pre-commit >/dev/null; then
-  echo "precommit-in-worktree: pre-commit not on PATH" >&2
+if ! command -v prek >/dev/null; then
+  echo "precommit-in-worktree: prek not on PATH (brew install prek)" >&2
   exit 1
 fi
 
 set +e
-(cd "$wt" && pre-commit run "${from_ref_args[@]}" --hook-stage pre-commit)
+(cd "$wt" && prek run "${from_ref_args[@]}" --stage pre-commit)
 status=$?
 set -e
 if [[ "$status" -ne 0 ]]; then

@@ -39,17 +39,17 @@ EOF
   chmod +x "$bindir/pnpm"
 }
 
-write_precommit_mock() {
+write_prek_mock() {
   local bindir="$1"
   local body="$2"
-  cat > "$bindir/pre-commit" <<EOF
+  cat > "$bindir/prek" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "\$PWD" > "$bindir/cwd"
 printf '%s\n' "\$*" > "$bindir/args"
 $body
 EOF
-  chmod +x "$bindir/pre-commit"
+  chmod +x "$bindir/prek"
 }
 
 git_ident() {
@@ -91,7 +91,7 @@ bindir="$root/ok/bin"
 init_with_head "$repo"
 stage_and_dirty "$repo"
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test")
 status=$?
@@ -102,7 +102,6 @@ wt=$(expected_wt "$repo")
 assert_eq "$(cd "$(cat "$bindir/cwd")" && pwd -P)" "$(cd "$wt" && pwd -P)" "mock cwd"
 assert_contains "$(cat "$bindir/args")" "--from-ref" "mock args from-ref"
 assert_contains "$(cat "$bindir/args")" "--to-ref HEAD" "mock args to-ref"
-assert_contains "$(cat "$bindir/args")" "--files ." "mock args files"
 
 # mock exits 1
 repo="$root/fail/repo"
@@ -110,7 +109,7 @@ bindir="$root/fail/bin"
 init_with_head "$repo"
 stage_and_dirty "$repo"
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 1"
+write_prek_mock "$bindir" "exit 1"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/fail/out" 2>&1
 status=$?
@@ -124,7 +123,7 @@ bindir="$root/fixer/bin"
 init_with_head "$repo"
 stage_and_dirty "$repo"
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "echo patched > file.txt
+write_prek_mock "$bindir" "echo patched > file.txt
 exit 1"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/fixer/out" 2>&1
@@ -143,7 +142,7 @@ echo extra > "$repo/extra.txt"
 make_mocks "$bindir"
 idx=$(git -C "$repo" rev-parse --path-format=absolute --git-path index)
 gdir=$(git -C "$repo" rev-parse --path-format=absolute --git-dir)
-write_precommit_mock "$bindir" "GIT_INDEX_FILE='$idx' git --git-dir='$gdir' --work-tree='$repo' add extra.txt
+write_prek_mock "$bindir" "GIT_INDEX_FILE='$idx' git --git-dir='$gdir' --work-tree='$repo' add extra.txt
 exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/idx/out" 2>&1
@@ -163,7 +162,7 @@ temp_index="$repo/.git/test-index"
 GIT_INDEX_FILE="$temp_index" git -C "$repo" read-tree HEAD
 GIT_INDEX_FILE="$temp_index" git -C "$repo" add a.txt
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" GIT_INDEX_FILE="$temp_index" "$under_test")
 status=$?
@@ -184,7 +183,7 @@ git -C "$repo" add file.txt
 git -C "$repo" commit -q -m main
 git -C "$repo" merge --no-edit side >/dev/null 2>&1 || true
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 wt=$(expected_wt "$repo")
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/unmerged/out" 2>&1
@@ -205,7 +204,7 @@ git -C "$repo" add -N n.txt
 echo staged > "$repo/staged.txt"
 git -C "$repo" add staged.txt
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 wt=$(expected_wt "$repo")
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/intent/out" 2>&1
@@ -225,7 +224,7 @@ git -C "$repo" update-index --assume-unchanged file.txt
 echo staged > "$repo/staged.txt"
 git -C "$repo" add staged.txt
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test")
 status=$?
@@ -242,7 +241,7 @@ echo x > "$repo/f.txt"
 echo lock > "$repo/pnpm-lock.yaml"
 git -C "$repo" add f.txt pnpm-lock.yaml
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test")
 status=$?
@@ -262,7 +261,7 @@ wt=$(expected_wt "$repo")
 mkdir -p "$wt"
 echo keep > "$wt/marker"
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/plain/out" 2>&1
 status=$?
@@ -284,7 +283,7 @@ echo precious > "$wt/file"
 git -C "$wt" add file
 git -C "$wt" commit -q -m foreign
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test") >"$root/foreign/out" 2>&1
 status=$?
@@ -299,7 +298,7 @@ bindir="$root/refuse/bin"
 init_with_head "$repo"
 stage_and_dirty "$repo"
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test")
 status=$?
@@ -325,7 +324,7 @@ echo '{}' > "$repo/libs/kept/package.json"
 git -C "$repo" add .gitignore crates libs
 git -C "$repo" commit -q -m crates
 make_mocks "$bindir"
-write_precommit_mock "$bindir" "exit 0"
+write_prek_mock "$bindir" "exit 0"
 stage_and_dirty "$repo"
 set +e
 (cd "$repo" && PATH="$bindir:$PATH" "$under_test")
