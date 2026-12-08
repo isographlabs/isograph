@@ -3,7 +3,7 @@
 ```ts
 // Existing APIs, imported as they are
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type PromiseWrapper, readPromise, wrapPromise } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
+import { type PromiseWrapper, readPromise, wrapPromise, wrapResolvedValue } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
 import { useLazyDisposableState } from '@isograph/react-disposable-state'; // upstream
 
 // New: all work happens in loaders; reading does none.
@@ -15,10 +15,11 @@ export type Loader<TParams, TValue> = (params: TParams) => ItemCleanupPair<Promi
 export const A = iso(`
   field Root.A @component {
     user { name }
+    randomNum
     B
   }
 `)(function A({ data }) {
-  return <div>{data.user.name}<data.B /></div>;
+  return <div>{data.user.name} {data.randomNum}<data.B /></div>;
 });
 ```
 
@@ -27,10 +28,21 @@ export const A = iso(`
 export const B = iso(`
   field Root.B @component {
     user { email __refetch }
+    randomNum
   }
 `)(function B({ data }) {
-  return <span>{data.user.email}<button onClick={data.user.__refetch}>Refresh</button></span>;
+  return <span>{data.user.email} {data.randomNum}<button onClick={data.user.__refetch}>Refresh</button></span>;
 });
+```
+
+```ts
+// from src/randomNum.ts: written by the user. Its value is constructed in its loader, never in render.
+export const randomNum = iso(`field Root.randomNum`)(/* ... */);
+```
+
+```ts
+// provided (how is punted): src/__isograph/Root/randomNum/loader.ts.
+export const loader: Loader<{}, number> = () => [wrapResolvedValue(Math.random()), () => {}];
 ```
 
 ```ts
@@ -43,12 +55,12 @@ export const loader: Loader<{}, { name: string; email: string }> = () => [wrapPr
 // Receives what A selects, already constructed; constructs nothing it selects.
 import { A } from '../../../A';
 
-export const loader: Loader<{ user: PromiseWrapper<{ name: string }>; B: PromiseWrapper<ComponentType> }, ComponentType> = (selected) => {
+export const loader: Loader<{ user: PromiseWrapper<{ name: string }>; randomNum: PromiseWrapper<number>; B: PromiseWrapper<ComponentType> }, ComponentType> = (selected) => {
   console.log('creating A');
   const value = wrapPromise(
     selected.user.promise.then((u) => () => {
       const BComponent = readPromise(selected.B); // render only reads
-      return <A data={{ user: { name: u.name }, B: BComponent }} />;
+      return <A data={{ user: { name: u.name }, randomNum: readPromise(selected.randomNum), B: BComponent }} />;
     }),
   );
   return [value, () => console.log('destroying A')];
@@ -59,10 +71,14 @@ export const loader: Loader<{ user: PromiseWrapper<{ name: string }>; B: Promise
 // provided (how is punted): src/__isograph/Root/B/loader.tsx. Identical wherever B is selected.
 import { B } from '../../../B';
 
-export const loader: Loader<{ user: PromiseWrapper<{ email: string }>; refetchUser: () => void }, ComponentType> = (selected) => {
+export const loader: Loader<{ user: PromiseWrapper<{ email: string }>; refetchUser: () => void; randomNum: PromiseWrapper<number> }, ComponentType> = (selected) => {
   console.log('creating B');
   return [
-    wrapPromise(selected.user.promise.then((u) => () => <B data={{ user: { email: u.email, __refetch: selected.refetchUser } }} />)),
+    wrapPromise(
+      selected.user.promise.then((u) => () => (
+        <B data={{ user: { email: u.email, __refetch: selected.refetchUser }, randomNum: readPromise(selected.randomNum) }} />
+      )),
+    ),
     () => console.log('destroying B'),
   ];
 };
@@ -73,6 +89,7 @@ export const loader: Loader<{ user: PromiseWrapper<{ email: string }>; refetchUs
 // Only the entrypoint knows the merged selection set, so it constructs each merged position exactly once,
 // unconditionally and immediately, and hands each field what it selected.
 import { loader as userLoader } from '../user/loader';
+import { loader as randomNumLoader } from '../randomNum/loader';
 import { loader as ALoader } from './loader';
 import { loader as BLoader } from '../B/loader';
 
@@ -82,12 +99,15 @@ export const entrypoint: Loader<{}, ComponentType> = (variables) => {
   // User.__refetch: fetches the merged { name email } again. How readers see the result is punted.
   const refetchUser = () => { fetchJson('/user') /* ... */; };
 
-  // Root.B
-  const [b, releaseB] = BLoader({ user, refetchUser });
-  // Root.A
-  const [a, releaseA] = ALoader({ user, B: b });
+  // Root.randomNum, selected by A and by B. Constructed once: A and B render the same number.
+  const [randomNum, releaseRandomNum] = randomNumLoader({});
 
-  return [a, () => { releaseA(); releaseB(); releaseUser(); }];
+  // Root.B
+  const [b, releaseB] = BLoader({ user, refetchUser, randomNum });
+  // Root.A
+  const [a, releaseA] = ALoader({ user, randomNum, B: b });
+
+  return [a, () => { releaseA(); releaseB(); releaseRandomNum(); releaseUser(); }];
 };
 ```
 
