@@ -10,6 +10,7 @@ import {
   loadEntrypoint,
   type PromiseWrapper,
   wrapResolvedValue,
+  type VariableName,
 } from '@isograph/runtime';
 import linePlan from './__isograph/Order/lines/load_plan.ts';
 import { log, logged } from './log.ts';
@@ -119,8 +120,8 @@ export const lines = ({
       const items = o.lines.map(
         ({ productId, quantity }) =>
           loadEntrypoint(linePlan, {
-            productId,
-            quantity,
+            ['productId' as VariableName]: productId,
+            ['quantity' as VariableName]: quantity,
           }) as ItemCleanupPair<LineItem>,
       );
       return [

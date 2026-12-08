@@ -11,7 +11,7 @@ export function App() {
   // Constructs the entrypoint once, after the first render. Construction starts the /user request; the cleanup calls
   // every field's cleanup, which cancels any request still in flight.
   useEffect(() => {
-    const [value, cleanup] = loadHomePage({});
+    const [value, cleanup] = loadHomePage();
     setHomePage(() => value);
     return cleanup;
   }, []);

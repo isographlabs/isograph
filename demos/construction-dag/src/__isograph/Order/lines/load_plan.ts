@@ -8,6 +8,7 @@ import {
   type LoadPlan,
   type ArgumentName,
   type SelectionName,
+  type VariableName,
 } from '@isograph/runtime';
 import {
   lineTotal,
@@ -23,8 +24,14 @@ const loadPlan: LoadPlan = [
     kind: 'Field',
     field: () => orderLine,
     args: {
-      ['productId' as ArgumentName]: { kind: 'Variable', name: 'productId' },
-      ['quantity' as ArgumentName]: { kind: 'Variable', name: 'quantity' },
+      ['productId' as ArgumentName]: {
+        kind: 'Variable',
+        name: 'productId' as VariableName,
+      },
+      ['quantity' as ArgumentName]: {
+        kind: 'Variable',
+        name: 'quantity' as VariableName,
+      },
     },
     parentRecord: null,
     selects: {},

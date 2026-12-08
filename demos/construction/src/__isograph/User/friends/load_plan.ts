@@ -9,6 +9,7 @@ import {
   type LoadPlan,
   type ArgumentName,
   type SelectionName,
+  type VariableName,
 } from '@isograph/runtime';
 import {
   avatarUrl,
@@ -40,7 +41,9 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => userById,
-    args: { ['id' as ArgumentName]: { kind: 'Variable', name: 'id' } },
+    args: {
+      ['id' as ArgumentName]: { kind: 'Variable', name: 'id' as VariableName },
+    },
     parentRecord: null,
     selects: {},
   },

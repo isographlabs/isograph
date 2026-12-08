@@ -5,12 +5,12 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   loadEntrypoint,
   type PromiseWrapper,
-  type Variables,
+  type VariableName,
 } from '@isograph/runtime';
 import loadPlan from './load_plan.ts';
 
 // `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, OrderSummary's value.
-export default (variables: Variables) =>
-  loadEntrypoint(loadPlan, variables) as ItemCleanupPair<
-    PromiseWrapper<string>
-  >;
+export default (variables: { readonly orderId: string }) =>
+  loadEntrypoint(loadPlan, {
+    ['orderId' as VariableName]: variables.orderId,
+  }) as ItemCleanupPair<PromiseWrapper<string>>;

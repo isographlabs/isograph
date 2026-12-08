@@ -14,6 +14,7 @@ export {
   type SelectionName,
   type SelectionSetNode,
   type Selects,
+  type VariableName,
   type Variables,
 } from './loadPlan';
 export {

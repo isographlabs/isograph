@@ -5,6 +5,7 @@ import {
   loadEntrypoint,
   readPromise,
   wrapResolvedValue,
+  type VariableName,
 } from '@isograph/runtime';
 import { Suspense } from 'react';
 import friendPlan from './__isograph/User/friends/load_plan';
@@ -45,7 +46,10 @@ export const friends = ({
   chainDisposable(self, (u) => {
     // `loadEntrypoint` returns `unknown`; the compiler would type the item plan's value.
     const items = (u?.friendIds ?? []).map(
-      (id) => loadEntrypoint(friendPlan, { id }) as ItemCleanupPair<Friend>,
+      (id) =>
+        loadEntrypoint(friendPlan, {
+          ['id' as VariableName]: id,
+        }) as ItemCleanupPair<Friend>,
     );
     return [
       wrapResolvedValue<ReadonlyArray<Friend>>(items.map(([friend]) => friend)),

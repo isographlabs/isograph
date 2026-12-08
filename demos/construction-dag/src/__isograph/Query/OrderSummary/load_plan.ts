@@ -9,6 +9,7 @@ import {
   type LoadPlan,
   type ArgumentName,
   type SelectionName,
+  type VariableName,
 } from '@isograph/runtime';
 import {
   convertedTotal,
@@ -37,7 +38,12 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => order,
-    args: { ['id' as ArgumentName]: { kind: 'Variable', name: 'orderId' } },
+    args: {
+      ['id' as ArgumentName]: {
+        kind: 'Variable',
+        name: 'orderId' as VariableName,
+      },
+    },
     parentRecord: 0,
     selects: {},
   },

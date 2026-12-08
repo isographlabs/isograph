@@ -25,7 +25,7 @@ subscribeToLog((entry) => {
 
 // Constructs the entrypoint exactly once, on page load. Construction starts the /user request; every later request
 // starts in a field's constructor when the data it depends on arrives. Rendering HomePage only reads values.
-const [HomePage, cleanup] = loadHomePage({});
+const [HomePage, cleanup] = loadHomePage();
 container.append(HomePage({}), logList);
 
 // The cleanup calls every field's cleanup, which cancels any request still in flight. It runs on `pagehide`, which

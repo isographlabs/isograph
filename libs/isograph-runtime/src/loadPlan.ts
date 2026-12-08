@@ -39,7 +39,7 @@ export type Selects = { readonly [alias: SelectionName]: number };
 export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
 export type ArgumentValue =
-  | { readonly kind: 'Variable'; readonly name: string }
+  | { readonly kind: 'Variable'; readonly name: VariableName }
   | { readonly kind: 'Literal'; readonly value: number | boolean | null }
   | { readonly kind: 'String'; readonly value: string }
   | {
@@ -48,8 +48,10 @@ export type ArgumentValue =
     }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
-/** The entrypoint's variables by name. */
-export type Variables = { readonly [name: string]: JsonValue };
+declare const variableNameBrand: unique symbol;
+export type VariableName = string & { readonly [variableNameBrand]: true };
+
+export type Variables = { readonly [name: VariableName]: JsonValue };
 
 export type JsonValue =
   | null
