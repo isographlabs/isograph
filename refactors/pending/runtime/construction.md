@@ -69,9 +69,9 @@ export const loader: Loader<PromiseWrapper<{ email: string }>, ComponentType> = 
 
 ```tsx
 // from src/app.tsx: written by the user. The root loads, then reads.
-import { loader as ALoader } from './__isograph/Root/A/loader';
+const loadA = iso(`entrypoint Root.A`); // Babel replaces this with an import of Root/A/loader
 
-const parentCache = new ParentCache(() => ALoader({}));
+const parentCache = new ParentCache(() => loadA({}));
 
 function App() {
   const { state } = useLazyDisposableState(parentCache);
