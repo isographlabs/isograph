@@ -101,6 +101,7 @@ const randomDelayMs = (): number => 500 + Math.random() * 1500;
 type FakeUser = {
   readonly avatarUrl: string;
   readonly bestFriendId: string | null;
+  readonly friendIds: ReadonlyArray<string>;
 };
 
 function avatarDataUri(color: string, label: string): string {
@@ -113,8 +114,31 @@ function avatarDataUri(color: string, label: string): string {
 }
 
 const users: { readonly [id: string]: FakeUser } = {
-  u1: { avatarUrl: avatarDataUri('#777777', 'u1'), bestFriendId: 'u2' },
-  u2: { avatarUrl: avatarDataUri('#2a7a4b', 'u2'), bestFriendId: null },
+  u1: {
+    avatarUrl: avatarDataUri('#777777', 'u1'),
+    bestFriendId: 'u2',
+    friendIds: ['u3', 'u4', 'u5'],
+  },
+  u2: {
+    avatarUrl: avatarDataUri('#2a7a4b', 'u2'),
+    bestFriendId: null,
+    friendIds: [],
+  },
+  u3: {
+    avatarUrl: avatarDataUri('#2b5fa8', 'u3'),
+    bestFriendId: null,
+    friendIds: [],
+  },
+  u4: {
+    avatarUrl: avatarDataUri('#a8432b', 'u4'),
+    bestFriendId: null,
+    friendIds: [],
+  },
+  u5: {
+    avatarUrl: avatarDataUri('#7a2ba8', 'u5'),
+    bestFriendId: null,
+    friendIds: [],
+  },
 };
 
 /** The signed-in user, whom `/user` returns. */
@@ -132,26 +156,26 @@ function respond(url: string): FakeUser | null {
 }
 
 /**
- * A fake fetch. It starts the request now and answers from an in-memory table after a random delay, logging when each
- * request starts and ends so the request waterfall shows up in the log. The cleanup cancels the request if it has not
- * ended; the wrapper of a cancelled request never settles.
+ * Starts a fake request named `name` now. The wrapper resolves with `answer()` after a random delay, or rejects with what
+ * `answer` throws. The log shows when each request starts and ends, so the request waterfall shows up in it. The
+ * cleanup cancels the request if it has not ended; the wrapper of a cancelled request never settles.
  */
-export function fetchDisposable<T>(
-  url: string,
+function fakeRequest<T>(
+  name: string,
+  answer: () => T,
 ): ItemCleanupPair<PromiseWrapper<T>> {
-  log(`request ${url} start`);
+  log(`request ${name} start`);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const promise = new Promise<Exclude<T, NotSet>>((resolve, reject) => {
     timer = setTimeout(() => {
       ended = true;
       try {
-        // As with a real fetch's JSON, the caller states the body's type T.
-        const body = respond(url) as Exclude<T, NotSet>;
-        log(`request ${url} end`);
+        const body = answer() as Exclude<T, NotSet>;
+        log(`request ${name} end`);
         resolve(body);
       } catch (error) {
-        log(`request ${url} failed`);
+        log(`request ${name} failed`);
         reject(error);
       }
     }, randomDelayMs());
@@ -162,8 +186,38 @@ export function fetchDisposable<T>(
       clearTimeout(timer);
       if (!ended) {
         ended = true;
-        log(`request ${url} cancelled`);
+        log(`request ${name} cancelled`);
       }
     },
   ];
+}
+
+/**
+ * A fake fetch. It starts the request now and answers from an in-memory table after a random delay. The cleanup cancels the
+ * request if it has not ended; the wrapper of a cancelled request never settles.
+ */
+export function fetchDisposable<T>(
+  url: string,
+): ItemCleanupPair<PromiseWrapper<T>> {
+  // As with a real fetch's JSON, the caller states the body's type T.
+  return fakeRequest<T>(url, () => respond(url) as T);
+}
+
+/**
+ * A fake image load. It starts loading the image at `url` now, and the wrapper resolves with `url` after a random delay,
+ * once the image is loaded. The fake image server serves only the users' avatars; the log names an image by the user
+ * whose avatar it is, since the data URI itself is too long to read.
+ */
+export function fetchImageDisposable(
+  url: string,
+): ItemCleanupPair<PromiseWrapper<string>> {
+  const userId = Object.entries(users).find(
+    ([, fakeUser]) => fakeUser.avatarUrl === url,
+  )?.[0];
+  return fakeRequest<string>(`image of ${userId ?? 'an unknown user'}`, () => {
+    if (userId == null) {
+      throw new Error('fetchImageDisposable: no fake image at that URL');
+    }
+    return url;
+  });
 }

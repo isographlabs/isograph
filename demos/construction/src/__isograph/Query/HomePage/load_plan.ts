@@ -5,14 +5,15 @@
 // record (`identity`). Flat, deduplicated, in dependency order; node 0 is the root node and the last node is the
 // entrypoint's field.
 import { identity, type LoadPlan } from '@isograph/runtime';
+import { friends } from '../../../friends';
+import { HomePage } from '../../../HomePage';
 import {
   Avatar,
   avatarUrl,
   bestFriend,
   bestFriendId,
-  HomePage,
   user,
-} from '../../../HomePage';
+} from '../../../User';
 
 const loadPlan: LoadPlan = [
   // 0. The root node, on no record. With REST there is no request for the whole entrypoint, so its field is `identity`
@@ -55,8 +56,12 @@ const loadPlan: LoadPlan = [
     parentRecord: 3,
     selects: [{ alias: 'Avatar', node: 7 }],
   },
-  // 9. A selection set: `{ Avatar bestFriend { Avatar } }`, the part of HomePage's selection that sits on node 1's
-  //    record. `Avatar` here is node 5's value; `bestFriend` is node 8's value, the selection set under it.
+  // 9. User.friends on node 1's record (the user). No selection set here: the selection set under it,
+  //    `{ FriendAvatar }`, is the item plan the field runs once per friend.
+  { field: () => friends, args: {}, parentRecord: 1, selects: null },
+  // 10. A selection set: `{ Avatar bestFriend { Avatar } friends { FriendAvatar } }`, the part of HomePage's selection
+  //     that sits on node 1's record. `Avatar` here is node 5's value; `bestFriend` is node 8's value, the selection
+  //     set under it; `friends` is node 9's value, the friends list.
   {
     field: () => identity,
     args: {},
@@ -64,15 +69,16 @@ const loadPlan: LoadPlan = [
     selects: [
       { alias: 'Avatar', node: 5 },
       { alias: 'bestFriend', node: 8 },
+      { alias: 'friends', node: 9 },
     ],
   },
-  // 10. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
-  //     `{ user { Avatar bestFriend { Avatar } } }`; `user` here is node 9's value.
+  // 11. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
+  //     `{ user { Avatar bestFriend { Avatar } friends { FriendAvatar } } }`; `user` here is node 10's value.
   {
     field: () => HomePage,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'user', node: 9 }],
+    selects: [{ alias: 'user', node: 10 }],
   },
 ];
 export default loadPlan;
