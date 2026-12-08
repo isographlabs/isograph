@@ -1,15 +1,20 @@
-# Construction (REST): HomePage -> Header -> user -> bestFriend, each user with an Avatar
+# Construction (REST): HomePage -> user -> bestFriend -> Avatar
 
 ```ts
 // Existing APIs, imported as they are
-import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { type PromiseWrapper, readPromise, wrapPromise, wrapResolvedValue } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
 import { useLazyDisposableState } from '@isograph/react-disposable-state'; // upstream
 
-// New. Every field has one (a no-op if none is provided). `selected` is everything the field selects, already
-// constructed (the nested values); `params` is its position's arguments. It does only the field's own work and
-// returns its own value; the cleanup is its destructor. It never constructs what it selects. All work happens in
-// constructors; reading does none.
+// Assumed primitive (built on transpose in PromiseWrapper.ts): when `first` resolves, calls `next` with its value,
+// unless the returned cleanup already ran. The returned cleanup disposes whatever `next` produced, then `first`.
+declare function andThenDisposable<A, B>(
+  first: ItemCleanupPair<PromiseWrapper<A>>,
+  next: (value: A) => ItemCleanupPair<PromiseWrapper<B>>,
+): ItemCleanupPair<PromiseWrapper<B>>;
+
+// New. Every field has one (a no-op if none is provided). `selected` is what the field selects, already constructed;
+// `params` is its position's arguments. Synchronous. Does only the field's own work; the cleanup is its destructor.
 export type Constructor<TSelected, TParams, TValue> = (selected: TSelected, params: TParams) => ItemCleanupPair<TValue>;
 
 // New. The only thing that calls constructors. Generated per entrypoint.
@@ -17,184 +22,84 @@ export type Entrypoint<TVariables, TValue> = (variables: TVariables) => ItemClea
 ```
 
 ```tsx
-// from src/HomePage.tsx: written by the user.
+// from src/HomePage.tsx and src/Avatar.tsx: written by the user. `user` and `bestFriend` are nullable REST fetches.
 export const HomePage = iso(`
   field Root.HomePage @component {
-    Header
-    randomNum
+    user { name bestFriend { name Avatar } }
   }
 `)(function HomePage({ data }) {
-  return <main><data.Header />{data.randomNum}</main>;
+  const friend = data.user?.bestFriend;
+  return <main>{data.user?.name}{friend ? <>{friend.name}<friend.Avatar /></> : null}</main>;
 });
-```
 
-```tsx
-// from src/Header.tsx: written by the user. `user` and `bestFriend` are nullable; each is a REST fetch.
-export const Header = iso(`
-  field Root.Header @component {
-    user {
-      name __refetch Avatar(size: 32)
-      bestFriend { name Avatar(size: 16) }
-    }
-    randomNum
-  }
-`)(function Header({ data }) {
-  if (data.user === null) return <header>Signed out {data.randomNum}</header>;
-  const friend = data.user.bestFriend;
-  return (
-    <header>
-      {data.user.name}<data.user.Avatar /><button onClick={data.user.__refetch}>Refresh</button>
-      {friend === null ? null : <>{friend.name}<friend.Avatar /></>}
-    </header>
-  );
-});
-```
-
-```tsx
-// from src/Avatar.tsx: written by the user.
 export const Avatar = iso(`
-  field User.Avatar($size: Int!) @component {
+  field User.Avatar @component {
     avatarUrl
   }
-`)(function Avatar({ data, parameters }) {
-  return <img src={data.avatarUrl} width={parameters.size} />;
+`)(function Avatar({ data }) {
+  return <img src={data.avatarUrl} />;
 });
 ```
 
 ```ts
 // Constructors, provided (how is punted). Each does only its own field's work.
-
 type UserJson = { name: string; avatarUrl: string; bestFriendId: string | null };
 
-// src/__isograph/Root/user/construct.ts. REST: GET /user. Its value is pending.
-export const construct: Constructor<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
+// Root.user: GET /user. Pending.
+export const constructUser: Constructor<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
 
-// src/__isograph/User/bestFriend/construct.ts. REST: GET /users/:id, keyed by the parent's bestFriendId. Pending.
-export const construct: Constructor<{ bestFriendId: string | null }, {}, PromiseWrapper<UserJson | null>> = (selected) => [
+// User.bestFriend: GET /users/:id, keyed by the parent's bestFriendId. Pending.
+export const constructBestFriend: Constructor<{ bestFriendId: string | null }, {}, PromiseWrapper<UserJson | null>> = (selected) => [
   selected.bestFriendId === null ? wrapResolvedValue(null) : wrapPromise(fetchJson(`/users/${selected.bestFriendId}`)),
   () => { /* ... */ },
 ];
 
-// src/__isograph/Root/randomNum/construct.ts.
-export const construct: Constructor<{}, {}, number> = () => [Math.random(), () => {}];
-
-// src/__isograph/User/Avatar/construct.ts. Receives its nested values; binds nothing.
-export const construct: Constructor<{ avatarUrl: string }, { size: number }, void> = (selected, params) => {
-  console.log('creating Avatar', params.size);
+// User.Avatar
+export const constructAvatar: Constructor<{ avatarUrl: string }, {}, void> = () => {
+  console.log('creating Avatar');
   return [undefined, () => console.log('destroying Avatar')];
 };
 
-// src/__isograph/Root/Header/construct.ts. Receives its nested values, including the constructed Avatars.
-export const construct: Constructor<HeaderSelected, {}, void> = (selected) => {
-  console.log('creating Header');
-  return [undefined, () => console.log('destroying Header')];
-};
-
-// src/__isograph/Root/HomePage/construct.ts. Receives the constructed Header.
-export const construct: Constructor<{ Header: ComponentType; randomNum: number }, {}, void> = (selected) => {
+// Root.HomePage: receives the constructed Avatar inside `selected`.
+export const constructHomePage: Constructor<{ user: { name: string; bestFriend: { name: string; Avatar: ComponentType } | null } | null }, {}, void> = () => {
   console.log('creating HomePage');
   return [undefined, () => console.log('destroying HomePage')];
-};
-
-type HeaderSelected = {
-  user: {
-    name: string;
-    __refetch: () => void;
-    Avatar: ComponentType;
-    bestFriend: { name: string; Avatar: ComponentType } | null;
-  } | null;
-  randomNum: number;
 };
 ```
 
 ```tsx
 // generated by the compiler: src/__isograph/Root/HomePage/entrypoint.tsx. Written as one would by hand.
-// From the merged tree (what to construct, once each, and when):
-//   Root { randomNum  user { name avatarUrl bestFriendId  Avatar(size: 32)  bestFriend { name avatarUrl  Avatar(size: 16) } }  Header  HomePage }
-// From the non-merged tree (what each field selects): Avatar { avatarUrl }, Header { user { name __refetch Avatar bestFriend { name Avatar } } randomNum },
-//   HomePage { Header randomNum }.
-// Bottom-up: a field is constructed after everything it selects, and receives it. Fetches start as early as their
-// inputs allow. Everything under fetched data is constructed in that fetch's continuation, iff the data is non-null.
-// The compiler, not the user's constructor, binds each component to what it selected.
-import { construct as constructUser } from '../user/construct';
-import { construct as constructBestFriend } from '../../User/bestFriend/construct';
-import { construct as constructRandomNum } from '../randomNum/construct';
-import { construct as constructAvatar } from '../../User/Avatar/construct';
-import { construct as constructHeader } from '../Header/construct';
-import { construct as constructHomePage } from './construct';
-import { Avatar as AvatarComponent } from '../../../Avatar';
-import { Header as HeaderComponent } from '../../../Header';
-import { HomePage as HomePageComponent } from '../../../HomePage';
+// Bottom-up: a field is constructed after what it selects, and receives it. Each fetch starts in the tick its input
+// arrives; anything under fetched data is constructed in that fetch's continuation, iff the data is non-null.
+// The entrypoint binds each component to what it selected.
+const noop = () => {};
 
-const avatar32 = { size: 32 };
-const avatar16 = { size: 16 };
-
-export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
-  // One slot per position. A position under fetched data may never be constructed, so its slot may stay undefined.
-  let destroyBestFriend: CleanupFn | undefined;
-  let destroyAvatar: CleanupFn | undefined;
-  let destroyFriendAvatar: CleanupFn | undefined;
-  let destroyHeader: CleanupFn | undefined;
-  let destroyHomePage: CleanupFn | undefined;
-  // Set by cleanup. A fetch can resolve after cleanup ran; nothing is constructed after that.
-  let disposed = false;
-
-  const [user, destroyUser] = constructUser({}, {});
-  const [randomNum, destroyRandomNum] = constructRandomNum({}, {});
-  const refetchUser = () => { /* GET /user for the merged { name avatarUrl bestFriendId } ... */ };
-
-  const root = wrapPromise(
-    user.promise.then(async (u) => {
-      if (disposed) return null;
-      let userSelected = null;
-      if (u !== null) {
-        let bestFriend;
-        [bestFriend, destroyBestFriend] = constructBestFriend({ bestFriendId: u.bestFriendId }, {}); // fetch first
-
-        const avatarSelected = { avatarUrl: u.avatarUrl };
-        [, destroyAvatar] = constructAvatar(avatarSelected, avatar32);
-        const Avatar = () => <AvatarComponent data={avatarSelected} parameters={avatar32} />;
-
-        const f = await bestFriend.promise;
-        if (disposed) return null;
+export const entrypoint: Entrypoint<{}, ComponentType> = () =>
+  andThenDisposable(constructUser({}, {}), (u) =>
+    andThenDisposable(
+      u === null ? [wrapResolvedValue(null), noop] : constructBestFriend({ bestFriendId: u.bestFriendId }, {}),
+      (f) => {
+        let destroyAvatar = noop;
         let bestFriendSelected = null;
         if (f !== null) {
-          const friendAvatarSelected = { avatarUrl: f.avatarUrl };
-          [, destroyFriendAvatar] = constructAvatar(friendAvatarSelected, avatar16);
-          const FriendAvatar = () => <AvatarComponent data={friendAvatarSelected} parameters={avatar16} />;
-          bestFriendSelected = { name: f.name, Avatar: FriendAvatar };
+          const avatarSelected = { avatarUrl: f.avatarUrl };
+          [, destroyAvatar] = constructAvatar(avatarSelected, {});
+          bestFriendSelected = { name: f.name, Avatar: () => <AvatarComponent data={avatarSelected} /> };
         }
-        userSelected = { name: u.name, __refetch: refetchUser, Avatar, bestFriend: bestFriendSelected };
-      }
-
-      const headerSelected = { user: userSelected, randomNum };
-      [, destroyHeader] = constructHeader(headerSelected, {});
-      const Header = () => <HeaderComponent data={headerSelected} />;
-
-      const homePageSelected = { Header, randomNum };
-      [, destroyHomePage] = constructHomePage(homePageSelected, {});
-      return () => <HomePageComponent data={homePageSelected} />; // closes over the constructed tree
-    }),
+        const homePageSelected = { user: u === null ? null : { name: u.name, bestFriend: bestFriendSelected } };
+        const [, destroyHomePage] = constructHomePage(homePageSelected, {});
+        return [
+          wrapResolvedValue(() => <HomePageComponent data={homePageSelected} />), // closes over the constructed tree
+          () => { destroyHomePage(); destroyAvatar(); },
+        ];
+      },
+    ),
   );
-
-  // Reverse construction order.
-  return [root, () => {
-    disposed = true;
-    destroyHomePage?.();
-    destroyHeader?.();
-    destroyFriendAvatar?.();
-    destroyAvatar?.();
-    destroyBestFriend?.();
-    destroyRandomNum();
-    destroyUser();
-  }];
-};
 ```
 
 ```tsx
-// from src/app.tsx: written by the user. The root loads, then reads.
+// from src/app.tsx: written by the user.
 const loadHomePage = iso(`entrypoint Root.HomePage`); // Babel replaces this with an import of Root/HomePage/entrypoint
-
 const parentCache = new ParentCache(() => loadHomePage({}));
 
 function App() {
