@@ -42,6 +42,18 @@ export type {
   StoreValue,
   Variables,
 } from './store';
+export {
+  type Args,
+  type FieldFn,
+  type FieldInput,
+  type FieldParameters,
+  identity,
+  loadEntrypoint,
+  type LoadPlan,
+  type LoadPlanNode,
+  type Select,
+  type Selects,
+} from './loadPlan';
 export { normalize } from './normalize';
 export { check, type CheckResult } from './check';
 export { garbageCollect, type RetainedQuery } from './garbageCollection';
