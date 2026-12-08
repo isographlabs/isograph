@@ -23,7 +23,6 @@ import { lineTotal, quantity, unitPrice } from '../../../OrderLine.ts';
 import { OrderSummary } from '../../../OrderSummary.ts';
 
 const loadPlan: LoadPlan = [
-  { kind: 'SelectionSet', selects: {} },
   {
     kind: 'Field',
     field: () => order,
@@ -33,85 +32,83 @@ const loadPlan: LoadPlan = [
         name: 'orderId' as VariableName,
       },
     },
-    data: 0,
+    data: null,
     selectionSet: [
-      { kind: 'SelectionSet', selects: {} },
       {
         kind: 'Field',
         field: () => customer,
         args: {},
-        data: 0,
+        data: null,
         selectionSet: null,
       },
       {
         kind: 'Field',
         field: () => lines,
         args: {},
-        data: 0,
+        data: null,
         selectionSet: [
-          { kind: 'SelectionSet', selects: {} },
           {
             kind: 'Field',
             field: () => unitPrice,
             args: {},
-            data: 0,
+            data: null,
             selectionSet: null,
           },
           {
             kind: 'Field',
             field: () => quantity,
             args: {},
-            data: 0,
+            data: null,
             selectionSet: null,
           },
           {
             kind: 'SelectionSet',
             selects: {
-              ['unitPrice' as SelectionName]: 1,
-              ['quantity' as SelectionName]: 2,
+              ['unitPrice' as SelectionName]: 0,
+              ['quantity' as SelectionName]: 1,
             },
           },
           {
             kind: 'Field',
             field: () => lineTotal,
             args: {},
-            data: 3,
+            data: 2,
             selectionSet: null,
           },
           {
             kind: 'SelectionSet',
-            selects: { ['lineTotal' as SelectionName]: 4 },
+            selects: { ['lineTotal' as SelectionName]: 3 },
           },
         ],
       },
-      { kind: 'SelectionSet', selects: { ['lines' as SelectionName]: 2 } },
+      { kind: 'SelectionSet', selects: { ['lines' as SelectionName]: 1 } },
       {
         kind: 'Field',
         field: () => subtotal,
         args: {},
-        data: 3,
+        data: 2,
         selectionSet: null,
       },
-      { kind: 'SelectionSet', selects: { ['subtotal' as SelectionName]: 4 } },
+      { kind: 'SelectionSet', selects: { ['subtotal' as SelectionName]: 3 } },
       {
         kind: 'Field',
         field: () => tax,
         args: {},
-        data: 5,
+        data: 4,
         selectionSet: null,
       },
       {
         kind: 'SelectionSet',
         selects: {
-          ['subtotal' as SelectionName]: 4,
-          ['tax' as SelectionName]: 6,
+          ['subtotal' as SelectionName]: 3,
+          ['tax' as SelectionName]: 5,
         },
       },
       {
         kind: 'Field',
         field: () => total,
         args: {},
-        data: 7,
+        data: 6,
         selectionSet: null,
       },
       {
@@ -120,14 +117,14 @@ const loadPlan: LoadPlan = [
         args: {
           ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' },
         },
-        data: 0,
+        data: null,
         selectionSet: null,
       },
       {
         kind: 'SelectionSet',
         selects: {
-          ['total' as SelectionName]: 8,
-          ['exchangeRate' as SelectionName]: 9,
+          ['total' as SelectionName]: 7,
+          ['exchangeRate' as SelectionName]: 8,
         },
       },
       {
@@ -136,27 +133,27 @@ const loadPlan: LoadPlan = [
         args: {
           ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' },
         },
-        data: 10,
+        data: 9,
         selectionSet: null,
       },
       {
         kind: 'SelectionSet',
         selects: {
-          ['customer' as SelectionName]: 1,
-          ['subtotal' as SelectionName]: 4,
-          ['tax' as SelectionName]: 6,
-          ['total' as SelectionName]: 8,
-          ['convertedTotal' as SelectionName]: 11,
+          ['customer' as SelectionName]: 0,
+          ['subtotal' as SelectionName]: 3,
+          ['tax' as SelectionName]: 5,
+          ['total' as SelectionName]: 7,
+          ['convertedTotal' as SelectionName]: 10,
         },
       },
     ],
   },
-  { kind: 'SelectionSet', selects: { ['order' as SelectionName]: 1 } },
+  { kind: 'SelectionSet', selects: { ['order' as SelectionName]: 0 } },
   {
     kind: 'Field',
     field: () => OrderSummary,
     args: {},
-    data: 2,
+    data: 1,
     selectionSet: null,
   },
 ];

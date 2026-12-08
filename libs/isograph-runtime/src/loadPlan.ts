@@ -13,8 +13,8 @@ export type FieldNode = {
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** The index of the field's own selection set, whose value becomes `data`. */
-  readonly data: number;
+  /** The index of the field's own selection set, whose value becomes `data`. `null` when the field's literal has no braces. */
+  readonly data: number | null;
   /** The selection set written under the field at this use site. `null` when none is written: `name`, not `name {}`. */
   readonly selectionSet: LoadPlan | null;
 };
@@ -136,7 +136,7 @@ function construct(
       const field = node.field() as UntypedFieldFn;
       const selectionSet = node.selectionSet;
       return field({
-        data: earlierValue(values, node.data, index),
+        data: node.data == null ? null : earlierValue(values, node.data, index),
         parameters: substitute(node.args, variables),
         self: record,
         getSelectionSet:
