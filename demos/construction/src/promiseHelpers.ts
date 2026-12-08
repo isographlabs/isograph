@@ -95,7 +95,8 @@ export function chainDisposable<T, U>(
   return [chained, dispose];
 }
 
-const DELAY_MS = 1000;
+// Each request takes 500 to 2000 ms, so parallel requests finish at visibly different times.
+const randomDelayMs = (): number => 500 + Math.random() * 1500;
 
 type FakeUser = {
   readonly avatarUrl: string;
@@ -131,7 +132,7 @@ function respond(url: string): FakeUser | null {
 }
 
 /**
- * A fake fetch. It starts the request now and answers from an in-memory table after DELAY_MS, logging when each
+ * A fake fetch. It starts the request now and answers from an in-memory table after a random delay, logging when each
  * request starts and ends so the request waterfall shows up in the log. The cleanup cancels the request if it has not
  * ended; the wrapper of a cancelled request never settles.
  */
@@ -153,7 +154,7 @@ export function fetchDisposable<T>(
         log(`request ${url} failed`);
         reject(error);
       }
-    }, DELAY_MS);
+    }, randomDelayMs());
   });
   return [
     wrapPromise<T>(promise),
