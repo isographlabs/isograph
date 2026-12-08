@@ -1,11 +1,8 @@
 {
   "extends": "../../tsconfig.build.json",
   "compilerOptions": {
-    "noUnusedLocals": false,
-    "paths": {
-      "@isograph/runtime": ["./src/index.ts"]
-    }
+    "noUnusedLocals": false
   },
-  "include": ["test/**/*.ts", "fixtures/**/*.ts"],
+  "include": ["test/**/*.ts"],
   "exclude": ["**/node_modules", "**/dist"]
 }

@@ -43,7 +43,7 @@ export type NormalizationCompositeTarget = {
 export type NormalizationEntity =
   /** Every response object is of `entityName`. */
   | { readonly kind: 'Known'; readonly entityName: EntityName }
-  /** The response object's value under the config's `discriminatorResponseKey` names its
+  /** The response object's value under the discriminator response key names its
    * entity. */
   | { readonly kind: 'Discriminator' };
 
