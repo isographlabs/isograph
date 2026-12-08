@@ -1,132 +1,135 @@
-# Construction: ProfilePage and ContactCard both select user and randomNum; each is constructed once
+# Construction: HomePage -> Header -> user -> Avatar
 
 ```ts
 // Existing APIs, imported as they are
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type PromiseWrapper, readPromise, wrapPromise, wrapResolvedValue } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
+import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+import { type PromiseWrapper, readPromise, wrapPromise } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
 import { useLazyDisposableState } from '@isograph/react-disposable-state'; // upstream
 
-// New. A field's constructor: given what it selects (already constructed) and its position's arguments, constructs
-// its own value and nothing else. The same wherever the field is selected. All work happens here; reading does none.
-export type Constructor<TSelected, TParams, TValue> = (selected: TSelected, params: TParams) => ItemCleanupPair<PromiseWrapper<TValue>>;
+// New. Every field has one (a no-op if none is provided). Given what it selects, already constructed, and its
+// position's arguments, it constructs its own value; the cleanup is its destructor. All work happens here; reading does none.
+export type Constructor<TSelected, TParams, TValue> = (selected: TSelected, params: TParams) => ItemCleanupPair<TValue>;
 
 // New. The only thing that calls constructors. Generated per entrypoint.
 export type Entrypoint<TVariables, TValue> = (variables: TVariables) => ItemCleanupPair<PromiseWrapper<TValue>>;
 ```
 
 ```tsx
-// from src/ProfilePage.tsx: written by the user.
-export const ProfilePage = iso(`
-  field Root.ProfilePage @component {
-    user { name }
+// from src/HomePage.tsx: written by the user.
+export const HomePage = iso(`
+  field Root.HomePage @component {
+    Header
     randomNum
-    ContactCard(size: 3)
   }
-`)(function ProfilePage({ data }) {
-  return <div>{data.user.name} {data.randomNum}<data.ContactCard /></div>;
+`)(function HomePage({ data }) {
+  return <main><data.Header />{data.randomNum}</main>;
 });
 ```
 
 ```tsx
-// from src/ContactCard.tsx: written by the user. __refetch fetches the user record's merged selection set again.
-export const ContactCard = iso(`
-  field Root.ContactCard($size: Int!) @component {
-    user { email __refetch }
+// from src/Header.tsx: written by the user. `user` is nullable.
+export const Header = iso(`
+  field Root.Header @component {
+    user { name __refetch Avatar(size: 32) }
     randomNum
   }
-`)(function ContactCard({ data }) {
-  return <span>{data.user.email} {data.randomNum}<button onClick={data.user.__refetch}>Refresh</button></span>;
+`)(function Header({ data }) {
+  if (data.user === null) return <header>Signed out {data.randomNum}</header>;
+  return <header>{data.user.name}<data.user.Avatar /><button onClick={data.user.__refetch}>Refresh</button></header>;
+});
+```
+
+```tsx
+// from src/Avatar.tsx: written by the user.
+export const Avatar = iso(`
+  field User.Avatar($size: Int!) @component {
+    avatarUrl
+  }
+`)(function Avatar({ data, parameters }) {
+  return <img src={data.avatarUrl} width={parameters.size} />;
 });
 ```
 
 ```ts
-// from src/randomNum.ts: written by the user. Its value is constructed in its constructor, never in render.
-export const randomNum = iso(`field Root.randomNum`)(/* ... */);
-```
+// provided (how is punted): src/__isograph/Root/user/construct.ts. The REST field: GET /user. Its value is pending.
+export const construct: Constructor<{}, {}, PromiseWrapper<{ name: string; avatarUrl: string } | null>> = () => [
+  wrapPromise(fetchJson('/user')),
+  () => { /* ... */ },
+];
 
-```ts
 // provided (how is punted): src/__isograph/Root/randomNum/construct.ts.
-export const construct: Constructor<{}, {}, number> = () => [wrapResolvedValue(Math.random()), () => {}];
-```
-
-```ts
-// provided (how is punted): src/__isograph/Root/user/construct.ts. The REST field: GET /user.
-export const construct: Constructor<{}, {}, { name: string; email: string }> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
+export const construct: Constructor<{}, {}, number> = () => [Math.random(), () => {}];
 ```
 
 ```tsx
-// provided (how is punted): src/__isograph/Root/ProfilePage/construct.tsx.
-import { ProfilePage } from '../../../ProfilePage';
+// provided (how is punted): src/__isograph/User/Avatar/construct.tsx. Receives resolved data; never a promise.
+export const construct: Constructor<{ avatarUrl: string }, { size: number }, ComponentType> = (selected, params) => {
+  console.log('creating Avatar');
+  return [() => <Avatar data={selected} parameters={params} />, () => console.log('destroying Avatar')];
+};
 
+// provided (how is punted): src/__isograph/Root/Header/construct.tsx.
 export const construct: Constructor<
-  { user: PromiseWrapper<{ name: string }>; randomNum: PromiseWrapper<number>; ContactCard: PromiseWrapper<ComponentType> },
+  { user: { name: string; __refetch: () => void; Avatar: ComponentType } | null; randomNum: number },
   {},
   ComponentType
 > = (selected) => {
-  console.log('creating ProfilePage');
-  const value = wrapPromise(
-    selected.user.promise.then((u) => () => {
-      const ContactCardComponent = readPromise(selected.ContactCard); // render only reads
-      return <ProfilePage data={{ user: { name: u.name }, randomNum: readPromise(selected.randomNum), ContactCard: ContactCardComponent }} />;
-    }),
-  );
-  return [value, () => console.log('destroying ProfilePage')];
+  console.log('creating Header');
+  return [() => <Header data={selected} />, () => console.log('destroying Header')];
+};
+
+// provided (how is punted): src/__isograph/Root/HomePage/construct.tsx.
+export const construct: Constructor<{ Header: ComponentType; randomNum: number }, {}, ComponentType> = (selected) => {
+  console.log('creating HomePage');
+  return [() => <HomePage data={selected} />, () => console.log('destroying HomePage')];
 };
 ```
 
 ```tsx
-// provided (how is punted): src/__isograph/Root/ContactCard/construct.tsx.
-import { ContactCard } from '../../../ContactCard';
-
-export const construct: Constructor<
-  { user: PromiseWrapper<{ email: string }>; refetchUser: () => void; randomNum: PromiseWrapper<number> },
-  { size: number },
-  ComponentType
-> = (selected, params) => {
-  console.log('creating ContactCard', params.size);
-  return [
-    wrapPromise(
-      selected.user.promise.then((u) => () => (
-        <ContactCard data={{ user: { email: u.email, __refetch: selected.refetchUser }, randomNum: readPromise(selected.randomNum) }} />
-      )),
-    ),
-    () => console.log('destroying ContactCard'),
-  ];
-};
-```
-
-```tsx
-// generated by the compiler: src/__isograph/Root/ProfilePage/entrypoint.tsx.
-// Only the entrypoint knows the merged selection set. It calls each position's constructor exactly once,
-// unconditionally, as soon as its inputs exist, passes it its constructed inputs and arguments, and composes the cleanups.
+// generated by the compiler: src/__isograph/Root/HomePage/entrypoint.tsx.
+// Only the entrypoint knows the merged selection set. Positions that need no fetched data are constructed now.
+// Positions under fetched data are constructed in that fetch's .then, iff their parent is non-null (once per item
+// for a list). Each position is constructed once. The root PromiseWrapper resolves to the constructed tree.
 import { construct as constructUser } from '../user/construct';
 import { construct as constructRandomNum } from '../randomNum/construct';
-import { construct as constructProfilePage } from './construct';
-import { construct as constructContactCard } from '../ContactCard/construct';
+import { construct as constructAvatar } from '../../User/Avatar/construct';
+import { construct as constructHeader } from '../Header/construct';
+import { construct as constructHomePage } from './construct';
 
 export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
-  // Root.user, selected by ProfilePage and by ContactCard; merged selection set { name email }. Constructed once.
-  const [user, releaseUser] = constructUser({}, {});
-  // User.__refetch: fetches the merged { name email } again. Created here because only the entrypoint knows that set.
+  const destructors: CleanupFn[] = [];
+  let disposed = false;
+  const run = <T,>([value, destructor]: ItemCleanupPair<T>): T => {
+    destructors.push(destructor);
+    return value;
+  };
+
+  // Root.randomNum, selected by HomePage and by Header: constructed once, now.
+  const randomNum = run(constructRandomNum({}, {}));
+  // Root.user, merged { name avatarUrl }: the fetch starts now.
+  const userResponse = run(constructUser({}, {}));
+  // User.__refetch: fetches the merged { name avatarUrl } again. Created here because only the entrypoint knows that set.
   const refetchUser = () => { fetchJson('/user') /* ... */; };
 
-  // Root.randomNum, selected by ProfilePage and by ContactCard. Constructed once: ProfilePage and ContactCard render the same number.
-  const [randomNum, releaseRandomNum] = constructRandomNum({}, {});
+  const root = wrapPromise(
+    userResponse.promise.then((u) => {
+      if (disposed) return null; // ...
+      // User.Avatar(size: 32): iff user came back non-null.
+      const user = u === null ? null : { name: u.name, __refetch: refetchUser, Avatar: run(constructAvatar({ avatarUrl: u.avatarUrl }, { size: 32 })) };
+      const Header = run(constructHeader({ user, randomNum }, {}));
+      return run(constructHomePage({ Header, randomNum }, {}));
+    }),
+  );
 
-  // Root.ContactCard(size: 3). A ContactCard(size: 4) elsewhere would be a second position, constructed separately.
-  const [contactCard, releaseContactCard] = constructContactCard({ user, refetchUser, randomNum }, { size: 3 });
-  // Root.ProfilePage
-  const [profilePage, releaseProfilePage] = constructProfilePage({ user, randomNum, ContactCard: contactCard }, {});
-
-  return [profilePage, () => { releaseProfilePage(); releaseContactCard(); releaseRandomNum(); releaseUser(); }];
+  return [root, () => { disposed = true; destructors.splice(0).reverse().forEach((destroy) => destroy()); }];
 };
 ```
 
 ```tsx
 // from src/app.tsx: written by the user. The root loads, then reads.
-const loadProfilePage = iso(`entrypoint Root.ProfilePage`); // Babel replaces this with an import of Root/ProfilePage/entrypoint
+const loadHomePage = iso(`entrypoint Root.HomePage`); // Babel replaces this with an import of Root/HomePage/entrypoint
 
-const parentCache = new ParentCache(() => loadProfilePage({}));
+const parentCache = new ParentCache(() => loadHomePage({}));
 
 function App() {
   const { state } = useLazyDisposableState(parentCache);
