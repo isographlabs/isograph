@@ -128,8 +128,8 @@ export type Selects = [Select, ...Select[]];
 export type Select = { alias: string; node: number };
 // `self` is the backing data of the record the field sits on.
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
-// 'Root': the entrypoint's root record (here Query's one record), backed by null. Otherwise the index of a `to` field's
-// node; the compiler only emits those (TypeScript cannot check what an index refers to).
+// 'Root': the entrypoint's root record (here Query's one record), backed by null. Otherwise the index of an earlier node:
+// every field's value backs a record (a named entity's with `to`, the field's anonymous entity's without).
 export type RecordRef = 'Root' | number;
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
