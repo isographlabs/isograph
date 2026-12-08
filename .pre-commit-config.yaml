@@ -37,15 +37,18 @@ repos:
         language: system
         files: '\.(rs|md)$'
         pass_filenames: false
+      # Checks only the changed files; prettier skips files it ignores or cannot parse.
       - id: prettier
         name: prettier
-        entry: pnpm exec prettier --experimental-cli --cache --config-path ./.prettierrc.json --check .
+        entry: pnpm exec prettier --experimental-cli --cache --config-path ./.prettierrc.json --check --ignore-unknown --no-error-on-unmatched-pattern
         language: system
-        pass_filenames: false
+        exclude: '^refactors/'
+      # Type-aware, so it lints the whole workspace, and only when a JS/TS file or its configuration changes.
       - id: oxlint
         name: oxlint
         entry: pnpm run lint --deny-warnings
         language: system
+        files: '(\.(m|c)?(j|t)sx?$|(^|/)(tsconfig[^/]*|package)\.json$|^\.oxlintrc\.json$)'
         pass_filenames: false
       - id: cargo-test
         name: cargo test
@@ -138,5 +141,5 @@ repos:
         name: precommit-in-worktree-test
         entry: ./scripts/precommit-in-worktree-test.sh
         language: system
+        files: '^(scripts/precommit-in-worktree(-test)?\.sh|githooks/|\.pre-commit-config\.yaml)$'
         pass_filenames: false
-        always_run: true
