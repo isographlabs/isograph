@@ -122,40 +122,41 @@ import { construct as constructHomePage } from './construct';
 
 export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
   const destructors: CleanupFn[] = [];
-  let disposed = false;
   const run = <T,>([value, destructor]: ItemCleanupPair<T>): T => {
     destructors.push(destructor);
     return value;
   };
+  const orNull = <T, U>(value: T | null, f: (value: T) => U): U | null => (value === null ? null : f(value));
 
-  // Root.randomNum, selected by HomePage and by Header: constructed once, now.
+  // No fetched inputs: constructed now. Root.randomNum is selected by HomePage and by Header, and constructed once.
   const randomNum = run(constructRandomNum({}, {}));
-  // Root.user: the fetch starts now.
-  const userResponse = run(constructUser({}, {}));
   // User.__refetch: fetches the user again. Created here because only the entrypoint knows the user's merged selection set.
   const refetchUser = () => { fetchJson('/user') /* ... */; };
 
+  // Fetch user.
+  const user = run(constructUser({}, {})).promise;
+  // bestFriend = user.then(fetchBestFriend)
+  const bestFriend = user.then((u) => orNull(u, (u) => run(constructBestFriend({ bestFriendId: u.bestFriendId }, {})).promise));
+  // Each sub thing is constructed in the .then of the data it needs, iff that data is non-null.
+  const userAvatar = user.then((u) => orNull(u, (u) => run(constructAvatar({ avatarUrl: u.avatarUrl }, { size: 32 }))));
+  const friendAvatar = bestFriend.then((f) => orNull(f, (f) => run(constructAvatar({ avatarUrl: f.avatarUrl }, { size: 16 }))));
+
+  // Header and HomePage select all of it, so they are constructed once all of it has arrived.
   const root = wrapPromise(
-    userResponse.promise
-      .then(async (u) => {
-        if (disposed || u === null) return null; // ...
-        // Under user, iff non-null: Avatar(size: 32) now; the bestFriend fetch starts now.
-        const Avatar = run(constructAvatar({ avatarUrl: u.avatarUrl }, { size: 32 }));
-        const friendResponse = run(constructBestFriend({ bestFriendId: u.bestFriendId }, {}));
-        // Under bestFriend, in its .then, iff non-null: Avatar(size: 16).
-        const bestFriend = await friendResponse.promise.then((f) =>
-          disposed || f === null ? null : { name: f.name, Avatar: run(constructAvatar({ avatarUrl: f.avatarUrl }, { size: 16 })) },
-        );
-        return { name: u.name, __refetch: refetchUser, Avatar, bestFriend };
-      })
-      .then((user) => {
-        // Header and HomePage select fetched data, so they are constructed once all of it has arrived.
-        const Header = run(constructHeader({ user, randomNum }, {}));
-        return run(constructHomePage({ Header, randomNum }, {}));
-      }),
+    Promise.all([user, userAvatar, bestFriend, friendAvatar]).then(([u, Avatar, f, FriendAvatar]) => {
+      const userData = orNull(u, (u) => ({
+        name: u.name,
+        __refetch: refetchUser,
+        Avatar: Avatar!,
+        bestFriend: orNull(f, (f) => ({ name: f.name, Avatar: FriendAvatar! })),
+      }));
+      const Header = run(constructHeader({ user: userData, randomNum }, {}));
+      return run(constructHomePage({ Header, randomNum }, {}));
+    }),
   );
 
-  return [root, () => { disposed = true; destructors.splice(0).reverse().forEach((destroy) => destroy()); }];
+  // root closes over the constructed tree; disposing runs the destructors that ran, in reverse.
+  return [root, () => destructors.splice(0).reverse().forEach((destroy) => destroy())];
 };
 ```
 
