@@ -75,7 +75,7 @@ export type FieldInput = {
 export type FieldFn = (input: never) => ItemCleanupPair<unknown>;
 type UntypedFieldFn = (input: FieldInput) => ItemCleanupPair<unknown>;
 
-/** The field of a selection set that does not wait for its record. */
+/** The field of a selection set: its value is the object of the values the selection set selects. */
 export const identity = ({
   data,
 }: {
