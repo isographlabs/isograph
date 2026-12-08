@@ -101,122 +101,26 @@ export default (variables: {}) => construct(normalizationAst, variables);
 ```
 
 ```ts
-// @isograph/runtime
-import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
-import type { ReactNode } from 'react';
-import { useSyncExternalStore } from 'react';
-import type { PromiseWrapper } from './PromiseWrapper';
-
-export type Component<TRenderProps> = (renderProps: TRenderProps) => ReactNode;
+// @isograph/runtime: only what the AST and the entrypoint need.
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 
 export type NormalizationAst = { nodes: Node[] }; // the last node is the entrypoint's field
 export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
 // User-written fields take (data) or (data, args); only the built-in `self` reads `record`.
 export type FieldFn = (data: any, args: any, record: any) => ItemCleanupPair<unknown>;
 export type Ref = number | 'Query'; // 'Query': the root entity's one record, backed by {}
-export type Args = { [name: string]: { kind: 'Literal'; value: unknown } | { kind: 'Variable'; name: string } };
-type Variables = { [name: string]: unknown };
 
-const noDestroy: CleanupFn = () => {};
-export const self: FieldFn = (_data, _args, record) => [record, noDestroy]; // `__self`
-export const identity: FieldFn = (data) => [data, noDestroy]; // a selection set's value is its data
+export const self: FieldFn = (_data, _args, record) => [record, () => {}]; // `__self`
+export const identity: FieldFn = (data) => [data, () => {}]; // a selection set's value is its data
 
-// A slot holds a node's value. `ready` settles the next time the slot leaves Pending, so reading can suspend on it
-// without doing any work.
-const PENDING: unique symbol = Symbol('Pending');
-type State<T> = typeof PENDING | null | T;
-export type Slot<T> = { state: State<T>; ready: Promise<void>; resolveReady: () => void; listeners: Set<() => void> };
+// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record and its selects
+// have values (never if the record is null; then the slot is null), stays pending while a PromiseWrapper value
+// resolves, and calls again after destroying its value when an input changes. Returns the last node's slot and a
+// cleanup that destroys every slot in reverse order.
+export declare function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<Slot<unknown>>;
 
-function createPendingSlot<T>(): Slot<T> {
-  const slot = { state: PENDING, listeners: new Set() } as Slot<T>;
-  slot.ready = new Promise((resolve) => { slot.resolveReady = resolve; });
-  return slot;
-}
-
-function setState<T>(slot: Slot<T>, state: State<T>): void {
-  if (slot.state === state) return;
-  const wasPending = slot.state === PENDING;
-  slot.state = state;
-  if (wasPending && state !== PENDING) slot.resolveReady();
-  if (!wasPending && state === PENDING) slot.ready = new Promise((resolve) => { slot.resolveReady = resolve; });
-  slot.listeners.forEach((listener) => listener());
-}
-
-function subscribe(slot: Slot<unknown>, listener: () => void): () => void {
-  slot.listeners.add(listener);
-  return () => { slot.listeners.delete(listener); };
-}
-
-function isPromiseWrapper(value: unknown): value is PromiseWrapper<unknown> {
-  return typeof value === 'object' && value !== null && 'promise' in value && 'result' in value;
-}
-
-const substitute = (args: Args, variables: Variables): { [name: string]: unknown } =>
-  Object.fromEntries(Object.entries(args).map(([name, arg]) => [name, arg.kind === 'Literal' ? arg.value : variables[arg.name]]));
-
-// One node's slot. Waits for its record and inputs; a null record makes it null without calling the field; otherwise
-// builds { alias: value } and calls the field. A PromiseWrapper value keeps it Pending until it resolves. When the
-// record or an input changes, it destroys the current value and calls the field again. Its destroy stops all of that.
-function createSlot(
-  record: Slot<unknown>,
-  inputs: { alias: string; slot: Slot<unknown> }[],
-  call: (data: { [alias: string]: unknown }, record: unknown) => ItemCleanupPair<unknown>,
-): ItemCleanupPair<Slot<unknown>> {
-  const slot = createPendingSlot<unknown>();
-  let destroyValue = noDestroy;
-  let run = 0;
-
-  const update = () => {
-    destroyValue();
-    destroyValue = noDestroy;
-    run += 1;
-    if (record.state === PENDING || inputs.some((input) => input.slot.state === PENDING)) return setState(slot, PENDING);
-    if (record.state === null) return setState(slot, null);
-    const data = Object.fromEntries(inputs.map((input) => [input.alias, input.slot.state]));
-    const [value, destroy] = call(data, record.state);
-    destroyValue = destroy;
-    if (!isPromiseWrapper(value)) return setState(slot, value);
-    setState(slot, PENDING);
-    const thisRun = run;
-    value.promise.then(
-      (resolved) => { if (thisRun === run) setState(slot, resolved); },
-      () => {}, // a rejection (including an abort) leaves the slot Pending; errors are out of scope here
-    );
-  };
-
-  const unsubscribes = [record, ...inputs.map((input) => input.slot)].map((dependency) => subscribe(dependency, update));
-  update();
-  return [slot, () => {
-    unsubscribes.forEach((unsubscribe) => unsubscribe());
-    run += 1;
-    destroyValue();
-    destroyValue = noDestroy;
-  }];
-}
-
-const QUERY: Slot<{}> = { state: {}, ready: Promise.resolve(), resolveReady: () => {}, listeners: new Set() };
-
-// One forward pass in the first tick: one slot per node. Returns the last node's slot and a destroy for all of them.
-export function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<Slot<unknown>> {
-  const slots: Slot<unknown>[] = [];
-  const destroys: CleanupFn[] = [];
-  for (const node of ast.nodes) {
-    const record = node.record === 'Query' ? QUERY : slots[node.record];
-    const inputs = node.selects.map(({ alias, node: index }) => ({ alias, slot: slots[index] }));
-    const args = substitute(node.args, variables);
-    const [slot, destroy] = createSlot(record, inputs, (data, recordValue) => node.field()(data, args, recordValue));
-    slots.push(slot);
-    destroys.push(destroy);
-  }
-  return [slots[slots.length - 1], () => { for (let i = destroys.length - 1; i >= 0; i--) destroys[i](); }];
-}
-
-// Reading: suspends on `ready` while Pending, re-renders when the slot changes. Does no work.
-export function useSlot<T>(slot: Slot<T>): T | null {
-  const state = useSyncExternalStore((listener) => subscribe(slot as Slot<unknown>, listener), () => slot.state);
-  if (state === PENDING) throw slot.ready;
-  return state;
-}
+// Reading: suspends while the slot is pending, re-renders when it changes. Does no work.
+export declare function useSlot<T>(slot: Slot<T>): T | null;
 ```
 
 ```tsx
