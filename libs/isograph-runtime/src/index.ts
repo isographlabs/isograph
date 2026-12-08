@@ -32,11 +32,15 @@ export {
   type Args,
   type FieldFn,
   type FieldInput,
+  type ArgumentName,
+  type FieldNode,
   type FieldParameters,
   identity,
   loadEntrypoint,
   type LoadPlan,
   type LoadPlanNode,
+  type SelectionName,
+  type SelectionSetNode,
   type Selects,
 } from './loadPlan';
 export {

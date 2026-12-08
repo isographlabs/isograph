@@ -3,38 +3,65 @@
 // The item plan of `lines { lineTotal }` in Order.subtotal's selection: the selection set `{ lineTotal }` on one line.
 // Order.lines runs loadEntrypoint on it once per line, with the line's product id and quantity as the variables
 // `productId` and `quantity`. Node 0 is the line's record; the last node is the selection set on it.
-import { identity, type LoadPlan } from '@isograph/runtime';
-import { lineTotal, orderLine, quantity, unitPrice } from '../../../OrderLine.ts';
+import {
+  identity,
+  type LoadPlan,
+  type ArgumentName,
+  type SelectionName,
+} from '@isograph/runtime';
+import {
+  lineTotal,
+  orderLine,
+  quantity,
+  unitPrice,
+} from '../../../OrderLine.ts';
 
 const loadPlan: LoadPlan = [
   // 0. The root node, on no record: Query.orderLine, with its arguments bound to the variables `productId` and
   //    `quantity`. Its value (the line, with the /products/:id fetch) backs the line's OrderLine record.
   {
+    kind: 'Field',
     field: () => orderLine,
     args: {
-      productId: { kind: 'Variable', name: 'productId' },
-      quantity: { kind: 'Variable', name: 'quantity' },
+      ['productId' as ArgumentName]: { kind: 'Variable', name: 'productId' },
+      ['quantity' as ArgumentName]: { kind: 'Variable', name: 'quantity' },
     },
     parentRecord: null,
     selects: null,
   },
   // 1. OrderLine.unitPrice on node 0's record. No selection set; reads `self`.
-  { field: () => unitPrice, args: {}, parentRecord: 0, selects: null },
+  {
+    kind: 'Field',
+    field: () => unitPrice,
+    args: {},
+    parentRecord: 0,
+    selects: null,
+  },
   // 2. OrderLine.quantity on node 0's record. No selection set; reads `self`.
-  { field: () => quantity, args: {}, parentRecord: 0, selects: null },
+  {
+    kind: 'Field',
+    field: () => quantity,
+    args: {},
+    parentRecord: 0,
+    selects: null,
+  },
   // 3. OrderLine.lineTotal on node 0's record. Its selection set is { unitPrice quantity }.
   {
+    kind: 'Field',
     field: () => lineTotal,
     args: {},
     parentRecord: 0,
-    selects: { unitPrice: 1, quantity: 2 },
+    selects: {
+      ['unitPrice' as SelectionName]: 1,
+      ['quantity' as SelectionName]: 2,
+    },
   },
   // 4. A selection set: `{ lineTotal }` on node 0's record, the item plan's value.
   {
+    kind: 'SelectionSet',
     field: () => identity,
-    args: {},
     parentRecord: 0,
-    selects: { lineTotal: 3 },
+    selects: { ['lineTotal' as SelectionName]: 3 },
   },
 ];
 export default loadPlan;

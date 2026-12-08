@@ -8,7 +8,7 @@
 // entity declares; the runtime is unchanged. On the root record, which is backed by null and always exists, that field
 // is `identity`. On a User record it is `selectionSetOnUser`.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { identity, type LoadPlan } from '@isograph/runtime';
+import { identity, type LoadPlan, type SelectionName } from '@isograph/runtime';
 import { friends } from '../../../friends';
 import { HomePage } from '../../../HomePage';
 import {
@@ -41,80 +41,135 @@ const selectionSetOnUser = ({
 const loadPlan: LoadPlan = [
   // 0. The root node, on no record. With REST there is no request for the whole entrypoint, so its field is `identity`
   //    with no selection set: its value is null, and it backs the Query record.
-  { field: () => identity, args: {}, parentRecord: null, selects: null },
+  {
+    kind: 'Field',
+    field: () => identity,
+    args: {},
+    parentRecord: null,
+    selects: null,
+  },
   // 1. Query.user, a `to User` field on node 0's record. Its value (the /user fetch) backs a User record.
-  { field: () => user, args: {}, parentRecord: 0, selects: null },
+  {
+    kind: 'Field',
+    field: () => user,
+    args: {},
+    parentRecord: 0,
+    selects: null,
+  },
   // 2. User.bestFriendId on node 1's record (the user). No selection set; reads `self`.
-  { field: () => bestFriendId, args: {}, parentRecord: 1, selects: null },
+  {
+    kind: 'Field',
+    field: () => bestFriendId,
+    args: {},
+    parentRecord: 1,
+    selects: null,
+  },
   // 3. User.bestFriend, a `to User` field on node 1's record. Its selection set is { bestFriendId }; its value backs
   //    another User record.
   {
+    kind: 'Field',
     field: () => bestFriend,
     args: {},
     parentRecord: 1,
-    selects: { bestFriendId: 2 },
+    selects: { ['bestFriendId' as SelectionName]: 2 },
   },
   // 4. User.avatarUrl on node 1's record (the user). No selection set; reads `self`.
-  { field: () => avatarUrl, args: {}, parentRecord: 1, selects: null },
+  {
+    kind: 'Field',
+    field: () => avatarUrl,
+    args: {},
+    parentRecord: 1,
+    selects: null,
+  },
   // 5. User.Avatar on node 1's record (the user). Its selection set is { avatarUrl }; its value is a component.
   {
+    kind: 'Field',
     field: () => Avatar,
     args: {},
     parentRecord: 1,
-    selects: { avatarUrl: 4 },
+    selects: { ['avatarUrl' as SelectionName]: 4 },
   },
   // 6. User.name on node 3's record (the best friend). No selection set; reads `self`.
-  { field: () => name, args: {}, parentRecord: 3, selects: null },
+  {
+    kind: 'Field',
+    field: () => name,
+    args: {},
+    parentRecord: 3,
+    selects: null,
+  },
   // 7. User.avatarUrl on node 3's record (the best friend).
-  { field: () => avatarUrl, args: {}, parentRecord: 3, selects: null },
+  {
+    kind: 'Field',
+    field: () => avatarUrl,
+    args: {},
+    parentRecord: 3,
+    selects: null,
+  },
   // 8. User.image on node 3's record. Its selection set is { avatarUrl }.
   {
+    kind: 'Field',
     field: () => image,
     args: {},
     parentRecord: 3,
-    selects: { avatarUrl: 7 },
+    selects: { ['avatarUrl' as SelectionName]: 7 },
   },
   // 9. User.FriendAvatar on node 3's record. Its selection set is { image }; its value is a component.
   {
+    kind: 'Field',
     field: () => FriendAvatar,
     args: {},
     parentRecord: 3,
-    selects: { image: 8 },
+    selects: { ['image' as SelectionName]: 8 },
   },
   // 10. User.FriendCard on node 3's record. Its selection set is { name FriendAvatar }; its value is a component.
   {
+    kind: 'Field',
     field: () => FriendCard,
     args: {},
     parentRecord: 3,
-    selects: { name: 6, FriendAvatar: 9 },
+    selects: {
+      ['name' as SelectionName]: 6,
+      ['FriendAvatar' as SelectionName]: 9,
+    },
   },
   // 11. A selection set: `{ FriendCard }`, the part of HomePage's selection that sits on node 3's record. It waits for
   //     the best friend's record.
   {
+    kind: 'SelectionSet',
     field: () => selectionSetOnUser,
-    args: {},
     parentRecord: 3,
-    selects: { FriendCard: 10 },
+    selects: { ['FriendCard' as SelectionName]: 10 },
   },
   // 12. User.friends on node 1's record (the user). No selection set here: the selection set under it,
   //     `{ FriendCard }`, is the item plan the field runs once per friend.
-  { field: () => friends, args: {}, parentRecord: 1, selects: null },
+  {
+    kind: 'Field',
+    field: () => friends,
+    args: {},
+    parentRecord: 1,
+    selects: null,
+  },
   // 13. A selection set: `{ Avatar bestFriend { FriendCard } friends { FriendCard } }`, the part of HomePage's
   //     selection that sits on node 1's record. It waits for the user's record. `Avatar` here is node 5's value;
   //     `bestFriend` is node 11's value, the selection set under it; `friends` is node 12's value, the friends list.
   {
+    kind: 'SelectionSet',
     field: () => selectionSetOnUser,
-    args: {},
     parentRecord: 1,
-    selects: { Avatar: 5, bestFriend: 11, friends: 12 },
+    selects: {
+      ['Avatar' as SelectionName]: 5,
+      ['bestFriend' as SelectionName]: 11,
+      ['friends' as SelectionName]: 12,
+    },
   },
   // 14. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
   //     `{ user { Avatar bestFriend { FriendCard } friends { FriendCard } } }`; `user` here is node 13's value.
   {
+    kind: 'Field',
     field: () => HomePage,
     args: {},
     parentRecord: 0,
-    selects: { user: 13 },
+    selects: { ['user' as SelectionName]: 13 },
   },
 ];
 export default loadPlan;

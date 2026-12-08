@@ -5,7 +5,11 @@
 // friend's record; the last node is the selection set on it, which waits for that record through the `map` of User's
 // carrier.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { LoadPlan } from '@isograph/runtime';
+import {
+  type LoadPlan,
+  type ArgumentName,
+  type SelectionName,
+} from '@isograph/runtime';
 import {
   avatarUrl,
   FriendAvatar,
@@ -34,42 +38,61 @@ const loadPlan: LoadPlan = [
   // 0. The root node, on no record: Query.userById, with its `id` argument bound to the variable `id`. Its value (the
   //    /users/:id fetch) backs the friend's User record.
   {
+    kind: 'Field',
     field: () => userById,
-    args: { id: { kind: 'Variable', name: 'id' } },
+    args: { ['id' as ArgumentName]: { kind: 'Variable', name: 'id' } },
     parentRecord: null,
     selects: null,
   },
   // 1. User.name on node 0's record (the friend). No selection set; reads `self`.
-  { field: () => name, args: {}, parentRecord: 0, selects: null },
+  {
+    kind: 'Field',
+    field: () => name,
+    args: {},
+    parentRecord: 0,
+    selects: null,
+  },
   // 2. User.avatarUrl on node 0's record. No selection set; reads `self`.
-  { field: () => avatarUrl, args: {}, parentRecord: 0, selects: null },
+  {
+    kind: 'Field',
+    field: () => avatarUrl,
+    args: {},
+    parentRecord: 0,
+    selects: null,
+  },
   // 3. User.image on node 0's record. Its selection set is { avatarUrl }.
   {
+    kind: 'Field',
     field: () => image,
     args: {},
     parentRecord: 0,
-    selects: { avatarUrl: 2 },
+    selects: { ['avatarUrl' as SelectionName]: 2 },
   },
   // 4. User.FriendAvatar on node 0's record. Its selection set is { image }; its value is a component.
   {
+    kind: 'Field',
     field: () => FriendAvatar,
     args: {},
     parentRecord: 0,
-    selects: { image: 3 },
+    selects: { ['image' as SelectionName]: 3 },
   },
   // 5. User.FriendCard on node 0's record. Its selection set is { name FriendAvatar }; its value is a component.
   {
+    kind: 'Field',
     field: () => FriendCard,
     args: {},
     parentRecord: 0,
-    selects: { name: 1, FriendAvatar: 4 },
+    selects: {
+      ['name' as SelectionName]: 1,
+      ['FriendAvatar' as SelectionName]: 4,
+    },
   },
   // 6. A selection set: `{ FriendCard }` on node 0's record, the item plan's value. It waits for the friend's record.
   {
+    kind: 'SelectionSet',
     field: () => selectionSetOnUser,
-    args: {},
     parentRecord: 0,
-    selects: { FriendCard: 5 },
+    selects: { ['FriendCard' as SelectionName]: 5 },
   },
 ];
 export default loadPlan;

@@ -5,7 +5,10 @@ import type { JsonValue, Variables } from './store';
 /** Deduplicated and in dependency order: a node refers only to earlier nodes. The last node is the entrypoint's field. */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
-export type LoadPlanNode = {
+export type LoadPlanNode = FieldNode | SelectionSetNode;
+
+export type FieldNode = {
+  readonly kind: 'Field';
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
@@ -15,12 +18,28 @@ export type LoadPlanNode = {
   readonly selects: Selects | null;
 };
 
-export type Args = { readonly [name: string]: ArgumentValue };
+/** The field that builds a selection set's value on the record `parentRecord` backs. */
+export type SelectionSetNode = {
+  readonly kind: 'SelectionSet';
+  readonly field: () => FieldFn;
+  readonly parentRecord: number;
+  /** Non-empty. */
+  readonly selects: Selects;
+};
+
+declare const selectionNameBrand: unique symbol;
+/** An alias in a selection set. */
+export type SelectionName = string & { readonly [selectionNameBrand]: true };
+
+declare const argumentNameBrand: unique symbol;
+export type ArgumentName = string & { readonly [argumentNameBrand]: true };
+
+export type Args = { readonly [name: ArgumentName]: ArgumentValue };
 
 /** Each value is the index of an earlier node, whose value becomes `data[alias]`. */
-export type Selects = { readonly [alias: string]: number };
+export type Selects = { readonly [alias: SelectionName]: number };
 
-export type FieldParameters = { readonly [name: string]: JsonValue };
+export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
 export type FieldInput = {
   readonly data: unknown;
@@ -53,17 +72,9 @@ export function loadEntrypoint(
   try {
     for (const [index, node] of plan.entries()) {
       const field = node.field() as UntypedFieldFn;
-      const [value, cleanup] = field({
-        data:
-          node.selects == null
-            ? null
-            : selectionData(node.selects, values, index),
-        parameters: substitute(node.args, variables),
-        self:
-          node.parentRecord == null
-            ? null
-            : earlierValue(values, node.parentRecord, index),
-      });
+      const [value, cleanup] = field(
+        fieldInput(node, values, index, variables),
+      );
       values.push(value);
       cleanups.push(cleanup);
     }
@@ -92,6 +103,34 @@ export function loadEntrypoint(
   ];
 }
 
+function fieldInput(
+  node: LoadPlanNode,
+  values: ReadonlyArray<unknown>,
+  index: number,
+  variables: Variables,
+): FieldInput {
+  switch (node.kind) {
+    case 'Field':
+      return {
+        data:
+          node.selects == null
+            ? null
+            : selectionData(node.selects, values, index),
+        parameters: substitute(node.args, variables),
+        self:
+          node.parentRecord == null
+            ? null
+            : earlierValue(values, node.parentRecord, index),
+      };
+    case 'SelectionSet':
+      return {
+        data: selectionData(node.selects, values, index),
+        parameters: {},
+        self: earlierValue(values, node.parentRecord, index),
+      };
+  }
+}
+
 function earlierValue(
   values: ReadonlyArray<unknown>,
   ref: number,
@@ -109,7 +148,7 @@ function selectionData(
   selects: Selects,
   values: ReadonlyArray<unknown>,
   index: number,
-): { readonly [alias: string]: unknown } {
+): { readonly [alias: SelectionName]: unknown } {
   return Object.fromEntries(
     Object.entries(selects).map(([alias, node]) => [
       alias,
