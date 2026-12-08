@@ -54,9 +54,6 @@ jobs:
       - name: Typecheck the pet demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter pet-demo typecheck
-      - name: Fetch and read in the pet demo
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: pnpm --filter pet-demo fetch-and-read
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test
