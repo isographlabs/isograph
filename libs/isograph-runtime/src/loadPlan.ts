@@ -26,7 +26,7 @@ export type LoadPlanNode = {
 /** The field's arguments by name. */
 export type Args = { readonly [name: string]: ArgumentValue };
 
-export type Selects = readonly [Select, ...ReadonlyArray<Select>];
+export type Selects = ReadonlyArray<Select>;
 /** `node` is the index of an earlier node, whose value becomes `data[alias]`. */
 export type Select = { readonly alias: string; readonly node: number };
 

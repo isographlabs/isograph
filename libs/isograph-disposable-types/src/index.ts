@@ -2,12 +2,12 @@ export type CleanupFn = () => void;
 export type ItemCleanupPair<T> = [T, CleanupFn];
 export type Factory<T> = () => ItemCleanupPair<T>;
 
-type ItemsOf<T extends readonly ItemCleanupPair<unknown>[]> = {
+type ItemsOf<T extends ReadonlyArray<ItemCleanupPair<unknown>>> = {
   [I in keyof T]: T[I] extends ItemCleanupPair<infer V> ? V : never;
 };
 
 export function joinCleanups<
-  const T extends readonly ItemCleanupPair<unknown>[],
+  const T extends ReadonlyArray<ItemCleanupPair<unknown>>,
 >(...pairs: T): ItemCleanupPair<ItemsOf<T>> {
   const items = pairs.map(([item]) => item) as ItemsOf<T>;
   const dispose: CleanupFn = () => {
