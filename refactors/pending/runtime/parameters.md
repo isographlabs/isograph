@@ -2,7 +2,7 @@
 
 Status: under discussion. Nothing here is implemented. No implementation starts until the open decisions below are settled.
 
-In the construction model (`refactors/pending/runtime/construction.md`) every field is `({ data, parameters, self }) => ItemCleanupPair<T>`, and `loadEntrypoint(plan, variables)` (`libs/isograph-runtime/src/loadPlan.ts:74`) substitutes each node's `args` into `parameters`. This doc decides how the rest of the tree gets its inputs: entrypoint variables, values that are not variables (the fetch function, the store, a clock, test fakes, the fetch policy), per-subtree overrides, item plans, `@loadable`, and the types of all of them.
+In the construction model (`refactors/past/runtime/construction.md`) every field is `({ data, parameters, self }) => ItemCleanupPair<T>`, and `loadEntrypoint(plan, variables)` (`libs/isograph-runtime/src/loadPlan.ts:74`) substitutes each node's `args` into `parameters`. This doc decides how the rest of the tree gets its inputs: entrypoint variables, values that are not variables (the fetch function, the store, a clock, test fakes, the fetch policy), per-subtree overrides, item plans, `@loadable`, and the types of all of them.
 
 Upstream references are the checkout at `/Users/rbalicki/code/isograph` (commit `e27306460`). Paths under `libs/` there are under `libs/isograph-react/src`.
 
@@ -474,7 +474,7 @@ function argumentValue(
 
 ## Where this meets other docs
 
-- `refactors/pending/runtime/construction.md`: `FieldFn`'s input gains `context` and `item`; `loadEntrypoint` gains `context`.
+- `refactors/past/runtime/construction.md`: `FieldFn`'s input gains `context` and `item`; `loadEntrypoint` gains `context`.
 - `refactors/pending/language/iso-type-annotations.md`: `LoadPlanNode.item` becomes `ItemPlan` (P11), and its `construct(plan, variables, rootSelf)` gains `context`. Its `friends` example passes `fetchDisposable(...)`'s pair to `item`; `friends` above passes the wrapper and owns the fetch's cleanup.
 - `refactors/pending/runtime/store-integration.md` (absent when this doc was written): the store is a member of the project's context, and a fetch policy is a context member that the store's fetch reads. The runtime reads neither.
 - `refactors/pending/runtime/mutable-state.md`: its record table (decision 6) and `keyedCells` registries (decision 7) are module-scoped because `FieldInput` has no environment, and its Costs section names per-request isolation as needing one. With this doc they can be context members, so each test or server-side render gets its own; that doc holds module scope until it adopts this. Its list fields call `loadEntrypoint(friendPlan, { id })` inside `keyedItems` (decision 9); with this doc they call `item(element)`, which carries the load's variables and context. A value that changes after construction is mutable state, not a parameter: parameters are fixed for a node's life, and a changed variable is a new load.

@@ -2,7 +2,7 @@
 
 Status: under discussion. Not approved for implementation.
 
-This doc builds on `refactors/pending/runtime/construction.md` (REST) as implemented by `libs/isograph-runtime/src/loadPlan.ts` and `demos/construction/src`. `loadEntrypoint` constructs every node of a load plan once, synchronously, and knows nothing about time. Fields decide what to do with time. Render reads and does no side effects. A list is handled inside one field. This doc keeps all of that and adds change: event handlers, mutation responses, refetches, pagination and subscriptions write values after construction.
+This doc builds on `refactors/past/runtime/construction.md` (REST) as implemented by `libs/isograph-runtime/src/loadPlan.ts` and `demos/construction/src`. `loadEntrypoint` constructs every node of a load plan once, synchronously, and knows nothing about time. Fields decide what to do with time. Render reads and does no side effects. A list is handled inside one field. This doc keeps all of that and adds change: event handlers, mutation responses, refetches, pagination and subscriptions write values after construction.
 
 Upstream paths are under `../isograph/libs/isograph-react/src` unless they name another directory.
 

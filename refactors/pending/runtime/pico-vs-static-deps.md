@@ -2,7 +2,7 @@
 
 Status: speculative. Nothing here is planned or built.
 
-This doc compares Pico (`libs/pico-js`), where a derived node's dependencies are whatever its computation read on its last run, with a static-deps engine, where each node's dependencies are fixed when the node is created, as a load plan already fixes them (`parentRecord` and `selects`, `libs/isograph-runtime/src/loadPlan.ts`). It builds on `refactors/pending/runtime/construction.md`, `loadPlan.ts`, `demos/construction/src`, and `refactors/pending/runtime/mutable-state.md`.
+This doc compares Pico (`libs/pico-js`), where a derived node's dependencies are whatever its computation read on its last run, with a static-deps engine, where each node's dependencies are fixed when the node is created, as a load plan already fixes them (`parentRecord` and `selects`, `libs/isograph-runtime/src/loadPlan.ts`). It builds on `refactors/past/runtime/construction.md`, `loadPlan.ts`, `demos/construction/src`, and `refactors/pending/runtime/mutable-state.md`.
 
 Upstream isograph has no dependency graph. The reader walk records every record it visits (`../isograph/libs/isograph-react/src/core/read.ts:155-158`), and `callSubscriptions` re-reads each fragment subscription whose visited records overlap the records a response wrote (`core/subscribe.ts:63-109`). Upstream dependencies are therefore read-time dependencies at record granularity.
 

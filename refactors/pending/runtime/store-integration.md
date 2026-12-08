@@ -2,7 +2,7 @@
 
 Status: under discussion. Not approved for implementation.
 
-This doc puts a normalized store under the construction model (`refactors/pending/runtime/construction.md`, `libs/isograph-runtime/src/loadPlan.ts`, `demos/construction/src`) for GraphQL. A request node sends the entrypoint's merged query and writes the response into the store. The root node does nothing. Schema fields read records from the store and suspend until the store holds what they read. It builds on the cell library of `refactors/pending/runtime/mutable-state.md` (Puchi over Pico, `Cell`, `useCell`, `keyedItems`, `derivedDisposable`) and replaces that doc's record table (its decision 6) with the store. It replaces construction.md's GraphQL section, in which node 0 is the request and schema fields project one response.
+This doc puts a normalized store under the construction model (`refactors/past/runtime/construction.md`, `libs/isograph-runtime/src/loadPlan.ts`, `demos/construction/src`) for GraphQL. A request node sends the entrypoint's merged query and writes the response into the store. The root node does nothing. Schema fields read records from the store and suspend until the store holds what they read. It builds on the cell library of `refactors/pending/runtime/mutable-state.md` (Puchi over Pico, `Cell`, `useCell`, `keyedItems`, `derivedDisposable`) and replaces that doc's record table (its decision 6) with the store. It replaces construction.md's GraphQL section, in which node 0 is the request and schema fields project one response.
 
 Upstream paths without a directory are under `../isograph/libs/isograph-react/src/core`. Paths starting with `react/` are under `../isograph/libs/isograph-react/src`, and paths starting with `demos/` are under `../isograph`.
 
