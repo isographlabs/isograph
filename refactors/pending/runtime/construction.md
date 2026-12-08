@@ -52,7 +52,7 @@ export const Avatar = iso(`
     avatarUrl
   }
 `)(({ data }): ItemCleanupPair<Component<{ size: number }>> => {
-  data.avatarUrl.promise.then((url) => console.log('creating Avatar', url)); // ...
+  console.log('creating Avatar');
   return [
     ({ size }) => {
       const url = readPromise(data.avatarUrl);
