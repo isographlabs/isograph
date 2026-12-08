@@ -7,10 +7,7 @@ import type { JsonValue, Variables } from './store';
  * dependency order: a node refers only to earlier nodes. Node 0 is the root node, which sits on no record. The last
  * node is the entrypoint's field.
  */
-export type LoadPlan = readonly [
-  LoadPlanNode & { readonly parentRecord: null },
-  ...ReadonlyArray<LoadPlanNode & { readonly parentRecord: number }>,
-];
+export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
 /** A field on a record. */
 export type LoadPlanNode = {
@@ -18,8 +15,8 @@ export type LoadPlanNode = {
   readonly field: () => FieldFn;
   readonly args: Args;
   /**
-   * The index of the earlier node whose value backs the record the field sits on. `null` only for node 0, the root
-   * node, which sits on no record.
+   * The index of the earlier node whose value backs the record the field sits on. `null` for a field that sits on no
+   * record, such as the root node.
    */
   readonly parentRecord: number | null;
   /** `null` for a field with no selection set, and non-empty otherwise. */
