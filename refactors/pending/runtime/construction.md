@@ -14,8 +14,9 @@ declare function fetchDisposable<T>(url: string): ItemCleanupPair<PromiseWrapper
 type UserJson = { avatarUrl: string; bestFriendId: string | null };
 
 // Entities, with the type of the data that backs each record. Assumed syntax: `entity` declarations take no body
-// today, so the backing type is given as a type argument. Query is the root entity; its one record is backed by {}.
-export const Query = iso(`entity Query`)<{}>();
+// today, so the backing type is given as a type argument. Query is the root entity; its one record is always present
+// and backed by null.
+export const Query = iso(`entity Query`)<null>();
 export const User = iso(`entity User`)<UserJson>();
 
 // A `to User` field's value is the data backing a User record (or null). Nested selections sit on that record.
@@ -108,14 +109,19 @@ export type NormalizationAst = { nodes: Node[] }; // the last node is the entryp
 export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
 // User-written fields take ({ data, parameters }); only the built-in `self` reads `record`.
 export type FieldFn = (param: { data: any; parameters: any }, record: any) => ItemCleanupPair<unknown>;
-export type Ref = number | 'Query'; // 'Query': the root entity's one record, backed by {}
+export type Ref = number | 'Query'; // 'Query': the root entity's one record, always Present, backed by null
+
+// A slot's state. A record is Absent when the `to` field that produces it returns null; its backing data may itself be
+// null while Present (Query's is).
+export type SlotState<T> = { kind: 'Pending' } | { kind: 'Absent' } | { kind: 'Present'; value: T };
 
 export const self: FieldFn = (_param, record) => [record, () => {}]; // `__self`
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
-// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record and its selects
-// have values (never if the record is null; then the slot is null), stays pending while a PromiseWrapper value
-// resolves, and calls again after destroying its value when an input changes. Returns the last node's slot and a
+// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record is Present and its
+// selects are not Pending (an Absent select gives null in data); if its record is Absent, the field is never called and
+// the slot is Absent. It stays Pending while a PromiseWrapper value resolves, and calls again after destroying its value
+// when an input changes. Returns the last node's slot and a
 // cleanup that destroys every slot in reverse order.
 export declare function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<Slot<unknown>>;
 
