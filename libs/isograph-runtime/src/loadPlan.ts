@@ -1,6 +1,4 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
-import type { ArgumentValue } from './normalizationAst';
-import type { JsonValue, Variables } from './store';
 
 /** Deduplicated and in dependency order: a node refers only to earlier nodes. The last node is the entrypoint's field. */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
@@ -39,6 +37,27 @@ export type Args = { readonly [name: ArgumentName]: ArgumentValue };
 export type Selects = { readonly [alias: SelectionName]: number };
 
 export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
+
+export type ArgumentValue =
+  | { readonly kind: 'Variable'; readonly name: string }
+  | { readonly kind: 'Literal'; readonly value: number | boolean | null }
+  | { readonly kind: 'String'; readonly value: string }
+  | {
+      readonly kind: 'Object';
+      readonly value: ReadonlyArray<readonly [string, ArgumentValue]>;
+    }
+  | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
+
+/** The entrypoint's variables by name. */
+export type Variables = { readonly [name: string]: JsonValue };
+
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<JsonValue>
+  | { readonly [key: string]: JsonValue };
 
 export type FieldInput = {
   readonly data: unknown;

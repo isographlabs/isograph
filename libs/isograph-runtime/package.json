@@ -1,6 +1,6 @@
 {
   "name": "@isograph/runtime",
-  "description": "The Isograph runtime and the types of the artifacts the compiler generates.",
+  "description": "The Isograph runtime: load plans and PromiseWrapper.",
   "private": true,
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
