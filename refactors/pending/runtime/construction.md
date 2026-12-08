@@ -27,7 +27,7 @@ export type Entrypoint<TVariables, TValue> = (variables: TVariables) => ItemClea
 
 ```tsx
 // Fields, written by the user (how a field is declared is punted). `user` and `bestFriend` are nullable REST fetches.
-type UserJson = { name: string; avatarUrl: string; bestFriendId: string | null };
+type UserJson = { avatarUrl: string; bestFriendId: string | null };
 
 // Root.user: GET /user. Its value is pending.
 export const user: Field<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
@@ -44,15 +44,12 @@ export const Avatar: Field<{ avatarUrl: string }, {}, ComponentType> = ({ avatar
   return [() => <img src={avatarUrl} />, () => console.log('destroying Avatar')];
 };
 
-// Root.HomePage { user { name bestFriend { name Avatar } } }: receives Avatar's value (the component) in its data.
-type HomePageData = { user: { name: string; bestFriend: { name: string; Avatar: ComponentType } | null } | null };
+// Root.HomePage { user { bestFriend { Avatar } } }: receives Avatar's value (the component) in its data.
+type HomePageData = { user: { bestFriend: { Avatar: ComponentType } | null } | null };
 export const HomePage: Field<HomePageData, {}, ComponentType> = ({ user }) => {
   console.log('creating HomePage');
   const friend = user?.bestFriend ?? null;
-  return [
-    () => <main>{user?.name}{friend === null ? null : <>{friend.name}<friend.Avatar /></>}</main>,
-    () => console.log('destroying HomePage'),
-  ];
+  return [() => <main>{friend === null ? 'No best friend' : <friend.Avatar />}</main>, () => console.log('destroying HomePage')];
 };
 ```
 
@@ -64,12 +61,10 @@ export const HomePage: Field<HomePageData, {}, ComponentType> = ({ user }) => {
 //
 // Merged tree (positions; [n] is the slot order; scalars have no-op fields):
 //   Root
-//     HomePage         [4]  selects user { name bestFriend { name Avatar } }
+//     HomePage         [4]  selects user { bestFriend { Avatar } }
 //     user             [1]  record: Root
-//       name
 //       bestFriendId        selected by bestFriend
 //       bestFriend     [2]  record: user
-//         name
 //         avatarUrl         selected by Avatar
 //         Avatar       [3]  record: bestFriend
 export const entrypoint: Entrypoint<{}, ComponentType> = () => {
@@ -77,7 +72,7 @@ export const entrypoint: Entrypoint<{}, ComponentType> = () => {
   const [bestFriendValue, destroyBestFriend] = slot(userValue, (u) => bestFriend({ bestFriendId: u.bestFriendId }, {}));
   const [avatarValue, destroyAvatar] = slot(bestFriendValue, (f) => Avatar({ avatarUrl: f.avatarUrl }, {}));
   const homePageData = mapPromiseWrapper(all([userValue, bestFriendValue, avatarValue] as const), ([u, f, a]) => ({
-    user: u === null ? null : { name: u.name, bestFriend: f === null ? null : { name: f.name, Avatar: a! } },
+    user: u === null ? null : { bestFriend: f === null ? null : { Avatar: a! } },
   }));
   const [homePageValue, destroyHomePage] = slot(homePageData, (data) => HomePage(data, {}));
 
