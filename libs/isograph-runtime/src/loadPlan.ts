@@ -191,9 +191,9 @@ function runInReverse(
   cleanups: ReadonlyArray<CleanupFn>,
 ): ReadonlyArray<unknown> {
   const errors: unknown[] = [];
-  for (let i = cleanups.length - 1; i >= 0; i--) {
+  for (const cleanup of [...cleanups].reverse()) {
     try {
-      cleanups[i]?.();
+      cleanup();
     } catch (error) {
       errors.push(error);
     }
