@@ -2,16 +2,33 @@
 // src/__isograph/User/friends/load_plan.ts
 // The item plan of `friends { FriendCard }` in HomePage's selection: the selection set `{ FriendCard }` on one friend.
 // User.friends runs loadEntrypoint on it once per friend, with the friend's id as the variable `id`. Node 0 is the
-// friend's record; the last node is the selection set on it.
-import { identity, type LoadPlan } from '@isograph/runtime';
+// friend's record; the last node is the selection set on it, which waits for that record through the `map` of User's
+// carrier.
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { LoadPlan } from '@isograph/runtime';
 import {
   avatarUrl,
   FriendAvatar,
   FriendCard,
   image,
   name,
+  User,
+  type UserCarrier,
   userById,
 } from '../../../User';
+
+// The field of a selection set on a User record. Its value is in User's carrier, and is there once the record is: null
+// when there is no user, and the selection set's data otherwise.
+const selectionSetOnUser = ({
+  data,
+  self,
+}: {
+  readonly data: unknown;
+  readonly self: User;
+}): ItemCleanupPair<UserCarrier<unknown>> => [
+  User.map(self, (u) => (u == null ? null : data)),
+  () => {},
+];
 
 const loadPlan: LoadPlan = [
   // 0. The root node, on no record: Query.userById, with its `id` argument bound to the variable `id`. Its value (the
@@ -50,9 +67,9 @@ const loadPlan: LoadPlan = [
       { alias: 'FriendAvatar', node: 4 },
     ],
   },
-  // 6. A selection set: `{ FriendCard }` on node 0's record, the item plan's value.
+  // 6. A selection set: `{ FriendCard }` on node 0's record, the item plan's value. It waits for the friend's record.
   {
-    field: () => identity,
+    field: () => selectionSetOnUser,
     args: {},
     parentRecord: 0,
     selects: [{ alias: 'FriendCard', node: 5 }],

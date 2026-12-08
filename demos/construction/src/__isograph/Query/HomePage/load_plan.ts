@@ -2,8 +2,12 @@
 // src/__isograph/Query/HomePage/load_plan.ts
 // One node type: a field on a record, whose data is built from the values of the nodes it selects; it also receives its
 // parent record's backing data as `self`. A linked selection points at the field standing for its selection set on that
-// record (`identity`). Flat, deduplicated, in dependency order; node 0 is the root node and the last node is the
-// entrypoint's field.
+// record. Flat, deduplicated, in dependency order; node 0 is the root node and the last node is the entrypoint's field.
+//
+// A selection set on a record is a generated field that waits for the record, through the `map` of the carrier its
+// entity declares; the runtime is unchanged. On the root record, which is backed by null and always exists, that field
+// is `identity`. On a User record it is `selectionSetOnUser`.
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { identity, type LoadPlan } from '@isograph/runtime';
 import { friends } from '../../../friends';
 import { HomePage } from '../../../HomePage';
@@ -17,7 +21,22 @@ import {
   image,
   name,
   user,
+  User,
+  type UserCarrier,
 } from '../../../User';
+
+// The field of a selection set on a User record. Its value is in User's carrier, and is there once the record is: null
+// when there is no user, and the selection set's data otherwise.
+const selectionSetOnUser = ({
+  data,
+  self,
+}: {
+  readonly data: unknown;
+  readonly self: User;
+}): ItemCleanupPair<UserCarrier<unknown>> => [
+  User.map(self, (u) => (u == null ? null : data)),
+  () => {},
+];
 
 const loadPlan: LoadPlan = [
   // 0. The root node, on no record. With REST there is no request for the whole entrypoint, so its field is `identity`
@@ -72,9 +91,10 @@ const loadPlan: LoadPlan = [
       { alias: 'FriendAvatar', node: 9 },
     ],
   },
-  // 11. A selection set: `{ FriendCard }`, the part of HomePage's selection that sits on node 3's record.
+  // 11. A selection set: `{ FriendCard }`, the part of HomePage's selection that sits on node 3's record. It waits for
+  //     the best friend's record.
   {
-    field: () => identity,
+    field: () => selectionSetOnUser,
     args: {},
     parentRecord: 3,
     selects: [{ alias: 'FriendCard', node: 10 }],
@@ -83,10 +103,10 @@ const loadPlan: LoadPlan = [
   //     `{ FriendCard }`, is the item plan the field runs once per friend.
   { field: () => friends, args: {}, parentRecord: 1, selects: null },
   // 13. A selection set: `{ Avatar bestFriend { FriendCard } friends { FriendCard } }`, the part of HomePage's
-  //     selection that sits on node 1's record. `Avatar` here is node 5's value; `bestFriend` is node 11's value, the
-  //     selection set under it; `friends` is node 12's value, the friends list.
+  //     selection that sits on node 1's record. It waits for the user's record. `Avatar` here is node 5's value;
+  //     `bestFriend` is node 11's value, the selection set under it; `friends` is node 12's value, the friends list.
   {
-    field: () => identity,
+    field: () => selectionSetOnUser,
     args: {},
     parentRecord: 1,
     selects: [
