@@ -83,14 +83,25 @@ import { Avatar, avatarUrl, bestFriend, bestFriendId, HomePage, user } from '../
 
 const normalizationAst: NormalizationAst = {
   nodes: [
-    /* 0 */ { field: () => user, args: {}, record: 'Root', selects: [] },
-    /* 1 */ { field: () => bestFriendId, args: {}, record: 0, selects: [] },
-    /* 2 */ { field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
-    /* 3 */ { field: () => avatarUrl, args: {}, record: 2, selects: [] },
-    /* 4 */ { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
-    /* 5 */ { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] }, // { Avatar }
-    /* 6 */ { field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] }, // { bestFriend { Avatar } }
-    /* 7 */ { field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
+    // 0. Query.user, a `to User` field on the root record. Its value (the /user fetch) backs a User record.
+    { field: () => user, args: {}, record: 'Root', selects: [] },
+    // 1. User.bestFriendId on node 0's record. No selection set; reads `self`.
+    { field: () => bestFriendId, args: {}, record: 0, selects: [] },
+    // 2. User.bestFriend, a `to User` field on node 0's record. Its selection set is { bestFriendId }; its value backs
+    //    another User record.
+    { field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
+    // 3. User.avatarUrl on node 2's record. No selection set; reads `self`.
+    { field: () => avatarUrl, args: {}, record: 2, selects: [] },
+    // 4. User.Avatar on node 2's record. Its selection set is { avatarUrl }; its value is a component.
+    { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
+    // 5. A selection set: `{ Avatar }`, the part of HomePage's selection that sits on node 2's record. Its value is its data.
+    { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] },
+    // 6. A selection set: `{ bestFriend { Avatar } }`, the part of HomePage's selection that sits on node 0's record.
+    //    `bestFriend` here is node 5's value, the selection set under it, not node 2.
+    { field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] },
+    // 7. Query.HomePage on the root record, the entrypoint's field. Its selection set is `{ user { bestFriend { Avatar } } }`;
+    //    `user` here is node 6's value.
+    { field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
   ],
 };
 export default normalizationAst;
