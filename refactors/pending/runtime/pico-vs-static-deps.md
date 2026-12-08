@@ -127,7 +127,7 @@ At plan granularity it holds. `loadEntrypoint` builds `data` from every select b
 
 It does not hold for anything that changes after construction, because every such value sits behind a container the field reads later:
 
-- Getters (`refactors/pending/runtime/fragment-getters.md`, parked) would make plan reads conditional. The construction model materializes, so this exception does not apply today.
+- Getters (`refactors/past/runtime/fragment-getters.md`, parked) would make plan reads conditional. The construction model materializes, so this exception does not apply today.
 - For a `PromiseWrapper` input, the plan edge carries the wrapper, whose identity never changes. `readPromise` in render or a `chainDisposable` continuation reads its content later. Settling is not a write (mutable-state.md decision 5), so no edge of either kind carries it.
 - For a cell, the field receives a `Source` or `Derived`. The reads happen later inside Pico computations and depend on values (the two examples above).
 - For a component input, the field calls the component in render, and React tracks what that render reads.

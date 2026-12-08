@@ -724,4 +724,4 @@ pico-runtime.md, Later: keeping values up to date automatically, and open decisi
 ## Docs this doc amends
 
 - `refactors/pending/runtime/pico-js.md`: `src/graph.ts`, `src/index.ts`, `README.md`, the Model list's contracts, the TypeScript rules sentence, the notes under `src/graph.ts`, and every test's `writeSource` and `disposeDerivedNode` calls.
-- `refactors/pending/runtime/pico-runtime.md`: The engine ("no graph object", "takes only the node it acts on", the call list's `writeSource` and `disposeDerivedNode`); open decision 2's "no database object"; Which layer owns each item's Later line (`listen`, `notify`); Later: keeping values up to date automatically; Values with lifecycles; open decisions 13 and 16.
+- `refactors/past/runtime/pico-runtime.md`: The engine ("no graph object", "takes only the node it acts on", the call list's `writeSource` and `disposeDerivedNode`); open decision 2's "no database object"; Which layer owns each item's Later line (`listen`, `notify`); Later: keeping values up to date automatically; Values with lifecycles; open decisions 13 and 16.

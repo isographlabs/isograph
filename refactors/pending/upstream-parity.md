@@ -9,7 +9,7 @@ Each bullet carries one status:
 - `missing`: upstream has it, i2 has nothing and no doc plans it.
 - `partial`: i2 has part of it.
 - `different`: i2 has it with different behavior; the bullet says what differs.
-- `planned`: a pending doc specifies it. Every runtime doc (`refactors/pending/runtime/store.md:1`, `reader-ast.md:3`, `react.md:3`, `pico-runtime.md:3`) is under discussion and not approved, so `planned` there means specified, not scheduled.
+- `planned`: a pending doc specifies it. Every runtime doc (`refactors/past/runtime/store.md:1`, `reader-ast.md:3`, `react.md:3`, `pico-runtime.md:3`) is under discussion and not approved, so `planned` there means specified, not scheduled.
 - `dropped`: i2 deliberately does not do it, by a recorded decision (a v1 scope decision in `refactors/pending/`, an AGENTS.md rule, or a commit that removed it).
 
 Within each area, unplanned gaps (`missing`, `partial`, `different`) come first, then `planned`, then `dropped`.
@@ -59,9 +59,9 @@ Within each area, unplanned gaps (`missing`, `partial`, `different`) come first,
 ### Dropped
 
 - `dropped`: entrypoints on any type with `id`, fetched as `node(id:) { ... on T }` (`isograph/crates/graphql_network_protocol/src/graphql_network_protocol.rs:305-357`); "v1 does not, by the user's decision" (`refactors/pending/graphql-protocol/entrypoints.md:44`).
-- `dropped`: `__refetch` client field on every object with `id` (`isograph/crates/isograph_schema/src/create_additional_fields/process_type_system_definition.rs:81-105,193-231`); "v1 has no refetch queries" (`refactors/pending/runtime/react.md:253`).
-- `dropped`: imperatively loaded fields (`ClientFieldVariant::ImperativelyLoadedField`, `isograph/crates/isograph_schema/src/memoized/refetch_strategy_access.rs`), per `refactors/pending/runtime/react.md:252-253`.
-- `dropped`: `__link` selectable on every object (`isograph/crates/isograph_schema/src/validated_isograph_schema/add_link_fields.rs:21`); "v1 has no `__link` selectable and no pointers" (`refactors/pending/runtime/react.md:254`), Later in `artifact-set-and-types.md:1456`.
+- `dropped`: `__refetch` client field on every object with `id` (`isograph/crates/isograph_schema/src/create_additional_fields/process_type_system_definition.rs:81-105,193-231`); "v1 has no refetch queries" (`refactors/past/runtime/react.md:253`).
+- `dropped`: imperatively loaded fields (`ClientFieldVariant::ImperativelyLoadedField`, `isograph/crates/isograph_schema/src/memoized/refetch_strategy_access.rs`), per `refactors/past/runtime/react.md:252-253`.
+- `dropped`: `__link` selectable on every object (`isograph/crates/isograph_schema/src/validated_isograph_schema/add_link_fields.rs:21`); "v1 has no `__link` selectable and no pointers" (`refactors/past/runtime/react.md:254`), Later in `artifact-set-and-types.md:1456`.
 - `dropped`: client pointers in queries: upstream merges a pointer's selections into the parent query (`isograph/crates/isograph_schema/src/create_merged_selection_set.rs:1291-1349`); i2 merges an empty map (`crates/isograph_compiler/src/merged_selection.rs:998`); "Supporting pointers is a later doc" (`refactors/pending/graphql-protocol/query-generation.md:775`).
 
 ## Validation
@@ -104,7 +104,7 @@ Within each area, unplanned gaps (`missing`, `partial`, `different`) come first,
 - `missing`: `raw_response_type.ts` (`isograph/crates/artifact_content/src/entrypoint_artifact.rs:290-301`, `raw_response_type.rs:12-33`); `refactors/pending/artifact-set-and-types.md:89` assigns it to the protocol plan, which does not specify it, and `runtime/react.md:481` drops `TRawResponseType`.
 - `different`: `iso.ts` overloads (`isograph/crates/artifact_content/src/iso_overload_file.rs:140-290`); i2 has no `IsographEntrypoint` import, entrypoint overloads return `typeof` the default export, no comments, a different throw message (`crates/typescript_artifacts/src/iso_overloads.rs:20`; deltas at `refactors/pending/artifact-generation.md:552-562`).
 - `missing`: `no_babel_transform` form of `iso.ts`, a runtime switch over literal text (`isograph/crates/artifact_content/src/iso_overload_file.rs:248-280`); "i2 has no such option" (`refactors/pending/artifact-generation.md:558`).
-- `different`: `parameters_type.ts` (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:170-188`); i2 makes every parameter required and emits input objects as local named types (`refactors/pending/artifact-set-and-types.md:1443-1448`, `refactors/pending/runtime/store.md` open decision 11).
+- `different`: `parameters_type.ts` (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:170-188`); i2 makes every parameter required and emits input objects as local named types (`refactors/pending/artifact-set-and-types.md:1443-1448`, `refactors/past/runtime/store.md` open decision 11).
 - `different`: `output_type.ts` (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:420-486`); i2 uses `import type`, and checks the named export at generation (`MissingExport`, `crates/typescript_artifacts/src/lib.rs:24-30`) where upstream checks at parse (`isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:906`).
 - `different`: `<E>/__link/output_type.ts` is `Link<"E">` from `@isograph/react` upstream (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:488-512`); i2 writes a structural `{ readonly __link: string; readonly __typename: "E" }` (`crates/typescript_artifacts/src/generate_types.rs:222-228`, decision 2b at `refactors/pending/artifact-set-and-types.md:1412-1419`).
 - `missing`: `generated_file_header` comment on every artifact (`isograph/crates/artifact_content/src/generate_artifacts.rs:109-114`).
@@ -119,11 +119,11 @@ Within each area, unplanned gaps (`missing`, `partial`, `different`) come first,
 
 ### Planned
 
-- `planned`: typed `entrypoint.ts` (`IsographEntrypoint<...>` with `networkRequestInfo`, `concreteType`, `readerWithRefetchQueries`, `isograph/crates/artifact_content/src/entrypoint_artifact.rs:500-526`); i2 writes an untyped `{ kind, name, queryText, normalizationAst, readerArtifact }` (`crates/typescript_artifacts/src/entrypoint.rs:12-49`); typing planned in `refactors/pending/runtime/react.md:462-481`.
-- `planned`: printed `normalization_ast.ts` (`isograph/crates/artifact_content/src/entrypoint_artifact.rs:270-288`); i2 builds the AST in the core (`crates/isograph_compiler/src/normalization_ast.rs`) but writes `export default {};` (`crates/typescript_artifacts/src/lib.rs:85`); planned in `refactors/pending/graphql-protocol/normalization-ast.md`.
-- `planned`: eager `resolver_reader.ts` with a reader AST (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:39-160`); i2 writes a stub (`crates/typescript_artifacts/src/lib.rs:73-76`); planned in `refactors/pending/runtime/reader-ast.md`.
-- `planned`: one-shot batch compile with exit code (`isograph/crates/isograph_compiler/src/batch_compile.rs:25-39`); Later in `refactors/pending/runtime/store.md:778`.
-- `planned`: CI check that committed artifacts are up to date (`isograph/.github/workflows/ci.yml:56-79`); Later in `refactors/pending/runtime/store.md:778`.
+- `planned`: typed `entrypoint.ts` (`IsographEntrypoint<...>` with `networkRequestInfo`, `concreteType`, `readerWithRefetchQueries`, `isograph/crates/artifact_content/src/entrypoint_artifact.rs:500-526`); i2 writes an untyped `{ kind, name, queryText, normalizationAst, readerArtifact }` (`crates/typescript_artifacts/src/entrypoint.rs:12-49`); typing planned in `refactors/past/runtime/react.md:462-481`.
+- `planned`: printed `normalization_ast.ts` (`isograph/crates/artifact_content/src/entrypoint_artifact.rs:270-288`); i2 builds the AST in the core (`crates/isograph_compiler/src/normalization_ast.rs`) but writes `export default {};` (`crates/typescript_artifacts/src/lib.rs:85`); planned in `refactors/past/graphql-protocol/normalization-ast.md`.
+- `planned`: eager `resolver_reader.ts` with a reader AST (`isograph/crates/artifact_content/src/eager_reader_artifact.rs:39-160`); i2 writes a stub (`crates/typescript_artifacts/src/lib.rs:73-76`); planned in `refactors/past/runtime/reader-ast.md`.
+- `planned`: one-shot batch compile with exit code (`isograph/crates/isograph_compiler/src/batch_compile.rs:25-39`); Later in `refactors/past/runtime/store.md:778`.
+- `planned`: CI check that committed artifacts are up to date (`isograph/.github/workflows/ci.yml:56-79`); Later in `refactors/past/runtime/store.md:778`.
 
 ### Dropped
 
@@ -131,10 +131,10 @@ Within each area, unplanned gaps (`missing`, `partial`, `different`) come first,
 - `dropped`: `@component` artifacts (`ComponentReaderArtifact`, `React.FC` output type, `IdentityWithParamComponent` overload; `isograph/crates/artifact_content/src/eager_reader_artifact.rs:132-150,455-476`, `iso_overload_file.rs:157-168`), per `refactors/pending/iso-directives-unexpected.md:73`.
 - `dropped`: `@loadable` artifacts (`refetch_reader.ts`, the field's own `entrypoint.ts` and `normalization_ast.ts`, `LoadableField` param types; `isograph/crates/artifact_content/src/generate_artifacts.rs:207-298`), per `refactors/pending/iso-directives-unexpected.md:9`.
 - `dropped`: `@updatable` artifacts (`StartUpdate`, updatable data type; `isograph/crates/artifact_content/src/eager_reader_artifact.rs:345,388`), Later in `refactors/pending/artifact-set-and-types.md:1457`.
-- `dropped`: imperatively loaded field and `@exposeField` refetch readers (`isograph/crates/artifact_content/src/refetch_reader_artifact.rs:24-185`), per `refactors/pending/runtime/react.md:252-253`.
-- `dropped`: `__refetch__<n>.ts` and `__refetch__query_text__<n>.ts` with `nestedRefetchQueries` (`isograph/crates/artifact_content/src/imperatively_loaded_fields.rs:21-178`), per `refactors/pending/runtime/react.md:253`.
-- `dropped`: `<Abstract>/as<Member>/resolver_reader.ts` refinement readers (`isograph/crates/artifact_content/src/generate_artifacts.rs:165-173`); refinements become a data condition in `refactors/pending/runtime/reader-ast.md:209-257`, Later in `artifact-set-and-types.md:1458`.
-- `dropped`: persisted documents `persisted_documents.json` with md5/sha256 ids (`isograph/crates/artifact_content/src/persisted_documents.rs:17-54`, `operation_text.rs:17-80`); "i2 has no persisted operations" (`refactors/pending/runtime/react.md:262`), Later in `artifact-set-and-types.md:1459`.
+- `dropped`: imperatively loaded field and `@exposeField` refetch readers (`isograph/crates/artifact_content/src/refetch_reader_artifact.rs:24-185`), per `refactors/past/runtime/react.md:252-253`.
+- `dropped`: `__refetch__<n>.ts` and `__refetch__query_text__<n>.ts` with `nestedRefetchQueries` (`isograph/crates/artifact_content/src/imperatively_loaded_fields.rs:21-178`), per `refactors/past/runtime/react.md:253`.
+- `dropped`: `<Abstract>/as<Member>/resolver_reader.ts` refinement readers (`isograph/crates/artifact_content/src/generate_artifacts.rs:165-173`); refinements become a data condition in `refactors/past/runtime/reader-ast.md:209-257`, Later in `artifact-set-and-types.md:1458`.
+- `dropped`: persisted documents `persisted_documents.json` with md5/sha256 ids (`isograph/crates/artifact_content/src/persisted_documents.rs:17-54`, `operation_text.rs:17-80`); "i2 has no persisted operations" (`refactors/past/runtime/react.md:262`), Later in `artifact-set-and-types.md:1459`.
 - `dropped`: fixture snapshot binary `generate_isograph_fixtures` and its CI diff check (`isograph/crates/isograph_fixture_tests/src/main.rs:13-145`); AGENTS.md "No snapshot tests" and "Fixtures are inputs only".
 
 ## Config
@@ -231,51 +231,51 @@ i2's runtime today is `libs/isograph-runtime`: normalization AST types only, `ty
 ### Unplanned gaps
 
 - `different`: `ArgumentValue` has an `Enum` kind upstream (`isograph/libs/isograph-react/src/core/util.ts:13-33`); i2 has none and `Literal` is `number | boolean | null` (`libs/isograph-runtime/src/artifacts.ts:54-58`).
-- `different`: normalization AST code lags its plan: the code's condition is `{ responseKey, value }` with no `root` (`libs/isograph-runtime/src/artifacts.ts:2-7,44-49`); `refactors/pending/runtime/store.md:270-272` plans `root` and `{ kind, entityName }`.
+- `different`: normalization AST code lags its plan: the code's condition is `{ responseKey, value }` with no `root` (`libs/isograph-runtime/src/artifacts.ts:2-7,44-49`); `refactors/past/runtime/store.md:270-272` plans `root` and `{ kind, entityName }`.
 
 ### Planned
 
-- `planned`: store and `normalizeData` (`isograph/libs/isograph-react/src/core/cache.ts:77`) as `normalize` into a `Map` (`refactors/pending/runtime/store.md:64,276-318`); differs by throwing on any response/AST mismatch, including an absent key (`store.md:317`).
+- `planned`: store and `normalizeData` (`isograph/libs/isograph-react/src/core/cache.ts:77`) as `normalize` into a `Map` (`refactors/past/runtime/store.md:64,276-318`); differs by throwing on any response/AST mismatch, including an absent key (`store.md:317`).
 - `planned`: `check` and `CheckResult` (`isograph/libs/isograph-react/src/core/check.ts:34-70`), `store.md:320-346`.
 - `planned`: mark-and-sweep `garbageCollectEnvironment` (`isograph/libs/isograph-react/src/core/garbageCollection.ts:65-226`), `store.md:348-381`.
-- `planned`: `retainQuery`, `unretainQuery`, `RetainedQuery` (`garbageCollection.ts:20-63`), `refactors/pending/runtime/react.md:231`; `unretainQuery` returns nothing.
-- `planned`: `readButDoNotEvaluate` (`isograph/libs/isograph-react/src/core/read.ts:60-143`) as `read` returning `ReadResult` with `MissingData` instead of throwing (`refactors/pending/runtime/reader-ast.md`, `react.md:280`).
-- `planned`: `subscribe`, `callSubscriptions` (`isograph/libs/isograph-react/src/core/subscribe.ts:15-109`) as pico-runtime Step A (`refactors/pending/runtime/react.md:1594-1678`); differs: every subscription re-reads on every write (upstream filters by touched records, `subscribe.ts:74-80`), and re-read errors are rethrown (upstream logs and swallows, `subscribe.ts:47-61`).
-- `planned`: suspend until change (`isograph/libs/isograph-react/src/core/read.ts:92-122`); differs: i2 resumes at the first write after which the read is no longer `MissingData` (`refactors/pending/runtime/react.md:1378`).
-- `planned`: `IsographEntrypoint` type (`isograph/libs/isograph-react/src/core/entrypoint.ts:77-93`) with two type parameters (`refactors/pending/runtime/react.md:246,460-530`).
-- `planned`: `PromiseWrapper` family (`isograph/libs/isograph-react/src/core/PromiseWrapper.ts:1-90`), kept with `unknown` errors (`refactors/pending/runtime/react.md:232`).
-- `planned`: reader AST `Scalar`, `Linked`, `Resolver` nodes (`isograph/libs/isograph-react/src/core/reader.ts:78-159`), `refactors/pending/runtime/reader-ast.md:209-257`.
+- `planned`: `retainQuery`, `unretainQuery`, `RetainedQuery` (`garbageCollection.ts:20-63`), `refactors/past/runtime/react.md:231`; `unretainQuery` returns nothing.
+- `planned`: `readButDoNotEvaluate` (`isograph/libs/isograph-react/src/core/read.ts:60-143`) as `read` returning `ReadResult` with `MissingData` instead of throwing (`refactors/past/runtime/reader-ast.md`, `react.md:280`).
+- `planned`: `subscribe`, `callSubscriptions` (`isograph/libs/isograph-react/src/core/subscribe.ts:15-109`) as pico-runtime Step A (`refactors/past/runtime/react.md:1594-1678`); differs: every subscription re-reads on every write (upstream filters by touched records, `subscribe.ts:74-80`), and re-read errors are rethrown (upstream logs and swallows, `subscribe.ts:47-61`).
+- `planned`: suspend until change (`isograph/libs/isograph-react/src/core/read.ts:92-122`); differs: i2 resumes at the first write after which the read is no longer `MissingData` (`refactors/past/runtime/react.md:1378`).
+- `planned`: `IsographEntrypoint` type (`isograph/libs/isograph-react/src/core/entrypoint.ts:77-93`) with two type parameters (`refactors/past/runtime/react.md:246,460-530`).
+- `planned`: `PromiseWrapper` family (`isograph/libs/isograph-react/src/core/PromiseWrapper.ts:1-90`), kept with `unknown` errors (`refactors/past/runtime/react.md:232`).
+- `planned`: reader AST `Scalar`, `Linked`, `Resolver` nodes (`isograph/libs/isograph-react/src/core/reader.ts:78-159`), `refactors/past/runtime/reader-ast.md:209-257`.
 
 ### Dropped
 
-- `dropped`: `createIsographStore`, `ROOT_ID` (`isograph/libs/isograph-react/src/core/IsographEnvironment.ts:163,211`); the store is `new Map()` (`refactors/pending/runtime/react.md:256`).
-- `dropped`: store layers and `optimisticNetworkResponse` (`isograph/libs/isograph-react/src/core/optimisticProxy.ts:100-501`); "No store layers" (`refactors/pending/runtime/react.md:275`).
-- `dropped`: GC release buffer (`gcBuffer`, size 10, `isograph/libs/isograph-react/src/core/IsographEnvironment.ts:177`); "No release buffer" (`refactors/pending/runtime/react.md:276`, open decision 3).
-- `dropped`: `missingFieldHandler` (`isograph/libs/isograph-react/src/core/read.ts:781-783`), Later in `refactors/pending/runtime/store.md:776`.
-- `dropped`: log events: 15 `LogMessage` kinds, `logMessage`, `registerLogger` (`isograph/libs/isograph-react/src/core/logging.ts:31-112`); "No log events" (`refactors/pending/runtime/store.md:408`).
-- `dropped`: `writeData` (`isograph/libs/isograph-react/src/core/writeData.ts:23-79`); "no caller in v1. Later." (`refactors/pending/runtime/react.md:266`).
-- `dropped`: `startUpdate` and `@updatable` proxies (`isograph/libs/isograph-react/src/core/startUpdate.ts:41-100`), `refactors/pending/runtime/react.md:255`.
-- `dropped`: `EncounteredIds`, record subscriptions (`AnyRecords`, `AnyChangesToRecord`) (`isograph/libs/isograph-react/src/core/IsographEnvironment.ts:41-68`), `refactors/pending/runtime/react.md:258-259`.
-- `dropped`: `__link` reader node and `Link`, client pointer reads (`isograph/libs/isograph-react/src/core/reader.ts`), `refactors/pending/runtime/reader-ast.md:259-276`, `react.md:254`.
-- `dropped`: component cache and `ComponentReaderArtifact` (`isograph/libs/isograph-react/src/core/componentCache.ts:7-27`), `refactors/pending/runtime/react.md:250`; options explored only in `components-in-userland.md:3`.
-- `dropped`: refetch queries and `ReaderWithRefetchQueries` (`isograph/libs/isograph-react/src/core/entrypoint.ts:11-36`, `read.ts:1001-1065`), `refactors/pending/runtime/react.md:253`.
-- `dropped`: lazily loaded entrypoints and readers (`getOrLoadIsographArtifact`, `isograph/libs/isograph-react/src/core/IsographEnvironment.ts:241-294`), `refactors/pending/runtime/react.md:251`.
-- `dropped`: persisted operation types (`isograph/libs/isograph-react/src/core/entrypoint.ts:64-74`), `refactors/pending/runtime/react.md:262`.
+- `dropped`: `createIsographStore`, `ROOT_ID` (`isograph/libs/isograph-react/src/core/IsographEnvironment.ts:163,211`); the store is `new Map()` (`refactors/past/runtime/react.md:256`).
+- `dropped`: store layers and `optimisticNetworkResponse` (`isograph/libs/isograph-react/src/core/optimisticProxy.ts:100-501`); "No store layers" (`refactors/past/runtime/react.md:275`).
+- `dropped`: GC release buffer (`gcBuffer`, size 10, `isograph/libs/isograph-react/src/core/IsographEnvironment.ts:177`); "No release buffer" (`refactors/past/runtime/react.md:276`, open decision 3).
+- `dropped`: `missingFieldHandler` (`isograph/libs/isograph-react/src/core/read.ts:781-783`), Later in `refactors/past/runtime/store.md:776`.
+- `dropped`: log events: 15 `LogMessage` kinds, `logMessage`, `registerLogger` (`isograph/libs/isograph-react/src/core/logging.ts:31-112`); "No log events" (`refactors/past/runtime/store.md:408`).
+- `dropped`: `writeData` (`isograph/libs/isograph-react/src/core/writeData.ts:23-79`); "no caller in v1. Later." (`refactors/past/runtime/react.md:266`).
+- `dropped`: `startUpdate` and `@updatable` proxies (`isograph/libs/isograph-react/src/core/startUpdate.ts:41-100`), `refactors/past/runtime/react.md:255`.
+- `dropped`: `EncounteredIds`, record subscriptions (`AnyRecords`, `AnyChangesToRecord`) (`isograph/libs/isograph-react/src/core/IsographEnvironment.ts:41-68`), `refactors/past/runtime/react.md:258-259`.
+- `dropped`: `__link` reader node and `Link`, client pointer reads (`isograph/libs/isograph-react/src/core/reader.ts`), `refactors/past/runtime/reader-ast.md:259-276`, `react.md:254`.
+- `dropped`: component cache and `ComponentReaderArtifact` (`isograph/libs/isograph-react/src/core/componentCache.ts:7-27`), `refactors/past/runtime/react.md:250`; options explored only in `components-in-userland.md:3`.
+- `dropped`: refetch queries and `ReaderWithRefetchQueries` (`isograph/libs/isograph-react/src/core/entrypoint.ts:11-36`, `read.ts:1001-1065`), `refactors/past/runtime/react.md:253`.
+- `dropped`: lazily loaded entrypoints and readers (`getOrLoadIsographArtifact`, `isograph/libs/isograph-react/src/core/IsographEnvironment.ts:241-294`), `refactors/past/runtime/react.md:251`.
+- `dropped`: persisted operation types (`isograph/libs/isograph-react/src/core/entrypoint.ts:64-74`), `refactors/past/runtime/react.md:262`.
 
 ## React
 
-No React package exists in i2 (`libs/` holds only `isograph-babel-plugin`, `isograph-runtime`, `isograph-swc-plugin`). `refactors/pending/runtime/react.md` specifies one and is not approved.
+No React package exists in i2 (`libs/` holds only `isograph-babel-plugin`, `isograph-runtime`, `isograph-swc-plugin`). `refactors/past/runtime/react.md` specifies one and is not approved.
 
 ### Unplanned gaps
 
-- `different`: the network function returns `Promise<any>` with the GraphQL envelope and `makeNetworkRequest` checks `errors` upstream (`isograph/libs/isograph-react/src/core/makeNetworkRequest.ts:224-231`); the i2 plan resolves to the data object and the user's function owns `errors` (`refactors/pending/runtime/react.md:646-652`).
-- `different`: `useReadAndSubscribe` reads once with deps `[]` upstream (`isograph/libs/isograph-react/src/react/useReadAndSubscribe.ts:25-43`); the i2 plan re-reads when the fragment reference changes (`refactors/pending/runtime/react.md:1495`).
-- `different`: fragment reference stable id is `/`-joined text upstream (`isograph/libs/isograph-react/src/core/FragmentReference.ts:35-79`); the i2 plan uses stable JSON of a list (`refactors/pending/runtime/react.md:1001-1047`).
-- `different`: `onComplete` runs after disposal upstream (`isograph/libs/isograph-react/src/core/makeNetworkRequest.ts`); the i2 plan runs it only when the response was normalized (`refactors/pending/runtime/react.md:995`).
+- `different`: the network function returns `Promise<any>` with the GraphQL envelope and `makeNetworkRequest` checks `errors` upstream (`isograph/libs/isograph-react/src/core/makeNetworkRequest.ts:224-231`); the i2 plan resolves to the data object and the user's function owns `errors` (`refactors/past/runtime/react.md:646-652`).
+- `different`: `useReadAndSubscribe` reads once with deps `[]` upstream (`isograph/libs/isograph-react/src/react/useReadAndSubscribe.ts:25-43`); the i2 plan re-reads when the fragment reference changes (`refactors/past/runtime/react.md:1495`).
+- `different`: fragment reference stable id is `/`-joined text upstream (`isograph/libs/isograph-react/src/core/FragmentReference.ts:35-79`); the i2 plan uses stable JSON of a list (`refactors/past/runtime/react.md:1001-1047`).
+- `different`: `onComplete` runs after disposal upstream (`isograph/libs/isograph-react/src/core/makeNetworkRequest.ts`); the i2 plan runs it only when the response was normalized (`refactors/past/runtime/react.md:995`).
 
 ### Planned
 
-- `planned`: `createIsographEnvironment` (`isograph/libs/isograph-react/src/react/createIsographEnvironment.ts:10-23`) with store and network function only (`refactors/pending/runtime/react.md:217`).
+- `planned`: `createIsographEnvironment` (`isograph/libs/isograph-react/src/react/createIsographEnvironment.ts:10-23`) with store and network function only (`refactors/past/runtime/react.md:217`).
 - `planned`: `IsographEnvironmentProvider`, `useIsographEnvironment` (`isograph/libs/isograph-react/src/react/IsographEnvironmentProvider.tsx:6-34`), `react.md:216`.
 - `planned`: `useLazyReference` (`isograph/libs/isograph-react/src/react/useLazyReference.ts:19-60`), `react.md:1071-1176`.
 - `planned`: `useImperativeReference` (`isograph/libs/isograph-react/src/react/useImperativeReference.ts:25-100`), `react.md:1178-1246`.
@@ -289,7 +289,7 @@ No React package exists in i2 (`libs/` holds only `isograph-babel-plugin`, `isog
 
 ### Dropped
 
-- `dropped`: `FragmentRenderer` (`isograph/libs/isograph-react/src/react/FragmentRenderer.tsx:11-17`), `refactors/pending/runtime/react.md:250`.
+- `dropped`: `FragmentRenderer` (`isograph/libs/isograph-react/src/react/FragmentRenderer.tsx:11-17`), `refactors/past/runtime/react.md:250`.
 - `dropped`: `LoadableFieldReader`, `LoadableFieldRenderer`, `useClientSideDefer`, `useImperativeLoadableField` (`isograph/libs/isograph-react/src/loadable-hooks/`), `react.md:251`.
 - `dropped`: `useSkipLimitPagination`, `useConnectionSpecPagination` (`isograph/libs/isograph-react/src/loadable-hooks/useSkipLimitPagination.ts:26-79`, `useConnectionSpecPagination.ts:26-90`), `react.md:251`.
 - `dropped`: `useImperativeExposedMutationField` (`isograph/libs/isograph-react/src/loadable-hooks/useImperativeExposedMutationField.ts:1-8`), `react.md:252`.
@@ -309,13 +309,13 @@ No React package exists in i2 (`libs/` holds only `isograph-babel-plugin`, `isog
 - `missing`: root scripts `test`, `tsc`, `coverage`, demo `dev-*`/`build-*` (`isograph/package.json:20-53`); i2 `package.json:14-29`. `watch-libs` and `compile-libs` landed in commit `c11feea1b`.
 - `partial`: `sanity-check` runs format, clippy, build-demos, git status, compile-libs, test (`isograph/scripts/sanity-check.sh:1-6`); i2 runs format, clippy, git status (`scripts/sanity-check.sh:1-3`).
 - `different`: website deploy gate is identical (`.github/workflows/ci.yml:105-109`), so a push to i2 `main` would deploy i2's docs, mostly stale upstream copies, to isograph.dev.
-- `partial`: pet demo: upstream is a Next.js app with a graphql-yoga backend, swc plugin, 10 entrypoints, `@component`, `@loadable`, `@updatable`, pagination, `__refetch`, `asT`, pointers (`isograph/demos/pet-demo/`); i2's is 10 `.ts` files with no React, server or bundler that logs entrypoint artifacts (`demos/pet-demo/scripts/log-entrypoints.cjs`); rendering is planned in `refactors/pending/runtime/react.md:20`.
+- `partial`: pet demo: upstream is a Next.js app with a graphql-yoga backend, swc plugin, 10 entrypoints, `@component`, `@loadable`, `@updatable`, pagination, `__refetch`, `asT`, pointers (`isograph/demos/pet-demo/`); i2's is 10 `.ts` files with no React, server or bundler that logs entrypoint artifacts (`demos/pet-demo/scripts/log-entrypoints.cjs`); rendering is planned in `refactors/past/runtime/react.md:20`.
 - `missing`: `libs/isograph-react` as a compiler target for its own fixtures (`isograph/libs/isograph-react/isograph.config.json`).
 - `different`: stale i2 references to removed upstream distribution: `refactors/past/cli-ci-build.md:5,184` says release drops the binary into `libs/isograph-compiler`; `refactors/pending/zed-and-vscode-extensions.md:103-121` and `blacksmith-ci.md:39-186,239` assume `@isograph/compiler` and jobs i2 lacks; `demos/pet-demo/README.md:67` lists `@component`/`@loadable` the literals no longer use.
 
 ### Planned
 
-- `planned`: upstream vitest suites for react, disposable state (`isograph/libs/isograph-react/src/tests/*.test.ts`); ported with the packages in `refactors/pending/runtime/react.md:1696-1710`.
+- `planned`: upstream vitest suites for react, disposable state (`isograph/libs/isograph-react/src/tests/*.test.ts`); ported with the packages in `refactors/past/runtime/react.md:1696-1710`.
 
 ### Dropped
 
@@ -327,7 +327,7 @@ No React package exists in i2 (`libs/` holds only `isograph-babel-plugin`, `isog
 - `dropped`: `patches/@docusaurus__tsconfig.patch` (`isograph/pnpm-workspace.yaml:21-22`); replaced by an inlined tsconfig (`docs-website/tsconfig.json:3`), commit `2e575a7f4`.
 - `dropped`: `cross`, musl and the `cross` script (`isograph/package.json:20-27`), `refactors/past/cli-ci-build.md:17,101`.
 - `dropped`: `github-demo` (Next.js, live GitHub API, `useConnectionSpecPagination`, S3/CloudFront deploy; `isograph/demos/github-demo/`), commit `180ec76fc`.
-- `dropped`: `vite-demo` (Vite, Pokemon API, `module: "esmodule"`; `isograph/demos/vite-demo/`), commit `180ec76fc`; `refactors/pending/runtime/react.md:1821-1852` reuses its shape.
+- `dropped`: `vite-demo` (Vite, Pokemon API, `module: "esmodule"`; `isograph/demos/vite-demo/`), commit `180ec76fc`; `refactors/past/runtime/react.md:1821-1852` reuses its shape.
 - `dropped`: `disposable-state-ajax-demo` (`isograph/demos/disposable-state-ajax-demo/`), commit `180ec76fc`.
 - `dropped`: bacon jobs `watch-libs` and `build-swc` (`isograph/bacon.toml:27-31,130-138`) with the libs they built.
 
@@ -351,14 +351,14 @@ Every page in `docs-website/docs/` that upstream also has, except `development-w
 - `missing`: `how-isograph-works/one-pager.md` and `runtime.md` document a runtime i2 does not have.
 - `partial`: `parameters.md`; variables and defaults work in i2, `@component` and loadable (line 36) do not.
 - `missing`: `abstract-types.md` documents `asConcreteType` reads (lines 3-19); i2 has refinements in queries only.
-- `missing`: `conditional-fetching.md` documents `shouldFetch` (line 17); planned in `refactors/pending/runtime/react.md`, not implemented.
+- `missing`: `conditional-fetching.md` documents `shouldFetch` (line 17); planned in `refactors/past/runtime/react.md`, not implemented.
 - `missing`: `design-docs/incremental-compilation.md` and `isograph-data-model.md` describe upstream's compiler, not i2's.
 - `missing`: no i2 blog post or release notes; `docs-website/blog/*` are upstream copies.
 
 ### Dropped
 
 - `dropped`: `loadable-fields.md` (`@loadable`, `useClientSideDefer`, `useImperativeLoadableField`), per `refactors/pending/iso-directives-unexpected.md:9`.
-- `dropped`: `pagination.md` (both pagination hooks), per `refactors/pending/runtime/react.md:251`.
+- `dropped`: `pagination.md` (both pagination hooks), per `refactors/past/runtime/react.md:251`.
 - `dropped`: `mutations.md` (`@component` mutation fields, line 41), per `react.md:250`.
 - `dropped`: `local-updates.md` (`@updatable`, `startUpdate`, line 35), per `react.md:255`.
 - `dropped`: `external-data-sources.md` (`writeData`, lines 13-14), per `react.md:266`.
