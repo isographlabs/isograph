@@ -1,89 +1,71 @@
 # Construction: pet demo sketch
 
 ```ts
-// @isograph/runtime/construct.ts: every runtime function the generated code calls
-import { useSyncExternalStore } from 'react';
+// @isograph/runtime: the whole runtime
+export type Constructor<P, T> = (params: P, emit: (value: T) => void) => () => void; // returns dispose
 
-export type Constructor<TParams, TValue> = (params: TParams, emit: (value: TValue) => void) => () => void;
-export type Read<T> = () => T;
-export type Ctx = {
-  run<TParams, TValue, T>(constructor: Constructor<TParams, TValue>, params: TParams, build: (ctx: Ctx, value: TValue) => Read<T>): Read<T>;
-};
-export type FetchPolicy = { kind: 'Always' } | { kind: 'ReuseRetained' };
-export type QueryRef<T> = {
-  readonly read: Read<T>;
-  readonly dispose: () => void;
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly version: () => number;
-};
-
-type RunState<T> = { kind: 'Pending'; promise: Promise<void> } | { kind: 'Ready'; read: Read<T> };
-
-function createCtx(notify: () => void): { ctx: Ctx; dispose: () => void } {
-  const cleanups: Array<() => void> = [];
-  const ctx: Ctx = {
-    run(constructor, params, build) {
-      let resolve: () => void = () => {};
-      let state: RunState<ReturnType<typeof build> extends Read<infer T> ? T : never> = {
-        kind: 'Pending',
-        promise: new Promise<void>((r) => { resolve = r; }),
-      };
-      let child: { dispose: () => void } | null = null;
-      const stop = constructor(params, (value) => {
-        child?.dispose();
-        const next = createCtx(notify);
-        child = next;
-        state = { kind: 'Ready', read: build(next.ctx, value) };
-        resolve();
-        notify();
-      });
-      cleanups.push(() => { child?.dispose(); stop(); });
-      return () => {
-        if (state.kind === 'Pending') {
-          throw state.promise;
-        }
-        return state.read();
-      };
-    },
+/** For each value `outer` emits, dispose the previous inner constructor, start `inner(value)`, and forward its values. */
+export function switchMap<P, A, B>(outer: Constructor<P, A>, inner: (value: A) => Constructor<void, B>): Constructor<P, B> {
+  return (params, emit) => {
+    let disposeInner = () => {};
+    const disposeOuter = outer(params, (value) => {
+      disposeInner();
+      disposeInner = inner(value)(undefined, emit);
+    });
+    return () => { disposeInner(); disposeOuter(); };
   };
-  return { ctx, dispose: () => cleanups.splice(0).forEach((cleanup) => cleanup()) };
 }
 
-const retained = new Map<unknown, Map<string, QueryRef<unknown>>>();
+/** Starts every constructor; emits the array of their latest values once each has emitted, and again on every later emit. */
+export function all<T>(constructors: ReadonlyArray<Constructor<void, T>>): Constructor<void, ReadonlyArray<T>> {
+  return (_, emit) => {
+    // ...
+    return () => { /* dispose each */ };
+  };
+}
 
-export function construct<TVariables, T>(
-  entrypoint: (ctx: Ctx, variables: TVariables) => Read<T>,
-  params: { variables: TVariables; policy: FetchPolicy },
-): QueryRef<T> {
-  const key = JSON.stringify(params.variables);
-  const byVariables = retained.get(entrypoint) ?? new Map<string, QueryRef<unknown>>();
-  retained.set(entrypoint, byVariables);
-  const existing = byVariables.get(key);
-  if (params.policy.kind === 'ReuseRetained' && existing !== undefined) {
-    return existing as QueryRef<T>;
-  }
+/** A constructor that emits once and never needs disposing. */
+export const just = <T>(value: T): Constructor<void, T> => (_, emit) => { emit(value); return () => {}; };
+
+export type Ref<T> = { readonly read: () => T; readonly dispose: () => void; readonly subscribe: (listener: () => void) => () => void };
+
+/** Starts `constructor`. `read` throws a promise until the first emit, then returns the latest value. */
+export function mount<P, T>(constructor: Constructor<P, T>, params: P): Ref<T> {
+  let state: { kind: 'Pending'; promise: Promise<void>; resolve: () => void } | { kind: 'Ready'; value: T };
+  let resolve = () => {};
+  state = { kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }), resolve };
   const listeners = new Set<() => void>();
-  let version = 0;
-  const root = createCtx(() => { version += 1; listeners.forEach((listener) => listener()); });
-  const ref: QueryRef<T> = {
-    read: entrypoint(root.ctx, params.variables),
-    dispose: () => { byVariables.delete(key); root.dispose(); },
+  const dispose = constructor(params, (value) => {
+    const pending = state.kind === 'Pending' ? state : null;
+    state = { kind: 'Ready', value };
+    pending?.resolve();
+    listeners.forEach((listener) => listener());
+  });
+  return {
+    read: () => { if (state.kind === 'Pending') throw state.promise; return state.value; },
+    dispose,
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    version: () => version,
   };
-  byVariables.set(key, ref);
-  return ref;
 }
 
-/** Suspends while `ref.read` throws a promise, and re-renders when any constructor below it emits again. */
-export function useRead<T>(ref: QueryRef<T>): T {
-  useSyncExternalStore(ref.subscribe, ref.version);
+/** Suspends until the first emit; re-renders on every later emit. */
+export function useRead<T>(ref: Ref<T>): T {
+  useSyncExternalStore(ref.subscribe, () => { try { return ref.read(); } catch { return undefined; } });
   return ref.read();
 }
 ```
 
 ```ts
-// src/PetDetailRoute.ts: the entrypoint, written by the user
+// src/app.tsx: written by the user; mounting the entrypoint mounts the app
+const petDetail = iso(`entrypoint Root.PetDetailRoute`);
+const ref = petDetail({ id: '0' });
+function App() {
+  return useRead(ref); // or ref.read() outside React
+}
+```
+
+```ts
+// src/PetDetailRoute.ts: written by the user
 export const PetDetailRoute = iso(`
   field Root.PetDetailRoute($id: ID!) {
     query {
@@ -101,7 +83,7 @@ export const PetDetailRoute = iso(`
 ```
 
 ```ts
-// src/PetBestFriendCard.ts: a reader, written by the user
+// src/PetBestFriendCard.ts: written by the user
 export const PetBestFriendCard = iso(`
   field Pet.PetBestFriendCard {
     id
@@ -116,58 +98,60 @@ export const PetBestFriendCard = iso(`
 ```
 
 ```ts
-// src/__isograph/Root/PetDetailRoute/construct.ts: generated
+// src/__isograph/Root/PetDetailRoute/entrypoint.ts: generated; Babel replaces iso(`entrypoint Root.PetDetailRoute`) with this
+import { mount } from '@isograph/runtime';
+import { PetDetailRouteConstructor } from './constructor';
+export default (params: { id: string }) => mount(PetDetailRouteConstructor, params);
+```
+
+```ts
+// src/__isograph/Root/PetDetailRoute/constructor.ts: generated
+import { switchMap, just, type Constructor } from '@isograph/runtime';
 import { graphql } from '../../project-config';
 import queryText from './query_text';
 import type { PetDetailRouteResponse } from './response_type';
 import { resolver } from '../../../PetDetailRoute';
-import { construct as fullName } from '../../Pet/fullName/construct';
-import { construct as PetBestFriendCard } from '../../Pet/PetBestFriendCard/construct';
+import { read as fullName } from '../../Pet/fullName/reader';
+import { read as PetBestFriendCard } from '../../Pet/PetBestFriendCard/reader';
 
-export function construct(ctx: Ctx, variables: { id: string }): Read<string> {
-  const query = ctx.run(graphql, { text: queryText, variables }, (ctx, response: PetDetailRouteResponse) => {
+export const PetDetailRouteConstructor: Constructor<{ id: string }, string> = (variables, emit) =>
+  switchMap(graphql, (response: PetDetailRouteResponse) => {
     const pet = response.pet;
-    if (pet === null) {
-      return () => ({ pet: null });
-    }
-    const petFullName = fullName(ctx, pet);
-    const bestFriendCard = PetBestFriendCard(ctx, pet);
-    const bestFriendFullName = pet.bestFriend === null ? null : fullName(ctx, pet.bestFriend);
-    return () => ({
-      pet: {
-        id: pet.id,
-        fullName: petFullName(),
-        PetBestFriendCard: bestFriendCard(),
-        bestFriend: bestFriendFullName === null ? null : { fullName: bestFriendFullName() },
-      },
-    });
-  });
-  return () => resolver({ data: { query: query() } });
-}
+    return just(
+      resolver({
+        data: {
+          query: {
+            pet: pet === null ? null : {
+              id: pet.id,
+              fullName: fullName(pet),
+              PetBestFriendCard: PetBestFriendCard(pet),
+              bestFriend: pet.bestFriend === null ? null : { fullName: fullName(pet.bestFriend) },
+            },
+          },
+        },
+      }),
+    );
+    // a reader with constructors inside (e.g. a subscription) would be a Constructor, combined here with `all`
+  })({ text: queryText, variables }, emit);
 ```
 
 ```ts
-// src/__isograph/Pet/PetBestFriendCard/construct.ts: generated, shared by every parent that selects it
+// src/__isograph/Pet/PetBestFriendCard/reader.ts: generated; a pure function, shared by every parent that selects it
 import type { PetBestFriendCardInput } from './input_type';
 import { resolver } from '../../../PetBestFriendCard';
-import { construct as fullName } from '../fullName/construct';
+import { read as fullName } from '../fullName/reader';
 
-export function construct(ctx: Ctx, pet: PetBestFriendCardInput): Read<string> {
+export function read(pet: PetBestFriendCardInput): string {
   const relationship = pet.best_friend_relationship;
-  const friendFullName = relationship === null ? null : fullName(ctx, relationship.best_friend);
-  return () =>
-    resolver({
-      data: {
-        id: pet.id,
-        best_friend_relationship:
-          relationship === null || friendFullName === null
-            ? null
-            : {
-                picture_together: relationship.picture_together,
-                best_friend: { id: relationship.best_friend.id, friendName: relationship.best_friend.firstName, fullName: friendFullName() },
-              },
+  return resolver({
+    data: {
+      id: pet.id,
+      best_friend_relationship: relationship === null ? null : {
+        picture_together: relationship.picture_together,
+        best_friend: { id: relationship.best_friend.id, friendName: relationship.best_friend.firstName, fullName: fullName(relationship.best_friend) },
       },
-    });
+    },
+  });
 }
 ```
 
@@ -195,19 +179,22 @@ export type PetDetailRouteResponse = {
 ```
 
 ```ts
-// src/__isograph/project-config.ts: generated, hard coded for now
+// src/__isograph/project-config.ts: generated, hard coded for now; caching and fetch policy live inside the constructor
 import type { Constructor } from '@isograph/runtime';
+const cache = new Map<string, unknown>();
 export const graphql: Constructor<{ text: string; variables: object }, unknown> = (params, emit) => {
+  const key = params.text + JSON.stringify(params.variables);
+  if (cache.has(key)) { emit(cache.get(key)); return () => {}; }
   let live = true;
   fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: params.text, variables: params.variables }) })
     .then((response) => response.json())
-    .then((body) => { if (live) emit(body.data); });
+    .then((body) => { cache.set(key, body.data); if (live) emit(body.data); });
   return () => { live = false; };
 };
 ```
 
 ```ts
-// project-config.ts, alternative: the same generated code over a normalized store; only the constructor changes
+// project-config.ts, alternative: a normalized store; the generated code above is unchanged
 import { normalize, view, watch, type Store } from '@isograph/normalized-store'; // optional package
 const store: Store = new Map();
 export const graphql: Constructor<{ text: string; variables: object }, unknown> = (params, emit) => {
@@ -218,17 +205,9 @@ export const graphql: Constructor<{ text: string; variables: object }, unknown> 
     .then((body) => {
       if (!live) return;
       const root = normalize(store, body.data /* , ... */); // writes records, returns the root link
-      unwatch = watch(store, root, () => emit(view(store, root))); // another write to a reached record re-emits
-      emit(view(store, root)); // view: getters that read the record's fields; a link field's getter returns view(store, target)
+      unwatch = watch(store, root, () => emit(view(store, root))); // a later write to a reached record re-emits
+      emit(view(store, root)); // getters that read the record's fields; a link field's getter returns view(store, target)
     });
   return () => { live = false; unwatch(); };
 };
-```
-
-```ts
-// app.tsx: mounting the entrypoint mounts the app
-const ref = construct(PetDetailRouteConstruct, { variables: { id: '0' }, policy: { kind: 'Always' } });
-function App() {
-  return useRead(ref); // suspends until `graphql` emits, then renders
-}
 ```
