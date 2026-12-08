@@ -53,14 +53,29 @@ export const friends = ({
  * Suspends until the friends list exists, then gives each friend its own boundary, which shows until that friend's
  * record arrives. FriendCard puts the friend's image in a boundary of its own.
  */
+/** A fixed-size box per friend, so the fallback and the loaded card take the same space and nothing moves. */
+export const FRIEND_SLOT = {
+  width: 170,
+  height: 40,
+  display: 'flex',
+  alignItems: 'center',
+} as const;
+
+/** Suspends until the friends list exists, then gives each friend its own fixed-size box and boundary. */
 export function FriendList({
   friends,
 }: {
   readonly friends: PromiseWrapper<ReadonlyArray<Friend>>;
 }) {
-  return readPromise(friends).map((friend, index) => (
-    <Suspense key={index} fallback={<p>Loading friend...</p>}>
-      <friend.FriendCard size={32} />
-    </Suspense>
-  ));
+  return (
+    <div style={{ display: 'flex', gap: 16 }}>
+      {readPromise(friends).map((friend, index) => (
+        <div key={index} style={FRIEND_SLOT}>
+          <Suspense fallback={<span>Loading friend...</span>}>
+            <friend.FriendCard size={32} />
+          </Suspense>
+        </div>
+      ))}
+    </div>
+  );
 }

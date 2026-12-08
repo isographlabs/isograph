@@ -214,10 +214,12 @@ export const FriendAvatar = ({
 //   console.log('creating FriendCard');
 //   return [
 //     ({ size }) => (
-//       <p>
-//         {readPromise(data.name)}{' '}
-//         <Suspense fallback="Loading image..."><data.FriendAvatar size={size} /></Suspense>
-//       </p>
+//       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+//         <span style={{ width: 40 }}>{readPromise(data.name)}</span>
+//         <span style={{ width: 120, height: size, display: 'flex', alignItems: 'center' }}>
+//           <Suspense fallback="Loading image..."><data.FriendAvatar size={size} /></Suspense>
+//         </span>
+//       </span>
 //     ),
 //     () => console.log('destroying FriendCard'),
 //   ];
@@ -233,12 +235,21 @@ export const FriendCard = ({
   log('creating FriendCard');
   return [
     ({ size }) => (
-      <p>
-        {readPromise(data.name)}{' '}
-        <Suspense fallback="Loading image...">
-          <data.FriendAvatar size={size} />
-        </Suspense>
-      </p>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ width: 40 }}>{readPromise(data.name)}</span>
+        <span
+          style={{
+            width: 120,
+            height: size,
+            display: 'flex',
+            alignItems: 'center',
+          }}
+        >
+          <Suspense fallback="Loading image...">
+            <data.FriendAvatar size={size} />
+          </Suspense>
+        </span>
+      </span>
     ),
     () => log('destroying FriendCard'),
   ];
