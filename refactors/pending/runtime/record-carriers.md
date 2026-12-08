@@ -33,12 +33,12 @@ The user prefers B: it is the idiomatic reading, and it makes a missing record v
 ## Decided
 
 - The framework never names `PromiseWrapper`. The carrier comes from the entity declaration (`User = { map }`); generated code calls that `map`. In the REST demo, `PromiseWrapper` appears only in User's declaration and in the fields that fetch.
+- The carrier is declared per entity, and entities mix and match: one entity's records can be plain data, another's a `PromiseWrapper`, another's a cell from the store. There is no project-wide carrier.
 
 ## Open
 
-1. Where the carrier is declared: on each entity, or once per project with per-entity overrides. Per entity lets one entity be plain data, another a cell from the store, another a `PromiseWrapper`; readers must then know each entity's carrier.
-2. Whether the read function is part of the carrier (`{ map, read }`) so that generated components and adapters can read without naming the carrier's library.
-3. How carriers compose: a `PromiseWrapper` of a cell (store-integration.md's `PromiseWrapper<Cell<T>>`), a list (`F<Array<G<...>>>`), a refinement field returning null.
-4. What the root record's carrier is (today: plain data, `identity`).
-5. Whether a selection set on a record whose data is already present (plain carrier) should still be wrapped, so every linked selection reads the same way.
-6. Typing: how the compiler learns an entity's carrier type and `map` from its declaration (see `refactors/pending/language/iso-type-annotations.md`, entity declarations with a backing type).
+1. Whether the read function is part of the carrier (`{ map, read }`) so that generated components and adapters can read without naming the carrier's library; with per-entity carriers, a reader otherwise has to know each entity's carrier.
+2. How carriers compose: a `PromiseWrapper` of a cell (store-integration.md's `PromiseWrapper<Cell<T>>`), a list (`F<Array<G<...>>>`), a refinement field returning null.
+3. What the root record's carrier is (today: plain data, `identity`).
+4. Whether a selection set on a record whose data is already present (plain carrier) should still be wrapped, so every linked selection reads the same way.
+5. Typing: how the compiler learns an entity's carrier type and `map` from its declaration (see `refactors/pending/language/iso-type-annotations.md`, entity declarations with a backing type).
