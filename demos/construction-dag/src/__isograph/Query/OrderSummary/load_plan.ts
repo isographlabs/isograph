@@ -30,7 +30,7 @@ const loadPlan: LoadPlan = [
     field: () => identity,
     args: {},
     parentRecord: null,
-    selects: null,
+    selects: {},
   },
   // 1. Query.order, a `to Order` field on node 0's record, with its `id` argument bound to the entrypoint's variable
   //    `orderId`. Its value (the /orders/:id fetch) backs an Order record.
@@ -39,7 +39,7 @@ const loadPlan: LoadPlan = [
     field: () => order,
     args: { ['id' as ArgumentName]: { kind: 'Variable', name: 'orderId' } },
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 2. Order.customer on node 1's record. No selection set; reads `self`.
   {
@@ -47,7 +47,7 @@ const loadPlan: LoadPlan = [
     field: () => customer,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 3. Order.lines on node 1's record. No selection set here: the selection set under it, `{ lineTotal }`, is the item
   //    plan the field runs once per line.
@@ -56,7 +56,7 @@ const loadPlan: LoadPlan = [
     field: () => lines,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 4. Order.subtotal on node 1's record. Its selection set is { lines { lineTotal } }; `lines` is node 3's value.
   {
@@ -89,7 +89,7 @@ const loadPlan: LoadPlan = [
     field: () => exchangeRate,
     args: { ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' } },
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 8. Order.convertedTotal(currency: "EUR") on node 1's record. Its selection set is
   //    { total exchangeRate(currency: $currency) }.

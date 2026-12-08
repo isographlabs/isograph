@@ -42,7 +42,7 @@ const loadPlan: LoadPlan = [
     field: () => userById,
     args: { ['id' as ArgumentName]: { kind: 'Variable', name: 'id' } },
     parentRecord: null,
-    selects: null,
+    selects: {},
   },
   // 1. User.name on node 0's record (the friend). No selection set; reads `self`.
   {
@@ -50,7 +50,7 @@ const loadPlan: LoadPlan = [
     field: () => name,
     args: {},
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 2. User.avatarUrl on node 0's record. No selection set; reads `self`.
   {
@@ -58,7 +58,7 @@ const loadPlan: LoadPlan = [
     field: () => avatarUrl,
     args: {},
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 3. User.image on node 0's record. Its selection set is { avatarUrl }.
   {

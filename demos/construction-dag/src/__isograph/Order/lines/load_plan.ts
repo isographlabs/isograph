@@ -27,7 +27,7 @@ const loadPlan: LoadPlan = [
       ['quantity' as ArgumentName]: { kind: 'Variable', name: 'quantity' },
     },
     parentRecord: null,
-    selects: null,
+    selects: {},
   },
   // 1. OrderLine.unitPrice on node 0's record. No selection set; reads `self`.
   {
@@ -35,7 +35,7 @@ const loadPlan: LoadPlan = [
     field: () => unitPrice,
     args: {},
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 2. OrderLine.quantity on node 0's record. No selection set; reads `self`.
   {
@@ -43,7 +43,7 @@ const loadPlan: LoadPlan = [
     field: () => quantity,
     args: {},
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 3. OrderLine.lineTotal on node 0's record. Its selection set is { unitPrice quantity }.
   {

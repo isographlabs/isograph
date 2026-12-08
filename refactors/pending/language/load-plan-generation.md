@@ -28,6 +28,7 @@ Decided by the user:
 
 - U1. One node kind. There is no `Condition`, refinement node, discriminator node, or `@include`/`@skip` node in the merged tree or the load plan. A refinement `asUser { ... }` is a field whose value is the record if it is a `User` and `null` otherwise, and the positions under it sit on that value. Null is handled by fields: a field whose record's backing data is `null` returns `null`. The runtime never skips a node; iso-type-annotations.md O6 is rejected.
 - U2. The milestone order is REST load plans first, then the deduplicated merged tree as the input to GraphQL query generation.
+- U3. Empty selection sets are valid, as upstream (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:897-903`): `field User.X {}` and `user {}` select nothing, and their `selects` is empty. A selection-set node over an empty selection set still waits for its record through the entity's carrier.
 
 Open, each with the held option:
 
@@ -44,7 +45,6 @@ Open, each with the held option:
 - L11. Cycles. Upstream recurses until the stack overflows (`CMS:493-494`). Held: a field that reaches itself through any chain of selections, `to` and list selections included, is `InlineCycle`, as i2 reports for inlining (`merged_selection.rs:1352`). Cost: a recursive component (`Comment.Thread { replies { Thread } }`) cannot be written. Allowing it needs a nested plan that refers to itself, which this doc does not plan.
 - L12. A naming conflict between two pending docs. iso-type-annotations.md names node 0 of an item plan `element`; store-integration.md names the same function `returnSelf`. Held: `returnSelf`, which describes what the function does in both uses. iso-type-annotations.md's `element` is renamed.
 - L13. Import names. The hand-written plans import `name`, `avatarUrl` and so on unqualified. Held: generated imports are qualified (`import { name as User__name } from '../../../User'`), because two entities can each declare a field named `name` in different modules.
-- L14. Empty selection sets. Held: `field User.X {}` and `user {}` are an error (`EmptySelectionSet`). The runtime requires non-empty `selects` (`loadPlan.ts:25`), and GraphQL also rejects empty selection sets.
 
 ## The merged tree
 
@@ -101,7 +101,7 @@ pub struct MergedItems {
     pub value: SelectionSetView,
 }
 
-/// A selection set as one selector wrote it, resolved to positions. Non-empty, in written order, no alias twice.
+/// A selection set as one selector wrote it, resolved to positions. In written order, no alias twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionSetView(Vec<ViewEntry>);
 
@@ -142,7 +142,7 @@ pub struct FieldTemplate {
     pub selection_set: Option<TemplateSelectionSet>,
 }
 
-/// Non-empty, in written order.
+/// In written order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateSelectionSet(pub Vec<TemplateSelection>);
 
@@ -249,24 +249,15 @@ pub struct SourceNode {
     pub field: EntityNameAndSelectableName,
     /// One per variable the field declares, in the plan's variables.
     pub arguments: MergedArguments,
-    /// `None`: the declaration has no selection set.
-    pub selects: Option<Selects>,
+    /// Empty when the declaration has no selection set, or an empty one (U3).
+    pub selects: Selects,
     /// `Some` exactly for a list position.
     pub item: Option<ItemPlanPath>,
 }
 
-/// In written order.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Selects {
-    pub first: Select,
-    pub rest: Vec<Select>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Select {
-    pub alias: SelectionName,
-    pub node: NodeIndex,
-}
+/// Each alias's node. Printed as an object whose keys are cast to `SelectionName`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Selects(pub BTreeMap<SelectionName, NodeIndex>);
 
 /// Node 0 is the root node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -313,8 +304,6 @@ pub struct ItemAliasConflict {
     UnsupportedTarget(UnsupportedTarget),
     #[error("`{0}` comes from the network protocol; a source-rooted load plan holds source fields only.")]
     ProtocolSelectableInLoadPlan(SelectableKey),
-    #[error("A selection set selects at least one field.")]
-    EmptySelectionSet,
 ```
 
 `ProtocolSelectableInLoadPlan` exists until the GraphQL change gives protocol positions a field (Changes, 6).
@@ -325,7 +314,7 @@ pub struct ItemAliasConflict {
 // from crates/isograph_compiler/src/load_plan.rs (new)
 
 /// The template of `field entity.selectable`. Caller: `instantiate` (each selected field) and
-/// `entrypoint_load_plans`. Errors as `field_selection_map`'s, plus the three new kinds.
+/// `entrypoint_load_plans`. Errors as `field_selection_map`'s, plus the two new kinds.
 #[memo]
 pub fn field_template<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -504,7 +493,7 @@ pub fn entrypoint_root<TProfile: CompilationProfile>(
 
 1. `source_field_declaration`, then `inline_cycle(key, selected_source_fields)`; a cycle through `key` is `InlineCycle` at the declaration's name, as `field_selection_map` does (`merged_selection.rs:805-812`).
 2. `field_variables`.
-3. The selection set, if any, through `template_selection_set`. An empty one is `EmptySelectionSet`.
+3. The selection set, if any, through `template_selection_set`.
 
 `template_selection(parent, selection)`:
 
@@ -588,7 +577,7 @@ pub(crate) fn item_plan_path(entrypoint: EntityNameAndSelectableName, path: &Ite
 pub(crate) fn entrypoint_loader_module(entrypoint: EntityNameAndSelectableName) -> TypeScriptModule;
 ```
 
-Printing rules: node 0 is `{ field: () => identity }` or `{ field: () => returnSelf }` with `args: {}`, `parentRecord: null`, `selects: null`, `item: null`. A `Source` node's field is `() => <Entity>__<selectable>`, a named import of the literal's `export const` from its source file (`source_specifier`, `generate_types.rs:524`; no export is `MissingExport`, as `reader_artifact_file` reports). `args` is an object by argument name, each value printed as `normalization_ast.rs:157` prints values; an integer beyond `Number.MAX_SAFE_INTEGER` is the new `TypeScriptModuleError::UnsafeInteger(i64)`. `item` is `() => <import>` of the item plan's module. A field missing from `fields` is the new `TypeScriptModuleError::FieldNotInProject(EntityNameAndSelectableName)`.
+Printing rules: node 0 is `{ field: () => identity }` or `{ field: () => returnSelf }` with `args: {}`, `parentRecord: null`, `selects: {}`, `item: null`. A `Source` node's field is `() => <Entity>__<selectable>`, a named import of the literal's `export const` from its source file (`source_specifier`, `generate_types.rs:524`; no export is `MissingExport`, as `reader_artifact_file` reports). `args` is an object by argument name, each value printed as `normalization_ast.rs:157` prints values; an integer beyond `Number.MAX_SAFE_INTEGER` is the new `TypeScriptModuleError::UnsafeInteger(i64)`. `item` is `() => <import>` of the item plan's module. A field missing from `fields` is the new `TypeScriptModuleError::FieldNotInProject(EntityNameAndSelectableName)`.
 
 `ArtifactValue` gains one variant, and `TypeScriptItem` one:
 
@@ -687,14 +676,14 @@ import { identity, type LoadPlan } from '@isograph/runtime';
 import Query__HomePage__user__friends__load_plan from './user/friends/load_plan';
 
 const loadPlan: LoadPlan = [
-  { field: () => identity, args: {}, parentRecord: null, selects: null, item: null },
-  { field: () => Query__user, args: {}, parentRecord: 0, selects: null, item: null },
-  { field: () => User__avatarUrl, args: {}, parentRecord: 1, selects: null, item: null },
+  { field: () => identity, args: {}, parentRecord: null, selects: {}, item: null },
+  { field: () => Query__user, args: {}, parentRecord: 0, selects: {}, item: null },
+  { field: () => User__avatarUrl, args: {}, parentRecord: 1, selects: {}, item: null },
   { field: () => User__Avatar, args: {}, parentRecord: 1, selects: [{ alias: 'avatarUrl', node: 2 }], item: null },
-  { field: () => User__bestFriendId, args: {}, parentRecord: 1, selects: null, item: null },
+  { field: () => User__bestFriendId, args: {}, parentRecord: 1, selects: {}, item: null },
   { field: () => User__bestFriend, args: {}, parentRecord: 1, selects: [{ alias: 'bestFriendId', node: 4 }], item: null },
-  { field: () => User__name, args: {}, parentRecord: 5, selects: null, item: null },
-  { field: () => User__avatarUrl, args: {}, parentRecord: 5, selects: null, item: null },
+  { field: () => User__name, args: {}, parentRecord: 5, selects: {}, item: null },
+  { field: () => User__avatarUrl, args: {}, parentRecord: 5, selects: {}, item: null },
   { field: () => User__image, args: {}, parentRecord: 5, selects: [{ alias: 'avatarUrl', node: 7 }], item: null },
   { field: () => User__FriendAvatar, args: {}, parentRecord: 5, selects: [{ alias: 'image', node: 8 }], item: null },
   {
@@ -709,7 +698,7 @@ const loadPlan: LoadPlan = [
     field: () => User__friends,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
     item: () => Query__HomePage__user__friends__load_plan,
   },
   {
@@ -738,9 +727,9 @@ import {
 import { identity, type LoadPlan, returnSelf } from '@isograph/runtime';
 
 const loadPlan: LoadPlan = [
-  { field: () => returnSelf, args: {}, parentRecord: null, selects: null, item: null },
-  { field: () => User__name, args: {}, parentRecord: 0, selects: null, item: null },
-  { field: () => User__avatarUrl, args: {}, parentRecord: 0, selects: null, item: null },
+  { field: () => returnSelf, args: {}, parentRecord: null, selects: {}, item: null },
+  { field: () => User__name, args: {}, parentRecord: 0, selects: {}, item: null },
+  { field: () => User__avatarUrl, args: {}, parentRecord: 0, selects: {}, item: null },
   { field: () => User__image, args: {}, parentRecord: 0, selects: [{ alias: 'avatarUrl', node: 2 }], item: null },
   { field: () => User__FriendAvatar, args: {}, parentRecord: 0, selects: [{ alias: 'image', node: 3 }], item: null },
   {
@@ -765,7 +754,7 @@ Against the hand-written `User/friends/load_plan.ts`: node 0 is `returnSelf` ins
   field: () => Order__lines,
   args: {},
   parentRecord: 1,
-  selects: null,
+  selects: {},
   item: () => Query__OrderSummary__order____id___v_orderId__lines__load_plan,
 },
 // 10. Query.OrderSummary declares `$orderId` now.
@@ -947,6 +936,6 @@ Each is one commit, in order. 1 to 5 are REST and need no GraphQL.
 1. Runtime: `LoadPlanNode.item`, `FieldInput.item`, `returnSelf`, `construct`. The demos' `friends` and `lines` use `item`; `userById` and `orderLine` are removed; the hand-written plans gain `item` and their item plans' node 0 becomes `returnSelf`. Both demos still run as before.
 2. Compiler prefactor: `entrypoint_root` with `EntrypointRoot`, `EntrypointNotFetchableError::ClientPointer`. An entrypoint on a source entity validates. Tests: `entrypoint Query.HomePage` on `entity Query` has no error; on a client pointer it is `ClientPointer`; on a protocol entity it is unchanged.
 3. Compiler prefactor: `pointer_shape` and `UnsupportedTarget`; `inline_cycle` over a child function; the reused helpers become `pub(crate)`. Tests: every `Wrapper` shape of `pointer_shape`, including `Union([Null])` and a nested list.
-4. Load plans: `field_template`, `selected_source_fields`, the merged tree, `entrypoint_load_plans`, `EntrypointArtifactsKind`, `load_plan.rs`, `ArtifactValue::Thunk`, `ExportDefaultLoader`. Tests assert facts on fixtures from both demos: the node count, that `subtotal` is one node selected three times, that `exchangeRate`'s argument is the literal `"EUR"`, that `friends` has an item plan whose value selects `FriendCard`, that two selectors of one list with one alias and different selections report `ItemAliasConflict`, that a self-selecting field through a list is `InlineCycle`, and that an empty selection set is `EmptySelectionSet`.
+4. Load plans: `field_template`, `selected_source_fields`, the merged tree, `entrypoint_load_plans`, `EntrypointArtifactsKind`, `load_plan.rs`, `ArtifactValue::Thunk`, `ExportDefaultLoader`. Tests assert facts on fixtures from both demos: the node count, that `subtotal` is one node selected three times, that `exchangeRate`'s argument is the literal `"EUR"`, that `friends` has an item plan whose value selects `FriendCard`, that two selectors of one list with one alias and different selections report `ItemAliasConflict`, that a self-selecting field through a list is `InlineCycle`, and that an empty selection set gives a node with empty `selects`.
 5. Demos: the literals uncommented, `isograph.config.json`, the hand-written `__isograph` folders deleted in favor of generated ones; `construction` adds `@isograph/babel-plugin` to `@vitejs/plugin-react`'s Babel plugins; `construction-dag` runs through `vite-node` with the same plugin, because Node runs no Babel transform on ES modules. This change needs the construction param and output types (parameters.md, Types): today's `iso` overloads type a resolver's `data` with reader-model types, which the demo resolvers' `PromiseWrapper` data do not satisfy. If the GraphQL protocol's argument checks (`graphql_network_protocol/src/argument_errors.rs`) report errors on the demos' `ID`, `String` or `Int` variables, which no REST project declares, this change stops and goes back to the user.
 6. GraphQL: the seam above, `PositionField`, `PlanRoot::Protocol`, `linkedField(selection)`, and the move of `MergedSelectionMap`, `CompletedSelectionMap`, `Condition`, `complete` and `normalization_ast` into `graphql_network_protocol` (L8), specified in a rewrite of `refactors/pending/graphql-protocol/query-generation.md`. It follows store-integration.md changes 1 to 4.

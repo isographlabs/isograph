@@ -14,8 +14,8 @@ export type FieldNode = {
   readonly args: Args;
   /** The index of the earlier node whose value is `self`. `null` for the root node, which sits on no record. */
   readonly parentRecord: number | null;
-  /** `null` for a field with no selection set, and non-empty otherwise. */
-  readonly selects: Selects | null;
+  /** Empty for a field with no selection set. */
+  readonly selects: Selects;
 };
 
 /** The field that builds a selection set's value on the record `parentRecord` backs. */
@@ -23,7 +23,6 @@ export type SelectionSetNode = {
   readonly kind: 'SelectionSet';
   readonly field: () => FieldFn;
   readonly parentRecord: number;
-  /** Non-empty. */
   readonly selects: Selects;
 };
 
@@ -112,10 +111,7 @@ function fieldInput(
   switch (node.kind) {
     case 'Field':
       return {
-        data:
-          node.selects == null
-            ? null
-            : selectionData(node.selects, values, index),
+        data: selectionData(node.selects, values, index),
         parameters: substitute(node.args, variables),
         self:
           node.parentRecord == null

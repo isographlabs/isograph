@@ -46,7 +46,7 @@ const loadPlan: LoadPlan = [
     field: () => identity,
     args: {},
     parentRecord: null,
-    selects: null,
+    selects: {},
   },
   // 1. Query.user, a `to User` field on node 0's record. Its value (the /user fetch) backs a User record.
   {
@@ -54,7 +54,7 @@ const loadPlan: LoadPlan = [
     field: () => user,
     args: {},
     parentRecord: 0,
-    selects: null,
+    selects: {},
   },
   // 2. User.bestFriendId on node 1's record (the user). No selection set; reads `self`.
   {
@@ -62,7 +62,7 @@ const loadPlan: LoadPlan = [
     field: () => bestFriendId,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 3. User.bestFriend, a `to User` field on node 1's record. Its selection set is { bestFriendId }; its value backs
   //    another User record.
@@ -79,7 +79,7 @@ const loadPlan: LoadPlan = [
     field: () => avatarUrl,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 5. User.Avatar on node 1's record (the user). Its selection set is { avatarUrl }; its value is a component.
   {
@@ -95,7 +95,7 @@ const loadPlan: LoadPlan = [
     field: () => name,
     args: {},
     parentRecord: 3,
-    selects: null,
+    selects: {},
   },
   // 7. User.avatarUrl on node 3's record (the best friend).
   {
@@ -103,7 +103,7 @@ const loadPlan: LoadPlan = [
     field: () => avatarUrl,
     args: {},
     parentRecord: 3,
-    selects: null,
+    selects: {},
   },
   // 8. User.image on node 3's record. Its selection set is { avatarUrl }.
   {
@@ -147,7 +147,7 @@ const loadPlan: LoadPlan = [
     field: () => friends,
     args: {},
     parentRecord: 1,
-    selects: null,
+    selects: {},
   },
   // 13. A selection set: `{ Avatar bestFriend { FriendCard } friends { FriendCard } }`, the part of HomePage's
   //     selection that sits on node 1's record. It waits for the user's record. `Avatar` here is node 5's value;
