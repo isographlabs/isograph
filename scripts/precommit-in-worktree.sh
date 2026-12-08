@@ -81,11 +81,12 @@ if [[ -e "$wt/.git" ]]; then
   fi
   git -C "$wt" reset --hard "$snapshot"
   git -C "$wt" clean -fd
+  manifests=$'\n'$(git -C "$wt" ls-files -- ':(glob)crates/*/Cargo.toml' ':(glob)crates/*/package.json' ':(glob)libs/*/Cargo.toml' ':(glob)libs/*/package.json')$'\n'
   for dir in "$wt"/crates/*/ "$wt"/libs/*/; do
     [[ -d "$dir" ]] || continue
     rel=${dir#"$wt"/}
     rel=${rel%/}
-    if [[ -z "$(git -C "$wt" ls-files -- "$rel/Cargo.toml" "$rel/package.json")" ]]; then
+    if [[ "$manifests" != *$'\n'"$rel/Cargo.toml"$'\n'* && "$manifests" != *$'\n'"$rel/package.json"$'\n'* ]]; then
       git -C "$wt" clean -ffdXq -- "$rel"
       if [[ -d "$dir" && -z "$(ls -A "$dir")" ]]; then
         rmdir "$dir"
