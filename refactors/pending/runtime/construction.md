@@ -84,24 +84,24 @@ import { Avatar, avatarUrl, bestFriend, bestFriendId, HomePage, user } from '../
 const normalizationAst: NormalizationAst = {
   nodes: [
     // 0. Query.user, a `to User` field on the root record. Its value (the /user fetch) backs a User record.
-    { field: () => user, args: {}, record: 'Root', selects: [] },
+    { kind: 'Pointer', field: () => user, args: {}, record: 'Root', selects: null },
     // 1. User.bestFriendId on node 0's record. No selection set; reads `self`.
-    { field: () => bestFriendId, args: {}, record: 0, selects: [] },
+    { kind: 'Opaque', field: () => bestFriendId, args: {}, record: 0, selects: null },
     // 2. User.bestFriend, a `to User` field on node 0's record. Its selection set is { bestFriendId }; its value backs
     //    another User record.
-    { field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
+    { kind: 'Pointer', field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
     // 3. User.avatarUrl on node 2's record. No selection set; reads `self`.
-    { field: () => avatarUrl, args: {}, record: 2, selects: [] },
+    { kind: 'Opaque', field: () => avatarUrl, args: {}, record: 2, selects: null },
     // 4. User.Avatar on node 2's record. Its selection set is { avatarUrl }; its value is a component.
-    { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
+    { kind: 'Opaque', field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
     // 5. A selection set: `{ Avatar }`, the part of HomePage's selection that sits on node 2's record. Its value is its data.
-    { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] },
+    { kind: 'Opaque', field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] },
     // 6. A selection set: `{ bestFriend { Avatar } }`, the part of HomePage's selection that sits on node 0's record.
     //    `bestFriend` here is node 5's value, the selection set under it, not node 2.
-    { field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] },
+    { kind: 'Opaque', field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] },
     // 7. Query.HomePage on the root record, the entrypoint's field. Its selection set is `{ user { bestFriend { Avatar } } }`;
     //    `user` here is node 6's value.
-    { field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
+    { kind: 'Opaque', field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
   ],
 };
 export default normalizationAst;
@@ -122,10 +122,18 @@ import type { ReactNode } from 'react';
 
 export type Component<TRenderProps> = (renderProps: TRenderProps) => ReactNode;
 export type NormalizationAst = { nodes: Node[] }; // the last node is the entrypoint's field
-export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
+// Pointer: a `to` field; its value backs a record that other nodes sit on. Opaque: nothing can sit on its value.
+// `selects` is null for a field with no selection set, and non-empty otherwise.
+export type Node =
+  | { kind: 'Pointer'; field: () => FieldFn; args: Args; record: RecordRef; selects: Selects | null }
+  | { kind: 'Opaque'; field: () => FieldFn; args: Args; record: RecordRef; selects: Selects | null };
+export type Selects = [Select, ...Select[]];
+export type Select = { alias: string; node: number };
 // `self` is the backing data of the record the field sits on.
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
-export type Ref = number | 'Root'; // 'Root': the entrypoint's root record (here Query's one record), backed by null
+// 'Root': the entrypoint's root record (here Query's one record), backed by null. Otherwise the index of a Pointer node;
+// the compiler only emits those (TypeScript cannot check what an index refers to).
+export type RecordRef = 'Root' | number;
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
