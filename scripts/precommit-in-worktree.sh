@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+PATH="${PATH}:/opt/homebrew/bin:${HOME}/.local/share/mise/shims"
+
+if ! paths=$(git rev-parse --path-format=absolute --git-common-dir --git-dir --show-toplevel --git-path index 2>/dev/null); then
   echo "precommit-in-worktree: not a git worktree" >&2
   exit 1
 fi
-
-PATH="${PATH}:/opt/homebrew/bin:${HOME}/.local/share/mise/shims"
-
-common=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)" && pwd -P)
-git_dir=$(git rev-parse --path-format=absolute --git-dir)
-toplevel=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+{
+  IFS= read -r common
+  IFS= read -r git_dir
+  IFS= read -r toplevel
+  IFS= read -r index_file
+} <<<"$paths"
+common=$(cd "$common" && pwd -P)
+toplevel=$(cd "$toplevel" && pwd -P)
 wt="$(cd "$common/.." && pwd -P)-precommit"
 
 if [[ "$toplevel" == "$wt" ]]; then
   echo "precommit-in-worktree: refusing to commit from the dedicated precommit worktree $wt" >&2
-  exit 1
-fi
-
-if [[ -n "$(git ls-files --unmerged)" ]]; then
-  echo "Unmerged files. Resolve before committing." >&2
-  exit 1
-fi
-
-intent=$(git diff --no-ext-diff --ignore-submodules --diff-filter=A --name-only || true)
-if [[ -n "$intent" ]]; then
-  echo "Intent-to-add files in the index. git add them for real, or git reset them, before committing." >&2
-  echo "$intent" >&2
   exit 1
 fi
 
@@ -50,13 +42,23 @@ os.execvp("bash", ["bash", script] + rest)
 ' "$lockfile" "$0" "$@"
 fi
 
+if [[ -n "$(git ls-files --unmerged)" ]]; then
+  echo "Unmerged files. Resolve before committing." >&2
+  exit 1
+fi
+
+intent=$(git diff --no-ext-diff --ignore-submodules --diff-filter=A --name-only || true)
+if [[ -n "$intent" ]]; then
+  echo "Intent-to-add files in the index. git add them for real, or git reset them, before committing." >&2
+  echo "$intent" >&2
+  exit 1
+fi
+
 local_env_vars=$(git rev-parse --local-env-vars)
-index_file=$(git rev-parse --path-format=absolute --git-path index)
 tree=$(git write-tree)
 parents=()
 from_ref_args=(--all-files)
-if git rev-parse --verify --quiet HEAD >/dev/null; then
-  parent=$(git rev-parse HEAD)
+if parent=$(git rev-parse --verify --quiet HEAD); then
   parents=(-p "$parent")
   from_ref_args=(--from-ref "$parent" --to-ref HEAD)
 fi
