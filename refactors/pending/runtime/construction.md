@@ -83,25 +83,28 @@ import { Avatar, avatarUrl, bestFriend, bestFriendId, HomePage, user } from '../
 
 const normalizationAst: NormalizationAst = {
   nodes: [
-    // 0. Query.user, a `to User` field on the root record. Its value (the /user fetch) backs a User record.
-    { field: () => user, args: {}, record: 'Root', selects: null },
-    // 1. User.bestFriendId on node 0's record. No selection set; reads `self`.
-    { field: () => bestFriendId, args: {}, record: 0, selects: null },
-    // 2. User.bestFriend, a `to User` field on node 0's record. Its selection set is { bestFriendId }; its value backs
+    // 0. The root node. REST has no merged request, so it is a selection set with nothing selected: its value is null and
+    //    backs the Query record, which has no data. It sits on no record.
+    { field: () => identity, args: {}, parentRecord: null, selects: null },
+    // 1. Query.user, a `to User` field on node 0's record. Its value (the /user fetch) backs a User record.
+    { field: () => user, args: {}, parentRecord: 0, selects: null },
+    // 2. User.bestFriendId on node 1's record. No selection set; reads `self`.
+    { field: () => bestFriendId, args: {}, parentRecord: 1, selects: null },
+    // 3. User.bestFriend, a `to User` field on node 1's record. Its selection set is { bestFriendId }; its value backs
     //    another User record.
-    { field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
-    // 3. User.avatarUrl on node 2's record. No selection set; reads `self`.
-    { field: () => avatarUrl, args: {}, record: 2, selects: null },
-    // 4. User.Avatar on node 2's record. Its selection set is { avatarUrl }; its value is a component.
-    { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
-    // 5. A selection set: `{ Avatar }`, the part of HomePage's selection that sits on node 2's record. Its value is its data.
-    { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] },
-    // 6. A selection set: `{ bestFriend { Avatar } }`, the part of HomePage's selection that sits on node 0's record.
-    //    `bestFriend` here is node 5's value, the selection set under it, not node 2.
-    { field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] },
-    // 7. Query.HomePage on the root record, the entrypoint's field. Its selection set is `{ user { bestFriend { Avatar } } }`;
-    //    `user` here is node 6's value.
-    { field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
+    { field: () => bestFriend, args: {}, parentRecord: 1, selects: [{ alias: 'bestFriendId', node: 2 }] },
+    // 4. User.avatarUrl on node 3's record. No selection set; reads `self`.
+    { field: () => avatarUrl, args: {}, parentRecord: 3, selects: null },
+    // 5. User.Avatar on node 3's record. Its selection set is { avatarUrl }; its value is a component.
+    { field: () => Avatar, args: {}, parentRecord: 3, selects: [{ alias: 'avatarUrl', node: 4 }] },
+    // 6. A selection set: `{ Avatar }`, the part of HomePage's selection that sits on node 3's record. Its value is its data.
+    { field: () => identity, args: {}, parentRecord: 3, selects: [{ alias: 'Avatar', node: 5 }] },
+    // 7. A selection set: `{ bestFriend { Avatar } }`, the part of HomePage's selection that sits on node 1's record.
+    //    `bestFriend` here is node 6's value, the selection set under it, not node 3.
+    { field: () => identity, args: {}, parentRecord: 1, selects: [{ alias: 'bestFriend', node: 6 }] },
+    // 8. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is `{ user { bestFriend { Avatar } } }`;
+    //    `user` here is node 7's value.
+    { field: () => HomePage, args: {}, parentRecord: 0, selects: [{ alias: 'user', node: 7 }] },
   ],
 };
 export default normalizationAst;
@@ -123,14 +126,14 @@ import type { ReactNode } from 'react';
 export type Component<TRenderProps> = (renderProps: TRenderProps) => ReactNode;
 export type NormalizationAst = { nodes: Node[] }; // the last node is the entrypoint's field
 // `selects` is null for a field with no selection set, and non-empty otherwise.
-export type Node = { field: () => FieldFn; args: Args; record: RecordRef; selects: Selects | null };
+export type Node = { field: () => FieldFn; args: Args; parentRecord: number | null; selects: Selects | null };
 export type Selects = [Select, ...Select[]];
 export type Select = { alias: string; node: number };
 // `self` is the backing data of the record the field sits on.
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
-// 'Root': the entrypoint's root record (here Query's one record), backed by null. Otherwise the index of an earlier node:
-// every field's value backs a record (a named entity's with `to`, the field's anonymous entity's without).
-export type RecordRef = 'Root' | number;
+// `parentRecord`: the index of the earlier node whose value backs the record this field sits on (every field's value
+// backs a record: a named entity's with `to`, the field's anonymous entity's without). null only for node 0, the root
+// node, which sits on no record; its value backs the root entity's record.
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
@@ -191,7 +194,7 @@ export const HomePage = iso(`
 
 ```ts
 // generated by the compiler: src/__isograph/Query/HomePage/query.ts. One request for the entrypoint's whole merged
-// selection. `query` is a field on the root record whose value backs the Query record; it exists per entrypoint because
+// selection. `query` is the root node's field: it sits on no record, and its value backs the Query record; it exists per entrypoint because
 // only the entrypoint knows its merged selection set.
 import { fetchGraphQLDisposable } from '@isograph/graphql'; // assumed: starts the request now; the cleanup cancels it
 
@@ -212,25 +215,25 @@ type UserResponse = { avatarUrl?: string; bestFriend?: UserResponse | null };
 
 ```ts
 // generated by the compiler: src/__isograph/Query/HomePage/normalization_ast.ts. The same shape as the REST AST; the
-// differences are node 0 (the request) and that Query's fields sit on node 0 instead of on the root record.
+// only difference is node 0's field: the request instead of `identity`.
 const normalizationAst: NormalizationAst = {
   nodes: [
-    // 0. The request, on the root record. Its value (the response) backs the Query record.
-    { field: () => query, args: {}, record: 'Root', selects: null },
+    // 0. The root node: the request. It sits on no record; its value (the response's data) backs the Query record.
+    { field: () => query, args: {}, parentRecord: null, selects: null },
     // 1. Query.user on node 0's record: projects `user` out of the response; backs a User record.
-    { field: () => user, args: {}, record: 0, selects: null },
+    { field: () => user, args: {}, parentRecord: 0, selects: null },
     // 2. User.bestFriend on node 1's record: projects `bestFriend`; backs another User record.
-    { field: () => bestFriend, args: {}, record: 1, selects: null },
+    { field: () => bestFriend, args: {}, parentRecord: 1, selects: null },
     // 3. User.avatarUrl on node 2's record: projects `avatarUrl`.
-    { field: () => avatarUrl, args: {}, record: 2, selects: null },
+    { field: () => avatarUrl, args: {}, parentRecord: 2, selects: null },
     // 4. User.Avatar on node 2's record. Its selection set is { avatarUrl }; its value is a component.
-    { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
+    { field: () => Avatar, args: {}, parentRecord: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
     // 5. A selection set: `{ Avatar }` on node 2's record.
-    { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] },
+    { field: () => identity, args: {}, parentRecord: 2, selects: [{ alias: 'Avatar', node: 4 }] },
     // 6. A selection set: `{ bestFriend { Avatar } }` on node 1's record. `bestFriend` here is node 5's value.
-    { field: () => identity, args: {}, record: 1, selects: [{ alias: 'bestFriend', node: 5 }] },
+    { field: () => identity, args: {}, parentRecord: 1, selects: [{ alias: 'bestFriend', node: 5 }] },
     // 7. Query.HomePage on node 0's record, the entrypoint's field. `user` here is node 6's value.
-    { field: () => HomePage, args: {}, record: 0, selects: [{ alias: 'user', node: 6 }] },
+    { field: () => HomePage, args: {}, parentRecord: 0, selects: [{ alias: 'user', node: 6 }] },
   ],
 };
 export default normalizationAst;
