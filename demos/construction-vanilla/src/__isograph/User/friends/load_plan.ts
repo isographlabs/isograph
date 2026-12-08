@@ -49,31 +49,28 @@ const loadPlan: LoadPlan = [
     field: () => image,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'avatarUrl', node: 2 }],
+    selects: { avatarUrl: 2 },
   },
   // 4. User.FriendAvatar on node 0's record. Its selection set is { image }; its value is a component.
   {
     field: () => FriendAvatar,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'image', node: 3 }],
+    selects: { image: 3 },
   },
   // 5. User.FriendCard on node 0's record. Its selection set is { name FriendAvatar }; its value is a component.
   {
     field: () => FriendCard,
     args: {},
     parentRecord: 0,
-    selects: [
-      { alias: 'name', node: 1 },
-      { alias: 'FriendAvatar', node: 4 },
-    ],
+    selects: { name: 1, FriendAvatar: 4 },
   },
   // 6. A selection set: `{ FriendCard }` on node 0's record, the item plan's value. It waits for the friend's record.
   {
     field: () => selectionSetOnUser,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'FriendCard', node: 5 }],
+    selects: { FriendCard: 5 },
   },
 ];
 export default loadPlan;

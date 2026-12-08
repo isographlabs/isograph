@@ -52,7 +52,7 @@ const loadPlan: LoadPlan = [
     field: () => bestFriend,
     args: {},
     parentRecord: 1,
-    selects: [{ alias: 'bestFriendId', node: 2 }],
+    selects: { bestFriendId: 2 },
   },
   // 4. User.avatarUrl on node 1's record (the user). No selection set; reads `self`.
   { field: () => avatarUrl, args: {}, parentRecord: 1, selects: null },
@@ -61,7 +61,7 @@ const loadPlan: LoadPlan = [
     field: () => Avatar,
     args: {},
     parentRecord: 1,
-    selects: [{ alias: 'avatarUrl', node: 4 }],
+    selects: { avatarUrl: 4 },
   },
   // 6. User.name on node 3's record (the best friend). No selection set; reads `self`.
   { field: () => name, args: {}, parentRecord: 3, selects: null },
@@ -72,24 +72,21 @@ const loadPlan: LoadPlan = [
     field: () => image,
     args: {},
     parentRecord: 3,
-    selects: [{ alias: 'avatarUrl', node: 7 }],
+    selects: { avatarUrl: 7 },
   },
   // 9. User.FriendAvatar on node 3's record. Its selection set is { image }; its value is a component.
   {
     field: () => FriendAvatar,
     args: {},
     parentRecord: 3,
-    selects: [{ alias: 'image', node: 8 }],
+    selects: { image: 8 },
   },
   // 10. User.FriendCard on node 3's record. Its selection set is { name FriendAvatar }; its value is a component.
   {
     field: () => FriendCard,
     args: {},
     parentRecord: 3,
-    selects: [
-      { alias: 'name', node: 6 },
-      { alias: 'FriendAvatar', node: 9 },
-    ],
+    selects: { name: 6, FriendAvatar: 9 },
   },
   // 11. A selection set: `{ FriendCard }`, the part of HomePage's selection that sits on node 3's record. It waits for
   //     the best friend's record.
@@ -97,7 +94,7 @@ const loadPlan: LoadPlan = [
     field: () => selectionSetOnUser,
     args: {},
     parentRecord: 3,
-    selects: [{ alias: 'FriendCard', node: 10 }],
+    selects: { FriendCard: 10 },
   },
   // 12. User.friends on node 1's record (the user). No selection set here: the selection set under it,
   //     `{ FriendCard }`, is the item plan the field runs once per friend.
@@ -109,11 +106,7 @@ const loadPlan: LoadPlan = [
     field: () => selectionSetOnUser,
     args: {},
     parentRecord: 1,
-    selects: [
-      { alias: 'Avatar', node: 5 },
-      { alias: 'bestFriend', node: 11 },
-      { alias: 'friends', node: 12 },
-    ],
+    selects: { Avatar: 5, bestFriend: 11, friends: 12 },
   },
   // 14. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
   //     `{ user { Avatar bestFriend { FriendCard } friends { FriendCard } } }`; `user` here is node 13's value.
@@ -121,7 +114,7 @@ const loadPlan: LoadPlan = [
     field: () => HomePage,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'user', node: 13 }],
+    selects: { user: 13 },
   },
 ];
 export default loadPlan;

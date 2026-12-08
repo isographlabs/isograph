@@ -39,24 +39,21 @@ const loadPlan: LoadPlan = [
     field: () => subtotal,
     args: {},
     parentRecord: 1,
-    selects: [{ alias: 'lines', node: 3 }],
+    selects: { lines: 3 },
   },
   // 5. Order.tax on node 1's record. Its selection set is { subtotal }.
   {
     field: () => tax,
     args: {},
     parentRecord: 1,
-    selects: [{ alias: 'subtotal', node: 4 }],
+    selects: { subtotal: 4 },
   },
   // 6. Order.total on node 1's record. Its selection set is { subtotal tax }: the same node 4 that node 5 selects.
   {
     field: () => total,
     args: {},
     parentRecord: 1,
-    selects: [
-      { alias: 'subtotal', node: 4 },
-      { alias: 'tax', node: 5 },
-    ],
+    selects: { subtotal: 4, tax: 5 },
   },
   // 7. Order.exchangeRate on node 1's record, with its `currency` argument bound to "EUR": convertedTotal passes its
   //    own `currency` argument on, and node 8 binds that to "EUR".
@@ -72,10 +69,7 @@ const loadPlan: LoadPlan = [
     field: () => convertedTotal,
     args: { currency: { kind: 'String', value: 'EUR' } },
     parentRecord: 1,
-    selects: [
-      { alias: 'total', node: 6 },
-      { alias: 'exchangeRate', node: 7 },
-    ],
+    selects: { total: 6, exchangeRate: 7 },
   },
   // 9. A selection set: `{ customer subtotal tax total convertedTotal(currency: "EUR") }`, the part of OrderSummary's
   //    selection that sits on node 1's record. Nodes 4, 5 and 6 are the same nodes that nodes 5, 6 and 8 select.
@@ -83,13 +77,7 @@ const loadPlan: LoadPlan = [
     field: () => identity,
     args: {},
     parentRecord: 1,
-    selects: [
-      { alias: 'customer', node: 2 },
-      { alias: 'subtotal', node: 4 },
-      { alias: 'tax', node: 5 },
-      { alias: 'total', node: 6 },
-      { alias: 'convertedTotal', node: 8 },
-    ],
+    selects: { customer: 2, subtotal: 4, tax: 5, total: 6, convertedTotal: 8 },
   },
   // 10. Query.OrderSummary on node 0's record, the entrypoint's field. Its selection set is
   //     `{ order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }`; `order` here is
@@ -98,7 +86,7 @@ const loadPlan: LoadPlan = [
     field: () => OrderSummary,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'order', node: 9 }],
+    selects: { order: 9 },
   },
 ];
 export default loadPlan;

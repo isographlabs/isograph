@@ -37,7 +37,6 @@ export {
   loadEntrypoint,
   type LoadPlan,
   type LoadPlanNode,
-  type Select,
   type Selects,
 } from './loadPlan';
 export {

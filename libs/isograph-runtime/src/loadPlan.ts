@@ -17,9 +17,8 @@ export type LoadPlanNode = {
 
 export type Args = { readonly [name: string]: ArgumentValue };
 
-export type Selects = ReadonlyArray<Select>;
-/** `node` is the index of an earlier node, whose value becomes `data[alias]`. */
-export type Select = { readonly alias: string; readonly node: number };
+/** Each value is the index of an earlier node, whose value becomes `data[alias]`. */
+export type Selects = { readonly [alias: string]: number };
 
 export type FieldParameters = { readonly [name: string]: JsonValue };
 
@@ -112,7 +111,7 @@ function selectionData(
   index: number,
 ): { readonly [alias: string]: unknown } {
   return Object.fromEntries(
-    selects.map(({ alias, node }) => [
+    Object.entries(selects).map(([alias, node]) => [
       alias,
       earlierValue(values, node, index),
     ]),

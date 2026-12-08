@@ -27,17 +27,14 @@ const loadPlan: LoadPlan = [
     field: () => lineTotal,
     args: {},
     parentRecord: 0,
-    selects: [
-      { alias: 'unitPrice', node: 1 },
-      { alias: 'quantity', node: 2 },
-    ],
+    selects: { unitPrice: 1, quantity: 2 },
   },
   // 4. A selection set: `{ lineTotal }` on node 0's record, the item plan's value.
   {
     field: () => identity,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'lineTotal', node: 3 }],
+    selects: { lineTotal: 3 },
   },
 ];
 export default loadPlan;
