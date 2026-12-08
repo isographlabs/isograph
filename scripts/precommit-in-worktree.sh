@@ -108,7 +108,16 @@ if [[ -f "$wt/pnpm-lock.yaml" ]]; then
     echo "precommit-in-worktree: pnpm not on PATH" >&2
     exit 1
   fi
-  (cd "$wt" && pnpm install --frozen-lockfile)
+  # The index entries of every file pnpm install reads, including the node and
+  # pnpm versions mise pins. When they match the last successful install,
+  # node_modules already holds that install.
+  install_inputs=$(git -C "$wt" ls-files -s -- pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches mise.toml .node-version .tool-versions ':(glob)**/package.json' | git hash-object --stdin)
+  install_stamp="$wt/node_modules/.precommit-install-inputs"
+  if [[ ! -f "$install_stamp" || "$(<"$install_stamp")" != "$install_inputs" ]]; then
+    (cd "$wt" && pnpm install --frozen-lockfile)
+    mkdir -p "$wt/node_modules"
+    echo "$install_inputs" >"$install_stamp"
+  fi
 fi
 
 if ! command -v pre-commit >/dev/null; then
