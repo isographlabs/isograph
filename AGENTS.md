@@ -245,6 +245,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 
 ## Invariants - do not work around these
 
+- The framework is dumb. The runtime and the code the compiler generates know nothing about the values fields return: a user's types (a `PromiseWrapper`, a cell, plain data) pass through untouched. Any design that gives the framework knowledge of what users put in their fields, such as a per-entity carrier with a `map`, is wrong. Question it and raise it with the user before it goes into a planning doc or into code.
 - Never throw information away. A remainder after matching some variants is a narrower type that does not include those variants, not the original type.
 - No tree-sitter. Parsers are tokenize and grammar consume in our crates (the iso parser also match-brackets and chunks). A highlighting or schema-parse need is that pipeline, not a grammar.js.
 - No manual `ResolvePosition` impls. If one seems needed, that is a missing feature in `resolve_position`; add it as a prefactor first.
