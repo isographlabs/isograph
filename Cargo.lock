@@ -1148,7 +1148,6 @@ dependencies = [
  "intern",
  "isograph_config",
  "isograph_parser",
- "nonempty",
  "pico",
  "pico_macros",
  "prelude",
@@ -2651,7 +2650,6 @@ dependencies = [
 name = "ts_graphql_react_isograph_cli"
 version = "0.5.3"
 dependencies = [
- "common_lang_types",
  "graphql_network_protocol",
  "isograph_cli",
  "isograph_compiler",

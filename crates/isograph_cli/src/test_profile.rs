@@ -3,8 +3,8 @@ use std::path::Path;
 
 use common_lang_types::{EntityName, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKind, IncludeFile, IsographDb, NetworkProtocol,
-    ProtocolEntity, ProtocolSelectable,
+    ClientId, CompilationProfile, IncludeFile, IsographDb, NetworkProtocol, ProtocolEntity,
+    ProtocolSelectable,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -61,19 +61,6 @@ impl NetworkProtocol for TestNetworkProtocol {
         _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
     ) -> Vec<span::WithSpan<Infallible>> {
         Vec::new()
-    }
-
-    fn entity_kind(_data: &()) -> EntityKind {
-        EntityKind::Object
-    }
-
-    fn concrete_types<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        _db: &IsographDb<TProfile>,
-        _client: ClientId,
-        entity: EntityName,
-        _data: &(),
-    ) -> Vec<EntityName> {
-        entity.wrap_vec()
     }
 
     fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
@@ -146,11 +133,4 @@ pub(crate) struct TestProfile;
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
     type NetworkProtocol = graphql_network_protocol::GraphQLNetworkProtocol;
-
-    fn custom_scalar_types() -> std::collections::BTreeMap<
-        common_lang_types::EntityName,
-        <Self::HostLanguage as isograph_compiler::HostLanguage>::CustomScalarType,
-    > {
-        std::collections::BTreeMap::new()
-    }
 }

@@ -4,15 +4,14 @@ use std::sync::LazyLock;
 use common_lang_types::ConstExportName;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, GenerationOptions, HostLanguage, IncludeFile, IsoLiteralExtraction,
-    IsoLiteralStartIndex, ProjectArtifacts,
+    ArtifactPath, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
 use isograph_parser::{IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper};
 use prelude::Postfix;
 use regex::Regex;
 use span::WithSpanPostfix;
 use thiserror::Error;
-pub use typescript_artifacts::{ArtifactFormatError, ModuleSpecifier, TypeScriptCustomScalarType};
+pub use typescript_artifacts::ArtifactFormatError;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -60,7 +59,6 @@ impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
     type GenerationError = Box<ArtifactFormatError>;
-    type CustomScalarType = TypeScriptCustomScalarType;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
         EXTRACT_ISO_LITERAL
@@ -92,10 +90,7 @@ impl HostLanguage for TypeScriptHostLanguage {
             .collect()
     }
 
-    fn generate_artifacts(
-        _project: &ProjectArtifacts<TypeScriptLiteralContext>,
-        _options: &GenerationOptions<TypeScriptCustomScalarType>,
-    ) -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
+    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
         typescript_artifacts::generate_artifacts()
     }
 
@@ -478,19 +473,6 @@ mod memo_tests {
             Vec::new()
         }
 
-        fn entity_kind(_data: &()) -> isograph_compiler::EntityKind {
-            isograph_compiler::EntityKind::Object
-        }
-
-        fn concrete_types<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            entity: EntityName,
-            _data: &(),
-        ) -> Vec<EntityName> {
-            entity.wrap_vec()
-        }
-
         fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
             _db: &IsographDb<TProfile>,
             _client: ClientId,
@@ -561,13 +543,6 @@ mod memo_tests {
     impl CompilationProfile for TestProfile {
         type HostLanguage = TypeScriptHostLanguage;
         type NetworkProtocol = TestNetworkProtocol;
-
-        fn custom_scalar_types() -> std::collections::BTreeMap<
-            common_lang_types::EntityName,
-            <Self::HostLanguage as isograph_compiler::HostLanguage>::CustomScalarType,
-        > {
-            std::collections::BTreeMap::new()
-        }
     }
 
     fn iso_literal_item(parsed: &ParsedIsoLiteral) -> Option<&IsoLiteralItem> {

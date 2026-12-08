@@ -10,7 +10,6 @@ derive_more = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
 isograph_config = { path = "../isograph_config" }
 isograph_parser = { path = "../isograph_parser" }
-nonempty = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }

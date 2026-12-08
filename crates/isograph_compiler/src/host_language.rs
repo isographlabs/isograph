@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt::{self, Debug};
 use std::path::Path;
 
@@ -9,9 +8,8 @@ use isograph_parser::{ArgumentList, ParsedIsoLiteral, VariableDeclarationList};
 use span::{Span, WithSpan};
 
 use crate::{
-    ArtifactPath, ClientId, EntityKind, EntityShape, EntrypointOperation, EntrypointWrapper,
-    GenerationOptions, IsographDb, ProjectArtifacts, ProtocolEntity, ProtocolQueryText,
-    ProtocolSelectable, SelectableKey, SelectableShape,
+    ArtifactPath, ClientId, EntityShape, EntrypointOperation, EntrypointWrapper, IsographDb,
+    ProtocolEntity, ProtocolQueryText, ProtocolSelectable, SelectableKey, SelectableShape,
 };
 
 /// Byte offset of the iso literal text in its file.
@@ -72,10 +70,8 @@ pub enum IncludeFile {
 pub trait HostLanguage: Send + Sync + Sized + 'static {
     type Error: std::fmt::Display + std::error::Error + Clone + PartialEq + Eq + 'static;
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
-    /// A project this host language cannot print.
+    /// An artifact this host language cannot print.
     type GenerationError: std::fmt::Display + std::error::Error + 'static;
-    /// The host-language type a profile gives a custom scalar.
-    type CustomScalarType: Clone + Debug + PartialEq + Eq + 'static;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>>;
 
@@ -87,22 +83,14 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithSpan<Self::Error>>;
 
-    /// The path and text of every artifact of `project`.
-    fn generate_artifacts(
-        project: &ProjectArtifacts<Self::LiteralContext>,
-        options: &GenerationOptions<Self::CustomScalarType>,
-    ) -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
+    /// The path and text of every artifact.
+    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
 }
 
 /// One choice of host language and network protocol. A binary names one.
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
     type NetworkProtocol: NetworkProtocol;
-
-    /// The host-language type of each custom scalar, by the scalar's name. A custom scalar
-    /// not listed has the host language's unknown type.
-    fn custom_scalar_types()
-    -> BTreeMap<EntityName, <Self::HostLanguage as HostLanguage>::CustomScalarType>;
 }
 
 /// The way the compiler communicates with the upstream.
@@ -156,18 +144,6 @@ pub trait NetworkProtocol: Sized + 'static {
         arguments: Option<&WithSpan<ArgumentList>>,
         variables: Option<&WithSpan<VariableDeclarationList>>,
     ) -> Vec<WithSpan<Self::ArgumentError>>;
-
-    /// The compiler's kind of an entity the protocol defines.
-    fn entity_kind(data: &Self::EntityData) -> EntityKind;
-
-    /// The object types a value of the protocol entity `entity` can be: the entity itself
-    /// when it is concrete, its implementors or members when it is abstract.
-    fn concrete_types<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-        data: &Self::EntityData,
-    ) -> Vec<EntityName>;
 
     /// The entity `name` as the protocol defines it; `Ok(None)` when it defines none.
     fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(

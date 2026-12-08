@@ -707,7 +707,6 @@ mod tests {
         type Error = InHostError;
         type LiteralContext = ();
         type GenerationError = InHostError;
-        type CustomScalarType = ();
 
         fn extract_iso_literals_from_text(_contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
             Vec::new()
@@ -720,10 +719,8 @@ mod tests {
             Vec::new()
         }
 
-        fn generate_artifacts(
-            _project: &isograph_compiler::ProjectArtifacts<()>,
-            _options: &isograph_compiler::GenerationOptions<()>,
-        ) -> Result<Vec<(isograph_compiler::ArtifactPath, String)>, InHostError> {
+        fn generate_artifacts()
+        -> Result<Vec<(isograph_compiler::ArtifactPath, String)>, InHostError> {
             Vec::new().wrap_ok()
         }
 
@@ -740,10 +737,6 @@ mod tests {
     impl CompilationProfile for InHostProfile {
         type HostLanguage = InHost;
         type NetworkProtocol = TestNetworkProtocol;
-
-        fn custom_scalar_types() -> std::collections::BTreeMap<common_lang_types::EntityName, ()> {
-            std::collections::BTreeMap::new()
-        }
     }
 
     fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {

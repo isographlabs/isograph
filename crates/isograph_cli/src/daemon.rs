@@ -92,19 +92,12 @@ async fn serve<TProfile: CompilationProfile>(
         .parent()
         .expect("a config file path has a parent directory")
         .to_owned();
-    let artifact_output = config.output_directory.as_ref().map(|output_directory| {
-        let relative_folder = output_directory.join(isograph_config::ISOGRAPH_FOLDER);
-        crate::state::ArtifactOutput {
-            folder: crate::state::ArtifactFolder(
-                config_directory.join(relative_folder.reference()),
-            ),
-            generation: isograph_compiler::GenerationOptions {
-                artifact_folder: relative_folder,
-                custom_scalar_types: TProfile::custom_scalar_types(),
-            },
-        }
+    let artifact_folder = config.output_directory.as_ref().map(|output_directory| {
+        crate::state::ArtifactFolder(
+            config_directory.join(output_directory.join(isograph_config::ISOGRAPH_FOLDER)),
+        )
     });
-    let mut state = IsographState::<TProfile>::new(globs.clone(), artifact_output.clone());
+    let mut state = IsographState::<TProfile>::new(globs.clone(), artifact_folder.clone());
     intern_config_directory(&mut state.db, config_path.reference());
     state
         .db
@@ -133,10 +126,7 @@ async fn serve<TProfile: CompilationProfile>(
         boot,
         globs.reference(),
     );
-    if let Some(folder) = artifact_output
-        .as_ref()
-        .map(|output| output.folder.reference())
-    {
+    if let Some(folder) = artifact_folder.as_ref() {
         let _ = event_tx.send(
             crate::event::InternalEvent::ArtifactFilesRead(
                 crate::write_artifacts::read_artifact_files(folder),

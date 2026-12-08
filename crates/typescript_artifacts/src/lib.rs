@@ -1,6 +1,5 @@
 //! TypeScript artifacts: the modules the compiler writes, and their printing as TypeScript.
 
-mod custom_scalar;
 mod format;
 mod iso;
 mod module;
@@ -10,7 +9,6 @@ use dprint_plugin_typescript::configuration::Configuration;
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
-pub use custom_scalar::{ModuleSpecifier, TypeScriptCustomScalarType};
 pub use format::ArtifactFormatError;
 
 use crate::module::TypeScriptModule;

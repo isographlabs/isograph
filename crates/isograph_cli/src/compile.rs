@@ -1,12 +1,10 @@
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ArtifactSource, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    LiteralParseFailed, artifact_sources_in_file, compiler_errors_in_file, project_artifacts,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, compiler_errors_in_file,
     schema_errors_in_file, schema_file_paths, source_file_paths,
 };
 use prelude::Postfix;
@@ -74,40 +72,18 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-pub(crate) enum ArtifactSourcesError {
-    #[error("{0}")]
-    LiteralParseFailed(LiteralParseFailed),
-    #[error("{} is a listed source file but has no text", .0.lookup())]
-    ListedPathWithoutText(RelativePathToSourceFile),
-}
-
 /// The write of every artifact whose text differs from the artifact folder's. No effects when
-/// the config has no `output_directory`, when any literal failed, when the project cannot be
-/// typed or printed, or when nothing changed.
+/// the config has no `output_directory`, when an artifact cannot be printed, or when nothing
+/// changed.
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
-    let Some(output) = state.artifact_output.clone() else {
+    let Some(folder) = state.artifact_folder.clone() else {
         return no_effects();
     };
-    let input = state.compile_input();
-    let Some(files) = project_artifact_sources(input.reference())
+    let Some(files) = TProfile::HostLanguage::generate_artifacts()
         .map_err(|error| tracing::error!(%error, "artifacts not written"))
         .ok()
-        .and_then(|sources| {
-            project_artifacts(input.db, input.client, sources.reference())
-                .map_err(|error| tracing::error!(%error, "artifacts not written"))
-                .ok()
-        })
-        .and_then(|project| {
-            TProfile::HostLanguage::generate_artifacts(
-                project.reference(),
-                output.generation.reference(),
-            )
-            .map_err(|error| tracing::error!(%error, "artifacts not written"))
-            .ok()
-        })
     else {
         return no_effects();
     };
@@ -115,41 +91,9 @@ fn generate_artifacts<TProfile: CompilationProfile>(
         .artifact_files
         .replace(ArtifactFiles(files.into_iter().collect()))
         .map(|changes| {
-            IsographEffect::WriteArtifacts(
-                WriteArtifactsEffect {
-                    folder: output.folder,
-                    changes,
-                }
-                .boxed(),
-            )
+            IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
         })
         .into_iter()
-        .collect()
-}
-
-/// The artifact sources of every source file on disk as `input.client` reads them. `Err` names
-/// the first literal, in path order, that failed.
-pub(crate) fn project_artifact_sources<TProfile: CompilationProfile>(
-    input: &CompileInput<'_, TProfile>,
-) -> Result<BTreeSet<ArtifactSource>, ArtifactSourcesError> {
-    let mut paths: Vec<RelativePathToSourceFile> =
-        source_file_paths(input.db, input.client).clone();
-    paths.sort_by(|a, b| a.lookup().cmp(b.lookup()));
-    paths
-        .into_iter()
-        .map(|path| {
-            artifact_sources_in_file(input.db, input.client, path)
-                .as_ref()
-                .ok_or(ArtifactSourcesError::ListedPathWithoutText(path))
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
-        .flatten()
-        .map(|source| {
-            source
-                .dereference()
-                .map_err(ArtifactSourcesError::LiteralParseFailed)
-        })
         .collect()
 }
 
@@ -615,23 +559,13 @@ mod generation_tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
-    use common_lang_types::{EntityName, EntityNameAndSelectableName};
-    use intern::string_key::Intern;
-    use isograph_compiler::{
-        ArtifactPath, CompilationProfile, EntrypointQueryError, FieldArtifactKind, Generation,
-        GenerationError, GenerationOptions, LinkType, ProfileProjectArtifactsError,
-        ProjectArtifacts, ProjectArtifactsError, TopLevelError, UnionWrapper, Wrapper,
-        WrapperVariant, project_artifacts,
-    };
-    use isograph_extract_typescript::TypeScriptLiteralContext;
+    use isograph_compiler::{ArtifactPath, CompilationProfile};
     use prelude::Postfix;
 
-    use super::project_artifact_sources;
     use crate::effect::{ArtifactChanges, IsographEffect};
     use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, Presence};
     use crate::state::{
-        ArtifactFiles, ArtifactFolder, ArtifactOutput, IsographState, handle,
-        intern_config_directory,
+        ArtifactFiles, ArtifactFolder, IsographState, handle, intern_config_directory,
     };
     use crate::test_profile::TestProfile;
     use crate::watch::ProjectGlobs;
@@ -646,18 +580,8 @@ mod generation_tests {
         ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
     }
 
-    fn output<TProfile: CompilationProfile>() -> crate::state::ProfileArtifactOutput<TProfile> {
-        ArtifactOutput {
-            folder: folder(),
-            generation: GenerationOptions {
-                artifact_folder: PathBuf::from("src/__isograph"),
-                custom_scalar_types: TProfile::custom_scalar_types(),
-            },
-        }
-    }
-
     fn state_of<TProfile: CompilationProfile>(
-        artifact_output: Option<crate::state::ProfileArtifactOutput<TProfile>>,
+        artifact_folder: Option<ArtifactFolder>,
     ) -> IsographState<TProfile> {
         let mut state = IsographState::new(
             ProjectGlobs::parse(
@@ -666,7 +590,7 @@ mod generation_tests {
                 Path::new("src").wrap_some(),
             )
             .expect("the test glob is valid"),
-            artifact_output,
+            artifact_folder,
         );
         intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
         state
@@ -674,7 +598,7 @@ mod generation_tests {
 
     /// A state with an artifact folder and `QUERY_SCHEMA` on disk.
     fn state() -> IsographState<TestProfile> {
-        let mut state = state_of(output::<TestProfile>().wrap_some());
+        let mut state = state_of(folder().wrap_some());
         present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
         state
     }
@@ -732,23 +656,6 @@ mod generation_tests {
 
     fn deleted_paths(changes: &ArtifactChanges) -> Vec<&str> {
         changes.deletes.iter().map(|path| path.0.as_str()).collect()
-    }
-
-    fn named(parent: &str, selectable: &str) -> EntityNameAndSelectableName {
-        EntityNameAndSelectableName {
-            parent_entity_name: parent.intern().to(),
-            selectable_name: selectable.intern().to(),
-        }
-    }
-
-    fn project(
-        state: &IsographState<TestProfile>,
-    ) -> Result<ProjectArtifacts<TypeScriptLiteralContext>, ProfileProjectArtifactsError<TestProfile>>
-    {
-        let input = state.compile_input();
-        let sources =
-            project_artifact_sources(input.reference()).expect("every fixture literal parses");
-        project_artifacts(input.db, input.client, sources.reference())
     }
 
     #[test]
@@ -901,105 +808,5 @@ mod generation_tests {
             written_paths(changes(&mut state).reference()),
             ARTIFACT_FILES
         );
-    }
-
-    #[test]
-    fn an_entrypoint_query_error_is_an_error_of_the_project() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/src/Home.ts",
-            "export const HomeRoute = iso(`field Query.HomeRoute`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n",
-        );
-        assert!(matches!(
-            project(state.reference()),
-            Err(ProjectArtifactsError::EntrypointQuery(failed))
-                if failed.entrypoint == named("Query", "HomeRoute")
-                    && failed.error == EntrypointQueryError::TopLevel(TopLevelError::Empty)
-        ));
-    }
-
-    const REACHABILITY: &str = "export const a = iso(`field Query.a { id, b }`)(() => 1);\nexport const b = iso(`field Query.b`)(() => 1);\nexport const c = iso(`field Query.c`)(() => 1);\niso(`entrypoint Query.a`)\n";
-
-    fn generation_of(
-        project: &ProjectArtifacts<TypeScriptLiteralContext>,
-        field: &str,
-    ) -> (Generation, Option<usize>) {
-        let field = project
-            .fields
-            .iter()
-            .find(|artifacts| artifacts.field == named("Query", field))
-            .expect("the fixture declares the field");
-        (
-            field.output_type,
-            field.resolver_reader.as_ref().map(|reader| reader.0.len()),
-        )
-    }
-
-    #[test]
-    fn readers_are_generated_for_reachable_fields_and_output_types_for_selected_ones() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Query.ts", REACHABILITY);
-        let project = project(state.reference()).expect("the fixture is valid");
-        assert_eq!(
-            generation_of(project.reference(), "a"),
-            (Generation::Generated, 2.wrap_some())
-        );
-        assert_eq!(
-            generation_of(project.reference(), "b"),
-            (Generation::Generated, 0.wrap_some())
-        );
-        assert_eq!(
-            generation_of(project.reference(), "c"),
-            (Generation::NotGenerated, None)
-        );
-    }
-
-    #[test]
-    fn a_pointer_has_a_link_type_for_its_target() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/src/Pet.ts",
-            "iso(`entity Pet`)\nexport const b = iso(`field Pet.b`)(() => 1);\nexport const p = iso(`field Pet.p to Pet { b }`)(() => null);\n",
-        );
-        let project = project(state.reference()).expect("the fixture is valid");
-        let pet: EntityName = "Pet".intern().to();
-        assert_eq!(
-            project.link_types,
-            LinkType {
-                entity: pet,
-                concrete_types: pet.wrap_vec(),
-            }
-            .wrap_vec()
-        );
-        let p = project
-            .fields
-            .iter()
-            .find(|artifacts| artifacts.field == named("Pet", "p"))
-            .expect("the fixture declares p");
-        assert_eq!(
-            p.kind,
-            FieldArtifactKind::Pointer(Wrapper::Union(UnionWrapper(vec![
-                WrapperVariant::Inner(pet),
-                WrapperVariant::Null,
-            ])))
-        );
-    }
-
-    #[test]
-    fn an_entrypoint_with_no_field_is_a_lookup_error() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/src/Pet.ts",
-            "iso(`entrypoint Pet.missing`)\n",
-        );
-        assert!(matches!(
-            project(state.reference()),
-            Err(ProjectArtifactsError::Generation(GenerationError::Lookup(
-                _
-            )))
-        ));
     }
 }

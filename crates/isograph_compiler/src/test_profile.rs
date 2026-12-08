@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::Path;
 
@@ -10,10 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
     NetworkProtocol,
 };
-use crate::{
-    ArtifactPath, ClientId, EntityKind, GenerationOptions, IsographDb, ProjectArtifacts,
-    ProtocolEntity, ProtocolSelectable,
-};
+use crate::{ArtifactPath, ClientId, IsographDb, ProtocolEntity, ProtocolSelectable};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -25,7 +21,6 @@ impl HostLanguage for TestHostLanguage {
     type Error = TestHostError;
     type LiteralContext = ();
     type GenerationError = TestHostError;
-    type CustomScalarType = ();
 
     /// The text between `` iso(` `` and the next `` ` ``, for each `` iso(` ``.
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
@@ -56,10 +51,7 @@ impl HostLanguage for TestHostLanguage {
         Vec::new()
     }
 
-    fn generate_artifacts(
-        _project: &ProjectArtifacts<()>,
-        _options: &GenerationOptions<()>,
-    ) -> Result<Vec<(ArtifactPath, String)>, TestHostError> {
+    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, TestHostError> {
         Vec::new().wrap_ok()
     }
 }
@@ -113,19 +105,6 @@ impl NetworkProtocol for TestNetworkProtocol {
         _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
     ) -> Vec<span::WithSpan<Infallible>> {
         Vec::new()
-    }
-
-    fn entity_kind(_data: &()) -> EntityKind {
-        EntityKind::Object
-    }
-
-    fn concrete_types<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        _db: &IsographDb<TProfile>,
-        _client: ClientId,
-        entity: EntityName,
-        _data: &(),
-    ) -> Vec<EntityName> {
-        entity.wrap_vec()
     }
 
     fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
@@ -198,8 +177,4 @@ pub(crate) struct TestProfile;
 impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
     type NetworkProtocol = TestNetworkProtocol;
-
-    fn custom_scalar_types() -> BTreeMap<EntityName, ()> {
-        BTreeMap::new()
-    }
 }

@@ -12,12 +12,11 @@ mod tests;
 use std::path::Path;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
-use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKind, EntityShape, EntrypointOperation, EntrypointWrapper,
-    IncludeFile, IsographDb, NetworkProtocol, ProtocolEntity, ProtocolQueryText,
-    ProtocolSelectable, ScalarKind, ScalarValueKind, SelectableKey, SelectableShape,
+    ClientId, CompilationProfile, EntityShape, EntrypointOperation, EntrypointWrapper, IncludeFile,
+    IsographDb, NetworkProtocol, ProtocolEntity, ProtocolQueryText, ProtocolSelectable,
+    SelectableKey, SelectableShape,
 };
 use isograph_config::{GraphQLConfig, IsographProjectConfig};
 use isograph_parser::{ArgumentList, VariableDeclarationList};
@@ -35,9 +34,9 @@ pub use fetch_plan::{
 pub use protocol_data::{
     DuplicateInputField, GraphQLCompositeData, GraphQLEntityData, GraphQLSelectableData,
     GraphQLSelectableLookupError, IdField, RefinementCollision, RefinementTargetError,
-    graphql_entity, graphql_selectable, graphql_selectables, object_types_implementing,
+    graphql_entity, graphql_selectable, graphql_selectables,
 };
-use protocol_data::{TYPENAME, graphql_entity_shape, graphql_selectable_shape, union_members};
+use protocol_data::{TYPENAME, graphql_entity_shape, graphql_selectable_shape};
 pub use query_text::QUERY_TEXT_FILE_NAME;
 pub use root_operation_types::{
     DuplicateOperation, DuplicateSchemaDefinition, RootOperationTypes, RootOperationTypesError,
@@ -51,16 +50,6 @@ pub use schema_lookup::{
 };
 
 pub struct GraphQLNetworkProtocol;
-
-/// GraphQL's built-in scalars (spec 3.5) by name; every other scalar is custom.
-pub fn scalar_kind(name: EntityName) -> ScalarKind {
-    match name.lookup() {
-        "String" | "ID" => ScalarKind::Known(ScalarValueKind::String),
-        "Int" | "Float" => ScalarKind::Known(ScalarValueKind::Number),
-        "Boolean" => ScalarKind::Known(ScalarValueKind::Boolean),
-        _ => ScalarKind::Custom(name),
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
 pub enum GraphQLLookupError {
@@ -121,38 +110,6 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
         variables: Option<&WithSpan<VariableDeclarationList>>,
     ) -> Vec<WithSpan<GraphQLArgumentError>> {
         argument_errors::field_argument_errors(db, client, field_variables, arguments, variables)
-    }
-
-    fn entity_kind(data: &GraphQLEntityData) -> EntityKind {
-        match data {
-            GraphQLEntityData::Scalar(name) => EntityKind::Scalar(scalar_kind(name.dereference())),
-            GraphQLEntityData::Enum => {
-                EntityKind::Scalar(ScalarKind::Known(ScalarValueKind::String))
-            }
-            GraphQLEntityData::InputObject
-            | GraphQLEntityData::Object(_)
-            | GraphQLEntityData::Interface(_)
-            | GraphQLEntityData::Union => EntityKind::Object,
-        }
-    }
-
-    fn concrete_types<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-        data: &GraphQLEntityData,
-    ) -> Vec<EntityName> {
-        match data {
-            GraphQLEntityData::Object(_) | GraphQLEntityData::InputObject => entity.wrap_vec(),
-            GraphQLEntityData::Interface(_) => {
-                object_types_implementing(db, client, entity).clone()
-            }
-            GraphQLEntityData::Union => match entity_named(db, client, entity) {
-                Ok(Some(schema_entity)) => union_members(schema_entity).into_iter().collect(),
-                Ok(None) | Err(_) => Vec::new(),
-            },
-            GraphQLEntityData::Scalar(_) | GraphQLEntityData::Enum => Vec::new(),
-        }
     }
 
     fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
