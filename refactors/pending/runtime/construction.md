@@ -1,9 +1,9 @@
-# Construction: HomePage -> Header -> user -> Avatar
+# Construction (REST): HomePage -> Header -> user -> bestFriend, each user with an Avatar
 
 ```ts
 // Existing APIs, imported as they are
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
-import { type PromiseWrapper, readPromise, wrapPromise } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
+import { type PromiseWrapper, readPromise, wrapPromise, wrapResolvedValue } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
 import { useLazyDisposableState } from '@isograph/react-disposable-state'; // upstream
 
 // New. Every field has one (a no-op if none is provided). Given what it selects, already constructed, and its
@@ -27,15 +27,24 @@ export const HomePage = iso(`
 ```
 
 ```tsx
-// from src/Header.tsx: written by the user. `user` is nullable.
+// from src/Header.tsx: written by the user. `user` and `bestFriend` are nullable; each is a REST fetch.
 export const Header = iso(`
   field Root.Header @component {
-    user { name __refetch Avatar(size: 32) }
+    user {
+      name __refetch Avatar(size: 32)
+      bestFriend { name Avatar(size: 16) }
+    }
     randomNum
   }
 `)(function Header({ data }) {
   if (data.user === null) return <header>Signed out {data.randomNum}</header>;
-  return <header>{data.user.name}<data.user.Avatar /><button onClick={data.user.__refetch}>Refresh</button></header>;
+  const friend = data.user.bestFriend;
+  return (
+    <header>
+      {data.user.name}<data.user.Avatar /><button onClick={data.user.__refetch}>Refresh</button>
+      {friend === null ? null : <>{friend.name}<friend.Avatar /></>}
+    </header>
+  );
 });
 ```
 
@@ -51,9 +60,15 @@ export const Avatar = iso(`
 ```
 
 ```ts
-// provided (how is punted): src/__isograph/Root/user/construct.ts. The REST field: GET /user. Its value is pending.
-export const construct: Constructor<{}, {}, PromiseWrapper<{ name: string; avatarUrl: string } | null>> = () => [
-  wrapPromise(fetchJson('/user')),
+type UserJson = { name: string; avatarUrl: string; bestFriendId: string | null };
+
+// provided (how is punted): src/__isograph/Root/user/construct.ts. REST: GET /user. Its value is pending.
+export const construct: Constructor<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
+
+// provided (how is punted): src/__isograph/User/bestFriend/construct.ts. REST: GET /users/:id, the same kind of fetch,
+// keyed by the parent's bestFriendId. Its value is pending.
+export const construct: Constructor<{ bestFriendId: string | null }, {}, PromiseWrapper<UserJson | null>> = (selected) => [
+  selected.bestFriendId === null ? wrapResolvedValue(null) : wrapPromise(fetchJson(`/users/${selected.bestFriendId}`)),
   () => { /* ... */ },
 ];
 
@@ -70,7 +85,15 @@ export const construct: Constructor<{ avatarUrl: string }, { size: number }, Com
 
 // provided (how is punted): src/__isograph/Root/Header/construct.tsx.
 export const construct: Constructor<
-  { user: { name: string; __refetch: () => void; Avatar: ComponentType } | null; randomNum: number },
+  {
+    user: {
+      name: string;
+      __refetch: () => void;
+      Avatar: ComponentType;
+      bestFriend: { name: string; Avatar: ComponentType } | null;
+    } | null;
+    randomNum: number;
+  },
   {},
   ComponentType
 > = (selected) => {
@@ -91,6 +114,7 @@ export const construct: Constructor<{ Header: ComponentType; randomNum: number }
 // Positions under fetched data are constructed in that fetch's .then, iff their parent is non-null (once per item
 // for a list). Each position is constructed once. The root PromiseWrapper resolves to the constructed tree.
 import { construct as constructUser } from '../user/construct';
+import { construct as constructBestFriend } from '../../User/bestFriend/construct';
 import { construct as constructRandomNum } from '../randomNum/construct';
 import { construct as constructAvatar } from '../../User/Avatar/construct';
 import { construct as constructHeader } from '../Header/construct';
@@ -106,19 +130,29 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
 
   // Root.randomNum, selected by HomePage and by Header: constructed once, now.
   const randomNum = run(constructRandomNum({}, {}));
-  // Root.user, merged { name avatarUrl }: the fetch starts now.
+  // Root.user: the fetch starts now.
   const userResponse = run(constructUser({}, {}));
-  // User.__refetch: fetches the merged { name avatarUrl } again. Created here because only the entrypoint knows that set.
+  // User.__refetch: fetches the user again. Created here because only the entrypoint knows the user's merged selection set.
   const refetchUser = () => { fetchJson('/user') /* ... */; };
 
   const root = wrapPromise(
-    userResponse.promise.then((u) => {
-      if (disposed) return null; // ...
-      // User.Avatar(size: 32): iff user came back non-null.
-      const user = u === null ? null : { name: u.name, __refetch: refetchUser, Avatar: run(constructAvatar({ avatarUrl: u.avatarUrl }, { size: 32 })) };
-      const Header = run(constructHeader({ user, randomNum }, {}));
-      return run(constructHomePage({ Header, randomNum }, {}));
-    }),
+    userResponse.promise
+      .then(async (u) => {
+        if (disposed || u === null) return null; // ...
+        // Under user, iff non-null: Avatar(size: 32) now; the bestFriend fetch starts now.
+        const Avatar = run(constructAvatar({ avatarUrl: u.avatarUrl }, { size: 32 }));
+        const friendResponse = run(constructBestFriend({ bestFriendId: u.bestFriendId }, {}));
+        // Under bestFriend, in its .then, iff non-null: Avatar(size: 16).
+        const bestFriend = await friendResponse.promise.then((f) =>
+          disposed || f === null ? null : { name: f.name, Avatar: run(constructAvatar({ avatarUrl: f.avatarUrl }, { size: 16 })) },
+        );
+        return { name: u.name, __refetch: refetchUser, Avatar, bestFriend };
+      })
+      .then((user) => {
+        // Header and HomePage select fetched data, so they are constructed once all of it has arrived.
+        const Header = run(constructHeader({ user, randomNum }, {}));
+        return run(constructHomePage({ Header, randomNum }, {}));
+      }),
   );
 
   return [root, () => { disposed = true; destructors.splice(0).reverse().forEach((destroy) => destroy()); }];
