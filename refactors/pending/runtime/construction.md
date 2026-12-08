@@ -66,6 +66,17 @@ export const constructHomePage: Constructor<{ user: PromiseWrapper<UserJson | nu
 // Every position is constructed in the first tick, in dependency order: a position after its record and after what it
 // selects. Nothing here waits, branches on null, or knows about fetching; destruction is calling every destructor.
 // The bound components only read: readPromise suspends while a value is pending.
+//
+// Merged tree (positions; [n] is the construction order; scalars have no-op constructors):
+//   Root
+//     HomePage         [4]  selects user { name bestFriend { name Avatar } }
+//     user             [1]  record: Root
+//       name
+//       bestFriendId        selected by bestFriend
+//       bestFriend     [2]  record: user
+//         name
+//         avatarUrl         selected by Avatar
+//         Avatar       [3]  record: bestFriend
 export const entrypoint: Entrypoint<{}, ComponentType> = () => {
   const [user, destroyUser] = constructUser({}, {});
   const [bestFriend, destroyBestFriend] = constructBestFriend({ record: user }, {});
