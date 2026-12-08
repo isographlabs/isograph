@@ -1,8 +1,9 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 
 /**
- * Deduplicated and in dependency order: a node refers only to earlier nodes. Every field in a plan sits on the record the
- * plan is loaded on. The plan's value is its last node's value.
+ * Deduplicated and in dependency order: a node refers only to earlier nodes. A run from node `i` constructs, in index
+ * order, every node `i` reaches through `data` and `selects` (not through `selectionSet`), all on one record, and its
+ * value is node `i`'s value. The entrypoint runs from the last node; a field runs from its `selectionSet`.
  */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
@@ -15,8 +16,11 @@ export type FieldNode = {
   readonly args: Args;
   /** The index of the field's own selection set, whose value becomes `data`. `null` when the field's literal has no braces. */
   readonly data: number | null;
-  /** The selection set written under the field at this use site. `null` when none is written: `name`, not `name {}`. */
-  readonly selectionSet: LoadPlan | null;
+  /**
+   * The index of the selection set written under the field at this use site, which `getSelectionSet` runs from. `null`
+   * when none is written: `name`, not `name {}`.
+   */
+  readonly selectionSet: number | null;
 };
 
 export type SelectionSetNode = {
@@ -85,18 +89,29 @@ export function loadEntrypoint(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const values: unknown[] = [];
+  return loadFrom(plan, reachable(plan, plan.length - 1), variables, record);
+}
+
+/** Constructs `nodes`, a run's nodes in index order, on `record`. The run's value is the last node's value. */
+function loadFrom(
+  plan: LoadPlan,
+  nodes: ReadonlyArray<readonly [number, LoadPlanNode]>,
+  variables: Variables,
+  record: unknown,
+): ItemCleanupPair<unknown> {
+  const values = new Map<number, unknown>();
   const cleanups: CleanupFn[] = [];
   try {
-    for (const [index, node] of plan.entries()) {
+    for (const [index, node] of nodes) {
       const [value, cleanup] = construct(
+        plan,
         node,
         values,
         index,
         variables,
         record,
       );
-      values.push(value);
+      values.set(index, value);
       cleanups.push(cleanup);
     }
   } catch (error) {
@@ -108,7 +123,7 @@ export function loadEntrypoint(
 
   let disposed = false;
   return [
-    values[values.length - 1],
+    values.get(nodes[nodes.length - 1]?.[0] ?? -1),
     () => {
       if (disposed) {
         throw new Error(
@@ -124,9 +139,40 @@ export function loadEntrypoint(
   ];
 }
 
+/** The nodes a run from `root` constructs: those `root` reaches through `data` and `selects`, in index order. */
+function reachable(
+  plan: LoadPlan,
+  root: number,
+): ReadonlyArray<readonly [number, LoadPlanNode]> {
+  const reached = new Map<number, LoadPlanNode>();
+  const pending = [root];
+  for (let index = pending.pop(); index !== undefined; index = pending.pop()) {
+    const node = plan[index];
+    if (node === undefined) {
+      throw new Error(`loadEntrypoint: node ${index} does not exist.`);
+    }
+    if (!reached.has(index)) {
+      reached.set(index, node);
+      pending.push(...references(node));
+    }
+  }
+  return [...reached].sort(([a], [b]) => a - b);
+}
+
+/** The nodes whose values `node` reads in the same run. */
+function references(node: LoadPlanNode): ReadonlyArray<number> {
+  switch (node.kind) {
+    case 'Field':
+      return node.data == null ? [] : [node.data];
+    case 'SelectionSet':
+      return Object.values(node.selects);
+  }
+}
+
 function construct(
+  plan: LoadPlan,
   node: LoadPlanNode,
-  values: ReadonlyArray<unknown>,
+  values: ReadonlyMap<number, unknown>,
   index: number,
   variables: Variables,
   record: unknown,
@@ -134,15 +180,18 @@ function construct(
   switch (node.kind) {
     case 'Field': {
       const field = node.field() as UntypedFieldFn;
-      const selectionSet = node.selectionSet;
+      const nodes =
+        node.selectionSet == null
+          ? null
+          : reachable(plan, earlierIndex(node.selectionSet, index));
       return field({
         data: node.data == null ? null : earlierValue(values, node.data, index),
         parameters: substitute(node.args, variables),
         self: record,
         getSelectionSet:
-          selectionSet == null
+          nodes == null
             ? null
-            : (target) => loadEntrypoint(selectionSet, variables, target),
+            : (target) => loadFrom(plan, nodes, variables, target),
       });
     }
     case 'SelectionSet':
@@ -150,22 +199,26 @@ function construct(
   }
 }
 
-function earlierValue(
-  values: ReadonlyArray<unknown>,
-  ref: number,
-  index: number,
-): unknown {
+function earlierIndex(ref: number, index: number): number {
   if (!Number.isInteger(ref) || ref < 0 || ref >= index) {
     throw new Error(
       `loadEntrypoint: node ${index} refers to node ${ref}, which does not come before it.`,
     );
   }
-  return values[ref];
+  return ref;
+}
+
+function earlierValue(
+  values: ReadonlyMap<number, unknown>,
+  ref: number,
+  index: number,
+): unknown {
+  return values.get(earlierIndex(ref, index));
 }
 
 function selectionData(
   selects: Selects,
-  values: ReadonlyArray<unknown>,
+  values: ReadonlyMap<number, unknown>,
   index: number,
 ): { readonly [alias: SelectionName]: unknown } {
   return Object.fromEntries(
