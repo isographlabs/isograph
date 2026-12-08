@@ -16,7 +16,7 @@ export const ProfilePage = iso(`
   field Root.ProfilePage @component {
     user { name }
     randomNum
-    ContactCard
+    ContactCard(size: 3)
   }
 `)(function ProfilePage({ data }) {
   return <div>{data.user.name} {data.randomNum}<data.ContactCard /></div>;
@@ -26,7 +26,7 @@ export const ProfilePage = iso(`
 ```tsx
 // from src/ContactCard.tsx: written by the user. __refetch fetches the user record's merged selection set again.
 export const ContactCard = iso(`
-  field Root.ContactCard @component {
+  field Root.ContactCard($size: Int!) @component {
     user { email __refetch }
     randomNum
   }
@@ -71,8 +71,11 @@ export const loader: Loader<{ user: PromiseWrapper<{ name: string }>; randomNum:
 // provided (how is punted): src/__isograph/Root/ContactCard/loader.tsx. Identical wherever ContactCard is selected.
 import { ContactCard } from '../../../ContactCard';
 
-export const loader: Loader<{ user: PromiseWrapper<{ email: string }>; refetchUser: () => void; randomNum: PromiseWrapper<number> }, ComponentType> = (selected) => {
-  console.log('creating ContactCard');
+export const loader = (
+  selected: { user: PromiseWrapper<{ email: string }>; refetchUser: () => void; randomNum: PromiseWrapper<number> },
+  params: { size: number }, // this position's arguments, already substituted by the entrypoint
+): ItemCleanupPair<PromiseWrapper<ComponentType>> => {
+  console.log('creating ContactCard', params.size);
   return [
     wrapPromise(
       selected.user.promise.then((u) => () => (
@@ -102,8 +105,8 @@ export const entrypoint: Loader<{}, ComponentType> = (variables) => {
   // Root.randomNum, selected by ProfilePage and by ContactCard. Constructed once: ProfilePage and ContactCard render the same number.
   const [randomNum, releaseRandomNum] = randomNumLoader({});
 
-  // Root.ContactCard
-  const [contactCard, releaseContactCard] = ContactCardLoader({ user, refetchUser, randomNum });
+  // Root.ContactCard(size: 3). A ContactCard(size: 4) elsewhere would be a second position, constructed separately.
+  const [contactCard, releaseContactCard] = ContactCardLoader({ user, refetchUser, randomNum }, { size: 3 });
   // Root.ProfilePage
   const [profilePage, releaseProfilePage] = ProfilePageLoader({ user, randomNum, ContactCard: contactCard });
 
