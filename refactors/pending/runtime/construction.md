@@ -207,6 +207,25 @@ export const graphql: Constructor<{ text: string; variables: object }, unknown> 
 ```
 
 ```ts
+// project-config.ts, alternative: the same generated code over a normalized store; only the constructor changes
+import { normalize, view, watch, type Store } from '@isograph/normalized-store'; // optional package
+const store: Store = new Map();
+export const graphql: Constructor<{ text: string; variables: object }, unknown> = (params, emit) => {
+  let live = true;
+  let unwatch = () => {};
+  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: params.text, variables: params.variables }) })
+    .then((response) => response.json())
+    .then((body) => {
+      if (!live) return;
+      const root = normalize(store, body.data /* , ... */); // writes records, returns the root link
+      unwatch = watch(store, root, () => emit(view(store, root))); // another write to a reached record re-emits
+      emit(view(store, root)); // view: getters that read the record's fields; a link field's getter returns view(store, target)
+    });
+  return () => { live = false; unwatch(); };
+};
+```
+
+```ts
 // app.tsx: mounting the entrypoint mounts the app
 const ref = construct(PetDetailRouteConstruct, { variables: { id: '0' }, policy: { kind: 'Always' } });
 function App() {
