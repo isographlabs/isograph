@@ -1,201 +1,144 @@
-# Construction: pet demo sketch over Pico
+# Construction: loaders, REST fetch, A constructs B
 
 ```ts
-// @isograph/runtime: the whole runtime; caching, invalidation and lifetime come from Pico
-import { readDerivedOutsideComputation, releaseRetain, retainDerivedNode, type CallingNode, type DerivedNode } from '@isograph/pico-js';
+// @isograph/runtime: everything the generated code and the root use
 
-/** What a data source writes into its source node: nothing yet, or a function that reads the data inside a computation. */
-export type Loadable<T> = { kind: 'Pending'; promise: Promise<void> } | { kind: 'Ready'; data: (callingNode: CallingNode) => T };
-export type Result<T> = { kind: 'Pending'; promise: Promise<void> } | { kind: 'Ready'; value: T };
+export type ItemCleanupPair<T> = [T, () => void];
 
-export type Ref<T> = { readonly node: DerivedNode<Result<T>>; readonly read: () => T };
+export type PromiseWrapper<T> = {
+  readonly promise: Promise<T>;
+  // Throws the promise while pending, throws the error if rejected, else returns the value.
+  // Does no work and has no side effects.
+  read(): T;
+};
+export function wrapPromise<T>(promise: Promise<T>): PromiseWrapper<T>; // ...
+export function wrapResolvedValue<T>(value: T): PromiseWrapper<T>; // ...
 
-/** One entrypoint node per params, so calling the entrypoint twice with equal params reads the same node. */
-export function memoByParams<P, T>(create: (params: P) => DerivedNode<Result<T>>): (params: P) => Ref<T> {
-  const nodes = new Map<string, DerivedNode<Result<T>>>();
-  return (params) => {
-    const key = JSON.stringify(params);
-    const node = nodes.get(key) ?? create(params);
-    nodes.set(key, node);
-    return {
-      node,
-      read: () => {
-        const result = readDerivedOutsideComputation(node);
-        if (result.kind === 'Pending') throw result.promise;
-        return result.value;
-      },
-    };
-  };
+// Every client field has one (possibly a no-op). All work (fetching, subscribing, computing) happens here.
+export type Loader<TParams, TValue> = (params: TParams) => ItemCleanupPair<PromiseWrapper<TValue>>;
+
+// @isograph/react-disposable-state, as upstream
+export function useLazyDisposableState<T>(parentCache: ParentCache<T>): { state: T }; // ...
+```
+
+```tsx
+// src/A.tsx: written by the user. The entrypoint.
+// The REST fetch for `Root.user` is declared somewhere (how is punted):
+//   GET /users/:id -> { id, firstName, lastName }
+export const A = iso(`
+  field Root.A($id: ID!) @component {
+    user(id: $id) {
+      fullName
+      B
+    }
+  }
+`)(function A({ data }) {
+  return (
+    <div>
+      <h1>{data.user.fullName}</h1>
+      <data.user.B />
+    </div>
+  );
+});
+```
+
+```tsx
+// src/B.tsx: written by the user. A child client field on User.
+export const B = iso(`
+  field User.B @component {
+    firstName
+  }
+`)(function B({ data }) {
+  return <p>Hi {data.firstName}</p>;
+});
+```
+
+```ts
+// src/fullName.ts: written by the user. A plain client field on User.
+export const fullName = iso(`
+  field User.fullName {
+    firstName
+    lastName
+  }
+`)(({ data }) => `${data.firstName} ${data.lastName}`);
+```
+
+```tsx
+// src/__isograph/Root/A/loader.tsx: generated. Knows only the loaders one level below.
+import { loader as userLoader } from '../user/loader'; // the REST fetch, as a loader
+import { loader as fullNameLoader } from '../../User/fullName/loader';
+import { loader as BLoader, Component as BComponent } from '../../User/B/loader';
+import { A } from '../../../A';
+
+type AValue = { user: { fullName: PromiseWrapper<string>; B: PromiseWrapper<BValue> } };
+
+export const loader: Loader<{ id: string }, AValue> = (params) => {
+  // Starts immediately.
+  const [user, releaseUser] = userLoader({ id: params.id });
+
+  // Children start as soon as their inputs exist: here, when the user arrives.
+  let releaseChildren = () => {};
+  const value = wrapPromise(
+    user.promise.then((userData) => {
+      // Data threading: the compiler passes each child exactly the fields it selected.
+      const [fullName, releaseFullName] = fullNameLoader({ firstName: userData.firstName, lastName: userData.lastName });
+      const [b, releaseB] = BLoader({ firstName: userData.firstName });
+      releaseChildren = () => {
+        releaseFullName();
+        releaseB();
+      };
+      return { user: { fullName, B: b } };
+    }),
+  );
+
+  // Releasing A releases exactly its direct children.
+  return [value, () => { releaseChildren(); releaseUser(); }];
+};
+
+// Render only reads.
+export function Component({ value }: { value: PromiseWrapper<AValue> }) {
+  const { user } = value.read();
+  return <A data={{ user: { fullName: user.fullName.read(), B: () => <BComponent value={user.B} /> } }} />;
 }
+```
 
-/** Suspends while the entrypoint is pending; retains its node while mounted and re-renders when its value changes. */
-export function useRead<T>(ref: Ref<T>): T {
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const retain = retainDerivedNode(ref.node, rerender);
-    return () => releaseRetain(retain);
-  }, [ref]);
-  return ref.read();
+```tsx
+// src/__isograph/User/B/loader.tsx: generated. Nothing below B, so its loader only wraps its input.
+import { B } from '../../../B';
+
+type BValue = { firstName: string };
+
+export const loader: Loader<{ firstName: string }, BValue> = (params) => [wrapResolvedValue(params), () => {}];
+
+export function Component({ value }: { value: PromiseWrapper<BValue> }) {
+  return <B data={value.read()} />;
 }
 ```
 
 ```ts
-// src/app.tsx: written by the user; mounting the entrypoint mounts the app
-const petDetail = iso(`entrypoint Root.PetDetailRoute`);
-const ref = petDetail({ id: '0' });
+// src/__isograph/User/fullName/loader.ts: generated. A loader that stays subscribed to its inputs.
+import { fullName } from '../../../fullName';
+
+export const loader: Loader<{ firstName: string; lastName: string }, string> = (params) => {
+  // Mechanism punted (e.g. a Pico derived node over the inputs, retained with an onChange):
+  // a change to firstName recomputes fullName here, in the loader, never in render.
+  const [inputs, releaseInputs] = subscribeToInputs(params); // ...
+  return [wrapResolvedValue(fullName({ data: inputs.current })), releaseInputs];
+};
+```
+
+```tsx
+// app.tsx: the root loads, then reads. Nothing else.
+import { loader as ALoader, Component as AComponent } from './__isograph/Root/A/loader';
+
+const parentCache = new ParentCache(() => ALoader({ id: '1' }));
+
 function App() {
-  return useRead(ref); // or ref.read() outside React
-}
-```
-
-```ts
-// src/PetDetailRoute.ts: written by the user
-export const PetDetailRoute = iso(`
-  field Root.PetDetailRoute($id: ID!) {
-    query {
-      pet(id: $id) {
-        id
-        fullName
-        PetBestFriendCard
-        bestFriend { fullName }
-      }
-    }
-  }
-`)(function PetDetailRoute({ data }) {
-  return data.query.pet?.fullName ?? 'No pet with that id';
-});
-```
-
-```ts
-// src/PetBestFriendCard.ts: written by the user
-export const PetBestFriendCard = iso(`
-  field Pet.PetBestFriendCard {
-    id
-    best_friend_relationship {
-      picture_together
-      best_friend { id friendName: firstName fullName }
-    }
-  }
-`)(function PetBestFriendCard({ data }) {
-  return data.best_friend_relationship?.best_friend.friendName ?? 'Nobody';
-});
-```
-
-```ts
-// src/__isograph/Root/PetDetailRoute/entrypoint.ts: generated; Babel replaces iso(`entrypoint Root.PetDetailRoute`) with this
-import { createDerivedNode, readSource } from '@isograph/pico-js';
-import { memoByParams } from '@isograph/runtime';
-import { graphql } from '../../project-config';
-import queryText from './query_text';
-import type { PetDetailRouteResponse } from './response_type';
-import { resolver } from '../../../PetDetailRoute';
-import { read as fullName } from '../../Pet/fullName/reader';
-import { read as PetBestFriendCard } from '../../Pet/PetBestFriendCard/reader';
-
-export default memoByParams((variables: { id: string }) => {
-  const source = graphql<PetDetailRouteResponse>(queryText, variables); // a source node the fetch writes into
-  return createDerivedNode((callingNode) => {
-    const loadable = readSource(callingNode, source);
-    if (loadable.kind === 'Pending') return loadable;
-    const pet = loadable.data(callingNode).pet;
-    return {
-      kind: 'Ready',
-      value: resolver({
-        data: {
-          query: {
-            pet: pet === null ? null : {
-              id: pet.id,
-              fullName: fullName(pet),
-              PetBestFriendCard: PetBestFriendCard(pet),
-              bestFriend: pet.bestFriend === null ? null : { fullName: fullName(pet.bestFriend) },
-            },
-          },
-        },
-      }),
-    };
-  });
-});
-```
-
-```ts
-// src/__isograph/Pet/PetBestFriendCard/reader.ts: generated; a pure function shared by every parent that selects it
-// (a reader whose result should be cached on its own becomes a derived node read with readDerived)
-import type { PetBestFriendCardInput } from './input_type';
-import { resolver } from '../../../PetBestFriendCard';
-import { read as fullName } from '../fullName/reader';
-
-export function read(pet: PetBestFriendCardInput): string {
-  const relationship = pet.best_friend_relationship;
-  return resolver({
-    data: {
-      id: pet.id,
-      best_friend_relationship: relationship === null ? null : {
-        picture_together: relationship.picture_together,
-        best_friend: { id: relationship.best_friend.id, friendName: relationship.best_friend.firstName, fullName: fullName(relationship.best_friend) },
-      },
-    },
-  });
-}
-```
-
-```ts
-// src/__isograph/Pet/PetBestFriendCard/input_type.ts: generated, the response shape this field and its selections need
-export type PetBestFriendCardInput = {
-  readonly id: string;
-  readonly best_friend_relationship: {
-    readonly picture_together: string | null;
-    readonly best_friend: { readonly id: string; readonly firstName: string; readonly lastName: string };
-  } | null;
-};
-```
-
-```ts
-// src/__isograph/Root/PetDetailRoute/response_type.ts: generated, the shape the query's data has
-import type { PetBestFriendCardInput } from '../../Pet/PetBestFriendCard/input_type';
-export type PetDetailRouteResponse = {
-  readonly pet: (PetBestFriendCardInput & {
-    readonly firstName: string;
-    readonly lastName: string;
-    readonly bestFriend: { readonly firstName: string; readonly lastName: string } | null;
-  }) | null;
-};
-```
-
-```ts
-// src/__isograph/project-config.ts: generated, hard coded for now; the plain data source: fetch, then write the response
-import { createSourceNode, writeSource, type SourceNode } from '@isograph/pico-js';
-import type { Loadable } from '@isograph/runtime';
-
-export function graphql<T>(text: string, variables: object): SourceNode<Loadable<T>> {
-  let resolve = () => {};
-  const source = createSourceNode<Loadable<T>>({ kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }) });
-  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: text, variables }) })
-    .then((response) => response.json())
-    .then((body) => {
-      writeSource(source, { kind: 'Ready', data: () => body.data });
-      resolve();
-    });
-  return source;
-}
-```
-
-```ts
-// project-config.ts, alternative: a normalized store; the generated code above is unchanged
-import { normalize, view, type Store } from '@isograph/normalized-store'; // optional package; its records are Pico source nodes
-
-const store: Store = new Map();
-
-export function graphql<T>(text: string, variables: object): SourceNode<Loadable<T>> {
-  let resolve = () => {};
-  const source = createSourceNode<Loadable<T>>({ kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }) });
-  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: text, variables }) })
-    .then((response) => response.json())
-    .then((body) => {
-      const root = normalize(store, body.data /* , ... */); // writeSource on each record field it changes
-      // view: getters that readSource each field with callingNode, so a later write to any reached field recomputes the entrypoint
-      writeSource(source, { kind: 'Ready', data: (callingNode) => view(callingNode, store, root) as T });
-      resolve();
-    });
-  return source;
+  const { state } = useLazyDisposableState(parentCache);
+  return (
+    <Suspense fallback="Loading">
+      <AComponent value={state} />
+    </Suspense>
+  );
 }
 ```
