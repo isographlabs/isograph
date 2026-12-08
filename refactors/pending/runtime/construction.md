@@ -136,6 +136,8 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
   let destroyFriendAvatar: CleanupFn | undefined;
   let destroyHeader: CleanupFn | undefined;
   let destroyHomePage: CleanupFn | undefined;
+  // Set by cleanup. A fetch can resolve after cleanup ran; nothing is constructed after that.
+  let disposed = false;
 
   const [user, destroyUser] = constructUser({}, {});
   const [randomNum, destroyRandomNum] = constructRandomNum({}, {});
@@ -143,6 +145,7 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
 
   const root = wrapPromise(
     user.promise.then(async (u) => {
+      if (disposed) return null;
       let userSelected = null;
       if (u !== null) {
         let bestFriend;
@@ -153,6 +156,7 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
         const Avatar = () => <AvatarComponent data={avatarSelected} parameters={avatar32} />;
 
         const f = await bestFriend.promise;
+        if (disposed) return null;
         let bestFriendSelected = null;
         if (f !== null) {
           const friendAvatarSelected = { avatarUrl: f.avatarUrl };
@@ -175,6 +179,7 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
 
   // Reverse construction order.
   return [root, () => {
+    disposed = true;
     destroyHomePage?.();
     destroyHeader?.();
     destroyFriendAvatar?.();
