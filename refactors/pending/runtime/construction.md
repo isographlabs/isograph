@@ -1,24 +1,13 @@
 # Construction: loaders, REST fetch, A constructs B
 
 ```ts
-// @isograph/runtime: everything the generated code and the root use
+// Existing APIs, imported as they are
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { type PromiseWrapper, readPromise, wrapPromise, wrapResolvedValue } from '@isograph/runtime'; // libs/isograph-runtime/src/PromiseWrapper.ts
+import { useLazyDisposableState } from '@isograph/react-disposable-state'; // upstream
 
-export type ItemCleanupPair<T> = [T, () => void];
-
-export type PromiseWrapper<T> = {
-  readonly promise: Promise<T>;
-  // Throws the promise while pending, throws the error if rejected, else returns the value.
-  // Does no work and has no side effects.
-  read(): T;
-};
-export function wrapPromise<T>(promise: Promise<T>): PromiseWrapper<T>; // ...
-export function wrapResolvedValue<T>(value: T): PromiseWrapper<T>; // ...
-
-// Every client field has one (possibly a no-op). All work (fetching, subscribing, computing) happens here.
+// New: // Every client field has one (possibly a no-op). All work (fetching, subscribing, computing) happens here.
 export type Loader<TParams, TValue> = (params: TParams) => ItemCleanupPair<PromiseWrapper<TValue>>;
-
-// @isograph/react-disposable-state, as upstream
-export function useLazyDisposableState<T>(parentCache: ParentCache<T>): { state: T }; // ...
 ```
 
 ```tsx
@@ -97,8 +86,8 @@ export const loader: Loader<{ id: string }, AValue> = (params) => {
 
 // Render only reads.
 export function Component({ value }: { value: PromiseWrapper<AValue> }) {
-  const { user } = value.read();
-  return <A data={{ user: { fullName: user.fullName.read(), B: () => <BComponent value={user.B} /> } }} />;
+  const { user } = readPromise(value);
+  return <A data={{ user: { fullName: readPromise(user.fullName), B: () => <BComponent value={user.B} /> } }} />;
 }
 ```
 
@@ -111,7 +100,7 @@ type BValue = { firstName: string };
 export const loader: Loader<{ firstName: string }, BValue> = (params) => [wrapResolvedValue(params), () => {}];
 
 export function Component({ value }: { value: PromiseWrapper<BValue> }) {
-  return <B data={value.read()} />;
+  return <B data={readPromise(value)} />;
 }
 ```
 
