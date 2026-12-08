@@ -28,7 +28,7 @@ Decided by the user:
 
 - U1. One node kind. There is no `Condition`, refinement node, discriminator node, or `@include`/`@skip` node in the merged tree or the load plan. A refinement `asUser { ... }` is a field whose value is the record if it is a `User` and `null` otherwise, and the positions under it sit on that value. Null is handled by fields: a field whose record's backing data is `null` returns `null`. The runtime never skips a node; iso-type-annotations.md O6 is rejected.
 - U2. The milestone order is REST load plans first, then the deduplicated merged tree as the input to GraphQL query generation.
-- U3. Empty selection sets are valid, as upstream (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:897-903`): `field User.X {}` and `user {}` select nothing, and their `selects` is empty. A selection-set node over an empty selection set still waits for its record through the entity's carrier.
+- U3. Empty selection sets are valid, as upstream (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:897-903`): `field User.X {}` and `user {}` select nothing, and their `selects` is empty.
 - U4. A `to T` selection without a selection set is valid: `bestFriend` selects the position's value, the backing data of the record, and creates no selection-set node. `bestFriend {}` selects a selection-set node with empty `selects`. Today's `MissingSelectionSet` (`merged_selection.rs:232`, `:1167`) does not apply to load plans.
 
 Open, each with the held option:

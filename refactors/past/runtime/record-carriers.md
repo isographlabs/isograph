@@ -1,6 +1,6 @@
 # Record carriers: what a linked selection's value is
 
-Status: exploring. Follows `refactors/past/runtime/construction.md`, which is the agreed construction model as of December 8.
+Status: rejected: the framework knows nothing about carriers (user, 2026-12-08; see the AGENTS.md invariants). Follows `refactors/past/runtime/construction.md`, which is the agreed construction model as of December 8.
 
 ## The question
 
