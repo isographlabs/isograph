@@ -83,14 +83,14 @@ import { Avatar, avatarUrl, bestFriend, bestFriendId, HomePage, user } from '../
 
 const normalizationAst: NormalizationAst = {
   nodes: [
-    /* 0 */ { field: () => user, args: {}, record: 'Query', selects: [] },
+    /* 0 */ { field: () => user, args: {}, record: 'Root', selects: [] },
     /* 1 */ { field: () => bestFriendId, args: {}, record: 0, selects: [] },
     /* 2 */ { field: () => bestFriend, args: {}, record: 0, selects: [{ alias: 'bestFriendId', node: 1 }] },
     /* 3 */ { field: () => avatarUrl, args: {}, record: 2, selects: [] },
     /* 4 */ { field: () => Avatar, args: {}, record: 2, selects: [{ alias: 'avatarUrl', node: 3 }] },
     /* 5 */ { field: () => identity, args: {}, record: 2, selects: [{ alias: 'Avatar', node: 4 }] }, // { Avatar }
     /* 6 */ { field: () => identity, args: {}, record: 0, selects: [{ alias: 'bestFriend', node: 5 }] }, // { bestFriend { Avatar } }
-    /* 7 */ { field: () => HomePage, args: {}, record: 'Query', selects: [{ alias: 'user', node: 6 }] },
+    /* 7 */ { field: () => HomePage, args: {}, record: 'Root', selects: [{ alias: 'user', node: 6 }] },
   ],
 };
 export default normalizationAst;
@@ -114,7 +114,7 @@ export type NormalizationAst = { nodes: Node[] }; // the last node is the entryp
 export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
 // `self` is the backing data of the record the field sits on.
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
-export type Ref = number | 'Query'; // 'Query': the root entity's one record, backed by null
+export type Ref = number | 'Root'; // 'Root': the entrypoint's root record (here Query's one record), backed by null
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
