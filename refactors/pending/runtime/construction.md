@@ -16,41 +16,51 @@ declare function all<T extends readonly PromiseWrapper<unknown>[]>(wrappers: T):
 declare function mapPromiseWrapper<T, U>(wrapper: PromiseWrapper<T>, f: (value: T) => U): PromiseWrapper<U>;
 type Settled<T> = T extends PromiseWrapper<infer U> ? U : T;
 
-// New. A field is its constructor. `data` is plain, in the shape of its selection set, with the values of the fields
-// it selects already constructed. Synchronous. Returns the field's value (anything: a component, a string, a record)
-// and its destructor. Runs once its data exists, and never under a null linked field. Reading does no work.
-export type Field<TData, TParams, TValue> = (data: TData, params: TParams) => ItemCleanupPair<TValue>;
+// New. Every field is `(data) => ItemCleanupPair<T>`: `data` is plain, in the shape of its selection set, with the values
+// of the fields it selects already constructed; it returns its value and its destructor. Synchronous. Runs once its
+// data exists, and never under a null linked field. A field rendered as UI returns a Component; reading does no work.
+export type Component<TRenderProps> = (renderProps: TRenderProps) => ReactNode;
 
 // New. The only thing that calls fields. Generated per entrypoint.
 export type Entrypoint<TVariables, TValue> = (variables: TVariables) => ItemCleanupPair<PromiseWrapper<TValue>>;
 ```
 
 ```tsx
-// Fields, written by the user (how a field is declared is punted). `user` and `bestFriend` are nullable REST fetches.
+// Fields, written by the user. `user` and `bestFriend` are nullable REST fetches.
 type UserJson = { avatarUrl: string; bestFriendId: string | null };
 
-// Root.user: GET /user. Its value is pending.
-export const user: Field<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
+export const user = iso(`
+  field Root.user
+`)((): ItemCleanupPair<PromiseWrapper<UserJson | null>> => [wrapPromise(fetchJson('/user')), () => { /* ... */ }]);
 
-// User.bestFriend { bestFriendId }: GET /users/:bestFriendId.
-export const bestFriend: Field<{ bestFriendId: string | null }, {}, PromiseWrapper<UserJson | null>> = ({ bestFriendId }) => [
-  bestFriendId === null ? wrapResolvedValue(null) : wrapPromise(fetchJson(`/users/${bestFriendId}`)),
+export const bestFriend = iso(`
+  field User.bestFriend {
+    bestFriendId
+  }
+`)((data): ItemCleanupPair<PromiseWrapper<UserJson | null>> => [
+  data.bestFriendId === null ? wrapResolvedValue(null) : wrapPromise(fetchJson(`/users/${data.bestFriendId}`)),
   () => { /* ... */ },
-];
+]);
 
-// User.Avatar { avatarUrl }: its value is a component, already bound to its data.
-export const Avatar: Field<{ avatarUrl: string }, {}, ComponentType> = ({ avatarUrl }) => {
-  console.log('creating Avatar', avatarUrl);
-  return [() => <img src={avatarUrl} />, () => console.log('destroying Avatar')];
-};
+export const Avatar = iso(`
+  field User.Avatar {
+    avatarUrl
+  }
+`)((data): ItemCleanupPair<Component<{ size: number }>> => {
+  console.log('creating Avatar', data.avatarUrl);
+  return [({ size }) => <img src={data.avatarUrl} width={size} />, () => console.log('destroying Avatar')];
+});
 
-// Root.HomePage { user { bestFriend { Avatar } } }: receives Avatar's value (the component) in its data.
-type HomePageData = { user: { bestFriend: { Avatar: ComponentType } | null } | null };
-export const HomePage: Field<HomePageData, {}, ComponentType> = ({ user }) => {
+// data.user.bestFriend.Avatar is Avatar's value: a Component<{ size: number }>.
+export const HomePage = iso(`
+  field Root.HomePage {
+    user { bestFriend { Avatar } }
+  }
+`)((data): ItemCleanupPair<Component<{}>> => {
   console.log('creating HomePage');
-  const friend = user?.bestFriend ?? null;
-  return [() => <main>{friend === null ? 'No best friend' : <friend.Avatar />}</main>, () => console.log('destroying HomePage')];
-};
+  const friend = data.user?.bestFriend ?? null;
+  return [() => <main>{friend === null ? 'No best friend' : <friend.Avatar size={32} />}</main>, () => console.log('destroying HomePage')];
+});
 ```
 
 ```tsx
@@ -67,14 +77,14 @@ export const HomePage: Field<HomePageData, {}, ComponentType> = ({ user }) => {
 //       bestFriend     [2]  record: user
 //         avatarUrl         selected by Avatar
 //         Avatar       [3]  record: bestFriend
-export const entrypoint: Entrypoint<{}, ComponentType> = () => {
-  const [userValue, destroyUser] = user({}, {});
-  const [bestFriendValue, destroyBestFriend] = slot(userValue, (u) => bestFriend({ bestFriendId: u.bestFriendId }, {}));
-  const [avatarValue, destroyAvatar] = slot(bestFriendValue, (f) => Avatar({ avatarUrl: f.avatarUrl }, {}));
+export const entrypoint: Entrypoint<{}, Component<{}>> = () => {
+  const [userValue, destroyUser] = user({});
+  const [bestFriendValue, destroyBestFriend] = slot(userValue, (u) => bestFriend({ bestFriendId: u.bestFriendId }));
+  const [avatarValue, destroyAvatar] = slot(bestFriendValue, (f) => Avatar({ avatarUrl: f.avatarUrl }));
   const homePageData = mapPromiseWrapper(all([userValue, bestFriendValue, avatarValue] as const), ([u, f, a]) => ({
     user: u === null ? null : { bestFriend: f === null ? null : { Avatar: a! } },
   }));
-  const [homePageValue, destroyHomePage] = slot(homePageData, (data) => HomePage(data, {}));
+  const [homePageValue, destroyHomePage] = slot(homePageData, (data) => HomePage(data));
 
   return [homePageValue, () => {
     destroyHomePage();
