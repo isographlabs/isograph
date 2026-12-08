@@ -99,6 +99,7 @@ export function chainDisposable<T, U>(
 const randomDelayMs = (): number => 500 + Math.random() * 1500;
 
 type FakeUser = {
+  readonly name: string;
   readonly avatarUrl: string;
   readonly bestFriendId: string | null;
   readonly friendIds: ReadonlyArray<string>;
@@ -115,26 +116,31 @@ function avatarDataUri(color: string, label: string): string {
 
 const users: { readonly [id: string]: FakeUser } = {
   u1: {
+    name: 'Sam',
     avatarUrl: avatarDataUri('#777777', 'u1'),
     bestFriendId: 'u2',
     friendIds: ['u3', 'u4', 'u5'],
   },
   u2: {
+    name: 'Mia',
     avatarUrl: avatarDataUri('#2a7a4b', 'u2'),
     bestFriendId: null,
     friendIds: [],
   },
   u3: {
+    name: 'Leo',
     avatarUrl: avatarDataUri('#2b5fa8', 'u3'),
     bestFriendId: null,
     friendIds: [],
   },
   u4: {
+    name: 'Zoe',
     avatarUrl: avatarDataUri('#a8432b', 'u4'),
     bestFriendId: null,
     friendIds: [],
   },
   u5: {
+    name: 'Ivy',
     avatarUrl: avatarDataUri('#7a2ba8', 'u5'),
     bestFriendId: null,
     friendIds: [],

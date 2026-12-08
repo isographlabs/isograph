@@ -11,6 +11,7 @@ import {
   readPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
+import { Suspense } from 'react';
 import type { Component } from './component';
 import { log } from './log';
 import {
@@ -21,6 +22,7 @@ import {
 } from './promiseHelpers';
 
 type UserJson = {
+  readonly name: string;
   readonly avatarUrl: string;
   readonly bestFriendId: string | null;
   readonly friendIds: ReadonlyArray<string>;
@@ -55,6 +57,18 @@ export const bestFriendId = ({
   readonly self: User;
 }): ItemCleanupPair<PromiseWrapper<string | null>> => [
   mapPromiseWrapper(self, (u) => u?.bestFriendId ?? null),
+  () => {},
+];
+
+// export const name = iso(`
+//   field User.name
+// `)(({ self }): ItemCleanupPair<PromiseWrapper<string | null>> => [mapPromiseWrapper(self, (u) => u?.name ?? null), () => {}]);
+export const name = ({
+  self,
+}: {
+  readonly self: User;
+}): ItemCleanupPair<PromiseWrapper<string | null>> => [
+  mapPromiseWrapper(self, (u) => u?.name ?? null),
   () => {},
 ];
 
@@ -185,5 +199,47 @@ export const FriendAvatar = ({
       return url == null ? null : <img src={url} width={size} />;
     },
     () => log('destroying FriendAvatar'),
+  ];
+};
+
+// A friend in two stages. Rendering reads `name`, which suspends until the friend's record arrives. Then the name
+// shows, next to FriendAvatar in a boundary of its own, which suspends until the friend's image is loaded.
+
+// export const FriendCard = iso(`
+//   field User.FriendCard {
+//     name
+//     FriendAvatar
+//   }
+// `)(({ data }): ItemCleanupPair<Component<{ size: number }>> => {
+//   console.log('creating FriendCard');
+//   return [
+//     ({ size }) => (
+//       <p>
+//         {readPromise(data.name)}{' '}
+//         <Suspense fallback="Loading image..."><data.FriendAvatar size={size} /></Suspense>
+//       </p>
+//     ),
+//     () => console.log('destroying FriendCard'),
+//   ];
+// });
+export const FriendCard = ({
+  data,
+}: {
+  readonly data: {
+    readonly name: PromiseWrapper<string | null>;
+    readonly FriendAvatar: Component<{ size: number }>;
+  };
+}): ItemCleanupPair<Component<{ size: number }>> => {
+  log('creating FriendCard');
+  return [
+    ({ size }) => (
+      <p>
+        {readPromise(data.name)}{' '}
+        <Suspense fallback="Loading image...">
+          <data.FriendAvatar size={size} />
+        </Suspense>
+      </p>
+    ),
+    () => log('destroying FriendCard'),
   ];
 };

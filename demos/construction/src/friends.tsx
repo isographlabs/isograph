@@ -13,8 +13,8 @@ import type { Component } from './component';
 import { chainDisposable } from './promiseHelpers';
 import type { User } from './User';
 
-/** The value of a friend's item plan: the selection set `{ FriendAvatar }` on that friend. */
-export type Friend = { readonly FriendAvatar: Component<{ size: number }> };
+/** The value of a friend's item plan: the selection set `{ FriendCard }` on that friend. */
+export type Friend = { readonly FriendCard: Component<{ size: number }> };
 
 // A list, handled entirely inside this field: loadEntrypoint constructs it once, like any other field, and does not
 // know that its value is a list. Once the user resolves, the field runs loadEntrypoint on the item plan (the selection
@@ -49,7 +49,10 @@ export const friends = ({
     ];
   });
 
-/** Suspends until the friends list exists, then gives each friend's avatar its own boundary. */
+/**
+ * Suspends until the friends list exists, then gives each friend its own boundary, which shows until that friend's
+ * record arrives. FriendCard puts the friend's image in a boundary of its own.
+ */
 export function FriendList({
   friends,
 }: {
@@ -57,7 +60,7 @@ export function FriendList({
 }) {
   return readPromise(friends).map((friend, index) => (
     <Suspense key={index} fallback={<p>Loading friend...</p>}>
-      <friend.FriendAvatar size={32} />
+      <friend.FriendCard size={32} />
     </Suspense>
   ));
 }
