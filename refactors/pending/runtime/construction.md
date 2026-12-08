@@ -28,19 +28,19 @@ export const bestFriendId = iso(`
   field User.bestFriendId {
     __self
   }
-`)((data): ItemCleanupPair<string | null> => [data.__self.bestFriendId, () => {}]);
+`)(({ data }): ItemCleanupPair<string | null> => [data.__self.bestFriendId, () => {}]);
 
 export const avatarUrl = iso(`
   field User.avatarUrl {
     __self
   }
-`)((data): ItemCleanupPair<string> => [data.__self.avatarUrl, () => {}]);
+`)(({ data }): ItemCleanupPair<string> => [data.__self.avatarUrl, () => {}]);
 
 export const bestFriend = iso(`
   field User.bestFriend to User {
     bestFriendId
   }
-`)((data): ItemCleanupPair<PromiseWrapper<UserJson | null>> =>
+`)(({ data }): ItemCleanupPair<PromiseWrapper<UserJson | null>> =>
   data.bestFriendId === null ? [wrapResolvedValue(null), () => {}] : fetchDisposable(`/users/${data.bestFriendId}`),
 );
 
@@ -49,7 +49,7 @@ export const Avatar = iso(`
   field User.Avatar {
     avatarUrl
   }
-`)((data): ItemCleanupPair<Component<{ size: number }>> => {
+`)(({ data }): ItemCleanupPair<Component<{ size: number }>> => {
   console.log('creating Avatar', data.avatarUrl);
   return [({ size }) => <img src={data.avatarUrl} width={size} />, () => console.log('destroying Avatar')];
 });
@@ -59,7 +59,7 @@ export const HomePage = iso(`
   field Query.HomePage {
     user { bestFriend { Avatar } }
   }
-`)((data): ItemCleanupPair<Component<{}>> => {
+`)(({ data }): ItemCleanupPair<Component<{}>> => {
   console.log('creating HomePage');
   const friend = data.user?.bestFriend ?? null;
   return [() => <main>{friend === null ? 'No best friend' : <friend.Avatar size={32} />}</main>, () => console.log('destroying HomePage')];
@@ -106,12 +106,12 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 
 export type NormalizationAst = { nodes: Node[] }; // the last node is the entrypoint's field
 export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
-// User-written fields take (data) or (data, args); only the built-in `self` reads `record`.
-export type FieldFn = (data: any, args: any, record: any) => ItemCleanupPair<unknown>;
+// User-written fields take ({ data, parameters }); only the built-in `self` reads `record`.
+export type FieldFn = (param: { data: any; parameters: any }, record: any) => ItemCleanupPair<unknown>;
 export type Ref = number | 'Query'; // 'Query': the root entity's one record, backed by {}
 
-export const self: FieldFn = (_data, _args, record) => [record, () => {}]; // `__self`
-export const identity: FieldFn = (data) => [data, () => {}]; // a selection set's value is its data
+export const self: FieldFn = (_param, record) => [record, () => {}]; // `__self`
+export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
 // One forward pass in the first tick, one slot per node. A slot calls its node's field once its record and its selects
 // have values (never if the record is null; then the slot is null), stays pending while a PromiseWrapper value
