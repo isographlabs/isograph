@@ -12,6 +12,10 @@ import {
   avatarUrl,
   bestFriend,
   bestFriendId,
+  FriendAvatar,
+  FriendCard,
+  image,
+  name,
   user,
 } from '../../../User';
 
@@ -40,45 +44,64 @@ const loadPlan: LoadPlan = [
     parentRecord: 1,
     selects: [{ alias: 'avatarUrl', node: 4 }],
   },
-  // 6. User.avatarUrl on node 3's record (the best friend).
+  // 6. User.name on node 3's record (the best friend). No selection set; reads `self`.
+  { field: () => name, args: {}, parentRecord: 3, selects: null },
+  // 7. User.avatarUrl on node 3's record (the best friend).
   { field: () => avatarUrl, args: {}, parentRecord: 3, selects: null },
-  // 7. User.Avatar on node 3's record (the best friend).
+  // 8. User.image on node 3's record. Its selection set is { avatarUrl }.
   {
-    field: () => Avatar,
+    field: () => image,
     args: {},
     parentRecord: 3,
-    selects: [{ alias: 'avatarUrl', node: 6 }],
+    selects: [{ alias: 'avatarUrl', node: 7 }],
   },
-  // 8. A selection set: `{ Avatar }`, the part of HomePage's selection that sits on node 3's record.
+  // 9. User.FriendAvatar on node 3's record. Its selection set is { image }; its value is a component.
+  {
+    field: () => FriendAvatar,
+    args: {},
+    parentRecord: 3,
+    selects: [{ alias: 'image', node: 8 }],
+  },
+  // 10. User.FriendCard on node 3's record. Its selection set is { name FriendAvatar }; its value is a component.
+  {
+    field: () => FriendCard,
+    args: {},
+    parentRecord: 3,
+    selects: [
+      { alias: 'name', node: 6 },
+      { alias: 'FriendAvatar', node: 9 },
+    ],
+  },
+  // 11. A selection set: `{ FriendCard }`, the part of HomePage's selection that sits on node 3's record.
   {
     field: () => identity,
     args: {},
     parentRecord: 3,
-    selects: [{ alias: 'Avatar', node: 7 }],
+    selects: [{ alias: 'FriendCard', node: 10 }],
   },
-  // 9. User.friends on node 1's record (the user). No selection set here: the selection set under it,
-  //    `{ FriendAvatar }`, is the item plan the field runs once per friend.
+  // 12. User.friends on node 1's record (the user). No selection set here: the selection set under it,
+  //     `{ FriendCard }`, is the item plan the field runs once per friend.
   { field: () => friends, args: {}, parentRecord: 1, selects: null },
-  // 10. A selection set: `{ Avatar bestFriend { Avatar } friends { FriendAvatar } }`, the part of HomePage's selection
-  //     that sits on node 1's record. `Avatar` here is node 5's value; `bestFriend` is node 8's value, the selection
-  //     set under it; `friends` is node 9's value, the friends list.
+  // 13. A selection set: `{ Avatar bestFriend { FriendCard } friends { FriendCard } }`, the part of HomePage's
+  //     selection that sits on node 1's record. `Avatar` here is node 5's value; `bestFriend` is node 11's value, the
+  //     selection set under it; `friends` is node 12's value, the friends list.
   {
     field: () => identity,
     args: {},
     parentRecord: 1,
     selects: [
       { alias: 'Avatar', node: 5 },
-      { alias: 'bestFriend', node: 8 },
-      { alias: 'friends', node: 9 },
+      { alias: 'bestFriend', node: 11 },
+      { alias: 'friends', node: 12 },
     ],
   },
-  // 11. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
-  //     `{ user { Avatar bestFriend { Avatar } friends { FriendAvatar } } }`; `user` here is node 10's value.
+  // 14. Query.HomePage on node 0's record, the entrypoint's field. Its selection set is
+  //     `{ user { Avatar bestFriend { FriendCard } friends { FriendCard } } }`; `user` here is node 13's value.
   {
     field: () => HomePage,
     args: {},
     parentRecord: 0,
-    selects: [{ alias: 'user', node: 10 }],
+    selects: [{ alias: 'user', node: 13 }],
   },
 ];
 export default loadPlan;

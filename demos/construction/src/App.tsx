@@ -18,7 +18,8 @@ export function App() {
 
   return (
     <>
-      {/* HomePage never suspends; its Avatars, the friends list and each friend suspend inside their own boundaries. */}
+      {/* HomePage never suspends; its Avatar, the best friend, the friends list, each friend and each FriendCard's image
+          suspend inside their own boundaries. */}
       <Suspense fallback={null}>
         {HomePage == null ? null : <HomePage />}
       </Suspense>

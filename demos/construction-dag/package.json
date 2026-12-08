@@ -1,0 +1,18 @@
+{
+  "name": "construction-dag-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestart": "turbo run compile-libs --filter=construction-dag-demo^... --output-logs=errors-only",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@isograph/disposable-types": "workspace:*",
+    "@isograph/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.17.2",
+    "typescript": "5.6.3"
+  }
+}

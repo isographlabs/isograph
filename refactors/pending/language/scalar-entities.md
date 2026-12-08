@@ -2,7 +2,7 @@
 
 Status: parked note. Not planned and not under discussion for implementation. Nothing here is a decision.
 
-The selection shape rule, scalars as entities with client fields, everything being a link, a scalar value as its own record, the per-entity table that names each field's origin and each entity's record storage, the normalization AST's imports of those tables, the query text of a bare object selection, and the upstream and i2 rules that reject both shapes moved into plans: `refactors/pending/language/linked-only-selections.md` (compiler, validation, artifacts) and `refactors/pending/runtime/pico-runtime.md`, Selections in the Isograph layer (runtime). The path-keyed and value-keyed identities this note listed for a client field on a scalar are superseded there: the derived node lives in the scalar record's container. What stays parked is below.
+The selection shape rule, scalars as entities with client fields, everything being a link, a scalar value as its own record, the per-entity table that names each field's origin and each entity's record storage, the normalization AST's imports of those tables, the query text of a bare object selection, and the upstream and i2 rules that reject both shapes moved into plans: `refactors/past/language/linked-only-selections.md` (compiler, validation, artifacts) and `refactors/past/runtime/pico-runtime.md`, Selections in the Isograph layer (runtime). The path-keyed and value-keyed identities this note listed for a client field on a scalar are superseded there: the derived node lives in the scalar record's container. What stays parked is below.
 
 ## User-defined entities
 

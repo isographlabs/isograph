@@ -4,9 +4,9 @@ This doc specifies which entities the network protocol can fetch by themselves, 
 
 The core has no concept of a root operation type and no concept of `node`. The protocol tells the core, per fetchable entity, whether the operation reaches the record the entrypoint's selections are on directly or through a wrapper the protocol selects (the entrypoint wrapper). Later, the core completes the selections under that record, builds the normalization AST with the wrapper's path, and hands both to the protocol to print.
 
-The first version amends `entrypoints.md` and `refactors/pending/iso-directives-unexpected.md`. Later amends `refactors/pending/runtime/network-and-subscriptions.md` (not landed) and the landed `libs/isograph-runtime` code from `refactors/pending/runtime/store.md` (Docs this doc amends).
+The first version amends `entrypoints.md` and `refactors/pending/iso-directives-unexpected.md`. Later amends `refactors/past/runtime/network-and-subscriptions.md` (not landed) and the landed `libs/isograph-runtime` code from `refactors/past/runtime/store.md` (Docs this doc amends).
 
-Requires (landed): `query-generation.md` changes 1 to 10, `normalization-ast.md` changes 1 to 4, `entrypoints.md`, `refactors/pending/iso-directives-unexpected.md` changes 1 to 4, `refactors/pending/runtime/store.md` changes 1 to 7.
+Requires (landed): `query-generation.md` changes 1 to 10, `normalization-ast.md` changes 1 to 4, `entrypoints.md`, `refactors/pending/iso-directives-unexpected.md` changes 1 to 4, `refactors/past/runtime/store.md` changes 1 to 7.
 
 Upstream references are the checkout at `/Users/rbalicki/code/isograph` (commit `072af275`). i2 references are at `a2ad2679`.
 
@@ -1647,8 +1647,8 @@ Later:
 
 - `query-generation.md`, The operation: "There is no fetch selection between the operation and the entrypoint's selections" holds for `Unwrapped` only.
 - `normalization-ast.md`, The record: the top level's `root` is the entrypoint's record, `Fixed` for a root entity.
-- `refactors/pending/runtime/network-and-subscriptions.md`: `fetchEntrypoint`, `retainQueryWithoutMakingNetworkRequest`, `makeNetworkRequest`, `readDataForOnComplete`, and `getOrCreateCacheForArtifact` take `wrapperVariables` and use `entrypointRoot`; the network function receives `operationVariables(..)`; the request cache keys on them.
-- `refactors/pending/runtime/store.md`: `normalize`, `check`, and `RetainedQuery` take the root link.
+- `refactors/past/runtime/network-and-subscriptions.md`: `fetchEntrypoint`, `retainQueryWithoutMakingNetworkRequest`, `makeNetworkRequest`, `readDataForOnComplete`, and `getOrCreateCacheForArtifact` take `wrapperVariables` and use `entrypointRoot`; the network function receives `operationVariables(..)`; the request cache keys on them.
+- `refactors/past/runtime/store.md`: `normalize`, `check`, and `RetainedQuery` take the root link.
 
 ## Open decisions
 
