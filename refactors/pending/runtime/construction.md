@@ -130,32 +130,33 @@ const avatar32 = { size: 32 };
 const avatar16 = { size: 16 };
 
 export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
-  const destructors: CleanupFn[] = [];
+  // One slot per position. A position under fetched data may never be constructed, so its slot may stay undefined.
+  let destroyBestFriend: CleanupFn | undefined;
+  let destroyAvatar: CleanupFn | undefined;
+  let destroyFriendAvatar: CleanupFn | undefined;
+  let destroyHeader: CleanupFn | undefined;
+  let destroyHomePage: CleanupFn | undefined;
 
   const [user, destroyUser] = constructUser({}, {});
-  destructors.push(destroyUser);
   const [randomNum, destroyRandomNum] = constructRandomNum({}, {});
-  destructors.push(destroyRandomNum);
   const refetchUser = () => { /* GET /user for the merged { name avatarUrl bestFriendId } ... */ };
 
   const root = wrapPromise(
     user.promise.then(async (u) => {
       let userSelected = null;
       if (u !== null) {
-        const [bestFriend, destroyBestFriend] = constructBestFriend({ bestFriendId: u.bestFriendId }, {}); // fetch first
-        destructors.push(destroyBestFriend);
+        let bestFriend;
+        [bestFriend, destroyBestFriend] = constructBestFriend({ bestFriendId: u.bestFriendId }, {}); // fetch first
 
         const avatarSelected = { avatarUrl: u.avatarUrl };
-        const [, destroyAvatar] = constructAvatar(avatarSelected, avatar32);
-        destructors.push(destroyAvatar);
+        [, destroyAvatar] = constructAvatar(avatarSelected, avatar32);
         const Avatar = () => <AvatarComponent data={avatarSelected} parameters={avatar32} />;
 
         const f = await bestFriend.promise;
         let bestFriendSelected = null;
         if (f !== null) {
           const friendAvatarSelected = { avatarUrl: f.avatarUrl };
-          const [, destroyFriendAvatar] = constructAvatar(friendAvatarSelected, avatar16);
-          destructors.push(destroyFriendAvatar);
+          [, destroyFriendAvatar] = constructAvatar(friendAvatarSelected, avatar16);
           const FriendAvatar = () => <AvatarComponent data={friendAvatarSelected} parameters={avatar16} />;
           bestFriendSelected = { name: f.name, Avatar: FriendAvatar };
         }
@@ -163,20 +164,24 @@ export const entrypoint: Entrypoint<{}, ComponentType> = (variables) => {
       }
 
       const headerSelected = { user: userSelected, randomNum };
-      const [, destroyHeader] = constructHeader(headerSelected, {});
-      destructors.push(destroyHeader);
+      [, destroyHeader] = constructHeader(headerSelected, {});
       const Header = () => <HeaderComponent data={headerSelected} />;
 
       const homePageSelected = { Header, randomNum };
-      const [, destroyHomePage] = constructHomePage(homePageSelected, {});
-      destructors.push(destroyHomePage);
+      [, destroyHomePage] = constructHomePage(homePageSelected, {});
       return () => <HomePageComponent data={homePageSelected} />; // closes over the constructed tree
     }),
   );
 
+  // Reverse construction order.
   return [root, () => {
-    for (let i = destructors.length - 1; i >= 0; i--) destructors[i]();
-    destructors.length = 0;
+    destroyHomePage?.();
+    destroyHeader?.();
+    destroyFriendAvatar?.();
+    destroyAvatar?.();
+    destroyBestFriend?.();
+    destroyRandomNum();
+    destroyUser();
   }];
 };
 ```
