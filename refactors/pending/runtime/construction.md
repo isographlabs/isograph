@@ -2,24 +2,27 @@
 
 ```tsx
 // from src/HomePage.tsx: every iso literal, written by the user. There is no schema: every entity and every field,
-// scalars included, is declared here.
+// scalars included, is declared here. The framework knows nothing about time: User's backing data is a PromiseWrapper,
+// and each field decides what to do with that. PromiseWrapper and its helpers are a library, not the framework.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type Component, type PromiseWrapper, wrapResolvedValue } from '@isograph/runtime';
+import { type Component } from '@isograph/runtime';
+import { type PromiseWrapper, readPromise, wrapResolvedValue } from '@isograph/promise-wrapper';
 import { iso } from './__isograph/iso';
 
-// Assumed: starts the request now; the cleanup cancels it.
+// Assumed library helpers. fetchDisposable starts the request now; its cleanup cancels it. mapPromiseWrapper is pure.
+// chainDisposable starts `next` once `first` resolves (never after its cleanup ran); its cleanup disposes what `next` made.
 declare function fetchDisposable<T>(url: string): ItemCleanupPair<PromiseWrapper<T>>;
+declare function mapPromiseWrapper<T, U>(wrapper: PromiseWrapper<T>, f: (value: T) => U): PromiseWrapper<U>;
+declare function chainDisposable<T, U>(first: PromiseWrapper<T>, next: (value: T) => ItemCleanupPair<PromiseWrapper<U>>): ItemCleanupPair<PromiseWrapper<U>>;
 
-// The raw REST response for a user. Opaque to Isograph.
 type UserJson = { avatarUrl: string; bestFriendId: string | null };
 
 // Entities, with the type of the data that backs each record. Assumed syntax: `entity` declarations take no body
-// today, so the backing type is given as a type argument. Query is the root entity; its one record is always present
-// and backed by null.
+// today, so the backing type is given as a type argument. Query is the root entity; its one record is backed by null.
 export const Query = iso(`entity Query`)<null>();
-export const User = iso(`entity User`)<UserJson>();
+export const User = iso(`entity User`)<PromiseWrapper<UserJson | null>>();
 
-// A `to User` field's value is the data backing a User record (or null). Nested selections sit on that record.
+// A `to User` field's value is the data backing a User record. Nested selections sit on that record.
 export const user = iso(`
   field Query.user to User
 `)((): ItemCleanupPair<PromiseWrapper<UserJson | null>> => fetchDisposable('/user'));
@@ -27,28 +30,36 @@ export const user = iso(`
 // Scalars are fields too. Every field receives `self`, the backing data of the record it sits on.
 export const bestFriendId = iso(`
   field User.bestFriendId
-`)(({ self }): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}]);
+`)(({ self }): ItemCleanupPair<PromiseWrapper<string | null>> => [mapPromiseWrapper(self, (u) => u?.bestFriendId ?? null), () => {}]);
 
 export const avatarUrl = iso(`
   field User.avatarUrl
-`)(({ self }): ItemCleanupPair<string> => [self.avatarUrl, () => {}]);
+`)(({ self }): ItemCleanupPair<PromiseWrapper<string | null>> => [mapPromiseWrapper(self, (u) => u?.avatarUrl ?? null), () => {}]);
 
+// The fetch starts once bestFriendId resolves.
 export const bestFriend = iso(`
   field User.bestFriend to User {
     bestFriendId
   }
 `)(({ data }): ItemCleanupPair<PromiseWrapper<UserJson | null>> =>
-  data.bestFriendId === null ? [wrapResolvedValue(null), () => {}] : fetchDisposable(`/users/${data.bestFriendId}`),
+  chainDisposable(data.bestFriendId, (id) => (id === null ? [wrapResolvedValue(null), () => {}] : fetchDisposable(`/users/${id}`))),
 );
 
-// No `to`: Avatar's value is opaque to Isograph (here a Component<{ size: number }>).
+// No `to`: Avatar's value is opaque to Isograph (here a Component<{ size: number }>). Rendering only reads: readPromise
+// suspends until the URL exists.
 export const Avatar = iso(`
   field User.Avatar {
     avatarUrl
   }
 `)(({ data }): ItemCleanupPair<Component<{ size: number }>> => {
-  console.log('creating Avatar', data.avatarUrl);
-  return [({ size }) => <img src={data.avatarUrl} width={size} />, () => console.log('destroying Avatar')];
+  data.avatarUrl.promise.then((url) => console.log('creating Avatar', url)); // ...
+  return [
+    ({ size }) => {
+      const url = readPromise(data.avatarUrl);
+      return url === null ? null : <img src={url} width={size} />;
+    },
+    () => console.log('destroying Avatar'),
+  ];
 });
 
 // data.user.bestFriend.Avatar is Avatar's value.
@@ -58,8 +69,7 @@ export const HomePage = iso(`
   }
 `)(({ data }): ItemCleanupPair<Component<{}>> => {
   console.log('creating HomePage');
-  const friend = data.user?.bestFriend ?? null;
-  return [() => <main>{friend === null ? 'No best friend' : <friend.Avatar size={32} />}</main>, () => console.log('destroying HomePage')];
+  return [() => <main><data.user.bestFriend.Avatar size={32} /></main>, () => console.log('destroying HomePage')];
 });
 ```
 
@@ -95,42 +105,34 @@ export default (variables: {}) => construct(normalizationAst, variables);
 ```
 
 ```ts
-// @isograph/runtime: only what the AST and the entrypoint need.
+// @isograph/runtime: only what the AST and the entrypoint need. Nothing here knows about time or PromiseWrapper.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { ReactNode } from 'react';
 
+export type Component<TRenderProps> = (renderProps: TRenderProps) => ReactNode;
 export type NormalizationAst = { nodes: Node[] }; // the last node is the entrypoint's field
 export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { alias: string; node: number }[] };
 // `self` is the backing data of the record the field sits on.
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
-export type Ref = number | 'Query'; // 'Query': the root entity's one record, always Present, backed by null
-
-// A slot is a PromiseWrapper: pending until its value exists. Its value is Absent when the record it sits on is absent:
-// the `to` field that produces that record returned null. A Present record's backing data may itself be null (Query's is).
-export type Slot<T> = PromiseWrapper<{ kind: 'Absent' } | { kind: 'Present'; value: T }>;
+export type Ref = number | 'Query'; // 'Query': the root entity's one record, backed by null
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
-// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record and its selects
-// have resolved and its record is Present (an Absent select gives null in data); if its record is Absent, the field is
-// never called and the slot is Absent. A PromiseWrapper value is followed. Returns the last node's slot and a cleanup
-// that destroys every slot in reverse order.
-export declare function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<Slot<unknown>>;
-
+// One forward pass in the first tick: for each node, call its field with { data: its selects' values, parameters,
+// self: its record's value }. Returns the last node's value and a cleanup that calls every destructor in reverse order.
+export declare function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<unknown>;
 ```
 
 ```tsx
 // from src/app.tsx: written by the user.
 import { ParentCache, useLazyDisposableState } from '@isograph/react-disposable-state';
-import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 const loadHomePage = iso(`entrypoint Query.HomePage`); // Babel replaces this with an import of Query/HomePage/entrypoint
 const parentCache = new ParentCache(() => loadHomePage({}));
 
 export function App() {
-  const { state } = useLazyDisposableState(parentCache);
-  const root = readPromise(state); // suspends while pending; HomePage sits on Query, so it is Present
-  if (root.kind === 'Absent') throw new Error('unreachable');
-  return <root.value />;
+  const { state: HomePage } = useLazyDisposableState(parentCache); // HomePage's value, constructed in the first tick
+  return <HomePage />; // suspends inside Avatar until the URL exists
 }
 ```
