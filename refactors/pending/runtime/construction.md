@@ -61,7 +61,8 @@ export const constructAvatar: Constructor<{ avatarUrl: string }, {}, void> = () 
 };
 
 // Root.HomePage: receives the constructed Avatar inside `selected`.
-export const constructHomePage: Constructor<{ user: { name: string; bestFriend: { name: string; Avatar: ComponentType } | null } | null }, {}, void> = () => {
+type HomePageSelected = { user: { name: string; bestFriend: { name: string; Avatar: ComponentType } | null } | null };
+export const constructHomePage: Constructor<HomePageSelected, {}, void> = () => {
   console.log('creating HomePage');
   return [undefined, () => console.log('destroying HomePage')];
 };
@@ -72,29 +73,24 @@ export const constructHomePage: Constructor<{ user: { name: string; bestFriend: 
 // Bottom-up: a field is constructed after what it selects, and receives it. Each fetch starts in the tick its input
 // arrives; anything under fetched data is constructed in that fetch's continuation, iff the data is non-null.
 // The entrypoint binds each component to what it selected.
-const noop = () => {};
+const bindHomePage = (selected: HomePageSelected): ItemCleanupPair<PromiseWrapper<ComponentType>> => {
+  const [, destroyHomePage] = constructHomePage(selected, {});
+  return [wrapResolvedValue(() => <HomePageComponent data={selected} />), destroyHomePage]; // closes over the constructed tree
+};
 
 export const entrypoint: Entrypoint<{}, ComponentType> = () =>
-  andThenDisposable(constructUser({}, {}), (u) =>
-    andThenDisposable(
-      u === null ? [wrapResolvedValue(null), noop] : constructBestFriend({ bestFriendId: u.bestFriendId }, {}),
-      (f) => {
-        let destroyAvatar = noop;
-        let bestFriendSelected = null;
-        if (f !== null) {
-          const avatarSelected = { avatarUrl: f.avatarUrl };
-          [, destroyAvatar] = constructAvatar(avatarSelected, {});
-          bestFriendSelected = { name: f.name, Avatar: () => <AvatarComponent data={avatarSelected} /> };
-        }
-        const homePageSelected = { user: u === null ? null : { name: u.name, bestFriend: bestFriendSelected } };
-        const [, destroyHomePage] = constructHomePage(homePageSelected, {});
-        return [
-          wrapResolvedValue(() => <HomePageComponent data={homePageSelected} />), // closes over the constructed tree
-          () => { destroyHomePage(); destroyAvatar(); },
-        ];
-      },
-    ),
-  );
+  andThenDisposable(constructUser({}, {}), (u) => {
+    if (u === null) return bindHomePage({ user: null });
+    return andThenDisposable(constructBestFriend({ bestFriendId: u.bestFriendId }, {}), (f) => {
+      if (f === null) return bindHomePage({ user: { name: u.name, bestFriend: null } });
+      const avatarSelected = { avatarUrl: f.avatarUrl };
+      const [, destroyAvatar] = constructAvatar(avatarSelected, {});
+      const [root, destroyHomePage] = bindHomePage({
+        user: { name: u.name, bestFriend: { name: f.name, Avatar: () => <AvatarComponent data={avatarSelected} /> } },
+      });
+      return [root, () => { destroyHomePage(); destroyAvatar(); }];
+    });
+  });
 ```
 
 ```tsx
