@@ -60,8 +60,8 @@ export const constructBestFriend: Constructor<{ bestFriendId: string | null }, {
 ];
 
 // User.Avatar
-export const constructAvatar: Constructor<{ avatarUrl: string }, {}, void> = () => {
-  console.log('creating Avatar');
+export const constructAvatar: Constructor<{ avatarUrl: string }, {}, void> = ({ avatarUrl }) => {
+  console.log('creating Avatar', avatarUrl); // the data bestFriend actually resolved to
   return [undefined, () => console.log('destroying Avatar')];
 };
 
