@@ -104,27 +104,24 @@ export type Node = { field: () => FieldFn; args: Args; record: Ref; selects: { a
 export type FieldFn = (param: { data: any; parameters: any; self: any }) => ItemCleanupPair<unknown>;
 export type Ref = number | 'Query'; // 'Query': the root entity's one record, always Present, backed by null
 
-// A slot's state. A record is Absent when the `to` field that produces it returns null; its backing data may itself be
-// null while Present (Query's is).
-export type SlotState<T> = { kind: 'Pending' } | { kind: 'Absent' } | { kind: 'Present'; value: T };
+// A slot is a PromiseWrapper: pending until its value exists. Its value is Absent when the record it sits on is absent:
+// the `to` field that produces that record returned null. A Present record's backing data may itself be null (Query's is).
+export type Slot<T> = PromiseWrapper<{ kind: 'Absent' } | { kind: 'Present'; value: T }>;
 
 export const identity: FieldFn = ({ data }) => [data, () => {}]; // a selection set's value is its data
 
-// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record is Present and its
-// selects are not Pending (an Absent select gives null in data); if its record is Absent, the field is never called and
-// the slot is Absent. It stays Pending while a PromiseWrapper value resolves, and calls again after destroying its value
-// when an input changes. Returns the last node's slot and a
-// cleanup that destroys every slot in reverse order.
+// One forward pass in the first tick, one slot per node. A slot calls its node's field once its record and its selects
+// have resolved and its record is Present (an Absent select gives null in data); if its record is Absent, the field is
+// never called and the slot is Absent. A PromiseWrapper value is followed. Returns the last node's slot and a cleanup
+// that destroys every slot in reverse order.
 export declare function construct(ast: NormalizationAst, variables: Variables): ItemCleanupPair<Slot<unknown>>;
 
-// Reading: suspends while the slot is pending, re-renders when it changes. Does no work.
-export declare function useSlot<T>(slot: Slot<T>): T | null;
 ```
 
 ```tsx
 // from src/app.tsx: written by the user.
 import { ParentCache, useLazyDisposableState } from '@isograph/react-disposable-state';
-import { useSlot } from '@isograph/runtime';
+import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 const loadHomePage = iso(`entrypoint Query.HomePage`); // Babel replaces this with an import of Query/HomePage/entrypoint
@@ -132,7 +129,8 @@ const parentCache = new ParentCache(() => loadHomePage({}));
 
 export function App() {
   const { state } = useLazyDisposableState(parentCache);
-  const HomePage = useSlot(state)!;
-  return <HomePage />;
+  const root = readPromise(state); // suspends while pending; HomePage sits on Query, so it is Present
+  if (root.kind === 'Absent') throw new Error('unreachable');
+  return <root.value />;
 }
 ```
