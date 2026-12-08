@@ -2,7 +2,7 @@
 // src/__isograph/Query/OrderSummary/load_plan.ts
 // One node type: a field on a record, whose data is built from the values of the nodes it selects; it also receives its
 // parent record's backing data as `self`. A linked selection points at the field standing for its selection set on that
-// record (`identity`). Flat, deduplicated, in dependency order; node 0 is the root node and the last node is the
+// record (`identity`). Flat, deduplicated, in dependency order; the last node is the
 // entrypoint's field.
 import {
   identity,
@@ -24,16 +24,7 @@ import {
 import { OrderSummary } from '../../../OrderSummary.ts';
 
 const loadPlan: LoadPlan = [
-  // 0. The root node, on no record. With REST there is no request for the whole entrypoint, so its field is `identity`
-  //    with no selection set: its value is null, and it backs the Query record.
-  {
-    kind: 'Field',
-    field: () => identity,
-    args: {},
-    parentRecord: null,
-    selects: {},
-  },
-  // 1. Query.order, a `to Order` field on node 0's record, with its `id` argument bound to the entrypoint's variable
+  // 0. Query.order, a `to Order` field on the root record, with its `id` argument bound to the entrypoint's variable
   //    `orderId`. Its value (the /orders/:id fetch) backs an Order record.
   {
     kind: 'Field',
@@ -44,94 +35,94 @@ const loadPlan: LoadPlan = [
         name: 'orderId' as VariableName,
       },
     },
-    parentRecord: 0,
+    parentRecord: null,
     selects: {},
   },
-  // 2. Order.customer on node 1's record. No selection set; reads `self`.
+  // 1. Order.customer on node 0's record. No selection set; reads `self`.
   {
     kind: 'Field',
     field: () => customer,
     args: {},
-    parentRecord: 1,
+    parentRecord: 0,
     selects: {},
   },
-  // 3. Order.lines on node 1's record. No selection set here: the selection set under it, `{ lineTotal }`, is the item
+  // 2. Order.lines on node 0's record. No selection set here: the selection set under it, `{ lineTotal }`, is the item
   //    plan the field runs once per line.
   {
     kind: 'Field',
     field: () => lines,
     args: {},
-    parentRecord: 1,
+    parentRecord: 0,
     selects: {},
   },
-  // 4. Order.subtotal on node 1's record. Its selection set is { lines { lineTotal } }; `lines` is node 3's value.
+  // 3. Order.subtotal on node 0's record. Its selection set is { lines { lineTotal } }; `lines` is node 2's value.
   {
     kind: 'Field',
     field: () => subtotal,
     args: {},
-    parentRecord: 1,
-    selects: { ['lines' as SelectionName]: 3 },
+    parentRecord: 0,
+    selects: { ['lines' as SelectionName]: 2 },
   },
-  // 5. Order.tax on node 1's record. Its selection set is { subtotal }.
+  // 4. Order.tax on node 0's record. Its selection set is { subtotal }.
   {
     kind: 'Field',
     field: () => tax,
     args: {},
-    parentRecord: 1,
-    selects: { ['subtotal' as SelectionName]: 4 },
+    parentRecord: 0,
+    selects: { ['subtotal' as SelectionName]: 3 },
   },
-  // 6. Order.total on node 1's record. Its selection set is { subtotal tax }: the same node 4 that node 5 selects.
+  // 5. Order.total on node 0's record. Its selection set is { subtotal tax }: the same node 3 that node 4 selects.
   {
     kind: 'Field',
     field: () => total,
     args: {},
-    parentRecord: 1,
-    selects: { ['subtotal' as SelectionName]: 4, ['tax' as SelectionName]: 5 },
+    parentRecord: 0,
+    selects: { ['subtotal' as SelectionName]: 3, ['tax' as SelectionName]: 4 },
   },
-  // 7. Order.exchangeRate on node 1's record, with its `currency` argument bound to "EUR": convertedTotal passes its
-  //    own `currency` argument on, and node 8 binds that to "EUR".
+  // 6. Order.exchangeRate on node 0's record, with its `currency` argument bound to "EUR": convertedTotal passes its
+  //    own `currency` argument on, and node 7 binds that to "EUR".
   {
     kind: 'Field',
     field: () => exchangeRate,
     args: { ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' } },
-    parentRecord: 1,
+    parentRecord: 0,
     selects: {},
   },
-  // 8. Order.convertedTotal(currency: "EUR") on node 1's record. Its selection set is
+  // 7. Order.convertedTotal(currency: "EUR") on node 0's record. Its selection set is
   //    { total exchangeRate(currency: $currency) }.
   {
     kind: 'Field',
     field: () => convertedTotal,
     args: { ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' } },
-    parentRecord: 1,
+    parentRecord: 0,
     selects: {
-      ['total' as SelectionName]: 6,
-      ['exchangeRate' as SelectionName]: 7,
+      ['total' as SelectionName]: 5,
+      ['exchangeRate' as SelectionName]: 6,
     },
   },
-  // 9. A selection set: `{ customer subtotal tax total convertedTotal(currency: "EUR") }`, the part of OrderSummary's
-  //    selection that sits on node 1's record. Nodes 4, 5 and 6 are the same nodes that nodes 5, 6 and 8 select.
+  // 8. A selection set: `{ customer subtotal tax total convertedTotal(currency: "EUR") }`, the part of OrderSummary's
+  //    selection that sits on node 0's record. Nodes 3, 4 and 5 are the same nodes that nodes 4, 5 and 7 select.
   {
     kind: 'SelectionSet',
     field: () => identity,
-    parentRecord: 1,
+    parentRecord: 0,
     selects: {
-      ['customer' as SelectionName]: 2,
-      ['subtotal' as SelectionName]: 4,
-      ['tax' as SelectionName]: 5,
-      ['total' as SelectionName]: 6,
-      ['convertedTotal' as SelectionName]: 8,
+      ['customer' as SelectionName]: 1,
+      ['subtotal' as SelectionName]: 3,
+      ['tax' as SelectionName]: 4,
+      ['total' as SelectionName]: 5,
+      ['convertedTotal' as SelectionName]: 7,
     },
   },
-  // 10. Query.OrderSummary on node 0's record, the entrypoint's field. Its selection set is
+  // 9. Query.OrderSummary on the root record, the entrypoint's field. Its selection set is
   //     `{ order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }`; `order` here is
-  //     node 9's value.
+  //     node 8's value.
   {
     kind: 'Field',
     field: () => OrderSummary,
     args: {},
-    parentRecord: 0,
-    selects: { ['order' as SelectionName]: 9 },
+    parentRecord: null,
+    selects: { ['order' as SelectionName]: 8 },
   },
 ];
 export default loadPlan;

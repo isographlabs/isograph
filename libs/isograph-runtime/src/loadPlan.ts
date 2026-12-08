@@ -10,7 +10,7 @@ export type FieldNode = {
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** The index of the earlier node whose value is `self`. `null` for the root node, which sits on no record. */
+  /** The index of the earlier node whose value is `self`. `null` for a field on the root record, whose `self` is null. */
   readonly parentRecord: number | null;
   /** Empty for a field with no selection set. */
   readonly selects: Selects;
@@ -75,7 +75,7 @@ export type FieldInput = {
 export type FieldFn = (input: never) => ItemCleanupPair<unknown>;
 type UntypedFieldFn = (input: FieldInput) => ItemCleanupPair<unknown>;
 
-/** The field of the REST root node and of a selection set on the root record. */
+/** The field of a selection set that does not wait for its record. */
 export const identity = ({
   data,
 }: {
