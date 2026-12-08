@@ -2,25 +2,27 @@
 
 Status: draft for agreement. Nothing here is implemented beyond `RuntimeConfig`, `createIsographRuntime`, and the generated `project-config.ts` and `iso.ts` exports. Reading (the reader AST, `read`, subscriptions' re-reads) is out of scope.
 
+## Decided
+
+- One root record, the runtime constant `{ entityName: '__Root', id: '__ROOT' }`. It is not `Query`, `Mutation`, or `Subscription`; it links to each of their records under the operation type (`query`, `mutation`, `subscription`). The point is to decouple the network requests an entrypoint needs (possibly many) from the AST structure.
+- Root operation records keep a fixed id (`Query:__ROOT`, `Mutation:__ROOT`), so a nested `query: Query` field lands on the record `root.query` links to.
+- Each normalization AST names where its response attaches (`attachment`) in place of today's `root`. In v0 the only attachment is a link from the root record.
+
 ## Open decisions
 
 Each line: options, then the held position.
 
-1. Root object identity: a runtime constant `{ entityName: '__Root', id: '__ROOT' }`, or a value in `project-config.ts`. Held: runtime constant; GraphQL reserves `__` names, so no schema type collides.
-2. Store key of the root's link to each root operation record: the operation type (`query`, `mutation`, `subscription`) or the root type's name (`Query`). Held: operation type.
-3. Root operation records (`Query`, `Mutation`): keep a fixed id (`__ROOT`) so nested `query: Query` fields land on the record `root.query` links to, or resolve nested root-type fields through the root's link at runtime. Held: fixed id.
-4. Where the root operation types are listed: `project-config.ts` (`rootOperations: { query: 'Query', mutation: 'Mutation' }`) or each normalization AST. Held: `project-config.ts`; the AST names only its operation type.
-5. Record identity: per selection in the AST (today), or a per-entity table in `project-config.ts` listing only exceptions (entities without `id: ID!`), with `id` as the default. Held: exceptions-only table. It is keyed by concrete entity, so the normalizer reads the discriminator first and then looks up identity, which removes the conditional-identity scan in `recordId.ts`.
-6. Discriminator: one value in `project-config.ts`, or one per abstract entity in the table. Held: one value for v0 (`__typename`); per-entity only when a protocol needs it.
-7. `NormalizationEntity` (`Known` / `Discriminator`): keep, or always read the discriminator (the query selects `__typename` under every composite selection already). Held: delete; always read it.
-8. `NormalizationCompositeTarget`: keep, or collapse into `Selection.selections: NormalizationSelectionSet | null`. Held: collapse.
-9. `Condition` (`{ kind: 'SelectionEquals', entityName }`): keep the union, or `Conditional { entityName, selections }`. Held: `entityName` directly; no other condition kind exists.
-10. Tagged strings mechanism: `string & { readonly [brand]: true }` with `declare const brand: unique symbol`. Held.
-11. Tagged strings in generated literals: `'Pet' as EntityName` casts in each artifact, or plain strings branded at the runtime boundary. Held: casts; erased at build time.
-12. `responseKey`: always emitted, or `null` meaning "same as `selectableName`". Held: always emitted, so `ResponseKey` and `SelectableName` never convert into each other.
-13. Tags: `EntityName`, `SelectableName`, `ResponseKey`, `VariableName`, `ArgumentName`, `RecordId`, `StoreKey`, `OperationType`. Held: these eight.
-14. Store fixture `query_text.*` files: flip to the collapsed format (the compiler default) or keep expanded via config. Open: user.
-15. Narrowing `EntityName` to the project's entity names in generated types. Held: later; nice-to-have.
+1. Record identity: per selection in the AST (today), or a per-entity table in `project-config.ts` listing only exceptions (entities without `id: ID!`), with `id` as the default. Held: exceptions-only table. It is keyed by concrete entity, so the normalizer reads the discriminator first and then looks up identity, which removes the conditional-identity scan in `recordId.ts`.
+2. Discriminator: one value in `project-config.ts`, or one per abstract entity in the table. Held: one value for v0 (`__typename`); per-entity only when a protocol needs it.
+3. `NormalizationEntity` (`Known` / `Discriminator`): keep, or always read the discriminator (the query selects `__typename` under every composite selection already). Held: delete; always read it.
+4. `NormalizationCompositeTarget`: keep, or collapse into `Selection.selections: NormalizationSelectionSet | null`. Held: collapse.
+5. `Condition` (`{ kind: 'SelectionEquals', entityName }`): keep the union, or `Conditional { entityName, selections }`. Held: `entityName` directly; no other condition kind exists.
+6. Tagged strings mechanism: `string & { readonly [brand]: true }` with `declare const brand: unique symbol`. Held.
+7. Tagged strings in generated literals: `'Pet' as EntityName` casts in each artifact, or plain strings branded at the runtime boundary. Held: casts; erased at build time.
+8. `responseKey`: always emitted, or `null` meaning "same as `selectableName`". Held: always emitted, so `ResponseKey` and `SelectableName` never convert into each other.
+9. Tags: `EntityName`, `SelectableName`, `ResponseKey`, `VariableName`, `ArgumentName`, `RecordId`, `StoreKey`. Held: these seven.
+10. Store fixture `query_text.*` files: flip to the collapsed format (the compiler default) or keep expanded via config. Open: user.
+11. Narrowing `EntityName` to the project's entity names in generated types. Held: later; nice-to-have.
 
 ## Target generated files (pet demo, held positions)
 
@@ -29,7 +31,6 @@ Each line: options, then the held position.
 ```ts
 import type {
   EntityName,
-  OperationType,
   ResponseKey,
   RuntimeConfig,
 } from '@isograph/runtime';
@@ -37,10 +38,7 @@ import type {
 const projectConfig: RuntimeConfig = {
   discriminatorResponseKey: '__typename' as ResponseKey,
   identityResponseKey: 'id' as ResponseKey,
-  rootOperations: {
-    ['query' as OperationType]: 'Query' as EntityName,
-    ['mutation' as OperationType]: 'Mutation' as EntityName,
-  },
+  entitiesAtFixedId: ['Query' as EntityName, 'Mutation' as EntityName],
   entitiesWithoutIdentity: [
     'BestFriendRelationship' as EntityName,
     'PetStats' as EntityName,
@@ -51,7 +49,7 @@ const projectConfig: RuntimeConfig = {
 export default projectConfig;
 ```
 
-A record of an entity in `entitiesWithoutIdentity` gets its id from the parent record and the path, as upstream. A record of a root operation entity is at `__ROOT`. Every other record is keyed by its value under `identityResponseKey`.
+A record of an entity in `entitiesWithoutIdentity` gets its id from the parent record and the path, as upstream. A record of an entity in `entitiesAtFixedId` is at `__ROOT`. Every other record is keyed by its value under `identityResponseKey`.
 
 ### `src/__isograph/iso.ts` (runtime part; the `iso` overloads are unchanged)
 
@@ -68,14 +66,19 @@ export const { normalize, fetchEntrypoint, getOrCreateCacheForArtifact } =
 
 ```ts
 import type {
+  EntityName,
   NormalizationAst,
-  OperationType,
   ResponseKey,
   SelectableName,
+  StoreKey,
 } from '@isograph/runtime';
 
 const normalizationAst: NormalizationAst = {
-  operation: 'query' as OperationType,
+  attachment: {
+    kind: 'RootLink',
+    storeKey: 'query' as StoreKey,
+    entityName: 'Query' as EntityName,
+  },
   selections: [
     {
       kind: 'Selection',
@@ -93,22 +96,27 @@ const normalizationAst: NormalizationAst = {
 export default normalizationAst;
 ```
 
-Normalizing writes `root.query` as a link to `Query:__ROOT`, then the selections onto `Query:__ROOT`. Each `pets` item's entity comes from `__typename`, and its id from `id`.
+Normalizing writes `__Root:__ROOT.query` as a link to `Query:__ROOT`, then the selections onto `Query:__ROOT`. Each `pets` item's entity comes from `__typename`, and its id from `id`.
 
 ### `src/__isograph/Mutation/SetTagline/normalization_ast.ts`
 
 ```ts
 import type {
   ArgumentName,
+  EntityName,
   NormalizationAst,
-  OperationType,
   ResponseKey,
   SelectableName,
+  StoreKey,
   VariableName,
 } from '@isograph/runtime';
 
 const normalizationAst: NormalizationAst = {
-  operation: 'mutation' as OperationType,
+  attachment: {
+    kind: 'RootLink',
+    storeKey: 'mutation' as StoreKey,
+    entityName: 'Mutation' as EntityName,
+  },
   selections: [
     {
       kind: 'Selection',
@@ -177,9 +185,9 @@ Reading: the reader AST, `read`, `readButDoNotEvaluate`, subscriptions' re-reads
 
 ## Implementation order (after agreement)
 
-1. Single root object (decisions 1 to 4).
-2. Identity table and discriminator-first normalization (5, 6); delete `NormalizationIdentity`.
-3. Delete `NormalizationEntity` and `NormalizationCompositeTarget`; collapse `Condition` (7 to 9).
-4. Tagged strings (10 to 13).
+1. Single root object and `attachment` (Decided).
+2. Identity table and discriminator-first normalization (1, 2); delete `NormalizationIdentity`.
+3. Delete `NormalizationEntity` and `NormalizationCompositeTarget`; collapse `Condition` (3 to 5).
+4. Tagged strings (6 to 9).
 
 Each step is one commit, pushed to origin/i2, with the artifacts regenerated.
