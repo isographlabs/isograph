@@ -2,72 +2,49 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import type { ArgumentValue } from './normalizationAst';
 import type { JsonValue, Variables } from './store';
 
-/**
- * The default export of a `load_plan.ts` artifact: every field an entrypoint constructs. Flat, deduplicated, in
- * dependency order: a node refers only to earlier nodes. Node 0 is the root node, which sits on no record. The last
- * node is the entrypoint's field.
- */
+/** Deduplicated and in dependency order: a node refers only to earlier nodes. The last node is the entrypoint's field. */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
-/** A field on a record. */
 export type LoadPlanNode = {
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /**
-   * The index of the earlier node whose value backs the record the field sits on. `null` for a field that sits on no
-   * record, such as the root node.
-   */
+  /** The index of the earlier node whose value is `self`. `null` for the root node, which sits on no record. */
   readonly parentRecord: number | null;
   /** `null` for a field with no selection set, and non-empty otherwise. */
   readonly selects: Selects | null;
 };
 
-/** The field's arguments by name. */
 export type Args = { readonly [name: string]: ArgumentValue };
 
 export type Selects = ReadonlyArray<Select>;
 /** `node` is the index of an earlier node, whose value becomes `data[alias]`. */
 export type Select = { readonly alias: string; readonly node: number };
 
-/** A field's arguments with the entrypoint's variables substituted. */
 export type FieldParameters = { readonly [name: string]: JsonValue };
 
-/** What `loadEntrypoint` calls a field with. */
 export type FieldInput = {
-  /** The values of the nodes in `selects`, by alias; `null` when `selects` is null. */
   readonly data: unknown;
   readonly parameters: FieldParameters;
-  /** The backing data of the record the field sits on; `null` for the root node. */
+  /** The backing data of the record the field sits on. */
   readonly self: unknown;
 };
 
 /**
- * A field's constructor, as the load plan stores it. Each field declares the precise `data` and `self` its selection
- * set and record give it, so the load plan cannot store them under one parameter type. A parameter of type `never`
- * accepts every field without a cast; `loadEntrypoint` calls it as an `UntypedFieldFn`. The compiler guarantees that
- * the values `loadEntrypoint` passes match what each field declares.
+ * Each field declares its own `data` and `self` types, so the plan stores fields under a `never` parameter, which accepts
+ * every field without a cast. The compiler guarantees that what `loadEntrypoint` passes matches each declaration.
  */
 export type FieldFn = (input: never) => ItemCleanupPair<unknown>;
 type UntypedFieldFn = (input: FieldInput) => ItemCleanupPair<unknown>;
 
-/** The field of a selection set, and of the REST root node: its value is its data. */
+/** The field of the REST root node and of a selection set on the root record. */
 export const identity = ({
   data,
 }: {
   readonly data: unknown;
 }): ItemCleanupPair<unknown> => [data, () => {}];
 
-/**
- * One forward pass, synchronously: for each node, call its field with `data` (its selects' values), `parameters` (its
- * args with `variables` substituted) and `self` (its parent record's value). Returns the last node's value and a
- * cleanup that calls every field's cleanup once, in reverse order.
- *
- * If a field throws, the fields constructed so far are cleaned up in reverse order and the error is rethrown.
- *
- * The returned cleanup throws if called a second time: a second call means two owners dispose the same value, which is
- * a bug in the caller, and a no-op would hide it.
- */
+/** The returned cleanup throws on a second call: two owners disposing one value is a caller bug that a no-op would hide. */
 export function loadEntrypoint(
   plan: LoadPlan,
   variables: Variables,
@@ -76,7 +53,6 @@ export function loadEntrypoint(
   const cleanups: CleanupFn[] = [];
   try {
     for (const [index, node] of plan.entries()) {
-      // The one place types are erased: see FieldFn.
       const field = node.field() as UntypedFieldFn;
       const [value, cleanup] = field({
         data:
@@ -117,7 +93,6 @@ export function loadEntrypoint(
   ];
 }
 
-/** The value of node `ref`, which must come before node `index`. */
 function earlierValue(
   values: ReadonlyArray<unknown>,
   ref: number,
@@ -144,10 +119,7 @@ function selectionData(
   );
 }
 
-/**
- * Each argument with `variables` substituted. An argument whose variable is absent from `variables` is omitted: an
- * absent variable is an omitted optional argument.
- */
+/** An absent variable is an omitted optional argument. */
 function substitute(args: Args, variables: Variables): FieldParameters {
   return Object.fromEntries(
     Object.entries(args).flatMap(([name, value]) => {
@@ -157,8 +129,6 @@ function substitute(args: Args, variables: Variables): FieldParameters {
   );
 }
 
-/** `undefined` when `value` is a variable absent from `variables`. Inside an object or a list, an absent variable is
- * `null`. */
 function argumentValue(
   value: ArgumentValue,
   variables: Variables,
@@ -183,7 +153,6 @@ function argumentValue(
   }
 }
 
-/** Calls every cleanup, last first, even if some throw. Returns what they threw, in call order. */
 function runInReverse(
   cleanups: ReadonlyArray<CleanupFn>,
 ): ReadonlyArray<unknown> {
@@ -198,7 +167,6 @@ function runInReverse(
   return errors;
 }
 
-/** Throws the one error, or an AggregateError of all of them, so that no error is dropped. */
 function throwAll(errors: ReadonlyArray<unknown>, message: string): never {
   if (errors.length === 1) {
     throw errors[0];
