@@ -4,20 +4,17 @@
 // iso literals, written by the user. Every field is (data) => ItemCleanupPair<T>. `user` and `bestFriend` are
 // nullable REST fetches; a `to User` field's value is the User record its nested selections sit on.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type Component, type PromiseWrapper, wrapPromise, wrapResolvedValue } from '@isograph/runtime';
+import { type Component, type PromiseWrapper, wrapResolvedValue } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 type UserJson = { avatarUrl: string; bestFriendId: string | null };
 
-const fetchJson = (url: string, signal: AbortSignal): Promise<UserJson | null> =>
-  fetch(url, { signal }).then((response) => response.json());
+// Assumed: starts the request now; the cleanup cancels it.
+declare function fetchDisposable<T>(url: string): ItemCleanupPair<PromiseWrapper<T>>;
 
 export const user = iso(`
   field Query.user to User
-`)((): ItemCleanupPair<PromiseWrapper<UserJson | null>> => {
-  const controller = new AbortController();
-  return [wrapPromise(fetchJson('/user', controller.signal)), () => controller.abort()];
-});
+`)((): ItemCleanupPair<PromiseWrapper<UserJson | null>> => fetchDisposable('/user'));
 
 export const bestFriend = iso(`
   field User.bestFriend to User {
@@ -25,8 +22,7 @@ export const bestFriend = iso(`
   }
 `)((data): ItemCleanupPair<PromiseWrapper<UserJson | null>> => {
   if (data.bestFriendId === null) return [wrapResolvedValue(null), () => {}];
-  const controller = new AbortController();
-  return [wrapPromise(fetchJson(`/users/${data.bestFriendId}`, controller.signal)), () => controller.abort()];
+  return fetchDisposable(`/users/${data.bestFriendId}`);
 });
 
 export const Avatar = iso(`
