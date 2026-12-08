@@ -22,9 +22,9 @@ jobs:
       - name: Build Pico and Puchi
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/puchi... run compile-libs
-      - name: Test Puchi
+      - name: Puchi against both Pico builds
         if: steps.passed.outputs.cache-hit != 'true'
-        run: pnpm exec vitest run libs/puchi/test
+        run: pnpm --filter @isograph/puchi test
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/pico test

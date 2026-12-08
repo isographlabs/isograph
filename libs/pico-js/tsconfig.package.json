@@ -3,5 +3,5 @@
   "compilerOptions": {
     "target": "ES2022"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "field-names.ts", "rename-fields.ts"]
 }

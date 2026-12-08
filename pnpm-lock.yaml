@@ -177,6 +177,9 @@ importers:
 
   libs/pico-js:
     devDependencies:
+      esbuild:
+        specifier: 0.21.5
+        version: 0.21.5
       typescript:
         specifier: 5.6.3
         version: 5.6.3
@@ -193,6 +196,9 @@ importers:
       typescript:
         specifier: 5.6.3
         version: 5.6.3
+      vitest:
+        specifier: ^2.1.2
+        version: 2.1.9(@types/node@22.17.2)(terser@5.43.1)
 
 packages:
 
