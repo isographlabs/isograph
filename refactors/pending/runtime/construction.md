@@ -1,134 +1,129 @@
-# Construction: the minimal model
+# Construction
 
-Status: research, December 7. No code changed. This doc replaces the four drafts that were in `i2/construction/`.
+Status: sketch of the user's model, December 7. No code changed.
 
 ## Model
 
-- The app is one tree of selections that starts at the `__Root` record. An entrypoint is a client field on `Root`. Mounting the entrypoint mounts the app.
-- `__Root` links to the `Query`, `Mutation` and `Subscription` records under `query`, `mutation` and `subscription`. Those records keep fixed ids. Root does not hold their fields directly.
-- There are no network requests in the model. Fetching, reading local storage and opening a subscription are opaque constructors attached to positions in the tree. How a field or type declares its constructors is punted.
-- `construct(entrypoint, { variables, policy })` is the one operation. It walks the tree, starts the constructors whose data is missing, and returns a query ref. Reading the query ref suspends until the data under the read position exists, then renders. Composition stays iso-style: a client field selects other client fields without knowing their selections.
-- The store is normalized and backed by Pico. Identity lives in a per-entity table in `project-config.ts`, not in the tree.
+- An entrypoint is a client field on `Root`. Mounting the entrypoint mounts the app. `__Root` links to the `Query`, `Mutation` and `Subscription` records.
+- Construction is the only operation. `construct(entrypoint, { variables, policy })` returns a query ref. Reading the query ref suspends until its data exists, then renders.
+- The model has no network requests. Fetching, reading local storage and opening a subscription are opaque constructors. How a field or type declares its constructors is punted.
+- Construction traverses the entrypoint's selections and does the right thing at each position: it calls the constructor at that position, traverses what the constructor returns, and calls the nested constructors.
+- Composition stays iso-style. Each client field compiles to one generated function that its parents call, so no logic is copied between entrypoints.
 
-## The IR: one node kind
+## Generated code
+
+The library keeps only these types:
 
 ```ts
-/** Every position in every client field is a Selection. */
-export type Selection = {
-  /** The key of this selection's value in the parent's `data`. Defaults to `field`. */
-  readonly alias?: string;
-  /** The stored field the edge follows. Absent: the edge stays on the same record. */
-  readonly field?: SelectableName;
-  /** A server field's arguments, or a client field's variable bindings. */
-  readonly args?: Arguments;
-  /** The selection applies only when the record's entity is `guard`; otherwise its value is null. */
-  readonly guard?: EntityName;
-  /** Absent: a leaf. An array: the selections at each linked record. A function: the client
-   * field read at the same record, whose resolver produces the value. */
-  readonly select?: ReadonlyArray<Selection> | (() => ClientField);
-  /** A constructor fills the subtree under this position. */
-  readonly ctor?: { readonly name: string; readonly payload: unknown; readonly lazy?: true };
+/** Starts work for `params`, calls `emit` with each value, and returns its cleanup. */
+export type Constructor<TParams, TValue> = (params: TParams, emit: (value: TValue) => void) => () => void;
+
+/** Returns the value, or throws a promise while a constructor above it has not emitted. */
+export type Read<T> = () => T;
+
+export type QueryRef<T> = { readonly read: Read<T>; readonly dispose: () => void };
+
+/** Owns every constructor started below one position, and disposes them together. */
+export type Ctx = {
+  run<TParams, TValue, T>(constructor: Constructor<TParams, TValue>, params: TParams, build: (ctx: Ctx, value: TValue) => Read<T>): Read<T>;
 };
 
-/** The default export of a client field's artifact. An entrypoint is a ClientField on Root. */
-export type ClientField = {
-  readonly name: string;
-  readonly select: ReadonlyArray<Selection>;
-  readonly resolver: (param: ResolverParam) => unknown;
-};
+export type FetchPolicy = { kind: 'Always' } | { kind: 'ReuseRetained' };
+
+export function construct<TVariables, T>(entrypoint: (ctx: Ctx, variables: TVariables) => Read<T>, params: { variables: TVariables; policy: FetchPolicy }): QueryRef<T>;
 ```
 
-Each member exists because a pet demo case needs it. `alias` covers `friendName: firstName`. A missing `field` covers a client field reference, a refinement and `__self`. `guard` covers `asPet`, and the write walk needs it too because a non-`Pet` response object lacks the `Pet` keys. A function `select` is composition, and the thunk keeps each client field one module shared by every entrypoint. `ctor` covers `Root.query` and loadable fields (`lazy`).
-
-The IR holds no identity (entity table), no target entity (the discriminator at write, `link.entityName` at read) and no response keys (recomputed from the field name and arguments with an encoding the compiler and the constructor share). The normalization AST disappears: the write walk reaches every server field through the client fields' `select` thunks. The four reader node kinds and the two normalization node kinds become `Selection`.
-
-## Worked example
+`Root.PetDetailRoute`, the source `field Root.PetDetailRoute($id: ID!) { query { pet(id: $id) { id fullName PetStatsCard PetCheckinsCard(limit: 5) PetBestFriendCard bestFriend { fullName } owner { OwnerBadge } } } }`:
 
 ```ts
-// Root/PetDetailRoute/client_field.ts
-export default (): ClientField => ({
-  name: 'Root.PetDetailRoute',
-  resolver,
-  select: [
-    { field: 'query', ctor: { name: 'graphql', payload: { text: queryText } }, select: [
-      { field: 'pet', args: [['id', { kind: 'Variable', name: 'id' }]], select: [
-        { field: 'id' },
-        { alias: 'fullName', select: fullName },
-        { alias: 'PetStatsCard', select: PetStatsCard },
-        { alias: 'PetCheckinsCard', args: [['limit', { kind: 'Literal', value: 5 }]], select: PetCheckinsCard },
-        { alias: 'PetBestFriendCard', select: PetBestFriendCard },
-      ] },
-    ] },
-  ],
-});
+// Root/PetDetailRoute/construct.ts (generated)
+import { graphql } from '../../project-config'; // the constructor at Root.query
+import queryText from './query_text';
+import type { PetDetailRouteResponse } from './response_type';
+import { resolver } from '../../../PetDetailRoute';
+import { construct as fullName } from '../../Pet/fullName/construct';
+import { construct as PetStatsCard } from '../../Pet/PetStatsCard/construct';
+import { construct as PetCheckinsCard } from '../../Pet/PetCheckinsCard/construct';
+import { construct as PetBestFriendCard } from '../../Pet/PetBestFriendCard/construct';
+import { construct as OwnerBadge } from '../../Owner/OwnerBadge/construct';
+
+export function construct(ctx: Ctx, variables: { id: string }): Read<string> {
+  const query = ctx.run(graphql, { text: queryText, variables }, (ctx, response: PetDetailRouteResponse) => {
+    const pet = response.pet;
+    if (pet === null) {
+      return () => ({ pet: null });
+    }
+    const petFullName = fullName(ctx, pet);
+    const stats = PetStatsCard(ctx, pet);
+    const checkins = PetCheckinsCard(ctx, pet, { limit: 5 });
+    const bestFriendCard = PetBestFriendCard(ctx, pet);
+    const bestFriendFullName = pet.bestFriend === null ? null : fullName(ctx, pet.bestFriend);
+    const ownerBadge = OwnerBadge(ctx, pet.owner);
+    return () => ({
+      pet: {
+        id: pet.id,
+        fullName: petFullName(),
+        PetStatsCard: stats(),
+        PetCheckinsCard: checkins(),
+        PetBestFriendCard: bestFriendCard(),
+        bestFriend: bestFriendFullName === null ? null : { fullName: bestFriendFullName() },
+        owner: { OwnerBadge: ownerBadge() },
+      },
+    });
+  });
+  return () => resolver({ data: query() });
+}
 ```
+
+`Pet.PetBestFriendCard` is a shared function. Every parent that selects it calls it with the response object at its position:
 
 ```ts
-// Pet/PetBestFriendCard/client_field.ts
-export default (): ClientField => ({
-  name: 'Pet.PetBestFriendCard',
-  resolver,
-  select: [
-    { field: 'id' },
-    { field: 'best_friend_relationship', select: [
-      { field: 'picture_together' },
-      { field: 'best_friend', select: [
-        { field: 'id' },
-        { alias: 'friendName', field: 'firstName' },
-        { alias: 'fullName', select: fullName },
-      ] },
-    ] },
-  ],
-});
+// Pet/PetBestFriendCard/construct.ts (generated)
+import type { PetBestFriendCardInput } from './input_type';
+import { resolver } from '../../../PetBestFriendCard';
+import { construct as fullName } from '../fullName/construct';
+
+export function construct(ctx: Ctx, pet: PetBestFriendCardInput): Read<string> {
+  const relationship = pet.best_friend_relationship;
+  const friendFullName = relationship === null ? null : fullName(ctx, relationship.best_friend);
+  return () =>
+    resolver({
+      data: {
+        id: pet.id,
+        best_friend_relationship:
+          relationship === null || friendFullName === null
+            ? null
+            : {
+                picture_together: relationship.picture_together,
+                best_friend: { id: relationship.best_friend.id, friendName: relationship.best_friend.firstName, fullName: friendFullName() },
+              },
+      },
+    });
+}
 ```
 
-These two files, plus the client fields they import, replace today's `entrypoint.ts`, `normalization_ast.ts` and `resolver_reader.ts`. The 241-line normalization AST of `PetDetailRoute` has no counterpart.
+`PetBestFriendCardInput` is the response shape that this field and the fields it selects need. A parent's response type is assignable to it, so the compiler checks composition. No AST exists: each traversal step is a line of generated code.
 
-## The interpreter
+## Registration
 
-```ts
-export function construct(env: Env, root: () => ClientField, p: { variables: Variables; policy: FetchPolicy }): QueryRef;
-export function read(env: Env, ref: QueryRef): unknown; // throws a promise to suspend
-// Internal walks over the same tree: visit (start constructors, record retention), write
-// (a constructor's response into the store), check, read.
-```
+Construction registers two kinds of constructors.
 
-All walks share one switch: guard, constructor, client field, same record, edge. They differ only in the action at an edge. `construct` visits from `__Root`. At a position with a `ctor`, it checks the subtree under the policy. When data is missing, it calls the constructor from `env.constructors`, which writes its result through `write` starting at that position. When the constructor resolves, the visit resumes below the position. Mount is `construct`, then `read`. The `graphql` constructor and its response-key encoding are the only network code.
+1. A constructor triggered by returned data. Example: `PetCheckinsCard` opens a subscription for `pet.id`. Generated code calls `ctx.run(petCheckinsSubscription, { id: pet.id }, build)` during traversal. The subscription's emits rebuild the subtree under that position.
+2. A per-type constructor. Example: every `Pet` gets `isFavorite` initialized. The compiler knows every position whose type is `Pet`, so generated code calls `ctx.run(onPet, { id: pet.id }, build)` at each of them. The ctx runs one instance per (constructor, params) pair.
 
-## Constructors and registrations
+By default the entrypoint owns both kinds. Every `ctx.run` belongs to the query ref's ctx tree, and `dispose` cleans everything up. When a constructor emits again, the subtree below it rebuilds, and a child whose (constructor, params) pair is unchanged keeps running instead of restarting.
 
-- Field constructors sit at `Selection.ctor`. The payload (for GraphQL, the query text of the subtree) depends on the subtree only, so a constructor inside a shared client field carries one payload for every entrypoint. Variable values arrive in the walk's scope.
-- A constructor that starts because data made its position reachable (a subscription for each reachable pet) needs no extra structure. The resumed visit reaches the position, and the query ref owns the run. Runs are deduplicated across query refs by constructor, record and params. A run starts or stops only when the set of records at its position changes, never when data under them changes.
-- A per-type constructor ("every `Pet` written gets `isFavorite`") is keyed by entity, so it sits in the entity table. The store owns it, because a `Pet` written only by a mutation response has no entrypoint. It runs inside the write batch when a record goes from absent to present, so no reader sees the record without it. Garbage collection disposes it with the record.
-- A loadable field is a `lazy` constructor. Its arguments come from a hook at render time and its loads come from user events, so construction skips the position and reading it yields a function that constructs it. That function is the second way to start construction.
+If per-type constructors are owned by the store instead, they fire on every write of a `Pet`, including writes from other entrypoints and from mutations, and they live as long as the record. That needs an identity map keyed by (type, id), which is a normalized store.
 
-## Why the store stays normalized
+## Open question: a normalized store
 
-`SetTagline` while `HomeRoute` and `PetDetailRoute` are mounted shows the cost of dropping it. Normalized, the mutation writes `Pet:0.tagline` once, and Pico reruns `PetSummaryCard` on `Pet:0` on every screen. Per-entrypoint caches leave `HomeRoute` showing the old tagline, and nothing reports it. Every fix that stays inside the model (refetch every ref that holds a `Pet`, or an index from `(typename, id)` to positions) rebuilds identity, which is the normalized store. Per-type constructors need that identity anyway. The same identity also gives cache hits across entrypoints for `IfNecessary`, one subscription for a pet that two screens reach, and agreement when two responses disagree.
+This sketch has no store. Each query ref holds its own constructed values. It saves normalize, check, garbage collection and the identity table. It gives up consistency between screens: after `SetTagline`, a mounted `HomeRoute` keeps showing the old tagline until its own constructor emits again. It also gives up cache hits across entrypoints, so `bestFriend { fullName }` data in one response does not satisfy another entrypoint.
 
-The costs are memory per stored value (a Pico source node per field, unmeasured), a map lookup per field on write and read, reachability garbage collection, and records merged by a wrong identity entry.
+## Open decisions
 
-## IR or generated code
-
-Generated code can call one shared generated function per client field, so it duplicates nothing across entrypoints. The comparison comes down to three things.
-
-- Size. For `Pet.PetBestFriendCard`, measured with esbuild minify and gzip -9, the IR is 226 B gzip. Generated code covering read, write and retention is at least 479 B gzip, and that lower bound omits guards, suspension, check and response keys. Generated code emits one function per walk per client field; the IR adds each walk to the runtime once.
-- Cost of a new walk. Prefetch on hover, devtools, persistence and garbage collection are a new runtime function over existing artifacts under the IR, and a compiler change plus regenerated artifacts in every app under codegen.
-- Read speed. Generated code avoids the per-selection dispatch and stays monomorphic. Nobody has measured the gap. Reads run on mount and after a store change touches a read's records, and resolver results are cached.
-
-Held: the IR is the source of truth. If profiling shows the read walk dominating, the compiler emits generated read functions from the IR for hot client fields only.
-
-## Held position
-
-One IR with one `Selection` kind, constructors at nodes and in the entity table, a small interpreter, a normalized Pico store, data-reachable constructors owned by the query ref, per-type constructors owned by the store. The next step is to measure read speed: the IR interpreter against generated readers on the pet demo.
-
-## Open decisions (held option after the colon)
-
-1. Response keys recomputed from an encoding shared by the compiler and the constructor, or a position-to-key table in the payload: shared encoding.
-2. Per-type constructors declared statically in project config or added by construction: static, so the result does not depend on which entrypoint wrote the record first.
-3. Per-type constructor fires on absent to present only, or on every write: absent to present; values derived from data are derived nodes.
-4. A disposed query ref aborts an in-flight constructor or lets it write: lets it write.
-5. A mutation is a construction (`Root.SetTagline` with policy `Always`) whose query ref reads the mutation output: yes.
-6. `read` suspends on missing data only while a constructor that could write it is pending: yes; otherwise it throws.
-7. `lazy` as an IR flag or a constructor property: IR flag, because the user writes it per selection.
-8. Scalar records and client pointers: not in v0; each adds a branch to the switch, not a node kind.
+- Normalized store or not. No held option. It depends on whether the target apps need consistency between screens.
+- Owner of per-type constructors. Held: the entrypoint, because its lifetime is the query ref's and needs no registry. This holds only while no data reaches the app outside an entrypoint.
+- When a constructor re-runs. Held: only when the constructor above it emits again and its params changed, so an unrelated update does not restart a subscription.
+- Fetch policy without a store. Held: a cache of retained query refs keyed by (entrypoint, variables), so `ReuseRetained` returns a retained ref and `Always` constructs a new one.
+- Positions whose params come from render, such as loadable fields with a `limit` chosen by a hook. Held: construction stores a deferred constructor at that position, and reading calls it. Construction then has two entry points.
+- How fields and types declare constructors. Punted by the user.
