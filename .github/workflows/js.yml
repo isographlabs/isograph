@@ -60,6 +60,12 @@ jobs:
       - name: Build the construction demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter construction-demo build
+      - name: Typecheck the construction demo without React
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter construction-vanilla-demo typecheck
+      - name: Build the construction demo without React
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter construction-vanilla-demo build
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test
