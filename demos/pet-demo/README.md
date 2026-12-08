@@ -12,33 +12,9 @@ pnpm open-pet-demo
 
 The command builds `target/debug/isograph`, builds the extension, restarts a running pet-demo daemon, and opens this directory in VS Code with the extension loaded from source. `vscode-extension/README.md` describes the script and the restart workflow.
 
-## Logging the entrypoint artifacts
-
-From the i2 repo root, after `pnpm install`:
-
-```sh
-pnpm --filter pet-demo log-entrypoints
-```
-
-`scripts/log-entrypoints.cjs` requires `scripts/registerBabel.cjs`, which registers `@babel/register` with `@babel/preset-typescript`, the local `@isograph/babel-plugin`, and `@babel/plugin-transform-modules-commonjs`, so Node compiles each file under `src/` as it is required. The script then requires `HomeRoute`, `PetDetailRoute`, `SpeciesRoute`, and `SetTagline`. Each exports its entrypoint literal as `<Module>Entrypoint`, and the Babel plugin replaces each ``iso(`entrypoint ...`)`` call with an import of the generated `entrypoint.ts` in `src/__isograph/`. The script logs each entrypoint artifact with its `readerArtifact` called:
-
-```text
-{
-  kind: 'Entrypoint',
-  name: 'Query.HomeRoute',
-  queryText: 'query HomeRoute {\n' + ...,
-  normalizationAst: { discriminatorResponseKey: '__typename', root: { entityName: 'Query', id: '__ROOT' }, selections: [ [Object] ] },
-  readerArtifact: { readerAst: [ [Object] ], resolver: [Function: HomeRoute] }
-}
-```
-
-and the same shape for `Query.PetDetailRoute`, `Query.SpeciesRoute`, and `Mutation.SetTagline`. An entrypoint's `readerArtifact` is a function that returns the field's reader artifact, so that loading the entrypoint artifact does not read the reader artifact's module, which imports the field's source file.
-
-The script reads the committed artifacts. It does not run the daemon, so after changing a literal, run the daemon in this directory first.
-
 ## Config
 
-`isograph.config.json` sets `source_files` to `src/**/*.ts`, `schema` to `schema/**/*.graphql`, and `output_directory` to `src`, so the daemon writes artifacts into `src/__isograph/`. It sets `graphql.query_text_format` to `expanded`, so each query text is one selection per line; the default, `collapsed`, is one line. That folder is generated and committed: running the daemon in this directory rewrites it. It holds `iso.ts`, `tsconfig.json`, a param type per field, a parameters type per field with variables, output types and reader artifacts per upstream's reachability rules, an entrypoint, normalization AST, `query_text.ts`, and `query_text.graphql` per entrypoint, and a link type per entity a field is declared on or a pointer points to.
+`isograph.config.json` sets `source_files` to `src/**/*.ts`, `schema` to `schema/**/*.graphql`, and `output_directory` to `src`, so the daemon writes artifacts into `src/__isograph/`. That folder is generated and committed: running the daemon in this directory rewrites it. It holds `iso.ts` and `tsconfig.json` only. The config also sets `graphql.query_text_format` to `expanded`; the compiler still prints each entrypoint's query text to report generation errors, but writes no query text file.
 
 ## Schema
 
@@ -48,7 +24,7 @@ The script reads the committed artifacts. It does not run the daemon, so after c
 
 ## Sources
 
-`iso` is generated into `src/__isograph/iso.ts`; resolvers are typed by their field's generated param type. A field literal's overload returns upstream's `IdentityWithParam<P__f__param>`, so a resolver's `{ data }` parameter needs no annotation: `data` has the type of the field's selection set, a client field selected by another field has the type its resolver returns, and a pointer's resolver must return a link (`{ entityName, id }`, `Link<"E">` from `@isograph/runtime`) of its target. An entrypoint literal has the type of its generated entrypoint artifact. Every file in `src/` calls `iso(...)`. `tsc --noEmit --strict` over `src` passes. `picture` and `picture_together` select the custom scalar `Url`, which is `unknown` because the `isograph` binary's profile maps no custom scalars. Each `field` literal is exported under its field name and immediately called with a resolver function. Each entrypoint literal's artifact is logged.
+`iso` is generated into `src/__isograph/iso.ts`. It has one signature: a literal returns `IdentityWithParam<any>`, so a resolver's `data` is `any`. `tsconfig.json` sets `noImplicitAny` to `false`, because a callback over `any` data has untyped parameters. Every file in `src/` calls `iso(...)`. Each `field` literal is exported under its field name and immediately called with a resolver function.
 
 - `src/Pet.ts`: `field Pet.fullName` with a string description, and `field Pet.bestFriend to Pet` with a nested selection set, whose resolver returns a link to a `Pet` or `null`.
 - `src/Owner.ts`: `entity Owner`, which exists only in the sources; `field Owner.displayName` with no selection set; `field Owner.OwnerBadge`, which selects `displayName`; and `field Pet.owner to Owner!`, whose resolver returns a link to an `Owner`.

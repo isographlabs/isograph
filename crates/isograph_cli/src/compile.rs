@@ -623,9 +623,7 @@ mod generation_tests {
         ProjectArtifacts, ProjectArtifactsError, TopLevelError, UnionWrapper, Wrapper,
         WrapperVariant, project_artifacts,
     };
-    use isograph_extract_typescript::{
-        TypeScriptCustomScalarType, TypeScriptHostLanguage, TypeScriptLiteralContext,
-    };
+    use isograph_extract_typescript::TypeScriptLiteralContext;
     use prelude::Postfix;
 
     use super::project_artifact_sources;
@@ -640,21 +638,9 @@ mod generation_tests {
 
     const QUERY_SCHEMA: &str = "scalar ID\nscalar String\ntype Query { id: ID! name: String }\n";
     const HOME_ROUTE: &str = "export const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
-    const PET: &str = "iso(`entity Pet`)\nexport const firstName = iso(`field Pet.firstName`)(() => 'a');\nexport const lastName = iso(`field Pet.lastName`)(() => 'b');\nexport const fullName = iso(`field Pet.fullName { firstName }`)(() => 'c');\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const HOME_ROUTE_FILES: [&str; 10] = [
-        "Query/HomeRoute/entrypoint.ts",
-        "Query/HomeRoute/normalization_ast.ts",
-        "Query/HomeRoute/output_type.ts",
-        "Query/HomeRoute/param_type.ts",
-        "Query/HomeRoute/query_text.graphql",
-        "Query/HomeRoute/query_text.ts",
-        "Query/HomeRoute/resolver_reader.ts",
-        "Query/__link/output_type.ts",
-        "iso.ts",
-        "tsconfig.json",
-    ];
+    const ARTIFACT_FILES: [&str; 2] = ["iso.ts", "tsconfig.json"];
 
     fn folder() -> ArtifactFolder {
         ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
@@ -766,11 +752,11 @@ mod generation_tests {
     }
 
     #[test]
-    fn the_first_fire_writes_iso_ts_tsconfig_and_the_entrypoints_files() {
+    fn the_first_fire_writes_iso_ts_and_tsconfig() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         let changes = changes(&mut state);
-        assert_eq!(written_paths(changes.reference()), HOME_ROUTE_FILES);
+        assert_eq!(written_paths(changes.reference()), ARTIFACT_FILES);
         assert!(changes.deletes.is_empty());
     }
 
@@ -815,58 +801,6 @@ mod generation_tests {
     }
 
     #[test]
-    fn editing_a_selection_set_writes_that_param_type_and_the_newly_selected_output_type() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Pet.ts", PET);
-        changes(&mut state);
-        present(
-            &mut state,
-            "/tmp/proj/src/Pet.ts",
-            PET.replace("{ firstName }", "{ firstName, lastName }")
-                .as_str(),
-        );
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ["Pet/fullName/param_type.ts", "Pet/lastName/output_type.ts"]
-        );
-    }
-
-    #[test]
-    fn a_description_rewrites_the_param_types_that_select_it_and_not_its_own() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Pet.ts", PET);
-        changes(&mut state);
-        present(
-            &mut state,
-            "/tmp/proj/src/Pet.ts",
-            PET.replace(
-                "field Pet.firstName`",
-                "field Pet.firstName \"The first name.\"`",
-            )
-            .as_str(),
-        );
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ["Pet/fullName/param_type.ts"]
-        );
-    }
-
-    #[test]
-    fn removing_an_entrypoint_deletes_its_artifacts() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        present(&mut state, "/tmp/proj/src/Pet.ts", PET);
-        changes(&mut state);
-        disk_changed(&mut state, "/tmp/proj/src/Home.ts", Presence::Absent);
-        let changes = changes(&mut state);
-        assert_eq!(written_paths(changes.reference()), ["iso.ts"]);
-        assert_eq!(
-            deleted_paths(changes.reference()),
-            HOME_ROUTE_FILES[..8].to_vec()
-        );
-    }
-
-    #[test]
     fn a_parse_error_writes_nothing_until_it_is_fixed() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
@@ -875,7 +809,7 @@ mod generation_tests {
         present(&mut state, "/tmp/proj/src/Broken.ts", "");
         assert_eq!(
             written_paths(changes(&mut state).reference()),
-            HOME_ROUTE_FILES
+            ARTIFACT_FILES
         );
     }
 
@@ -892,7 +826,7 @@ mod generation_tests {
         present(&mut state, "/tmp/proj/src/Other.ts", "");
         assert_eq!(
             written_paths(changes(&mut state).reference()),
-            HOME_ROUTE_FILES
+            ARTIFACT_FILES
         );
     }
 
@@ -903,7 +837,7 @@ mod generation_tests {
         present(&mut state, "/tmp/proj/lib/Broken.ts", BROKEN);
         assert_eq!(
             written_paths(changes(&mut state).reference()),
-            HOME_ROUTE_FILES
+            ARTIFACT_FILES
         );
     }
 
@@ -933,62 +867,7 @@ mod generation_tests {
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
     }
 
-    fn written_text<'a>(changes: &'a ArtifactChanges, path: &str) -> &'a str {
-        changes
-            .writes
-            .iter()
-            .find(|(written, _)| written.0 == path)
-            .map(|(_, text)| text.as_str())
-            .expect("the fire writes this path")
-    }
-
-    #[test]
-    fn an_entrypoint_writes_its_query_text_and_the_raw_query_file() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        let changes = changes(&mut state);
-        assert_eq!(
-            written_text(changes.reference(), "Query/HomeRoute/query_text.graphql"),
-            "query HomeRoute{id}\n"
-        );
-        let module = written_text(changes.reference(), "Query/HomeRoute/query_text.ts");
-        assert!(module.contains("query HomeRoute{id}"), "{module}");
-        let entrypoint = written_text(changes.reference(), "Query/HomeRoute/entrypoint.ts");
-        assert!(entrypoint.contains("queryText: "), "{entrypoint}");
-        assert!(entrypoint.contains("from './query_text'"), "{entrypoint}");
-    }
-
     const INLINED: &str = "export const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
-
-    #[test]
-    fn editing_an_inlined_field_rewrites_its_param_type_reader_the_query_files_and_the_normalization_ast()
-     {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/src/Query.ts", INLINED);
-        changes(&mut state);
-        present(
-            &mut state,
-            "/tmp/proj/src/Query.ts",
-            INLINED
-                .replace("Query.Inner { id }", "Query.Inner { id, name }")
-                .as_str(),
-        );
-        let changes = changes(&mut state);
-        assert_eq!(
-            written_paths(changes.reference()),
-            [
-                "Query/Inner/param_type.ts",
-                "Query/Inner/resolver_reader.ts",
-                "Query/Outer/normalization_ast.ts",
-                "Query/Outer/query_text.graphql",
-                "Query/Outer/query_text.ts",
-            ]
-        );
-        assert_eq!(
-            written_text(changes.reference(), "Query/Outer/query_text.graphql"),
-            "query Outer{id name}\n"
-        );
-    }
 
     #[test]
     fn editing_only_a_resolver_body_rewrites_no_artifact() {
@@ -1020,7 +899,7 @@ mod generation_tests {
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert_eq!(
             written_paths(changes(&mut state).reference()),
-            HOME_ROUTE_FILES
+            ARTIFACT_FILES
         );
     }
 
@@ -1122,64 +1001,5 @@ mod generation_tests {
                 _
             )))
         ));
-    }
-
-    struct UrlProfile;
-
-    impl CompilationProfile for UrlProfile {
-        type HostLanguage = TypeScriptHostLanguage;
-        type NetworkProtocol = graphql_network_protocol::GraphQLNetworkProtocol;
-
-        fn custom_scalar_types() -> BTreeMap<EntityName, TypeScriptCustomScalarType> {
-            BTreeMap::from([(
-                "Url".intern().to(),
-                TypeScriptCustomScalarType {
-                    name: "string",
-                    import: None,
-                },
-            )])
-        }
-    }
-
-    /// Every file the first fire writes for a schema with `Url` and two fields, one selecting it.
-    fn url_project_files<TProfile: CompilationProfile>() -> BTreeMap<ArtifactPath, String> {
-        let mut state = state_of::<TProfile>(output::<TProfile>().wrap_some());
-        present(
-            &mut state,
-            "/tmp/proj/schema/schema.graphql",
-            "scalar Url scalar ID type Query { id: ID! picture: Url! }",
-        );
-        present(
-            &mut state,
-            "/tmp/proj/src/Query.ts",
-            "export const Pic = iso(`field Query.Pic { picture }`)(() => 1);\nexport const Id = iso(`field Query.Id { id }`)(() => 1);\n",
-        );
-        changes(&mut state).writes.into_iter().collect()
-    }
-
-    #[test]
-    fn a_custom_scalar_mapping_changes_only_the_param_types_that_select_it() {
-        let mapped = url_project_files::<UrlProfile>();
-        let unmapped = url_project_files::<TestProfile>();
-        assert_eq!(
-            mapped.keys().collect::<Vec<_>>(),
-            unmapped.keys().collect::<Vec<_>>()
-        );
-        let differing: Vec<&str> = mapped
-            .iter()
-            .filter(|(path, text)| {
-                unmapped.get(path.dereference()) != text.dereference().wrap_some()
-            })
-            .map(|(path, _)| path.0.as_str())
-            .collect();
-        assert_eq!(differing, ["Query/Pic/param_type.ts"]);
-        assert!(
-            mapped[&ArtifactPath("Query/Pic/param_type.ts".to_owned())]
-                .contains("readonly picture: string;")
-        );
-        assert!(
-            unmapped[&ArtifactPath("Query/Pic/param_type.ts".to_owned())]
-                .contains("readonly picture: unknown;")
-        );
     }
 }

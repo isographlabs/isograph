@@ -12,9 +12,7 @@ use prelude::Postfix;
 use regex::Regex;
 use span::WithSpanPostfix;
 use thiserror::Error;
-pub use typescript_artifacts::{
-    ModuleSpecifier, TypeScriptCustomScalarType, TypeScriptGenerationError,
-};
+pub use typescript_artifacts::{ArtifactFormatError, ModuleSpecifier, TypeScriptCustomScalarType};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -61,7 +59,7 @@ static EXTRACT_ISO_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
-    type GenerationError = TypeScriptGenerationError;
+    type GenerationError = Box<ArtifactFormatError>;
     type CustomScalarType = TypeScriptCustomScalarType;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
@@ -95,12 +93,10 @@ impl HostLanguage for TypeScriptHostLanguage {
     }
 
     fn generate_artifacts(
-        project: &ProjectArtifacts<TypeScriptLiteralContext>,
-        options: &GenerationOptions<TypeScriptCustomScalarType>,
-    ) -> Result<Vec<(ArtifactPath, String)>, TypeScriptGenerationError> {
-        typescript_artifacts::generate_artifacts(project, options, |context| {
-            context.const_export_name
-        })
+        _project: &ProjectArtifacts<TypeScriptLiteralContext>,
+        _options: &GenerationOptions<TypeScriptCustomScalarType>,
+    ) -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
+        typescript_artifacts::generate_artifacts()
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {
