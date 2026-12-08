@@ -36,26 +36,28 @@ export const Avatar = iso(`
 ```
 
 ```ts
-// Constructors, provided (how is punted). Each does only its own position's work.
+// Constructors, provided (how is punted). Each does only its own position's work. An input's type is the value type
+// of the constructor that produces it; the compiler generates these.
+type ValueOf<TConstructor extends (...args: never[]) => ItemCleanupPair<unknown>> = ReturnType<TConstructor>[0];
 type UserJson = { name: string; avatarUrl: string; bestFriendId: string | null };
 
 // Root.user: GET /user. Its value is pending.
 export const constructUser: Constructor<{}, {}, PromiseWrapper<UserJson | null>> = () => [wrapPromise(fetchJson('/user')), () => { /* ... */ }];
 
 // User.bestFriend: once its record resolves non-null, GET /users/:bestFriendId. Its value is pending.
-export const constructBestFriend: Constructor<{ record: PromiseWrapper<UserJson | null> }, {}, PromiseWrapper<UserJson | null>> = ({ record }) => [
+export const constructBestFriend: Constructor<{ record: ValueOf<typeof constructUser> }, {}, PromiseWrapper<UserJson | null>> = ({ record }) => [
   wrapPromise(record.promise.then((u) => (u === null || u.bestFriendId === null ? null : fetchJson(`/users/${u.bestFriendId}`)))),
   () => { /* ... */ },
 ];
 
 // User.Avatar: once its record resolves non-null, it is created.
-export const constructAvatar: Constructor<{ record: PromiseWrapper<UserJson | null> }, {}, void> = ({ record }) => {
+export const constructAvatar: Constructor<{ record: ValueOf<typeof constructBestFriend> }, {}, void> = ({ record }) => {
   record.promise.then((f) => { if (f !== null) console.log('creating Avatar'); /* ... */ });
   return [undefined, () => console.log('destroying Avatar')];
 };
 
 // Root.HomePage: receives what it selects, already constructed.
-export const constructHomePage: Constructor<{ user: PromiseWrapper<UserJson | null>; bestFriend: PromiseWrapper<UserJson | null> }, {}, void> = () => {
+export const constructHomePage: Constructor<{ user: ValueOf<typeof constructUser>; bestFriend: ValueOf<typeof constructBestFriend> }, {}, void> = () => {
   console.log('creating HomePage');
   return [undefined, () => console.log('destroying HomePage')];
 };
