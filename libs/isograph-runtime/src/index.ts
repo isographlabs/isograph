@@ -6,7 +6,6 @@ export {
   type FieldInput,
   type FieldNode,
   type FieldParameters,
-  identity,
   type JsonValue,
   loadEntrypoint,
   type LoadPlan,

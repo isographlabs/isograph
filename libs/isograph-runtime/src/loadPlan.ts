@@ -1,6 +1,9 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 
-/** Deduplicated and in dependency order: a node refers only to earlier nodes. The last node is the entrypoint's field. */
+/**
+ * Deduplicated and in dependency order: a node refers only to earlier nodes. Every field in a plan sits on the record the
+ * plan is loaded on. The plan's value is its last node's value.
+ */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
 export type LoadPlanNode = FieldNode | SelectionSetNode;
@@ -10,17 +13,14 @@ export type FieldNode = {
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** The index of the earlier node whose value is `self`. `null` for a field on the root record, whose `self` is null. */
-  readonly parentRecord: number | null;
-  /** Empty for a field with no selection set. */
-  readonly selects: Selects;
+  /** The index of the field's own selection set, whose value becomes `data`. */
+  readonly data: number;
+  /** The selection set written under the field at this use site. `null` when none is written: `name`, not `name {}`. */
+  readonly selectionSet: LoadPlan | null;
 };
 
-/** The field that builds a selection set's value on the record `parentRecord` backs. */
 export type SelectionSetNode = {
   readonly kind: 'SelectionSet';
-  readonly field: () => FieldFn;
-  readonly parentRecord: number;
   readonly selects: Selects;
 };
 
@@ -66,6 +66,10 @@ export type FieldInput = {
   readonly parameters: FieldParameters;
   /** The backing data of the record the field sits on. */
   readonly self: unknown;
+  /** Loads the field's `selectionSet` on the record given, and returns the selection set's value. */
+  readonly getSelectionSet:
+    | ((record: unknown) => ItemCleanupPair<unknown>)
+    | null;
 };
 
 /**
@@ -75,25 +79,22 @@ export type FieldInput = {
 export type FieldFn = (input: never) => ItemCleanupPair<unknown>;
 type UntypedFieldFn = (input: FieldInput) => ItemCleanupPair<unknown>;
 
-/** The field of a selection set: its value is the object of the values the selection set selects. */
-export const identity = ({
-  data,
-}: {
-  readonly data: unknown;
-}): ItemCleanupPair<unknown> => [data, () => {}];
-
 /** The returned cleanup throws on a second call: two owners disposing one value is a caller bug that a no-op would hide. */
 export function loadEntrypoint(
   plan: LoadPlan,
   variables: Variables,
+  record: unknown,
 ): ItemCleanupPair<unknown> {
   const values: unknown[] = [];
   const cleanups: CleanupFn[] = [];
   try {
     for (const [index, node] of plan.entries()) {
-      const field = node.field() as UntypedFieldFn;
-      const [value, cleanup] = field(
-        fieldInput(node, values, index, variables),
+      const [value, cleanup] = construct(
+        node,
+        values,
+        index,
+        variables,
+        record,
       );
       values.push(value);
       cleanups.push(cleanup);
@@ -123,28 +124,29 @@ export function loadEntrypoint(
   ];
 }
 
-function fieldInput(
+function construct(
   node: LoadPlanNode,
   values: ReadonlyArray<unknown>,
   index: number,
   variables: Variables,
-): FieldInput {
+  record: unknown,
+): ItemCleanupPair<unknown> {
   switch (node.kind) {
-    case 'Field':
-      return {
-        data: selectionData(node.selects, values, index),
+    case 'Field': {
+      const field = node.field() as UntypedFieldFn;
+      const selectionSet = node.selectionSet;
+      return field({
+        data: earlierValue(values, node.data, index),
         parameters: substitute(node.args, variables),
-        self:
-          node.parentRecord == null
+        self: record,
+        getSelectionSet:
+          selectionSet == null
             ? null
-            : earlierValue(values, node.parentRecord, index),
-      };
+            : (target) => loadEntrypoint(selectionSet, variables, target),
+      });
+    }
     case 'SelectionSet':
-      return {
-        data: selectionData(node.selects, values, index),
-        parameters: {},
-        self: earlierValue(values, node.parentRecord, index),
-      };
+      return [selectionData(node.selects, values, index), () => {}];
   }
 }
 

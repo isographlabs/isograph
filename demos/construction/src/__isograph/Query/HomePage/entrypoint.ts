@@ -7,4 +7,4 @@ import loadPlan from './load_plan';
 
 // `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, HomePage's value.
 export default () =>
-  loadEntrypoint(loadPlan, {}) as ItemCleanupPair<Component<{}>>;
+  loadEntrypoint(loadPlan, {}, null) as ItemCleanupPair<Component<{}>>;

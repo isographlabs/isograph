@@ -2,11 +2,10 @@
 // React Suspense boundary is a fixed-size `boundary`.
 // Query.HomePage, converted by hand like the fields in User.ts.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { readPromise } from '@isograph/runtime';
+import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { boundary, type Component, element } from './dom';
 import { type Friend, FRIEND_SLOT, FriendList } from './friends';
 import { log } from './log';
-import type { UserCarrier } from './User';
 
 /** A label row. */
 const LABEL = { margin: '0', height: '24px', lineHeight: '24px' };
@@ -27,12 +26,12 @@ const USER_SECTION = {
   flexDirection: 'column',
 };
 
-// data.user is the selection set on the user's record, in User's carrier: readPromise(data.user), the carrier's read,
-// throws the pending promise until the user's record arrives and is null when there is no user. One boundary, "Loading
+// data.user holds the selection set on the user's record: readPromise(data.user) throws the pending promise until the
+// user's record arrives and is null when there is no user. One boundary, "Loading
 // user...", covers the whole user section. Then user.Avatar shows the avatar. readPromise(user.bestFriend) throws,
 // inside its own boundary, until the best friend's record arrives; then the best friend's FriendCard shows the name next
 // to a boundary of its own that shows "Loading image..." until the image is loaded. user.friends is the friends list;
-// the list and each friend show their own fallback, and each friend's image another. Each step of the waterfall is
+// each friend shows its own fallback, and each friend's image another. Each step of the waterfall is
 // visible, and every boundary has a fixed size, so nothing moves when a fallback is replaced.
 
 // export const HomePage = iso(`
@@ -60,7 +59,7 @@ const USER_SECTION = {
 //               return bestFriend === null ? element('span', {}, 'No best friend') : bestFriend.FriendCard({ size: 32 });
 //             }),
 //             element('p', LABEL, 'Friends'),
-//             boundary(FRIENDS_SLOT, 'Loading friends...', () => FriendList({ friends: user.friends })),
+//             element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
 //           );
 //         }),
 //       ),
@@ -71,10 +70,10 @@ export const HomePage = ({
   data,
 }: {
   readonly data: {
-    readonly user: UserCarrier<{
+    readonly user: PromiseWrapper<{
       readonly Avatar: Component<{ size: number }>;
       readonly bestFriend: Friend;
-      readonly friends: UserCarrier<ReadonlyArray<Friend>>;
+      readonly friends: ReadonlyArray<Friend>;
     } | null>;
   };
 }): ItemCleanupPair<Component<{}>> => {
@@ -102,9 +101,7 @@ export const HomePage = ({
                 : bestFriend.FriendCard({ size: 32 });
             }),
             element('p', LABEL, 'Friends'),
-            boundary(FRIENDS_SLOT, 'Loading friends...', () =>
-              FriendList({ friends: user.friends }),
-            ),
+            element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
           );
         }),
       ),

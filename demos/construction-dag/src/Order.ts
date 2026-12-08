@@ -1,18 +1,13 @@
 // The Query and Order entities, and every field on them that OrderSummary's selection reaches except Query.OrderSummary
 // (OrderSummary.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment directly above
 // the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and every field,
-// scalars included, is declared in these files. The runtime knows nothing about time: an Order record's backing data is
-// a PromiseWrapper, and each field decides what to do with that. Every derived value is computed in its field's
+// scalars included, is declared in these files. The runtime knows nothing about time or about what fields return. A
+// field on Order receives the order's JSON as `self`; a field that points to a record decides when that record exists,
+// and only then loads the selection set written under it, through `getSelectionSet`. Every derived value is computed in its field's
 // constructor, once its inputs resolve; reading a value computes nothing. `logged` logs each constructor and destructor
 // call; `log` logs each computed value.
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import {
-  loadEntrypoint,
-  type PromiseWrapper,
-  wrapResolvedValue,
-  type VariableName,
-} from '@isograph/runtime';
-import linePlan from './__isograph/Order/lines/load_plan.ts';
+import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import { type PromiseWrapper, wrapResolvedValue } from '@isograph/runtime';
 import { log, logged } from './log.ts';
 import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
@@ -21,6 +16,7 @@ import {
   fetchDisposable,
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
+import type { OrderLine, ProductJson } from './OrderLine.ts';
 
 type OrderJson = {
   readonly customer: string;
@@ -31,46 +27,63 @@ type OrderJson = {
 };
 
 // Entities, with the type of the data that backs each record. `entity` declarations are not supported, so each entity
-// is a type alias for its backing data. Query is the root entity; its one record is the load plan's root node, whose
-// value is null.
+// is a type alias for its backing data. Query is the root entity; its record's backing data is null.
 
 // iso(`entity Query`)<null>();
-export type Query = null;
 
-// iso(`entity Order`)<PromiseWrapper<OrderJson>>();
-export type Order = PromiseWrapper<OrderJson>;
+// iso(`entity Order`)<OrderJson>();
+export type Order = OrderJson;
 
-// A `to Order` field's value is the data backing an Order record. Nested selections sit on that record.
+// A `to Order` field's value holds the selection set written under it, once the order's record exists.
 
 // export const order = iso(`
 //   field Query.order($id: ID!) to Order
-// `)(({ parameters }): ItemCleanupPair<PromiseWrapper<OrderJson>> =>
-//   logged('Query.order', () => fetchDisposable(`/orders/${parameters.id}`)),
+// `)(({ parameters, getSelectionSet }) =>
+//   logged('Query.order', () => {
+//     const [response, cancel] = fetchDisposable(`/orders/${parameters.id}`);
+//     const [value, dispose] = chainDisposable(response, (json) => {
+//       const [selectionSet, cleanup] = getSelectionSet(json);
+//       return [wrapResolvedValue(selectionSet), cleanup];
+//     });
+//     return [value, () => { dispose(); cancel(); }];
+//   }),
 // );
-export const order = ({
+export const order = <T extends object>({
   parameters,
+  getSelectionSet,
 }: {
   readonly parameters: { readonly id: string };
-}): ItemCleanupPair<PromiseWrapper<OrderJson>> =>
-  logged('Query.order', () => fetchDisposable(`/orders/${parameters.id}`));
+  readonly getSelectionSet: (record: Order) => ItemCleanupPair<T>;
+}): ItemCleanupPair<PromiseWrapper<T>> =>
+  logged('Query.order', () => {
+    const [response, cancel] = fetchDisposable<Order>(
+      `/orders/${parameters.id}`,
+    );
+    const [value, dispose] = chainDisposable<Order, T>(response, (json) => {
+      const [selectionSet, cleanup] = getSelectionSet(json);
+      return [wrapResolvedValue(selectionSet), cleanup];
+    });
+    return [
+      value,
+      () => {
+        dispose();
+        cancel();
+      },
+    ];
+  });
 
 // export const customer = iso(`
 //   field Order.customer
-// `)(({ self }): ItemCleanupPair<PromiseWrapper<string>> =>
-//   logged('Order.customer', () => [mapPromiseWrapper(self, (o) => o.customer), () => {}]),
-// );
+// `)(({ self }) => logged('Order.customer', () => [self.customer, () => {}]));
 export const customer = ({
   self,
 }: {
   readonly self: Order;
-}): ItemCleanupPair<PromiseWrapper<string>> =>
-  logged('Order.customer', () => [
-    mapPromiseWrapper(self, (o) => o.customer),
-    () => {},
-  ]);
+}): ItemCleanupPair<string> =>
+  logged('Order.customer', () => [self.customer, () => {}]);
 
-// The price of one US dollar in `currency`. It does not read `self`, so its request starts when the field is
-// constructed, in parallel with the order's.
+// The price of one US dollar in `currency`. It does not read `self`; its request starts when the field is constructed,
+// which is once the order has arrived, since the field sits on the order's record.
 
 // export const exchangeRate = iso(`
 //   field Order.exchangeRate($currency: String!)
@@ -86,90 +99,91 @@ export const exchangeRate = ({
     fetchDisposable(`/usd-rates/${parameters.currency}`),
   );
 
-/** The value of a line's item plan: the selection set `{ lineTotal }` on that line. */
+/** A line in Order.subtotal's selection: the selection set `{ lineTotal }` on that line. */
 export type LineItem = { readonly lineTotal: PromiseWrapper<number> };
 
 // A list, handled entirely inside this field: loadEntrypoint constructs it once, like any other field, and does not
-// know that its value is a list. Once the order resolves, the field runs loadEntrypoint on the item plan (the selection
-// set under `lines`, in Order.subtotal's literal) once per line, with the line's product id and quantity as variables;
-// the product fetches start in parallel, after the order's fetch ends. The item plan is hand-written; the compiler
-// would generate it. The cleanup destroys every item plan that started; if the order never resolved, no item plan
-// started and there is nothing to destroy.
+// know that its value is a list. The lines are on the order's record. For each line, the field starts the product
+// fetch and loads the selection set written under `lines` on the line's record, whose backing data holds that fetch;
+// the product fetches start in parallel. The cleanup disposes every loaded selection set and cancels every fetch.
 
 // export const lines = iso(`
 //   field Order.lines to Array<OrderLine>
-// `)(({ self }): ItemCleanupPair<PromiseWrapper<ReadonlyArray<LineItem>>> =>
+// `)(({ self, getSelectionSet }) =>
 //   logged('Order.lines', () =>
-//     chainDisposable(self, (o) => {
-//       const items = o.lines.map(({ productId, quantity }) => loadEntrypoint(linePlan, { productId, quantity }));
-//       return [
-//         wrapResolvedValue(items.map(([item]) => item)),
-//         () => items.forEach(([, cleanup]) => cleanup()),
-//       ];
-//     }),
+//     joinCleanups(
+//       ...self.lines.map(({ productId, quantity }) => {
+//         const [product, cancel] = fetchDisposable(`/products/${productId}`);
+//         const [item, cleanup] = getSelectionSet({ productId, quantity, product });
+//         return [item, () => { cleanup(); cancel(); }];
+//       }),
+//     ),
 //   ),
 // );
-export const lines = ({
+export const lines = <T extends object>({
   self,
+  getSelectionSet,
 }: {
   readonly self: Order;
-}): ItemCleanupPair<PromiseWrapper<ReadonlyArray<LineItem>>> =>
+  readonly getSelectionSet: (record: OrderLine) => ItemCleanupPair<T>;
+}): ItemCleanupPair<ReadonlyArray<T>> =>
   logged('Order.lines', () =>
-    chainDisposable(self, (o) => {
-      // `loadEntrypoint` returns `unknown`; the compiler would type the item plan's value.
-      const items = o.lines.map(
-        ({ productId, quantity }) =>
-          loadEntrypoint(linePlan, {
-            ['productId' as VariableName]: productId,
-            ['quantity' as VariableName]: quantity,
-          }) as ItemCleanupPair<LineItem>,
-      );
-      return [
-        wrapResolvedValue<ReadonlyArray<LineItem>>(items.map(([item]) => item)),
-        () => items.forEach(([, cleanup]) => cleanup()),
-      ];
-    }),
+    joinCleanups(
+      ...self.lines.map(({ productId, quantity }): ItemCleanupPair<T> => {
+        const [product, cancel] = fetchDisposable<ProductJson>(
+          `/products/${productId}`,
+        );
+        const [item, cleanup] = getSelectionSet({
+          productId,
+          quantity,
+          product,
+        });
+        return [
+          item,
+          () => {
+            cleanup();
+            cancel();
+          },
+        ];
+      }),
+    ),
   );
 
-// Waits for the list, then for every line's total.
+// Waits for every line's total.
 
 // export const subtotal = iso(`
 //   field Order.subtotal {
 //     lines { lineTotal }
 //   }
 // `)(({ data }): ItemCleanupPair<PromiseWrapper<number>> =>
-//   logged('Order.subtotal', () =>
-//     chainDisposable(data.lines, (items) => [
-//       mapPromiseWrapper(allPromiseWrappers(items.map((item) => item.lineTotal)), (lineTotals) => {
-//         const subtotal = lineTotals.reduce((sum, lineTotal) => sum + lineTotal, 0);
-//         log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
-//         return subtotal;
-//       }),
-//       () => {},
-//     ]),
-//   ),
+//   logged('Order.subtotal', () => [
+//     mapPromiseWrapper(allPromiseWrappers(data.lines.map((item) => item.lineTotal)), (lineTotals) => {
+//       const subtotal = lineTotals.reduce((sum, lineTotal) => sum + lineTotal, 0);
+//       log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
+//       return subtotal;
+//     }),
+//     () => {},
+//   ]),
 // );
 export const subtotal = ({
   data,
 }: {
-  readonly data: { readonly lines: PromiseWrapper<ReadonlyArray<LineItem>> };
+  readonly data: { readonly lines: ReadonlyArray<LineItem> };
 }): ItemCleanupPair<PromiseWrapper<number>> =>
-  logged('Order.subtotal', () =>
-    chainDisposable(data.lines, (items) => [
-      mapPromiseWrapper(
-        allPromiseWrappers(items.map((item) => item.lineTotal)),
-        (lineTotals) => {
-          const subtotal = lineTotals.reduce(
-            (sum, lineTotal) => sum + lineTotal,
-            0,
-          );
-          log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
-          return subtotal;
-        },
-      ),
-      () => {},
-    ]),
-  );
+  logged('Order.subtotal', () => [
+    mapPromiseWrapper(
+      allPromiseWrappers(data.lines.map((item) => item.lineTotal)),
+      (lineTotals) => {
+        const subtotal = lineTotals.reduce(
+          (sum, lineTotal) => sum + lineTotal,
+          0,
+        );
+        log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
+        return subtotal;
+      },
+    ),
+    () => {},
+  ]);
 
 const TAX_RATE = 0.08;
 

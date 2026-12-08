@@ -1,11 +1,10 @@
 // Query.HomePage, converted by hand like the fields in User.tsx.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { readPromise } from '@isograph/runtime';
+import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import type { Component } from './component';
 import { type Friend, FRIEND_SLOT, FriendList } from './friends';
 import { log } from './log';
-import type { UserCarrier } from './User';
 
 /** A label row. */
 const LABEL = { margin: 0, height: 24, lineHeight: '24px' } as const;
@@ -27,13 +26,13 @@ const USER_SECTION = {
   flexDirection: 'column',
 } as const;
 
-// data.user is the selection set on the user's record, in User's carrier: readPromise(data.user), the carrier's read,
-// suspends until the user's record arrives and is null when there is no user. One boundary, "Loading user...", covers
-// the whole user section. Then user.Avatar shows the avatar. readPromise(user.bestFriend) suspends, inside its own
-// boundary, until the best friend's record arrives; then the best friend's FriendCard shows the name, and suspends again,
-// inside its own boundary, until the image is loaded. user.friends is the friends list; the list and each friend
-// suspend inside their own boundaries, and each friend's image inside another. Each step of the waterfall is visible.
-// The reading components are created once per HomePage, in the field's constructor, not on each render.
+// data.user holds the selection set on the user's record: readPromise(data.user) suspends until the user's record
+// arrives and is null when there is no user. One boundary, "Loading user...", covers the whole user section. Then
+// user.Avatar shows the avatar. readPromise(user.bestFriend) suspends, inside its own boundary, until the best friend's
+// record arrives; then the best friend's FriendCard shows the name, and suspends again, inside its own boundary, until
+// the image is loaded. user.friends is the friends list; each friend suspends inside its own boundary, and each friend's
+// image inside another. Each step of the waterfall is visible. The reading components are created once per HomePage, in
+// the field's constructor, not on each render.
 
 // export const HomePage = iso(`
 //   field Query.HomePage {
@@ -57,7 +56,7 @@ const USER_SECTION = {
 //           <Suspense fallback={<span>Loading best friend...</span>}><BestFriend bestFriend={user.bestFriend} /></Suspense>
 //         </div>
 //         <p style={LABEL}>Friends</p>
-//         <Suspense fallback={<div style={{ height: 40 }}>Loading friends...</div>}><FriendList friends={user.friends} /></Suspense>
+//         <FriendList friends={user.friends} />
 //       </>
 //     );
 //   };
@@ -76,10 +75,10 @@ export const HomePage = ({
   data,
 }: {
   readonly data: {
-    readonly user: UserCarrier<{
+    readonly user: PromiseWrapper<{
       readonly Avatar: Component<{ size: number }>;
       readonly bestFriend: Friend;
-      readonly friends: UserCarrier<ReadonlyArray<Friend>>;
+      readonly friends: ReadonlyArray<Friend>;
     } | null>;
   };
 }): ItemCleanupPair<Component<{}>> => {
@@ -110,11 +109,7 @@ export const HomePage = ({
           </Suspense>
         </div>
         <p style={LABEL}>Friends</p>
-        <Suspense
-          fallback={<div style={{ height: 40 }}>Loading friends...</div>}
-        >
-          <FriendList friends={user.friends} />
-        </Suspense>
+        <FriendList friends={user.friends} />
       </>
     );
   };
