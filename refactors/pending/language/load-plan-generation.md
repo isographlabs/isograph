@@ -29,6 +29,7 @@ Decided by the user:
 - U1. One node kind. There is no `Condition`, refinement node, discriminator node, or `@include`/`@skip` node in the merged tree or the load plan. A refinement `asUser { ... }` is a field whose value is the record if it is a `User` and `null` otherwise, and the positions under it sit on that value. Null is handled by fields: a field whose record's backing data is `null` returns `null`. The runtime never skips a node; iso-type-annotations.md O6 is rejected.
 - U2. The milestone order is REST load plans first, then the deduplicated merged tree as the input to GraphQL query generation.
 - U3. Empty selection sets are valid, as upstream (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:897-903`): `field User.X {}` and `user {}` select nothing, and their `selects` is empty. A selection-set node over an empty selection set still waits for its record through the entity's carrier.
+- U4. A `to T` selection without a selection set is valid: `bestFriend` selects the position's value, the backing data of the record, and creates no selection-set node. `bestFriend {}` selects a selection-set node with empty `selects`. Today's `MissingSelectionSet` (`merged_selection.rs:232`, `:1167`) does not apply to load plans.
 
 Open, each with the held option:
 
@@ -44,6 +45,7 @@ Open, each with the held option:
 - L10. Entrypoints. Upstream accepts only a client field and rejects a client pointer (`../isograph/crates/isograph_schema/src/memoized/entrypoint_access.rs:62-104`). i2 rejects source entities (`entrypoint.rs:48`) and accepts pointers. Held: an entrypoint on a source entity is valid, with node 0 `identity`; a client pointer entrypoint is an error, as upstream.
 - L11. Cycles. Upstream recurses until the stack overflows (`CMS:493-494`). Held: a field that reaches itself through any chain of selections, `to` and list selections included, is `InlineCycle`, as i2 reports for inlining (`merged_selection.rs:1352`). Cost: a recursive component (`Comment.Thread { replies { Thread } }`) cannot be written. Allowing it needs a nested plan that refers to itself, which this doc does not plan.
 - L12. A naming conflict between two pending docs. iso-type-annotations.md names node 0 of an item plan `element`; store-integration.md names the same function `returnSelf`. Held: `returnSelf`, which describes what the function does in both uses. iso-type-annotations.md's `element` is renamed.
+- L15. A `to [T]` selection without a selection set (`friends`). The list field runs one item plan per element, and its value is the item plans' values. Options: (a) the item plan's value is node 0, the element's backing data, and a list position selected both bare and with a selection set is `ItemValueConflict`; (b) a bare selection gets its own list position, so the key gains whether the selection has a selection set; (c) a bare selection contributes nothing, and receives whatever the other selectors' item plan returns. Held: (a). (b) constructs the list field twice for two selectors, against L5; (c) gives a selector a value shaped by selections it did not write.
 - L13. Import names. The hand-written plans import `name`, `avatarUrl` and so on unqualified. Held: generated imports are qualified (`import { name as User__name } from '../../../User'`), because two entities can each declare a field named `name` in different modules.
 
 ## The merged tree
@@ -65,8 +67,8 @@ pub struct MergedPlan {
 pub enum PlanValue {
     /// The entrypoint's field, a position on the root record.
     Position(SelectionKey),
-    /// An item plan's value: the merged selection set on the element's record.
-    SelectionSet(SelectionSetView),
+    /// An item plan's value.
+    Item(ItemValue),
 }
 
 /// The positions on one record, by key.
@@ -93,12 +95,20 @@ pub enum PositionTarget {
     Items(MergedItems),
 }
 
-/// The item plan of a list position: the positions on the element's record, and the union of every selector's
-/// selection set, which is the item plan's value.
+/// The item plan of a list position: the positions on the element's record, and the item plan's value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergedItems {
     pub record: MergedRecord,
-    pub value: SelectionSetView,
+    pub value: ItemValue,
+}
+
+/// What an item plan returns (L15).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ItemValue {
+    /// Every selector selected the list without a selection set: node 0, the element's backing data.
+    Element,
+    /// The union of every selector's selection set.
+    SelectionSet(SelectionSetView),
 }
 
 /// A selection set as one selector wrote it, resolved to positions. In written order, no alias twice.
@@ -160,10 +170,10 @@ pub struct TemplateSelection {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TemplateShape {
     Value,
-    /// The selection set under a `to T` selection, on `T`.
-    Record(TemplateSelectionSet),
-    /// The selection set under a `to [T]` selection, on `T`.
-    Items(TemplateSelectionSet),
+    /// A `to T` selection. `Some`: the selection set under it, on `T`. `None`: selected without one (U4).
+    Record(Option<TemplateSelectionSet>),
+    /// A `to [T]` selection. `Some`: the selection set under it, on `T`. `None`: selected without one (L15).
+    Items(Option<TemplateSelectionSet>),
 }
 ```
 
@@ -281,11 +291,21 @@ pub enum LoadPlanError {
     #[error("{0}")]
     Field(FieldSelectionMapError),
     #[error("{0}")]
-    ItemAliasConflict(ItemAliasConflict),
+    ItemConflict(ItemConflict),
     #[error("`{0}` is not a client field, so it cannot be an entrypoint.")]
     EntrypointNotClientField(SelectableKey),
     #[error("`{0}` comes from the network protocol; its entrypoint needs the protocol's root nodes.")]
     ProtocolEntrypoint(EntityName),
+}
+
+/// Two selectors of one list position that one item plan cannot serve.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
+pub enum ItemConflict {
+    #[error("{0}")]
+    #[from]
+    Alias(ItemAliasConflict),
+    #[error("`{0}` is selected both with and without a selection set; a list position has one item plan (L15).")]
+    Value(SelectableKey),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -377,14 +397,15 @@ struct Instantiated {
 
 impl MergedRecord {
     /// Both records' positions; one key's two positions merged. Caller: `instantiate`.
-    fn merge(self, other: MergedRecord) -> Result<MergedRecord, ItemAliasConflict>;
+    fn merge(self, other: MergedRecord) -> Result<MergedRecord, ItemConflict>;
 }
 
 impl MergedPosition {
-    /// Two positions of one key. `Value` with `Value`; `Record` merges the records; `Items` merges the records and
-    /// unions the values. One key has one field and one template, so the targets always have the same variant and
+    /// Two positions of one key. `Value` with `Value`; `Record` merges the records; `Items` merges the records, and
+    /// the values: `Element` with `Element`, two selection sets by `SelectionSetView::union`, and one of each is
+    /// `ItemConflict::Value`. One key has one field and one template, so the targets always have the same variant and
     /// `reads` are equal.
-    fn merge(self, other: MergedPosition) -> Result<MergedPosition, ItemAliasConflict>;
+    fn merge(self, other: MergedPosition) -> Result<MergedPosition, ItemConflict>;
 }
 
 impl SelectionSetView {
@@ -499,7 +520,7 @@ pub fn entrypoint_root<TProfile: CompilationProfile>(
 
 1. `selectable_named(parent, name)`; a `Server` selectable is `ProtocolSelectableInLoadPlan`.
 2. `merged_arguments(context, selection.arguments)`, then `field_variables` of the selected field: `undeclared_argument` is `UnknownFieldArgument`; each declared variable takes the passed value, else its default, else `MissingFieldArgument` (the rule at `merged_selection.rs:1251-1272`, moved).
-3. The shape. `ClientField` with a selection set is `SelectionSetOnLeaf`; without one, `Value`. `ClientPointer(Parsed(target))` goes through `pointer_shape` (`Err` is `UnsupportedTarget`); a missing selection set is `MissingSelectionSet`; `Record(T)` and `List(T)` template the nested set on `T`. `ClientPointer(Unparsed)` is `UnparsedSelection`.
+3. The shape. `ClientField` with a selection set is `SelectionSetOnLeaf`; without one, `Value`. `ClientPointer(Parsed(target))` goes through `pointer_shape` (`Err` is `UnsupportedTarget`); `Record(T)` and `List(T)` template the nested set on `T` when there is one, and are `Record(None)` and `Items(None)` when there is none. `ClientPointer(Unparsed)` is `UnparsedSelection`.
 4. `alias` is `reader_alias` or the name; `location` is the selection name's span with the literal's offset.
 
 `entrypoint_load_plans(entity, selectable)`:
@@ -514,14 +535,14 @@ pub fn entrypoint_root<TProfile: CompilationProfile>(
 
 1. `arguments = substitute_arguments(selection.arguments, values)`; `key = SelectionKey { name, arguments }`.
 2. `callee = field_template(selection.field)`; `callee_values` maps each of its variables to its value in `arguments`; `reads = instantiate(callee.selection_set, callee_values)` when present. These positions sit on the same record.
-3. By shape: `Value` gives target `Value` and entry `Position(key)`. `Record(nested)` gives `inner = instantiate(nested, values)`, target `Record(inner.record)`, entry `Record(RecordView { position: key, selection_set: inner.view })`. `Items(nested)` gives `inner = instantiate(nested, values)`, target `Items(MergedItems { record: inner.record, value: inner.view })`, entry `Position(key)`. The nested set uses `values`, the selector's variables, not `callee_values`.
+3. By shape: `Value` gives target `Value` and entry `Position(key)`. `Record(None)` gives target `Record(MergedRecord::default())` and entry `Position(key)`. `Items(None)` gives target `Items(MergedItems { record: MergedRecord::default(), value: Element })` and entry `Position(key)`. `Record(Some(nested))` gives `inner = instantiate(nested, values)`, target `Record(inner.record)`, entry `Record(RecordView { position: key, selection_set: inner.view })`. `Items(Some(nested))` gives `inner = instantiate(nested, values)`, target `Items(MergedItems { record: inner.record, value: SelectionSet(inner.view) })`, entry `Position(key)`. The nested set uses `values`, the selector's variables, not `callee_values`.
 4. The contribution is `reads.record` merged with the one position; the record is the fold of every contribution with `MergedRecord::merge`; the view is the entries in order.
 
 `emit_plan(merged, records)`:
 
 1. Node 0 is `merged.root`.
-2. The value: `Position(key)` is `position(merged.record, 0, records, key)`'s node; `SelectionSet(view)` is `SelectionSet(selects(merged.record, 0, records, view))` on node 0. It is pushed last, without the dedupe lookup, so the last node is always the value.
-3. `position`: if `(record_node, key)` is in `positions`, that index. Otherwise the reads' selects first (post-order), then for `Items(items)`: `emit_plan(MergedPlan { root: Element, record: items.record, value: SelectionSet(items.value) }, records ++ [key])` into `item_plans` at `ItemPlanPath { records, list: key }`; then `push(Source(SourceNode { field, arguments: key.arguments, selects, item }))` on `record_node`.
+2. The value: `Position(key)` is `position(merged.record, 0, records, key)`'s node; `Item(SelectionSet(view))` is `SelectionSet(selects(merged.record, 0, records, view))` on node 0, pushed last without the dedupe lookup, so the last node is always the value; `Item(Element)` pushes nothing, and node 0 is the plan's only node and its value.
+3. `position`: if `(record_node, key)` is in `positions`, that index. Otherwise the reads' selects first (post-order), then for `Items(items)`: `emit_plan(MergedPlan { root: Element, record: items.record, value: Item(items.value) }, records ++ [key])` into `item_plans` at `ItemPlanPath { records, list: key }`; then `push(Source(SourceNode { field, arguments: key.arguments, selects, item }))` on `record_node`.
 4. `record_view`: the record node is `position(record, record_node, records, view.position)`; the child record is that position's `Record` target; its selects are `selects(child, child_node, records ++ [view.position], view.selection_set)`; then `push(SelectionSet(selects))` on `child_node`.
 5. `selects`: each entry in order, `Position(key)` through `position`, `Record(view)` through `record_view`.
 
