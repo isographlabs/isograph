@@ -36,7 +36,15 @@ const USER_SECTION = {
 
 // export const HomePage = iso(`
 //   field Query.HomePage {
-//     user { Avatar bestFriend { FriendCard } friends { FriendCard } }
+//     user {
+//       Avatar
+//       bestFriend {
+//         FriendCard
+//       }
+//       friends {
+//         FriendCard
+//       }
+//     }
 //   }
 // `)(({ data }): ItemCleanupPair<Component<{}>> => {
 //   console.log('creating HomePage');
