@@ -1,56 +1,40 @@
-# Construction: pet demo sketch
+# Construction: pet demo sketch over Pico
 
 ```ts
-// @isograph/runtime: the whole runtime
-export type Constructor<P, T> = (params: P, emit: (value: T) => void) => () => void; // returns dispose
+// @isograph/runtime: the whole runtime; caching, invalidation and lifetime come from Pico
+import { readDerivedOutsideComputation, releaseRetain, retainDerivedNode, type CallingNode, type DerivedNode } from '@isograph/pico-js';
 
-/** For each value `outer` emits, dispose the previous inner constructor, start `inner(value)`, and forward its values. */
-export function switchMap<P, A, B>(outer: Constructor<P, A>, inner: (value: A) => Constructor<void, B>): Constructor<P, B> {
-  return (params, emit) => {
-    let disposeInner = () => {};
-    const disposeOuter = outer(params, (value) => {
-      disposeInner();
-      disposeInner = inner(value)(undefined, emit);
-    });
-    return () => { disposeInner(); disposeOuter(); };
+/** What a data source writes into its source node: nothing yet, or a function that reads the data inside a computation. */
+export type Loadable<T> = { kind: 'Pending'; promise: Promise<void> } | { kind: 'Ready'; data: (callingNode: CallingNode) => T };
+export type Result<T> = { kind: 'Pending'; promise: Promise<void> } | { kind: 'Ready'; value: T };
+
+export type Ref<T> = { readonly node: DerivedNode<Result<T>>; readonly read: () => T };
+
+/** One entrypoint node per params, so calling the entrypoint twice with equal params reads the same node. */
+export function memoByParams<P, T>(create: (params: P) => DerivedNode<Result<T>>): (params: P) => Ref<T> {
+  const nodes = new Map<string, DerivedNode<Result<T>>>();
+  return (params) => {
+    const key = JSON.stringify(params);
+    const node = nodes.get(key) ?? create(params);
+    nodes.set(key, node);
+    return {
+      node,
+      read: () => {
+        const result = readDerivedOutsideComputation(node);
+        if (result.kind === 'Pending') throw result.promise;
+        return result.value;
+      },
+    };
   };
 }
 
-/** Starts every constructor; emits the array of their latest values once each has emitted, and again on every later emit. */
-export function all<T>(constructors: ReadonlyArray<Constructor<void, T>>): Constructor<void, ReadonlyArray<T>> {
-  return (_, emit) => {
-    // ...
-    return () => { /* dispose each */ };
-  };
-}
-
-/** A constructor that emits once and never needs disposing. */
-export const just = <T>(value: T): Constructor<void, T> => (_, emit) => { emit(value); return () => {}; };
-
-export type Ref<T> = { readonly read: () => T; readonly dispose: () => void; readonly subscribe: (listener: () => void) => () => void };
-
-/** Starts `constructor`. `read` throws a promise until the first emit, then returns the latest value. */
-export function mount<P, T>(constructor: Constructor<P, T>, params: P): Ref<T> {
-  let state: { kind: 'Pending'; promise: Promise<void>; resolve: () => void } | { kind: 'Ready'; value: T };
-  let resolve = () => {};
-  state = { kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }), resolve };
-  const listeners = new Set<() => void>();
-  const dispose = constructor(params, (value) => {
-    const pending = state.kind === 'Pending' ? state : null;
-    state = { kind: 'Ready', value };
-    pending?.resolve();
-    listeners.forEach((listener) => listener());
-  });
-  return {
-    read: () => { if (state.kind === 'Pending') throw state.promise; return state.value; },
-    dispose,
-    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  };
-}
-
-/** Suspends until the first emit; re-renders on every later emit. */
+/** Suspends while the entrypoint is pending; retains its node while mounted and re-renders when its value changes. */
 export function useRead<T>(ref: Ref<T>): T {
-  useSyncExternalStore(ref.subscribe, () => { try { return ref.read(); } catch { return undefined; } });
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const retain = retainDerivedNode(ref.node, rerender);
+    return () => releaseRetain(retain);
+  }, [ref]);
   return ref.read();
 }
 ```
@@ -99,14 +83,8 @@ export const PetBestFriendCard = iso(`
 
 ```ts
 // src/__isograph/Root/PetDetailRoute/entrypoint.ts: generated; Babel replaces iso(`entrypoint Root.PetDetailRoute`) with this
-import { mount } from '@isograph/runtime';
-import { PetDetailRouteConstructor } from './constructor';
-export default (params: { id: string }) => mount(PetDetailRouteConstructor, params);
-```
-
-```ts
-// src/__isograph/Root/PetDetailRoute/constructor.ts: generated
-import { switchMap, just, type Constructor } from '@isograph/runtime';
+import { createDerivedNode, readSource } from '@isograph/pico-js';
+import { memoByParams } from '@isograph/runtime';
 import { graphql } from '../../project-config';
 import queryText from './query_text';
 import type { PetDetailRouteResponse } from './response_type';
@@ -114,11 +92,15 @@ import { resolver } from '../../../PetDetailRoute';
 import { read as fullName } from '../../Pet/fullName/reader';
 import { read as PetBestFriendCard } from '../../Pet/PetBestFriendCard/reader';
 
-export const PetDetailRouteConstructor: Constructor<{ id: string }, string> = (variables, emit) =>
-  switchMap(graphql, (response: PetDetailRouteResponse) => {
-    const pet = response.pet;
-    return just(
-      resolver({
+export default memoByParams((variables: { id: string }) => {
+  const source = graphql<PetDetailRouteResponse>(queryText, variables); // a source node the fetch writes into
+  return createDerivedNode((callingNode) => {
+    const loadable = readSource(callingNode, source);
+    if (loadable.kind === 'Pending') return loadable;
+    const pet = loadable.data(callingNode).pet;
+    return {
+      kind: 'Ready',
+      value: resolver({
         data: {
           query: {
             pet: pet === null ? null : {
@@ -130,13 +112,14 @@ export const PetDetailRouteConstructor: Constructor<{ id: string }, string> = (v
           },
         },
       }),
-    );
-    // a reader with constructors inside (e.g. a subscription) would be a Constructor, combined here with `all`
-  })({ text: queryText, variables }, emit);
+    };
+  });
+});
 ```
 
 ```ts
-// src/__isograph/Pet/PetBestFriendCard/reader.ts: generated; a pure function, shared by every parent that selects it
+// src/__isograph/Pet/PetBestFriendCard/reader.ts: generated; a pure function shared by every parent that selects it
+// (a reader whose result should be cached on its own becomes a derived node read with readDerived)
 import type { PetBestFriendCardInput } from './input_type';
 import { resolver } from '../../../PetBestFriendCard';
 import { read as fullName } from '../fullName/reader';
@@ -167,7 +150,7 @@ export type PetBestFriendCardInput = {
 ```
 
 ```ts
-// src/__isograph/Root/PetDetailRoute/response_type.ts: generated, the shape `graphql` emits for this query
+// src/__isograph/Root/PetDetailRoute/response_type.ts: generated, the shape the query's data has
 import type { PetBestFriendCardInput } from '../../Pet/PetBestFriendCard/input_type';
 export type PetDetailRouteResponse = {
   readonly pet: (PetBestFriendCardInput & {
@@ -179,35 +162,40 @@ export type PetDetailRouteResponse = {
 ```
 
 ```ts
-// src/__isograph/project-config.ts: generated, hard coded for now; caching and fetch policy live inside the constructor
-import type { Constructor } from '@isograph/runtime';
-const cache = new Map<string, unknown>();
-export const graphql: Constructor<{ text: string; variables: object }, unknown> = (params, emit) => {
-  const key = params.text + JSON.stringify(params.variables);
-  if (cache.has(key)) { emit(cache.get(key)); return () => {}; }
-  let live = true;
-  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: params.text, variables: params.variables }) })
+// src/__isograph/project-config.ts: generated, hard coded for now; the plain data source: fetch, then write the response
+import { createSourceNode, writeSource, type SourceNode } from '@isograph/pico-js';
+import type { Loadable } from '@isograph/runtime';
+
+export function graphql<T>(text: string, variables: object): SourceNode<Loadable<T>> {
+  let resolve = () => {};
+  const source = createSourceNode<Loadable<T>>({ kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }) });
+  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: text, variables }) })
     .then((response) => response.json())
-    .then((body) => { cache.set(key, body.data); if (live) emit(body.data); });
-  return () => { live = false; };
-};
+    .then((body) => {
+      writeSource(source, { kind: 'Ready', data: () => body.data });
+      resolve();
+    });
+  return source;
+}
 ```
 
 ```ts
 // project-config.ts, alternative: a normalized store; the generated code above is unchanged
-import { normalize, view, watch, type Store } from '@isograph/normalized-store'; // optional package
+import { normalize, view, type Store } from '@isograph/normalized-store'; // optional package; its records are Pico source nodes
+
 const store: Store = new Map();
-export const graphql: Constructor<{ text: string; variables: object }, unknown> = (params, emit) => {
-  let live = true;
-  let unwatch = () => {};
-  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: params.text, variables: params.variables }) })
+
+export function graphql<T>(text: string, variables: object): SourceNode<Loadable<T>> {
+  let resolve = () => {};
+  const source = createSourceNode<Loadable<T>>({ kind: 'Pending', promise: new Promise<void>((r) => { resolve = r; }) });
+  fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: text, variables }) })
     .then((response) => response.json())
     .then((body) => {
-      if (!live) return;
-      const root = normalize(store, body.data /* , ... */); // writes records, returns the root link
-      unwatch = watch(store, root, () => emit(view(store, root))); // a later write to a reached record re-emits
-      emit(view(store, root)); // getters that read the record's fields; a link field's getter returns view(store, target)
+      const root = normalize(store, body.data /* , ... */); // writeSource on each record field it changes
+      // view: getters that readSource each field with callingNode, so a later write to any reached field recomputes the entrypoint
+      writeSource(source, { kind: 'Ready', data: (callingNode) => view(callingNode, store, root) as T });
+      resolve();
     });
-  return () => { live = false; unwatch(); };
-};
+  return source;
+}
 ```
