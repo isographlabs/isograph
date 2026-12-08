@@ -1,9 +1,0 @@
-query EmptyStats($id: ID!) {
-  pet____id___v_id: pet(id: $id) {
-    __typename
-    id
-    stats {
-      __typename
-    }
-  }
-}

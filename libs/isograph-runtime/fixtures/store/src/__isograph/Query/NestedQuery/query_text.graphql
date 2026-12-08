@@ -1,7 +1,0 @@
-query NestedQuery {
-  greeting
-  query {
-    __typename
-    tags
-  }
-}

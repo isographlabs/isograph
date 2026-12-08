@@ -19,8 +19,6 @@
     "@isograph/disposable-types": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.3",
-    "@isograph/babel-plugin": "workspace:*",
     "typescript": "5.6.3",
     "vitest": "^2.1.2"
   },

@@ -28,7 +28,7 @@ export type ExtractParameters<T> = T extends {
   ? P
   : Variables;
 
-/** What `read` calls a resolver with. */
+/** The parameter a field's resolver receives. */
 export type ResolverParam<TEntityName extends EntityName = EntityName> = {
   readonly data: SelectionSetData;
   readonly parameters: Variables;

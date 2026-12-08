@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+PATH="${PATH}:/opt/homebrew/bin:${HOME}/.local/share/mise/shims"
+
+if ! paths=$(git rev-parse --path-format=absolute --git-common-dir --git-dir --show-toplevel --git-path index 2>/dev/null); then
   echo "precommit-in-worktree: not a git worktree" >&2
   exit 1
 fi
-
-PATH="${PATH}:/opt/homebrew/bin:${HOME}/.local/share/mise/shims"
-
-common=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)" && pwd -P)
-git_dir=$(git rev-parse --path-format=absolute --git-dir)
-toplevel=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+{
+  IFS= read -r common
+  IFS= read -r git_dir
+  IFS= read -r toplevel
+  IFS= read -r index_file
+} <<<"$paths"
+common=$(cd "$common" && pwd -P)
+toplevel=$(cd "$toplevel" && pwd -P)
 wt="$(cd "$common/.." && pwd -P)-precommit"
 
 if [[ "$toplevel" == "$wt" ]]; then
   echo "precommit-in-worktree: refusing to commit from the dedicated precommit worktree $wt" >&2
-  exit 1
-fi
-
-if [[ -n "$(git ls-files --unmerged)" ]]; then
-  echo "Unmerged files. Resolve before committing." >&2
-  exit 1
-fi
-
-intent=$(git diff --no-ext-diff --ignore-submodules --diff-filter=A --name-only || true)
-if [[ -n "$intent" ]]; then
-  echo "Intent-to-add files in the index. git add them for real, or git reset them, before committing." >&2
-  echo "$intent" >&2
   exit 1
 fi
 
@@ -50,15 +42,25 @@ os.execvp("bash", ["bash", script] + rest)
 ' "$lockfile" "$0" "$@"
 fi
 
+if [[ -n "$(git ls-files --unmerged)" ]]; then
+  echo "Unmerged files. Resolve before committing." >&2
+  exit 1
+fi
+
+intent=$(git diff --no-ext-diff --ignore-submodules --diff-filter=A --name-only || true)
+if [[ -n "$intent" ]]; then
+  echo "Intent-to-add files in the index. git add them for real, or git reset them, before committing." >&2
+  echo "$intent" >&2
+  exit 1
+fi
+
 local_env_vars=$(git rev-parse --local-env-vars)
-index_file=$(git rev-parse --path-format=absolute --git-path index)
 tree=$(git write-tree)
 parents=()
 from_ref_args=(--all-files)
-if git rev-parse --verify --quiet HEAD >/dev/null; then
-  parent=$(git rev-parse HEAD)
+if parent=$(git rev-parse --verify --quiet HEAD); then
   parents=(-p "$parent")
-  from_ref_args=(--from-ref "$parent" --to-ref HEAD --files .)
+  from_ref_args=(--from-ref "$parent" --to-ref HEAD)
 fi
 if [[ -f "$git_dir/MERGE_HEAD" ]]; then
   while read -r p; do
@@ -81,11 +83,12 @@ if [[ -e "$wt/.git" ]]; then
   fi
   git -C "$wt" reset --hard "$snapshot"
   git -C "$wt" clean -fd
+  manifests=$'\n'$(git -C "$wt" ls-files -- ':(glob)crates/*/Cargo.toml' ':(glob)crates/*/package.json' ':(glob)libs/*/Cargo.toml' ':(glob)libs/*/package.json')$'\n'
   for dir in "$wt"/crates/*/ "$wt"/libs/*/; do
     [[ -d "$dir" ]] || continue
     rel=${dir#"$wt"/}
     rel=${rel%/}
-    if [[ -z "$(git -C "$wt" ls-files -- "$rel/Cargo.toml" "$rel/package.json")" ]]; then
+    if [[ "$manifests" != *$'\n'"$rel/Cargo.toml"$'\n'* && "$manifests" != *$'\n'"$rel/package.json"$'\n'* ]]; then
       git -C "$wt" clean -ffdXq -- "$rel"
       if [[ -d "$dir" && -z "$(ls -A "$dir")" ]]; then
         rmdir "$dir"
@@ -107,16 +110,25 @@ if [[ -f "$wt/pnpm-lock.yaml" ]]; then
     echo "precommit-in-worktree: pnpm not on PATH" >&2
     exit 1
   fi
-  (cd "$wt" && pnpm install --frozen-lockfile)
+  # The index entries of every file pnpm install reads, including the node and
+  # pnpm versions mise pins. When they match the last successful install,
+  # node_modules already holds that install.
+  install_inputs=$(git -C "$wt" ls-files -s -- pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches mise.toml .node-version .tool-versions ':(glob)**/package.json' | git hash-object --stdin)
+  install_stamp="$wt/node_modules/.precommit-install-inputs"
+  if [[ ! -f "$install_stamp" || "$(<"$install_stamp")" != "$install_inputs" ]]; then
+    (cd "$wt" && pnpm install --frozen-lockfile)
+    mkdir -p "$wt/node_modules"
+    echo "$install_inputs" >"$install_stamp"
+  fi
 fi
 
-if ! command -v pre-commit >/dev/null; then
-  echo "precommit-in-worktree: pre-commit not on PATH" >&2
+if ! command -v prek >/dev/null; then
+  echo "precommit-in-worktree: prek not on PATH (brew install prek)" >&2
   exit 1
 fi
 
 set +e
-(cd "$wt" && pre-commit run "${from_ref_args[@]}" --hook-stage pre-commit)
+(cd "$wt" && prek run "${from_ref_args[@]}" --stage pre-commit)
 status=$?
 set -e
 if [[ "$status" -ne 0 ]]; then
