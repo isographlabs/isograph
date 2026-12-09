@@ -12,9 +12,13 @@ import {
   user,
 } from '../../../HomePage';
 
+// `mergedSelectionSet` holds every field selected on one record, each once, in the order they are constructed. A
+// field's own braces are a SelectionSet node before it, named by `dataIndex`.
+// `selectionSets` holds one entry per distinct braces written under the field. A selection names a field of the
+// merged selection set by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
 const loadPlan: LoadPlan = {
   // on the Query record
-  nestedPlan: [
+  mergedSelectionSet: [
     // 0
     {
       kind: 'Field',
@@ -22,14 +26,14 @@ const loadPlan: LoadPlan = {
       args: [],
       dataIndex: null,
       // on the user's record
-      nestedPlan: [
+      mergedSelectionSet: [
         // 0.0
         {
           kind: 'Field',
           field: () => name,
           args: [],
           dataIndex: null,
-          nestedPlan: null,
+          mergedSelectionSet: null,
         },
         // 0.1
         {
@@ -37,7 +41,7 @@ const loadPlan: LoadPlan = {
           field: () => email,
           args: [],
           dataIndex: null,
-          nestedPlan: null,
+          mergedSelectionSet: null,
         },
         // 0.2
         {
@@ -45,10 +49,10 @@ const loadPlan: LoadPlan = {
           field: () => bestFriendId,
           args: [],
           dataIndex: null,
-          nestedPlan: null,
+          mergedSelectionSet: null,
         },
         // 0.3. bestFriend's braces: { bestFriendId }
-        { kind: 'SelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, nodeIndex: 2 }] },
+        { kind: 'SelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
         // 0.4
         {
           kind: 'Field',
@@ -56,48 +60,48 @@ const loadPlan: LoadPlan = {
           args: [],
           dataIndex: 3,
           // on the best friend's record
-          nestedPlan: [
+          mergedSelectionSet: [
             // 0.4.0
             {
               kind: 'Field',
               field: () => name,
               args: [],
               dataIndex: null,
-              nestedPlan: null,
+              mergedSelectionSet: null,
             },
           ],
           selectionSets: [
             // selection set 0 of 0.4. The braces under `bestFriend` in HomePage: { name }
-            [{ alias: 'name' as SelectionName, nodeIndex: 0 }],
+            [{ alias: 'name' as SelectionName, fieldIndex: 0 }],
           ],
         },
       ],
       selectionSets: [
         // selection set 0 of 0. The braces under `user` in Header: { email }
-        [{ alias: 'email' as SelectionName, nodeIndex: 1 }],
+        [{ alias: 'email' as SelectionName, fieldIndex: 1 }],
         // selection set 1 of 0. The braces under `user` in HomePage: { name bestFriend { name } }
         [
-          { alias: 'name' as SelectionName, nodeIndex: 0 },
-          { alias: 'bestFriend' as SelectionName, nodeIndex: 4, selectionSetIndex: 0 },
+          { alias: 'name' as SelectionName, fieldIndex: 0 },
+          { alias: 'bestFriend' as SelectionName, fieldIndex: 4, selectionSetIndex: 0 },
         ],
       ],
     },
     // 1. Header's braces: { user { email } }
-    { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 0 }] },
+    { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
     // 2
     {
       kind: 'Field',
       field: () => Header,
       args: [],
       dataIndex: 1,
-      nestedPlan: null,
+      mergedSelectionSet: null,
     },
     // 3. HomePage's braces: { Header user { name bestFriend { name } } }
     {
       kind: 'SelectionSet',
       selectionSet: [
-        { alias: 'Header' as SelectionName, nodeIndex: 2 },
-        { alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 1 },
+        { alias: 'Header' as SelectionName, fieldIndex: 2 },
+        { alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 1 },
       ],
     },
     // 4
@@ -106,12 +110,12 @@ const loadPlan: LoadPlan = {
       field: () => HomePage,
       args: [],
       dataIndex: 3,
-      nestedPlan: null,
+      mergedSelectionSet: null,
     },
   ],
   selectionSets: [
     // selection set 0. The entrypoint: { HomePage }
-    [{ alias: 'HomePage' as SelectionName, nodeIndex: 4 }],
+    [{ alias: 'HomePage' as SelectionName, fieldIndex: 4 }],
   ],
 };
 
