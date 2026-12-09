@@ -56,10 +56,10 @@ export const mapNullablePromiseWrapper = <R, T>(
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-export type LoadPlanStep = ConstructFieldStep | BuildSelectionSetStep;
+export type LoadPlanStep = ConstructFieldStep | BuildDataStep;
 
 /**
- * Calls a field's function once. `dataIndex` names the `BuildSelectionSet` step for the field's own braces. `nested`
+ * Calls a field's function once. `dataIndex` names the `BuildData` step for the field's own braces. `nested`
  * is not null when braces are written under the field: `steps` is the plan for each record the field's value leads
  * to, and `readerSelectionSets` has one entry per distinct braces written under it.
  */
@@ -74,21 +74,21 @@ export type ConstructFieldStep = {
   } | null;
 };
 
-/** Builds the object for a field's own braces. */
-export type BuildSelectionSetStep = {
-  readonly kind: 'BuildSelectionSet';
+/** Builds the object for a field's own braces, which a later `ConstructField` step receives as `data`. */
+export type BuildDataStep = {
+  readonly kind: 'BuildData';
   readonly selectionSet: SelectionSet;
 };
 
 /**
  * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. For a selection with braces
- * under it, `selectionSetIndex` names one of that field's `readerSelectionSets`. For a selection without braces it is
- * `null`.
+ * under it, `readerSelectionSetIndex` names one of that field's `readerSelectionSets`. For a selection without braces
+ * it is `null`.
  */
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
   readonly fieldIndex: number;
-  readonly selectionSetIndex: number | null;
+  readonly readerSelectionSetIndex: number | null;
 }>;
 
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -175,7 +175,7 @@ function runPlan(
         values.push(item.value);
         break;
       }
-      case 'BuildSelectionSet': {
+      case 'BuildData': {
         values.push(buildObject(step.selectionSet, run));
         break;
       }
@@ -192,11 +192,11 @@ function disposeInReverse(cleanups: ReadonlyArray<() => void>): void {
 
 function buildObject(selectionSet: SelectionSet, run: Run): unknown {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const { alias, fieldIndex, selectionSetIndex } of selectionSet) {
+  for (const { alias, fieldIndex, readerSelectionSetIndex } of selectionSet) {
     data[alias] =
-      selectionSetIndex == null
+      readerSelectionSetIndex == null
         ? run.values[fieldIndex]
-        : run.appliedSelectionSets[fieldIndex]![selectionSetIndex];
+        : run.appliedSelectionSets[fieldIndex]![readerSelectionSetIndex];
   }
   return data;
 }

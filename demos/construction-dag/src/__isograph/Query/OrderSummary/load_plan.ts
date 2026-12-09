@@ -68,10 +68,10 @@ export default (): LoadPlan =>
                 },
                 // 0.1.2. lineTotal's braces: { unitPrice quantity }
                 {
-                  kind: 'BuildSelectionSet',
+                  kind: 'BuildData',
                   selectionSet: [
-                    { alias: 'unitPrice' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-                    { alias: 'quantity' as SelectionName, fieldIndex: 1, selectionSetIndex: null },
+                    { alias: 'unitPrice' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
+                    { alias: 'quantity' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null },
                   ],
                 },
                 // 0.1.3
@@ -85,14 +85,14 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
-                [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+                [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
               ],
             },
           },
           // 0.2. subtotal's braces: { lines { lineTotal } }
           {
-            kind: 'BuildSelectionSet',
-            selectionSet: [{ alias: 'lines' as SelectionName, fieldIndex: 1, selectionSetIndex: 0 }],
+            kind: 'BuildData',
+            selectionSet: [{ alias: 'lines' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: 0 }],
           },
           // 0.3
           {
@@ -104,8 +104,8 @@ export default (): LoadPlan =>
           },
           // 0.4. tax's braces: { subtotal }
           {
-            kind: 'BuildSelectionSet',
-            selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+            kind: 'BuildData',
+            selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
           },
           // 0.5
           {
@@ -117,10 +117,10 @@ export default (): LoadPlan =>
           },
           // 0.6. total's braces: { subtotal tax }
           {
-            kind: 'BuildSelectionSet',
+            kind: 'BuildData',
             selectionSet: [
-              { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
-              { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
+              { alias: 'subtotal' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null },
+              { alias: 'tax' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
             ],
           },
           // 0.7
@@ -141,10 +141,10 @@ export default (): LoadPlan =>
           },
           // 0.9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
           {
-            kind: 'BuildSelectionSet',
+            kind: 'BuildData',
             selectionSet: [
-              { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
-              { alias: 'exchangeRate' as SelectionName, fieldIndex: 8, selectionSetIndex: null },
+              { alias: 'total' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null },
+              { alias: 'exchangeRate' as SelectionName, fieldIndex: 8, readerSelectionSetIndex: null },
             ],
           },
           // 0.10
@@ -160,19 +160,19 @@ export default (): LoadPlan =>
           // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
           // "EUR") }
           [
-            { alias: 'customer' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-            { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
-            { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
-            { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
-            { alias: 'convertedTotal' as SelectionName, fieldIndex: 10, selectionSetIndex: null },
+            { alias: 'customer' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
+            { alias: 'subtotal' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null },
+            { alias: 'tax' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
+            { alias: 'total' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null },
+            { alias: 'convertedTotal' as SelectionName, fieldIndex: 10, readerSelectionSetIndex: null },
           ],
         ],
       },
     },
     // 1. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
     {
-      kind: 'BuildSelectionSet',
-      selectionSet: [{ alias: 'order' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+      kind: 'BuildData',
+      selectionSet: [{ alias: 'order' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: 0 }],
     },
     // 2
     {

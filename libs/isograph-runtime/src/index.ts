@@ -2,7 +2,7 @@ export {
   type Args,
   type ArgumentName,
   type ArgumentValue,
-  type BuildSelectionSetStep,
+  type BuildDataStep,
   type ConstructFieldStep,
   type FieldFn,
   type FieldInput,

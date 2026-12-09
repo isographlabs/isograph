@@ -39,8 +39,8 @@ export default (): LoadPlan =>
           },
           // 0.1. Avatar's braces: { avatarUrl }
           {
-            kind: 'BuildSelectionSet',
-            selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 0, selectionSetIndex: null }],
+            kind: 'BuildData',
+            selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null }],
           },
           // 0.2
           {
@@ -60,8 +60,8 @@ export default (): LoadPlan =>
           },
           // 0.4. bestFriend's braces: { bestFriendId }
           {
-            kind: 'BuildSelectionSet',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+            kind: 'BuildData',
+            selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
           },
           // 0.5
           {
@@ -90,8 +90,8 @@ export default (): LoadPlan =>
                 },
                 // 0.5.2. image's braces: { avatarUrl }
                 {
-                  kind: 'BuildSelectionSet',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, selectionSetIndex: null }],
+                  kind: 'BuildData',
+                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null }],
                 },
                 // 0.5.3
                 {
@@ -103,8 +103,8 @@ export default (): LoadPlan =>
                 },
                 // 0.5.4. FriendAvatar's braces: { image }
                 {
-                  kind: 'BuildSelectionSet',
-                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+                  kind: 'BuildData',
+                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
                 },
                 // 0.5.5
                 {
@@ -116,10 +116,10 @@ export default (): LoadPlan =>
                 },
                 // 0.5.6. FriendCard's braces: { name FriendAvatar }
                 {
-                  kind: 'BuildSelectionSet',
+                  kind: 'BuildData',
                   selectionSet: [
-                    { alias: 'name' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
+                    { alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
+                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
                   ],
                 },
                 // 0.5.7
@@ -133,7 +133,7 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.5.s0. The braces under `bestFriend` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, selectionSetIndex: null }],
+                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null }],
               ],
             },
           },
@@ -164,8 +164,8 @@ export default (): LoadPlan =>
                 },
                 // 0.6.2. image's braces: { avatarUrl }
                 {
-                  kind: 'BuildSelectionSet',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, selectionSetIndex: null }],
+                  kind: 'BuildData',
+                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null }],
                 },
                 // 0.6.3
                 {
@@ -177,8 +177,8 @@ export default (): LoadPlan =>
                 },
                 // 0.6.4. FriendAvatar's braces: { image }
                 {
-                  kind: 'BuildSelectionSet',
-                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+                  kind: 'BuildData',
+                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
                 },
                 // 0.6.5
                 {
@@ -190,10 +190,10 @@ export default (): LoadPlan =>
                 },
                 // 0.6.6. FriendCard's braces: { name FriendAvatar }
                 {
-                  kind: 'BuildSelectionSet',
+                  kind: 'BuildData',
                   selectionSet: [
-                    { alias: 'name' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
+                    { alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
+                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
                   ],
                 },
                 // 0.6.7
@@ -207,7 +207,7 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.6.s0. The braces under `friends` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, selectionSetIndex: null }],
+                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null }],
               ],
             },
           },
@@ -215,17 +215,17 @@ export default (): LoadPlan =>
         readerSelectionSets: [
           // 0.s0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
           [
-            { alias: 'Avatar' as SelectionName, fieldIndex: 2, selectionSetIndex: null },
-            { alias: 'bestFriend' as SelectionName, fieldIndex: 5, selectionSetIndex: 0 },
-            { alias: 'friends' as SelectionName, fieldIndex: 6, selectionSetIndex: 0 },
+            { alias: 'Avatar' as SelectionName, fieldIndex: 2, readerSelectionSetIndex: null },
+            { alias: 'bestFriend' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: 0 },
+            { alias: 'friends' as SelectionName, fieldIndex: 6, readerSelectionSetIndex: 0 },
           ],
         ],
       },
     },
     // 1. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
     {
-      kind: 'BuildSelectionSet',
-      selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+      kind: 'BuildData',
+      selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: 0 }],
     },
     // 2
     {
