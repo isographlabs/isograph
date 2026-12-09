@@ -3,15 +3,15 @@
 // HomePage's load plan. Its types and `loadEntrypoint`, which runs it, are in HomePage.tsx.
 //
 // Each array is one record's nodes, in construction order; a node refers only to earlier nodes of its own array. A
-// Field node constructs a field once. An ApplySelectionSet node is the braces written under a field at one use site:
-// it names the field's node, and its selection set's indices are into that field's nested plan. A SelectionSet node is
-// a field's own braces.
+// Field node constructs a field once. A SelectionSet node is one set of braces on the record: a field's own braces, or
+// the braces written under a field at one use site. An ApplySelectionSet node is a use site that writes braces under a
+// field: it names the field's node, and the index of its selection set in that field's nested plan.
 //
 // On the Query record, in the first tick: `user` (0) is constructed once and starts the /user request, and its map is
-// given its nested plan ([name, email]). The ApplySelectionSet nodes (1 and 4) apply user's map again, each with its
-// own selection set, and their values are pending. Header (3) and HomePage (6) are constructed with those values in
-// their `data`. When /user returns, user's nested plan runs once on the user's record, and then each ApplySelectionSet
-// node's selection set is built from that run: { email } for Header, { name } for HomePage.
+// given its nested plan. The ApplySelectionSet nodes (1 and 4) apply user's map again, each to pick its own selection
+// set, and their values are pending. Header (3) and HomePage (6) are constructed with those values in their `data`.
+// When /user returns, user's nested plan runs once on the user's record: `name` and `email` are constructed, then
+// { email } and { name } are built. Each ApplySelectionSet node's value then resolves with its selection set.
 import { type SelectionName } from '@isograph/runtime';
 import {
   email,
@@ -30,7 +30,7 @@ const loadPlan: LoadPlan = [
     field: () => user,
     args: {},
     data: null,
-    // on the user's record: every field selected under `user`, merged
+    // on the user's record: every field selected under `user`, merged, then each use site's selection set
     selectionSet: [
       // 0
       {
@@ -48,17 +48,14 @@ const loadPlan: LoadPlan = [
         data: null,
         selectionSet: null,
       },
+      // 2. The braces under `user` in Header: { email }
+      { kind: 'SelectionSet', selects: { ['email' as SelectionName]: 1 } },
+      // 3. The braces under `user` in HomePage: { name }
+      { kind: 'SelectionSet', selects: { ['name' as SelectionName]: 0 } },
     ],
   },
-  // 1. The braces under `user` in Header: { email }, on the user's record
-  {
-    kind: 'ApplySelectionSet',
-    node: 0,
-    selectionSet: {
-      kind: 'SelectionSet',
-      selects: { ['email' as SelectionName]: 1 },
-    },
-  },
+  // 1. `user { ... }` in Header
+  { kind: 'ApplySelectionSet', node: 0, selectionSet: 2 },
   // 2. Header's braces: { user { email } }
   { kind: 'SelectionSet', selects: { ['user' as SelectionName]: 1 } },
   // 3
@@ -69,15 +66,8 @@ const loadPlan: LoadPlan = [
     data: 2,
     selectionSet: null,
   },
-  // 4. The braces under `user` in HomePage: { name }, on the user's record
-  {
-    kind: 'ApplySelectionSet',
-    node: 0,
-    selectionSet: {
-      kind: 'SelectionSet',
-      selects: { ['name' as SelectionName]: 0 },
-    },
-  },
+  // 4. `user { ... }` in HomePage
+  { kind: 'ApplySelectionSet', node: 0, selectionSet: 3 },
   // 5. HomePage's braces: { Header user { name } }
   {
     kind: 'SelectionSet',
