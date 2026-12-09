@@ -20,7 +20,7 @@ const loadPlan: LoadPlan = [
     dataIndex: null,
     // on the user's record
     nestedPlan: [
-      // 0
+      // 0.0
       {
         kind: 'Field',
         field: () => name,
@@ -28,7 +28,7 @@ const loadPlan: LoadPlan = [
         dataIndex: null,
         nestedPlan: null,
       },
-      // 1
+      // 0.1
       {
         kind: 'Field',
         field: () => email,
@@ -36,13 +36,13 @@ const loadPlan: LoadPlan = [
         dataIndex: null,
         nestedPlan: null,
       },
-      // 2. The braces under `user` in Header: { email }
+      // 0.2. The braces under `user` in Header: { email }
       { kind: 'SelectionSet', selectionSet: [{ alias: 'email' as SelectionName, nodeIndex: 1 }] },
-      // 3. The braces under `user` in HomePage: { name }
+      // 0.3. The braces under `user` in HomePage: { name }
       { kind: 'SelectionSet', selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }] },
     ],
   },
-  // 1. `user { ... }` in Header
+  // 1. `user { ... }` in Header: node 0.2 of user's nested plan
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 2 },
   // 2. Header's braces: { user { email } }
   { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 1 }] },
@@ -54,7 +54,7 @@ const loadPlan: LoadPlan = [
     dataIndex: 2,
     nestedPlan: null,
   },
-  // 4. `user { ... }` in HomePage
+  // 4. `user { ... }` in HomePage: node 0.3 of user's nested plan
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 3 },
   // 5. HomePage's braces: { Header user { name } }
   {
