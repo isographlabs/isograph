@@ -18,9 +18,11 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type Args,
+  type ArgumentName,
   type ArgumentValue,
   type PromiseWrapper,
   readPromise,
+  type SelectionName,
   type Variables,
 } from '@isograph/runtime';
 import { Suspense } from 'react';
@@ -104,7 +106,7 @@ export type SelectionSetNode = {
  * value the alias gets.
  */
 export type SelectionSet = ReadonlyArray<{
-  readonly alias: string;
+  readonly alias: SelectionName;
   readonly nodeIndex: number;
 }>;
 
@@ -117,7 +119,7 @@ export type FieldFn = (input: never) => ItemCleanupPair<{
 /** What the executor calls a field as. `FieldFn` erases each field's input and map; this is the one place they meet. */
 type RunnableField = (input: {
   readonly data: unknown;
-  readonly parameters: { readonly [name: string]: ArgumentValue };
+  readonly parameters: { readonly [name: ArgumentName]: ArgumentValue };
   readonly self: unknown;
 }) => ItemCleanupPair<{
   readonly value: unknown;

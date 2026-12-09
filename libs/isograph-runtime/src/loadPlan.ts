@@ -45,9 +45,16 @@ export type SelectionSetNode = {
   readonly selectionSet: SelectionSet;
 };
 
+declare const selectionNameBrand: unique symbol;
+/** An alias in a selection set. */
+export type SelectionName = string & { readonly [selectionNameBrand]: true };
+
+declare const argumentNameBrand: unique symbol;
+export type ArgumentName = string & { readonly [argumentNameBrand]: true };
+
 /** One element per argument. */
 export type Args = ReadonlyArray<{
-  readonly name: string;
+  readonly name: ArgumentName;
   readonly value: ArgumentValue;
 }>;
 
@@ -56,11 +63,11 @@ export type Args = ReadonlyArray<{
  * value the alias gets.
  */
 export type SelectionSet = ReadonlyArray<{
-  readonly alias: string;
+  readonly alias: SelectionName;
   readonly nodeIndex: number;
 }>;
 
-export type FieldParameters = { readonly [name: string]: JsonValue };
+export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
 export type ArgumentValue =
   | { readonly kind: 'Variable'; readonly name: VariableName }
@@ -277,7 +284,7 @@ function selectionData(
   selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
   index: number,
-): { readonly [alias: string]: unknown } {
+): { readonly [alias: SelectionName]: unknown } {
   return Object.fromEntries(
     selectionSet.map(({ alias, nodeIndex }) => [
       alias,

@@ -16,7 +16,9 @@
 // line, and its map runs its nested plan on each line's record at once. `subtotal` is one node (4), which `tax`'s and
 // `total`'s braces both name. `$currency` in convertedTotal's braces is replaced by "EUR", the argument at its use site.
 import {
+  type ArgumentName,
   type LoadPlan,
+  type SelectionName,
   type VariableName,
 } from '@isograph/runtime';
 import {
@@ -38,7 +40,7 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => order,
-    args: [{ name: 'id', value: { kind: 'Variable', name: 'orderId' as VariableName } }],
+    args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
     dataIndex: null,
     // on the order's record
     nestedPlan: [
@@ -77,7 +79,7 @@ const loadPlan: LoadPlan = [
           // 2. lineTotal's braces: { unitPrice quantity }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'unitPrice', nodeIndex: 0 }, { alias: 'quantity', nodeIndex: 1 }],
+            selectionSet: [{ alias: 'unitPrice' as SelectionName, nodeIndex: 0 }, { alias: 'quantity' as SelectionName, nodeIndex: 1 }],
           },
           // 3
           {
@@ -90,14 +92,14 @@ const loadPlan: LoadPlan = [
           // 4. The braces under `lines` in subtotal: { lineTotal }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'lineTotal', nodeIndex: 3 }],
+            selectionSet: [{ alias: 'lineTotal' as SelectionName, nodeIndex: 3 }],
           },
         ],
       },
       // 2. `lines { ... }` in subtotal
       { kind: 'ApplySelectionSet', fieldIndex: 1, selectionSetIndex: 4 },
       // 3. subtotal's braces: { lines { lineTotal } }
-      { kind: 'SelectionSet', selectionSet: [{ alias: 'lines', nodeIndex: 2 }] },
+      { kind: 'SelectionSet', selectionSet: [{ alias: 'lines' as SelectionName, nodeIndex: 2 }] },
       // 4
       {
         kind: 'Field',
@@ -109,7 +111,7 @@ const loadPlan: LoadPlan = [
       // 5. tax's braces: { subtotal }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'subtotal', nodeIndex: 4 }],
+        selectionSet: [{ alias: 'subtotal' as SelectionName, nodeIndex: 4 }],
       },
       // 6
       {
@@ -122,7 +124,7 @@ const loadPlan: LoadPlan = [
       // 7. total's braces: { subtotal tax }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'subtotal', nodeIndex: 4 }, { alias: 'tax', nodeIndex: 6 }],
+        selectionSet: [{ alias: 'subtotal' as SelectionName, nodeIndex: 4 }, { alias: 'tax' as SelectionName, nodeIndex: 6 }],
       },
       // 8
       {
@@ -136,34 +138,34 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => exchangeRate,
-        args: [{ name: 'currency', value: { kind: 'String', value: 'EUR' } }],
+        args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
         dataIndex: null,
         nestedPlan: null,
       },
       // 10. convertedTotal's braces: { total exchangeRate(currency: $currency) }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'total', nodeIndex: 8 }, { alias: 'exchangeRate', nodeIndex: 9 }],
+        selectionSet: [{ alias: 'total' as SelectionName, nodeIndex: 8 }, { alias: 'exchangeRate' as SelectionName, nodeIndex: 9 }],
       },
       // 11
       {
         kind: 'Field',
         field: () => convertedTotal,
-        args: [{ name: 'currency', value: { kind: 'String', value: 'EUR' } }],
+        args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
         dataIndex: 10,
         nestedPlan: null,
       },
       // 12. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'customer', nodeIndex: 0 }, { alias: 'subtotal', nodeIndex: 4 }, { alias: 'tax', nodeIndex: 6 }, { alias: 'total', nodeIndex: 8 }, { alias: 'convertedTotal', nodeIndex: 11 }],
+        selectionSet: [{ alias: 'customer' as SelectionName, nodeIndex: 0 }, { alias: 'subtotal' as SelectionName, nodeIndex: 4 }, { alias: 'tax' as SelectionName, nodeIndex: 6 }, { alias: 'total' as SelectionName, nodeIndex: 8 }, { alias: 'convertedTotal' as SelectionName, nodeIndex: 11 }],
       },
     ],
   },
   // 1. `order(id: $orderId) { ... }` in OrderSummary
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 12 },
   // 2. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'order', nodeIndex: 1 }] },
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'order' as SelectionName, nodeIndex: 1 }] },
   // 3
   {
     kind: 'Field',

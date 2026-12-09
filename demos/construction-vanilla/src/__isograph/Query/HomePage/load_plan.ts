@@ -14,7 +14,7 @@
 // `user`, and its value is pending. HomePage (3) is constructed with that value in its `data`. When /user returns,
 // user's nested plan runs once on the user's record: Avatar is constructed, and `bestFriend` and `friends` start their
 // requests. Each of their nested plans runs on a friend's record when that friend's request returns.
-import type { LoadPlan } from '@isograph/runtime';
+import { type LoadPlan, type SelectionName } from '@isograph/runtime';
 import { friends } from '../../../friends';
 import { HomePage } from '../../../HomePage';
 import {
@@ -50,7 +50,7 @@ const loadPlan: LoadPlan = [
       // 1. Avatar's braces: { avatarUrl }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'avatarUrl', nodeIndex: 0 }],
+        selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 0 }],
       },
       // 2
       {
@@ -71,7 +71,7 @@ const loadPlan: LoadPlan = [
       // 4. bestFriend's braces: { bestFriendId }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'bestFriendId', nodeIndex: 3 }],
+        selectionSet: [{ alias: 'bestFriendId' as SelectionName, nodeIndex: 3 }],
       },
       // 5
       {
@@ -100,7 +100,7 @@ const loadPlan: LoadPlan = [
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'avatarUrl', nodeIndex: 1 }],
+            selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 1 }],
           },
           // 3
           {
@@ -113,7 +113,7 @@ const loadPlan: LoadPlan = [
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'image', nodeIndex: 3 }],
+            selectionSet: [{ alias: 'image' as SelectionName, nodeIndex: 3 }],
           },
           // 5
           {
@@ -126,7 +126,7 @@ const loadPlan: LoadPlan = [
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'name', nodeIndex: 0 }, { alias: 'FriendAvatar', nodeIndex: 5 }],
+            selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }, { alias: 'FriendAvatar' as SelectionName, nodeIndex: 5 }],
           },
           // 7
           {
@@ -139,7 +139,7 @@ const loadPlan: LoadPlan = [
           // 8. The braces under `bestFriend` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'FriendCard', nodeIndex: 7 }],
+            selectionSet: [{ alias: 'FriendCard' as SelectionName, nodeIndex: 7 }],
           },
         ],
       },
@@ -172,7 +172,7 @@ const loadPlan: LoadPlan = [
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'avatarUrl', nodeIndex: 1 }],
+            selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 1 }],
           },
           // 3
           {
@@ -185,7 +185,7 @@ const loadPlan: LoadPlan = [
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'image', nodeIndex: 3 }],
+            selectionSet: [{ alias: 'image' as SelectionName, nodeIndex: 3 }],
           },
           // 5
           {
@@ -198,7 +198,7 @@ const loadPlan: LoadPlan = [
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'name', nodeIndex: 0 }, { alias: 'FriendAvatar', nodeIndex: 5 }],
+            selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }, { alias: 'FriendAvatar' as SelectionName, nodeIndex: 5 }],
           },
           // 7
           {
@@ -211,7 +211,7 @@ const loadPlan: LoadPlan = [
           // 8. The braces under `friends` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'FriendCard', nodeIndex: 7 }],
+            selectionSet: [{ alias: 'FriendCard' as SelectionName, nodeIndex: 7 }],
           },
         ],
       },
@@ -220,14 +220,14 @@ const loadPlan: LoadPlan = [
       // 9. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
       {
         kind: 'SelectionSet',
-        selectionSet: [{ alias: 'Avatar', nodeIndex: 2 }, { alias: 'bestFriend', nodeIndex: 6 }, { alias: 'friends', nodeIndex: 8 }],
+        selectionSet: [{ alias: 'Avatar' as SelectionName, nodeIndex: 2 }, { alias: 'bestFriend' as SelectionName, nodeIndex: 6 }, { alias: 'friends' as SelectionName, nodeIndex: 8 }],
       },
     ],
   },
   // 1. `user { ... }` in HomePage
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 9 },
   // 2. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'user', nodeIndex: 1 }] },
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 1 }] },
   // 3
   {
     kind: 'Field',

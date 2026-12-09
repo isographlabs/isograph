@@ -13,6 +13,7 @@
 // set, and their values are pending. Header (3) and HomePage (6) are constructed with those values in their `data`.
 // When /user returns, user's nested plan runs once on the user's record: `name` and `email` are constructed, then
 // { email } and { name } are built. Each ApplySelectionSet node's value then resolves with its selection set.
+import { type SelectionName } from '@isograph/runtime';
 import {
   email,
   Header,
@@ -49,15 +50,15 @@ const loadPlan: LoadPlan = [
         nestedPlan: null,
       },
       // 2. The braces under `user` in Header: { email }
-      { kind: 'SelectionSet', selectionSet: [{ alias: 'email', nodeIndex: 1 }] },
+      { kind: 'SelectionSet', selectionSet: [{ alias: 'email' as SelectionName, nodeIndex: 1 }] },
       // 3. The braces under `user` in HomePage: { name }
-      { kind: 'SelectionSet', selectionSet: [{ alias: 'name', nodeIndex: 0 }] },
+      { kind: 'SelectionSet', selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }] },
     ],
   },
   // 1. `user { ... }` in Header
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 2 },
   // 2. Header's braces: { user { email } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'user', nodeIndex: 1 }] },
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 1 }] },
   // 3
   {
     kind: 'Field',
@@ -71,7 +72,7 @@ const loadPlan: LoadPlan = [
   // 5. HomePage's braces: { Header user { name } }
   {
     kind: 'SelectionSet',
-    selectionSet: [{ alias: 'Header', nodeIndex: 3 }, { alias: 'user', nodeIndex: 4 }],
+    selectionSet: [{ alias: 'Header' as SelectionName, nodeIndex: 3 }, { alias: 'user' as SelectionName, nodeIndex: 4 }],
   },
   // 6
   {
