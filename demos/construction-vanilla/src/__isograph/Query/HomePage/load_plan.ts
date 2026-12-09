@@ -14,7 +14,7 @@
 // `user`, and its value is pending. HomePage (3) is constructed with that value in its `data`. When /user returns,
 // user's nested plan runs once on the user's record: Avatar is constructed, and `bestFriend` and `friends` start their
 // requests. Each of their nested plans runs on a friend's record when that friend's request returns.
-import { type LoadPlan, type SelectionName } from '@isograph/runtime';
+import type { LoadPlan } from '@isograph/runtime';
 import { friends } from '../../../friends';
 import { HomePage } from '../../../HomePage';
 import {
@@ -35,7 +35,7 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => user,
-    args: {},
+    args: [],
     dataIndex: null,
     // on the user's record
     nestedPlan: [
@@ -43,20 +43,20 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => avatarUrl,
-        args: {},
+        args: [],
         dataIndex: null,
         nestedPlan: null,
       },
       // 1. Avatar's braces: { avatarUrl }
       {
         kind: 'SelectionSet',
-        selectionSet: { ['avatarUrl' as SelectionName]: 0 },
+        selectionSet: [['avatarUrl', 0]],
       },
       // 2
       {
         kind: 'Field',
         field: () => Avatar,
-        args: {},
+        args: [],
         dataIndex: 1,
         nestedPlan: null,
       },
@@ -64,20 +64,20 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => bestFriendId,
-        args: {},
+        args: [],
         dataIndex: null,
         nestedPlan: null,
       },
       // 4. bestFriend's braces: { bestFriendId }
       {
         kind: 'SelectionSet',
-        selectionSet: { ['bestFriendId' as SelectionName]: 3 },
+        selectionSet: [['bestFriendId', 3]],
       },
       // 5
       {
         kind: 'Field',
         field: () => bestFriend,
-        args: {},
+        args: [],
         dataIndex: 4,
         // on the best friend's record
         nestedPlan: [
@@ -85,7 +85,7 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => name,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
@@ -93,56 +93,53 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => avatarUrl,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['avatarUrl' as SelectionName]: 1 },
+            selectionSet: [['avatarUrl', 1]],
           },
           // 3
           {
             kind: 'Field',
             field: () => image,
-            args: {},
+            args: [],
             dataIndex: 2,
             nestedPlan: null,
           },
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['image' as SelectionName]: 3 },
+            selectionSet: [['image', 3]],
           },
           // 5
           {
             kind: 'Field',
             field: () => FriendAvatar,
-            args: {},
+            args: [],
             dataIndex: 4,
             nestedPlan: null,
           },
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: {
-              ['name' as SelectionName]: 0,
-              ['FriendAvatar' as SelectionName]: 5,
-            },
+            selectionSet: [['name', 0], ['FriendAvatar', 5]],
           },
           // 7
           {
             kind: 'Field',
             field: () => FriendCard,
-            args: {},
+            args: [],
             dataIndex: 6,
             nestedPlan: null,
           },
           // 8. The braces under `bestFriend` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['FriendCard' as SelectionName]: 7 },
+            selectionSet: [['FriendCard', 7]],
           },
         ],
       },
@@ -152,7 +149,7 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => friends,
-        args: {},
+        args: [],
         dataIndex: null,
         // on each friend's record
         nestedPlan: [
@@ -160,7 +157,7 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => name,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
@@ -168,56 +165,53 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => avatarUrl,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['avatarUrl' as SelectionName]: 1 },
+            selectionSet: [['avatarUrl', 1]],
           },
           // 3
           {
             kind: 'Field',
             field: () => image,
-            args: {},
+            args: [],
             dataIndex: 2,
             nestedPlan: null,
           },
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['image' as SelectionName]: 3 },
+            selectionSet: [['image', 3]],
           },
           // 5
           {
             kind: 'Field',
             field: () => FriendAvatar,
-            args: {},
+            args: [],
             dataIndex: 4,
             nestedPlan: null,
           },
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: {
-              ['name' as SelectionName]: 0,
-              ['FriendAvatar' as SelectionName]: 5,
-            },
+            selectionSet: [['name', 0], ['FriendAvatar', 5]],
           },
           // 7
           {
             kind: 'Field',
             field: () => FriendCard,
-            args: {},
+            args: [],
             dataIndex: 6,
             nestedPlan: null,
           },
           // 8. The braces under `friends` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['FriendCard' as SelectionName]: 7 },
+            selectionSet: [['FriendCard', 7]],
           },
         ],
       },
@@ -226,23 +220,19 @@ const loadPlan: LoadPlan = [
       // 9. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
       {
         kind: 'SelectionSet',
-        selectionSet: {
-          ['Avatar' as SelectionName]: 2,
-          ['bestFriend' as SelectionName]: 6,
-          ['friends' as SelectionName]: 8,
-        },
+        selectionSet: [['Avatar', 2], ['bestFriend', 6], ['friends', 8]],
       },
     ],
   },
   // 1. `user { ... }` in HomePage
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 9 },
   // 2. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-  { kind: 'SelectionSet', selectionSet: { ['user' as SelectionName]: 1 } },
+  { kind: 'SelectionSet', selectionSet: [['user', 1]] },
   // 3
   {
     kind: 'Field',
     field: () => HomePage,
-    args: {},
+    args: [],
     dataIndex: 2,
     nestedPlan: null,
   },

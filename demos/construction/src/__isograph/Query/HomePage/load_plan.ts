@@ -13,7 +13,6 @@
 // set, and their values are pending. Header (3) and HomePage (6) are constructed with those values in their `data`.
 // When /user returns, user's nested plan runs once on the user's record: `name` and `email` are constructed, then
 // { email } and { name } are built. Each ApplySelectionSet node's value then resolves with its selection set.
-import { type SelectionName } from '@isograph/runtime';
 import {
   email,
   Header,
@@ -29,7 +28,7 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => user,
-    args: {},
+    args: [],
     dataIndex: null,
     // on the user's record: every field selected under `user`, merged, then each use site's selection set
     nestedPlan: [
@@ -37,7 +36,7 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => name,
-        args: {},
+        args: [],
         dataIndex: null,
         nestedPlan: null,
       },
@@ -45,25 +44,25 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => email,
-        args: {},
+        args: [],
         dataIndex: null,
         nestedPlan: null,
       },
       // 2. The braces under `user` in Header: { email }
-      { kind: 'SelectionSet', selectionSet: { ['email' as SelectionName]: 1 } },
+      { kind: 'SelectionSet', selectionSet: [['email', 1]] },
       // 3. The braces under `user` in HomePage: { name }
-      { kind: 'SelectionSet', selectionSet: { ['name' as SelectionName]: 0 } },
+      { kind: 'SelectionSet', selectionSet: [['name', 0]] },
     ],
   },
   // 1. `user { ... }` in Header
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 2 },
   // 2. Header's braces: { user { email } }
-  { kind: 'SelectionSet', selectionSet: { ['user' as SelectionName]: 1 } },
+  { kind: 'SelectionSet', selectionSet: [['user', 1]] },
   // 3
   {
     kind: 'Field',
     field: () => Header,
-    args: {},
+    args: [],
     dataIndex: 2,
     nestedPlan: null,
   },
@@ -72,13 +71,13 @@ const loadPlan: LoadPlan = [
   // 5. HomePage's braces: { Header user { name } }
   {
     kind: 'SelectionSet',
-    selectionSet: { ['Header' as SelectionName]: 3, ['user' as SelectionName]: 4 },
+    selectionSet: [['Header', 3], ['user', 4]],
   },
   // 6
   {
     kind: 'Field',
     field: () => HomePage,
-    args: {},
+    args: [],
     dataIndex: 5,
     nestedPlan: null,
   },

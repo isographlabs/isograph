@@ -16,9 +16,7 @@
 // line, and its map runs its nested plan on each line's record at once. `subtotal` is one node (4), which `tax`'s and
 // `total`'s braces both name. `$currency` in convertedTotal's braces is replaced by "EUR", the argument at its use site.
 import {
-  type ArgumentName,
   type LoadPlan,
-  type SelectionName,
   type VariableName,
 } from '@isograph/runtime';
 import {
@@ -40,12 +38,7 @@ const loadPlan: LoadPlan = [
   {
     kind: 'Field',
     field: () => order,
-    args: {
-      ['id' as ArgumentName]: {
-        kind: 'Variable',
-        name: 'orderId' as VariableName,
-      },
-    },
+    args: [['id', { kind: 'Variable', name: 'orderId' as VariableName }]],
     dataIndex: null,
     // on the order's record
     nestedPlan: [
@@ -53,7 +46,7 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => customer,
-        args: {},
+        args: [],
         dataIndex: null,
         nestedPlan: null,
       },
@@ -61,7 +54,7 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => lines,
-        args: {},
+        args: [],
         dataIndex: null,
         // on each line's record
         nestedPlan: [
@@ -69,7 +62,7 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => unitPrice,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
@@ -77,71 +70,65 @@ const loadPlan: LoadPlan = [
           {
             kind: 'Field',
             field: () => quantity,
-            args: {},
+            args: [],
             dataIndex: null,
             nestedPlan: null,
           },
           // 2. lineTotal's braces: { unitPrice quantity }
           {
             kind: 'SelectionSet',
-            selectionSet: {
-              ['unitPrice' as SelectionName]: 0,
-              ['quantity' as SelectionName]: 1,
-            },
+            selectionSet: [['unitPrice', 0], ['quantity', 1]],
           },
           // 3
           {
             kind: 'Field',
             field: () => lineTotal,
-            args: {},
+            args: [],
             dataIndex: 2,
             nestedPlan: null,
           },
           // 4. The braces under `lines` in subtotal: { lineTotal }
           {
             kind: 'SelectionSet',
-            selectionSet: { ['lineTotal' as SelectionName]: 3 },
+            selectionSet: [['lineTotal', 3]],
           },
         ],
       },
       // 2. `lines { ... }` in subtotal
       { kind: 'ApplySelectionSet', fieldIndex: 1, selectionSetIndex: 4 },
       // 3. subtotal's braces: { lines { lineTotal } }
-      { kind: 'SelectionSet', selectionSet: { ['lines' as SelectionName]: 2 } },
+      { kind: 'SelectionSet', selectionSet: [['lines', 2]] },
       // 4
       {
         kind: 'Field',
         field: () => subtotal,
-        args: {},
+        args: [],
         dataIndex: 3,
         nestedPlan: null,
       },
       // 5. tax's braces: { subtotal }
       {
         kind: 'SelectionSet',
-        selectionSet: { ['subtotal' as SelectionName]: 4 },
+        selectionSet: [['subtotal', 4]],
       },
       // 6
       {
         kind: 'Field',
         field: () => tax,
-        args: {},
+        args: [],
         dataIndex: 5,
         nestedPlan: null,
       },
       // 7. total's braces: { subtotal tax }
       {
         kind: 'SelectionSet',
-        selectionSet: {
-          ['subtotal' as SelectionName]: 4,
-          ['tax' as SelectionName]: 6,
-        },
+        selectionSet: [['subtotal', 4], ['tax', 6]],
       },
       // 8
       {
         kind: 'Field',
         field: () => total,
-        args: {},
+        args: [],
         dataIndex: 7,
         nestedPlan: null,
       },
@@ -149,52 +136,39 @@ const loadPlan: LoadPlan = [
       {
         kind: 'Field',
         field: () => exchangeRate,
-        args: {
-          ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' },
-        },
+        args: [['currency', { kind: 'String', value: 'EUR' }]],
         dataIndex: null,
         nestedPlan: null,
       },
       // 10. convertedTotal's braces: { total exchangeRate(currency: $currency) }
       {
         kind: 'SelectionSet',
-        selectionSet: {
-          ['total' as SelectionName]: 8,
-          ['exchangeRate' as SelectionName]: 9,
-        },
+        selectionSet: [['total', 8], ['exchangeRate', 9]],
       },
       // 11
       {
         kind: 'Field',
         field: () => convertedTotal,
-        args: {
-          ['currency' as ArgumentName]: { kind: 'String', value: 'EUR' },
-        },
+        args: [['currency', { kind: 'String', value: 'EUR' }]],
         dataIndex: 10,
         nestedPlan: null,
       },
       // 12. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
       {
         kind: 'SelectionSet',
-        selectionSet: {
-          ['customer' as SelectionName]: 0,
-          ['subtotal' as SelectionName]: 4,
-          ['tax' as SelectionName]: 6,
-          ['total' as SelectionName]: 8,
-          ['convertedTotal' as SelectionName]: 11,
-        },
+        selectionSet: [['customer', 0], ['subtotal', 4], ['tax', 6], ['total', 8], ['convertedTotal', 11]],
       },
     ],
   },
   // 1. `order(id: $orderId) { ... }` in OrderSummary
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 12 },
   // 2. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-  { kind: 'SelectionSet', selectionSet: { ['order' as SelectionName]: 1 } },
+  { kind: 'SelectionSet', selectionSet: [['order', 1]] },
   // 3
   {
     kind: 'Field',
     field: () => OrderSummary,
-    args: {},
+    args: [],
     dataIndex: 2,
     nestedPlan: null,
   },

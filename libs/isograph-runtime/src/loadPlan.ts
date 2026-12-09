@@ -45,19 +45,16 @@ export type SelectionSetNode = {
   readonly selectionSet: SelectionSet;
 };
 
-declare const selectionNameBrand: unique symbol;
-/** An alias in a selection set. */
-export type SelectionName = string & { readonly [selectionNameBrand]: true };
+/** One pair per argument: its name, and its value. */
+export type Args = ReadonlyArray<readonly [string, ArgumentValue]>;
 
-declare const argumentNameBrand: unique symbol;
-export type ArgumentName = string & { readonly [argumentNameBrand]: true };
+/**
+ * One pair per alias: the alias, and the index, in the plan that holds the SelectionSet node, of the node whose value
+ * the alias gets.
+ */
+export type SelectionSet = ReadonlyArray<readonly [string, number]>;
 
-export type Args = { readonly [name: ArgumentName]: ArgumentValue };
-
-/** Each value is the index, in the plan that holds the SelectionSet node, of the node whose value the alias gets. */
-export type SelectionSet = { readonly [alias: SelectionName]: number };
-
-export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
+export type FieldParameters = { readonly [name: string]: JsonValue };
 
 export type ArgumentValue =
   | { readonly kind: 'Variable'; readonly name: VariableName }
@@ -274,9 +271,9 @@ function selectionData(
   selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
   index: number,
-): { readonly [alias: SelectionName]: unknown } {
+): { readonly [alias: string]: unknown } {
   return Object.fromEntries(
-    Object.entries(selectionSet).map(([alias, ref]) => [
+    selectionSet.map(([alias, ref]) => [
       alias,
       earlierNode(nodes, ref, index).value,
     ]),
@@ -286,7 +283,7 @@ function selectionData(
 /** An absent variable is an omitted optional argument. */
 function substitute(args: Args, variables: Variables): FieldParameters {
   return Object.fromEntries(
-    Object.entries(args).flatMap(([name, value]) => {
+    args.flatMap(([name, value]) => {
       const substituted = argumentValue(value, variables);
       return substituted === undefined ? [] : [[name, substituted]];
     }),

@@ -1,6 +1,5 @@
 export {
   type ApplySelectionSetNode,
-  type ArgumentName,
   type Args,
   type ArgumentValue,
   type FieldFn,
@@ -11,7 +10,6 @@ export {
   loadEntrypoint,
   type LoadPlan,
   type LoadPlanNode,
-  type SelectionName,
   type SelectionSet,
   type SelectionSetNode,
   type VariableName,

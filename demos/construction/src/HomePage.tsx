@@ -18,9 +18,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type Args,
+  type ArgumentValue,
   type PromiseWrapper,
   readPromise,
-  type SelectionName,
   type Variables,
 } from '@isograph/runtime';
 import { Suspense } from 'react';
@@ -99,8 +99,11 @@ export type SelectionSetNode = {
   readonly selectionSet: SelectionSet;
 };
 
-/** Each value is the index, in the plan that holds the SelectionSet node, of the node whose value the alias gets. */
-export type SelectionSet = { readonly [alias: SelectionName]: number };
+/**
+ * One pair per alias: the alias, and the index, in the plan that holds the SelectionSet node, of the node whose value
+ * the alias gets.
+ */
+export type SelectionSet = ReadonlyArray<readonly [string, number]>;
 
 /** A field's function. Any value and any map: the runtime passes `value` through and calls `map` without reading either. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -111,7 +114,7 @@ export type FieldFn = (input: never) => ItemCleanupPair<{
 /** What the executor calls a field as. `FieldFn` erases each field's input and map; this is the one place they meet. */
 type RunnableField = (input: {
   readonly data: unknown;
-  readonly parameters: Args;
+  readonly parameters: { readonly [name: string]: ArgumentValue };
   readonly self: unknown;
 }) => ItemCleanupPair<{
   readonly value: unknown;
@@ -155,7 +158,7 @@ function runPlan(
         const [item, cleanup] = field({
           data:
             node.dataIndex == null ? null : nodeAt(nodes, node.dataIndex).value,
-          parameters: node.args,
+          parameters: Object.fromEntries(node.args),
           self: record,
         });
         const nestedPlan = node.nestedPlan;
@@ -234,10 +237,7 @@ function buildObject(
   nodes: ReadonlyArray<ConstructedNode>,
 ): unknown {
   return Object.fromEntries(
-    Object.entries(selectionSet).map(([alias, index]) => [
-      alias,
-      nodeAt(nodes, index).value,
-    ]),
+    selectionSet.map(([alias, index]) => [alias, nodeAt(nodes, index).value]),
   );
 }
 
