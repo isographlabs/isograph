@@ -19,171 +19,169 @@ import {
 import { lineTotal, quantity, unitPrice } from '../../../OrderLine.ts';
 import { OrderSummary } from '../../../OrderSummary.ts';
 
-// on the Query record
-const loadPlan: LoadPlan = [
-  // 0
-  {
-    kind: 'ConstructField',
-    field: () => order,
-    args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
-    dataIndex: null,
-    // on the order's record
-    steps: [
-      // 0.0
-      {
-        kind: 'ConstructField',
-        field: () => customer,
-        args: [],
-        dataIndex: null,
-        steps: null,
-        selectionSets: null,
-      },
-      // 0.1
-      {
-        kind: 'ConstructField',
-        field: () => lines,
-        args: [],
-        dataIndex: null,
-        // on each line's record
+let loadPlan: LoadPlan | null = null;
+
+export default (): LoadPlan => {
+  // on the Query record
+  loadPlan ??= [
+    // 0
+    {
+      kind: 'ConstructField',
+      field: order,
+      args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
+      dataIndex: null,
+      nested: {
+        // on the order's record
         steps: [
-          // 0.1.0
+          // 0.0
           {
             kind: 'ConstructField',
-            field: () => unitPrice,
+            field: customer,
             args: [],
             dataIndex: null,
-            steps: null,
-            selectionSets: null,
+            nested: null,
           },
-          // 0.1.1
+          // 0.1
           {
             kind: 'ConstructField',
-            field: () => quantity,
+            field: lines,
             args: [],
             dataIndex: null,
-            steps: null,
-            selectionSets: null,
+            nested: {
+              // on each line's record
+              steps: [
+                // 0.1.0
+                {
+                  kind: 'ConstructField',
+                  field: unitPrice,
+                  args: [],
+                  dataIndex: null,
+                  nested: null,
+                },
+                // 0.1.1
+                {
+                  kind: 'ConstructField',
+                  field: quantity,
+                  args: [],
+                  dataIndex: null,
+                  nested: null,
+                },
+                // 0.1.2. lineTotal's braces: { unitPrice quantity }
+                {
+                  kind: 'BuildSelectionSet',
+                  selectionSet: [
+                    { alias: 'unitPrice' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
+                    { alias: 'quantity' as SelectionName, fieldIndex: 1, selectionSetIndex: null },
+                  ],
+                },
+                // 0.1.3
+                {
+                  kind: 'ConstructField',
+                  field: lineTotal,
+                  args: [],
+                  dataIndex: 2,
+                  nested: null,
+                },
+              ],
+              selectionSets: [
+                // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
+                [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+              ],
+            },
           },
-          // 0.1.2. lineTotal's braces: { unitPrice quantity }
+          // 0.2. subtotal's braces: { lines { lineTotal } }
+          {
+            kind: 'BuildSelectionSet',
+            selectionSet: [{ alias: 'lines' as SelectionName, fieldIndex: 1, selectionSetIndex: 0 }],
+          },
+          // 0.3
+          {
+            kind: 'ConstructField',
+            field: subtotal,
+            args: [],
+            dataIndex: 2,
+            nested: null,
+          },
+          // 0.4. tax's braces: { subtotal }
+          {
+            kind: 'BuildSelectionSet',
+            selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+          },
+          // 0.5
+          {
+            kind: 'ConstructField',
+            field: tax,
+            args: [],
+            dataIndex: 4,
+            nested: null,
+          },
+          // 0.6. total's braces: { subtotal tax }
           {
             kind: 'BuildSelectionSet',
             selectionSet: [
-              { alias: 'unitPrice' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-              { alias: 'quantity' as SelectionName, fieldIndex: 1, selectionSetIndex: null },
+              { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
+              { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
             ],
           },
-          // 0.1.3
+          // 0.7
           {
             kind: 'ConstructField',
-            field: () => lineTotal,
+            field: total,
             args: [],
-            dataIndex: 2,
-            steps: null,
-            selectionSets: null,
+            dataIndex: 6,
+            nested: null,
+          },
+          // 0.8
+          {
+            kind: 'ConstructField',
+            field: exchangeRate,
+            args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
+            dataIndex: null,
+            nested: null,
+          },
+          // 0.9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
+          {
+            kind: 'BuildSelectionSet',
+            selectionSet: [
+              { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
+              { alias: 'exchangeRate' as SelectionName, fieldIndex: 8, selectionSetIndex: null },
+            ],
+          },
+          // 0.10
+          {
+            kind: 'ConstructField',
+            field: convertedTotal,
+            args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
+            dataIndex: 9,
+            nested: null,
           },
         ],
         selectionSets: [
-          // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
-          [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+          // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
+          // "EUR") }
+          [
+            { alias: 'customer' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
+            { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
+            { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
+            { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
+            { alias: 'convertedTotal' as SelectionName, fieldIndex: 10, selectionSetIndex: null },
+          ],
         ],
       },
-      // 0.2. subtotal's braces: { lines { lineTotal } }
-      {
-        kind: 'BuildSelectionSet',
-        selectionSet: [{ alias: 'lines' as SelectionName, fieldIndex: 1, selectionSetIndex: 0 }],
-      },
-      // 0.3
-      {
-        kind: 'ConstructField',
-        field: () => subtotal,
-        args: [],
-        dataIndex: 2,
-        steps: null,
-        selectionSets: null,
-      },
-      // 0.4. tax's braces: { subtotal }
-      {
-        kind: 'BuildSelectionSet',
-        selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
-      },
-      // 0.5
-      {
-        kind: 'ConstructField',
-        field: () => tax,
-        args: [],
-        dataIndex: 4,
-        steps: null,
-        selectionSets: null,
-      },
-      // 0.6. total's braces: { subtotal tax }
-      {
-        kind: 'BuildSelectionSet',
-        selectionSet: [
-          { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
-          { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
-        ],
-      },
-      // 0.7
-      {
-        kind: 'ConstructField',
-        field: () => total,
-        args: [],
-        dataIndex: 6,
-        steps: null,
-        selectionSets: null,
-      },
-      // 0.8
-      {
-        kind: 'ConstructField',
-        field: () => exchangeRate,
-        args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-        dataIndex: null,
-        steps: null,
-        selectionSets: null,
-      },
-      // 0.9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
-      {
-        kind: 'BuildSelectionSet',
-        selectionSet: [
-          { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
-          { alias: 'exchangeRate' as SelectionName, fieldIndex: 8, selectionSetIndex: null },
-        ],
-      },
-      // 0.10
-      {
-        kind: 'ConstructField',
-        field: () => convertedTotal,
-        args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-        dataIndex: 9,
-        steps: null,
-        selectionSets: null,
-      },
-    ],
-    selectionSets: [
-      // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
-      [
-        { alias: 'customer' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
-        { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
-        { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
-        { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
-        { alias: 'convertedTotal' as SelectionName, fieldIndex: 10, selectionSetIndex: null },
-      ],
-    ],
-  },
-  // 1. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-  {
-    kind: 'BuildSelectionSet',
-    selectionSet: [{ alias: 'order' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
-  },
-  // 2
-  {
-    kind: 'ConstructField',
-    field: () => OrderSummary,
-    args: [],
-    dataIndex: 1,
-    steps: null,
-    selectionSets: null,
-  },
-];
-
-export default loadPlan;
+    },
+    // 1. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
+    {
+      kind: 'BuildSelectionSet',
+      selectionSet: [{ alias: 'order' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+    },
+    // 2
+    {
+      kind: 'ConstructField',
+      field: OrderSummary,
+      args: [],
+      dataIndex: 1,
+      nested: null,
+    },
+  ];
+  return loadPlan;
+};

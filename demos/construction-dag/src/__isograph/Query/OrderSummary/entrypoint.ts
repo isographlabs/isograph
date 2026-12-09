@@ -12,7 +12,7 @@ import loadPlan from './load_plan.ts';
 // `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, OrderSummary's value.
 export default (variables: { readonly orderId: string }) =>
   loadEntrypoint(
-    loadPlan,
+    loadPlan(),
     {
       ['orderId' as VariableName]: variables.orderId,
     },

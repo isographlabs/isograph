@@ -6,22 +6,20 @@ export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 export type LoadPlanStep = ConstructFieldStep | BuildSelectionSetStep;
 
 /**
- * Calls a field's function once. `dataIndex` names the `BuildSelectionSet` step for the field's own braces. A field
- * with braces under it has `steps`, the plan for each record its value leads to, and `selectionSets`, one entry per
- * distinct braces written under it.
+ * Calls a field's function once. `dataIndex` names the `BuildSelectionSet` step for the field's own braces. `nested`
+ * is not null when braces are written under the field: `steps` is the plan for each record the field's value leads
+ * to, and `selectionSets` has one entry per distinct braces written under it.
  */
 export type ConstructFieldStep = {
   readonly kind: 'ConstructField';
-  readonly field: () => FieldFn;
+  readonly field: FieldFn;
   readonly args: Args;
   readonly dataIndex: number | null;
-} & (
-  | { readonly steps: null; readonly selectionSets: null }
-  | {
-      readonly steps: LoadPlan;
-      readonly selectionSets: ReadonlyArray<SelectionSet>;
-    }
-);
+  readonly nested: {
+    readonly steps: LoadPlan;
+    readonly selectionSets: ReadonlyArray<SelectionSet>;
+  } | null;
+};
 
 /** Builds the object for a field's own braces. */
 export type BuildSelectionSetStep = {
@@ -130,16 +128,17 @@ function runPlan(
   for (const step of plan) {
     switch (step.kind) {
       case 'ConstructField': {
-        const field = step.field() as unknown as RunnableField;
+        const field = step.field as unknown as RunnableField;
         const [item, cleanup] = field({
           data: step.dataIndex == null ? null : values[step.dataIndex],
           parameters: substitute(step.args, variables),
           self: record,
         });
-        if (step.steps == null) {
+        const nested = step.nested;
+        if (nested == null) {
           cleanups.push(cleanup);
         } else {
-          const { steps, selectionSets } = step;
+          const { steps, selectionSets } = nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
           const nestedCleanups: CleanupFn[] = [];
