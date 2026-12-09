@@ -19,208 +19,194 @@ import {
 const loadPlan: LoadPlan = [
   // 0
   {
-    kind: 'Field',
+    kind: 'ConstructField',
     field: () => user,
     args: [],
     dataIndex: null,
     // on the user's record
-    nestedPlan: [
-      // 0
+    steps: [
+      // 0.0
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => avatarUrl,
         args: [],
         dataIndex: null,
-        nestedPlan: null,
+        steps: null,
       },
-      // 1. Avatar's braces: { avatarUrl }
+      // 0.1. Avatar's braces: { avatarUrl }
+      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 0 }] },
+      // 0.2
       {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 0 }],
-      },
-      // 2
-      {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => Avatar,
         args: [],
         dataIndex: 1,
-        nestedPlan: null,
+        steps: null,
       },
-      // 3
+      // 0.3
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => bestFriendId,
         args: [],
         dataIndex: null,
-        nestedPlan: null,
+        steps: null,
       },
-      // 4. bestFriend's braces: { bestFriendId }
+      // 0.4. bestFriend's braces: { bestFriendId }
+      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 3 }] },
+      // 0.5
       {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'bestFriendId' as SelectionName, nodeIndex: 3 }],
-      },
-      // 5
-      {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => bestFriend,
         args: [],
         dataIndex: 4,
         // on the best friend's record
-        nestedPlan: [
-          // 0
+        steps: [
+          // 0.5.0
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => name,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 1
+          // 0.5.1
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => avatarUrl,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 2. image's braces: { avatarUrl }
+          // 0.5.2. image's braces: { avatarUrl }
+          { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1 }] },
+          // 0.5.3
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 1 }],
-          },
-          // 3
-          {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => image,
             args: [],
             dataIndex: 2,
-            nestedPlan: null,
+            steps: null,
           },
-          // 4. FriendAvatar's braces: { image }
+          // 0.5.4. FriendAvatar's braces: { image }
+          { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3 }] },
+          // 0.5.5
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'image' as SelectionName, nodeIndex: 3 }],
-          },
-          // 5
-          {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => FriendAvatar,
             args: [],
             dataIndex: 4,
-            nestedPlan: null,
+            steps: null,
           },
-          // 6. FriendCard's braces: { name FriendAvatar }
+          // 0.5.6. FriendCard's braces: { name FriendAvatar }
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }, { alias: 'FriendAvatar' as SelectionName, nodeIndex: 5 }],
+            kind: 'BuildSelectionSet',
+            selectionSet: [
+              { alias: 'name' as SelectionName, fieldIndex: 0 },
+              { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5 },
+            ],
           },
-          // 7
+          // 0.5.7
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => FriendCard,
             args: [],
             dataIndex: 6,
-            nestedPlan: null,
-          },
-          // 8. The braces under `bestFriend` in HomePage: { FriendCard }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'FriendCard' as SelectionName, nodeIndex: 7 }],
+            steps: null,
           },
         ],
+        selectionSets: [
+          // 0.5.s0. The braces under `bestFriend` in HomePage: { FriendCard }
+          [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7 }],
+        ],
       },
-      // 6. `bestFriend { ... }` in HomePage
-      { kind: 'ApplySelectionSet', fieldIndex: 5, selectionSetIndex: 8 },
-      // 7
+      // 0.6
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => friends,
         args: [],
         dataIndex: null,
         // on each friend's record
-        nestedPlan: [
-          // 0
+        steps: [
+          // 0.6.0
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => name,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 1
+          // 0.6.1
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => avatarUrl,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 2. image's braces: { avatarUrl }
+          // 0.6.2. image's braces: { avatarUrl }
+          { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1 }] },
+          // 0.6.3
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'avatarUrl' as SelectionName, nodeIndex: 1 }],
-          },
-          // 3
-          {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => image,
             args: [],
             dataIndex: 2,
-            nestedPlan: null,
+            steps: null,
           },
-          // 4. FriendAvatar's braces: { image }
+          // 0.6.4. FriendAvatar's braces: { image }
+          { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3 }] },
+          // 0.6.5
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'image' as SelectionName, nodeIndex: 3 }],
-          },
-          // 5
-          {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => FriendAvatar,
             args: [],
             dataIndex: 4,
-            nestedPlan: null,
+            steps: null,
           },
-          // 6. FriendCard's braces: { name FriendAvatar }
+          // 0.6.6. FriendCard's braces: { name FriendAvatar }
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'name' as SelectionName, nodeIndex: 0 }, { alias: 'FriendAvatar' as SelectionName, nodeIndex: 5 }],
+            kind: 'BuildSelectionSet',
+            selectionSet: [
+              { alias: 'name' as SelectionName, fieldIndex: 0 },
+              { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5 },
+            ],
           },
-          // 7
+          // 0.6.7
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => FriendCard,
             args: [],
             dataIndex: 6,
-            nestedPlan: null,
-          },
-          // 8. The braces under `friends` in HomePage: { FriendCard }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'FriendCard' as SelectionName, nodeIndex: 7 }],
+            steps: null,
           },
         ],
-      },
-      // 8. `friends { ... }` in HomePage
-      { kind: 'ApplySelectionSet', fieldIndex: 7, selectionSetIndex: 8 },
-      // 9. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
-      {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'Avatar' as SelectionName, nodeIndex: 2 }, { alias: 'bestFriend' as SelectionName, nodeIndex: 6 }, { alias: 'friends' as SelectionName, nodeIndex: 8 }],
+        selectionSets: [
+          // 0.6.s0. The braces under `friends` in HomePage: { FriendCard }
+          [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7 }],
+        ],
       },
     ],
+    selectionSets: [
+      // 0.s0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
+      [
+        { alias: 'Avatar' as SelectionName, fieldIndex: 2 },
+        { alias: 'bestFriend' as SelectionName, fieldIndex: 5, selectionSetIndex: 0 },
+        { alias: 'friends' as SelectionName, fieldIndex: 6, selectionSetIndex: 0 },
+      ],
+    ],
   },
-  // 1. `user { ... }` in HomePage
-  { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 9 },
-  // 2. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 1 }] },
-  // 3
+  // 1. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
   {
-    kind: 'Field',
+    kind: 'BuildSelectionSet',
+    selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+  },
+  // 2
+  {
+    kind: 'ConstructField',
     field: () => HomePage,
     args: [],
-    dataIndex: 2,
-    nestedPlan: null,
+    dataIndex: 1,
+    steps: null,
   },
 ];
 

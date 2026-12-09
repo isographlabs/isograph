@@ -23,141 +23,153 @@ import { OrderSummary } from '../../../OrderSummary.ts';
 const loadPlan: LoadPlan = [
   // 0
   {
-    kind: 'Field',
+    kind: 'ConstructField',
     field: () => order,
     args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
     dataIndex: null,
     // on the order's record
-    nestedPlan: [
-      // 0
+    steps: [
+      // 0.0
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => customer,
         args: [],
         dataIndex: null,
-        nestedPlan: null,
+        steps: null,
       },
-      // 1
+      // 0.1
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => lines,
         args: [],
         dataIndex: null,
         // on each line's record
-        nestedPlan: [
-          // 0
+        steps: [
+          // 0.1.0
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => unitPrice,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 1
+          // 0.1.1
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => quantity,
             args: [],
             dataIndex: null,
-            nestedPlan: null,
+            steps: null,
           },
-          // 2. lineTotal's braces: { unitPrice quantity }
+          // 0.1.2. lineTotal's braces: { unitPrice quantity }
           {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'unitPrice' as SelectionName, nodeIndex: 0 }, { alias: 'quantity' as SelectionName, nodeIndex: 1 }],
+            kind: 'BuildSelectionSet',
+            selectionSet: [
+              { alias: 'unitPrice' as SelectionName, fieldIndex: 0 },
+              { alias: 'quantity' as SelectionName, fieldIndex: 1 },
+            ],
           },
-          // 3
+          // 0.1.3
           {
-            kind: 'Field',
+            kind: 'ConstructField',
             field: () => lineTotal,
             args: [],
             dataIndex: 2,
-            nestedPlan: null,
-          },
-          // 4. The braces under `lines` in subtotal: { lineTotal }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [{ alias: 'lineTotal' as SelectionName, nodeIndex: 3 }],
+            steps: null,
           },
         ],
+        selectionSets: [
+          // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
+          [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3 }],
+        ],
       },
-      // 2. `lines { ... }` in subtotal
-      { kind: 'ApplySelectionSet', fieldIndex: 1, selectionSetIndex: 4 },
-      // 3. subtotal's braces: { lines { lineTotal } }
-      { kind: 'SelectionSet', selectionSet: [{ alias: 'lines' as SelectionName, nodeIndex: 2 }] },
-      // 4
+      // 0.2. subtotal's braces: { lines { lineTotal } }
       {
-        kind: 'Field',
+        kind: 'BuildSelectionSet',
+        selectionSet: [{ alias: 'lines' as SelectionName, fieldIndex: 1, selectionSetIndex: 0 }],
+      },
+      // 0.3
+      {
+        kind: 'ConstructField',
         field: () => subtotal,
         args: [],
-        dataIndex: 3,
-        nestedPlan: null,
+        dataIndex: 2,
+        steps: null,
       },
-      // 5. tax's braces: { subtotal }
+      // 0.4. tax's braces: { subtotal }
+      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3 }] },
+      // 0.5
       {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'subtotal' as SelectionName, nodeIndex: 4 }],
-      },
-      // 6
-      {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => tax,
         args: [],
-        dataIndex: 5,
-        nestedPlan: null,
+        dataIndex: 4,
+        steps: null,
       },
-      // 7. total's braces: { subtotal tax }
+      // 0.6. total's braces: { subtotal tax }
       {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'subtotal' as SelectionName, nodeIndex: 4 }, { alias: 'tax' as SelectionName, nodeIndex: 6 }],
+        kind: 'BuildSelectionSet',
+        selectionSet: [
+          { alias: 'subtotal' as SelectionName, fieldIndex: 3 },
+          { alias: 'tax' as SelectionName, fieldIndex: 5 },
+        ],
       },
-      // 8
+      // 0.7
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => total,
         args: [],
-        dataIndex: 7,
-        nestedPlan: null,
+        dataIndex: 6,
+        steps: null,
       },
-      // 9
+      // 0.8
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => exchangeRate,
         args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
         dataIndex: null,
-        nestedPlan: null,
+        steps: null,
       },
-      // 10. convertedTotal's braces: { total exchangeRate(currency: $currency) }
+      // 0.9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
       {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'total' as SelectionName, nodeIndex: 8 }, { alias: 'exchangeRate' as SelectionName, nodeIndex: 9 }],
+        kind: 'BuildSelectionSet',
+        selectionSet: [
+          { alias: 'total' as SelectionName, fieldIndex: 7 },
+          { alias: 'exchangeRate' as SelectionName, fieldIndex: 8 },
+        ],
       },
-      // 11
+      // 0.10
       {
-        kind: 'Field',
+        kind: 'ConstructField',
         field: () => convertedTotal,
         args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-        dataIndex: 10,
-        nestedPlan: null,
-      },
-      // 12. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
-      {
-        kind: 'SelectionSet',
-        selectionSet: [{ alias: 'customer' as SelectionName, nodeIndex: 0 }, { alias: 'subtotal' as SelectionName, nodeIndex: 4 }, { alias: 'tax' as SelectionName, nodeIndex: 6 }, { alias: 'total' as SelectionName, nodeIndex: 8 }, { alias: 'convertedTotal' as SelectionName, nodeIndex: 11 }],
+        dataIndex: 9,
+        steps: null,
       },
     ],
+    selectionSets: [
+      // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
+      [
+        { alias: 'customer' as SelectionName, fieldIndex: 0 },
+        { alias: 'subtotal' as SelectionName, fieldIndex: 3 },
+        { alias: 'tax' as SelectionName, fieldIndex: 5 },
+        { alias: 'total' as SelectionName, fieldIndex: 7 },
+        { alias: 'convertedTotal' as SelectionName, fieldIndex: 10 },
+      ],
+    ],
   },
-  // 1. `order(id: $orderId) { ... }` in OrderSummary
-  { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 12 },
-  // 2. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'order' as SelectionName, nodeIndex: 1 }] },
-  // 3
+  // 1. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
   {
-    kind: 'Field',
+    kind: 'BuildSelectionSet',
+    selectionSet: [{ alias: 'order' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+  },
+  // 2
+  {
+    kind: 'ConstructField',
     field: () => OrderSummary,
     args: [],
-    dataIndex: 2,
-    nestedPlan: null,
+    dataIndex: 1,
+    steps: null,
   },
 ];
 
