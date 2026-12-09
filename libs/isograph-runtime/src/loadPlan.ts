@@ -103,19 +103,7 @@ export function loadEntrypoint(
     throw new Error('loadEntrypoint: the plan has no nodes.');
   }
 
-  let disposed = false;
-  return [
-    last.value,
-    () => {
-      if (disposed) {
-        throw new Error(
-          'loadEntrypoint: the cleanup should only be called once.',
-        );
-      }
-      disposed = true;
-      cleanup();
-    },
-  ];
+  return [last.value, cleanup];
 }
 
 function runPlan(
