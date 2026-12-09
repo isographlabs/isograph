@@ -253,7 +253,7 @@ export function loadEntrypoint(
 
 // An entity's backing data is the `self` its fields receive. Each entity's backing type is exported, because fields in
 // other modules and generated files import it. The Query record is backed by null, and a User record by the user's
-// JSON. The entity's literal is the exported type.
+// JSON. The entity's literal is the exported type. The user writes `export`; the Babel plugin does not add it.
 // export type Query = iso<`entity Query`, null>;
 export type Query = null;
 
