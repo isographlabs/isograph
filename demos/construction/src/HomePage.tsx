@@ -53,6 +53,28 @@ export const mapNullablePromiseWrapper = <R, T>(
     record == null ? null : getSelectionSet(record),
   );
 
+/** What one reader of a field asked for. `NoSelectionSet` is a selection of the field without braces. */
+export type Reader<C> =
+  | { readonly kind: 'NoSelectionSet' }
+  | {
+      readonly kind: 'SelectionSet';
+      readonly read: (constructed: C) => unknown;
+    };
+
+/**
+ * What a field constructs: a function that returns one result per reader, in order.
+ *
+ * `construct` constructs the fields under this field on one record. The function calls it once per record, and only
+ * when some reader has a selection set.
+ *
+ * For a `SelectionSet` reader, the result has each record replaced by `reader.read(construct(record))`. For a
+ * `NoSelectionSet` reader, the result is whatever the field gives a reader that wrote no braces.
+ */
+export type FieldMap<R> = <C extends object>(
+  construct: (record: R) => C,
+  readers: ReadonlyArray<Reader<C>>,
+) => ReadonlyArray<unknown>;
+
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
@@ -265,27 +287,62 @@ export declare const User: {
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
 // `user { email }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed once, so /user is
 // fetched once. Its map runs its steps on the user's record once, and then builds each use site's object from them.
-// `/user` can answer null; the value then resolves to null, on which `map` calls no function.
+// `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and `construct` is
+// not called.
 // export const user = iso(`
 //   field Query.user to User
-// `)((): ItemCleanupPair<
-//   Mappable<PromiseWrapper<typeof User | null>, typeof User>
-// > => {
+// `)((): ItemCleanupPair<FieldMap<typeof User>> => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
 //   return [
-//     { value: wrapper, map: mapNullablePromiseWrapper },
+//     <C extends object>(
+//       construct: (record: typeof User) => C,
+//       readers: ReadonlyArray<Reader<C>>,
+//     ) => {
+//       let constructed: PromiseWrapper<C | null> | null = null;
+//       return readers.map((reader) => {
+//         switch (reader.kind) {
+//           case 'NoSelectionSet':
+//             return wrapper;
+//           case 'SelectionSet': {
+//             constructed ??= mapPromiseWrapper(wrapper, (record) =>
+//               record == null ? null : construct(record),
+//             );
+//             return mapPromiseWrapper(constructed, (fields) =>
+//               fields == null ? null : reader.read(fields),
+//             );
+//           }
+//         }
+//       });
+//     },
 //     () => {
 //       log('destroying user');
 //       cancel();
 //     },
 //   ];
 // });
-export const user = (): ItemCleanupPair<
-  Mappable<PromiseWrapper<typeof User | null>, typeof User>
-> => {
+export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
-    { value: wrapper, map: mapNullablePromiseWrapper },
+    <C extends object>(
+      construct: (record: typeof User) => C,
+      readers: ReadonlyArray<Reader<C>>,
+    ) => {
+      let constructed: PromiseWrapper<C | null> | null = null;
+      return readers.map((reader) => {
+        switch (reader.kind) {
+          case 'NoSelectionSet':
+            return wrapper;
+          case 'SelectionSet': {
+            constructed ??= mapPromiseWrapper(wrapper, (record) =>
+              record == null ? null : construct(record),
+            );
+            return mapPromiseWrapper(constructed, (fields) =>
+              fields == null ? null : reader.read(fields),
+            );
+          }
+        }
+      });
+    },
     () => {
       log('destroying user');
       cancel();
