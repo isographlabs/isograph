@@ -112,7 +112,7 @@ export function loadEntrypoint(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const cleanups: CleanupFn[] = [];
+  const cleanups: Array<CleanupFn> = [];
   const { values } = runPlan(plan, variables, record, cleanups);
   return [values[values.length - 1], () => disposeInReverse(cleanups)];
 }
@@ -122,10 +122,10 @@ function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
-  cleanups: CleanupFn[],
+  cleanups: Array<CleanupFn>,
 ): Run {
-  const values: unknown[] = [];
-  const appliedSelectionSets: (ReadonlyArray<unknown> | null)[] = [];
+  const values: Array<unknown> = [];
+  const appliedSelectionSets: Array<ReadonlyArray<unknown> | null> = [];
   const run: Run = { values, appliedSelectionSets };
   for (const step of plan) {
     switch (step.kind) {
@@ -142,7 +142,7 @@ function runPlan(
           const { steps, readerSelectionSets } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
-          const nestedCleanups: CleanupFn[] = [];
+          const nestedCleanups: Array<CleanupFn> = [];
           cleanups.push(() => {
             disposeInReverse(nestedCleanups);
             cleanup();
