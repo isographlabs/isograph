@@ -75,39 +75,41 @@ export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly map: (value: never, getSelectionSet: never) => unknown;
 }>;
 
-type RunnableField = (input: FieldInput) => ItemCleanupPair<{
+type ValueAndMap = {
   readonly value: unknown;
   readonly map: (
     value: unknown,
     getSelectionSet: (record: unknown) => unknown,
   ) => unknown;
-}>;
+};
+
+type RunnableField = (input: FieldInput) => ItemCleanupPair<ValueAndMap>;
 
 export function loadEntrypoint(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const [values, cleanup] = runPlan(plan, variables, record);
-  return [values[values.length - 1], cleanup];
+  const cleanups: CleanupFn[] = [];
+  const values = runPlan(plan, variables, record, cleanups);
+  return [values[values.length - 1], () => disposeInReverse(cleanups)];
 }
 
-/** Returns the value of each node of `plan`, constructed on `record`. */
+/**
+ * Returns the value of each node of `plan`, constructed on `record`. Appends each field's cleanup to `cleanups`.
+ */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ReadonlyArray<unknown>> {
+  cleanups: CleanupFn[],
+): ReadonlyArray<unknown> {
   const values: unknown[] = [];
   /** Keyed by node index. `nestedNodes` is the field's value with each record replaced by its nested run. */
   const fieldsWithNestedPlan = new Map<
     number,
-    {
-      readonly item: ReturnType<RunnableField>[0];
-      readonly nestedNodes: unknown;
-    }
+    { readonly item: ValueAndMap; readonly nestedNodes: unknown }
   >();
-  const cleanups: CleanupFn[] = [];
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
@@ -119,18 +121,22 @@ function runPlan(
         });
         const nestedPlan = node.nestedPlan;
         if (nestedPlan == null) {
-          values.push(item.value);
           cleanups.push(cleanup);
-          break;
+        } else {
+          // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
+          // cleanups of the nodes constructed after this field.
+          const nestedCleanups: CleanupFn[] = [];
+          cleanups.push(() => {
+            disposeInReverse(nestedCleanups);
+            cleanup();
+          });
+          fieldsWithNestedPlan.set(values.length, {
+            item,
+            nestedNodes: item.map(item.value, (target) =>
+              runPlan(nestedPlan, variables, target, nestedCleanups),
+            ),
+          });
         }
-        const nestedCleanups: CleanupFn[] = [];
-        cleanups.push(() => disposeInReverse([cleanup, ...nestedCleanups]));
-        const nestedNodes = item.map(item.value, (target) => {
-          const [run, runCleanup] = runPlan(nestedPlan, variables, target);
-          nestedCleanups.push(runCleanup);
-          return run;
-        });
-        fieldsWithNestedPlan.set(values.length, { item, nestedNodes });
         values.push(item.value);
         break;
       }
@@ -138,12 +144,11 @@ function runPlan(
         const { item, nestedNodes } = fieldsWithNestedPlan.get(
           node.fieldIndex,
         )!;
-        const selectionSetIndex = node.selectionSetIndex;
         values.push(
           // This relies on `map` composing: `run` is the nested run of one record.
           item.map(
             nestedNodes,
-            (run) => (run as ReadonlyArray<unknown>)[selectionSetIndex],
+            (run) => (run as ReadonlyArray<unknown>)[node.selectionSetIndex],
           ),
         );
         break;
@@ -154,7 +159,7 @@ function runPlan(
       }
     }
   }
-  return [values, () => disposeInReverse(cleanups)];
+  return values;
 }
 
 function selectionData(
@@ -204,7 +209,7 @@ function argumentValue(
 }
 
 function disposeInReverse(cleanups: ReadonlyArray<CleanupFn>): void {
-  for (const cleanup of [...cleanups].reverse()) {
-    cleanup();
+  for (let index = cleanups.length - 1; index >= 0; index--) {
+    cleanups[index]!();
   }
 }

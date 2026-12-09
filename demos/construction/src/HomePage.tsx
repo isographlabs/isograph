@@ -84,34 +84,35 @@ export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly map: (value: never, getSelectionSet: never) => unknown;
 }>;
 
-type RunnableField = (input: {
-  readonly data: unknown;
-  readonly parameters: { readonly [name: ArgumentName]: ArgumentValue };
-  readonly self: unknown;
-}) => ItemCleanupPair<{
+type ValueAndMap = {
   readonly value: unknown;
   readonly map: (
     value: unknown,
     getSelectionSet: (record: unknown) => unknown,
   ) => unknown;
-}>;
+};
 
-/** Returns the value of each node of `plan`, constructed on `record`. */
+type RunnableField = (input: {
+  readonly data: unknown;
+  readonly parameters: { readonly [name: ArgumentName]: ArgumentValue };
+  readonly self: unknown;
+}) => ItemCleanupPair<ValueAndMap>;
+
+/**
+ * Returns the value of each node of `plan`, constructed on `record`. Appends each field's cleanup to `cleanups`.
+ */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ReadonlyArray<unknown>> {
+  cleanups: Array<() => void>,
+): ReadonlyArray<unknown> {
   const values: Array<unknown> = [];
   /** Keyed by node index. `nestedNodes` is the field's value with each record replaced by its nested run. */
   const fieldsWithNestedPlan = new Map<
     number,
-    {
-      readonly item: ReturnType<RunnableField>[0];
-      readonly nestedNodes: unknown;
-    }
+    { readonly item: ValueAndMap; readonly nestedNodes: unknown }
   >();
-  const cleanups: Array<() => void> = [];
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
@@ -127,34 +128,34 @@ function runPlan(
         });
         const nestedPlan = node.nestedPlan;
         if (nestedPlan == null) {
-          values.push(item.value);
           cleanups.push(cleanup);
-          break;
+        } else {
+          // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
+          // cleanups of the nodes constructed after this field.
+          const nestedCleanups: Array<() => void> = [];
+          cleanups.push(() => {
+            disposeInReverse(nestedCleanups);
+            cleanup();
+          });
+          fieldsWithNestedPlan.set(values.length, {
+            item,
+            nestedNodes: item.map(item.value, (target) =>
+              runPlan(nestedPlan, variables, target, nestedCleanups),
+            ),
+          });
         }
-        const nestedCleanups: Array<() => void> = [];
-        const nestedNodes = item.map(item.value, (target) => {
-          const [run, runCleanup] = runPlan(nestedPlan, variables, target);
-          nestedCleanups.push(runCleanup);
-          return run;
-        });
-        fieldsWithNestedPlan.set(values.length, { item, nestedNodes });
         values.push(item.value);
-        cleanups.push(() => {
-          [...nestedCleanups].reverse().forEach((runCleanup) => runCleanup());
-          cleanup();
-        });
         break;
       }
       case 'ApplySelectionSet': {
         const { item, nestedNodes } = fieldsWithNestedPlan.get(
           node.fieldIndex,
         )!;
-        const selectionSetIndex = node.selectionSetIndex;
         values.push(
           // This relies on `map` composing: `run` is the nested run of one record.
           item.map(
             nestedNodes,
-            (run) => (run as ReadonlyArray<unknown>)[selectionSetIndex],
+            (run) => (run as ReadonlyArray<unknown>)[node.selectionSetIndex],
           ),
         );
         break;
@@ -165,12 +166,13 @@ function runPlan(
       }
     }
   }
-  return [
-    values,
-    () => {
-      [...cleanups].reverse().forEach((nodeCleanup) => nodeCleanup());
-    },
-  ];
+  return values;
+}
+
+function disposeInReverse(cleanups: ReadonlyArray<() => void>): void {
+  for (let index = cleanups.length - 1; index >= 0; index--) {
+    cleanups[index]!();
+  }
 }
 
 function buildObject(
@@ -189,8 +191,9 @@ export function loadEntrypoint(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const [values, cleanup] = runPlan(plan, variables, record);
-  return [values[values.length - 1], cleanup];
+  const cleanups: Array<() => void> = [];
+  const values = runPlan(plan, variables, record, cleanups);
+  return [values[values.length - 1], () => disposeInReverse(cleanups)];
 }
 
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the
