@@ -11,113 +11,109 @@ import {
   user,
 } from '../../../HomePage';
 
-// `steps` run in order on one record. A ConstructField step calls a field's function. Every field that any reader
+// A plan is an array of steps that run in order on one record. The root plan's result is the value of its last step,
+// the entrypoint's field. A ConstructField step calls a field's function. Every field that any reader
 // selects on the record has exactly one such step, so the ConstructField steps are the merged selection set. A
 // BuildSelectionSet step builds the object for a field's own braces, which a later ConstructField step receives as
 // `data` through `dataIndex`.
-// `selectionSets` holds one entry per distinct braces written under the field. A selection names a ConstructField step
+// A field with braces under it has `steps`, the plan for each record its value leads to, and `selectionSets`, one entry
+// per distinct braces written under the field. A selection names a ConstructField step
 // by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
-const loadPlan = {
-  // on the Query record
-  steps: [
-    // 0
-    {
-      kind: 'ConstructField',
-      field: () => user,
-      args: [],
-      dataIndex: null,
-      // on the user's record
-      steps: [
-        // 0.0
-        {
-          kind: 'ConstructField',
-          field: () => name,
-          args: [],
-          dataIndex: null,
-          steps: null,
-        },
-        // 0.1
-        {
-          kind: 'ConstructField',
-          field: () => email,
-          args: [],
-          dataIndex: null,
-          steps: null,
-        },
-        // 0.2
-        {
-          kind: 'ConstructField',
-          field: () => bestFriendId,
-          args: [],
-          dataIndex: null,
-          steps: null,
-        },
-        // 0.3. bestFriend's braces: { bestFriendId }
-        { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
-        // 0.4
-        {
-          kind: 'ConstructField',
-          field: () => bestFriend,
-          args: [],
-          dataIndex: 3,
-          // on the best friend's record
-          steps: [
-            // 0.4.0
-            {
-              kind: 'ConstructField',
-              field: () => name,
-              args: [],
-              dataIndex: null,
-              steps: null,
-            },
-          ],
-          selectionSets: [
-            // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
-            [{ alias: 'name' as SelectionName, fieldIndex: 0 }],
-          ],
-        },
-      ],
-      selectionSets: [
-        // 0.s0. The braces under `user` in Header: { email }
-        [{ alias: 'email' as SelectionName, fieldIndex: 1 }],
-        // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }
-        [
-          { alias: 'name' as SelectionName, fieldIndex: 0 },
-          { alias: 'bestFriend' as SelectionName, fieldIndex: 4, selectionSetIndex: 0 },
+// on the Query record
+const loadPlan = [
+  // 0
+  {
+    kind: 'ConstructField',
+    field: () => user,
+    args: [],
+    dataIndex: null,
+    // on the user's record
+    steps: [
+      // 0.0
+      {
+        kind: 'ConstructField',
+        field: () => name,
+        args: [],
+        dataIndex: null,
+        steps: null,
+      },
+      // 0.1
+      {
+        kind: 'ConstructField',
+        field: () => email,
+        args: [],
+        dataIndex: null,
+        steps: null,
+      },
+      // 0.2
+      {
+        kind: 'ConstructField',
+        field: () => bestFriendId,
+        args: [],
+        dataIndex: null,
+        steps: null,
+      },
+      // 0.3. bestFriend's braces: { bestFriendId }
+      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
+      // 0.4
+      {
+        kind: 'ConstructField',
+        field: () => bestFriend,
+        args: [],
+        dataIndex: 3,
+        // on the best friend's record
+        steps: [
+          // 0.4.0
+          {
+            kind: 'ConstructField',
+            field: () => name,
+            args: [],
+            dataIndex: null,
+            steps: null,
+          },
         ],
+        selectionSets: [
+          // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
+          [{ alias: 'name' as SelectionName, fieldIndex: 0 }],
+        ],
+      },
+    ],
+    selectionSets: [
+      // 0.s0. The braces under `user` in Header: { email }
+      [{ alias: 'email' as SelectionName, fieldIndex: 1 }],
+      // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }
+      [
+        { alias: 'name' as SelectionName, fieldIndex: 0 },
+        { alias: 'bestFriend' as SelectionName, fieldIndex: 4, selectionSetIndex: 0 },
       ],
-    },
-    // 1. Header's braces: { user { email } }
-    { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
-    // 2
-    {
-      kind: 'ConstructField',
-      field: () => Header,
-      args: [],
-      dataIndex: 1,
-      steps: null,
-    },
-    // 3. HomePage's braces: { Header user { name bestFriend { name } } }
-    {
-      kind: 'BuildSelectionSet',
-      selectionSet: [
-        { alias: 'Header' as SelectionName, fieldIndex: 2 },
-        { alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 1 },
-      ],
-    },
-    // 4
-    {
-      kind: 'ConstructField',
-      field: () => HomePage,
-      args: [],
-      dataIndex: 3,
-      steps: null,
-    },
-  ],
-  selectionSets: [
-    // s0. The entrypoint: { HomePage }
-    [{ alias: 'HomePage' as SelectionName, fieldIndex: 4 }],
-  ],
-};
+    ],
+  },
+  // 1. Header's braces: { user { email } }
+  { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
+  // 2
+  {
+    kind: 'ConstructField',
+    field: () => Header,
+    args: [],
+    dataIndex: 1,
+    steps: null,
+  },
+  // 3. HomePage's braces: { Header user { name bestFriend { name } } }
+  {
+    kind: 'BuildSelectionSet',
+    selectionSet: [
+      { alias: 'Header' as SelectionName, fieldIndex: 2 },
+      { alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 1 },
+    ],
+  },
+  // 4
+  {
+    kind: 'ConstructField',
+    field: () => HomePage,
+    args: [],
+    dataIndex: 3,
+    steps: null,
+  },
+];
 
 export default loadPlan;
