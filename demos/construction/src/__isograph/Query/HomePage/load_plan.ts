@@ -2,6 +2,8 @@
 // src/__isograph/Query/HomePage/load_plan.ts
 import { type SelectionName } from '@isograph/runtime';
 import {
+  bestFriend,
+  bestFriendId,
   email,
   Header,
   HomePage,
@@ -10,68 +12,107 @@ import {
   user,
 } from '../../../HomePage';
 
-// on the Query record
-const loadPlan: LoadPlan = [
-  // 0
-  {
-    kind: 'Field',
-    field: () => user,
-    args: [],
-    dataIndex: null,
-    // on the user's record: every field selected under `user`, each once
-    nestedPlan: [
-      // 0.0
-      {
-        kind: 'Field',
-        field: () => name,
-        args: [],
-        dataIndex: null,
-        nestedPlan: null,
-      },
-      // 0.1
-      {
-        kind: 'Field',
-        field: () => email,
-        args: [],
-        dataIndex: null,
-        nestedPlan: null,
-      },
-    ],
-    // one per distinct braces under `user`; each `nodeIndex` names a node of `nestedPlan`
-    selectionSets: [
-      // selection set 0. The braces under `user` in Header: { email }, from 0.1
-      [{ alias: 'email' as SelectionName, nodeIndex: 1, selectionSetIndex: null }],
-      // selection set 1. The braces under `user` in HomePage: { name }, from 0.0
-      [{ alias: 'name' as SelectionName, nodeIndex: 0, selectionSetIndex: null }],
-    ],
-  },
-  // 1. Header's braces: { user { email } }. `user` is node 0 with its selection set 0
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 0 }] },
-  // 2
-  {
-    kind: 'Field',
-    field: () => Header,
-    args: [],
-    dataIndex: 1,
-    nestedPlan: null,
-  },
-  // 3. HomePage's braces: { Header user { name } }. `Header` is node 2 without braces; `user` is node 0 with its
-  // selection set 1
-  {
-    kind: 'SelectionSet',
-    selectionSet: [
-      { alias: 'Header' as SelectionName, nodeIndex: 2, selectionSetIndex: null },
-      { alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 1 },
-    ],
-  },
-  // 4
-  {
-    kind: 'Field',
-    field: () => HomePage,
-    args: [],
-    dataIndex: 3,
-    nestedPlan: null,
-  },
-];
+const loadPlan: LoadPlan = {
+  // on the Query record
+  nestedPlan: [
+    // 0
+    {
+      kind: 'Field',
+      field: () => user,
+      args: [],
+      dataIndex: null,
+      // on the user's record
+      nestedPlan: [
+        // 0.0
+        {
+          kind: 'Field',
+          field: () => name,
+          args: [],
+          dataIndex: null,
+          nestedPlan: null,
+        },
+        // 0.1
+        {
+          kind: 'Field',
+          field: () => email,
+          args: [],
+          dataIndex: null,
+          nestedPlan: null,
+        },
+        // 0.2
+        {
+          kind: 'Field',
+          field: () => bestFriendId,
+          args: [],
+          dataIndex: null,
+          nestedPlan: null,
+        },
+        // 0.3. bestFriend's braces: { bestFriendId }
+        { kind: 'SelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, nodeIndex: 2 }] },
+        // 0.4
+        {
+          kind: 'Field',
+          field: () => bestFriend,
+          args: [],
+          dataIndex: 3,
+          // on the best friend's record
+          nestedPlan: [
+            // 0.4.0
+            {
+              kind: 'Field',
+              field: () => name,
+              args: [],
+              dataIndex: null,
+              nestedPlan: null,
+            },
+          ],
+          selectionSets: [
+            // selection set 0 of 0.4. The braces under `bestFriend` in HomePage: { name }
+            [{ alias: 'name' as SelectionName, nodeIndex: 0 }],
+          ],
+        },
+      ],
+      selectionSets: [
+        // selection set 0 of 0. The braces under `user` in Header: { email }
+        [{ alias: 'email' as SelectionName, nodeIndex: 1 }],
+        // selection set 1 of 0. The braces under `user` in HomePage: { name bestFriend { name } }
+        [
+          { alias: 'name' as SelectionName, nodeIndex: 0 },
+          { alias: 'bestFriend' as SelectionName, nodeIndex: 4, selectionSetIndex: 0 },
+        ],
+      ],
+    },
+    // 1. Header's braces: { user { email } }
+    { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 0 }] },
+    // 2
+    {
+      kind: 'Field',
+      field: () => Header,
+      args: [],
+      dataIndex: 1,
+      nestedPlan: null,
+    },
+    // 3. HomePage's braces: { Header user { name bestFriend { name } } }
+    {
+      kind: 'SelectionSet',
+      selectionSet: [
+        { alias: 'Header' as SelectionName, nodeIndex: 2 },
+        { alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 1 },
+      ],
+    },
+    // 4
+    {
+      kind: 'Field',
+      field: () => HomePage,
+      args: [],
+      dataIndex: 3,
+      nestedPlan: null,
+    },
+  ],
+  selectionSets: [
+    // selection set 0. The entrypoint: { HomePage }
+    [{ alias: 'HomePage' as SelectionName, nodeIndex: 4 }],
+  ],
+};
 
 export default loadPlan;
