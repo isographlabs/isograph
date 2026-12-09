@@ -1,38 +1,330 @@
-// Query.HomePage, converted by hand like the fields in User.tsx.
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
+// Query.HomePage and every entity and field its selection reaches: the iso literals the user writes, converted by hand.
+// Each literal sits in a comment directly above the code it turns into; there is no compiler and no Babel plugin, and
+// there is no schema: every entity and every field, scalars included, is declared here. The runtime knows nothing about
+// time or about what fields return. A field on User receives the user's JSON as `self`; a field that points to a User
+// record decides when that record exists, and only then loads the selection set written under it, through
+// `getSelectionSet`. The PromiseWrapper helpers are a library, not the runtime. The literals' `console.log` calls
+// become `log`, which also writes to the log shown under the app.
+import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import {
+  type PromiseWrapper,
+  readPromise,
+  wrapResolvedValue,
+} from '@isograph/runtime';
 import { Suspense } from 'react';
 import type { Component } from './component';
-import { type Friend, FRIEND_SLOT, FriendList } from './friends';
 import { log } from './log';
+import { chainDisposable, fetchDisposable } from './promiseHelpers';
 
-/** A label row. */
-const LABEL = { margin: 0, height: 24, lineHeight: '24px' } as const;
+// A User record's backing data, the `self` its fields receive, is the user's JSON.
+// iso(`entity Query`)<null>()
+// iso(`entity User`)<User>()
+export type User = {
+  readonly name: string;
+  readonly position: string;
+  readonly email: string;
+  readonly bestFriendId: string | null;
+  readonly friendIds: ReadonlyArray<string>;
+};
 
-/** The avatar's row: the height of the 48 px avatar. */
-const USER_SLOT = {
-  height: 48,
-  display: 'flex',
-  alignItems: 'center',
-} as const;
+// The pointer from the Query record to the signed-in user. It tests a nullable pointer: `/user` can answer null, and the
+// field then never loads its selection set.
 
-/**
- * The whole user section, fixed to the height of its loaded contents (three labels, the avatar's row, the best friend's
- * box and the friends row), so the fallback and the loaded section take the same space and nothing moves.
- */
-const USER_SECTION = {
-  height: 3 * 24 + 48 + 40 + 40,
-  display: 'flex',
-  flexDirection: 'column',
-} as const;
+// export const user = iso(`
+//   field Query.user to User
+// `)(({ getSelectionSet }) => {
+//   const [response, cancel] = fetchDisposable('/user');
+//   const [value, dispose] = chainDisposable(response, (json) => {
+//     if (json === null) return [wrapResolvedValue(null), () => {}];
+//     const [selectionSet, cleanup] = getSelectionSet(json);
+//     return [wrapResolvedValue(selectionSet), cleanup];
+//   });
+//   return [value, () => { dispose(); cancel(); }];
+// });
+export const user = <T extends object>({
+  getSelectionSet,
+}: {
+  readonly getSelectionSet: (record: User) => ItemCleanupPair<T>;
+}): ItemCleanupPair<PromiseWrapper<T | null>> => {
+  const [response, cancel] = fetchDisposable<User | null>('/user');
+  const [value, dispose] = chainDisposable<User | null, T | null>(
+    response,
+    (json) => {
+      if (json == null) {
+        return [wrapResolvedValue(null), () => {}];
+      }
+      const [selectionSet, cleanup] = getSelectionSet(json);
+      return [wrapResolvedValue(selectionSet), cleanup];
+    },
+  );
+  return [
+    value,
+    () => {
+      dispose();
+      cancel();
+    },
+  ];
+};
 
-// data.user holds the selection set on the user's record: readPromise(data.user) suspends until the user's record
-// arrives and is null when there is no user. One boundary, "Loading user...", covers the whole user section. Then
-// user.Avatar shows the avatar. readPromise(user.bestFriend) suspends, inside its own boundary, until the best friend's
-// record arrives; then the best friend's FriendCard shows the name, and suspends again, inside its own boundary, until
-// the image is loaded. user.friends is the friends list; each friend suspends inside its own boundary, and each friend's
-// image inside another. Each step of the waterfall is visible. The reading components are created once per HomePage, in
-// the field's constructor, not on each render.
+// The scalar that two selection sets select on one record: the user's braces and Header's braces both select it in the
+// user's run, where it is constructed once. The braces under `friends` select it in each friend's run.
+
+// export const name = iso(`
+//   field User.name
+// `)(({ self }) => [self.name, () => {}]);
+export const name = ({
+  self,
+}: {
+  readonly self: User;
+}): ItemCleanupPair<string> => [self.name, () => {}];
+
+// Exists only so that the braces under Header's bestFriend differ from the braces under Body's bestFriend.
+
+// export const position = iso(`
+//   field User.position
+// `)(({ self }) => [self.position, () => {}]);
+export const position = ({
+  self,
+}: {
+  readonly self: User;
+}): ItemCleanupPair<string> => [self.position, () => {}];
+
+// Exists only so that the braces under Body's bestFriend differ from the braces under Header's bestFriend.
+
+// export const email = iso(`
+//   field User.email
+// `)(({ self }) => [self.email, () => {}]);
+export const email = ({
+  self,
+}: {
+  readonly self: User;
+}): ItemCleanupPair<string> => [self.email, () => {}];
+
+// The scalar in bestFriend's own braces: a pointer's `data`, which the run constructs before the pointer.
+
+// export const bestFriendId = iso(`
+//   field User.bestFriendId
+// `)(({ self }) => [self.bestFriendId, () => {}]);
+export const bestFriendId = ({
+  self,
+}: {
+  readonly self: User;
+}): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}];
+
+// A pointer with braces of its own ({ bestFriendId }), selected by Header and by Body with different braces under it.
+// The id can be null, and the fetch can answer null; in both cases the value is null.
+
+// export const bestFriend = iso(`
+//   field User.bestFriend to User {
+//     bestFriendId
+//   }
+// `)(({ data, getSelectionSet }) => {
+//   if (data.bestFriendId === null) return [wrapResolvedValue(null), () => {}];
+//   const [response, cancel] = fetchDisposable(`/users/${data.bestFriendId}`);
+//   const [value, dispose] = chainDisposable(response, (json) => {
+//     if (json === null) return [wrapResolvedValue(null), () => {}];
+//     const [selectionSet, cleanup] = getSelectionSet(json);
+//     return [wrapResolvedValue(selectionSet), cleanup];
+//   });
+//   return [value, () => { dispose(); cancel(); }];
+// });
+export const bestFriend = <T extends object>({
+  data,
+  getSelectionSet,
+}: {
+  readonly data: { readonly bestFriendId: string | null };
+  readonly getSelectionSet: (record: User) => ItemCleanupPair<T>;
+}): ItemCleanupPair<PromiseWrapper<T | null>> => {
+  if (data.bestFriendId == null) {
+    return [wrapResolvedValue(null), () => {}];
+  }
+  const [response, cancel] = fetchDisposable<User | null>(
+    `/users/${data.bestFriendId}`,
+  );
+  const [value, dispose] = chainDisposable<User | null, T | null>(
+    response,
+    (json) => {
+      if (json == null) {
+        return [wrapResolvedValue(null), () => {}];
+      }
+      const [selectionSet, cleanup] = getSelectionSet(json);
+      return [wrapResolvedValue(selectionSet), cleanup];
+    },
+  );
+  return [
+    value,
+    () => {
+      dispose();
+      cancel();
+    },
+  ];
+};
+
+// A list pointer: one fetch per friend id, all started in parallel, and one run of the braces under `friends` per friend
+// record. loadEntrypoint constructs the field once and does not know that its value is a list. The cleanup cancels every
+// request and disposes every loaded selection set.
+
+// export const friends = iso(`
+//   field User.friends to Array<User>
+// `)(({ self, getSelectionSet }) =>
+//   joinCleanups(
+//     ...self.friendIds.map((id) => {
+//       const [response, cancel] = fetchDisposable(`/users/${id}`);
+//       const [value, dispose] = chainDisposable(response, (json) => {
+//         if (json === null) return [wrapResolvedValue(null), () => {}];
+//         const [selectionSet, cleanup] = getSelectionSet(json);
+//         return [wrapResolvedValue(selectionSet), cleanup];
+//       });
+//       return [value, () => { dispose(); cancel(); }];
+//     }),
+//   ),
+// );
+export const friends = <T extends object>({
+  self,
+  getSelectionSet,
+}: {
+  readonly self: User;
+  readonly getSelectionSet: (record: User) => ItemCleanupPair<T>;
+}): ItemCleanupPair<ReadonlyArray<PromiseWrapper<T | null>>> =>
+  joinCleanups(
+    ...self.friendIds.map((id): ItemCleanupPair<PromiseWrapper<T | null>> => {
+      const [response, cancel] = fetchDisposable<User | null>(`/users/${id}`);
+      const [value, dispose] = chainDisposable<User | null, T | null>(
+        response,
+        (json) => {
+          if (json == null) {
+            return [wrapResolvedValue(null), () => {}];
+          }
+          const [selectionSet, cleanup] = getSelectionSet(json);
+          return [wrapResolvedValue(selectionSet), cleanup];
+        },
+      );
+      return [
+        value,
+        () => {
+          dispose();
+          cancel();
+        },
+      ];
+    }),
+  );
+
+// One of the two use sites of bestFriend. It also selects `name`, which the user's braces select too, so the user's run
+// selects `name` twice. The best friend's position is read inside its own boundary.
+
+// export const Header = iso(`
+//   field User.Header {
+//     name
+//     bestFriend {
+//       position
+//     }
+//   }
+// `)(({ data }): ItemCleanupPair<Component<{}>> => {
+//   console.log('creating Header');
+//   const BestFriend = () => {
+//     const bestFriend = readPromise(data.bestFriend);
+//     return bestFriend === null ? 'No best friend' : bestFriend.position;
+//   };
+//   return [
+//     () => (
+//       <p>
+//         Header: {data.name}, best friend's position:{' '}
+//         <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
+//       </p>
+//     ),
+//     () => console.log('destroying Header'),
+//   ];
+// });
+export const Header = ({
+  data,
+}: {
+  readonly data: {
+    readonly name: string;
+    readonly bestFriend: PromiseWrapper<{ readonly position: string } | null>;
+  };
+}): ItemCleanupPair<Component<{}>> => {
+  log('creating Header');
+  const BestFriend = () => {
+    const bestFriend = readPromise(data.bestFriend);
+    return bestFriend == null ? 'No best friend' : bestFriend.position;
+  };
+  return [
+    () => (
+      <p>
+        Header: {data.name}, best friend's position:{' '}
+        <Suspense fallback="Loading best friend...">
+          <BestFriend />
+        </Suspense>
+      </p>
+    ),
+    () => log('destroying Header'),
+  ];
+};
+
+// The other use site of bestFriend, with different braces under it ({ email } instead of { position }). The best
+// friend's email is read inside its own boundary.
+
+// export const Body = iso(`
+//   field User.Body {
+//     bestFriend {
+//       email
+//     }
+//   }
+// `)(({ data }): ItemCleanupPair<Component<{}>> => {
+//   console.log('creating Body');
+//   const BestFriend = () => {
+//     const bestFriend = readPromise(data.bestFriend);
+//     return bestFriend === null ? 'No best friend' : bestFriend.email;
+//   };
+//   return [
+//     () => (
+//       <p>
+//         Body: best friend's email:{' '}
+//         <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
+//       </p>
+//     ),
+//     () => console.log('destroying Body'),
+//   ];
+// });
+export const Body = ({
+  data,
+}: {
+  readonly data: {
+    readonly bestFriend: PromiseWrapper<{ readonly email: string } | null>;
+  };
+}): ItemCleanupPair<Component<{}>> => {
+  log('creating Body');
+  const BestFriend = () => {
+    const bestFriend = readPromise(data.bestFriend);
+    return bestFriend == null ? 'No best friend' : bestFriend.email;
+  };
+  return [
+    () => (
+      <p>
+        Body: best friend's email:{' '}
+        <Suspense fallback="Loading best friend...">
+          <BestFriend />
+        </Suspense>
+      </p>
+    ),
+    () => log('destroying Body'),
+  ];
+};
+
+// The entrypoint. Its selection covers these cases:
+// - A scalar selected twice on one record: `name` under `user` and `name` in Header's braces, both in the user's run.
+//   The run constructs it once.
+// - One pointer at two use sites with different braces under it: `bestFriend { position }` in Header and
+//   `bestFriend { email }` in Body.
+// - A pointer with braces of its own: bestFriend's `{ bestFriendId }`, which the user's run constructs before
+//   bestFriend.
+// - A list pointer: `friends { name }`, with one run of `{ name }` per friend.
+// - A nullable pointer: `user`, whose value is null when `/user` answers null.
+//
+// data.user holds the selection set on the user's record: readPromise(data.user) suspends, inside the "Loading user..."
+// boundary, until the user's record arrives, and is null when there is no user. Then the page shows the user's name,
+// Header, Body, and the friends, each friend inside its own "Loading friend..." boundary. The reading components are
+// created once per HomePage, in the field's constructor, not on each render.
 //
 // The literal below is the target contract, which the runtime does not implement yet; the code under it is the current
 // one. A field's item is `{ value, map }`. Construction runs once per record, arguments and `data`, and owns the
@@ -44,34 +336,32 @@ const USER_SECTION = {
 // export const HomePage = iso(`
 //   field Query.HomePage {
 //     user {
-//       Avatar
-//       bestFriend {
-//         FriendCard
-//       }
+//       name
+//       Header
+//       Body
 //       friends {
-//         FriendCard
+//         name
 //       }
 //     }
 //   }
 // `)(({ data }): ItemCleanupPair<Mappable<Component<{}>>> => {
 //   console.log('creating HomePage');
-//   const BestFriend = ({ bestFriend }: { bestFriend: Friend }) => {
-//     const friend = readPromise(bestFriend);
-//     return friend === null ? <span>No best friend</span> : <friend.FriendCard size={32} />;
-//   };
+//   const Friend = ({ friend }) => readPromise(friend)?.name ?? 'No friend';
 //   const UserSection = () => {
 //     const user = readPromise(data.user);
-//     if (user === null) return <p style={LABEL}>No user</p>;
+//     if (user === null) return <p>No user</p>;
 //     return (
 //       <>
-//         <p style={LABEL}>User</p>
-//         <div style={USER_SLOT}><user.Avatar size={48} /></div>
-//         <p style={LABEL}>Best friend</p>
-//         <div style={FRIEND_SLOT}>
-//           <Suspense fallback={<span>Loading best friend...</span>}><BestFriend bestFriend={user.bestFriend} /></Suspense>
-//         </div>
-//         <p style={LABEL}>Friends</p>
-//         <FriendList friends={user.friends} />
+//         <p>User: {user.name}</p>
+//         <user.Header />
+//         <user.Body />
+//         <ul>
+//           {user.friends.map((friend, index) => (
+//             <li key={index}>
+//               <Suspense fallback="Loading friend..."><Friend friend={friend} /></Suspense>
+//             </li>
+//           ))}
+//         </ul>
 //       </>
 //     );
 //   };
@@ -79,9 +369,7 @@ const USER_SECTION = {
 //     {
 //       value: () => (
 //         <main>
-//           <div style={USER_SECTION}>
-//             <Suspense fallback={<p style={LABEL}>Loading user...</p>}><UserSection /></Suspense>
-//           </div>
+//           <Suspense fallback={<p>Loading user...</p>}><UserSection /></Suspense>
 //         </main>
 //       ),
 //       map: applyDirectly,
@@ -94,51 +382,49 @@ export const HomePage = ({
 }: {
   readonly data: {
     readonly user: PromiseWrapper<{
-      readonly Avatar: Component<{ size: number }>;
-      readonly bestFriend: Friend;
-      readonly friends: ReadonlyArray<Friend>;
+      readonly name: string;
+      readonly Header: Component<{}>;
+      readonly Body: Component<{}>;
+      readonly friends: ReadonlyArray<
+        PromiseWrapper<{ readonly name: string } | null>
+      >;
     } | null>;
   };
 }): ItemCleanupPair<Component<{}>> => {
   log('creating HomePage');
-  const BestFriend = ({ bestFriend }: { readonly bestFriend: Friend }) => {
-    const friend = readPromise(bestFriend);
-    return friend == null ? (
-      <span>No best friend</span>
-    ) : (
-      <friend.FriendCard size={32} />
-    );
-  };
+  const Friend = ({
+    friend,
+  }: {
+    readonly friend: PromiseWrapper<{ readonly name: string } | null>;
+  }) => readPromise(friend)?.name ?? 'No friend';
   const UserSection = () => {
     const user = readPromise(data.user);
     if (user == null) {
-      return <p style={LABEL}>No user</p>;
+      return <p>No user</p>;
     }
     return (
       <>
-        <p style={LABEL}>User</p>
-        <div style={USER_SLOT}>
-          <user.Avatar size={48} />
-        </div>
-        <p style={LABEL}>Best friend</p>
-        <div style={FRIEND_SLOT}>
-          <Suspense fallback={<span>Loading best friend...</span>}>
-            <BestFriend bestFriend={user.bestFriend} />
-          </Suspense>
-        </div>
-        <p style={LABEL}>Friends</p>
-        <FriendList friends={user.friends} />
+        <p>User: {user.name}</p>
+        <user.Header />
+        <user.Body />
+        <ul>
+          {user.friends.map((friend, index) => (
+            <li key={index}>
+              <Suspense fallback="Loading friend...">
+                <Friend friend={friend} />
+              </Suspense>
+            </li>
+          ))}
+        </ul>
       </>
     );
   };
   return [
     () => (
       <main>
-        <div style={USER_SECTION}>
-          <Suspense fallback={<p style={LABEL}>Loading user...</p>}>
-            <UserSection />
-          </Suspense>
-        </div>
+        <Suspense fallback={<p>Loading user...</p>}>
+          <UserSection />
+        </Suspense>
       </main>
     ),
     () => log('destroying HomePage'),

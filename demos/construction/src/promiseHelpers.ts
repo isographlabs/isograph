@@ -100,48 +100,45 @@ const randomDelayMs = (): number => 500 + Math.random() * 1500;
 
 type FakeUser = {
   readonly name: string;
-  readonly avatarUrl: string;
+  readonly position: string;
+  readonly email: string;
   readonly bestFriendId: string | null;
   readonly friendIds: ReadonlyArray<string>;
 };
 
-function avatarDataUri(color: string, label: string): string {
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">` +
-    `<circle cx="32" cy="32" r="32" fill="${color}"/>` +
-    `<text x="32" y="41" font-family="sans-serif" font-size="24" text-anchor="middle" fill="white">${label}</text>` +
-    `</svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
 const users: { readonly [id: string]: FakeUser } = {
   u1: {
     name: 'Sam',
-    avatarUrl: avatarDataUri('#777777', 'u1'),
+    position: 'Engineer',
+    email: 'sam@example.com',
     bestFriendId: 'u2',
     friendIds: ['u3', 'u4', 'u5'],
   },
   u2: {
     name: 'Mia',
-    avatarUrl: avatarDataUri('#2a7a4b', 'u2'),
+    position: 'Designer',
+    email: 'mia@example.com',
     bestFriendId: null,
     friendIds: [],
   },
   u3: {
     name: 'Leo',
-    avatarUrl: avatarDataUri('#2b5fa8', 'u3'),
+    position: 'Manager',
+    email: 'leo@example.com',
     bestFriendId: null,
     friendIds: [],
   },
   u4: {
     name: 'Zoe',
-    avatarUrl: avatarDataUri('#a8432b', 'u4'),
+    position: 'Analyst',
+    email: 'zoe@example.com',
     bestFriendId: null,
     friendIds: [],
   },
   u5: {
     name: 'Ivy',
-    avatarUrl: avatarDataUri('#7a2ba8', 'u5'),
+    position: 'Writer',
+    email: 'ivy@example.com',
     bestFriendId: null,
     friendIds: [],
   },
@@ -207,23 +204,4 @@ export function fetchDisposable<T>(
 ): ItemCleanupPair<PromiseWrapper<T>> {
   // As with a real fetch's JSON, the caller states the body's type T.
   return fakeRequest<T>(url, () => respond(url) as T);
-}
-
-/**
- * A fake image load. It starts loading the image at `url` now, and the wrapper resolves with `url` after a random delay,
- * once the image is loaded. The fake image server serves only the users' avatars; the log names an image by the user
- * whose avatar it is, since the data URI itself is too long to read.
- */
-export function fetchImageDisposable(
-  url: string,
-): ItemCleanupPair<PromiseWrapper<string>> {
-  const userId = Object.entries(users).find(
-    ([, fakeUser]) => fakeUser.avatarUrl === url,
-  )?.[0];
-  return fakeRequest<string>(`image of ${userId ?? 'an unknown user'}`, () => {
-    if (userId == null) {
-      throw new Error('fetchImageDisposable: no fake image at that URL');
-    }
-    return url;
-  });
 }

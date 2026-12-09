@@ -3,21 +3,32 @@
 // One flat array; every node refers only to earlier nodes. A run from a node constructs, in index order, every node it
 // reaches through `data` and `selects`, all on one record. The entrypoint runs from the last node, HomePage, on the
 // Query record. A field's `selectionSet` is the node it runs from, through `getSelectionSet`, on a record of its
-// choosing: `user` runs from 14 on the user's record, and `bestFriend` and `friends` run from 8 on a friend's record.
+// choosing.
+//
+// Run on the Query record, in the first tick (loadEntrypoint runs from 18): 16 constructs `user`, which starts the
+// /user request; 17 inserts it into HomePage's braces; 18 constructs HomePage.
+//
+// Run on the user's record, when /user returns (`user` runs from 15): 0 constructs `name` once, and 9 and 15 both
+// insert it. 6 and 7 construct bestFriendId and bestFriend's braces once, and both bestFriends take 7 as `data`. 8 and
+// 11 are two constructions of bestFriend, so u2 is fetched twice: Header's braces under bestFriend ({ position }, 2)
+// and Body's ({ email }, 4) differ, and the current format cannot construct bestFriend once and select per use site.
+// 10 and 13 construct Header and Body. 14 constructs `friends`, which starts one request per friend id.
+//
+// Run on a friend's record, when that friend's request returns: the bestFriend of 8 runs from 2 (constructs position),
+// the bestFriend of 11 runs from 4 (constructs email), and `friends` runs from 5 once per friend (constructs name).
 import { type LoadPlan, type SelectionName } from '@isograph/runtime';
-import { friends } from '../../../friends';
-import { HomePage } from '../../../HomePage';
 import {
-  Avatar,
-  avatarUrl,
+  Body,
   bestFriend,
   bestFriendId,
-  FriendAvatar,
-  FriendCard,
-  image,
+  email,
+  friends,
+  Header,
+  HomePage,
   name,
+  position,
   user,
-} from '../../../User';
+} from '../../../HomePage';
 
 const loadPlan: LoadPlan = [
   // 0
@@ -31,46 +42,26 @@ const loadPlan: LoadPlan = [
   // 1
   {
     kind: 'Field',
-    field: () => avatarUrl,
+    field: () => position,
     args: {},
     data: null,
     selectionSet: null,
   },
-  // 2. image's and Avatar's braces: { avatarUrl }
-  { kind: 'SelectionSet', selects: { ['avatarUrl' as SelectionName]: 1 } },
+  // 2. written under Header's bestFriend: { position }
+  { kind: 'SelectionSet', selects: { ['position' as SelectionName]: 1 } },
   // 3
-  { kind: 'Field', field: () => image, args: {}, data: 2, selectionSet: null },
-  // 4. FriendAvatar's braces: { image }
-  { kind: 'SelectionSet', selects: { ['image' as SelectionName]: 3 } },
-  // 5
   {
     kind: 'Field',
-    field: () => FriendAvatar,
+    field: () => email,
     args: {},
-    data: 4,
+    data: null,
     selectionSet: null,
   },
-  // 6. FriendCard's braces: { name FriendAvatar }
-  {
-    kind: 'SelectionSet',
-    selects: {
-      ['name' as SelectionName]: 0,
-      ['FriendAvatar' as SelectionName]: 5,
-    },
-  },
-  // 7
-  {
-    kind: 'Field',
-    field: () => FriendCard,
-    args: {},
-    data: 6,
-    selectionSet: null,
-  },
-  // 8. written under bestFriend and under friends: { FriendCard }
-  { kind: 'SelectionSet', selects: { ['FriendCard' as SelectionName]: 7 } },
-  // 9
-  { kind: 'Field', field: () => Avatar, args: {}, data: 2, selectionSet: null },
-  // 10
+  // 4. written under Body's bestFriend: { email }
+  { kind: 'SelectionSet', selects: { ['email' as SelectionName]: 3 } },
+  // 5. written under friends: { name }
+  { kind: 'SelectionSet', selects: { ['name' as SelectionName]: 0 } },
+  // 6
   {
     kind: 'Field',
     field: () => bestFriendId,
@@ -78,43 +69,66 @@ const loadPlan: LoadPlan = [
     data: null,
     selectionSet: null,
   },
-  // 11. bestFriend's braces: { bestFriendId }
-  { kind: 'SelectionSet', selects: { ['bestFriendId' as SelectionName]: 10 } },
-  // 12
+  // 7. bestFriend's braces: { bestFriendId }
+  { kind: 'SelectionSet', selects: { ['bestFriendId' as SelectionName]: 6 } },
+  // 8. bestFriend for Header
   {
     kind: 'Field',
     field: () => bestFriend,
     args: {},
-    data: 11,
-    selectionSet: 8,
+    data: 7,
+    selectionSet: 2,
   },
+  // 9. Header's braces: { name bestFriend { position } }
+  {
+    kind: 'SelectionSet',
+    selects: {
+      ['name' as SelectionName]: 0,
+      ['bestFriend' as SelectionName]: 8,
+    },
+  },
+  // 10
+  { kind: 'Field', field: () => Header, args: {}, data: 9, selectionSet: null },
+  // 11. bestFriend for Body
+  {
+    kind: 'Field',
+    field: () => bestFriend,
+    args: {},
+    data: 7,
+    selectionSet: 4,
+  },
+  // 12. Body's braces: { bestFriend { email } }
+  { kind: 'SelectionSet', selects: { ['bestFriend' as SelectionName]: 11 } },
   // 13
+  { kind: 'Field', field: () => Body, args: {}, data: 12, selectionSet: null },
+  // 14
   {
     kind: 'Field',
     field: () => friends,
     args: {},
     data: null,
-    selectionSet: 8,
+    selectionSet: 5,
   },
-  // 14. written under user: { Avatar bestFriend { FriendCard } friends { FriendCard } }
+  // 15. written under user: { name Header Body friends { name } }
   {
     kind: 'SelectionSet',
     selects: {
-      ['Avatar' as SelectionName]: 9,
-      ['bestFriend' as SelectionName]: 12,
-      ['friends' as SelectionName]: 13,
+      ['name' as SelectionName]: 0,
+      ['Header' as SelectionName]: 10,
+      ['Body' as SelectionName]: 13,
+      ['friends' as SelectionName]: 14,
     },
   },
-  // 15
-  { kind: 'Field', field: () => user, args: {}, data: null, selectionSet: 14 },
-  // 16. HomePage's braces: { user { ... } }
-  { kind: 'SelectionSet', selects: { ['user' as SelectionName]: 15 } },
-  // 17
+  // 16
+  { kind: 'Field', field: () => user, args: {}, data: null, selectionSet: 15 },
+  // 17. HomePage's braces: { user { ... } }
+  { kind: 'SelectionSet', selects: { ['user' as SelectionName]: 16 } },
+  // 18
   {
     kind: 'Field',
     field: () => HomePage,
     args: {},
-    data: 16,
+    data: 17,
     selectionSet: null,
   },
 ];
