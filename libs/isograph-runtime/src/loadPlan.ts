@@ -16,7 +16,7 @@ export type ConstructFieldStep = {
   readonly args: Args;
   readonly dataIndex: number | null;
 } & (
-  | { readonly steps: null }
+  | { readonly steps: null; readonly selectionSets: null }
   | {
       readonly steps: LoadPlan;
       readonly selectionSets: ReadonlyArray<SelectionSet>;

@@ -32,6 +32,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.1. Avatar's braces: { avatarUrl }
       {
@@ -45,6 +46,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: 1,
         steps: null,
+        selectionSets: null,
       },
       // 0.3
       {
@@ -53,6 +55,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.4. bestFriend's braces: { bestFriendId }
       {
@@ -74,6 +77,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.5.1
           {
@@ -82,6 +86,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.5.2. image's braces: { avatarUrl }
           {
@@ -95,6 +100,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 2,
             steps: null,
+            selectionSets: null,
           },
           // 0.5.4. FriendAvatar's braces: { image }
           {
@@ -108,6 +114,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 4,
             steps: null,
+            selectionSets: null,
           },
           // 0.5.6. FriendCard's braces: { name FriendAvatar }
           {
@@ -124,6 +131,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 6,
             steps: null,
+            selectionSets: null,
           },
         ],
         selectionSets: [
@@ -146,6 +154,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.6.1
           {
@@ -154,6 +163,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.6.2. image's braces: { avatarUrl }
           {
@@ -167,6 +177,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 2,
             steps: null,
+            selectionSets: null,
           },
           // 0.6.4. FriendAvatar's braces: { image }
           {
@@ -180,6 +191,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 4,
             steps: null,
+            selectionSets: null,
           },
           // 0.6.6. FriendCard's braces: { name FriendAvatar }
           {
@@ -196,6 +208,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 6,
             steps: null,
+            selectionSets: null,
           },
         ],
         selectionSets: [
@@ -225,6 +238,7 @@ const loadPlan: LoadPlan = [
     args: [],
     dataIndex: 1,
     steps: null,
+    selectionSets: null,
   },
 ];
 

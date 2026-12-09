@@ -36,6 +36,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.1
       {
@@ -52,6 +53,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.1.1
           {
@@ -60,6 +62,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
           // 0.1.2. lineTotal's braces: { unitPrice quantity }
           {
@@ -76,6 +79,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: 2,
             steps: null,
+            selectionSets: null,
           },
         ],
         selectionSets: [
@@ -95,6 +99,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: 2,
         steps: null,
+        selectionSets: null,
       },
       // 0.4. tax's braces: { subtotal }
       {
@@ -108,6 +113,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: 4,
         steps: null,
+        selectionSets: null,
       },
       // 0.6. total's braces: { subtotal tax }
       {
@@ -124,6 +130,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: 6,
         steps: null,
+        selectionSets: null,
       },
       // 0.8
       {
@@ -132,6 +139,7 @@ const loadPlan: LoadPlan = [
         args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
       {
@@ -148,6 +156,7 @@ const loadPlan: LoadPlan = [
         args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
         dataIndex: 9,
         steps: null,
+        selectionSets: null,
       },
     ],
     selectionSets: [
@@ -173,6 +182,7 @@ const loadPlan: LoadPlan = [
     args: [],
     dataIndex: 1,
     steps: null,
+    selectionSets: null,
   },
 ];
 

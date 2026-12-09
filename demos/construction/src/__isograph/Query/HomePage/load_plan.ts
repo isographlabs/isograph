@@ -39,6 +39,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.1
       {
@@ -47,6 +48,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.2
       {
@@ -55,6 +57,7 @@ const loadPlan: LoadPlan = [
         args: [],
         dataIndex: null,
         steps: null,
+        selectionSets: null,
       },
       // 0.3. bestFriend's braces: { bestFriendId }
       {
@@ -76,6 +79,7 @@ const loadPlan: LoadPlan = [
             args: [],
             dataIndex: null,
             steps: null,
+            selectionSets: null,
           },
         ],
         selectionSets: [
@@ -106,6 +110,7 @@ const loadPlan: LoadPlan = [
     args: [],
     dataIndex: 1,
     steps: null,
+    selectionSets: null,
   },
   // 3. HomePage's braces: { Header user { name bestFriend { name } } }
   {
@@ -122,6 +127,7 @@ const loadPlan: LoadPlan = [
     args: [],
     dataIndex: 3,
     steps: null,
+    selectionSets: null,
   },
 ];
 
