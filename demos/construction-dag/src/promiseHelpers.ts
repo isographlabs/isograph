@@ -1,5 +1,7 @@
-// The PromiseWrapper helpers the fields use, and a fake fetch. They depend on PromiseWrapper, not on loadEntrypoint:
-// the runtime knows nothing about time. mapPromiseWrapper and chainDisposable are copied from the construction demo.
+// The maps the fields return, the PromiseWrapper helpers the fields use, and a fake fetch. They depend on PromiseWrapper,
+// not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a value, not to a field.
+// `Mappable`, `applyDirectly`, mapPromiseWrapper and chainDisposable are copied from the construction demo.
+// mapPromiseWrapper is also the map of a PromiseWrapper that is never null: `f` runs on the value once it resolves.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
   NOT_SET,
@@ -10,6 +12,23 @@ import {
   wrapResolvedValue,
 } from '@isograph/runtime';
 import { log } from './log.ts';
+
+/**
+ * What a field constructs: its value, and how a function of a record applies to that value. `R` is the record type the
+ * function runs on. The result of `map` depends on `T`, which TypeScript cannot name per `map`, so it is `unknown`;
+ * each reader's `data` type states it. `map` also accepts its own result as `value`, with a function of what the
+ * earlier function returned.
+ */
+export type Mappable<V, R> = {
+  readonly value: V;
+  readonly map: <T>(value: V, getSelectionSet: (record: R) => T) => unknown;
+};
+
+/** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
+export const applyDirectly = <V, T>(
+  value: V,
+  getSelectionSet: (record: V) => T,
+): T => getSelectionSet(value);
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has

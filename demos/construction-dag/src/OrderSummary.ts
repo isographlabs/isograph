@@ -7,8 +7,11 @@ import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
   allPromiseWrappers,
   chainDisposable,
+  type Mappable,
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
+
+// `data.order` is what order's map returned for the braces under `order`: a PromiseWrapper of that selection set.
 
 // export const OrderSummary = iso(`
 //   field Query.OrderSummary {
@@ -20,17 +23,37 @@ import {
 //       convertedTotal(currency: "EUR")
 //     }
 //   }
-// `)(({ data }): ItemCleanupPair<PromiseWrapper<string>> =>
-//   logged('Query.OrderSummary', () =>
-//     chainDisposable(data.order, (order) => [
-//       mapPromiseWrapper(allPromiseWrappers([order.subtotal, order.tax, order.total, order.convertedTotal]), ([subtotal, tax, total, convertedTotal]) => {
-//         log('compute Query.OrderSummary');
-//         return `Order for ${order.customer}: subtotal ${formatUsd(subtotal)}, tax ${formatUsd(tax)}, total ${formatUsd(total)} (${formatMoney(convertedTotal)})`;
-//       }),
+// `)(({
+//   data,
+// }: {
+//   readonly data: {
+//     readonly order: PromiseWrapper<{
+//       readonly customer: string;
+//       readonly subtotal: PromiseWrapper<number>;
+//       readonly tax: PromiseWrapper<number>;
+//       readonly total: PromiseWrapper<number>;
+//       readonly convertedTotal: PromiseWrapper<Money>;
+//     }>;
+//   };
+// }): ItemCleanupPair<Mappable<PromiseWrapper<string>, string>> =>
+//   logged('Query.OrderSummary', () => {
+//     const [summary, dispose] = chainDisposable(data.order, (order) => [
+//       mapPromiseWrapper(
+//         allPromiseWrappers([
+//           order.subtotal,
+//           order.tax,
+//           order.total,
+//           order.convertedTotal,
+//         ]),
+//         ([subtotal, tax, total, convertedTotal]) => {
+//           log('compute Query.OrderSummary');
+//           return `Order for ${order.customer}: subtotal ${formatUsd(subtotal)}, tax ${formatUsd(tax)}, total ${formatUsd(total)} (${formatMoney(convertedTotal)})`;
+//         },
+//       ),
 //       () => {},
-//     ]),
-//   ),
-// );
+//     ]);
+//     return [{ value: summary, map: mapPromiseWrapper }, dispose];
+//   }));
 export const OrderSummary = ({
   data,
 }: {
@@ -43,9 +66,9 @@ export const OrderSummary = ({
       readonly convertedTotal: PromiseWrapper<Money>;
     }>;
   };
-}): ItemCleanupPair<PromiseWrapper<string>> =>
-  logged('Query.OrderSummary', () =>
-    chainDisposable(data.order, (order) => [
+}): ItemCleanupPair<Mappable<PromiseWrapper<string>, string>> =>
+  logged('Query.OrderSummary', () => {
+    const [summary, dispose] = chainDisposable(data.order, (order) => [
       mapPromiseWrapper(
         allPromiseWrappers([
           order.subtotal,
@@ -59,5 +82,6 @@ export const OrderSummary = ({
         },
       ),
       () => {},
-    ]),
-  );
+    ]);
+    return [{ value: summary, map: mapPromiseWrapper }, dispose];
+  });
