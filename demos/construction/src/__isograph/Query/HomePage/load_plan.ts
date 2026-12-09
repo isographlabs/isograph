@@ -12,7 +12,7 @@ import {
 
 // on the Query record
 const loadPlan: LoadPlan = [
-  // values 0, 1 and 2
+  // 0
   {
     kind: 'Field',
     field: () => user,
@@ -37,35 +37,39 @@ const loadPlan: LoadPlan = [
         nestedPlan: null,
       },
     ],
-    // one per distinct braces under `user`; each `nodeIndex` names a value of `nestedPlan`
+    // one per distinct braces under `user`; each `nodeIndex` names a node of `nestedPlan`
     selectionSets: [
-      // value 1. The braces under `user` in Header: { email }, from 0.1
-      [{ alias: 'email' as SelectionName, nodeIndex: 1 }],
-      // value 2. The braces under `user` in HomePage: { name }, from 0.0
-      [{ alias: 'name' as SelectionName, nodeIndex: 0 }],
+      // selection set 0. The braces under `user` in Header: { email }, from 0.1
+      [{ alias: 'email' as SelectionName, nodeIndex: 1, selectionSetIndex: null }],
+      // selection set 1. The braces under `user` in HomePage: { name }, from 0.0
+      [{ alias: 'name' as SelectionName, nodeIndex: 0, selectionSetIndex: null }],
     ],
   },
-  // value 3. Header's braces: { user { email } }
-  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 1 }] },
-  // value 4
+  // 1. Header's braces: { user { email } }. `user` is node 0 with its selection set 0
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 0 }] },
+  // 2
   {
     kind: 'Field',
     field: () => Header,
     args: [],
-    dataIndex: 3,
+    dataIndex: 1,
     nestedPlan: null,
   },
-  // value 5. HomePage's braces: { Header user { name } }
+  // 3. HomePage's braces: { Header user { name } }. `Header` is node 2 without braces; `user` is node 0 with its
+  // selection set 1
   {
     kind: 'SelectionSet',
-    selectionSet: [{ alias: 'Header' as SelectionName, nodeIndex: 4 }, { alias: 'user' as SelectionName, nodeIndex: 2 }],
+    selectionSet: [
+      { alias: 'Header' as SelectionName, nodeIndex: 2, selectionSetIndex: null },
+      { alias: 'user' as SelectionName, nodeIndex: 0, selectionSetIndex: 1 },
+    ],
   },
-  // value 6
+  // 4
   {
     kind: 'Field',
     field: () => HomePage,
     args: [],
-    dataIndex: 5,
+    dataIndex: 3,
     nestedPlan: null,
   },
 ];
