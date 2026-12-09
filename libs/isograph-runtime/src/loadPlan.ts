@@ -113,77 +113,69 @@ function runPlan(
 ): ItemCleanupPair<ReadonlyArray<ConstructedNode>> {
   const nodes: ConstructedNode[] = [];
   const cleanups: CleanupFn[] = [];
-  try {
-    for (const [index, node] of plan.entries()) {
-      switch (node.kind) {
-        case 'Field': {
-          const field = node.field() as unknown as RunnableField;
-          const [item, cleanup] = field({
-            data:
-              node.dataIndex == null
-                ? null
-                : earlierNode(nodes, node.dataIndex, index).value,
-            parameters: substitute(node.args, variables),
-            self: record,
-          });
-          const nestedPlan = node.nestedPlan;
-          if (nestedPlan == null) {
-            nodes.push({ value: item.value, mapNestedNodes: null });
-            cleanups.push(cleanup);
-            break;
-          }
-          const nestedCleanups: CleanupFn[] = [];
-          // Registered before `map` runs, so that the catch also cleans up this field if a nested run throws.
-          cleanups.push(() => disposeInReverse([cleanup, ...nestedCleanups]));
-          const nestedNodes = item.map(item.value, (target) => {
-            const [run, runCleanup] = runPlan(nestedPlan, variables, target);
-            nestedCleanups.push(runCleanup);
-            return run;
-          });
-          nodes.push({
-            value: item.value,
-            // This relies on `map` composing: `run` is the nested nodes of one record.
-            mapNestedNodes: (pick) =>
-              item.map(nestedNodes, (run) =>
-                pick(run as ReadonlyArray<ConstructedNode>),
-              ),
-          });
+  for (const [index, node] of plan.entries()) {
+    switch (node.kind) {
+      case 'Field': {
+        const field = node.field() as unknown as RunnableField;
+        const [item, cleanup] = field({
+          data:
+            node.dataIndex == null
+              ? null
+              : earlierNode(nodes, node.dataIndex, index).value,
+          parameters: substitute(node.args, variables),
+          self: record,
+        });
+        const nestedPlan = node.nestedPlan;
+        if (nestedPlan == null) {
+          nodes.push({ value: item.value, mapNestedNodes: null });
+          cleanups.push(cleanup);
           break;
         }
-        case 'ApplySelectionSet': {
-          const mapNestedNodes = earlierNode(
-            nodes,
-            node.fieldIndex,
-            index,
-          ).mapNestedNodes;
-          if (mapNestedNodes == null) {
-            throw new Error(
-              `loadEntrypoint: node ${index} applies a selection set to node ${node.fieldIndex}, which is not a field with a nested plan.`,
-            );
-          }
-          const selectionSetIndex = node.selectionSetIndex;
-          nodes.push({
-            value: mapNestedNodes(
-              (nestedNodes) => nestedNode(nestedNodes, selectionSetIndex).value,
+        const nestedCleanups: CleanupFn[] = [];
+        cleanups.push(() => disposeInReverse([cleanup, ...nestedCleanups]));
+        const nestedNodes = item.map(item.value, (target) => {
+          const [run, runCleanup] = runPlan(nestedPlan, variables, target);
+          nestedCleanups.push(runCleanup);
+          return run;
+        });
+        nodes.push({
+          value: item.value,
+          // This relies on `map` composing: `run` is the nested nodes of one record.
+          mapNestedNodes: (pick) =>
+            item.map(nestedNodes, (run) =>
+              pick(run as ReadonlyArray<ConstructedNode>),
             ),
-            mapNestedNodes: null,
-          });
-          break;
+        });
+        break;
+      }
+      case 'ApplySelectionSet': {
+        const mapNestedNodes = earlierNode(
+          nodes,
+          node.fieldIndex,
+          index,
+        ).mapNestedNodes;
+        if (mapNestedNodes == null) {
+          throw new Error(
+            `loadEntrypoint: node ${index} applies a selection set to node ${node.fieldIndex}, which is not a field with a nested plan.`,
+          );
         }
-        case 'SelectionSet': {
-          nodes.push({
-            value: selectionData(node.selectionSet, nodes, index),
-            mapNestedNodes: null,
-          });
-          break;
-        }
+        const selectionSetIndex = node.selectionSetIndex;
+        nodes.push({
+          value: mapNestedNodes(
+            (nestedNodes) => nestedNode(nestedNodes, selectionSetIndex).value,
+          ),
+          mapNestedNodes: null,
+        });
+        break;
+      }
+      case 'SelectionSet': {
+        nodes.push({
+          value: selectionData(node.selectionSet, nodes, index),
+          mapNestedNodes: null,
+        });
+        break;
       }
     }
-  } catch (error) {
-    throwAll(
-      [error, ...runInReverse(cleanups)],
-      'loadEntrypoint: a field threw, and cleaning up the constructed fields threw.',
-    );
   }
   return [nodes, () => disposeInReverse(cleanups)];
 }
@@ -259,30 +251,8 @@ function argumentValue(
   }
 }
 
-function runInReverse(
-  cleanups: ReadonlyArray<CleanupFn>,
-): ReadonlyArray<unknown> {
-  const errors: unknown[] = [];
-  for (const cleanup of [...cleanups].reverse()) {
-    try {
-      cleanup();
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-  return errors;
-}
-
 function disposeInReverse(cleanups: ReadonlyArray<CleanupFn>): void {
-  const errors = runInReverse(cleanups);
-  if (errors.length > 0) {
-    throwAll(errors, 'loadEntrypoint: more than one cleanup threw.');
+  for (const cleanup of [...cleanups].reverse()) {
+    cleanup();
   }
-}
-
-function throwAll(errors: ReadonlyArray<unknown>, message: string): never {
-  if (errors.length === 1) {
-    throw errors[0];
-  }
-  throw new AggregateError(errors, message);
 }
