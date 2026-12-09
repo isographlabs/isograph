@@ -108,11 +108,14 @@ function runPlan(
   cleanups: Array<() => void>,
 ): ReadonlyArray<unknown> {
   const values: Array<unknown> = [];
-  /** Keyed by node index. `nestedNodes` is the field's value with each record replaced by its nested run. */
-  const fieldsWithNestedPlan = new Map<
-    number,
-    { readonly item: ValueAndMap; readonly nestedNodes: unknown }
-  >();
+  /**
+   * Indexed by node index, with an element only for a field that has a nested plan. `nestedNodes` is the field's
+   * value with each record replaced by its nested run.
+   */
+  const fieldsWithNestedPlan: Array<{
+    readonly item: ValueAndMap;
+    readonly nestedNodes: unknown;
+  }> = [];
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
@@ -137,20 +140,18 @@ function runPlan(
             disposeInReverse(nestedCleanups);
             cleanup();
           });
-          fieldsWithNestedPlan.set(values.length, {
+          fieldsWithNestedPlan[values.length] = {
             item,
             nestedNodes: item.map(item.value, (target) =>
               runPlan(nestedPlan, variables, target, nestedCleanups),
             ),
-          });
+          };
         }
         values.push(item.value);
         break;
       }
       case 'ApplySelectionSet': {
-        const { item, nestedNodes } = fieldsWithNestedPlan.get(
-          node.fieldIndex,
-        )!;
+        const { item, nestedNodes } = fieldsWithNestedPlan[node.fieldIndex]!;
         values.push(
           // This relies on `map` composing: `run` is the nested run of one record.
           item.map(
