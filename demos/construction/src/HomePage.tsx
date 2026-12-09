@@ -205,10 +205,15 @@ export function loadEntrypoint(
 // export const Query = iso(`entity Query`)<null>();
 export declare const Query: null;
 
-// export const User = iso(`entity User`)<{ readonly name: string; readonly email: string }>();
+// export const User = iso(`entity User`)<{
+//   readonly name: string;
+//   readonly email: string;
+//   readonly bestFriendId: string;
+// }>();
 export declare const User: {
   readonly name: string;
   readonly email: string;
+  readonly bestFriendId: string;
 };
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
@@ -294,6 +299,76 @@ export const email = ({
   ];
 };
 
+// Selected in bestFriend's own braces.
+// export const bestFriendId = iso(`
+//   field User.bestFriendId
+// `)(({
+//   self,
+// }: {
+//   readonly self: typeof User;
+// }): ItemCleanupPair<Mappable<string, string>> => {
+//   log('constructing bestFriendId');
+//   return [
+//     { value: self.bestFriendId, map: applyDirectly },
+//     () => log('destroying bestFriendId'),
+//   ];
+// });
+export const bestFriendId = ({
+  self,
+}: {
+  readonly self: typeof User;
+}): ItemCleanupPair<Mappable<string, string>> => {
+  log('constructing bestFriendId');
+  return [
+    { value: self.bestFriendId, map: applyDirectly },
+    () => log('destroying bestFriendId'),
+  ];
+};
+
+// A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces,
+// `{ bestFriendId }`, are built on the user's record and arrive as `data`. Its value has the same type as `user`'s, so
+// it has the same map.
+// export const bestFriend = iso(`
+//   field User.bestFriend to User {
+//     bestFriendId
+//   }
+// `)(({
+//   data,
+// }: {
+//   readonly data: { readonly bestFriendId: string };
+// }): ItemCleanupPair<
+//   Mappable<PromiseWrapper<typeof User | null>, typeof User>
+// > => {
+//   const [wrapper, cancel] = fetchDisposable<typeof User | null>(
+//     `/users/${data.bestFriendId}`,
+//   );
+//   return [
+//     { value: wrapper, map: mapNullablePromiseWrapper },
+//     () => {
+//       log('destroying bestFriend');
+//       cancel();
+//     },
+//   ];
+// });
+export const bestFriend = ({
+  data,
+}: {
+  readonly data: { readonly bestFriendId: string };
+}): ItemCleanupPair<
+  Mappable<PromiseWrapper<typeof User | null>, typeof User>
+> => {
+  const [wrapper, cancel] = fetchDisposable<typeof User | null>(
+    `/users/${data.bestFriendId}`,
+  );
+  return [
+    { value: wrapper, map: mapNullablePromiseWrapper },
+    () => {
+      log('destroying bestFriend');
+      cancel();
+    },
+  ];
+};
+
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is what user's map
 // returned for `{ email }`. The email is read inside its own boundary.
 // export const Header = iso(`
@@ -357,6 +432,8 @@ export const Header = ({
 //   plan). Its nested plan runs once on the user's record, inside user's map: `name` and `email`, merged, and then
 //   each use site's selection set, `{ email }` and `{ name }`. Each use site is an ApplySelectionSet node, which
 //   applies user's map again to pick its own selection set from that run, so neither reader gets the other's field.
+// - The same structure one level down: `bestFriend { name }` under `user`. `bestFriend` sits on the user's record, has
+//   braces of its own, and has braces under it.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
 // `data.Header` is Header's component. `data.user` is what user's map returned for `{ name }`: the name is read inside
@@ -367,6 +444,9 @@ export const Header = ({
 //     Header
 //     user {
 //       name
+//       bestFriend {
+//         name
+//       }
 //     }
 //   }
 // `)(({
@@ -374,11 +454,21 @@ export const Header = ({
 // }: {
 //   readonly data: {
 //     readonly Header: Component<{}>;
-//     readonly user: PromiseWrapper<{ readonly name: string } | null>;
+//     readonly user: PromiseWrapper<{
+//       readonly name: string;
+//       readonly bestFriend: PromiseWrapper<{ readonly name: string } | null>;
+//     } | null>;
 //   };
 // }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
 //   log('creating HomePage');
 //   const Name = () => readPromise(data.user)?.name ?? 'No user';
+//   const BestFriendName = () => {
+//     const userData = readPromise(data.user);
+//     if (userData == null) {
+//       return 'No user';
+//     }
+//     return readPromise(userData.bestFriend)?.name ?? 'No best friend';
+//   };
 //   return [
 //     {
 //       value: () => (
@@ -388,6 +478,12 @@ export const Header = ({
 //             User:{' '}
 //             <Suspense fallback="Loading user...">
 //               <Name />
+//             </Suspense>
+//           </p>
+//           <p>
+//             Best friend:{' '}
+//             <Suspense fallback="Loading best friend...">
+//               <BestFriendName />
 //             </Suspense>
 //           </p>
 //         </main>
@@ -402,11 +498,21 @@ export const HomePage = ({
 }: {
   readonly data: {
     readonly Header: Component<{}>;
-    readonly user: PromiseWrapper<{ readonly name: string } | null>;
+    readonly user: PromiseWrapper<{
+      readonly name: string;
+      readonly bestFriend: PromiseWrapper<{ readonly name: string } | null>;
+    } | null>;
   };
 }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
   log('creating HomePage');
   const Name = () => readPromise(data.user)?.name ?? 'No user';
+  const BestFriendName = () => {
+    const userData = readPromise(data.user);
+    if (userData == null) {
+      return 'No user';
+    }
+    return readPromise(userData.bestFriend)?.name ?? 'No best friend';
+  };
   return [
     {
       value: () => (
@@ -416,6 +522,12 @@ export const HomePage = ({
             User:{' '}
             <Suspense fallback="Loading user...">
               <Name />
+            </Suspense>
+          </p>
+          <p>
+            Best friend:{' '}
+            <Suspense fallback="Loading best friend...">
+              <BestFriendName />
             </Suspense>
           </p>
         </main>

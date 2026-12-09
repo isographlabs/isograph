@@ -38,14 +38,27 @@ const randomDelayMs = (): number => 500 + Math.random() * 1500;
 type FakeUser = {
   readonly name: string;
   readonly email: string;
+  readonly bestFriendId: string;
 };
 
 /** The signed-in user, whom `/user` returns. */
-const currentUser: FakeUser = { name: 'Sam', email: 'sam@example.com' };
+const currentUser: FakeUser = {
+  name: 'Sam',
+  email: 'sam@example.com',
+  bestFriendId: '2',
+};
+
+/** The users `/users/:id` returns, by id. */
+const usersById: { readonly [id: string]: FakeUser } = {
+  '2': { name: 'Mia', email: 'mia@example.com', bestFriendId: '1' },
+};
 
 function respond(url: string): FakeUser | null {
   if (url === '/user') {
     return currentUser;
+  }
+  if (url.startsWith('/users/')) {
+    return usersById[url.slice('/users/'.length)] ?? null;
   }
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }
