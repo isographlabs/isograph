@@ -3,7 +3,7 @@ import { joinCleanups } from './index';
 
 describe('joinCleanups', () => {
   test('Disposes in reverse argument order', () => {
-    const order: string[] = [];
+    const order: Array<string> = [];
     const [items, dispose] = joinCleanups(
       [
         'a',
@@ -31,7 +31,7 @@ describe('joinCleanups', () => {
   });
 
   test('If a cleanup throws, remaining cleanups still run and the first error is rethrown', () => {
-    const order: string[] = [];
+    const order: Array<string> = [];
     const errorB = new Error('b');
     const [, dispose] = joinCleanups(
       [

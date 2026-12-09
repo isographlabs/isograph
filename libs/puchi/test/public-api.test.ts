@@ -3,7 +3,7 @@ import { batch, derived, source, subscribe } from '../src';
 
 test('a rejected nested batch leaves the outer writes pending', () => {
   const count = source(0);
-  const notifications: number[] = [];
+  const notifications: Array<number> = [];
   const unsubscribe = subscribe(count, () => notifications.push(count()));
   batch(() => {
     count.set(1);
@@ -44,7 +44,7 @@ test('a computation tracks reads after a nested computation fails', () => {
     }
     return price * quantity();
   });
-  const totals: number[] = [];
+  const totals: Array<number> = [];
   const unsubscribe = subscribe(total, (value) => totals.push(value));
   expect(total()).toBe(6);
   fallbackPrice.set(4);
@@ -59,10 +59,10 @@ test.each(['throw', 'reject'] as const)(
   async (failureMode) => {
     const count = source(0);
     const expectedError = new Error('Listener failed');
-    const deliveries: number[] = [];
+    const deliveries: Array<number> = [];
     const unsubscribe = subscribe(count, (value) => deliveries.push(value));
     const reportedError = Promise.withResolvers<unknown>();
-    const errors: unknown[] = [];
+    const errors: Array<unknown> = [];
     const unsubscribeFailingListener = subscribe(
       count,
       () => {

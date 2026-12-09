@@ -185,7 +185,7 @@ describe('no computation and no top-level read sees a stale value', () => {
     const sum = createDerivedNode(
       (c) => (readSource(c, left) ?? 0) + readSource(c, right),
     );
-    const seen: number[] = [];
+    const seen: Array<number> = [];
     const handle = retainDerivedNode(sum, (value) => seen.push(value));
     startWriteBatch();
     writeSource(left, 3);
