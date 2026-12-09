@@ -1,4 +1,5 @@
 export {
+  type ApplySelectionSetNode,
   type ArgumentName,
   type Args,
   type ArgumentValue,
@@ -11,8 +12,8 @@ export {
   type LoadPlan,
   type LoadPlanNode,
   type SelectionName,
+  type SelectionSet,
   type SelectionSetNode,
-  type Selects,
   type VariableName,
   type Variables,
 } from './loadPlan';
