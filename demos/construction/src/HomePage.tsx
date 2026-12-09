@@ -96,36 +96,38 @@ type RunnableField = (input: {
   ) => unknown;
 }>;
 
-type ConstructedNode = {
-  readonly value: unknown;
-  readonly mapNestedNodes:
-    | ((
-        pick: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
-      ) => unknown)
-    | null;
-};
-
+/** Returns the value of each node of `plan`, constructed on `record`. */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ReadonlyArray<ConstructedNode>> {
-  const nodes: Array<ConstructedNode> = [];
+): ItemCleanupPair<ReadonlyArray<unknown>> {
+  const values: Array<unknown> = [];
+  /** Keyed by node index. `nestedNodes` is the field's value with each record replaced by its nested run. */
+  const fieldsWithNestedPlan = new Map<
+    number,
+    {
+      readonly item: ReturnType<RunnableField>[0];
+      readonly nestedNodes: unknown;
+    }
+  >();
   const cleanups: Array<() => void> = [];
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
         const field = node.field() as unknown as RunnableField;
+        const parameters: { [name: ArgumentName]: ArgumentValue } = {};
+        for (const { name, value } of node.args) {
+          parameters[name] = value;
+        }
         const [item, cleanup] = field({
-          data: node.dataIndex == null ? null : nodes[node.dataIndex]!.value,
-          parameters: Object.fromEntries(
-            node.args.map(({ name, value }) => [name, value]),
-          ),
+          data: node.dataIndex == null ? null : values[node.dataIndex],
+          parameters,
           self: record,
         });
         const nestedPlan = node.nestedPlan;
         if (nestedPlan == null) {
-          nodes.push({ value: item.value, mapNestedNodes: null });
+          values.push(item.value);
           cleanups.push(cleanup);
           break;
         }
@@ -135,14 +137,8 @@ function runPlan(
           nestedCleanups.push(runCleanup);
           return run;
         });
-        nodes.push({
-          value: item.value,
-          // This relies on `map` composing: `run` is the nested nodes of one record.
-          mapNestedNodes: (pick) =>
-            item.map(nestedNodes, (run) =>
-              pick(run as ReadonlyArray<ConstructedNode>),
-            ),
-        });
+        fieldsWithNestedPlan.set(values.length, { item, nestedNodes });
+        values.push(item.value);
         cleanups.push(() => {
           [...nestedCleanups].reverse().forEach((runCleanup) => runCleanup());
           cleanup();
@@ -150,26 +146,27 @@ function runPlan(
         break;
       }
       case 'ApplySelectionSet': {
+        const { item, nestedNodes } = fieldsWithNestedPlan.get(
+          node.fieldIndex,
+        )!;
         const selectionSetIndex = node.selectionSetIndex;
-        nodes.push({
-          value: nodes[node.fieldIndex]!.mapNestedNodes!(
-            (nestedNodes) => nestedNodes[selectionSetIndex]!.value,
+        values.push(
+          // This relies on `map` composing: `run` is the nested run of one record.
+          item.map(
+            nestedNodes,
+            (run) => (run as ReadonlyArray<unknown>)[selectionSetIndex],
           ),
-          mapNestedNodes: null,
-        });
+        );
         break;
       }
       case 'SelectionSet': {
-        nodes.push({
-          value: buildObject(node.selectionSet, nodes),
-          mapNestedNodes: null,
-        });
+        values.push(buildObject(node.selectionSet, values));
         break;
       }
     }
   }
   return [
-    nodes,
+    values,
     () => {
       [...cleanups].reverse().forEach((nodeCleanup) => nodeCleanup());
     },
@@ -178,14 +175,13 @@ function runPlan(
 
 function buildObject(
   selectionSet: SelectionSet,
-  nodes: ReadonlyArray<ConstructedNode>,
+  values: ReadonlyArray<unknown>,
 ): unknown {
-  return Object.fromEntries(
-    selectionSet.map(({ alias, nodeIndex }) => [
-      alias,
-      nodes[nodeIndex]!.value,
-    ]),
-  );
+  const data: { [alias: SelectionName]: unknown } = {};
+  for (const { alias, nodeIndex } of selectionSet) {
+    data[alias] = values[nodeIndex];
+  }
+  return data;
 }
 
 export function loadEntrypoint(
@@ -193,8 +189,8 @@ export function loadEntrypoint(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const [nodes, cleanup] = runPlan(plan, variables, record);
-  return [nodes[nodes.length - 1]!.value, cleanup];
+  const [values, cleanup] = runPlan(plan, variables, record);
+  return [values[values.length - 1], cleanup];
 }
 
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the

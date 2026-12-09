@@ -83,43 +83,43 @@ type RunnableField = (input: FieldInput) => ItemCleanupPair<{
   ) => unknown;
 }>;
 
-type ConstructedNode = {
-  readonly value: unknown;
-  readonly mapNestedNodes:
-    | ((
-        pick: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
-      ) => unknown)
-    | null;
-};
-
 export function loadEntrypoint(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const [nodes, cleanup] = runPlan(plan, variables, record);
-  return [nodes[nodes.length - 1]!.value, cleanup];
+  const [values, cleanup] = runPlan(plan, variables, record);
+  return [values[values.length - 1], cleanup];
 }
 
+/** Returns the value of each node of `plan`, constructed on `record`. */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ReadonlyArray<ConstructedNode>> {
-  const nodes: ConstructedNode[] = [];
+): ItemCleanupPair<ReadonlyArray<unknown>> {
+  const values: unknown[] = [];
+  /** Keyed by node index. `nestedNodes` is the field's value with each record replaced by its nested run. */
+  const fieldsWithNestedPlan = new Map<
+    number,
+    {
+      readonly item: ReturnType<RunnableField>[0];
+      readonly nestedNodes: unknown;
+    }
+  >();
   const cleanups: CleanupFn[] = [];
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
         const field = node.field() as unknown as RunnableField;
         const [item, cleanup] = field({
-          data: node.dataIndex == null ? null : nodes[node.dataIndex]!.value,
+          data: node.dataIndex == null ? null : values[node.dataIndex],
           parameters: substitute(node.args, variables),
           self: record,
         });
         const nestedPlan = node.nestedPlan;
         if (nestedPlan == null) {
-          nodes.push({ value: item.value, mapNestedNodes: null });
+          values.push(item.value);
           cleanups.push(cleanup);
           break;
         }
@@ -130,57 +130,53 @@ function runPlan(
           nestedCleanups.push(runCleanup);
           return run;
         });
-        nodes.push({
-          value: item.value,
-          // This relies on `map` composing: `run` is the nested nodes of one record.
-          mapNestedNodes: (pick) =>
-            item.map(nestedNodes, (run) =>
-              pick(run as ReadonlyArray<ConstructedNode>),
-            ),
-        });
+        fieldsWithNestedPlan.set(values.length, { item, nestedNodes });
+        values.push(item.value);
         break;
       }
       case 'ApplySelectionSet': {
+        const { item, nestedNodes } = fieldsWithNestedPlan.get(
+          node.fieldIndex,
+        )!;
         const selectionSetIndex = node.selectionSetIndex;
-        nodes.push({
-          value: nodes[node.fieldIndex]!.mapNestedNodes!(
-            (nestedNodes) => nestedNodes[selectionSetIndex]!.value,
+        values.push(
+          // This relies on `map` composing: `run` is the nested run of one record.
+          item.map(
+            nestedNodes,
+            (run) => (run as ReadonlyArray<unknown>)[selectionSetIndex],
           ),
-          mapNestedNodes: null,
-        });
+        );
         break;
       }
       case 'SelectionSet': {
-        nodes.push({
-          value: selectionData(node.selectionSet, nodes),
-          mapNestedNodes: null,
-        });
+        values.push(selectionData(node.selectionSet, values));
         break;
       }
     }
   }
-  return [nodes, () => disposeInReverse(cleanups)];
+  return [values, () => disposeInReverse(cleanups)];
 }
 
 function selectionData(
   selectionSet: SelectionSet,
-  nodes: ReadonlyArray<ConstructedNode>,
+  values: ReadonlyArray<unknown>,
 ): { readonly [alias: SelectionName]: unknown } {
-  return Object.fromEntries(
-    selectionSet.map(({ alias, nodeIndex }) => [
-      alias,
-      nodes[nodeIndex]!.value,
-    ]),
-  );
+  const data: { [alias: SelectionName]: unknown } = {};
+  for (const { alias, nodeIndex } of selectionSet) {
+    data[alias] = values[nodeIndex];
+  }
+  return data;
 }
 
 function substitute(args: Args, variables: Variables): FieldParameters {
-  return Object.fromEntries(
-    args.flatMap(({ name, value }) => {
-      const substituted = argumentValue(value, variables);
-      return substituted === undefined ? [] : [[name, substituted]];
-    }),
-  );
+  const parameters: { [name: ArgumentName]: JsonValue } = {};
+  for (const { name, value } of args) {
+    const substituted = argumentValue(value, variables);
+    if (substituted !== undefined) {
+      parameters[name] = substituted;
+    }
+  }
+  return parameters;
 }
 
 function argumentValue(
@@ -195,13 +191,13 @@ function argumentValue(
     case 'Literal':
     case 'String':
       return value.value;
-    case 'Object':
-      return Object.fromEntries(
-        value.value.map(([name, entry]) => [
-          name,
-          argumentValue(entry, variables) ?? null,
-        ]),
-      );
+    case 'Object': {
+      const object: { [key: string]: JsonValue } = {};
+      for (const [name, entry] of value.value) {
+        object[name] = argumentValue(entry, variables) ?? null;
+      }
+      return object;
+    }
     case 'List':
       return value.value.map((item) => argumentValue(item, variables) ?? null);
   }
