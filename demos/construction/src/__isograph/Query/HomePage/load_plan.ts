@@ -7,6 +7,7 @@ import {
   email,
   Header,
   HomePage,
+  type LoadPlan,
   name,
   user,
 } from '../../../HomePage';
@@ -22,7 +23,7 @@ import {
 // has braces, one of that field's `selectionSets`.
 
 // on the Query record
-const loadPlan = [
+const loadPlan: LoadPlan = [
   // 0
   {
     kind: 'ConstructField',
@@ -56,7 +57,10 @@ const loadPlan = [
         steps: null,
       },
       // 0.3. bestFriend's braces: { bestFriendId }
-      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
+      {
+        kind: 'BuildSelectionSet',
+        selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2, selectionSetIndex: null }],
+      },
       // 0.4
       {
         kind: 'ConstructField',
@@ -76,22 +80,25 @@ const loadPlan = [
         ],
         selectionSets: [
           // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
-          [{ alias: 'name' as SelectionName, fieldIndex: 0 }],
+          [{ alias: 'name' as SelectionName, fieldIndex: 0, selectionSetIndex: null }],
         ],
       },
     ],
     selectionSets: [
       // 0.s0. The braces under `user` in Header: { email }
-      [{ alias: 'email' as SelectionName, fieldIndex: 1 }],
+      [{ alias: 'email' as SelectionName, fieldIndex: 1, selectionSetIndex: null }],
       // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }
       [
-        { alias: 'name' as SelectionName, fieldIndex: 0 },
+        { alias: 'name' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
         { alias: 'bestFriend' as SelectionName, fieldIndex: 4, selectionSetIndex: 0 },
       ],
     ],
   },
   // 1. Header's braces: { user { email } }
-  { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
+  {
+    kind: 'BuildSelectionSet',
+    selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }],
+  },
   // 2
   {
     kind: 'ConstructField',
@@ -104,7 +111,7 @@ const loadPlan = [
   {
     kind: 'BuildSelectionSet',
     selectionSet: [
-      { alias: 'Header' as SelectionName, fieldIndex: 2 },
+      { alias: 'Header' as SelectionName, fieldIndex: 2, selectionSetIndex: null },
       { alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 1 },
     ],
   },

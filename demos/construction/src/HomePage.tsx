@@ -3,10 +3,10 @@
 // there is no compiler and no Babel plugin, and there is no schema: every entity and every field, scalars included, is
 // declared here, and so are the load plan's types and `loadEntrypoint`.
 //
-// A field returns `[{ value, map }, cleanup]`. When the field is constructed, the runtime calls `map` to run the
-// field's nested plan on each record: the merged selection set under the field, then each use site's SelectionSet node.
-// For each use site with braces, the runtime calls `map` again on that result to pick the use site's SelectionSet node.
-// A use site without braces gets `value`. So `map` must compose: `map(map(value, f), g)` equals
+// A field returns `[{ value, map }, cleanup]`. When a field with braces under it is constructed, the runtime calls
+// `map` to run the field's steps on each record and build each of its selection sets there. For each selection set, the
+// runtime calls `map` again on that result to take that selection set's object. A use site without braces gets
+// `value`. So `map` must compose: `map(map(value, f), g)` equals
 // `map(value, (record) => g(f(record)))`. `map` must not mutate `value`, and the field must not call the function `map`
 // is given after the field's cleanup ran. A field receives `{ data, parameters, self }`: its braces' value, its
 // arguments, and its record's backing data.
@@ -51,32 +51,43 @@ export const mapNullablePromiseWrapper = <R, T>(
     record == null ? null : getSelectionSet(record),
   );
 
-export type LoadPlan = ReadonlyArray<LoadPlanNode>;
+/** The steps that run, in order, on one record. */
+export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-export type LoadPlanNode = FieldNode | ApplySelectionSetNode | SelectionSetNode;
+export type LoadPlanStep = ConstructFieldStep | BuildSelectionSetStep;
 
-export type FieldNode = {
-  readonly kind: 'Field';
+/**
+ * Calls a field's function once. `dataIndex` names the `BuildSelectionSet` step for the field's own braces. A field
+ * with braces under it has `steps`, the plan for each record its value leads to, and `selectionSets`, one entry per
+ * distinct braces written under it.
+ */
+export type ConstructFieldStep = {
+  readonly kind: 'ConstructField';
   readonly field: () => FieldFn;
   readonly args: Args;
   readonly dataIndex: number | null;
-  readonly nestedPlan: LoadPlan | null;
-};
+} & (
+  | { readonly steps: null }
+  | {
+      readonly steps: LoadPlan;
+      readonly selectionSets: ReadonlyArray<SelectionSet>;
+    }
+);
 
-export type ApplySelectionSetNode = {
-  readonly kind: 'ApplySelectionSet';
-  readonly fieldIndex: number;
-  readonly selectionSetIndex: number;
-};
-
-export type SelectionSetNode = {
-  readonly kind: 'SelectionSet';
+/** Builds the object for a field's own braces. */
+export type BuildSelectionSetStep = {
+  readonly kind: 'BuildSelectionSet';
   readonly selectionSet: SelectionSet;
 };
 
+/**
+ * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. For a selection with braces
+ * under it, `selectionSetIndex` names one of that field's `selectionSets`. For a selection without braces it is `null`.
+ */
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
-  readonly nodeIndex: number;
+  readonly fieldIndex: number;
+  readonly selectionSetIndex: number | null;
 }>;
 
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -98,76 +109,76 @@ type RunnableField = (input: {
   readonly self: unknown;
 }) => ItemCleanupPair<ValueAndMap>;
 
-/**
- * Returns the value of each node of `plan`, constructed on `record`. Appends each field's cleanup to `cleanups`.
- */
+/** One execution of one plan on one record. */
+type Run = {
+  /** By step index. */
+  readonly values: ReadonlyArray<unknown>;
+  /**
+   * By step index, then by index in the field's `selectionSets`: the field's value with each record replaced by that
+   * selection set's object. It has an element only for a field with braces under it.
+   */
+  readonly appliedSelectionSets: ReadonlyArray<ReadonlyArray<unknown>>;
+};
+
+/** Runs each step of `plan` on `record`. Appends each field's cleanup to `cleanups`. */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
   cleanups: Array<() => void>,
-): ReadonlyArray<unknown> {
+): Run {
   const values: Array<unknown> = [];
-  /**
-   * Indexed by node index, with an element only for a field that has a nested plan. `nestedNodes` is the field's
-   * value with each record replaced by its nested run.
-   */
-  const fieldsWithNestedPlan: Array<{
-    readonly item: ValueAndMap;
-    readonly nestedNodes: unknown;
-  }> = [];
-  for (const node of plan) {
-    switch (node.kind) {
-      case 'Field': {
-        const field = node.field() as unknown as RunnableField;
+  const appliedSelectionSets: Array<ReadonlyArray<unknown>> = [];
+  const run: Run = { values, appliedSelectionSets };
+  for (const step of plan) {
+    switch (step.kind) {
+      case 'ConstructField': {
+        const field = step.field() as unknown as RunnableField;
         const parameters: { [name: ArgumentName]: ArgumentValue } = {};
-        for (const { name, value } of node.args) {
+        for (const { name, value } of step.args) {
           parameters[name] = value;
         }
         const [item, cleanup] = field({
-          data: node.dataIndex == null ? null : values[node.dataIndex],
+          data: step.dataIndex == null ? null : values[step.dataIndex],
           parameters,
           self: record,
         });
-        const nestedPlan = node.nestedPlan;
-        if (nestedPlan == null) {
+        if (step.steps == null) {
           cleanups.push(cleanup);
         } else {
+          const { steps, selectionSets } = step;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
-          // cleanups of the nodes constructed after this field.
+          // cleanups of the steps that run after this field.
           const nestedCleanups: Array<() => void> = [];
           cleanups.push(() => {
             disposeInReverse(nestedCleanups);
             cleanup();
           });
-          fieldsWithNestedPlan[values.length] = {
-            item,
-            nestedNodes: item.map(item.value, (target) =>
-              runPlan(nestedPlan, variables, target, nestedCleanups),
+          const objects = item.map(item.value, (target) => {
+            const nestedRun = runPlan(steps, variables, target, nestedCleanups);
+            return selectionSets.map((selectionSet) =>
+              buildObject(selectionSet, nestedRun),
+            );
+          });
+          appliedSelectionSets[values.length] = selectionSets.map((_, index) =>
+            // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
+            item.map(
+              objects,
+              (objectsOfRecord) =>
+                (objectsOfRecord as ReadonlyArray<unknown>)[index],
             ),
-          };
+          );
         }
         values.push(item.value);
         break;
       }
-      case 'ApplySelectionSet': {
-        const { item, nestedNodes } = fieldsWithNestedPlan[node.fieldIndex]!;
-        values.push(
-          // This relies on `map` composing: `run` is the nested run of one record.
-          item.map(
-            nestedNodes,
-            (run) => (run as ReadonlyArray<unknown>)[node.selectionSetIndex],
-          ),
-        );
-        break;
-      }
-      case 'SelectionSet': {
-        values.push(buildObject(node.selectionSet, values));
+      case 'BuildSelectionSet': {
+        values.push(buildObject(step.selectionSet, run));
         break;
       }
     }
   }
-  return values;
+  return run;
 }
 
 function disposeInReverse(cleanups: ReadonlyArray<() => void>): void {
@@ -176,13 +187,13 @@ function disposeInReverse(cleanups: ReadonlyArray<() => void>): void {
   }
 }
 
-function buildObject(
-  selectionSet: SelectionSet,
-  values: ReadonlyArray<unknown>,
-): unknown {
+function buildObject(selectionSet: SelectionSet, run: Run): unknown {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const { alias, nodeIndex } of selectionSet) {
-    data[alias] = values[nodeIndex];
+  for (const { alias, fieldIndex, selectionSetIndex } of selectionSet) {
+    data[alias] =
+      selectionSetIndex == null
+        ? run.values[fieldIndex]
+        : run.appliedSelectionSets[fieldIndex]![selectionSetIndex];
   }
   return data;
 }
@@ -193,7 +204,7 @@ export function loadEntrypoint(
   record: unknown,
 ): ItemCleanupPair<unknown> {
   const cleanups: Array<() => void> = [];
-  const values = runPlan(plan, variables, record, cleanups);
+  const { values } = runPlan(plan, variables, record, cleanups);
   return [values[values.length - 1], () => disposeInReverse(cleanups)];
 }
 
@@ -217,8 +228,8 @@ export declare const User: {
 };
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email }` in Header and `user { name }` in HomePage. It is constructed once, so /user is fetched once. Its
-// map constructs `name` and `email` on the user's record once, and then builds each use site's object from them.
+// `user { email }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed once, so /user is
+// fetched once. Its map runs its steps on the user's record once, and then builds each use site's object from them.
 // `/user` can answer null; the value then resolves to null, on which `map` calls no function.
 // export const user = iso(`
 //   field Query.user to User
@@ -428,15 +439,15 @@ export const Header = ({
 
 // The entrypoint. Its selection tests:
 // - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
-//   Header's braces and `user { name }` in HomePage's. Both use sites map the same constructed `user` (node 0 of the
-//   plan). Its nested plan runs once on the user's record, inside user's map: `name` and `email`, merged, and then
-//   each use site's selection set, `{ email }` and `{ name }`. Each use site is an ApplySelectionSet node, which
-//   applies user's map again to pick its own selection set from that run, so neither reader gets the other's field.
+//   Header's braces and `user { name bestFriend { name } }` in HomePage's. Both use sites read the same constructed
+//   `user` (step 0 of the plan). Its steps run once on the user's record, inside user's map, and construct each field
+//   selected there once. Its two selection sets are built from that run, and user's map is applied once more per
+//   selection set, so neither reader gets the other's field.
 // - The same structure one level down: `bestFriend { name }` under `user`. `bestFriend` sits on the user's record, has
 //   braces of its own, and has braces under it.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
-// `data.Header` is Header's component. `data.user` is what user's map returned for `{ name }`: the name is read inside
+// `data.Header` is Header's component. `data.user` is what user's map returned for HomePage's braces: the name is read inside
 // its own boundary, which suspends until /user answers. HomePage's value is its component, and `applyDirectly` makes
 // `HomePage {}` give `{}`.
 // export const HomePage = iso(`
