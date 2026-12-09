@@ -251,14 +251,16 @@ export function loadEntrypoint(
   return [nodeAt(nodes, nodes.length - 1).value, cleanup];
 }
 
-// An entity's backing data is the `self` its fields receive. Each entity's backing type is exported, because fields in
-// other modules and generated files import it. The Query record is backed by null, and a User record by the user's
-// JSON. The entity's literal is the exported type. The user writes `export`; the Babel plugin does not add it.
-// export type Query = iso<`entity Query`, null>;
-export type Query = null;
+// An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the
+// Babel plugin does not add the export. Fields and generated files import that const as a type and write
+// `typeof User` for the backing type. There is no second export of a type. The Query record is backed by null, and a
+// User record by the user's JSON. Converted by hand, each literal is a declaration with no run-time value, because
+// nothing reads the value.
+// export const Query = iso(`entity Query`)<null>();
+export declare const Query: null;
 
-// export type User = iso<`entity User`, { readonly name: string; readonly email: string }>;
-export type User = {
+// export const User = iso(`entity User`)<{ readonly name: string; readonly email: string }>();
+export declare const User: {
   readonly name: string;
   readonly email: string;
 };
@@ -270,15 +272,15 @@ export type User = {
 // export const user = iso(`
 //   field Query.user to User
 // `)((): ItemCleanupPair<
-//   Mappable<PromiseWrapper<User | null>, User>
+//   Mappable<PromiseWrapper<typeof User | null>, typeof User>
 // > => {
-//   const [wrapper, cancel] = fetchDisposable<User | null>('/user');
+//   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
 //   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
 // });
 export const user = (): ItemCleanupPair<
-  Mappable<PromiseWrapper<User | null>, User>
+  Mappable<PromiseWrapper<typeof User | null>, typeof User>
 > => {
-  const [wrapper, cancel] = fetchDisposable<User | null>('/user');
+  const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
 };
 
@@ -288,7 +290,7 @@ export const user = (): ItemCleanupPair<
 // `)(({
 //   self,
 // }: {
-//   readonly self: User;
+//   readonly self: typeof User;
 // }): ItemCleanupPair<Mappable<string, string>> => {
 //   log('constructing name');
 //   return [{ value: self.name, map: applyDirectly }, () => {}];
@@ -296,7 +298,7 @@ export const user = (): ItemCleanupPair<
 export const name = ({
   self,
 }: {
-  readonly self: User;
+  readonly self: typeof User;
 }): ItemCleanupPair<Mappable<string, string>> => {
   log('constructing name');
   return [{ value: self.name, map: applyDirectly }, () => {}];
@@ -308,7 +310,7 @@ export const name = ({
 // `)(({
 //   self,
 // }: {
-//   readonly self: User;
+//   readonly self: typeof User;
 // }): ItemCleanupPair<Mappable<string, string>> => {
 //   log('constructing email');
 //   return [{ value: self.email, map: applyDirectly }, () => {}];
@@ -316,7 +318,7 @@ export const name = ({
 export const email = ({
   self,
 }: {
-  readonly self: User;
+  readonly self: typeof User;
 }): ItemCleanupPair<Mappable<string, string>> => {
   log('constructing email');
   return [{ value: self.email, map: applyDirectly }, () => {}];
