@@ -5,7 +5,8 @@
 // Each array is one record's nodes, in construction order; a node refers only to earlier nodes of its own array. A
 // Field node constructs a field once. A SelectionSet node is one set of braces on the record: a field's own braces, or
 // the braces written under a field at one use site. An ApplySelectionSet node is a use site that writes braces under a
-// field: it names the field's node, and the index of its selection set in that field's nested plan.
+// field: it names the field's node (`fieldIndex`), and the node for its braces in that field's nested plan
+// (`selectionSetIndex`).
 //
 // On the Query record, in the first tick: `user` (0) is constructed once and starts the /user request, and its map is
 // given its nested plan. The ApplySelectionSet nodes (1 and 4) apply user's map again, each to pick its own selection
@@ -29,57 +30,57 @@ const loadPlan: LoadPlan = [
     kind: 'Field',
     field: () => user,
     args: {},
-    data: null,
+    dataIndex: null,
     // on the user's record: every field selected under `user`, merged, then each use site's selection set
-    selectionSet: [
+    nestedPlan: [
       // 0
       {
         kind: 'Field',
         field: () => name,
         args: {},
-        data: null,
-        selectionSet: null,
+        dataIndex: null,
+        nestedPlan: null,
       },
       // 1
       {
         kind: 'Field',
         field: () => email,
         args: {},
-        data: null,
-        selectionSet: null,
+        dataIndex: null,
+        nestedPlan: null,
       },
       // 2. The braces under `user` in Header: { email }
-      { kind: 'SelectionSet', selects: { ['email' as SelectionName]: 1 } },
+      { kind: 'SelectionSet', selectionSet: { ['email' as SelectionName]: 1 } },
       // 3. The braces under `user` in HomePage: { name }
-      { kind: 'SelectionSet', selects: { ['name' as SelectionName]: 0 } },
+      { kind: 'SelectionSet', selectionSet: { ['name' as SelectionName]: 0 } },
     ],
   },
   // 1. `user { ... }` in Header
-  { kind: 'ApplySelectionSet', node: 0, selectionSet: 2 },
+  { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 2 },
   // 2. Header's braces: { user { email } }
-  { kind: 'SelectionSet', selects: { ['user' as SelectionName]: 1 } },
+  { kind: 'SelectionSet', selectionSet: { ['user' as SelectionName]: 1 } },
   // 3
   {
     kind: 'Field',
     field: () => Header,
     args: {},
-    data: 2,
-    selectionSet: null,
+    dataIndex: 2,
+    nestedPlan: null,
   },
   // 4. `user { ... }` in HomePage
-  { kind: 'ApplySelectionSet', node: 0, selectionSet: 3 },
+  { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 3 },
   // 5. HomePage's braces: { Header user { name } }
   {
     kind: 'SelectionSet',
-    selects: { ['Header' as SelectionName]: 3, ['user' as SelectionName]: 4 },
+    selectionSet: { ['Header' as SelectionName]: 3, ['user' as SelectionName]: 4 },
   },
   // 6
   {
     kind: 'Field',
     field: () => HomePage,
     args: {},
-    data: 5,
-    selectionSet: null,
+    dataIndex: 5,
+    nestedPlan: null,
   },
 ];
 

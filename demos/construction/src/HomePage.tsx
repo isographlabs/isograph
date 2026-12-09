@@ -68,36 +68,39 @@ export type FieldNode = {
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** The index of the node whose value becomes `data`: the field's own braces. `null` when its literal has no braces. */
-  readonly data: number | null;
+  /**
+   * The index, in this plan, of the SelectionSet node whose value becomes `data`: the field's own braces. `null` when
+   * its literal has no braces.
+   */
+  readonly dataIndex: number | null;
   /**
    * The plan for each record the field's value points to: every field selected under the field, merged over every
    * use site, and each use site's selection set. The field's `map` runs it once per record. `null` when no use site
    * writes braces under the field.
    */
-  readonly selectionSet: LoadPlan | null;
+  readonly nestedPlan: LoadPlan | null;
 };
 
 /**
  * One use site that writes braces under a field. Its value is the field's `map` over the nodes that the field's nested
- * plan constructed on each record, picking the value of node `selectionSet` from them.
+ * plan constructed on each record, picking the value of node `selectionSetIndex` from them.
  */
 export type ApplySelectionSetNode = {
   readonly kind: 'ApplySelectionSet';
-  /** The index of the field's node. */
-  readonly node: number;
-  /** The index, in the field's nested plan, of this use site's selection set. */
-  readonly selectionSet: number;
+  /** The index, in this plan, of the field's Field node. */
+  readonly fieldIndex: number;
+  /** The index, in that field's nested plan, of the SelectionSet node for this use site's braces. */
+  readonly selectionSetIndex: number;
 };
 
-/** Its value is an object: for each alias, the value of a node. */
+/** One set of braces on the record. Its value is an object: for each alias, the value of a node. */
 export type SelectionSetNode = {
   readonly kind: 'SelectionSet';
-  readonly selects: Selects;
+  readonly selectionSet: SelectionSet;
 };
 
-/** Each value is the index of a node, whose value becomes the object's entry for the alias. */
-export type Selects = { readonly [alias: SelectionName]: number };
+/** Each value is the index, in the plan that holds the SelectionSet node, of the node whose value the alias gets. */
+export type SelectionSet = { readonly [alias: SelectionName]: number };
 
 /** A field's function. Any value and any map: the runtime passes `value` through and calls `map` without reading either. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -122,12 +125,12 @@ type RunnableField = (input: {
 type ConstructedNode = {
   readonly value: unknown;
   /**
-   * The field's `map` over the nodes its nested plan constructed on each record. `null` for a node that is not a field
-   * and for a field without a nested plan.
+   * The field's `map` over the nodes its nested plan constructed on each record, with `pick` applied to each record's
+   * nodes. `null` for a node that is not a field and for a field without a nested plan.
    */
   readonly mapNestedNodes:
     | ((
-        selectionSet: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
+        pick: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
       ) => unknown)
     | null;
 };
@@ -150,11 +153,12 @@ function runPlan(
         // `FieldFn` takes `never` and returns a map over `never`; the plan pairs each field with its own input.
         const field = node.field() as unknown as RunnableField;
         const [item, cleanup] = field({
-          data: node.data == null ? null : nodeAt(nodes, node.data).value,
+          data:
+            node.dataIndex == null ? null : nodeAt(nodes, node.dataIndex).value,
           parameters: node.args,
           self: record,
         });
-        const nestedPlan = node.selectionSet;
+        const nestedPlan = node.nestedPlan;
         if (nestedPlan == null) {
           nodes.push({ value: item.value, mapNestedNodes: null });
           cleanups.push(cleanup);
@@ -169,9 +173,9 @@ function runPlan(
         nodes.push({
           value: item.value,
           // `map` composes, so the function it is given here receives what the function above returned.
-          mapNestedNodes: (selectionSet) =>
+          mapNestedNodes: (pick) =>
             item.map(nestedNodes, (run) =>
-              selectionSet(run as ReadonlyArray<ConstructedNode>),
+              pick(run as ReadonlyArray<ConstructedNode>),
             ),
         });
         cleanups.push(() => {
@@ -181,16 +185,16 @@ function runPlan(
         break;
       }
       case 'ApplySelectionSet': {
-        const mapNestedNodes = nodeAt(nodes, node.node).mapNestedNodes;
+        const mapNestedNodes = nodeAt(nodes, node.fieldIndex).mapNestedNodes;
         if (mapNestedNodes == null) {
           throw new Error(
-            `runPlan: node ${node.node} is not a field with a nested plan.`,
+            `runPlan: node ${node.fieldIndex} is not a field with a nested plan.`,
           );
         }
-        const selectionSet = node.selectionSet;
+        const selectionSetIndex = node.selectionSetIndex;
         nodes.push({
           value: mapNestedNodes(
-            (nestedNodes) => nodeAt(nestedNodes, selectionSet).value,
+            (nestedNodes) => nodeAt(nestedNodes, selectionSetIndex).value,
           ),
           mapNestedNodes: null,
         });
@@ -198,7 +202,7 @@ function runPlan(
       }
       case 'SelectionSet': {
         nodes.push({
-          value: buildObject(node.selects, nodes),
+          value: buildObject(node.selectionSet, nodes),
           mapNestedNodes: null,
         });
         break;
@@ -226,11 +230,11 @@ function nodeAt(
 
 /** Builds a selection set's object: each alias gets the value of the node it names. */
 function buildObject(
-  selects: Selects,
+  selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
 ): unknown {
   return Object.fromEntries(
-    Object.entries(selects).map(([alias, index]) => [
+    Object.entries(selectionSet).map(([alias, index]) => [
       alias,
       nodeAt(nodes, index).value,
     ]),
