@@ -154,6 +154,8 @@ function runPlan(
             disposeInReverse(nestedCleanups);
             cleanup();
           });
+          // On each record the field's value leads to, run `steps`, which constructs every field of the merged
+          // selection set once. Then build each reader's object from that one run.
           const objects = item.map(item.value, (target) => {
             const nestedRun = runPlan(steps, variables, target, nestedCleanups);
             return readerSelectionSets.map((selectionSet) =>
