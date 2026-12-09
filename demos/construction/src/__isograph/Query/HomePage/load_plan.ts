@@ -19,8 +19,10 @@ import {
 // A BuildData step builds the object for a field's own braces. A later ConstructField step receives it as
 // `data` through `dataIndex`.
 // A field with braces under it has `nested`: `steps`, the plan for each record its value leads to, and
-// `readerSelectionSets`, one entry per distinct braces written under it. A selection names a ConstructField step by
-// `fieldIndex` and, when it has braces, one of that field's `readerSelectionSets`.
+// `readerSelectionSets`, one entry per distinct braces written under it.
+// A selection without braces is a FieldValue and names a ConstructField step by `fieldIndex`. A selection with braces
+// is an AppliedSelectionSet. Its `appliedSelectionSetIndex` counts the `readerSelectionSets` entries of the plan it
+// reads from, in step order, and the comment beside it names the entry.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
 
 let loadPlan: LoadPlan | null = null;
@@ -64,7 +66,7 @@ export default (): LoadPlan =>
           // 0.3. bestFriend's braces: { bestFriendId }
           {
             kind: 'BuildData',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2, readerSelectionSetIndex: null }],
+            selectionSet: [{ kind: 'FieldValue', alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }],
           },
           // 0.4
           {
@@ -86,18 +88,22 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
-                [{ alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null }],
+                [{ kind: 'FieldValue', alias: 'name' as SelectionName, fieldIndex: 0 }],
               ],
             },
           },
         ],
         readerSelectionSets: [
           // 0.s0. The braces under `user` in Header: { email }
-          [{ alias: 'email' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null }],
+          [{ kind: 'FieldValue', alias: 'email' as SelectionName, fieldIndex: 1 }],
           // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }
           [
-            { alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
-            { alias: 'bestFriend' as SelectionName, fieldIndex: 4, readerSelectionSetIndex: 0 },
+            { kind: 'FieldValue', alias: 'name' as SelectionName, fieldIndex: 0 },
+            {
+              kind: 'AppliedSelectionSet',
+              alias: 'bestFriend' as SelectionName,
+              appliedSelectionSetIndex: 0, // 0.4.s0
+            },
           ],
         ],
       },
@@ -105,7 +111,9 @@ export default (): LoadPlan =>
     // 1. Header's braces: { user { email } }
     {
       kind: 'BuildData',
-      selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: 0 }],
+      selectionSet: [
+        { kind: 'AppliedSelectionSet', alias: 'user' as SelectionName, appliedSelectionSetIndex: 0 }, // 0.s0
+      ],
     },
     // 2
     {
@@ -119,8 +127,8 @@ export default (): LoadPlan =>
     {
       kind: 'BuildData',
       selectionSet: [
-        { alias: 'Header' as SelectionName, fieldIndex: 2, readerSelectionSetIndex: null },
-        { alias: 'user' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: 1 },
+        { kind: 'FieldValue', alias: 'Header' as SelectionName, fieldIndex: 2 },
+        { kind: 'AppliedSelectionSet', alias: 'user' as SelectionName, appliedSelectionSetIndex: 1 }, // 0.s1
       ],
     },
     // 4

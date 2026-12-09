@@ -40,7 +40,7 @@ export default (): LoadPlan =>
           // 0.1. Avatar's braces: { avatarUrl }
           {
             kind: 'BuildData',
-            selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null }],
+            selectionSet: [{ kind: 'FieldValue', alias: 'avatarUrl' as SelectionName, fieldIndex: 0 }],
           },
           // 0.2
           {
@@ -61,7 +61,7 @@ export default (): LoadPlan =>
           // 0.4. bestFriend's braces: { bestFriendId }
           {
             kind: 'BuildData',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
+            selectionSet: [{ kind: 'FieldValue', alias: 'bestFriendId' as SelectionName, fieldIndex: 3 }],
           },
           // 0.5
           {
@@ -91,7 +91,7 @@ export default (): LoadPlan =>
                 // 0.5.2. image's braces: { avatarUrl }
                 {
                   kind: 'BuildData',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null }],
+                  selectionSet: [{ kind: 'FieldValue', alias: 'avatarUrl' as SelectionName, fieldIndex: 1 }],
                 },
                 // 0.5.3
                 {
@@ -104,7 +104,7 @@ export default (): LoadPlan =>
                 // 0.5.4. FriendAvatar's braces: { image }
                 {
                   kind: 'BuildData',
-                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
+                  selectionSet: [{ kind: 'FieldValue', alias: 'image' as SelectionName, fieldIndex: 3 }],
                 },
                 // 0.5.5
                 {
@@ -118,8 +118,8 @@ export default (): LoadPlan =>
                 {
                   kind: 'BuildData',
                   selectionSet: [
-                    { alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
+                    { kind: 'FieldValue', alias: 'name' as SelectionName, fieldIndex: 0 },
+                    { kind: 'FieldValue', alias: 'FriendAvatar' as SelectionName, fieldIndex: 5 },
                   ],
                 },
                 // 0.5.7
@@ -133,7 +133,7 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.5.s0. The braces under `bestFriend` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null }],
+                [{ kind: 'FieldValue', alias: 'FriendCard' as SelectionName, fieldIndex: 7 }],
               ],
             },
           },
@@ -165,7 +165,7 @@ export default (): LoadPlan =>
                 // 0.6.2. image's braces: { avatarUrl }
                 {
                   kind: 'BuildData',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, fieldIndex: 1, readerSelectionSetIndex: null }],
+                  selectionSet: [{ kind: 'FieldValue', alias: 'avatarUrl' as SelectionName, fieldIndex: 1 }],
                 },
                 // 0.6.3
                 {
@@ -178,7 +178,7 @@ export default (): LoadPlan =>
                 // 0.6.4. FriendAvatar's braces: { image }
                 {
                   kind: 'BuildData',
-                  selectionSet: [{ alias: 'image' as SelectionName, fieldIndex: 3, readerSelectionSetIndex: null }],
+                  selectionSet: [{ kind: 'FieldValue', alias: 'image' as SelectionName, fieldIndex: 3 }],
                 },
                 // 0.6.5
                 {
@@ -192,8 +192,8 @@ export default (): LoadPlan =>
                 {
                   kind: 'BuildData',
                   selectionSet: [
-                    { alias: 'name' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: null },
+                    { kind: 'FieldValue', alias: 'name' as SelectionName, fieldIndex: 0 },
+                    { kind: 'FieldValue', alias: 'FriendAvatar' as SelectionName, fieldIndex: 5 },
                   ],
                 },
                 // 0.6.7
@@ -207,7 +207,7 @@ export default (): LoadPlan =>
               ],
               readerSelectionSets: [
                 // 0.6.s0. The braces under `friends` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, readerSelectionSetIndex: null }],
+                [{ kind: 'FieldValue', alias: 'FriendCard' as SelectionName, fieldIndex: 7 }],
               ],
             },
           },
@@ -215,9 +215,13 @@ export default (): LoadPlan =>
         readerSelectionSets: [
           // 0.s0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
           [
-            { alias: 'Avatar' as SelectionName, fieldIndex: 2, readerSelectionSetIndex: null },
-            { alias: 'bestFriend' as SelectionName, fieldIndex: 5, readerSelectionSetIndex: 0 },
-            { alias: 'friends' as SelectionName, fieldIndex: 6, readerSelectionSetIndex: 0 },
+            { kind: 'FieldValue', alias: 'Avatar' as SelectionName, fieldIndex: 2 },
+            {
+              kind: 'AppliedSelectionSet',
+              alias: 'bestFriend' as SelectionName,
+              appliedSelectionSetIndex: 0, // 0.5.s0
+            },
+            { kind: 'AppliedSelectionSet', alias: 'friends' as SelectionName, appliedSelectionSetIndex: 1 }, // 0.6.s0
           ],
         ],
       },
@@ -225,7 +229,9 @@ export default (): LoadPlan =>
     // 1. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
     {
       kind: 'BuildData',
-      selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, readerSelectionSetIndex: 0 }],
+      selectionSet: [
+        { kind: 'AppliedSelectionSet', alias: 'user' as SelectionName, appliedSelectionSetIndex: 0 }, // 0.s0
+      ],
     },
     // 2
     {

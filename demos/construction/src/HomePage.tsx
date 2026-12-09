@@ -80,16 +80,30 @@ export type BuildDataStep = {
   readonly selectionSet: SelectionSet;
 };
 
+export type SelectionSet = ReadonlyArray<Selection>;
+
 /**
- * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. For a selection with braces
- * under it, `readerSelectionSetIndex` names one of that field's `readerSelectionSets`. For a selection without braces
- * it is `null`.
+ * What one alias of a selection-set object gets, read from the run of the plan the selection set is built from.
+ *
+ * A selection without braces under it is a `FieldValue`. `fieldIndex` names a `ConstructField` step, and the alias gets
+ * that field's value.
+ *
+ * A selection with braces under it is an `AppliedSelectionSet`. The alias gets the field's value with each record
+ * replaced by the object for those braces. `appliedSelectionSetIndex` is its position among the run's applied
+ * selection sets: the number of `readerSelectionSets` entries of the earlier steps of the same plan, plus the entry's
+ * index within its own field.
  */
-export type SelectionSet = ReadonlyArray<{
-  readonly alias: SelectionName;
-  readonly fieldIndex: number;
-  readonly readerSelectionSetIndex: number | null;
-}>;
+type Selection =
+  | {
+      readonly kind: 'FieldValue';
+      readonly alias: SelectionName;
+      readonly fieldIndex: number;
+    }
+  | {
+      readonly kind: 'AppliedSelectionSet';
+      readonly alias: SelectionName;
+      readonly appliedSelectionSetIndex: number;
+    };
 
 export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly value: unknown;
@@ -115,11 +129,10 @@ type Run = {
   /** By step index. */
   readonly values: ReadonlyArray<unknown>;
   /**
-   * By step index. For a field with braces under it, the element has one entry per entry of the field's
-   * `readerSelectionSets`: the field's value with each record replaced by that selection set's object. For any other
-   * step the element is `null`.
+   * One element per entry of the `readerSelectionSets` of each field with braces under it, in step order: the field's
+   * value with each record replaced by that entry's object.
    */
-  readonly appliedSelectionSets: ReadonlyArray<ReadonlyArray<unknown> | null>;
+  readonly appliedSelectionSets: ReadonlyArray<unknown>;
 };
 
 /** Runs each step of `plan` on `record`. Appends each field's cleanup to `cleanups`. */
@@ -130,7 +143,7 @@ function runPlan(
   cleanups: Array<() => void>,
 ): Run {
   const values: Array<unknown> = [];
-  const appliedSelectionSets: Array<ReadonlyArray<unknown> | null> = [];
+  const appliedSelectionSets: Array<unknown> = [];
   const run: Run = { values, appliedSelectionSets };
   for (const step of plan) {
     switch (step.kind) {
@@ -146,7 +159,6 @@ function runPlan(
         });
         if (step.nested == null) {
           cleanups.push(cleanup);
-          appliedSelectionSets.push(null);
         } else {
           const { steps, readerSelectionSets } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
@@ -164,23 +176,22 @@ function runPlan(
               buildObject(selectionSet, nestedRun),
             );
           });
-          appliedSelectionSets.push(
-            readerSelectionSets.map((_, index) =>
+          for (let index = 0; index < readerSelectionSets.length; index++) {
+            appliedSelectionSets.push(
               // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
               item.map(
                 objects,
                 (objectsOfRecord) =>
                   (objectsOfRecord as ReadonlyArray<unknown>)[index],
               ),
-            ),
-          );
+            );
+          }
         }
         values.push(item.value);
         break;
       }
       case 'BuildData': {
         values.push(buildObject(step.selectionSet, run));
-        appliedSelectionSets.push(null);
         break;
       }
     }
@@ -196,11 +207,16 @@ function disposeInReverse(cleanups: ReadonlyArray<() => void>): void {
 
 function buildObject(selectionSet: SelectionSet, run: Run): unknown {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const { alias, fieldIndex, readerSelectionSetIndex } of selectionSet) {
-    data[alias] =
-      readerSelectionSetIndex == null
-        ? run.values[fieldIndex]
-        : run.appliedSelectionSets[fieldIndex]![readerSelectionSetIndex];
+  for (const selection of selectionSet) {
+    switch (selection.kind) {
+      case 'FieldValue':
+        data[selection.alias] = run.values[selection.fieldIndex];
+        break;
+      case 'AppliedSelectionSet':
+        data[selection.alias] =
+          run.appliedSelectionSets[selection.appliedSelectionSetIndex];
+        break;
+    }
   }
   return data;
 }
