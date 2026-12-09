@@ -100,10 +100,11 @@ type Run = {
   /** By step index. */
   readonly values: ReadonlyArray<unknown>;
   /**
-   * By step index, then by index in the field's `readerSelectionSets`: the field's value with each record replaced by
-   * that selection set's object. It has an element only for a field with braces under it.
+   * By step index. For a field with braces under it, the element has one entry per entry of the field's
+   * `readerSelectionSets`: the field's value with each record replaced by that selection set's object. For any other
+   * step the element is `null`.
    */
-  readonly appliedSelectionSets: ReadonlyArray<ReadonlyArray<unknown>>;
+  readonly appliedSelectionSets: ReadonlyArray<ReadonlyArray<unknown> | null>;
 };
 
 export function loadEntrypoint(
@@ -124,7 +125,7 @@ function runPlan(
   cleanups: CleanupFn[],
 ): Run {
   const values: unknown[] = [];
-  const appliedSelectionSets: ReadonlyArray<unknown>[] = [];
+  const appliedSelectionSets: (ReadonlyArray<unknown> | null)[] = [];
   const run: Run = { values, appliedSelectionSets };
   for (const step of plan) {
     switch (step.kind) {
@@ -136,6 +137,7 @@ function runPlan(
         });
         if (step.nested == null) {
           cleanups.push(cleanup);
+          appliedSelectionSets.push(null);
         } else {
           const { steps, readerSelectionSets } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
@@ -153,14 +155,15 @@ function runPlan(
               selectionData(selectionSet, nestedRun),
             );
           });
-          appliedSelectionSets[values.length] = readerSelectionSets.map(
-            (_, index) =>
+          appliedSelectionSets.push(
+            readerSelectionSets.map((_, index) =>
               // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
               item.map(
                 objects,
                 (objectsOfRecord) =>
                   (objectsOfRecord as ReadonlyArray<unknown>)[index],
               ),
+            ),
           );
         }
         values.push(item.value);
@@ -168,6 +171,7 @@ function runPlan(
       }
       case 'BuildData': {
         values.push(selectionData(step.selectionSet, run));
+        appliedSelectionSets.push(null);
         break;
       }
     }
