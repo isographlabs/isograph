@@ -1,7 +1,9 @@
-// A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one.
-// The PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on PromiseWrapper, not on
-// loadEntrypoint: the runtime knows nothing about time.
-import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
+// A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one, with `Mappable`,
+// `applyDirectly` and `mapNullablePromiseWrapper` copied from demos/construction/src/HomePage.tsx.
+// The maps the fields return, the PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend
+// on PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a
+// value, not to a field.
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   NOT_SET,
   type NotSet,
@@ -10,6 +12,32 @@ import {
   wrapResolvedValue,
 } from '@isograph/runtime';
 import { log } from './log';
+
+/**
+ * What a field constructs: its value, and how a function of a record applies to that value. `R` is the record type the
+ * function runs on. The result of `map` depends on `T`, which TypeScript cannot name per `map`, so it is `unknown`;
+ * each reader's `data` type states it. `map` also accepts its own result as `value`, with a function of what the
+ * earlier function returned.
+ */
+export type Mappable<V, R> = {
+  readonly value: V;
+  readonly map: <T>(value: V, getSelectionSet: (record: R) => T) => unknown;
+};
+
+/** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
+export const applyDirectly = <V, T>(
+  value: V,
+  getSelectionSet: (record: V) => T,
+): T => getSelectionSet(value);
+
+/** The map of a wrapper of a nullable record: the selection set runs on the record once it resolves, unless it is null. */
+export const mapNullablePromiseWrapper = <R, T>(
+  wrapper: PromiseWrapper<R | null>,
+  getSelectionSet: (record: R) => T,
+): PromiseWrapper<T | null> =>
+  mapPromiseWrapper(wrapper, (record) =>
+    record == null ? null : getSelectionSet(record),
+  );
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has
@@ -31,69 +59,6 @@ export function mapPromiseWrapper<T, U>(
     mapped.result = { kind: 'Err', error: result.error };
   }
   return mapped;
-}
-
-/** Where a `chainDisposable` cleanup stands. */
-type ChainStatus =
-  /** `first` has not resolved, and the cleanup has not run. */
-  | { readonly kind: 'Waiting' }
-  /** `next` ran, and the cleanup has not run. */
-  | { readonly kind: 'Started'; readonly cleanup: CleanupFn }
-  /** The cleanup ran. */
-  | { readonly kind: 'Disposed' };
-
-/**
- * Starts `next` with `first`'s value once `first` resolves, and never after the returned cleanup ran. The returned
- * wrapper settles as the wrapper `next` returns does, or with `first`'s error. The returned cleanup disposes what `next`
- * made. A second call throws: it means two owners dispose the same item, which is a bug in the caller.
- */
-export function chainDisposable<T, U>(
-  first: PromiseWrapper<T>,
-  next: (value: T) => ItemCleanupPair<PromiseWrapper<U>>,
-): ItemCleanupPair<PromiseWrapper<U>> {
-  let status: ChainStatus = { kind: 'Waiting' };
-  const start = (value: T): PromiseWrapper<U> => {
-    const [inner, cleanup] = next(value);
-    status = { kind: 'Started', cleanup };
-    return inner;
-  };
-  const dispose = (): void => {
-    switch (status.kind) {
-      case 'Waiting':
-        status = { kind: 'Disposed' };
-        return;
-      case 'Started': {
-        const cleanup = status.cleanup;
-        status = { kind: 'Disposed' };
-        cleanup();
-        return;
-      }
-      case 'Disposed':
-        throw new Error(
-          'A chainDisposable cleanup should only be called once.',
-        );
-    }
-  };
-
-  const firstResult = first.result;
-  if (firstResult !== NOT_SET && firstResult.kind === 'Ok') {
-    // `first` already resolved: `next` starts now, so the chained wrapper is the one `next` returns.
-    return [start(firstResult.value), dispose];
-  }
-  const chained = wrapPromise<U>(
-    first.promise.then((value) => {
-      if (status.kind === 'Disposed') {
-        // The cleanup ran before `first` resolved. `next` never starts, and the owner no longer reads this wrapper,
-        // so it never settles.
-        return new Promise<Exclude<U, NotSet>>(() => {});
-      }
-      return start(value).promise;
-    }),
-  );
-  if (firstResult !== NOT_SET) {
-    chained.result = { kind: 'Err', error: firstResult.error };
-  }
-  return [chained, dispose];
 }
 
 // Each request takes 500 to 2000 ms, so parallel requests finish at visibly different times.

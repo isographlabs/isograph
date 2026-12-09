@@ -2,13 +2,13 @@
 // the same.
 // User.friends, converted by hand like the fields in User.ts, and the components that render its value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
-import {
-  type PromiseWrapper,
-  readPromise,
-  wrapResolvedValue,
-} from '@isograph/runtime';
+import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { boundary, type Component, element } from './dom';
-import { chainDisposable, fetchDisposable } from './promiseHelpers';
+import {
+  fetchDisposable,
+  type Mappable,
+  mapNullablePromiseWrapper,
+} from './promiseHelpers';
 import type { User } from './User';
 
 /**
@@ -19,56 +19,50 @@ export type Friend = PromiseWrapper<{
   readonly FriendCard: Component<{ size: number }>;
 } | null>;
 
-// A list, handled entirely inside this field: loadEntrypoint constructs it once, like any other field, and does not
-// know that its value is a list. The ids are on the user's record, so the list exists as soon as the field does. Each
-// friend is its own request, and all friends start in parallel; once a friend's record arrives, the field loads the
-// selection set written under `friends` on it. The cleanup cancels every request and disposes every loaded selection
-// set.
+/** The map of a list of wrappers of nullable records: each element is mapped as `mapNullablePromiseWrapper` maps it. */
+export const mapListOfNullablePromiseWrappers = <R, T>(
+  list: ReadonlyArray<PromiseWrapper<R | null>>,
+  getSelectionSet: (record: R) => T,
+): ReadonlyArray<PromiseWrapper<T | null>> =>
+  list.map((wrapper) => mapNullablePromiseWrapper(wrapper, getSelectionSet));
+
+// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
+// list is the map's business. The ids are on the user's record, so the list exists as soon as the field does. Each
+// friend is its own request, and all friends start in parallel when the field is constructed. The value is one
+// PromiseWrapper of the friend's JSON per id, and the map runs the selection set written under `friends` on each
+// friend's record once it arrives. The cleanup cancels every request that has not ended; the runtime disposes the
+// fields it constructed on each friend's record.
 
 // export const friends = iso(`
 //   field User.friends to Array<User>
-// `)(({ self, getSelectionSet }) =>
-//   joinCleanups(
-//     ...self.friendIds.map((id) => {
-//       const [response, cancel] = fetchDisposable(`/users/${id}`);
-//       const [value, dispose] = chainDisposable(response, (json) => {
-//         if (json === null) return [wrapResolvedValue(null), () => {}];
-//         const [selectionSet, cleanup] = getSelectionSet(json);
-//         return [wrapResolvedValue(selectionSet), cleanup];
-//       });
-//       return [value, () => { dispose(); cancel(); }];
-//     }),
-//   ),
-// );
-export const friends = <T extends object>({
+// `)(({
+//   self,
+// }: {
+//   readonly self: typeof User;
+// }): ItemCleanupPair<
+//   Mappable<ReadonlyArray<PromiseWrapper<typeof User | null>>, typeof User>
+// > => {
+//   const [wrappers, cancel] = joinCleanups(
+//     ...self.friendIds.map((id) =>
+//       fetchDisposable<typeof User | null>(`/users/${id}`),
+//     ),
+//   );
+//   return [{ value: wrappers, map: mapListOfNullablePromiseWrappers }, cancel];
+// });
+export const friends = ({
   self,
-  getSelectionSet,
 }: {
-  readonly self: User;
-  readonly getSelectionSet: (record: User) => ItemCleanupPair<T>;
-}): ItemCleanupPair<ReadonlyArray<PromiseWrapper<T | null>>> =>
-  joinCleanups(
-    ...self.friendIds.map((id): ItemCleanupPair<PromiseWrapper<T | null>> => {
-      const [response, cancel] = fetchDisposable<User | null>(`/users/${id}`);
-      const [value, dispose] = chainDisposable<User | null, T | null>(
-        response,
-        (json) => {
-          if (json == null) {
-            return [wrapResolvedValue(null), () => {}];
-          }
-          const [selectionSet, cleanup] = getSelectionSet(json);
-          return [wrapResolvedValue(selectionSet), cleanup];
-        },
-      );
-      return [
-        value,
-        () => {
-          dispose();
-          cancel();
-        },
-      ];
-    }),
+  readonly self: typeof User;
+}): ItemCleanupPair<
+  Mappable<ReadonlyArray<PromiseWrapper<typeof User | null>>, typeof User>
+> => {
+  const [wrappers, cancel] = joinCleanups(
+    ...self.friendIds.map((id) =>
+      fetchDisposable<typeof User | null>(`/users/${id}`),
+    ),
   );
+  return [{ value: wrappers, map: mapListOfNullablePromiseWrappers }, cancel];
+};
 
 /** A fixed-size box per friend, so the fallback and the loaded card take the same space and nothing moves. */
 export const FRIEND_SLOT = {
