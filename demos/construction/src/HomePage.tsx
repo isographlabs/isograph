@@ -253,11 +253,11 @@ export function loadEntrypoint(
 
 // An entity's backing data is the `self` its fields receive. Each entity's backing type is exported, because fields in
 // other modules and generated files import it. The Query record is backed by null, and a User record by the user's
-// JSON.
-// iso(`entity Query`)<null>()
+// JSON. The entity's literal is the exported type.
+// export type Query = iso<`entity Query`, null>;
 export type Query = null;
 
-// iso(`entity User`)<User>()
+// export type User = iso<`entity User`, { readonly name: string; readonly email: string }>;
 export type User = {
   readonly name: string;
   readonly email: string;
