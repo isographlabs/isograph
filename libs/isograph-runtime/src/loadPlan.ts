@@ -41,13 +41,13 @@ export type Args = ReadonlyArray<{
 }>;
 
 /**
- * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. A selection with braces
- * under it also names one of that field's `selectionSets`.
+ * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. For a selection with braces
+ * under it, `selectionSetIndex` names one of that field's `selectionSets`. For a selection without braces it is `null`.
  */
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
   readonly fieldIndex: number;
-  readonly selectionSetIndex?: number;
+  readonly selectionSetIndex: number | null;
 }>;
 
 export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };

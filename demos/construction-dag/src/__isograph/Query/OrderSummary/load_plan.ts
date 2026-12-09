@@ -65,8 +65,8 @@ const loadPlan: LoadPlan = [
           {
             kind: 'BuildSelectionSet',
             selectionSet: [
-              { alias: 'unitPrice' as SelectionName, fieldIndex: 0 },
-              { alias: 'quantity' as SelectionName, fieldIndex: 1 },
+              { alias: 'unitPrice' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
+              { alias: 'quantity' as SelectionName, fieldIndex: 1, selectionSetIndex: null },
             ],
           },
           // 0.1.3
@@ -80,7 +80,7 @@ const loadPlan: LoadPlan = [
         ],
         selectionSets: [
           // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
-          [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3 }],
+          [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
         ],
       },
       // 0.2. subtotal's braces: { lines { lineTotal } }
@@ -97,7 +97,10 @@ const loadPlan: LoadPlan = [
         steps: null,
       },
       // 0.4. tax's braces: { subtotal }
-      { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3 }] },
+      {
+        kind: 'BuildSelectionSet',
+        selectionSet: [{ alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
+      },
       // 0.5
       {
         kind: 'ConstructField',
@@ -110,8 +113,8 @@ const loadPlan: LoadPlan = [
       {
         kind: 'BuildSelectionSet',
         selectionSet: [
-          { alias: 'subtotal' as SelectionName, fieldIndex: 3 },
-          { alias: 'tax' as SelectionName, fieldIndex: 5 },
+          { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
+          { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
         ],
       },
       // 0.7
@@ -134,8 +137,8 @@ const loadPlan: LoadPlan = [
       {
         kind: 'BuildSelectionSet',
         selectionSet: [
-          { alias: 'total' as SelectionName, fieldIndex: 7 },
-          { alias: 'exchangeRate' as SelectionName, fieldIndex: 8 },
+          { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
+          { alias: 'exchangeRate' as SelectionName, fieldIndex: 8, selectionSetIndex: null },
         ],
       },
       // 0.10
@@ -150,11 +153,11 @@ const loadPlan: LoadPlan = [
     selectionSets: [
       // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency: "EUR") }
       [
-        { alias: 'customer' as SelectionName, fieldIndex: 0 },
-        { alias: 'subtotal' as SelectionName, fieldIndex: 3 },
-        { alias: 'tax' as SelectionName, fieldIndex: 5 },
-        { alias: 'total' as SelectionName, fieldIndex: 7 },
-        { alias: 'convertedTotal' as SelectionName, fieldIndex: 10 },
+        { alias: 'customer' as SelectionName, fieldIndex: 0, selectionSetIndex: null },
+        { alias: 'subtotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null },
+        { alias: 'tax' as SelectionName, fieldIndex: 5, selectionSetIndex: null },
+        { alias: 'total' as SelectionName, fieldIndex: 7, selectionSetIndex: null },
+        { alias: 'convertedTotal' as SelectionName, fieldIndex: 10, selectionSetIndex: null },
       ],
     ],
   },
