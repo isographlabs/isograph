@@ -21,6 +21,7 @@ import {
   type Variables,
 } from '@isograph/runtime';
 import { Suspense } from 'react';
+import { iso } from './__isograph/iso';
 import type { Component } from './component';
 import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
@@ -53,12 +54,16 @@ export const mapNullablePromiseWrapper = <R, T>(
     record == null ? null : getSelectionSet(record),
   );
 
+declare const constructedFieldsBrand: unique symbol;
+/** What `construct` returns for one record: the fields constructed under the field. Only a reader's `read` uses it. */
+export type ConstructedFields = { readonly [constructedFieldsBrand]: true };
+
 /** What one reader of a field asked for. `NoSelectionSet` is a selection of the field without braces. */
-export type Reader<C> =
+export type Reader =
   | { readonly kind: 'NoSelectionSet' }
   | {
       readonly kind: 'SelectionSet';
-      readonly read: (constructed: C) => unknown;
+      readonly read: (constructedFields: ConstructedFields) => unknown;
     };
 
 /**
@@ -70,9 +75,9 @@ export type Reader<C> =
  * For a `SelectionSet` reader, the result has each record replaced by `reader.read(construct(record))`. For a
  * `NoSelectionSet` reader, the result is whatever the field gives a reader that wrote no braces.
  */
-export type FieldMap<R> = <C extends object>(
-  construct: (record: R) => C,
-  readers: ReadonlyArray<Reader<C>>,
+export type FieldMap<R> = (
+  construct: (record: R) => ConstructedFields,
+  readers: ReadonlyArray<Reader>,
 ) => ReadonlyArray<unknown>;
 
 /** The steps that run, in order, on one record. */
@@ -289,54 +294,23 @@ export declare const User: {
 // fetched once. Its map runs its steps on the user's record once, and then builds each use site's object from them.
 // `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and `construct` is
 // not called.
-// export const user = iso(`
-//   field Query.user to User
-// `)((): ItemCleanupPair<FieldMap<typeof User>> => {
-//   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
-//   return [
-//     <C extends object>(
-//       construct: (record: typeof User) => C,
-//       readers: ReadonlyArray<Reader<C>>,
-//     ) => {
-//       let constructed: PromiseWrapper<C | null> | null = null;
-//       return readers.map((reader) => {
-//         switch (reader.kind) {
-//           case 'NoSelectionSet':
-//             return wrapper;
-//           case 'SelectionSet': {
-//             constructed ??= mapPromiseWrapper(wrapper, (record) =>
-//               record == null ? null : construct(record),
-//             );
-//             return mapPromiseWrapper(constructed, (fields) =>
-//               fields == null ? null : reader.read(fields),
-//             );
-//           }
-//         }
-//       });
-//     },
-//     () => {
-//       log('destroying user');
-//       cancel();
-//     },
-//   ];
-// });
-export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
+export const user = iso(`
+  field Query.user to User
+`)(() => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
-    <C extends object>(
-      construct: (record: typeof User) => C,
-      readers: ReadonlyArray<Reader<C>>,
-    ) => {
-      let constructed: PromiseWrapper<C | null> | null = null;
+    (construct, readers) => {
+      let constructedFields: PromiseWrapper<ConstructedFields | null> | null =
+        null;
       return readers.map((reader) => {
         switch (reader.kind) {
           case 'NoSelectionSet':
             return wrapper;
           case 'SelectionSet': {
-            constructed ??= mapPromiseWrapper(wrapper, (record) =>
+            constructedFields ??= mapPromiseWrapper(wrapper, (record) =>
               record == null ? null : construct(record),
             );
-            return mapPromiseWrapper(constructed, (fields) =>
+            return mapPromiseWrapper(constructedFields, (fields) =>
               fields == null ? null : reader.read(fields),
             );
           }
@@ -348,7 +322,7 @@ export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
       cancel();
     },
   ];
-};
+});
 
 // Selected under HomePage's `user`.
 // export const name = iso(`
