@@ -98,12 +98,7 @@ export function loadEntrypoint(
   record: unknown,
 ): ItemCleanupPair<unknown> {
   const [nodes, cleanup] = runPlan(plan, variables, record);
-  const last = nodes[nodes.length - 1];
-  if (last === undefined) {
-    throw new Error('loadEntrypoint: the plan has no nodes.');
-  }
-
-  return [last.value, cleanup];
+  return [nodes[nodes.length - 1]!.value, cleanup];
 }
 
 function runPlan(
@@ -113,15 +108,12 @@ function runPlan(
 ): ItemCleanupPair<ReadonlyArray<ConstructedNode>> {
   const nodes: ConstructedNode[] = [];
   const cleanups: CleanupFn[] = [];
-  for (const [index, node] of plan.entries()) {
+  for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
         const field = node.field() as unknown as RunnableField;
         const [item, cleanup] = field({
-          data:
-            node.dataIndex == null
-              ? null
-              : earlierNode(nodes, node.dataIndex, index).value,
+          data: node.dataIndex == null ? null : nodes[node.dataIndex]!.value,
           parameters: substitute(node.args, variables),
           self: record,
         });
@@ -149,20 +141,10 @@ function runPlan(
         break;
       }
       case 'ApplySelectionSet': {
-        const mapNestedNodes = earlierNode(
-          nodes,
-          node.fieldIndex,
-          index,
-        ).mapNestedNodes;
-        if (mapNestedNodes == null) {
-          throw new Error(
-            `loadEntrypoint: node ${index} applies a selection set to node ${node.fieldIndex}, which is not a field with a nested plan.`,
-          );
-        }
         const selectionSetIndex = node.selectionSetIndex;
         nodes.push({
-          value: mapNestedNodes(
-            (nestedNodes) => nestedNode(nestedNodes, selectionSetIndex).value,
+          value: nodes[node.fieldIndex]!.mapNestedNodes!(
+            (nestedNodes) => nestedNodes[selectionSetIndex]!.value,
           ),
           mapNestedNodes: null,
         });
@@ -170,7 +152,7 @@ function runPlan(
       }
       case 'SelectionSet': {
         nodes.push({
-          value: selectionData(node.selectionSet, nodes, index),
+          value: selectionData(node.selectionSet, nodes),
           mapNestedNodes: null,
         });
         break;
@@ -180,40 +162,14 @@ function runPlan(
   return [nodes, () => disposeInReverse(cleanups)];
 }
 
-function earlierNode(
-  nodes: ReadonlyArray<ConstructedNode>,
-  ref: number,
-  index: number,
-): ConstructedNode {
-  const node = ref < index ? nodes[ref] : undefined;
-  if (node === undefined) {
-    throw new Error(
-      `loadEntrypoint: node ${index} refers to node ${ref}, which does not come before it.`,
-    );
-  }
-  return node;
-}
-
-function nestedNode(
-  nestedNodes: ReadonlyArray<ConstructedNode>,
-  ref: number,
-): ConstructedNode {
-  const node = nestedNodes[ref];
-  if (node === undefined) {
-    throw new Error(`loadEntrypoint: the nested plan has no node ${ref}.`);
-  }
-  return node;
-}
-
 function selectionData(
   selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
-  index: number,
 ): { readonly [alias: SelectionName]: unknown } {
   return Object.fromEntries(
     selectionSet.map(({ alias, nodeIndex }) => [
       alias,
-      earlierNode(nodes, nodeIndex, index).value,
+      nodes[nodeIndex]!.value,
     ]),
   );
 }

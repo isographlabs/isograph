@@ -117,8 +117,7 @@ function runPlan(
       case 'Field': {
         const field = node.field() as unknown as RunnableField;
         const [item, cleanup] = field({
-          data:
-            node.dataIndex == null ? null : nodeAt(nodes, node.dataIndex).value,
+          data: node.dataIndex == null ? null : nodes[node.dataIndex]!.value,
           parameters: Object.fromEntries(
             node.args.map(({ name, value }) => [name, value]),
           ),
@@ -151,16 +150,10 @@ function runPlan(
         break;
       }
       case 'ApplySelectionSet': {
-        const mapNestedNodes = nodeAt(nodes, node.fieldIndex).mapNestedNodes;
-        if (mapNestedNodes == null) {
-          throw new Error(
-            `runPlan: node ${node.fieldIndex} is not a field with a nested plan.`,
-          );
-        }
         const selectionSetIndex = node.selectionSetIndex;
         nodes.push({
-          value: mapNestedNodes(
-            (nestedNodes) => nodeAt(nestedNodes, selectionSetIndex).value,
+          value: nodes[node.fieldIndex]!.mapNestedNodes!(
+            (nestedNodes) => nestedNodes[selectionSetIndex]!.value,
           ),
           mapNestedNodes: null,
         });
@@ -183,17 +176,6 @@ function runPlan(
   ];
 }
 
-function nodeAt(
-  nodes: ReadonlyArray<ConstructedNode>,
-  index: number,
-): ConstructedNode {
-  const node = nodes[index];
-  if (node === undefined) {
-    throw new Error(`nodeAt: no node ${index}.`);
-  }
-  return node;
-}
-
 function buildObject(
   selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
@@ -201,7 +183,7 @@ function buildObject(
   return Object.fromEntries(
     selectionSet.map(({ alias, nodeIndex }) => [
       alias,
-      nodeAt(nodes, nodeIndex).value,
+      nodes[nodeIndex]!.value,
     ]),
   );
 }
@@ -212,7 +194,7 @@ export function loadEntrypoint(
   record: unknown,
 ): ItemCleanupPair<unknown> {
   const [nodes, cleanup] = runPlan(plan, variables, record);
-  return [nodeAt(nodes, nodes.length - 1).value, cleanup];
+  return [nodes[nodes.length - 1]!.value, cleanup];
 }
 
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the
