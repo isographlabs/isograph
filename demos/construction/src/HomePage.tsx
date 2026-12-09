@@ -134,21 +134,19 @@ function runPlan(
   for (const step of plan) {
     switch (step.kind) {
       case 'ConstructField': {
-        const field = step.field as unknown as RunnableField;
         const parameters: { [name: ArgumentName]: ArgumentValue } = {};
         for (const { name, value } of step.args) {
           parameters[name] = value;
         }
-        const [item, cleanup] = field({
+        const [item, cleanup] = (step.field as RunnableField)({
           data: step.dataIndex == null ? null : values[step.dataIndex],
           parameters,
           self: record,
         });
-        const nested = step.nested;
-        if (nested == null) {
+        if (step.nested == null) {
           cleanups.push(cleanup);
         } else {
-          const { steps, readerSelectionSets } = nested;
+          const { steps, readerSelectionSets } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
           const nestedCleanups: Array<() => void> = [];

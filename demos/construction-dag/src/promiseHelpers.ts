@@ -62,9 +62,7 @@ export function allPromiseWrappers<
 >(wrappers: {
   readonly [K in keyof T]: PromiseWrapper<T[K]>;
 }): PromiseWrapper<T> {
-  // A mapped tuple type does not expose the array methods; each element is a PromiseWrapper of some element of T.
-  const list = wrappers as ReadonlyArray<PromiseWrapper<unknown>>;
-  const results = list.map((wrapper) => wrapper.result);
+  const results = wrappers.map((wrapper) => wrapper.result);
   if (
     results.every(
       (result): result is Result<unknown, unknown> & { kind: 'Ok' } =>
@@ -76,9 +74,9 @@ export function allPromiseWrappers<
     );
   }
   const all = wrapPromise<T>(
-    Promise.all(list.map((wrapper) => wrapper.promise)) as unknown as Promise<
-      Exclude<T, NotSet>
-    >,
+    Promise.all(
+      wrappers.map((wrapper) => wrapper.promise),
+    ) as unknown as Promise<Exclude<T, NotSet>>,
   );
   const error = results.find(
     (result): result is Result<unknown, unknown> & { kind: 'Err' } =>
