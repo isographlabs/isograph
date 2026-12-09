@@ -15,7 +15,7 @@ export type FieldNode = {
   readonly nestedPlan: LoadPlan | null;
 };
 
-/** Braces written under a field at one use site. */
+/** Its value is what the field's `map` returns when it picks node `selectionSetIndex` from each record's nested run. */
 export type ApplySelectionSetNode = {
   readonly kind: 'ApplySelectionSet';
   /** Points to a Field node that has a nested plan. */
