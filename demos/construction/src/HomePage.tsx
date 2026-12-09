@@ -51,7 +51,6 @@ export const mapNullablePromiseWrapper = <R, T>(
     record == null ? null : getSelectionSet(record),
   );
 
-/** Each node refers only to earlier nodes. The last node's value is the plan's value. */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
 export type LoadPlanNode = FieldNode | ApplySelectionSetNode | SelectionSetNode;
@@ -60,18 +59,13 @@ export type FieldNode = {
   readonly kind: 'Field';
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** Points to the SelectionSet node whose value the field receives as `data`. */
   readonly dataIndex: number | null;
-  /** Runs on each record the field's value points to. */
   readonly nestedPlan: LoadPlan | null;
 };
 
-/** Its value is what the field's `map` returns when it picks node `selectionSetIndex` from each record's nested run. */
 export type ApplySelectionSetNode = {
   readonly kind: 'ApplySelectionSet';
-  /** Points to a Field node that has a nested plan. */
   readonly fieldIndex: number;
-  /** Points to a SelectionSet node in that field's nested plan. */
   readonly selectionSetIndex: number;
 };
 
@@ -82,11 +76,9 @@ export type SelectionSetNode = {
 
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
-  /** Points to a Field or ApplySelectionSet node. */
   readonly nodeIndex: number;
 }>;
 
-/** Takes `never` so that any field's function can be stored as a `FieldFn`. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly value: unknown;
   readonly map: (value: never, getSelectionSet: never) => unknown;
@@ -106,7 +98,6 @@ type RunnableField = (input: {
 
 type ConstructedNode = {
   readonly value: unknown;
-  /** Set only for a Field node that has a nested plan. */
   readonly mapNestedNodes:
     | ((
         pick: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
