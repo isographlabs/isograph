@@ -151,7 +151,10 @@ function runPlan(
         if (step.nested == null) {
           cleanups.push(cleanup);
         } else {
-          const { steps, readerSelectionSets } = step.nested;
+          const {
+            steps: nestedSteps,
+            readerSelectionSets: nestedReaderSelectionSets,
+          } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
           const nestedCleanups: Array<CleanupFn> = [];
@@ -159,15 +162,24 @@ function runPlan(
             disposeInReverse(nestedCleanups);
             cleanup();
           });
-          // On each record the field's value leads to, run `steps`, which constructs every field of the merged
-          // selection set once. Then build each reader's object from that one run.
+          // On each record the field's value leads to, run the nested steps, which construct every field of the
+          // merged selection set once. Then build each reader's object from that one run.
           const objects = item.map(item.value, (target) => {
-            const nestedRun = runPlan(steps, variables, target, nestedCleanups);
-            return readerSelectionSets.map((selectionSet) =>
+            const nestedRun = runPlan(
+              nestedSteps,
+              variables,
+              target,
+              nestedCleanups,
+            );
+            return nestedReaderSelectionSets.map((selectionSet) =>
               selectionData(selectionSet, nestedRun),
             );
           });
-          for (let index = 0; index < readerSelectionSets.length; index++) {
+          for (
+            let index = 0;
+            index < nestedReaderSelectionSets.length;
+            index++
+          ) {
             appliedSelectionSets.push(
               // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
               item.map(
