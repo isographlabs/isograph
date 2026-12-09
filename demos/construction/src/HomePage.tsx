@@ -33,6 +33,13 @@ const USER_SECTION = {
 // the image is loaded. user.friends is the friends list; each friend suspends inside its own boundary, and each friend's
 // image inside another. Each step of the waterfall is visible. The reading components are created once per HomePage, in
 // the field's constructor, not on each render.
+//
+// The literal below is the target contract, which the runtime does not implement yet; the code under it is the current
+// one. A field's item is `{ value, map }`. Construction runs once per record, arguments and `data`, and owns the
+// cleanup. Where a use site writes braces after the field, the runtime then calls `map(value, getSelectionSet)` for that
+// use site, and the reader gets the result; without braces, the reader gets `value`. HomePage's value is its component;
+// `applyDirectly` (`(value, getSelectionSet) => getSelectionSet(value)`) makes `HomePage {}` give `{}`. `data.user` is
+// what `user`'s map (`mapNullablePromiseWrapper`) returned for HomePage's selection set under `user`.
 
 // export const HomePage = iso(`
 //   field Query.HomePage {
@@ -46,7 +53,7 @@ const USER_SECTION = {
 //       }
 //     }
 //   }
-// `)(({ data }): ItemCleanupPair<Component<{}>> => {
+// `)(({ data }): ItemCleanupPair<Mappable<Component<{}>>> => {
 //   console.log('creating HomePage');
 //   const BestFriend = ({ bestFriend }: { bestFriend: Friend }) => {
 //     const friend = readPromise(bestFriend);
@@ -69,13 +76,16 @@ const USER_SECTION = {
 //     );
 //   };
 //   return [
-//     () => (
-//       <main>
-//         <div style={USER_SECTION}>
-//           <Suspense fallback={<p style={LABEL}>Loading user...</p>}><UserSection /></Suspense>
-//         </div>
-//       </main>
-//     ),
+//     {
+//       value: () => (
+//         <main>
+//           <div style={USER_SECTION}>
+//             <Suspense fallback={<p style={LABEL}>Loading user...</p>}><UserSection /></Suspense>
+//           </div>
+//         </main>
+//       ),
+//       map: applyDirectly,
+//     },
 //     () => console.log('destroying HomePage'),
 //   ];
 // });
