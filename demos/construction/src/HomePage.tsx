@@ -5,12 +5,15 @@
 // library implements the earlier design.
 //
 // A field returns `[{ value, map }, cleanup]`. Construction runs once per record, arguments and `data`, and owns the
-// cleanup. For each use site that writes braces after the field, the runtime calls `map(value, getSelectionSet)` and
-// the reader gets the result; a use site without braces gets `value`. `getSelectionSet(record)` gives the object of the
-// braces written at that use site on `record`: the field's nested plan runs once per record, and each use site builds
-// its own object from that run. `map` returns no cleanup. `map` must not mutate `value`, which every use site shares.
-// The maps are a library, not the runtime: each belongs to the type of a value, not to a field. A field receives
-// `{ data, parameters, self }`: its own braces' value, its arguments, and the backing data of its record.
+// cleanup. The runtime calls a field's `map` at two kinds of place. Once, when the field is constructed, `map` runs the
+// field's nested plan on each record the value points to: every field selected under the field, merged over every use
+// site, each constructed once. Then once per use site that writes braces after the field, over the first call's
+// result, `map` builds that use site's object from the nodes the first call constructed on each record. The reader
+// gets the second call's result; a use site without braces gets `value`. So `map` must compose: `map(map(value, f), g)`
+// gives what `map(value, (record) => g(f(record)))` gives. `map` returns no cleanup, and must not mutate `value`, which
+// every use site shares. A field must not call the function `map` is given after the field's cleanup ran; the runtime
+// does not check. The maps are a library, not the runtime: each belongs to the type of a value, not to a field. A field
+// receives `{ data, parameters, self }`: its own braces' value, its arguments, and the backing data of its record.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type Args,
@@ -25,9 +28,10 @@ import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
 /**
- * What a field constructs: its value, and how a selection set written under the field at a use site applies to that
- * value. `R` is the record type that `getSelectionSet` runs on. The result of `map` depends on `T`, which TypeScript
- * cannot name per `map`, so it is `unknown`; each reader's `data` type states it.
+ * What a field constructs: its value, and how a function of a record applies to that value. `R` is the record type the
+ * function runs on. The result of `map` depends on `T`, which TypeScript cannot name per `map`, so it is `unknown`;
+ * each reader's `data` type states it. `map` also accepts its own result as `value`, with a function of what the
+ * earlier function returned.
  */
 export type Mappable<V, R> = {
   readonly value: V;
@@ -50,36 +54,48 @@ export const mapNullablePromiseWrapper = <R, T>(
   );
 
 /**
- * A load plan: the fields of one record, merged over every use site and listed once, in construction order. Each is
- * constructed once.
+ * A load plan: the nodes of one record, in construction order. A node refers only to earlier nodes of its own plan. The
+ * plan's value is its last node's value.
  */
-export type LoadPlan = ReadonlyArray<FieldNode>;
+export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
+export type LoadPlanNode = FieldNode | MapNode | SelectionSetNode;
+
+/** Its value is the constructed field's `value`. */
 export type FieldNode = {
+  readonly kind: 'Field';
   /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /** The field's own braces, inline: what is inserted into its `data`. `null` when the field's literal has no braces. */
-  readonly data: Selects | null;
+  /** The index of the node whose value becomes `data`: the field's own braces. `null` when its literal has no braces. */
+  readonly data: number | null;
   /**
-   * The plan for each record the field's value points to, merged over every use site that writes braces under the
-   * field. It runs once per record. `null` when nothing is selected under the field.
+   * The plan for each record the field's value points to: every field selected under the field, merged over every
+   * use site. The field's `map` runs it once per record. `null` when nothing is selected under the field.
    */
   readonly selectionSet: LoadPlan | null;
 };
 
-/** The braces written at one use site: for each alias, what is inserted. Indices are into the enclosing plan. */
-export type Selects = { readonly [alias: SelectionName]: Insert };
-
 /**
- * With `selectionSet: null` (`name`), the object gets the node's `value`; otherwise (`name {}`), it gets
- * `map(value, getSelectionSet)`, where `getSelectionSet(record)` builds this `selectionSet`'s object from the node's
- * nested plan run on `record`. `selectionSet`'s indices are into that nested plan.
+ * The braces written under a field at one use site. Its value is the field's `map` over the nodes that the field's
+ * nested plan constructed on each record, building `selectionSet` from them.
  */
-export type Insert = {
+export type MapNode = {
+  readonly kind: 'Map';
+  /** The index of the field's node. */
   readonly node: number;
-  readonly selectionSet: Selects | null;
+  /** Its indices are into the field's nested plan. */
+  readonly selectionSet: SelectionSetNode;
 };
+
+/** Its value is an object: for each alias, the value of a node. */
+export type SelectionSetNode = {
+  readonly kind: 'SelectionSet';
+  readonly selects: Selects;
+};
+
+/** Each value is the index of a node, whose value becomes the object's entry for the alias. */
+export type Selects = { readonly [alias: SelectionName]: number };
 
 /** A field's function. Any value and any map: the runtime passes `value` through and calls `map` without reading either. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -100,16 +116,24 @@ type RunnableField = (input: {
   ) => unknown;
 }>;
 
-/** A constructed field, and its nested plan's nodes on a record, from the run of that plan on that record. */
+/** A node of a plan run on one record. */
 type ConstructedNode = {
-  readonly item: ReturnType<RunnableField>[0];
-  readonly nestedNodesOn: (record: unknown) => ReadonlyArray<ConstructedNode>;
+  readonly value: unknown;
+  /**
+   * The field's `map` over the nodes its nested plan constructed on each record. `null` for a node that is not a field
+   * and for a field without a nested plan.
+   */
+  readonly mapNestedNodes:
+    | ((
+        selectionSet: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
+      ) => unknown)
+    | null;
 };
 
 /**
- * Constructs each field of `plan` on `record`, in order, once. A field's nested plan runs once per record that its
- * map hands to `getSelectionSet`, whichever use site asks first; the node holds those runs, and its cleanup disposes
- * them, in reverse, before the field's own cleanup. The run's cleanup disposes the nodes in reverse.
+ * Constructs each node of `plan` on `record`, in order, once. A field's `map` runs the field's nested plan on each
+ * record it hands over; the field's cleanup disposes those runs, in reverse, before the field's own cleanup. The run's
+ * cleanup disposes the nodes in reverse.
  */
 function runPlan(
   plan: LoadPlan,
@@ -119,35 +143,65 @@ function runPlan(
   const nodes: Array<ConstructedNode> = [];
   const cleanups: Array<() => void> = [];
   for (const node of plan) {
-    // `FieldFn` takes `never` and returns a map over `never`; the plan pairs each field with its own input.
-    const field = node.field() as unknown as RunnableField;
-    const [item, cleanup] = field({
-      data: node.data == null ? null : buildObject(node.data, nodes),
-      parameters: node.args,
-      self: record,
-    });
-    const nestedPlan = node.selectionSet;
-    const runs = new Map<
-      unknown,
-      ItemCleanupPair<ReadonlyArray<ConstructedNode>>
-    >();
-    nodes.push({
-      item,
-      nestedNodesOn: (target) => {
+    switch (node.kind) {
+      case 'Field': {
+        // `FieldFn` takes `never` and returns a map over `never`; the plan pairs each field with its own input.
+        const field = node.field() as unknown as RunnableField;
+        const [item, cleanup] = field({
+          data: node.data == null ? null : nodeAt(nodes, node.data).value,
+          parameters: node.args,
+          self: record,
+        });
+        const nestedPlan = node.selectionSet;
         if (nestedPlan == null) {
+          nodes.push({ value: item.value, mapNestedNodes: null });
+          cleanups.push(cleanup);
+          break;
+        }
+        const nestedCleanups: Array<() => void> = [];
+        const nestedNodes = item.map(item.value, (target) => {
+          const [run, runCleanup] = runPlan(nestedPlan, variables, target);
+          nestedCleanups.push(runCleanup);
+          return run;
+        });
+        nodes.push({
+          value: item.value,
+          // `map` composes, so the function it is given here receives what the function above returned.
+          mapNestedNodes: (selectionSet) =>
+            item.map(nestedNodes, (run) =>
+              selectionSet(run as ReadonlyArray<ConstructedNode>),
+            ),
+        });
+        cleanups.push(() => {
+          [...nestedCleanups].reverse().forEach((runCleanup) => runCleanup());
+          cleanup();
+        });
+        break;
+      }
+      case 'Map': {
+        const mapNestedNodes = nodeAt(nodes, node.node).mapNestedNodes;
+        if (mapNestedNodes == null) {
           throw new Error(
-            'runPlan: a use site selects under a field whose node has no nested plan.',
+            `runPlan: node ${node.node} is not a field with a nested plan.`,
           );
         }
-        const run = runs.get(target) ?? runPlan(nestedPlan, variables, target);
-        runs.set(target, run);
-        return run[0];
-      },
-    });
-    cleanups.push(() => {
-      [...runs.values()].reverse().forEach(([, runCleanup]) => runCleanup());
-      cleanup();
-    });
+        const selects = node.selectionSet.selects;
+        nodes.push({
+          value: mapNestedNodes((nestedNodes) =>
+            buildObject(selects, nestedNodes),
+          ),
+          mapNestedNodes: null,
+        });
+        break;
+      }
+      case 'SelectionSet': {
+        nodes.push({
+          value: buildObject(node.selects, nodes),
+          mapNestedNodes: null,
+        });
+        break;
+      }
+    }
   }
   return [
     nodes,
@@ -157,28 +211,27 @@ function runPlan(
   ];
 }
 
-/** Builds one use site's object from constructed nodes: each alias gets the node's value, or its map's result. */
+function nodeAt(
+  nodes: ReadonlyArray<ConstructedNode>,
+  index: number,
+): ConstructedNode {
+  const node = nodes[index];
+  if (node === undefined) {
+    throw new Error(`nodeAt: no node ${index}.`);
+  }
+  return node;
+}
+
+/** Builds a selection set's object: each alias gets the value of the node it names. */
 function buildObject(
   selects: Selects,
   nodes: ReadonlyArray<ConstructedNode>,
 ): unknown {
   return Object.fromEntries(
-    Object.entries(selects).map(([alias, insert]) => {
-      const node = nodes[insert.node];
-      if (node === undefined) {
-        throw new Error(`buildObject: no node ${insert.node}.`);
-      }
-      const selectionSet = insert.selectionSet;
-      if (selectionSet == null) {
-        return [alias, node.item.value];
-      }
-      return [
-        alias,
-        node.item.map(node.item.value, (target) =>
-          buildObject(selectionSet, node.nestedNodesOn(target)),
-        ),
-      ];
-    }),
+    Object.entries(selects).map(([alias, index]) => [
+      alias,
+      nodeAt(nodes, index).value,
+    ]),
   );
 }
 
@@ -189,11 +242,7 @@ export function loadEntrypoint(
   record: unknown,
 ): ItemCleanupPair<unknown> {
   const [nodes, cleanup] = runPlan(plan, variables, record);
-  const last = nodes[nodes.length - 1];
-  if (last === undefined) {
-    throw new Error('loadEntrypoint: the plan is empty.');
-  }
-  return [last.item.value, cleanup];
+  return [nodeAt(nodes, nodes.length - 1).value, cleanup];
 }
 
 // A User record's backing data, the `self` its fields receive, is the user's JSON.
@@ -205,9 +254,9 @@ export type User = {
 };
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email }` in Header and `user { name }` in HomePage. It is constructed once, so /user is fetched once, and its
-// map applies each use site's braces to that one wrapper. `/user` can answer null; the value then resolves to null, on
-// which `map` runs no selection set.
+// `user { email }` in Header and `user { name }` in HomePage. It is constructed once, so /user is fetched once. Its
+// map constructs `name` and `email` on the user's record once, and then builds each use site's object from them.
+// `/user` can answer null; the value then resolves to null, on which `map` calls no function.
 // export const user = iso(`
 //   field Query.user to User
 // `)((): ItemCleanupPair<
@@ -322,9 +371,10 @@ export const Header = ({
 
 // The entrypoint. Its selection tests:
 // - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
-//   Header's braces and `user { name }` in HomePage's. Both use sites insert the same constructed `user` (node 0 of the
-//   plan). Its nested plan, `name` and `email` merged, runs once on the user's record; each use site applies user's
-//   map with its own braces and builds its own object from that run, so neither reader sees the other's field.
+//   Header's braces and `user { name }` in HomePage's. Both use sites map the same constructed `user` (node 0 of the
+//   plan). Its nested plan, `name` and `email` merged, runs once on the user's record, inside user's map. Each use site
+//   is a Map node, which applies user's map again to build its own object from that run, so neither reader gets the
+//   other's field.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
 // `data.Header` is Header's component. `data.user` is what user's map returned for `{ name }`: the name is read inside
