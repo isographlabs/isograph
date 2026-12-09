@@ -221,13 +221,25 @@ export declare const User: {
 //   Mappable<PromiseWrapper<typeof User | null>, typeof User>
 // > => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
-//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+//   return [
+//     { value: wrapper, map: mapNullablePromiseWrapper },
+//     () => {
+//       log('destroying user');
+//       cancel();
+//     },
+//   ];
 // });
 export const user = (): ItemCleanupPair<
   Mappable<PromiseWrapper<typeof User | null>, typeof User>
 > => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
-  return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+  return [
+    { value: wrapper, map: mapNullablePromiseWrapper },
+    () => {
+      log('destroying user');
+      cancel();
+    },
+  ];
 };
 
 // Selected under HomePage's `user`.
@@ -239,7 +251,10 @@ export const user = (): ItemCleanupPair<
 //   readonly self: typeof User;
 // }): ItemCleanupPair<Mappable<string, string>> => {
 //   log('constructing name');
-//   return [{ value: self.name, map: applyDirectly }, () => {}];
+//   return [
+//     { value: self.name, map: applyDirectly },
+//     () => log('destroying name'),
+//   ];
 // });
 export const name = ({
   self,
@@ -247,7 +262,10 @@ export const name = ({
   readonly self: typeof User;
 }): ItemCleanupPair<Mappable<string, string>> => {
   log('constructing name');
-  return [{ value: self.name, map: applyDirectly }, () => {}];
+  return [
+    { value: self.name, map: applyDirectly },
+    () => log('destroying name'),
+  ];
 };
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
@@ -259,7 +277,10 @@ export const name = ({
 //   readonly self: typeof User;
 // }): ItemCleanupPair<Mappable<string, string>> => {
 //   log('constructing email');
-//   return [{ value: self.email, map: applyDirectly }, () => {}];
+//   return [
+//     { value: self.email, map: applyDirectly },
+//     () => log('destroying email'),
+//   ];
 // });
 export const email = ({
   self,
@@ -267,7 +288,10 @@ export const email = ({
   readonly self: typeof User;
 }): ItemCleanupPair<Mappable<string, string>> => {
   log('constructing email');
-  return [{ value: self.email, map: applyDirectly }, () => {}];
+  return [
+    { value: self.email, map: applyDirectly },
+    () => log('destroying email'),
+  ];
 };
 
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is what user's map
