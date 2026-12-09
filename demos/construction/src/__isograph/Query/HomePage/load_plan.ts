@@ -7,7 +7,6 @@ import {
   email,
   Header,
   HomePage,
-  type LoadPlan,
   name,
   user,
 } from '../../../HomePage';
@@ -16,7 +15,7 @@ import {
 // field's own braces are a SelectionSet node before it, named by `dataIndex`.
 // `selectionSets` holds one entry per distinct braces written under the field. A selection names a field of the
 // merged selection set by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
-const loadPlan: LoadPlan = {
+const loadPlan = {
   // on the Query record
   mergedSelectionSet: [
     // 0

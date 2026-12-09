@@ -7,4 +7,5 @@ import loadPlan from './load_plan';
 
 // `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, HomePage's value.
 export default () =>
+  // @ts-expect-error The executor in HomePage.tsx still takes the old plan shape.
   loadEntrypoint(loadPlan, {}, null) as ItemCleanupPair<Component<{}>>;
