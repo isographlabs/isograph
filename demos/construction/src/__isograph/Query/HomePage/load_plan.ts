@@ -71,15 +71,15 @@ const loadPlan: LoadPlan = {
             },
           ],
           selectionSets: [
-            // selection set 0 of 0.4. The braces under `bestFriend` in HomePage: { name }
+            // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
             [{ alias: 'name' as SelectionName, fieldIndex: 0 }],
           ],
         },
       ],
       selectionSets: [
-        // selection set 0 of 0. The braces under `user` in Header: { email }
+        // 0.s0. The braces under `user` in Header: { email }
         [{ alias: 'email' as SelectionName, fieldIndex: 1 }],
-        // selection set 1 of 0. The braces under `user` in HomePage: { name bestFriend { name } }
+        // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }
         [
           { alias: 'name' as SelectionName, fieldIndex: 0 },
           { alias: 'bestFriend' as SelectionName, fieldIndex: 4, selectionSetIndex: 0 },
@@ -114,7 +114,7 @@ const loadPlan: LoadPlan = {
     },
   ],
   selectionSets: [
-    // selection set 0. The entrypoint: { HomePage }
+    // s0. The entrypoint: { HomePage }
     [{ alias: 'HomePage' as SelectionName, fieldIndex: 4 }],
   ],
 };
