@@ -3,14 +3,14 @@
 // HomePage's load plan. Its types and `loadEntrypoint`, which runs it, are in HomePage.tsx.
 //
 // Each array is one record's nodes, in construction order; a node refers only to earlier nodes of its own array. A
-// Field node constructs a field once. A Map node is the braces written under a field at one use site: it names the
+// Field node constructs a field once. An ApplySelectionSet node is the braces written under a field at one use site: it names the
 // field's node, and its selection set's indices are into that field's nested plan. A SelectionSet node is a field's own
 // braces.
 //
 // On the Query record, in the first tick: `user` (0) is constructed once and starts the /user request, and its map is
-// given its nested plan ([name, email]). The Map nodes (1 and 4) apply user's map again, each with its own selection
+// given its nested plan ([name, email]). The ApplySelectionSet nodes (1 and 4) apply user's map again, each with its own selection
 // set, and their values are pending. Header (3) and HomePage (6) are constructed with those values in their `data`.
-// When /user returns, user's nested plan runs once on the user's record, and then each Map node's selection set is
+// When /user returns, user's nested plan runs once on the user's record, and then each ApplySelectionSet node's selection set is
 // built from that run: { email } for Header, { name } for HomePage.
 import { type SelectionName } from '@isograph/runtime';
 import {
@@ -52,7 +52,7 @@ const loadPlan: LoadPlan = [
   },
   // 1. The braces under `user` in Header: { email }, on the user's record
   {
-    kind: 'Map',
+    kind: 'ApplySelectionSet',
     node: 0,
     selectionSet: {
       kind: 'SelectionSet',
@@ -71,7 +71,7 @@ const loadPlan: LoadPlan = [
   },
   // 4. The braces under `user` in HomePage: { name }, on the user's record
   {
-    kind: 'Map',
+    kind: 'ApplySelectionSet',
     node: 0,
     selectionSet: {
       kind: 'SelectionSet',

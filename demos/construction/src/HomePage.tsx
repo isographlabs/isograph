@@ -59,7 +59,7 @@ export const mapNullablePromiseWrapper = <R, T>(
  */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
-export type LoadPlanNode = FieldNode | MapNode | SelectionSetNode;
+export type LoadPlanNode = FieldNode | ApplySelectionSetNode | SelectionSetNode;
 
 /** Its value is the constructed field's `value`. */
 export type FieldNode = {
@@ -80,8 +80,8 @@ export type FieldNode = {
  * The braces written under a field at one use site. Its value is the field's `map` over the nodes that the field's
  * nested plan constructed on each record, building `selectionSet` from them.
  */
-export type MapNode = {
-  readonly kind: 'Map';
+export type ApplySelectionSetNode = {
+  readonly kind: 'ApplySelectionSet';
   /** The index of the field's node. */
   readonly node: number;
   /** Its indices are into the field's nested plan. */
@@ -178,7 +178,7 @@ function runPlan(
         });
         break;
       }
-      case 'Map': {
+      case 'ApplySelectionSet': {
         const mapNestedNodes = nodeAt(nodes, node.node).mapNestedNodes;
         if (mapNestedNodes == null) {
           throw new Error(
@@ -373,7 +373,7 @@ export const Header = ({
 // - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
 //   Header's braces and `user { name }` in HomePage's. Both use sites map the same constructed `user` (node 0 of the
 //   plan). Its nested plan, `name` and `email` merged, runs once on the user's record, inside user's map. Each use site
-//   is a Map node, which applies user's map again to build its own object from that run, so neither reader gets the
+//   is an ApplySelectionSet node, which applies user's map again to build its own object from that run, so neither reader gets the
 //   other's field.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
