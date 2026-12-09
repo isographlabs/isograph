@@ -100,10 +100,13 @@ export type SelectionSetNode = {
 };
 
 /**
- * One pair per alias: the alias, and the index, in the plan that holds the SelectionSet node, of the node whose value
- * the alias gets.
+ * One element per alias. `nodeIndex` is the index, in the plan that holds the SelectionSet node, of the node whose
+ * value the alias gets.
  */
-export type SelectionSet = ReadonlyArray<readonly [string, number]>;
+export type SelectionSet = ReadonlyArray<{
+  readonly alias: string;
+  readonly nodeIndex: number;
+}>;
 
 /** A field's function. Any value and any map: the runtime passes `value` through and calls `map` without reading either. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
@@ -158,7 +161,9 @@ function runPlan(
         const [item, cleanup] = field({
           data:
             node.dataIndex == null ? null : nodeAt(nodes, node.dataIndex).value,
-          parameters: Object.fromEntries(node.args),
+          parameters: Object.fromEntries(
+            node.args.map(({ name, value }) => [name, value]),
+          ),
           self: record,
         });
         const nestedPlan = node.nestedPlan;
@@ -237,7 +242,10 @@ function buildObject(
   nodes: ReadonlyArray<ConstructedNode>,
 ): unknown {
   return Object.fromEntries(
-    selectionSet.map(([alias, index]) => [alias, nodeAt(nodes, index).value]),
+    selectionSet.map(({ alias, nodeIndex }) => [
+      alias,
+      nodeAt(nodes, nodeIndex).value,
+    ]),
   );
 }
 

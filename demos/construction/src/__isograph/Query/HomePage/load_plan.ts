@@ -49,15 +49,15 @@ const loadPlan: LoadPlan = [
         nestedPlan: null,
       },
       // 2. The braces under `user` in Header: { email }
-      { kind: 'SelectionSet', selectionSet: [['email', 1]] },
+      { kind: 'SelectionSet', selectionSet: [{ alias: 'email', nodeIndex: 1 }] },
       // 3. The braces under `user` in HomePage: { name }
-      { kind: 'SelectionSet', selectionSet: [['name', 0]] },
+      { kind: 'SelectionSet', selectionSet: [{ alias: 'name', nodeIndex: 0 }] },
     ],
   },
   // 1. `user { ... }` in Header
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 2 },
   // 2. Header's braces: { user { email } }
-  { kind: 'SelectionSet', selectionSet: [['user', 1]] },
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'user', nodeIndex: 1 }] },
   // 3
   {
     kind: 'Field',
@@ -71,7 +71,7 @@ const loadPlan: LoadPlan = [
   // 5. HomePage's braces: { Header user { name } }
   {
     kind: 'SelectionSet',
-    selectionSet: [['Header', 3], ['user', 4]],
+    selectionSet: [{ alias: 'Header', nodeIndex: 3 }, { alias: 'user', nodeIndex: 4 }],
   },
   // 6
   {

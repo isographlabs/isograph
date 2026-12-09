@@ -45,14 +45,20 @@ export type SelectionSetNode = {
   readonly selectionSet: SelectionSet;
 };
 
-/** One pair per argument: its name, and its value. */
-export type Args = ReadonlyArray<readonly [string, ArgumentValue]>;
+/** One element per argument. */
+export type Args = ReadonlyArray<{
+  readonly name: string;
+  readonly value: ArgumentValue;
+}>;
 
 /**
- * One pair per alias: the alias, and the index, in the plan that holds the SelectionSet node, of the node whose value
- * the alias gets.
+ * One element per alias. `nodeIndex` is the index, in the plan that holds the SelectionSet node, of the node whose
+ * value the alias gets.
  */
-export type SelectionSet = ReadonlyArray<readonly [string, number]>;
+export type SelectionSet = ReadonlyArray<{
+  readonly alias: string;
+  readonly nodeIndex: number;
+}>;
 
 export type FieldParameters = { readonly [name: string]: JsonValue };
 
@@ -273,9 +279,9 @@ function selectionData(
   index: number,
 ): { readonly [alias: string]: unknown } {
   return Object.fromEntries(
-    selectionSet.map(([alias, ref]) => [
+    selectionSet.map(({ alias, nodeIndex }) => [
       alias,
-      earlierNode(nodes, ref, index).value,
+      earlierNode(nodes, nodeIndex, index).value,
     ]),
   );
 }
@@ -283,7 +289,7 @@ function selectionData(
 /** An absent variable is an omitted optional argument. */
 function substitute(args: Args, variables: Variables): FieldParameters {
   return Object.fromEntries(
-    args.flatMap(([name, value]) => {
+    args.flatMap(({ name, value }) => {
       const substituted = argumentValue(value, variables);
       return substituted === undefined ? [] : [[name, substituted]];
     }),

@@ -50,7 +50,7 @@ const loadPlan: LoadPlan = [
       // 1. Avatar's braces: { avatarUrl }
       {
         kind: 'SelectionSet',
-        selectionSet: [['avatarUrl', 0]],
+        selectionSet: [{ alias: 'avatarUrl', nodeIndex: 0 }],
       },
       // 2
       {
@@ -71,7 +71,7 @@ const loadPlan: LoadPlan = [
       // 4. bestFriend's braces: { bestFriendId }
       {
         kind: 'SelectionSet',
-        selectionSet: [['bestFriendId', 3]],
+        selectionSet: [{ alias: 'bestFriendId', nodeIndex: 3 }],
       },
       // 5
       {
@@ -100,7 +100,7 @@ const loadPlan: LoadPlan = [
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: [['avatarUrl', 1]],
+            selectionSet: [{ alias: 'avatarUrl', nodeIndex: 1 }],
           },
           // 3
           {
@@ -113,7 +113,7 @@ const loadPlan: LoadPlan = [
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: [['image', 3]],
+            selectionSet: [{ alias: 'image', nodeIndex: 3 }],
           },
           // 5
           {
@@ -126,7 +126,7 @@ const loadPlan: LoadPlan = [
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: [['name', 0], ['FriendAvatar', 5]],
+            selectionSet: [{ alias: 'name', nodeIndex: 0 }, { alias: 'FriendAvatar', nodeIndex: 5 }],
           },
           // 7
           {
@@ -139,7 +139,7 @@ const loadPlan: LoadPlan = [
           // 8. The braces under `bestFriend` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: [['FriendCard', 7]],
+            selectionSet: [{ alias: 'FriendCard', nodeIndex: 7 }],
           },
         ],
       },
@@ -172,7 +172,7 @@ const loadPlan: LoadPlan = [
           // 2. image's braces: { avatarUrl }
           {
             kind: 'SelectionSet',
-            selectionSet: [['avatarUrl', 1]],
+            selectionSet: [{ alias: 'avatarUrl', nodeIndex: 1 }],
           },
           // 3
           {
@@ -185,7 +185,7 @@ const loadPlan: LoadPlan = [
           // 4. FriendAvatar's braces: { image }
           {
             kind: 'SelectionSet',
-            selectionSet: [['image', 3]],
+            selectionSet: [{ alias: 'image', nodeIndex: 3 }],
           },
           // 5
           {
@@ -198,7 +198,7 @@ const loadPlan: LoadPlan = [
           // 6. FriendCard's braces: { name FriendAvatar }
           {
             kind: 'SelectionSet',
-            selectionSet: [['name', 0], ['FriendAvatar', 5]],
+            selectionSet: [{ alias: 'name', nodeIndex: 0 }, { alias: 'FriendAvatar', nodeIndex: 5 }],
           },
           // 7
           {
@@ -211,7 +211,7 @@ const loadPlan: LoadPlan = [
           // 8. The braces under `friends` in HomePage: { FriendCard }
           {
             kind: 'SelectionSet',
-            selectionSet: [['FriendCard', 7]],
+            selectionSet: [{ alias: 'FriendCard', nodeIndex: 7 }],
           },
         ],
       },
@@ -220,14 +220,14 @@ const loadPlan: LoadPlan = [
       // 9. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
       {
         kind: 'SelectionSet',
-        selectionSet: [['Avatar', 2], ['bestFriend', 6], ['friends', 8]],
+        selectionSet: [{ alias: 'Avatar', nodeIndex: 2 }, { alias: 'bestFriend', nodeIndex: 6 }, { alias: 'friends', nodeIndex: 8 }],
       },
     ],
   },
   // 1. `user { ... }` in HomePage
   { kind: 'ApplySelectionSet', fieldIndex: 0, selectionSetIndex: 9 },
   // 2. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-  { kind: 'SelectionSet', selectionSet: [['user', 1]] },
+  { kind: 'SelectionSet', selectionSet: [{ alias: 'user', nodeIndex: 1 }] },
   // 3
   {
     kind: 'Field',
