@@ -83,7 +83,7 @@ export default (): LoadPlan =>
                   nested: null,
                 },
               ],
-              selectionSets: [
+              readerSelectionSets: [
                 // 0.1.s0. The braces under `lines` in subtotal: { lineTotal }
                 [{ alias: 'lineTotal' as SelectionName, fieldIndex: 3, selectionSetIndex: null }],
               ],
@@ -156,7 +156,7 @@ export default (): LoadPlan =>
             nested: null,
           },
         ],
-        selectionSets: [
+        readerSelectionSets: [
           // 0.s0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
           // "EUR") }
           [

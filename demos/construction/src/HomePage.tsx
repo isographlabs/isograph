@@ -42,7 +42,9 @@ export const applyDirectly = <V, T>(
   getSelectionSet: (record: V) => T,
 ): T => getSelectionSet(value);
 
-/** The map of a wrapper of a nullable record: the selection set runs on the record once it resolves, unless it is null. */
+/**
+ * The map of a wrapper of a nullable record: the selection set runs on the record once it resolves, unless it is null.
+ */
 export const mapNullablePromiseWrapper = <R, T>(
   wrapper: PromiseWrapper<R | null>,
   getSelectionSet: (record: R) => T,
@@ -59,7 +61,7 @@ export type LoadPlanStep = ConstructFieldStep | BuildSelectionSetStep;
 /**
  * Calls a field's function once. `dataIndex` names the `BuildSelectionSet` step for the field's own braces. `nested`
  * is not null when braces are written under the field: `steps` is the plan for each record the field's value leads
- * to, and `selectionSets` has one entry per distinct braces written under it.
+ * to, and `readerSelectionSets` has one entry per distinct braces written under it.
  */
 export type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -68,7 +70,7 @@ export type ConstructFieldStep = {
   readonly dataIndex: number | null;
   readonly nested: {
     readonly steps: LoadPlan;
-    readonly selectionSets: ReadonlyArray<SelectionSet>;
+    readonly readerSelectionSets: ReadonlyArray<SelectionSet>;
   } | null;
 };
 
@@ -80,7 +82,8 @@ export type BuildSelectionSetStep = {
 
 /**
  * `fieldIndex` names a `ConstructField` step of the plan the selection set is built from. For a selection with braces
- * under it, `selectionSetIndex` names one of that field's `selectionSets`. For a selection without braces it is `null`.
+ * under it, `selectionSetIndex` names one of that field's `readerSelectionSets`. For a selection without braces it is
+ * `null`.
  */
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
@@ -112,8 +115,8 @@ type Run = {
   /** By step index. */
   readonly values: ReadonlyArray<unknown>;
   /**
-   * By step index, then by index in the field's `selectionSets`: the field's value with each record replaced by that
-   * selection set's object. It has an element only for a field with braces under it.
+   * By step index, then by index in the field's `readerSelectionSets`: the field's value with each record replaced by
+   * that selection set's object. It has an element only for a field with braces under it.
    */
   readonly appliedSelectionSets: ReadonlyArray<ReadonlyArray<unknown>>;
 };
@@ -145,7 +148,7 @@ function runPlan(
         if (nested == null) {
           cleanups.push(cleanup);
         } else {
-          const { steps, selectionSets } = nested;
+          const { steps, readerSelectionSets } = nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
           const nestedCleanups: Array<() => void> = [];
@@ -155,17 +158,18 @@ function runPlan(
           });
           const objects = item.map(item.value, (target) => {
             const nestedRun = runPlan(steps, variables, target, nestedCleanups);
-            return selectionSets.map((selectionSet) =>
+            return readerSelectionSets.map((selectionSet) =>
               buildObject(selectionSet, nestedRun),
             );
           });
-          appliedSelectionSets[values.length] = selectionSets.map((_, index) =>
-            // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
-            item.map(
-              objects,
-              (objectsOfRecord) =>
-                (objectsOfRecord as ReadonlyArray<unknown>)[index],
-            ),
+          appliedSelectionSets[values.length] = readerSelectionSets.map(
+            (_, index) =>
+              // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
+              item.map(
+                objects,
+                (objectsOfRecord) =>
+                  (objectsOfRecord as ReadonlyArray<unknown>)[index],
+              ),
           );
         }
         values.push(item.value);
@@ -444,11 +448,12 @@ export const Header = ({
 //   selection set, so neither reader gets the other's field.
 // - The same structure one level down: `bestFriend { name }` under `user`. `bestFriend` sits on the user's record, has
 //   braces of its own, and has braces under it.
-// - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
+// - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's
+//   braces.
 //
-// `data.Header` is Header's component. `data.user` is what user's map returned for HomePage's braces: the name is read inside
-// its own boundary, which suspends until /user answers. HomePage's value is its component, and `applyDirectly` makes
-// `HomePage {}` give `{}`.
+// `data.Header` is Header's component. `data.user` is what user's map returned for HomePage's braces: the name is read
+// inside its own boundary, which suspends until /user answers. HomePage's value is its component, and `applyDirectly`
+// makes `HomePage {}` give `{}`.
 // export const HomePage = iso(`
 //   field Query.HomePage {
 //     Header

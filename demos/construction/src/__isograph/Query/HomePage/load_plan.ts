@@ -19,8 +19,8 @@ import {
 // A BuildSelectionSet step builds the object for a field's own braces. A later ConstructField step receives it as
 // `data` through `dataIndex`.
 // A field with braces under it has `nested`: `steps`, the plan for each record its value leads to, and
-// `selectionSets`, one entry per distinct braces written under it. A selection names a ConstructField step by
-// `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
+// `readerSelectionSets`, one entry per distinct braces written under it. A selection names a ConstructField step by
+// `fieldIndex` and, when it has braces, one of that field's `readerSelectionSets`.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
 
 let loadPlan: LoadPlan | null = null;
@@ -84,14 +84,14 @@ export default (): LoadPlan =>
                   nested: null,
                 },
               ],
-              selectionSets: [
+              readerSelectionSets: [
                 // 0.4.s0. The braces under `bestFriend` in HomePage: { name }
                 [{ alias: 'name' as SelectionName, fieldIndex: 0, selectionSetIndex: null }],
               ],
             },
           },
         ],
-        selectionSets: [
+        readerSelectionSets: [
           // 0.s0. The braces under `user` in Header: { email }
           [{ alias: 'email' as SelectionName, fieldIndex: 1, selectionSetIndex: null }],
           // 0.s1. The braces under `user` in HomePage: { name bestFriend { name } }

@@ -131,7 +131,7 @@ export default (): LoadPlan =>
                   nested: null,
                 },
               ],
-              selectionSets: [
+              readerSelectionSets: [
                 // 0.5.s0. The braces under `bestFriend` in HomePage: { FriendCard }
                 [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, selectionSetIndex: null }],
               ],
@@ -205,14 +205,14 @@ export default (): LoadPlan =>
                   nested: null,
                 },
               ],
-              selectionSets: [
+              readerSelectionSets: [
                 // 0.6.s0. The braces under `friends` in HomePage: { FriendCard }
                 [{ alias: 'FriendCard' as SelectionName, fieldIndex: 7, selectionSetIndex: null }],
               ],
             },
           },
         ],
-        selectionSets: [
+        readerSelectionSets: [
           // 0.s0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
           [
             { alias: 'Avatar' as SelectionName, fieldIndex: 2, selectionSetIndex: null },
