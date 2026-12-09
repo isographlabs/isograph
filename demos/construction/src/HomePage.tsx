@@ -373,8 +373,8 @@ export const Header = ({
 // - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
 //   Header's braces and `user { name }` in HomePage's. Both use sites map the same constructed `user` (node 0 of the
 //   plan). Its nested plan, `name` and `email` merged, runs once on the user's record, inside user's map. Each use site
-//   is an ApplySelectionSet node, which applies user's map again to build its own object from that run, so neither reader gets the
-//   other's field.
+//   is an ApplySelectionSet node, which applies user's map again to build its own object from that run, so neither
+//   reader gets the other's field.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
 // `data.Header` is Header's component. `data.user` is what user's map returned for `{ name }`: the name is read inside
