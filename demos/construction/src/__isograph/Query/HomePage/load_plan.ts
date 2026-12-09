@@ -12,13 +12,15 @@ import {
 } from '../../../HomePage';
 
 // A plan is an array of steps that run in order on one record. The root plan's result is the value of its last step,
-// the entrypoint's field. A ConstructField step calls a field's function. Every field that any reader
-// selects on the record has exactly one such step, so the ConstructField steps are the merged selection set. A
-// BuildSelectionSet step builds the object for a field's own braces, which a later ConstructField step receives as
+// which is the entrypoint's field.
+// A ConstructField step calls a field's function. Every field that any reader selects on the record has exactly one
+// such step, so the ConstructField steps are the merged selection set.
+// A BuildSelectionSet step builds the object for a field's own braces. A later ConstructField step receives it as
 // `data` through `dataIndex`.
-// A field with braces under it has `steps`, the plan for each record its value leads to, and `selectionSets`, one entry
-// per distinct braces written under the field. A selection names a ConstructField step
-// by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
+// A field with braces under it has `steps`, the plan for each record its value leads to, and `selectionSets`, one
+// entry per distinct braces written under it. A selection names a ConstructField step by `fieldIndex` and, when it
+// has braces, one of that field's `selectionSets`.
+
 // on the Query record
 const loadPlan = [
   // 0
