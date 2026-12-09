@@ -32,65 +32,20 @@ export function mapPromiseWrapper<T, U>(
   return mapped;
 }
 
-// Each request takes 500 to 2000 ms, so parallel requests finish at visibly different times.
+// Each request takes 500 to 2000 ms.
 const randomDelayMs = (): number => 500 + Math.random() * 1500;
 
 type FakeUser = {
   readonly name: string;
-  readonly position: string;
   readonly email: string;
-  readonly bestFriendId: string | null;
-  readonly friendIds: ReadonlyArray<string>;
-};
-
-const users: { readonly [id: string]: FakeUser } = {
-  u1: {
-    name: 'Sam',
-    position: 'Engineer',
-    email: 'sam@example.com',
-    bestFriendId: 'u2',
-    friendIds: ['u3', 'u4', 'u5'],
-  },
-  u2: {
-    name: 'Mia',
-    position: 'Designer',
-    email: 'mia@example.com',
-    bestFriendId: null,
-    friendIds: [],
-  },
-  u3: {
-    name: 'Leo',
-    position: 'Manager',
-    email: 'leo@example.com',
-    bestFriendId: null,
-    friendIds: [],
-  },
-  u4: {
-    name: 'Zoe',
-    position: 'Analyst',
-    email: 'zoe@example.com',
-    bestFriendId: null,
-    friendIds: [],
-  },
-  u5: {
-    name: 'Ivy',
-    position: 'Writer',
-    email: 'ivy@example.com',
-    bestFriendId: null,
-    friendIds: [],
-  },
 };
 
 /** The signed-in user, whom `/user` returns. */
-const CURRENT_USER_ID = 'u1';
+const currentUser: FakeUser = { name: 'Sam', email: 'sam@example.com' };
 
 function respond(url: string): FakeUser | null {
   if (url === '/user') {
-    return users[CURRENT_USER_ID] ?? null;
-  }
-  const id = /^\/users\/([^/]+)$/.exec(url)?.[1];
-  if (id !== undefined) {
-    return users[id] ?? null;
+    return currentUser;
   }
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }

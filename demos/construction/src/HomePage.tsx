@@ -1,8 +1,8 @@
 // Query.HomePage and every entity and field its selection reaches, written in the { value, map } design: the iso
 // literals the user writes, converted by hand. Each literal sits in a comment directly above the code it turns into;
 // there is no compiler and no Babel plugin, and there is no schema: every entity and every field, scalars included, is
-// declared here. The load plan's types are declared here too. The runtime does not implement this design yet, so
-// nothing runs this file's plan; App says so.
+// declared here. The load plan's types, and `loadEntrypoint`, which runs a plan, are declared here too; the runtime
+// library implements the earlier design.
 //
 // A field returns `[{ value, map }, cleanup]`. Construction runs once per record, arguments and `data`, and owns the
 // cleanup. For each use site that writes braces after the field, the runtime calls `map(value, getSelectionSet)` and
@@ -10,13 +10,13 @@
 // at that use site on `record`. `map` returns no cleanup. `map` must not mutate `value`, which every use site shares.
 // The maps are a library, not the runtime: each belongs to the type of a value, not to a field. A field receives
 // `{ data, parameters, self }`: its own braces' value, its arguments, and the backing data of its record.
-import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type Args,
   type PromiseWrapper,
   readPromise,
   type SelectionName,
-  wrapResolvedValue,
+  type Variables,
 } from '@isograph/runtime';
 import { Suspense } from 'react';
 import type { Component } from './component';
@@ -46,15 +46,6 @@ export const mapNullablePromiseWrapper = <R, T>(
 ): PromiseWrapper<T | null> =>
   mapPromiseWrapper(wrapper, (record) =>
     record == null ? null : getSelectionSet(record),
-  );
-
-/** The map of an array of wrappers of nullable records: `mapNullablePromiseWrapper` on each element. */
-export const mapNullablePromiseWrappers = <R, T>(
-  wrappers: ReadonlyArray<PromiseWrapper<R | null>>,
-  getSelectionSet: (record: R) => T,
-): ReadonlyArray<PromiseWrapper<T | null>> =>
-  wrappers.map((wrapper) =>
-    mapNullablePromiseWrapper(wrapper, getSelectionSet),
   );
 
 /** A load plan: each array is one run on one record, constructed from start to finish. */
@@ -96,20 +87,112 @@ export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly map: (value: never, getSelectionSet: never) => unknown;
 }>;
 
+/** What `loadEntrypoint` calls a field as. `FieldFn` erases each field's input and map; this is the one place they meet. */
+type RunnableField = (input: {
+  readonly data: unknown;
+  readonly parameters: Args;
+  readonly self: unknown;
+}) => ItemCleanupPair<{
+  readonly value: unknown;
+  readonly map: (
+    value: unknown,
+    getSelectionSet: (record: unknown) => unknown,
+  ) => unknown;
+}>;
+
+/** A constructed node: a Field node's item, or a SelectionSet node's object. */
+type NodeResult =
+  | { readonly kind: 'Field'; readonly item: ReturnType<RunnableField>[0] }
+  | { readonly kind: 'SelectionSet'; readonly object: unknown };
+
+/**
+ * Runs `plan` on `record`, from start to finish, and returns its last node's value: the item's `value` of a Field node,
+ * the object of a SelectionSet node. A run owns the runs that the maps it applies start through `getSelectionSet`, so
+ * its cleanup disposes them, then every field it constructed, in reverse order.
+ */
+export function loadEntrypoint(
+  plan: LoadPlan,
+  variables: Variables,
+  record: unknown,
+): ItemCleanupPair<unknown> {
+  const results: Array<NodeResult> = [];
+  const cleanups: Array<() => void> = [];
+  const fieldAt = (index: number) => {
+    const result = results[index];
+    if (result?.kind !== 'Field') {
+      throw new Error(`loadEntrypoint: node ${index} is not a Field node.`);
+    }
+    return result.item;
+  };
+  const objectAt = (index: number) => {
+    const result = results[index];
+    if (result?.kind !== 'SelectionSet') {
+      throw new Error(
+        `loadEntrypoint: node ${index} is not a SelectionSet node.`,
+      );
+    }
+    return result.object;
+  };
+  for (const node of plan) {
+    if (node.kind === 'Field') {
+      // `FieldFn` takes `never` and returns a map over `never`; the plan pairs each field with its own input.
+      const field = node.field() as unknown as RunnableField;
+      const [item, cleanup] = field({
+        data: node.data == null ? null : objectAt(node.data),
+        parameters: node.args,
+        self: record,
+      });
+      cleanups.push(cleanup);
+      results.push({ kind: 'Field', item });
+    } else {
+      const object = Object.fromEntries(
+        Object.entries(node.selects).map(([alias, select]) => {
+          const item = fieldAt(select.node);
+          const selectionSet = select.selectionSet;
+          if (selectionSet == null) {
+            return [alias, item.value];
+          }
+          return [
+            alias,
+            item.map(item.value, (target) => {
+              const [value, cleanup] = loadEntrypoint(
+                selectionSet,
+                variables,
+                target,
+              );
+              cleanups.push(cleanup);
+              return value;
+            }),
+          ];
+        }),
+      );
+      results.push({ kind: 'SelectionSet', object });
+    }
+  }
+  const last = results[results.length - 1];
+  if (last === undefined) {
+    throw new Error('loadEntrypoint: the plan is empty.');
+  }
+  return [
+    last.kind === 'Field' ? last.item.value : last.object,
+    () => {
+      [...cleanups].reverse().forEach((cleanup) => cleanup());
+    },
+  ];
+}
+
 // A User record's backing data, the `self` its fields receive, is the user's JSON.
 // iso(`entity Query`)<null>()
 // iso(`entity User`)<User>()
 export type User = {
   readonly name: string;
-  readonly position: string;
   readonly email: string;
-  readonly bestFriendId: string | null;
-  readonly friendIds: ReadonlyArray<string>;
 };
 
-// The pointer from the Query record to the signed-in user. It tests a nullable pointer: `/user` can answer null, and the
-// value then resolves to null, on which `map` runs no selection set. Construction fetches once; HomePage's braces under
-// `user` are applied by `map`.
+// The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
+// `user { email }` in Header and `user { name }` in HomePage. It is constructed once, so /user is fetched once, and its
+// map applies each use site's braces to that one wrapper. `/user` can answer null; the value then resolves to null, on
+// which `map` runs no selection set.
 // export const user = iso(`
 //   field Query.user to User
 // `)((): ItemCleanupPair<
@@ -125,8 +208,7 @@ export const user = (): ItemCleanupPair<
   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
 };
 
-// The scalar that two selection sets select on one record: the user's braces and Header's braces both select it in the
-// user's run, where it is constructed once. The braces under `friends` select it in each friend's run.
+// Selected under HomePage's `user`.
 // export const name = iso(`
 //   field User.name
 // `)(({
@@ -146,27 +228,7 @@ export const name = ({
   () => {},
 ];
 
-// Exists only so that the braces under Header's bestFriend differ from the braces under Body's bestFriend.
-// export const position = iso(`
-//   field User.position
-// `)(({
-//   self,
-// }: {
-//   readonly self: User;
-// }): ItemCleanupPair<Mappable<string, string>> => [
-//   { value: self.position, map: applyDirectly },
-//   () => {},
-// ]);
-export const position = ({
-  self,
-}: {
-  readonly self: User;
-}): ItemCleanupPair<Mappable<string, string>> => [
-  { value: self.position, map: applyDirectly },
-  () => {},
-];
-
-// Exists only so that the braces under Body's bestFriend differ from the braces under Header's bestFriend.
+// Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
 // export const email = iso(`
 //   field User.email
 // `)(({
@@ -186,132 +248,30 @@ export const email = ({
   () => {},
 ];
 
-// The scalar in bestFriend's own braces: a pointer's `data`, which the run constructs before the pointer.
-// export const bestFriendId = iso(`
-//   field User.bestFriendId
-// `)(({
-//   self,
-// }: {
-//   readonly self: User;
-// }): ItemCleanupPair<Mappable<string | null, string | null>> => [
-//   { value: self.bestFriendId, map: applyDirectly },
-//   () => {},
-// ]);
-export const bestFriendId = ({
-  self,
-}: {
-  readonly self: User;
-}): ItemCleanupPair<Mappable<string | null, string | null>> => [
-  { value: self.bestFriendId, map: applyDirectly },
-  () => {},
-];
-
-// A pointer with braces of its own ({ bestFriendId }), selected by Header and by Body with different braces under it.
-// It is constructed once, so the best friend is fetched once; `map` applies Header's braces and Body's braces to that
-// one wrapper. The id can be null, and the fetch can answer null; in both cases the value resolves to null.
-// export const bestFriend = iso(`
-//   field User.bestFriend to User {
-//     bestFriendId
-//   }
-// `)(({
-//   data,
-// }: {
-//   readonly data: { readonly bestFriendId: string | null };
-// }): ItemCleanupPair<Mappable<PromiseWrapper<User | null>, User>> => {
-//   if (data.bestFriendId == null) {
-//     return [
-//       {
-//         value: wrapResolvedValue<User | null>(null),
-//         map: mapNullablePromiseWrapper,
-//       },
-//       () => {},
-//     ];
-//   }
-//   const [wrapper, cancel] = fetchDisposable<User | null>(
-//     `/users/${data.bestFriendId}`,
-//   );
-//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
-// });
-export const bestFriend = ({
-  data,
-}: {
-  readonly data: { readonly bestFriendId: string | null };
-}): ItemCleanupPair<Mappable<PromiseWrapper<User | null>, User>> => {
-  if (data.bestFriendId == null) {
-    return [
-      {
-        value: wrapResolvedValue<User | null>(null),
-        map: mapNullablePromiseWrapper,
-      },
-      () => {},
-    ];
-  }
-  const [wrapper, cancel] = fetchDisposable<User | null>(
-    `/users/${data.bestFriendId}`,
-  );
-  return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
-};
-
-// A list pointer: one fetch per friend id, all started in parallel. The runtime constructs the field once and does not
-// know that its value is a list; `map` applies the braces under `friends` to each element. The cleanup cancels every
-// request.
-// export const friends = iso(`
-//   field User.friends to Array<User>
-// `)(({
-//   self,
-// }: {
-//   readonly self: User;
-// }): ItemCleanupPair<
-//   Mappable<ReadonlyArray<PromiseWrapper<User | null>>, User>
-// > => {
-//   const [wrappers, cancel] = joinCleanups(
-//     ...self.friendIds.map((id) => fetchDisposable<User | null>(`/users/${id}`)),
-//   );
-//   return [{ value: wrappers, map: mapNullablePromiseWrappers }, cancel];
-// });
-export const friends = ({
-  self,
-}: {
-  readonly self: User;
-}): ItemCleanupPair<
-  Mappable<ReadonlyArray<PromiseWrapper<User | null>>, User>
-> => {
-  const [wrappers, cancel] = joinCleanups(
-    ...self.friendIds.map((id) => fetchDisposable<User | null>(`/users/${id}`)),
-  );
-  return [{ value: wrappers, map: mapNullablePromiseWrappers }, cancel];
-};
-
-// One of the two use sites of bestFriend. It also selects `name`, which the user's braces select too, so the user's run
-// selects `name` twice. `data.bestFriend` is what bestFriend's map returned for `{ position }`. The best friend's
-// position is read inside its own boundary.
+// A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is what user's map
+// returned for `{ email }`. The email is read inside its own boundary.
 // export const Header = iso(`
-//   field User.Header {
-//     name
-//     bestFriend {
-//       position
+//   field Query.Header {
+//     user {
+//       email
 //     }
 //   }
 // `)(({
 //   data,
 // }: {
 //   readonly data: {
-//     readonly name: string;
-//     readonly bestFriend: PromiseWrapper<{ readonly position: string } | null>;
+//     readonly user: PromiseWrapper<{ readonly email: string } | null>;
 //   };
 // }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
 //   log('creating Header');
-//   const BestFriend = () => {
-//     const bestFriend = readPromise(data.bestFriend);
-//     return bestFriend == null ? 'No best friend' : bestFriend.position;
-//   };
+//   const Email = () => readPromise(data.user)?.email ?? 'No user';
 //   return [
 //     {
 //       value: () => (
 //         <p>
-//           Header: {data.name}, best friend's position:{' '}
-//           <Suspense fallback="Loading best friend...">
-//             <BestFriend />
+//           Header:{' '}
+//           <Suspense fallback="Loading user...">
+//             <Email />
 //           </Suspense>
 //         </p>
 //       ),
@@ -324,22 +284,18 @@ export const Header = ({
   data,
 }: {
   readonly data: {
-    readonly name: string;
-    readonly bestFriend: PromiseWrapper<{ readonly position: string } | null>;
+    readonly user: PromiseWrapper<{ readonly email: string } | null>;
   };
 }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
   log('creating Header');
-  const BestFriend = () => {
-    const bestFriend = readPromise(data.bestFriend);
-    return bestFriend == null ? 'No best friend' : bestFriend.position;
-  };
+  const Email = () => readPromise(data.user)?.email ?? 'No user';
   return [
     {
       value: () => (
         <p>
-          Header: {data.name}, best friend's position:{' '}
-          <Suspense fallback="Loading best friend...">
-            <BestFriend />
+          Header:{' '}
+          <Suspense fallback="Loading user...">
+            <Email />
           </Suspense>
         </p>
       ),
@@ -349,145 +305,43 @@ export const Header = ({
   ];
 };
 
-// The other use site of bestFriend, with different braces under it ({ email } instead of { position }).
-// `data.bestFriend` is what bestFriend's map returned for `{ email }`, from the same wrapper as Header's. The best
-// friend's email is read inside its own boundary.
-// export const Body = iso(`
-//   field User.Body {
-//     bestFriend {
-//       email
-//     }
-//   }
-// `)(({
-//   data,
-// }: {
-//   readonly data: {
-//     readonly bestFriend: PromiseWrapper<{ readonly email: string } | null>;
-//   };
-// }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
-//   log('creating Body');
-//   const BestFriend = () => {
-//     const bestFriend = readPromise(data.bestFriend);
-//     return bestFriend == null ? 'No best friend' : bestFriend.email;
-//   };
-//   return [
-//     {
-//       value: () => (
-//         <p>
-//           Body: best friend's email:{' '}
-//           <Suspense fallback="Loading best friend...">
-//             <BestFriend />
-//           </Suspense>
-//         </p>
-//       ),
-//       map: applyDirectly,
-//     },
-//     () => log('destroying Body'),
-//   ];
-// });
-export const Body = ({
-  data,
-}: {
-  readonly data: {
-    readonly bestFriend: PromiseWrapper<{ readonly email: string } | null>;
-  };
-}): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
-  log('creating Body');
-  const BestFriend = () => {
-    const bestFriend = readPromise(data.bestFriend);
-    return bestFriend == null ? 'No best friend' : bestFriend.email;
-  };
-  return [
-    {
-      value: () => (
-        <p>
-          Body: best friend's email:{' '}
-          <Suspense fallback="Loading best friend...">
-            <BestFriend />
-          </Suspense>
-        </p>
-      ),
-      map: applyDirectly,
-    },
-    () => log('destroying Body'),
-  ];
-};
-
-// The entrypoint. Its selection covers these cases:
-// - A scalar selected twice on one record: `name` under `user` and `name` in Header's braces, both in the user's run.
-//   The run constructs it once.
-// - One pointer at two use sites with different braces under it: `bestFriend { position }` in Header and
-//   `bestFriend { email }` in Body. bestFriend is constructed once, and its map runs once per use site.
-// - A pointer with braces of its own: bestFriend's `{ bestFriendId }`, which the user's run constructs before
-//   bestFriend.
-// - A list pointer: `friends { name }`, with one run of `{ name }` per friend.
-// - A nullable pointer: `user`, whose value resolves to null when `/user` answers null.
+// The entrypoint. Its selection tests:
+// - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
+//   Header's braces and `user { name }` in HomePage's. Both use sites insert the same constructed `user` (node 0 of the
+//   plan); each applies user's map with its own braces, so neither reader sees the other's field.
+// - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's braces.
 //
-// `data.user` is what `user`'s map returned for HomePage's braces under `user`: readPromise(data.user) suspends, inside
-// the "Loading user..." boundary, until the user's record arrives, and is null when there is no user. Then the page
-// shows the user's name, Header, Body, and the friends, each friend inside its own "Loading friend..." boundary. The
-// reading components are created once per HomePage, in the field's constructor, not on each render. HomePage's value
-// is its component, and `applyDirectly` makes `HomePage {}` give `{}`.
+// `data.Header` is Header's component. `data.user` is what user's map returned for `{ name }`: the name is read inside
+// its own boundary, which suspends until /user answers. HomePage's value is its component, and `applyDirectly` makes
+// `HomePage {}` give `{}`.
 // export const HomePage = iso(`
 //   field Query.HomePage {
+//     Header
 //     user {
 //       name
-//       Header
-//       Body
-//       friends {
-//         name
-//       }
 //     }
 //   }
 // `)(({
 //   data,
 // }: {
 //   readonly data: {
-//     readonly user: PromiseWrapper<{
-//       readonly name: string;
-//       readonly Header: Component<{}>;
-//       readonly Body: Component<{}>;
-//       readonly friends: ReadonlyArray<
-//         PromiseWrapper<{ readonly name: string } | null>
-//       >;
-//     } | null>;
+//     readonly Header: Component<{}>;
+//     readonly user: PromiseWrapper<{ readonly name: string } | null>;
 //   };
 // }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
 //   log('creating HomePage');
-//   const Friend = ({
-//     friend,
-//   }: {
-//     readonly friend: PromiseWrapper<{ readonly name: string } | null>;
-//   }) => readPromise(friend)?.name ?? 'No friend';
-//   const UserSection = () => {
-//     const user = readPromise(data.user);
-//     if (user == null) {
-//       return <p>No user</p>;
-//     }
-//     return (
-//       <>
-//         <p>User: {user.name}</p>
-//         <user.Header />
-//         <user.Body />
-//         <ul>
-//           {user.friends.map((friend, index) => (
-//             <li key={index}>
-//               <Suspense fallback="Loading friend...">
-//                 <Friend friend={friend} />
-//               </Suspense>
-//             </li>
-//           ))}
-//         </ul>
-//       </>
-//     );
-//   };
+//   const Name = () => readPromise(data.user)?.name ?? 'No user';
 //   return [
 //     {
 //       value: () => (
 //         <main>
-//           <Suspense fallback={<p>Loading user...</p>}>
-//             <UserSection />
-//           </Suspense>
+//           <data.Header />
+//           <p>
+//             User:{' '}
+//             <Suspense fallback="Loading user...">
+//               <Name />
+//             </Suspense>
+//           </p>
 //         </main>
 //       ),
 //       map: applyDirectly,
@@ -499,51 +353,23 @@ export const HomePage = ({
   data,
 }: {
   readonly data: {
-    readonly user: PromiseWrapper<{
-      readonly name: string;
-      readonly Header: Component<{}>;
-      readonly Body: Component<{}>;
-      readonly friends: ReadonlyArray<
-        PromiseWrapper<{ readonly name: string } | null>
-      >;
-    } | null>;
+    readonly Header: Component<{}>;
+    readonly user: PromiseWrapper<{ readonly name: string } | null>;
   };
 }): ItemCleanupPair<Mappable<Component<{}>, Component<{}>>> => {
   log('creating HomePage');
-  const Friend = ({
-    friend,
-  }: {
-    readonly friend: PromiseWrapper<{ readonly name: string } | null>;
-  }) => readPromise(friend)?.name ?? 'No friend';
-  const UserSection = () => {
-    const user = readPromise(data.user);
-    if (user == null) {
-      return <p>No user</p>;
-    }
-    return (
-      <>
-        <p>User: {user.name}</p>
-        <user.Header />
-        <user.Body />
-        <ul>
-          {user.friends.map((friend, index) => (
-            <li key={index}>
-              <Suspense fallback="Loading friend...">
-                <Friend friend={friend} />
-              </Suspense>
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  };
+  const Name = () => readPromise(data.user)?.name ?? 'No user';
   return [
     {
       value: () => (
         <main>
-          <Suspense fallback={<p>Loading user...</p>}>
-            <UserSection />
-          </Suspense>
+          <data.Header />
+          <p>
+            User:{' '}
+            <Suspense fallback="Loading user...">
+              <Name />
+            </Suspense>
+          </p>
         </main>
       ),
       map: applyDirectly,
