@@ -21,9 +21,9 @@ import { OrderSummary } from '../../../OrderSummary.ts';
 
 let loadPlan: LoadPlan | null = null;
 
-export default (): LoadPlan => {
-  // on the Query record
-  loadPlan ??= [
+// on the Query record
+export default (): LoadPlan =>
+  (loadPlan ??= [
     // 0
     {
       kind: 'ConstructField',
@@ -182,6 +182,4 @@ export default (): LoadPlan => {
       dataIndex: 1,
       nested: null,
     },
-  ];
-  return loadPlan;
-};
+  ]);
