@@ -1,20 +1,15 @@
 // Query.HomePage and every entity and field its selection reaches, written in the { value, map } design: the iso
 // literals the user writes, converted by hand. Each literal sits in a comment directly above the code it turns into;
 // there is no compiler and no Babel plugin, and there is no schema: every entity and every field, scalars included, is
-// declared here. The load plan's types, and `loadEntrypoint`, which runs a plan, are declared here too; the runtime
-// library implements the earlier design.
+// declared here, and so are the load plan's types and `loadEntrypoint`.
 //
-// A field returns `[{ value, map }, cleanup]`. Construction runs once per record, arguments and `data`, and owns the
-// cleanup. The runtime calls a field's `map` at two kinds of place. Once, when the field is constructed, `map` runs the
-// field's nested plan on each record the value points to. That plan holds every node on the record: every field
-// selected under the field, merged over every use site and constructed once, and after them the selection set of each
-// use site. Then once per use site that writes braces after the field, over the first call's result, `map` picks that
-// use site's selection set out of the nodes the first call constructed on each record. The reader gets the second
-// call's result; a use site without braces gets `value`. So `map` must compose: `map(map(value, f), g)` gives what
-// `map(value, (record) => g(f(record)))` gives. `map` returns no cleanup, and must not mutate `value`, which every use
-// site shares. A field must not call the function `map` is given after the field's cleanup ran; the runtime does not
-// check. The maps are a library, not the runtime: each belongs to the type of a value, not to a field. A field receives
-// `{ data, parameters, self }`: its own braces' value, its arguments, and the backing data of its record.
+// A field returns `[{ value, map }, cleanup]`. When the field is constructed, the runtime calls `map` to run the
+// field's nested plan on each record: the merged selection set under the field, then each use site's SelectionSet node.
+// For each use site with braces, the runtime calls `map` again on that result to pick the use site's SelectionSet node.
+// A use site without braces gets `value`. So `map` must compose: `map(map(value, f), g)` equals
+// `map(value, (record) => g(f(record)))`. `map` must not mutate `value`, and the field must not call the function `map`
+// is given after the field's cleanup ran. A field receives `{ data, parameters, self }`: its braces' value, its
+// arguments, and its record's backing data.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type Args,
@@ -56,67 +51,47 @@ export const mapNullablePromiseWrapper = <R, T>(
     record == null ? null : getSelectionSet(record),
   );
 
-/**
- * A load plan: the nodes of one record, in construction order. A node refers only to earlier nodes of its own plan. The
- * plan's value is its last node's value.
- */
+/** Each node refers only to earlier nodes. The last node's value is the plan's value. */
 export type LoadPlan = ReadonlyArray<LoadPlanNode>;
 
 export type LoadPlanNode = FieldNode | ApplySelectionSetNode | SelectionSetNode;
 
-/** Its value is the constructed field's `value`. */
 export type FieldNode = {
   readonly kind: 'Field';
-  /** Called when the node is constructed, not when the load plan's module is evaluated. */
   readonly field: () => FieldFn;
   readonly args: Args;
-  /**
-   * The index, in this plan, of the SelectionSet node whose value becomes `data`: the field's own braces. `null` when
-   * its literal has no braces.
-   */
+  /** Points to the SelectionSet node whose value the field receives as `data`. */
   readonly dataIndex: number | null;
-  /**
-   * The plan for each record the field's value points to: every field selected under the field, merged over every
-   * use site, and each use site's selection set. The field's `map` runs it once per record. `null` when no use site
-   * writes braces under the field.
-   */
+  /** Runs on each record the field's value points to. */
   readonly nestedPlan: LoadPlan | null;
 };
 
-/**
- * One use site that writes braces under a field. Its value is the field's `map` over the nodes that the field's nested
- * plan constructed on each record, picking the value of node `selectionSetIndex` from them.
- */
+/** Braces written under a field at one use site. */
 export type ApplySelectionSetNode = {
   readonly kind: 'ApplySelectionSet';
-  /** The index, in this plan, of the field's Field node. */
+  /** Points to a Field node that has a nested plan. */
   readonly fieldIndex: number;
-  /** The index, in that field's nested plan, of the SelectionSet node for this use site's braces. */
+  /** Points to a SelectionSet node in that field's nested plan. */
   readonly selectionSetIndex: number;
 };
 
-/** One set of braces on the record. Its value is an object: for each alias, the value of a node. */
 export type SelectionSetNode = {
   readonly kind: 'SelectionSet';
   readonly selectionSet: SelectionSet;
 };
 
-/**
- * One element per alias. `nodeIndex` is the index, in the plan that holds the SelectionSet node, of the node whose
- * value the alias gets.
- */
 export type SelectionSet = ReadonlyArray<{
   readonly alias: SelectionName;
+  /** Points to a Field or ApplySelectionSet node. */
   readonly nodeIndex: number;
 }>;
 
-/** A field's function. Any value and any map: the runtime passes `value` through and calls `map` without reading either. */
+/** Takes `never` so that any field's function can be stored as a `FieldFn`. */
 export type FieldFn = (input: never) => ItemCleanupPair<{
   readonly value: unknown;
   readonly map: (value: never, getSelectionSet: never) => unknown;
 }>;
 
-/** What the executor calls a field as. `FieldFn` erases each field's input and map; this is the one place they meet. */
 type RunnableField = (input: {
   readonly data: unknown;
   readonly parameters: { readonly [name: ArgumentName]: ArgumentValue };
@@ -129,13 +104,9 @@ type RunnableField = (input: {
   ) => unknown;
 }>;
 
-/** A node of a plan run on one record. */
 type ConstructedNode = {
   readonly value: unknown;
-  /**
-   * The field's `map` over the nodes its nested plan constructed on each record, with `pick` applied to each record's
-   * nodes. `null` for a node that is not a field and for a field without a nested plan.
-   */
+  /** Set only for a Field node that has a nested plan. */
   readonly mapNestedNodes:
     | ((
         pick: (nestedNodes: ReadonlyArray<ConstructedNode>) => unknown,
@@ -143,11 +114,6 @@ type ConstructedNode = {
     | null;
 };
 
-/**
- * Constructs each node of `plan` on `record`, in order, once. A field's `map` runs the field's nested plan on each
- * record it hands over; the field's cleanup disposes those runs, in reverse, before the field's own cleanup. The run's
- * cleanup disposes the nodes in reverse.
- */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
@@ -158,7 +124,6 @@ function runPlan(
   for (const node of plan) {
     switch (node.kind) {
       case 'Field': {
-        // `FieldFn` takes `never` and returns a map over `never`; the plan pairs each field with its own input.
         const field = node.field() as unknown as RunnableField;
         const [item, cleanup] = field({
           data:
@@ -182,7 +147,7 @@ function runPlan(
         });
         nodes.push({
           value: item.value,
-          // `map` composes, so the function it is given here receives what the function above returned.
+          // This relies on `map` composing: `run` is the nested nodes of one record.
           mapNestedNodes: (pick) =>
             item.map(nestedNodes, (run) =>
               pick(run as ReadonlyArray<ConstructedNode>),
@@ -238,7 +203,6 @@ function nodeAt(
   return node;
 }
 
-/** Builds a selection set's object: each alias gets the value of the node it names. */
 function buildObject(
   selectionSet: SelectionSet,
   nodes: ReadonlyArray<ConstructedNode>,
@@ -251,7 +215,6 @@ function buildObject(
   );
 }
 
-/** Runs `plan` on `record` and returns its last node's value, with the run's cleanup. */
 export function loadEntrypoint(
   plan: LoadPlan,
   variables: Variables,
