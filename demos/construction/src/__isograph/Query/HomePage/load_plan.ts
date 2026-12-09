@@ -171,4 +171,52 @@ const loadPlan: LoadPlan = [
   },
 ];
 
+// Proposed encoding of the selection phase (not settled). A Field node only constructs: `field`, `args`, `data`, and no
+// `selectionSet`. A SelectionSet's `selects` values are `{ node, selectionSet }`. With `selectionSet: null` the runtime
+// inserts the node's `value`; otherwise it inserts `map(value, getSelectionSet)`, where `getSelectionSet(record)` runs that
+// array on `record`. HomePage's plan in this encoding constructs bestFriend once (user's array, node 3), so u2 is fetched
+// once; the live plan above constructs it twice (user's array, nodes 3 and 6). Open: who owns and disposes the runs that
+// getSelectionSet starts, given that `map` returns no cleanup.
+//
+// // on the Query record
+// [
+//   /* 0 */ { kind: 'Field', field: () => user, args: {}, data: null },
+//   /* 1. HomePage's braces */ { kind: 'SelectionSet', selects: { user: { node: 0, selectionSet: [
+//     // on the user's record
+//     /* 0 */ { kind: 'Field', field: () => name, args: {}, data: null },
+//     /* 1 */ { kind: 'Field', field: () => bestFriendId, args: {}, data: null },
+//     /* 2. bestFriend's braces */ { kind: 'SelectionSet', selects: { bestFriendId: { node: 1, selectionSet: null } } },
+//     /* 3 */ { kind: 'Field', field: () => bestFriend, args: {}, data: 2 },
+//     /* 4. Header's braces */ { kind: 'SelectionSet', selects: {
+//       name: { node: 0, selectionSet: null },
+//       bestFriend: { node: 3, selectionSet: [
+//         // on the best friend's record
+//         /* 0 */ { kind: 'Field', field: () => position, args: {}, data: null },
+//         /* 1 */ { kind: 'SelectionSet', selects: { position: { node: 0, selectionSet: null } } },
+//       ] },
+//     } },
+//     /* 5 */ { kind: 'Field', field: () => Header, args: {}, data: 4 },
+//     /* 6. Body's braces */ { kind: 'SelectionSet', selects: {
+//       bestFriend: { node: 3, selectionSet: [
+//         // on the best friend's record
+//         /* 0 */ { kind: 'Field', field: () => email, args: {}, data: null },
+//         /* 1 */ { kind: 'SelectionSet', selects: { email: { node: 0, selectionSet: null } } },
+//       ] },
+//     } },
+//     /* 7 */ { kind: 'Field', field: () => Body, args: {}, data: 6 },
+//     /* 8 */ { kind: 'Field', field: () => friends, args: {}, data: null },
+//     /* 9. written under user */ { kind: 'SelectionSet', selects: {
+//       name: { node: 0, selectionSet: null },
+//       Header: { node: 5, selectionSet: null },
+//       Body: { node: 7, selectionSet: null },
+//       friends: { node: 8, selectionSet: [
+//         // on each friend's record
+//         /* 0 */ { kind: 'Field', field: () => name, args: {}, data: null },
+//         /* 1 */ { kind: 'SelectionSet', selects: { name: { node: 0, selectionSet: null } } },
+//       ] },
+//     } },
+//   ] } } },
+//   /* 2 */ { kind: 'Field', field: () => HomePage, args: {}, data: 1 },
+// ]
+
 export default loadPlan;

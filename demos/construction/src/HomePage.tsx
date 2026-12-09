@@ -27,19 +27,26 @@ export type User = {
   readonly friendIds: ReadonlyArray<string>;
 };
 
+// Sketch of the target contract, which the runtime does not implement yet: the commented literals below use it, the code
+// under each is the current one. A field returns `[{ value, map }, cleanup]`. Construction runs once per record,
+// arguments and `data`, and owns the cleanup. For each use site that writes braces after the field, the runtime calls
+// `map(value, getSelectionSet)` and the reader gets the result; a use site without braces gets `value`. `map` returns no
+// cleanup. `map` must not mutate `value`, which every use site shares. The maps are a library, not the runtime: each
+// belongs to the type of the value, not to a field.
+//
+// type Mappable<V> = { readonly value: V; readonly map: <T>(value: V, getSelectionSet: (record: never) => T) => unknown };
+// const applyDirectly = (value, getSelectionSet) => getSelectionSet(value);
+// const mapNullablePromiseWrapper = (w, getSelectionSet) => mapPromiseWrapper(w, (r) => (r == null ? null : getSelectionSet(r)));
+// const mapNullablePromiseWrappers = (ws, getSelectionSet) => ws.map((w) => mapNullablePromiseWrapper(w, getSelectionSet));
+
 // The pointer from the Query record to the signed-in user. It tests a nullable pointer: `/user` can answer null, and the
-// field then never loads its selection set.
+// value resolves to null, and `map` never runs a selection set on it.
 
 // export const user = iso(`
 //   field Query.user to User
-// `)(({ getSelectionSet }) => {
-//   const [response, cancel] = fetchDisposable('/user');
-//   const [value, dispose] = chainDisposable(response, (json) => {
-//     if (json === null) return [wrapResolvedValue(null), () => {}];
-//     const [selectionSet, cleanup] = getSelectionSet(json);
-//     return [wrapResolvedValue(selectionSet), cleanup];
-//   });
-//   return [value, () => { dispose(); cancel(); }];
+// `)(() => {
+//   const [wrapper, cancel] = fetchDisposable('/user');
+//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
 // });
 export const user = <T extends object>({
   getSelectionSet,
@@ -71,7 +78,7 @@ export const user = <T extends object>({
 
 // export const name = iso(`
 //   field User.name
-// `)(({ self }) => [self.name, () => {}]);
+// `)(({ self }) => [{ value: self.name, map: applyDirectly }, () => {}]);
 export const name = ({
   self,
 }: {
@@ -82,7 +89,7 @@ export const name = ({
 
 // export const position = iso(`
 //   field User.position
-// `)(({ self }) => [self.position, () => {}]);
+// `)(({ self }) => [{ value: self.position, map: applyDirectly }, () => {}]);
 export const position = ({
   self,
 }: {
@@ -93,7 +100,7 @@ export const position = ({
 
 // export const email = iso(`
 //   field User.email
-// `)(({ self }) => [self.email, () => {}]);
+// `)(({ self }) => [{ value: self.email, map: applyDirectly }, () => {}]);
 export const email = ({
   self,
 }: {
@@ -104,7 +111,7 @@ export const email = ({
 
 // export const bestFriendId = iso(`
 //   field User.bestFriendId
-// `)(({ self }) => [self.bestFriendId, () => {}]);
+// `)(({ self }) => [{ value: self.bestFriendId, map: applyDirectly }, () => {}]);
 export const bestFriendId = ({
   self,
 }: {
@@ -118,15 +125,10 @@ export const bestFriendId = ({
 //   field User.bestFriend to User {
 //     bestFriendId
 //   }
-// `)(({ data, getSelectionSet }) => {
-//   if (data.bestFriendId === null) return [wrapResolvedValue(null), () => {}];
-//   const [response, cancel] = fetchDisposable(`/users/${data.bestFriendId}`);
-//   const [value, dispose] = chainDisposable(response, (json) => {
-//     if (json === null) return [wrapResolvedValue(null), () => {}];
-//     const [selectionSet, cleanup] = getSelectionSet(json);
-//     return [wrapResolvedValue(selectionSet), cleanup];
-//   });
-//   return [value, () => { dispose(); cancel(); }];
+// `)(({ data }) => {
+//   if (data.bestFriendId === null) return [{ value: wrapResolvedValue(null), map: mapNullablePromiseWrapper }, () => {}];
+//   const [wrapper, cancel] = fetchDisposable(`/users/${data.bestFriendId}`);
+//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
 // });
 export const bestFriend = <T extends object>({
   data,
@@ -161,24 +163,15 @@ export const bestFriend = <T extends object>({
 };
 
 // A list pointer: one fetch per friend id, all started in parallel, and one run of the braces under `friends` per friend
-// record. loadEntrypoint constructs the field once and does not know that its value is a list. The cleanup cancels every
-// request and disposes every loaded selection set.
+// record. loadEntrypoint constructs the field once and does not know that its value is a list; `map` applies the braces
+// to each element. The cleanup cancels every request.
 
 // export const friends = iso(`
 //   field User.friends to Array<User>
-// `)(({ self, getSelectionSet }) =>
-//   joinCleanups(
-//     ...self.friendIds.map((id) => {
-//       const [response, cancel] = fetchDisposable(`/users/${id}`);
-//       const [value, dispose] = chainDisposable(response, (json) => {
-//         if (json === null) return [wrapResolvedValue(null), () => {}];
-//         const [selectionSet, cleanup] = getSelectionSet(json);
-//         return [wrapResolvedValue(selectionSet), cleanup];
-//       });
-//       return [value, () => { dispose(); cancel(); }];
-//     }),
-//   ),
-// );
+// `)(({ self }) => {
+//   const [wrappers, cancel] = joinCleanups(...self.friendIds.map((id) => fetchDisposable(`/users/${id}`)));
+//   return [{ value: wrappers, map: mapNullablePromiseWrappers }, cancel];
+// });
 export const friends = <T extends object>({
   self,
   getSelectionSet,
@@ -219,19 +212,22 @@ export const friends = <T extends object>({
 //       position
 //     }
 //   }
-// `)(({ data }): ItemCleanupPair<Component<{}>> => {
+// `)(({ data }): ItemCleanupPair<Mappable<Component<{}>>> => {
 //   console.log('creating Header');
 //   const BestFriend = () => {
 //     const bestFriend = readPromise(data.bestFriend);
 //     return bestFriend === null ? 'No best friend' : bestFriend.position;
 //   };
 //   return [
-//     () => (
-//       <p>
-//         Header: {data.name}, best friend's position:{' '}
-//         <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
-//       </p>
-//     ),
+//     {
+//       value: () => (
+//         <p>
+//           Header: {data.name}, best friend's position:{' '}
+//           <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
+//         </p>
+//       ),
+//       map: applyDirectly,
+//     },
 //     () => console.log('destroying Header'),
 //   ];
 // });
@@ -270,19 +266,22 @@ export const Header = ({
 //       email
 //     }
 //   }
-// `)(({ data }): ItemCleanupPair<Component<{}>> => {
+// `)(({ data }): ItemCleanupPair<Mappable<Component<{}>>> => {
 //   console.log('creating Body');
 //   const BestFriend = () => {
 //     const bestFriend = readPromise(data.bestFriend);
 //     return bestFriend === null ? 'No best friend' : bestFriend.email;
 //   };
 //   return [
-//     () => (
-//       <p>
-//         Body: best friend's email:{' '}
-//         <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
-//       </p>
-//     ),
+//     {
+//       value: () => (
+//         <p>
+//           Body: best friend's email:{' '}
+//           <Suspense fallback="Loading best friend..."><BestFriend /></Suspense>
+//         </p>
+//       ),
+//       map: applyDirectly,
+//     },
 //     () => console.log('destroying Body'),
 //   ];
 // });
@@ -326,12 +325,8 @@ export const Body = ({
 // Header, Body, and the friends, each friend inside its own "Loading friend..." boundary. The reading components are
 // created once per HomePage, in the field's constructor, not on each render.
 //
-// The literal below is the target contract, which the runtime does not implement yet; the code under it is the current
-// one. A field's item is `{ value, map }`. Construction runs once per record, arguments and `data`, and owns the
-// cleanup. Where a use site writes braces after the field, the runtime then calls `map(value, getSelectionSet)` for that
-// use site, and the reader gets the result; without braces, the reader gets `value`. HomePage's value is its component;
-// `applyDirectly` (`(value, getSelectionSet) => getSelectionSet(value)`) makes `HomePage {}` give `{}`. `data.user` is
-// what `user`'s map (`mapNullablePromiseWrapper`) returned for HomePage's selection set under `user`.
+// In the commented literal, HomePage's value is its component, and `applyDirectly` makes `HomePage {}` give `{}`.
+// `data.user` is what `user`'s map (`mapNullablePromiseWrapper`) returned for HomePage's braces under `user`.
 
 // export const HomePage = iso(`
 //   field Query.HomePage {
