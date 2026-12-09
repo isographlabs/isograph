@@ -11,62 +11,64 @@ import {
   user,
 } from '../../../HomePage';
 
-// `mergedSelectionSet` holds every field selected on one record, each once, in the order they are constructed. A
-// field's own braces are a SelectionSet node before it, named by `dataIndex`.
-// `selectionSets` holds one entry per distinct braces written under the field. A selection names a field of the
-// merged selection set by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
+// `steps` run in order on one record. A ConstructField step calls a field's function. Every field that any reader
+// selects on the record has exactly one such step, so the ConstructField steps are the merged selection set. A
+// BuildSelectionSet step builds the object for a field's own braces, which a later ConstructField step receives as
+// `data` through `dataIndex`.
+// `selectionSets` holds one entry per distinct braces written under the field. A selection names a ConstructField step
+// by `fieldIndex` and, when it has braces, one of that field's `selectionSets`.
 const loadPlan = {
   // on the Query record
-  mergedSelectionSet: [
+  steps: [
     // 0
     {
-      kind: 'Field',
+      kind: 'ConstructField',
       field: () => user,
       args: [],
       dataIndex: null,
       // on the user's record
-      mergedSelectionSet: [
+      steps: [
         // 0.0
         {
-          kind: 'Field',
+          kind: 'ConstructField',
           field: () => name,
           args: [],
           dataIndex: null,
-          mergedSelectionSet: null,
+          steps: null,
         },
         // 0.1
         {
-          kind: 'Field',
+          kind: 'ConstructField',
           field: () => email,
           args: [],
           dataIndex: null,
-          mergedSelectionSet: null,
+          steps: null,
         },
         // 0.2
         {
-          kind: 'Field',
+          kind: 'ConstructField',
           field: () => bestFriendId,
           args: [],
           dataIndex: null,
-          mergedSelectionSet: null,
+          steps: null,
         },
         // 0.3. bestFriend's braces: { bestFriendId }
-        { kind: 'SelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
+        { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'bestFriendId' as SelectionName, fieldIndex: 2 }] },
         // 0.4
         {
-          kind: 'Field',
+          kind: 'ConstructField',
           field: () => bestFriend,
           args: [],
           dataIndex: 3,
           // on the best friend's record
-          mergedSelectionSet: [
+          steps: [
             // 0.4.0
             {
-              kind: 'Field',
+              kind: 'ConstructField',
               field: () => name,
               args: [],
               dataIndex: null,
-              mergedSelectionSet: null,
+              steps: null,
             },
           ],
           selectionSets: [
@@ -86,18 +88,18 @@ const loadPlan = {
       ],
     },
     // 1. Header's braces: { user { email } }
-    { kind: 'SelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
+    { kind: 'BuildSelectionSet', selectionSet: [{ alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 0 }] },
     // 2
     {
-      kind: 'Field',
+      kind: 'ConstructField',
       field: () => Header,
       args: [],
       dataIndex: 1,
-      mergedSelectionSet: null,
+      steps: null,
     },
     // 3. HomePage's braces: { Header user { name bestFriend { name } } }
     {
-      kind: 'SelectionSet',
+      kind: 'BuildSelectionSet',
       selectionSet: [
         { alias: 'Header' as SelectionName, fieldIndex: 2 },
         { alias: 'user' as SelectionName, fieldIndex: 0, selectionSetIndex: 1 },
@@ -105,11 +107,11 @@ const loadPlan = {
     },
     // 4
     {
-      kind: 'Field',
+      kind: 'ConstructField',
       field: () => HomePage,
       args: [],
       dataIndex: 3,
-      mergedSelectionSet: null,
+      steps: null,
     },
   ],
   selectionSets: [
