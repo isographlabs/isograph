@@ -65,12 +65,12 @@ export function iso<T>(
 ): IdentityWithInputTo<Input<typeof StringEntity, null>, typeof StringEntity>;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field User.email', T>,
-): IdentityWithInput<Input<typeof User, null>>;
+  literal: T & MatchesWhitespaceAndString<'field User.email to String', T>,
+): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field User.bestFriendId', T>,
-): IdentityWithInput<Input<typeof User, null>>;
+  literal: T & MatchesWhitespaceAndString<'field User.bestFriendId to String', T>,
+): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriend to User', T>,

@@ -113,7 +113,7 @@ export const uppercase = iso(`
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
 export const email = iso(`
-  field User.email
+  field User.email to String
 `)(({ self }) => {
   log('constructing email');
   return [applyDirectly(self.email, self.email), () => log('destroying email')];
@@ -121,7 +121,7 @@ export const email = iso(`
 
 // Selected in bestFriend's own braces.
 export const bestFriendId = iso(`
-  field User.bestFriendId
+  field User.bestFriendId to String
 `)(({ self }) => {
   log('constructing bestFriendId');
   return [
