@@ -47,6 +47,7 @@ function transformIn(
       configFile: false,
       sourceType,
       filename: path.join(projectDirectory, relativeFilename),
+      parserOpts: { plugins: ['typescript'] },
       plugins: [[plugin, { searchFrom: projectDirectory }]],
     })?.code ?? ''
   );
@@ -179,16 +180,17 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should replace an entity literal with undefined', () => {
-    const code = 'iso(`entity Owner`); const a = iso(`\n  entity Owner\n`);';
+  test('should replace a called entity literal with undefined', () => {
+    const code =
+      'const A = iso(`entity Owner`)<{ readonly id: string }>(); const B = iso(`\n  entity Owner\n`)();';
 
     expect(transformIn(code, project)).toBe(
-      ['void 0;', 'const a = void 0;'].join('\n'),
+      ['const A = void 0;', 'const B = void 0;'].join('\n'),
     );
   });
 
-  test('should replace an entity literal in a script with undefined', () => {
-    const code = 'iso(`entity Owner`);';
+  test('should replace a called entity literal in a script with undefined', () => {
+    const code = 'const A = iso(`entity Owner`)<{ readonly id: string }>();';
 
     expect(
       transformIn(
@@ -197,15 +199,19 @@ describe('Babel plugin Isograph', () => {
         'src/components/Home/Header/File.ts',
         'script',
       ),
-    ).toBe('void 0;');
+    ).toBe('const A = void 0;');
   });
 
-  test('should reject a called entity literal', () => {
-    const code = 'const a = iso(`entity Owner`)(f);';
+  test('should reject an entity literal that is not called with no arguments', () => {
+    const message =
+      'Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().';
 
-    expect(() => transformIn(code, project)).toThrow(
-      'Invalid iso tag usage. An entity literal cannot be called.',
-    );
+    expect(() =>
+      transformIn('const a = iso(`entity Owner`);', project),
+    ).toThrow(message);
+    expect(() =>
+      transformIn('const a = iso(`entity Owner`)(f);', project),
+    ).toThrow(message);
   });
 
   test('should reject an unknown keyword', () => {
