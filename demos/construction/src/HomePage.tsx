@@ -49,24 +49,17 @@ export const mapNullablePromiseWrapper =
       }
     });
 
-// An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the
-// Babel plugin does not add the export. Fields and generated files import that const as a type and write
-// `typeof User` for the backing type. There is no second export of a type. The Query record is backed by null, and a
-// User record by the user's JSON. Converted by hand, each literal is a declaration with no run-time value, because
-// nothing reads the value.
-// export const Query = iso(`entity Query`)<null>();
-export declare const Query: null;
+// An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const. Fields
+// and generated files import that const as a type and write `typeof User` for the backing type. There is no second
+// export of a type. The Query record is backed by null, and a User record by the user's JSON. Nothing reads the
+// const's value.
+export const Query = iso(`entity Query`)<null>();
 
-// export const User = iso(`entity User`)<{
-//   readonly name: string;
-//   readonly email: string;
-//   readonly bestFriendId: string;
-// }>();
-export declare const User: {
+export const User = iso(`entity User`)<{
   readonly name: string;
   readonly email: string;
   readonly bestFriendId: string;
-};
+}>();
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
 // `user { email }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed once, so /user is
