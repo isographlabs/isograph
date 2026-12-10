@@ -1,9 +1,9 @@
-// The map the `to Order` field returns, the PromiseWrapper helpers the fields use, and a fake fetch. They depend on
-// PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a value,
-// not to a field. mapPromiseWrapper and chainDisposable are copied from the construction demo.
+// The `selectionSet` function of the `to Order` field, the PromiseWrapper helpers the fields use, and a fake fetch.
+// They depend on PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. A `selectionSet` function
+// belongs to the type of a value, not to a field. mapPromiseWrapper and chainDisposable are copied from the
+// construction demo.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  type FieldMap,
   NOT_SET,
   type NotSet,
   type PromiseWrapper,
@@ -14,20 +14,13 @@ import {
 import { log } from './log.ts';
 
 /**
- * The map of a field that leads to one record through a wrapper, where the record is never null. A reader without
- * braces gets `value`. A reader with a selection set gets a wrapper of its object.
+ * The `selectionSet` function of a field that leads to one record through a wrapper, where the record is never null. A
+ * reader gets a wrapper of its object.
  */
 export const mapNonNullablePromiseWrapper =
-  <R>(value: unknown, wrapper: PromiseWrapper<R>): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return mapPromiseWrapper(wrapper, (record) => reader.read(record));
-      }
-    });
+  <R>(wrapper: PromiseWrapper<R>) =>
+  <T>(read: (record: R) => T): PromiseWrapper<T> =>
+    mapPromiseWrapper(wrapper, read);
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has

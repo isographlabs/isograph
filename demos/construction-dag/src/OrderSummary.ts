@@ -10,7 +10,8 @@ import {
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
 
-// `data.order` is what order's map returned for the braces under `order`: a PromiseWrapper of that selection set.
+// `data.order` is what order's `selectionSet` returned for the braces under `order`: a PromiseWrapper of that selection
+// set.
 
 // export const OrderSummary = iso(`
 //   field Query.OrderSummary {

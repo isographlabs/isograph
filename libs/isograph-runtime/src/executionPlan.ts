@@ -6,14 +6,15 @@ export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 type ExecutionPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers.
+ * Calls the function of a field declared with `to`, then calls the two functions it returns: `noSelectionSet` for a
+ * reader that wrote no braces under the field, and `selectionSet` once for each reader that wrote braces.
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `nested` is null when every reader wrote no braces under the field. The step's value is then the map's result for a
- * reader without braces. Otherwise `steps` is the plan for each record the field leads to, and `readers` lists the
- * distinct readers: one entry per distinct braces written under the field, and a `NoSelectionSet` entry when some
- * reader wrote none. The step's value is then the array of results the map returns, one per entry of `readers`.
+ * `nested` is null when every reader wrote no braces under the field. The step's value is then what `noSelectionSet`
+ * returns. Otherwise `steps` is the plan for each record the field leads to, and `readers` lists the distinct readers:
+ * one entry per distinct braces written under the field, and a `NoSelectionSet` entry when some reader wrote none. The
+ * step's value is then an array with one result per entry of `readers`.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -96,35 +97,29 @@ type FieldInput = {
   readonly self: unknown;
 };
 
-/** What one reader of a field asked for. `NoSelectionSet` is a selection of the field without braces. */
-type Reader<R> =
-  | { readonly kind: 'NoSelectionSet' }
-  | { readonly kind: 'SelectionSet'; readonly read: (record: R) => unknown };
-
 /**
- * What a field declared with `to` constructs: a function that returns one result per reader, in order. `R` is the type
- * of the records the field leads to.
+ * What a field declared with `to` constructs. `R` is the type of the records the field leads to.
  *
- * For a `SelectionSet` reader, the result has each record replaced by `reader.read(record)`. For a `NoSelectionSet`
- * reader, the result is whatever the field gives a reader that wrote no braces.
+ * `noSelectionSet` returns what the field gives a reader that wrote no braces under it. It is called at most once.
+ *
+ * `selectionSet` is called once for each reader that wrote braces under the field. `read` returns that reader's
+ * object for a record. The result has each record replaced by `read(record)`.
  */
-export type FieldMap<R> = (
-  readers: ReadonlyArray<Reader<R>>,
-) => ReadonlyArray<unknown>;
+export type FieldMap<R> = {
+  readonly noSelectionSet: () => unknown;
+  readonly selectionSet: (read: (record: R) => unknown) => unknown;
+};
 
 type OpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
 
-type FieldFn = (
-  input: never,
-) => ItemCleanupPair<(readers: never) => ReadonlyArray<unknown>>;
+type FieldFn = (input: never) => ItemCleanupPair<{
+  readonly noSelectionSet: () => unknown;
+  readonly selectionSet: (read: never) => unknown;
+}>;
 
 type RunnableOpaqueField = (input: FieldInput) => ItemCleanupPair<unknown>;
 
 type RunnableField = (input: FieldInput) => ItemCleanupPair<FieldMap<unknown>>;
-
-const noSelectionSetReaders: ReadonlyArray<Reader<unknown>> = [
-  { kind: 'NoSelectionSet' },
-];
 
 export function loadEntrypoint(
   plan: ExecutionPlan,
@@ -160,14 +155,14 @@ function runPlan(
         break;
       }
       case 'ConstructField': {
-        const [map, cleanup] = (step.field as RunnableField)({
+        const [fieldMap, cleanup] = (step.field as RunnableField)({
           data: step.data == null ? null : selectionData(step.data, values),
           parameters: substitute(step.args, variables),
           self: record,
         });
         if (step.nested == null) {
           cleanups.push(cleanup);
-          values.push(map(noSelectionSetReaders)[0]);
+          values.push(fieldMap.noSelectionSet());
         } else {
           const { steps: nestedSteps, readers: nestedReaders } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
@@ -196,21 +191,20 @@ function runPlan(
             }
             return nestedValues;
           };
-          const readers = nestedReaders.map((reader): Reader<unknown> => {
-            switch (reader.kind) {
-              case 'NoSelectionSet':
-                return reader;
-              case 'SelectionSet': {
-                const { selectionSet } = reader;
-                return {
-                  kind: 'SelectionSet',
-                  read: (target) =>
+          values.push(
+            nestedReaders.map((reader) => {
+              switch (reader.kind) {
+                case 'NoSelectionSet':
+                  return fieldMap.noSelectionSet();
+                case 'SelectionSet': {
+                  const { selectionSet } = reader;
+                  return fieldMap.selectionSet((target) =>
                     selectionData(selectionSet, nestedValuesOf(target)),
-                };
+                  );
+                }
               }
-            }
-          });
-          values.push(map(readers));
+            }),
+          );
         }
         break;
       }

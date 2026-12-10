@@ -1,10 +1,10 @@
 // A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one, with
-// `mapNullablePromiseWrapper` copied from demos/construction/src/HomePage.tsx. The map the `to User` fields return, the
-// PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on PromiseWrapper, not on
-// loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a value, not to a field.
+// `mapNullablePromiseWrapper` copied from demos/construction/src/HomePage.tsx. The `selectionSet` function of the `to
+// User` fields, the PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on
+// PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. A `selectionSet` function belongs to the
+// type of a value, not to a field.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  type FieldMap,
   NOT_SET,
   type NotSet,
   type PromiseWrapper,
@@ -14,22 +14,15 @@ import {
 import { log } from './log';
 
 /**
- * The map of a field that leads to one record through a wrapper, where the record can be null. A reader without braces
- * gets `value`. A reader with a selection set gets a wrapper of its object, or of null when the record is null.
+ * The `selectionSet` function of a field that leads to one record through a wrapper, where the record can be null. A
+ * reader gets a wrapper of its object, or of null when the record is null.
  */
 export const mapNullablePromiseWrapper =
-  <R>(value: unknown, wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return mapPromiseWrapper(wrapper, (record) =>
-            record == null ? null : reader.read(record),
-          );
-      }
-    });
+  <R>(wrapper: PromiseWrapper<R | null>) =>
+  <T>(read: (record: R) => T): PromiseWrapper<T | null> =>
+    mapPromiseWrapper(wrapper, (record) =>
+      record == null ? null : read(record),
+    );
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has

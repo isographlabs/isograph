@@ -1,6 +1,7 @@
 // The OrderLine entity and its fields: the iso literals the user writes, converted by hand. Each literal sits in a
-// comment directly above the code it turns into. Order.lines' map runs the selection set written under it once per line
-// of the order, on that line's record. `logged` logs each constructor and destructor call; `log` logs each computed value.
+// comment directly above the code it turns into. Order.lines' `selectionSet` function runs the selection set written
+// under it once per line of the order, on that line's record. `logged` logs each constructor and destructor call; `log`
+// logs each computed value.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';

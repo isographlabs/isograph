@@ -4,54 +4,28 @@
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
 // field declared without `to` returns `[value, cleanup]`, and no reader writes braces under it. A field declared with
-// `to` returns `[map, cleanup]`. `map` receives the field's readers and returns one result per reader. A reader that
-// wrote braces under the field has a `read` function, which `map` calls on each record the field leads to. The runtime
+// `to` returns `[{ noSelectionSet, selectionSet }, cleanup]`. `noSelectionSet` returns what a reader that wrote no
+// braces under the field gets. `selectionSet` is called once for each reader that wrote braces. It receives that
+// reader's `read` function, calls it on each record the field leads to, and returns that reader's result. The runtime
 // constructs the fields under this field on a record the first time a reader reads that record, and every reader's
-// object for that record is built from that one construction. `map` hands every reader the same record value, and the
-// field does not call `read` after its cleanup ran.
-import {
-  type FieldMap,
-  type PromiseWrapper,
-  readPromise,
-} from '@isograph/runtime';
+// object for that record is built from that one construction. `selectionSet` hands every reader the same record value,
+// and the field does not call `read` after its cleanup ran.
+import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
 /**
- * The map of a field that leads to one record, which is there when the field is constructed. A reader without braces
- * gets `value`. A reader with a selection set gets its object, built on `record`.
- */
-const applyDirectly =
-  <R,>(value: unknown, record: R): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return reader.read(record);
-      }
-    });
-
-/**
- * The map of a field that leads to one record through a wrapper, where the record can be null. A reader without braces
- * gets `value`. A reader with a selection set gets a wrapper of its object, or of null when the record is null.
+ * The `selectionSet` function of a field that leads to one record through a wrapper, where the record can be null. A
+ * reader gets a wrapper of its object, or of null when the record is null.
  */
 const mapNullablePromiseWrapper =
-  <R,>(value: unknown, wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return mapPromiseWrapper(wrapper, (record) =>
-            record == null ? null : reader.read(record),
-          );
-      }
-    });
+  <R,>(wrapper: PromiseWrapper<R | null>) =>
+  <T,>(read: (record: R) => T): PromiseWrapper<T | null> =>
+    mapPromiseWrapper(wrapper, (record) =>
+      record == null ? null : read(record),
+    );
 
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const. Fields
 // and generated files import that const as a type and write `typeof User` for the backing type. There is no second
@@ -73,20 +47,21 @@ export const Name = iso(`entity Name`)<string>();
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
 // `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } }` in HomePage. It is
-// constructed once, so /user is fetched once. Its map gets two readers. The fields under `user` are constructed on the
-// user's record once, when the first reader reads it, and each reader's object is built from them.
-// `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and nothing is
-// constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of whether there is
-// a user.
+// constructed once, so /user is fetched once. Its `selectionSet` is called twice, once per reader. The fields under
+// `user` are constructed on the user's record once, when the first reader reads it, and each reader's object is built
+// from them. `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and
+// nothing is constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of
+// whether there is a user.
 export const user = iso(`
   field Query.user to User
 `)(() => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
-    mapNullablePromiseWrapper(
-      mapPromiseWrapper(wrapper, (record) => record != null),
-      wrapper,
-    ),
+    {
+      noSelectionSet: () =>
+        mapPromiseWrapper(wrapper, (record) => record != null),
+      selectionSet: mapNullablePromiseWrapper(wrapper),
+    },
     () => {
       log('destroying user');
       cancel();
@@ -101,7 +76,13 @@ export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
   log('constructing name');
-  return [applyDirectly(self.name, self.name), () => log('destroying name')];
+  return [
+    {
+      noSelectionSet: () => self.name,
+      selectionSet: (read) => read(self.name),
+    },
+    () => log('destroying name'),
+  ];
 });
 
 // A pointer from a Name record to the String record that is the same string.
@@ -109,7 +90,10 @@ export const asString = iso(`
   field Name.asString to String
 `)(({ self }) => {
   log('constructing asString');
-  return [applyDirectly(self, self), () => log('destroying asString')];
+  return [
+    { noSelectionSet: () => self, selectionSet: (read) => read(self) },
+    () => log('destroying asString'),
+  ];
 });
 
 // A field on String. Its record is the string, which arrives as `self`.
@@ -119,7 +103,10 @@ export const uppercase = iso(`
   log('constructing uppercase');
   const uppercased = self.toUpperCase();
   return [
-    applyDirectly(uppercased, uppercased),
+    {
+      noSelectionSet: () => uppercased,
+      selectionSet: (read) => read(uppercased),
+    },
     () => log('destroying uppercase'),
   ];
 });
@@ -129,7 +116,13 @@ export const email = iso(`
   field User.email to String
 `)(({ self }) => {
   log('constructing email');
-  return [applyDirectly(self.email, self.email), () => log('destroying email')];
+  return [
+    {
+      noSelectionSet: () => self.email,
+      selectionSet: (read) => read(self.email),
+    },
+    () => log('destroying email'),
+  ];
 });
 
 // Selected in bestFriend's own braces.
@@ -138,14 +131,17 @@ export const bestFriendId = iso(`
 `)(({ self }) => {
   log('constructing bestFriendId');
   return [
-    applyDirectly(self.bestFriendId, self.bestFriendId),
+    {
+      noSelectionSet: () => self.bestFriendId,
+      selectionSet: (read) => read(self.bestFriendId),
+    },
     () => log('destroying bestFriendId'),
   ];
 });
 
 // A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces, `{
 // bestFriendId }`, are built on the user's record and arrive as `data`. It leads to its record the way `user` does, so
-// it has the same map, and a reader without braces gets a wrapper of whether there is a best friend.
+// it has the same `selectionSet`, and a reader without braces gets a wrapper of whether there is a best friend.
 export const bestFriend = iso(`
   field User.bestFriend to User {
     bestFriendId
@@ -155,10 +151,11 @@ export const bestFriend = iso(`
     `/users/${data.bestFriendId}`,
   );
   return [
-    mapNullablePromiseWrapper(
-      mapPromiseWrapper(wrapper, (record) => record != null),
-      wrapper,
-    ),
+    {
+      noSelectionSet: () =>
+        mapPromiseWrapper(wrapper, (record) => record != null),
+      selectionSet: mapNullablePromiseWrapper(wrapper),
+    },
     () => {
       log('destroying bestFriend');
       cancel();
@@ -167,7 +164,7 @@ export const bestFriend = iso(`
 });
 
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is the result of
-// user's map for the reader `{ email name { asString { uppercase } } }`. It is read inside its own boundary.
+// user's `selectionSet` for the reader `{ email name { asString { uppercase } } }`. It is read inside its own boundary.
 export const Header = iso(`
   field Query.Header {
     user {
@@ -208,8 +205,8 @@ export const Header = iso(`
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's
 //   braces.
 //
-// `data.Header` is Header's component. `data.user` is the result of user's map for HomePage's braces: the name is read
-// inside its own boundary, which suspends until /user answers. HomePage gives a reader without braces its component.
+// `data.Header` is Header's component. `data.user` is the result of user's `selectionSet` for HomePage's braces: the
+// name is read inside its own boundary, which suspends until /user answers. HomePage's value is its component.
 export const HomePage = iso(`
   field Query.HomePage {
     Header

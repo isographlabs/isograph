@@ -20,35 +20,24 @@ export type Friend = PromiseWrapper<{
 } | null>;
 
 /**
- * The map of a field that leads to a list of records, each through a wrapper, where a record can be null. A reader
- * without braces gets `value`. A reader with a selection set gets a list with one wrapper per element, of its object
- * or of null.
+ * The `selectionSet` function of a field that leads to a list of records, each through a wrapper, where a record can be
+ * null. A reader gets a list with one wrapper per element, of its object or of null.
  */
 const mapListOfNullablePromiseWrappers =
-  <R>(
-    value: unknown,
-    list: ReadonlyArray<PromiseWrapper<R | null>>,
-  ): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return list.map((wrapper) =>
-            mapPromiseWrapper(wrapper, (record) =>
-              record == null ? null : reader.read(record),
-            ),
-          );
-      }
-    });
+  <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
+  <T>(read: (record: R) => T): ReadonlyArray<PromiseWrapper<T | null>> =>
+    list.map((wrapper) =>
+      mapPromiseWrapper(wrapper, (record) =>
+        record == null ? null : read(record),
+      ),
+    );
 
-// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
-// list is the map's business. The ids are on the user's record, so the list exists as soon as the field does. Each
-// friend is its own request, and all friends start in parallel when the field is constructed. The value is one
-// PromiseWrapper of the friend's JSON per id, and the map runs the selection set written under `friends` on each
-// friend's record once it arrives. The cleanup cancels every request that has not ended; the runtime disposes the
-// fields it constructed on each friend's record.
+// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the list
+// is the business of the field's `selectionSet` function. The ids are on the user's record, so the list exists as soon
+// as the field does. Each friend is its own request, and all friends start in parallel when the field is constructed.
+// The value is one PromiseWrapper of the friend's JSON per id, and `selectionSet` runs the selection set written under
+// `friends` on each friend's record once it arrives. The cleanup cancels every request that has not ended; the runtime
+// disposes the fields it constructed on each friend's record.
 
 // export const friends = iso(`
 //   field User.friends to Array<User>
@@ -63,12 +52,13 @@ const mapListOfNullablePromiseWrappers =
 //     ),
 //   );
 //   return [
-//     mapListOfNullablePromiseWrappers(
-//       wrappers.map((wrapper) =>
-//         mapPromiseWrapper(wrapper, (record) => record != null),
-//       ),
-//       wrappers,
-//     ),
+//     {
+//       noSelectionSet: () =>
+//         wrappers.map((wrapper) =>
+//           mapPromiseWrapper(wrapper, (record) => record != null),
+//         ),
+//       selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+//     },
 //     cancel,
 //   ];
 // });
@@ -83,12 +73,13 @@ export const friends = ({
     ),
   );
   return [
-    mapListOfNullablePromiseWrappers(
-      wrappers.map((wrapper) =>
-        mapPromiseWrapper(wrapper, (record) => record != null),
-      ),
-      wrappers,
-    ),
+    {
+      noSelectionSet: () =>
+        wrappers.map((wrapper) =>
+          mapPromiseWrapper(wrapper, (record) => record != null),
+        ),
+      selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+    },
     cancel,
   ];
 };

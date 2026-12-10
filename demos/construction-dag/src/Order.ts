@@ -2,13 +2,14 @@
 // (OrderSummary.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment directly above
 // the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and every field,
 // scalars included, is declared in these files. The runtime knows nothing about time or about what fields return. A
-// field declared without `to` returns `[value, cleanup]`. A field declared with `to` returns `[map, cleanup]`. `map`
-// receives the field's readers and returns one result per reader. A field on Order receives the order's JSON as `self`.
-// A field that points to a record loads something that leads to that record, and returns the map for that type. The map
-// hands each reader the record once it arrives, and the runtime constructs the fields selected under the field on that
-// record the first time a reader reads it. Every derived value is computed in its field's constructor, once its inputs
-// resolve; reading a value computes nothing. `logged` logs each constructor and destructor call; `log` logs each
-// computed value.
+// field declared without `to` returns `[value, cleanup]`. A field declared with `to` returns `[{ noSelectionSet,
+// selectionSet }, cleanup]`. `noSelectionSet` returns what a reader that wrote no braces under the field gets.
+// `selectionSet` is called once for each reader that wrote braces, receives that reader's `read` function, and returns
+// that reader's result. A field on Order receives the order's JSON as `self`. A field that points to a record loads
+// something that leads to that record, and returns the `selectionSet` function for that type, which hands each reader
+// the record once it arrives, and the runtime constructs the fields selected under the field on that record the first
+// time a reader reads it. Every derived value is computed in its field's constructor, once its inputs resolve; reading
+// a value computes nothing. `logged` logs each constructor and destructor call; `log` logs each computed value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
@@ -38,8 +39,8 @@ export declare const Order: {
   }>;
 };
 
-// A `to Order` field loads a PromiseWrapper of the order's JSON. Its map, `mapNonNullablePromiseWrapper`, hands the
-// record to each reader once the wrapper resolves.
+// A `to Order` field loads a PromiseWrapper of the order's JSON. Its `selectionSet` function, from
+// `mapNonNullablePromiseWrapper`, hands the record to each reader once the wrapper resolves.
 
 // export const order = iso(`
 //   field Query.order($id: ID!) to Order
@@ -54,10 +55,10 @@ export declare const Order: {
 //         `/orders/${parameters.id}`,
 //       );
 //       return [
-//         mapNonNullablePromiseWrapper(
-//           mapPromiseWrapper(wrapper, () => true),
-//           wrapper,
-//         ),
+//         {
+//           noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
+//           selectionSet: mapNonNullablePromiseWrapper(wrapper),
+//         },
 //         cancel,
 //       ];
 //     }),
@@ -72,10 +73,10 @@ export const order = ({
       `/orders/${parameters.id}`,
     );
     return [
-      mapNonNullablePromiseWrapper(
-        mapPromiseWrapper(wrapper, () => true),
-        wrapper,
-      ),
+      {
+        noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
+        selectionSet: mapNonNullablePromiseWrapper(wrapper),
+      },
       cancel,
     ];
   });
@@ -127,26 +128,20 @@ export const exchangeRate = ({
 type LineItem = { readonly lineTotal: PromiseWrapper<number> };
 
 /**
- * The map of a field that leads to a list of records. A reader without braces gets `value`. A reader with a selection
- * set gets a list with its object for each element.
+ * The `selectionSet` function of a field that leads to a list of records. A reader gets a list with its object for
+ * each element.
  */
 const mapList =
-  <R>(value: unknown, list: ReadonlyArray<R>): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return list.map((record) => reader.read(record));
-      }
-    });
+  <R>(list: ReadonlyArray<R>) =>
+  <T>(read: (record: R) => T): ReadonlyArray<T> =>
+    list.map((record) => read(record));
 
-// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
-// list is the map's business. The lines are on the order's record. For each line, the field starts the product fetch
-// when it is constructed, so the product fetches start in parallel. The value is one OrderLine record per line, whose
-// backing data holds that fetch, and the map runs the selection set written under `lines` on each of them. The cleanup
-// cancels every fetch that has not ended; the runtime disposes the fields it constructed on each line's record.
+// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the list
+// is the business of the field's `selectionSet` function. The lines are on the order's record. For each line, the field
+// starts the product fetch when it is constructed, so the product fetches start in parallel. The value is one OrderLine
+// record per line, whose backing data holds that fetch, and `selectionSet` runs the selection set written under `lines`
+// on each of them. The cleanup cancels every fetch that has not ended; the runtime disposes the fields it constructed
+// on each line's record.
 
 // export const lines = iso(`
 //   field Order.lines to Array<OrderLine>
@@ -167,7 +162,13 @@ const mapList =
 //           },
 //         ),
 //       );
-//       return [mapList(orderLines.length, orderLines), cancel];
+//       return [
+//         {
+//           noSelectionSet: () => orderLines.length,
+//           selectionSet: mapList(orderLines),
+//         },
+//         cancel,
+//       ];
 //     }),
 // );
 export const lines = ({
@@ -186,7 +187,13 @@ export const lines = ({
         },
       ),
     );
-    return [mapList(orderLines.length, orderLines), cancel];
+    return [
+      {
+        noSelectionSet: () => orderLines.length,
+        selectionSet: mapList(orderLines),
+      },
+      cancel,
+    ];
   });
 
 // Waits for every line's total.

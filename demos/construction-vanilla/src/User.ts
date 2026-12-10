@@ -4,11 +4,13 @@
 // user writes, converted by hand. Each literal sits in a comment directly above the code it turns into; there is no
 // compiler and no Babel plugin. There is no schema: every entity and every field, scalars included, is declared in
 // these three files. The runtime knows nothing about time or about what fields return. A field declared without `to`
-// returns `[value, cleanup]`. A field declared with `to` returns `[map, cleanup]`. `map` receives the field's readers
-// and returns one result per reader. A field on User receives the user's JSON as `self`. A field that points to a User
-// record loads something that leads to that record, here a PromiseWrapper of the user's JSON, and returns the map for
-// that type. The map hands each reader the record once it arrives, and the runtime constructs the fields selected under
-// the field on that record the first time a reader reads it. The maps and the PromiseWrapper helpers are a library
+// returns `[value, cleanup]`. A field declared with `to` returns `[{ noSelectionSet, selectionSet }, cleanup]`.
+// `noSelectionSet` returns what a reader that wrote no braces under the field gets. `selectionSet` is called once for
+// each reader that wrote braces, receives that reader's `read` function, and returns that reader's result. A field on
+// User receives the user's JSON as `self`. A field that points to a User record loads something that leads to that
+// record, here a PromiseWrapper of the user's JSON, and returns the `selectionSet` function for that type, which hands
+// each reader the record once it arrives, and the runtime constructs the fields selected under the field on that record
+// the first time a reader reads it. The `selectionSet` functions and the PromiseWrapper helpers are a library
 // (promiseHelpers.ts), not the runtime. `log` also writes to the log shown under the app.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
@@ -42,28 +44,31 @@ export declare const User: {
   readonly friendIds: ReadonlyArray<string>;
 };
 
-// A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its map,
-// `mapNullablePromiseWrapper`, hands the record to each reader once the wrapper resolves, and never hands over null.
+// A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its
+// `selectionSet` function, from `mapNullablePromiseWrapper`, hands the record to each reader once the wrapper resolves,
+// and never hands over null.
 
 // export const user = iso(`
 //   field Query.user to User
 // `)((): ItemCleanupPair<FieldMap<typeof User>> => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
 //   return [
-//     mapNullablePromiseWrapper(
-//       mapPromiseWrapper(wrapper, (record) => record != null),
-//       wrapper,
-//     ),
+//     {
+//       noSelectionSet: () =>
+//         mapPromiseWrapper(wrapper, (record) => record != null),
+//       selectionSet: mapNullablePromiseWrapper(wrapper),
+//     },
 //     cancel,
 //   ];
 // });
 export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
-    mapNullablePromiseWrapper(
-      mapPromiseWrapper(wrapper, (record) => record != null),
-      wrapper,
-    ),
+    {
+      noSelectionSet: () =>
+        mapPromiseWrapper(wrapper, (record) => record != null),
+      selectionSet: mapNullablePromiseWrapper(wrapper),
+    },
     cancel,
   ];
 };
@@ -113,7 +118,7 @@ export const avatarUrl = ({
   readonly self: typeof User;
 }): ItemCleanupPair<string> => [self.avatarUrl, () => {}];
 
-// The same type of value as `user`, so the same map.
+// The same type of value as `user`, so the same `selectionSet` function.
 
 // export const bestFriend = iso(`
 //   field User.bestFriend to User {
@@ -126,10 +131,12 @@ export const avatarUrl = ({
 // }): ItemCleanupPair<FieldMap<typeof User>> => {
 //   if (data.bestFriendId == null) {
 //     return [
-//       mapNullablePromiseWrapper(
-//         wrapResolvedValue(false),
-//         wrapResolvedValue<typeof User | null>(null),
-//       ),
+//       {
+//         noSelectionSet: () => wrapResolvedValue(false),
+//         selectionSet: mapNullablePromiseWrapper(
+//           wrapResolvedValue<typeof User | null>(null),
+//         ),
+//       },
 //       () => {},
 //     ];
 //   }
@@ -137,10 +144,11 @@ export const avatarUrl = ({
 //     `/users/${data.bestFriendId}`,
 //   );
 //   return [
-//     mapNullablePromiseWrapper(
-//       mapPromiseWrapper(wrapper, (record) => record != null),
-//       wrapper,
-//     ),
+//     {
+//       noSelectionSet: () =>
+//         mapPromiseWrapper(wrapper, (record) => record != null),
+//       selectionSet: mapNullablePromiseWrapper(wrapper),
+//     },
 //     cancel,
 //   ];
 // });
@@ -151,10 +159,12 @@ export const bestFriend = ({
 }): ItemCleanupPair<FieldMap<typeof User>> => {
   if (data.bestFriendId == null) {
     return [
-      mapNullablePromiseWrapper(
-        wrapResolvedValue(false),
-        wrapResolvedValue<typeof User | null>(null),
-      ),
+      {
+        noSelectionSet: () => wrapResolvedValue(false),
+        selectionSet: mapNullablePromiseWrapper(
+          wrapResolvedValue<typeof User | null>(null),
+        ),
+      },
       () => {},
     ];
   }
@@ -162,10 +172,11 @@ export const bestFriend = ({
     `/users/${data.bestFriendId}`,
   );
   return [
-    mapNullablePromiseWrapper(
-      mapPromiseWrapper(wrapper, (record) => record != null),
-      wrapper,
-    ),
+    {
+      noSelectionSet: () =>
+        mapPromiseWrapper(wrapper, (record) => record != null),
+      selectionSet: mapNullablePromiseWrapper(wrapper),
+    },
     cancel,
   ];
 };
