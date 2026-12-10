@@ -206,7 +206,11 @@ function runPlan(
     switch (step.kind) {
       case 'ConstructField': {
         const fieldMap = (step.field as RunnableField)(input);
-        values.push(fieldValue(fieldMap, step.nested, variables, cleanups));
+        values.push(
+          step.nested == null
+            ? fieldMap.noSelectionSet()
+            : fieldValue(fieldMap, step.nested, variables, cleanups),
+        );
         break;
       }
       case 'ConstructDisposableField': {
@@ -214,7 +218,11 @@ function runPlan(
           input,
         );
         cleanups.push(cleanup);
-        values.push(fieldValue(fieldMap, step.nested, variables, cleanups));
+        values.push(
+          step.nested == null
+            ? fieldMap.noSelectionSet()
+            : fieldValue(fieldMap, step.nested, variables, cleanups),
+        );
         break;
       }
       case 'ConstructOpaqueField': {
@@ -235,18 +243,15 @@ function runPlan(
 }
 
 /**
- * The value of the step of a field declared with `to`. With `nested`, it appends to `cleanups` one cleanup that
- * disposes the fields constructed under this field.
+ * The value of the step of a field declared with `to` that has readers: one result per reader. It appends to
+ * `cleanups` one cleanup that disposes the fields constructed under this field.
  */
 function fieldValue(
   fieldMap: FieldMap<unknown>,
-  nested: NestedPlan | null,
+  nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
-): unknown {
-  if (nested == null) {
-    return fieldMap.noSelectionSet();
-  }
+): ReadonlyArray<unknown> {
   const { steps, readers } = nested;
   // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
   // cleanups of the steps that run after this field.
