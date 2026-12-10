@@ -51,7 +51,10 @@ impl HostLanguage for TestHostLanguage {
         Vec::new()
     }
 
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, TestHostError> {
+    fn generate_artifacts(
+        _artifact_folder: &Path,
+        _declarations: &crate::SourceDeclarations<()>,
+    ) -> Result<Vec<(ArtifactPath, String)>, TestHostError> {
         Vec::new().wrap_ok()
     }
 }

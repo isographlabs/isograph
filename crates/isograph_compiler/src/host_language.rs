@@ -6,7 +6,9 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use isograph_parser::{ArgumentList, ParsedIsoLiteral, VariableDeclarationList};
 use span::{Span, WithSpan};
 
-use crate::{ArtifactPath, ClientId, Entity, IsographDb, Selectable, SelectableKey};
+use crate::{
+    ArtifactPath, ClientId, Entity, IsographDb, Selectable, SelectableKey, SourceDeclarations,
+};
 
 /// Byte offset of the iso literal text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -79,8 +81,13 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithSpan<Self::Error>>;
 
-    /// The path and text of every artifact.
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
+    /// The path and text of every artifact of `declarations`. `artifact_folder` is the folder
+    /// the artifacts are written to, relative to the directory source file paths are relative
+    /// to.
+    fn generate_artifacts(
+        artifact_folder: &Path,
+        declarations: &SourceDeclarations<Self::LiteralContext>,
+    ) -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
 }
 
 /// One choice of host language and network protocol. A binary names one.

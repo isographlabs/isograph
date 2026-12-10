@@ -5,7 +5,7 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, compiler_errors_in_file,
-    schema_errors_in_file, schema_file_paths, source_file_paths,
+    schema_errors_in_file, schema_file_paths, source_declarations, source_file_paths,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -81,10 +81,19 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     let Some(folder) = state.artifact_folder.clone() else {
         return no_effects();
     };
-    let Some(files) = TProfile::HostLanguage::generate_artifacts()
+    let input = state.compile_input();
+    let Some(declarations) = source_declarations(input.db, input.client)
         .map_err(|error| tracing::error!(%error, "artifacts not written"))
         .ok()
     else {
+        return no_effects();
+    };
+    let Some(files) = TProfile::HostLanguage::generate_artifacts(
+        state.globs.artifact_folder(),
+        declarations.reference(),
+    )
+    .map_err(|error| tracing::error!(%error, "artifacts not written"))
+    .ok() else {
         return no_effects();
     };
     state
@@ -550,10 +559,17 @@ mod generation_tests {
     use crate::watch::ProjectGlobs;
 
     const QUERY_SCHEMA: &str = "scalar ID\nscalar String\ntype Query { id: ID! name: String }\n";
-    const HOME_ROUTE: &str = "export const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
+    const HOME_ROUTE: &str = "export const Query = iso(`entity Query`)<null>();\nexport const HomeRoute = iso(`field Query.HomeRoute`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 2] = ["iso.ts", "tsconfig.json"];
+    const ARTIFACT_FILES: [&str; 6] = [
+        "Query/HomeRoute/entrypoint.ts",
+        "Query/HomeRoute/execution_plan.ts",
+        "Query/HomeRoute/output_type.ts",
+        "Query/HomeRoute/param_type.ts",
+        "iso.ts",
+        "tsconfig.json",
+    ];
 
     fn folder() -> ArtifactFolder {
         ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
@@ -575,11 +591,9 @@ mod generation_tests {
         state
     }
 
-    /// A state with an artifact folder and `QUERY_SCHEMA` on disk.
+    /// A state with an artifact folder.
     fn state() -> IsographState<TestProfile> {
-        let mut state = state_of(folder().wrap_some());
-        present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
-        state
+        state_of(folder().wrap_some())
     }
 
     fn disk_changed<TProfile: CompilationProfile>(
@@ -638,7 +652,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn the_first_fire_writes_iso_ts_and_tsconfig() {
+    fn the_first_fire_writes_every_artifact() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         let changes = changes(&mut state);
@@ -673,7 +687,6 @@ mod generation_tests {
     #[test]
     fn without_an_artifact_folder_the_fire_writes_nothing() {
         let mut state = state_of::<TestProfile>(None);
-        present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert!(fire(&mut state).is_empty());
     }
@@ -753,7 +766,7 @@ mod generation_tests {
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
     }
 
-    const INLINED: &str = "export const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
+    const INLINED: &str = "export const Query = iso(`entity Query`)<null>();\nexport const Inner = iso(`field Query.Inner`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_rewrites_no_artifact() {
@@ -764,28 +777,44 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Query.ts",
             INLINED
-                .replace(
-                    "Query.Inner { id }`)(() => null)",
-                    "Query.Inner { id }`)(() => 1)",
-                )
+                .replace("Query.Inner`)(() => null)", "Query.Inner`)(() => 1)")
                 .as_str(),
         );
         assert!(fire(&mut state).is_empty());
     }
 
     #[test]
-    fn a_failing_query_writes_nothing_until_it_is_fixed() {
+    fn a_project_that_selects_a_schema_field_writes_nothing() {
         let mut state = state();
+        present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
         present(
             &mut state,
             "/tmp/proj/src/Home.ts",
-            HOME_ROUTE.replace("{ id }", "{ nope }").as_str(),
+            "export const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n",
         );
         assert!(fire(&mut state).is_empty());
+    }
+
+    #[test]
+    fn removing_the_entrypoint_literal_deletes_its_two_files() {
+        let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
-        assert_eq!(
-            written_paths(changes(&mut state).reference()),
-            ARTIFACT_FILES
+        changes(&mut state);
+        present(
+            &mut state,
+            "/tmp/proj/src/Home.ts",
+            HOME_ROUTE
+                .replace("iso(`entrypoint Query.HomeRoute`)\n", "")
+                .as_str(),
         );
+        let changes = changes(&mut state);
+        assert_eq!(
+            deleted_paths(changes.reference()),
+            [
+                "Query/HomeRoute/entrypoint.ts",
+                "Query/HomeRoute/execution_plan.ts"
+            ]
+        );
+        assert_eq!(written_paths(changes.reference()), ["iso.ts"]);
     }
 }
