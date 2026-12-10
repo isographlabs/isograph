@@ -240,13 +240,13 @@ One `describe('executeEntrypoint')`. Each row is one `test`. "Log" is the exact 
 
 ### The construction demo's plan
 
-One test builds the plan of `demos/construction/src/__isograph/Query/HomePage/execution_plan.ts` with the helpers above: `user` is `disposable('user', promised(…))`, `bestFriend` is the same with its own deferred, `friends` is the list of promises, `name`, `email`, `bestFriendId`, `asString` and `uppercase` are `direct`, and `Header` and `HomePage` are `opaque` fields that return their `data`. The steps, positions and selection sets are copied from that file. It asserts:
+One test builds the plan of `demos/construction/src/__isograph/Query/HomePage/execution_plan.ts` with the helpers above: `user` is `disposable('user', promised(…))`, `bestFriend` is the same with its own deferred, `friends` is `disposable('friends', …)` over the field that leads to a list of promises, `name`, `email`, `bestFriendId`, `asString` and `uppercase` are `direct`, `Header` is `disposableOpaque('Header', ({ data }) => data)`, as the demo's Header is `@disposable`, and `HomePage` is an `opaque` field that returns its `data`. The steps, positions and selection sets are copied from that file. It asserts:
 
 1. After `executeEntrypoint`: log `construct user`, `construct Header`, `construct HomePage`. Both readers' `user` wrappers are pending.
 2. After `user` resolves: the log gains, in order, `construct name`, `construct asString`, `construct uppercase`, `construct email`, `construct bestFriendId`, `construct bestFriend`, `construct friends`. Header's wrapper resolves to an object with exactly the keys `email` and `name`. HomePage's resolves to an object with exactly the keys `name`, `bestFriend` and `friends`.
 3. After `bestFriend` resolves: the log gains `construct name`, and HomePage's `bestFriend` wrapper resolves to `{ name: … }`.
 4. After each friend resolves: the log gains one `construct name`.
-5. After the cleanup: the log ends `dispose friends`, `dispose bestFriend`, `dispose user`.
+5. After the cleanup: the log ends `dispose Header`, `dispose friends`, `dispose bestFriend`, `dispose user`.
 
 ## Checks
 
