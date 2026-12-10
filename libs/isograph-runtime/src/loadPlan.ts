@@ -203,24 +203,23 @@ function runPlan(
             }
             return nestedValues;
           };
-          values.push(
-            ...map(
-              nestedReaders.map((reader): Reader<unknown> => {
-                switch (reader.kind) {
-                  case 'NoSelectionSet':
-                    return reader;
-                  case 'SelectionSet': {
-                    const { selectionSet } = reader;
-                    return {
-                      kind: 'SelectionSet',
-                      read: (target) =>
-                        selectionData(selectionSet, nestedValuesOf(target)),
-                    };
-                  }
-                }
-              }),
-            ),
-          );
+          const readers = nestedReaders.map((reader): Reader<unknown> => {
+            switch (reader.kind) {
+              case 'NoSelectionSet':
+                return reader;
+              case 'SelectionSet': {
+                const { selectionSet } = reader;
+                return {
+                  kind: 'SelectionSet',
+                  read: (target) =>
+                    selectionData(selectionSet, nestedValuesOf(target)),
+                };
+              }
+            }
+          });
+          for (const result of map(readers)) {
+            values.push(result);
+          }
         }
         break;
       }
