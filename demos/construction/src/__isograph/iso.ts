@@ -29,6 +29,11 @@ type DisposableIdentityWithInputTo<TInput, TRecord> = (
 /** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
 type IdentityWithInput<TInput> = <TValue>(field: (input: TInput) => TValue) => (input: TInput) => TValue;
 
+/** The type of `iso` for a field declared without `to` and with `@disposable`. */
+type DisposableIdentityWithInput<TInput> = <TValue>(
+  field: (input: TInput) => ItemCleanupPair<TValue>,
+) => (input: TInput) => ItemCleanupPair<TValue>;
+
 /** The type of `iso` for an entity. The const it is assigned to has the entity's backing type. */
 type Entity = <TBacking>() => TBacking;
 
@@ -92,8 +97,8 @@ export function iso<T>(
 ): DisposableIdentityWithInputTo<Input<typeof User, User__bestFriend__data>, typeof User>;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.Header', T>,
-): IdentityWithInput<Input<typeof Query, Query__Header__data>>;
+  literal: T & MatchesWhitespaceAndString<'field Query.Header @disposable', T>,
+): DisposableIdentityWithInput<Input<typeof Query, Query__Header__data>>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.HomePage', T>,

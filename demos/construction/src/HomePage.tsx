@@ -143,8 +143,10 @@ export const bestFriend = iso(`
 
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is the result of
 // user's `selectionSet` for the reader `{ email name { asString { uppercase } } }`. It is read inside its own boundary.
+// It is declared `@disposable` to show a field without `to` that returns a pair. Its cleanup releases nothing and only
+// writes to the log. HomePage is the same kind of field without the directive.
 export const Header = iso(`
-  field Query.Header {
+  field Query.Header @disposable {
     user {
       email
       name {
@@ -162,14 +164,17 @@ export const Header = iso(`
       ? 'No user'
       : `${userData.name.asString.uppercase} (${userData.email})`;
   };
-  return () => (
-    <p>
-      Header:{' '}
-      <Suspense fallback="Loading user...">
-        <Email />
-      </Suspense>
-    </p>
-  );
+  return [
+    () => (
+      <p>
+        Header:{' '}
+        <Suspense fallback="Loading user...">
+          <Email />
+        </Suspense>
+      </p>
+    ),
+    () => log('destroying Header'),
+  ];
 });
 
 // The entrypoint. Its selection tests:

@@ -154,7 +154,7 @@ export default (): ExecutionPlan =>
     },
     // step 1
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructDisposableOpaqueField',
       field: Header,
       args: [],
       // Header's braces: { user { email name { asString { uppercase } } } }
