@@ -4,27 +4,38 @@
 // Babel plugin, so each call runs: a field's call returns the function it is given, and an entity's call returns
 // nothing.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
-import type { Component } from '../component';
-import type { Name, Query, StringEntity, User } from '../HomePage';
+import type { FieldMap } from '@isograph/runtime';
+import type {
+  asString,
+  bestFriend,
+  bestFriendId,
+  email,
+  Header,
+  name,
+  Name,
+  Query,
+  StringEntity,
+  uppercase,
+  user,
+  User,
+} from '../HomePage';
 
 type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
 type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> extends `${TString}${string}` ? T : never;
 
-/** What a field declared with `to` constructs. `TRecord` is the backing type of the entity it leads to. */
-type Field<TInput, TRecord> = (input: TInput) => FieldMap<TRecord>;
-
-/** A field declared with `to` and `@disposable`. */
-type DisposableField<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
-
-/** The type of `iso` for a field declared with `to`. */
-type IdentityWithInputTo<TInput, TRecord> = (field: Field<TInput, TRecord>) => Field<TInput, TRecord>;
+/**
+ * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity it leads to. The
+ * field's function decides what its two functions return.
+ */
+type IdentityWithInputTo<TInput, TRecord> = <TFieldMap extends FieldMap<TRecord>>(
+  field: (input: TInput) => TFieldMap,
+) => (input: TInput) => TFieldMap;
 
 /** The type of `iso` for a field declared with `to` and `@disposable`. */
-type DisposableIdentityWithInputTo<TInput, TRecord> = (
-  field: DisposableField<TInput, TRecord>,
-) => DisposableField<TInput, TRecord>;
+type DisposableIdentityWithInputTo<TInput, TRecord> = <TFieldMap extends FieldMap<TRecord>>(
+  field: (input: TInput) => ItemCleanupPair<TFieldMap>,
+) => (input: TInput) => ItemCleanupPair<TFieldMap>;
 
 /** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
 type IdentityWithInput<TInput> = <TValue>(field: (input: TInput) => TValue) => (input: TInput) => TValue;
@@ -43,22 +54,56 @@ type Input<TSelf, TData> = {
   readonly self: TSelf;
 };
 
+// What the function of each selected field returns. A field declared with `to` returns its two functions, and
+// `declare const` names them without emitting code, so that a reader's type can say what `selectionSet` returns for
+// that reader's object: `typeof X.selectionSet<TObject>`. For a field declared `@disposable`, `[0]` takes the item of
+// the pair.
+declare const Query__user__field_map: ReturnType<typeof user>[0];
+declare const User__name__field_map: ReturnType<typeof name>;
+declare const Name__asString__field_map: ReturnType<typeof asString>;
+declare const String__uppercase__field_map: ReturnType<typeof uppercase>;
+declare const User__email__field_map: ReturnType<typeof email>;
+declare const User__bestFriendId__field_map: ReturnType<typeof bestFriendId>;
+declare const User__bestFriend__field_map: ReturnType<typeof bestFriend>[0];
+type Query__Header__output_type = ReturnType<typeof Header>[0];
+
+// What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the
+// type its `noSelectionSet` returns. A selection with braces has the type its `selectionSet` returns for the object of
+// those braces.
 type Query__Header__data = {
-  readonly user: PromiseWrapper<{
-    readonly email: string;
-    readonly name: { readonly asString: { readonly uppercase: string } };
-  } | null>;
+  readonly user: ReturnType<
+    typeof Query__user__field_map.selectionSet<{
+      readonly email: ReturnType<typeof User__email__field_map.noSelectionSet>;
+      readonly name: ReturnType<
+        typeof User__name__field_map.selectionSet<{
+          readonly asString: ReturnType<
+            typeof Name__asString__field_map.selectionSet<{
+              readonly uppercase: ReturnType<typeof String__uppercase__field_map.noSelectionSet>;
+            }>
+          >;
+        }>
+      >;
+    }>
+  >;
 };
 
 type Query__HomePage__data = {
-  readonly Header: Component<{}>;
-  readonly user: PromiseWrapper<{
-    readonly name: string;
-    readonly bestFriend: PromiseWrapper<{ readonly name: string } | null>;
-  } | null>;
+  readonly Header: Query__Header__output_type;
+  readonly user: ReturnType<
+    typeof Query__user__field_map.selectionSet<{
+      readonly name: ReturnType<typeof User__name__field_map.noSelectionSet>;
+      readonly bestFriend: ReturnType<
+        typeof User__bestFriend__field_map.selectionSet<{
+          readonly name: ReturnType<typeof User__name__field_map.noSelectionSet>;
+        }>
+      >;
+    }>
+  >;
 };
 
-type User__bestFriend__data = { readonly bestFriendId: string };
+type User__bestFriend__data = {
+  readonly bestFriendId: ReturnType<typeof User__bestFriendId__field_map.noSelectionSet>;
+};
 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Query', T>): Entity;
 
