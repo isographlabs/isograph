@@ -150,14 +150,9 @@ export const applyDirectly = <R>(value: unknown, record: R): FieldMap<R> => ({
   selectionSet: (read) => read(record),
 });
 
-type UncheckedFieldMap = {
-  readonly noSelectionSet: () => unknown;
-  readonly selectionSet: (read: never) => unknown;
-};
+type FieldFn = (input: never) => FieldMap<unknown>;
 
-type FieldFn = (input: never) => UncheckedFieldMap;
-
-type DisposableFieldFn = (input: never) => ItemCleanupPair<UncheckedFieldMap>;
+type DisposableFieldFn = (input: never) => ItemCleanupPair<FieldMap<unknown>>;
 
 type OpaqueFieldFn = (input: never) => unknown;
 
