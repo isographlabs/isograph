@@ -569,4 +569,40 @@ mod validation_tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
     }
+
+    const QUERY: (&str, &str) = (
+        "src/Query.ts",
+        "iso(`entity Query`) iso(`field Query.user`)",
+    );
+
+    #[test]
+    fn disposable_on_a_field_declaration_has_no_error() {
+        assert_eq!(
+            errors_in("iso(`field Query.Header @disposable { user }`)", &[QUERY]),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn disposable_with_an_argument_is_an_error_on_the_directive_list() {
+        let errors = errors_in(
+            "iso(`field Query.Header @disposable(x: 1) { user }`)",
+            &[QUERY],
+        );
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@disposable(x: 1)".wrap_vec());
+    }
+
+    #[test]
+    fn disposable_on_an_entrypoint_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`entrypoint Query.HomePage @disposable`)", &[QUERY]);
+        assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
+    }
+
+    #[test]
+    fn disposable_on_a_selection_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`field Query.Header { user @disposable }`)", &[QUERY]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
+    }
 }

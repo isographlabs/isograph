@@ -30,8 +30,9 @@ pub use database::{
     protocol_options, schema_file_paths, source_file_paths,
 };
 pub use directive_set::{
-    EmptyDirectiveSet, LoadableDirectiveParameters, LoadableDirectiveSet, SelectionDirectiveSet,
-    directive_set,
+    DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
+    LoadableDirectiveParameters, LoadableDirectiveSet, SelectableDeclarationDirectiveSet,
+    SelectionDirectiveSet, directive_set,
 };
 pub use entrypoint::{
     EntrypointFetch, EntrypointWrapper, ProfileEntityNotFetchableError, ProfileEntrypointFetch,

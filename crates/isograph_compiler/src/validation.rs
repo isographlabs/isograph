@@ -19,9 +19,9 @@ use crate::merged_selection::UnknownFieldArgument;
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, EntityOrigin, EntityShape, IsographDb,
-    NetworkProtocol, ProfileEntity, SelectableKind, SelectionDirectiveSet, directive_set,
-    entity_fetch_plan, entity_named, entrypoint_fetch_plan, field_declaration,
-    parsed_iso_literals_in_file, selectable_named,
+    NetworkProtocol, ProfileEntity, SelectableDeclarationDirectiveSet, SelectableKind,
+    SelectionDirectiveSet, directive_set, entity_fetch_plan, entity_named, entrypoint_fetch_plan,
+    field_declaration, parsed_iso_literals_in_file, selectable_named,
 };
 
 /// A reference in an iso literal that the source declarations do not satisfy.
@@ -208,9 +208,10 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
             .boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_errors(db, client, declaration)
-                .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
-                    declaration.directive_set.as_ref(),
-                ))
+                .chain(directive_set_error::<
+                    SelectableDeclarationDirectiveSet,
+                    TProfile,
+                >(declaration.directive_set.as_ref()))
                 .boxed()
         }
         IsoLiteralItem::Entrypoint(declaration) => {
