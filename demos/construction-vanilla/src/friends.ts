@@ -2,13 +2,13 @@
 // the same.
 // User.friends, converted by hand like the fields in User.ts, and the components that render its value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
-import { boundary, type Component, element } from './dom';
 import {
-  fetchDisposable,
-  type Mappable,
-  mapNullablePromiseWrapper,
-} from './promiseHelpers';
+  type FieldMap,
+  type PromiseWrapper,
+  readPromise,
+} from '@isograph/runtime';
+import { boundary, type Component, element } from './dom';
+import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 import type { User } from './User';
 
 /**
@@ -19,12 +19,25 @@ export type Friend = PromiseWrapper<{
   readonly FriendCard: Component<{ size: number }>;
 } | null>;
 
-/** The map of a list of wrappers of nullable records: each element is mapped as `mapNullablePromiseWrapper` maps it. */
-export const mapListOfNullablePromiseWrappers = <R, T>(
-  list: ReadonlyArray<PromiseWrapper<R | null>>,
-  getSelectionSet: (record: R) => T,
-): ReadonlyArray<PromiseWrapper<T | null>> =>
-  list.map((wrapper) => mapNullablePromiseWrapper(wrapper, getSelectionSet));
+/**
+ * The map of a list of wrappers of nullable records: a reader with a selection set gets a list with one wrapper per
+ * element, of its object or of null.
+ */
+export const mapListOfNullablePromiseWrappers =
+  <R>(list: ReadonlyArray<PromiseWrapper<R | null>>): FieldMap<R> =>
+  (readers) =>
+    readers.map((reader) => {
+      switch (reader.kind) {
+        case 'NoSelectionSet':
+          return list;
+        case 'SelectionSet':
+          return list.map((wrapper) =>
+            mapPromiseWrapper(wrapper, (record) =>
+              record == null ? null : reader.read(record),
+            ),
+          );
+      }
+    });
 
 // A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
 // list is the map's business. The ids are on the user's record, so the list exists as soon as the field does. Each
@@ -39,29 +52,25 @@ export const mapListOfNullablePromiseWrappers = <R, T>(
 //   self,
 // }: {
 //   readonly self: typeof User;
-// }): ItemCleanupPair<
-//   Mappable<ReadonlyArray<PromiseWrapper<typeof User | null>>, typeof User>
-// > => {
+// }): ItemCleanupPair<FieldMap<typeof User>> => {
 //   const [wrappers, cancel] = joinCleanups(
 //     ...self.friendIds.map((id) =>
 //       fetchDisposable<typeof User | null>(`/users/${id}`),
 //     ),
 //   );
-//   return [{ value: wrappers, map: mapListOfNullablePromiseWrappers }, cancel];
+//   return [mapListOfNullablePromiseWrappers(wrappers), cancel];
 // });
 export const friends = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<
-  Mappable<ReadonlyArray<PromiseWrapper<typeof User | null>>, typeof User>
-> => {
+}): ItemCleanupPair<FieldMap<typeof User>> => {
   const [wrappers, cancel] = joinCleanups(
     ...self.friendIds.map((id) =>
       fetchDisposable<typeof User | null>(`/users/${id}`),
     ),
   );
-  return [{ value: wrappers, map: mapListOfNullablePromiseWrappers }, cancel];
+  return [mapListOfNullablePromiseWrappers(wrappers), cancel];
 };
 
 /** A fixed-size box per friend, so the fallback and the loaded card take the same space and nothing moves. */

@@ -2,12 +2,12 @@
 // comment directly above the code it turns into. Order.lines' map runs the selection set written under it once per line
 // of the order, on that line's record. `logged` logs each constructor and destructor call; `log` logs each computed value.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { PromiseWrapper } from '@isograph/runtime';
+import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
 import { formatUsd } from './money.ts';
 import {
   applyDirectly,
-  type Mappable,
+  mapNonNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
 
@@ -27,55 +27,51 @@ export declare const OrderLine: {
 
 // export const quantity = iso(`
 //   field OrderLine.quantity
-// `)(({
-//   self,
-// }: {
-//   readonly self: typeof OrderLine;
-// }): ItemCleanupPair<Mappable<number, number>> =>
-//   logged(`OrderLine.quantity [${self.productId}]`, () => [
-//     { value: self.quantity, map: applyDirectly },
-//     () => {},
-//   ]));
+// `)(
+//   ({
+//     self,
+//   }: {
+//     readonly self: typeof OrderLine;
+//   }): ItemCleanupPair<FieldMap<number>> =>
+//     logged(`OrderLine.quantity [${self.productId}]`, () => [
+//       applyDirectly(self.quantity),
+//       () => {},
+//     ]),
+// );
 export const quantity = ({
   self,
 }: {
   readonly self: typeof OrderLine;
-}): ItemCleanupPair<Mappable<number, number>> =>
+}): ItemCleanupPair<FieldMap<number>> =>
   logged(`OrderLine.quantity [${self.productId}]`, () => [
-    { value: self.quantity, map: applyDirectly },
+    applyDirectly(self.quantity),
     () => {},
   ]);
 
 // export const unitPrice = iso(`
 //   field OrderLine.unitPrice
-// `)(({
-//   self,
-// }: {
-//   readonly self: typeof OrderLine;
-// }): ItemCleanupPair<Mappable<PromiseWrapper<number>, number>> =>
-//   logged(`OrderLine.unitPrice [${self.productId}]`, () => [
-//     {
-//       value: mapPromiseWrapper(
-//         self.product,
-//         (product) => product.unitPriceCents,
+// `)(
+//   ({
+//     self,
+//   }: {
+//     readonly self: typeof OrderLine;
+//   }): ItemCleanupPair<FieldMap<number>> =>
+//     logged(`OrderLine.unitPrice [${self.productId}]`, () => [
+//       mapNonNullablePromiseWrapper(
+//         mapPromiseWrapper(self.product, (product) => product.unitPriceCents),
 //       ),
-//       map: mapPromiseWrapper,
-//     },
-//     () => {},
-//   ]));
+//       () => {},
+//     ]),
+// );
 export const unitPrice = ({
   self,
 }: {
   readonly self: typeof OrderLine;
-}): ItemCleanupPair<Mappable<PromiseWrapper<number>, number>> =>
+}): ItemCleanupPair<FieldMap<number>> =>
   logged(`OrderLine.unitPrice [${self.productId}]`, () => [
-    {
-      value: mapPromiseWrapper(
-        self.product,
-        (product) => product.unitPriceCents,
-      ),
-      map: mapPromiseWrapper,
-    },
+    mapNonNullablePromiseWrapper(
+      mapPromiseWrapper(self.product, (product) => product.unitPriceCents),
+    ),
     () => {},
   ]);
 
@@ -86,29 +82,30 @@ export const unitPrice = ({
 //     unitPrice
 //     quantity
 //   }
-// `)(({
-//   data,
-//   self,
-// }: {
-//   readonly data: {
-//     readonly unitPrice: PromiseWrapper<number>;
-//     readonly quantity: number;
-//   };
-//   readonly self: typeof OrderLine;
-// }): ItemCleanupPair<Mappable<PromiseWrapper<number>, number>> =>
-//   logged(`OrderLine.lineTotal [${self.productId}]`, () => [
-//     {
-//       value: mapPromiseWrapper(data.unitPrice, (unitPrice) => {
-//         const lineTotal = unitPrice * data.quantity;
-//         log(
-//           `compute OrderLine.lineTotal [${self.productId}] = ${formatUsd(lineTotal)}`,
-//         );
-//         return lineTotal;
-//       }),
-//       map: mapPromiseWrapper,
-//     },
-//     () => {},
-//   ]));
+// `)(
+//   ({
+//     data,
+//     self,
+//   }: {
+//     readonly data: {
+//       readonly unitPrice: PromiseWrapper<number>;
+//       readonly quantity: number;
+//     };
+//     readonly self: typeof OrderLine;
+//   }): ItemCleanupPair<FieldMap<number>> =>
+//     logged(`OrderLine.lineTotal [${self.productId}]`, () => [
+//       mapNonNullablePromiseWrapper(
+//         mapPromiseWrapper(data.unitPrice, (unitPrice) => {
+//           const lineTotal = unitPrice * data.quantity;
+//           log(
+//             `compute OrderLine.lineTotal [${self.productId}] = ${formatUsd(lineTotal)}`,
+//           );
+//           return lineTotal;
+//         }),
+//       ),
+//       () => {},
+//     ]),
+// );
 export const lineTotal = ({
   data,
   self,
@@ -118,17 +115,16 @@ export const lineTotal = ({
     readonly quantity: number;
   };
   readonly self: typeof OrderLine;
-}): ItemCleanupPair<Mappable<PromiseWrapper<number>, number>> =>
+}): ItemCleanupPair<FieldMap<number>> =>
   logged(`OrderLine.lineTotal [${self.productId}]`, () => [
-    {
-      value: mapPromiseWrapper(data.unitPrice, (unitPrice) => {
+    mapNonNullablePromiseWrapper(
+      mapPromiseWrapper(data.unitPrice, (unitPrice) => {
         const lineTotal = unitPrice * data.quantity;
         log(
           `compute OrderLine.lineTotal [${self.productId}] = ${formatUsd(lineTotal)}`,
         );
         return lineTotal;
       }),
-      map: mapPromiseWrapper,
-    },
+    ),
     () => {},
   ]);

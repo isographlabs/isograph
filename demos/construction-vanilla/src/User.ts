@@ -4,13 +4,15 @@
 // Query.HomePage (HomePage.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment
 // directly above the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and
 // every field, scalars included, is declared in these three files. The runtime knows nothing about time or about what
-// fields return. A field returns `[{ value, map }, cleanup]`. A field on User receives the user's JSON as `self`. A field
-// that points to a User record returns a value that leads to that record, here a PromiseWrapper of the user's JSON, and
-// the map for that value's type; the runtime calls the map to construct the fields selected under the field on the
-// record, once the map hands it over. The maps and the PromiseWrapper helpers are a library (promiseHelpers.ts), not the
+// fields return. A field returns `[map, cleanup]`. `map` receives the field's readers and returns one result per
+// reader. A field on User receives the user's JSON as `self`. A field that points to a User record loads something that
+// leads to that record, here a PromiseWrapper of the user's JSON, and returns the map for that type. The map hands each
+// reader the record once it arrives, and the runtime constructs the fields selected under the field on that record the
+// first time a reader reads it. The maps and the PromiseWrapper helpers are a library (promiseHelpers.ts), not the
 // runtime. `log` also writes to the log shown under the app.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
+  type FieldMap,
   type PromiseWrapper,
   readPromise,
   wrapResolvedValue,
@@ -21,9 +23,8 @@ import {
   applyDirectly,
   fetchDisposable,
   fetchImageDisposable,
-  type Mappable,
+  mapNonNullablePromiseWrapper,
   mapNullablePromiseWrapper,
-  mapPromiseWrapper,
 } from './promiseHelpers';
 
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const; the
@@ -42,80 +43,76 @@ export declare const User: {
   readonly friendIds: ReadonlyArray<string>;
 };
 
-// A `to User` field's value is a PromiseWrapper of the user's JSON, or of null when there is no such user. Its map,
-// `mapNullablePromiseWrapper`, hands the record over once the wrapper resolves, and never hands over null.
+// A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its map,
+// `mapNullablePromiseWrapper`, hands the record to each reader once the wrapper resolves, and never hands over null.
 
 // export const user = iso(`
 //   field Query.user to User
-// `)((): ItemCleanupPair<
-//   Mappable<PromiseWrapper<typeof User | null>, typeof User>
-// > => {
+// `)((): ItemCleanupPair<FieldMap<typeof User>> => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
-//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+//   return [mapNullablePromiseWrapper(wrapper), cancel];
 // });
-export const user = (): ItemCleanupPair<
-  Mappable<PromiseWrapper<typeof User | null>, typeof User>
-> => {
+export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
-  return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+  return [mapNullablePromiseWrapper(wrapper), cancel];
 };
 
 // Scalars are fields too. Every field receives `self`, the backing data of the record it sits on.
 
 // export const bestFriendId = iso(`
 //   field User.bestFriendId
-// `)(({
-//   self,
-// }: {
-//   readonly self: typeof User;
-// }): ItemCleanupPair<Mappable<string | null, string | null>> => [
-//   { value: self.bestFriendId, map: applyDirectly },
-//   () => {},
-// ]);
+// `)(
+//   ({
+//     self,
+//   }: {
+//     readonly self: typeof User;
+//   }): ItemCleanupPair<FieldMap<string | null>> => [
+//     applyDirectly(self.bestFriendId),
+//     () => {},
+//   ],
+// );
 export const bestFriendId = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<Mappable<string | null, string | null>> => [
-  { value: self.bestFriendId, map: applyDirectly },
+}): ItemCleanupPair<FieldMap<string | null>> => [
+  applyDirectly(self.bestFriendId),
   () => {},
 ];
 
 // export const name = iso(`
 //   field User.name
-// `)(({
-//   self,
-// }: {
-//   readonly self: typeof User;
-// }): ItemCleanupPair<Mappable<string, string>> => [
-//   { value: self.name, map: applyDirectly },
-//   () => {},
-// ]);
+// `)(
+//   ({
+//     self,
+//   }: {
+//     readonly self: typeof User;
+//   }): ItemCleanupPair<FieldMap<string>> => [applyDirectly(self.name), () => {}],
+// );
 export const name = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<Mappable<string, string>> => [
-  { value: self.name, map: applyDirectly },
-  () => {},
-];
+}): ItemCleanupPair<FieldMap<string>> => [applyDirectly(self.name), () => {}];
 
 // export const avatarUrl = iso(`
 //   field User.avatarUrl
-// `)(({
-//   self,
-// }: {
-//   readonly self: typeof User;
-// }): ItemCleanupPair<Mappable<string, string>> => [
-//   { value: self.avatarUrl, map: applyDirectly },
-//   () => {},
-// ]);
+// `)(
+//   ({
+//     self,
+//   }: {
+//     readonly self: typeof User;
+//   }): ItemCleanupPair<FieldMap<string>> => [
+//     applyDirectly(self.avatarUrl),
+//     () => {},
+//   ],
+// );
 export const avatarUrl = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<Mappable<string, string>> => [
-  { value: self.avatarUrl, map: applyDirectly },
+}): ItemCleanupPair<FieldMap<string>> => [
+  applyDirectly(self.avatarUrl),
   () => {},
 ];
 
@@ -129,43 +126,33 @@ export const avatarUrl = ({
 //   data,
 // }: {
 //   readonly data: { readonly bestFriendId: string | null };
-// }): ItemCleanupPair<
-//   Mappable<PromiseWrapper<typeof User | null>, typeof User>
-// > => {
+// }): ItemCleanupPair<FieldMap<typeof User>> => {
 //   if (data.bestFriendId == null) {
 //     return [
-//       {
-//         value: wrapResolvedValue<typeof User | null>(null),
-//         map: mapNullablePromiseWrapper,
-//       },
+//       mapNullablePromiseWrapper(wrapResolvedValue<typeof User | null>(null)),
 //       () => {},
 //     ];
 //   }
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>(
 //     `/users/${data.bestFriendId}`,
 //   );
-//   return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+//   return [mapNullablePromiseWrapper(wrapper), cancel];
 // });
 export const bestFriend = ({
   data,
 }: {
   readonly data: { readonly bestFriendId: string | null };
-}): ItemCleanupPair<
-  Mappable<PromiseWrapper<typeof User | null>, typeof User>
-> => {
+}): ItemCleanupPair<FieldMap<typeof User>> => {
   if (data.bestFriendId == null) {
     return [
-      {
-        value: wrapResolvedValue<typeof User | null>(null),
-        map: mapNullablePromiseWrapper,
-      },
+      mapNullablePromiseWrapper(wrapResolvedValue<typeof User | null>(null)),
       () => {},
     ];
   }
   const [wrapper, cancel] = fetchDisposable<typeof User | null>(
     `/users/${data.bestFriendId}`,
   );
-  return [{ value: wrapper, map: mapNullablePromiseWrapper }, cancel];
+  return [mapNullablePromiseWrapper(wrapper), cancel];
 };
 
 /** An `img` of `url`, `size` pixels wide. */
@@ -187,15 +174,10 @@ function avatarImage(url: string, size: number): HTMLElement {
 //   data,
 // }: {
 //   readonly data: { readonly avatarUrl: string };
-// }): ItemCleanupPair<
-//   Mappable<Component<{ size: number }>, Component<{ size: number }>>
-// > => {
+// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
 //   log('creating Avatar');
 //   return [
-//     {
-//       value: ({ size }) => avatarImage(data.avatarUrl, size),
-//       map: applyDirectly,
-//     },
+//     applyDirectly(({ size }) => avatarImage(data.avatarUrl, size)),
 //     () => log('destroying Avatar'),
 //   ];
 // });
@@ -203,21 +185,16 @@ export const Avatar = ({
   data,
 }: {
   readonly data: { readonly avatarUrl: string };
-}): ItemCleanupPair<
-  Mappable<Component<{ size: number }>, Component<{ size: number }>>
-> => {
+}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
   log('creating Avatar');
   return [
-    {
-      value: ({ size }) => avatarImage(data.avatarUrl, size),
-      map: applyDirectly,
-    },
+    applyDirectly(({ size }) => avatarImage(data.avatarUrl, size)),
     () => log('destroying Avatar'),
   ];
 };
 
-// The value is a PromiseWrapper of the image's URL, which resolves once the image is loaded. Its map is
-// `mapPromiseWrapper`, the map of a PromiseWrapper that is never null.
+// The field loads a PromiseWrapper of the image's URL, which resolves once the image is loaded. Its map is
+// `mapNonNullablePromiseWrapper`, the map of a PromiseWrapper that is never null.
 
 // export const image = iso(`
 //   field User.image {
@@ -227,17 +204,17 @@ export const Avatar = ({
 //   data,
 // }: {
 //   readonly data: { readonly avatarUrl: string };
-// }): ItemCleanupPair<Mappable<PromiseWrapper<string>, string>> => {
+// }): ItemCleanupPair<FieldMap<string>> => {
 //   const [wrapper, cancel] = fetchImageDisposable(data.avatarUrl);
-//   return [{ value: wrapper, map: mapPromiseWrapper }, cancel];
+//   return [mapNonNullablePromiseWrapper(wrapper), cancel];
 // });
 export const image = ({
   data,
 }: {
   readonly data: { readonly avatarUrl: string };
-}): ItemCleanupPair<Mappable<PromiseWrapper<string>, string>> => {
+}): ItemCleanupPair<FieldMap<string>> => {
   const [wrapper, cancel] = fetchImageDisposable(data.avatarUrl);
-  return [{ value: wrapper, map: mapPromiseWrapper }, cancel];
+  return [mapNonNullablePromiseWrapper(wrapper), cancel];
 };
 
 // Avatar renders as soon as the URL exists; FriendAvatar waits until the image is loaded.
@@ -250,15 +227,10 @@ export const image = ({
 //   data,
 // }: {
 //   readonly data: { readonly image: PromiseWrapper<string> };
-// }): ItemCleanupPair<
-//   Mappable<Component<{ size: number }>, Component<{ size: number }>>
-// > => {
+// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
 //   log('creating FriendAvatar');
 //   return [
-//     {
-//       value: ({ size }) => avatarImage(readPromise(data.image), size),
-//       map: applyDirectly,
-//     },
+//     applyDirectly(({ size }) => avatarImage(readPromise(data.image), size)),
 //     () => log('destroying FriendAvatar'),
 //   ];
 // });
@@ -266,15 +238,10 @@ export const FriendAvatar = ({
   data,
 }: {
   readonly data: { readonly image: PromiseWrapper<string> };
-}): ItemCleanupPair<
-  Mappable<Component<{ size: number }>, Component<{ size: number }>>
-> => {
+}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
   log('creating FriendAvatar');
   return [
-    {
-      value: ({ size }) => avatarImage(readPromise(data.image), size),
-      map: applyDirectly,
-    },
+    applyDirectly(({ size }) => avatarImage(readPromise(data.image), size)),
     () => log('destroying FriendAvatar'),
   ];
 };
@@ -295,30 +262,26 @@ export const FriendAvatar = ({
 //     readonly name: string;
 //     readonly FriendAvatar: Component<{ size: number }>;
 //   };
-// }): ItemCleanupPair<
-//   Mappable<Component<{ size: number }>, Component<{ size: number }>>
-// > => {
+// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
 //   log('creating FriendCard');
 //   return [
-//     {
-//       value: ({ size }) =>
-//         element(
-//           'span',
-//           { display: 'flex', alignItems: 'center', gap: '8px' },
-//           element('span', { width: '40px' }, data.name),
-//           boundary(
-//             {
-//               width: '120px',
-//               height: `${size}px`,
-//               display: 'flex',
-//               alignItems: 'center',
-//             },
-//             'Loading image...',
-//             () => data.FriendAvatar({ size }),
-//           ),
+//     applyDirectly(({ size }) =>
+//       element(
+//         'span',
+//         { display: 'flex', alignItems: 'center', gap: '8px' },
+//         element('span', { width: '40px' }, data.name),
+//         boundary(
+//           {
+//             width: '120px',
+//             height: `${size}px`,
+//             display: 'flex',
+//             alignItems: 'center',
+//           },
+//           'Loading image...',
+//           () => data.FriendAvatar({ size }),
 //         ),
-//       map: applyDirectly,
-//     },
+//       ),
+//     ),
 //     () => log('destroying FriendCard'),
 //   ];
 // });
@@ -329,30 +292,26 @@ export const FriendCard = ({
     readonly name: string;
     readonly FriendAvatar: Component<{ size: number }>;
   };
-}): ItemCleanupPair<
-  Mappable<Component<{ size: number }>, Component<{ size: number }>>
-> => {
+}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
   log('creating FriendCard');
   return [
-    {
-      value: ({ size }) =>
-        element(
-          'span',
-          { display: 'flex', alignItems: 'center', gap: '8px' },
-          element('span', { width: '40px' }, data.name),
-          boundary(
-            {
-              width: '120px',
-              height: `${size}px`,
-              display: 'flex',
-              alignItems: 'center',
-            },
-            'Loading image...',
-            () => data.FriendAvatar({ size }),
-          ),
+    applyDirectly(({ size }) =>
+      element(
+        'span',
+        { display: 'flex', alignItems: 'center', gap: '8px' },
+        element('span', { width: '40px' }, data.name),
+        boundary(
+          {
+            width: '120px',
+            height: `${size}px`,
+            display: 'flex',
+            alignItems: 'center',
+          },
+          'Loading image...',
+          () => data.FriendAvatar({ size }),
         ),
-      map: applyDirectly,
-    },
+      ),
+    ),
     () => log('destroying FriendCard'),
   ];
 };

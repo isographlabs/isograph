@@ -6,9 +6,13 @@ export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 export type LoadPlanStep = ConstructFieldStep | BuildDataStep;
 
 /**
- * Calls a field's function once. `dataIndex` names the `BuildData` step for the field's own braces. `nested`
- * is not null when braces are written under the field: `steps` is the plan for each record the field's value leads
- * to, and `readerSelectionSets` has one entry per distinct braces written under it.
+ * Calls a field's function once, then calls the function it returns with the field's readers. Each reader's result is
+ * appended to the plan's values. `dataIndex` is the position, among those values, of the object for the field's own
+ * braces.
+ *
+ * `nested` is null when every reader wrote no braces under the field. The field then has one result. Otherwise `steps`
+ * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
+ * braces written under the field, and a `NoSelectionSet` entry when some reader wrote none.
  */
 export type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -17,11 +21,17 @@ export type ConstructFieldStep = {
   readonly dataIndex: number | null;
   readonly nested: {
     readonly steps: LoadPlan;
-    readonly readerSelectionSets: ReadonlyArray<SelectionSet>;
+    readonly readers: ReadonlyArray<
+      | { readonly kind: 'NoSelectionSet' }
+      | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
+    >;
   } | null;
 };
 
-/** Builds the object for a field's own braces, which a later `ConstructField` step receives as `data`. */
+/**
+ * Builds the object for a field's own braces and appends it to the plan's values. A later `ConstructField` step
+ * receives it as `data`.
+ */
 export type BuildDataStep = {
   readonly kind: 'BuildData';
   readonly selectionSet: SelectionSet;
@@ -40,28 +50,11 @@ export type Args = ReadonlyArray<{
 
 export type SelectionSet = ReadonlyArray<Selection>;
 
-/**
- * What one alias of a selection-set object gets, read from the run of the plan the selection set is built from.
- *
- * A selection without braces under it is a `FieldValue`. `fieldIndex` names a `ConstructField` step, and the alias gets
- * that field's value.
- *
- * A selection with braces under it is an `AppliedSelectionSet`. The alias gets the field's value with each record
- * replaced by the object for those braces. `appliedSelectionSetIndex` is its position among the run's applied
- * selection sets: the number of `readerSelectionSets` entries of the earlier steps of the same plan, plus the entry's
- * index within its own field.
- */
-type Selection =
-  | {
-      readonly kind: 'FieldValue';
-      readonly alias: SelectionName;
-      readonly fieldIndex: number;
-    }
-  | {
-      readonly kind: 'AppliedSelectionSet';
-      readonly alias: SelectionName;
-      readonly appliedSelectionSetIndex: number;
-    };
+/** What one alias of a selection-set object gets: the value at `valueIndex` among the values of the plan it reads. */
+type Selection = {
+  readonly alias: SelectionName;
+  readonly valueIndex: number;
+};
 
 export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
@@ -94,31 +87,31 @@ export type FieldInput = {
   readonly self: unknown;
 };
 
-export type FieldFn = (input: never) => ItemCleanupPair<{
-  readonly value: unknown;
-  readonly map: (value: never, getSelectionSet: never) => unknown;
-}>;
+/** What one reader of a field asked for. `NoSelectionSet` is a selection of the field without braces. */
+export type Reader<R> =
+  | { readonly kind: 'NoSelectionSet' }
+  | { readonly kind: 'SelectionSet'; readonly read: (record: R) => unknown };
 
-type ValueAndMap = {
-  readonly value: unknown;
-  readonly map: (
-    value: unknown,
-    getSelectionSet: (record: unknown) => unknown,
-  ) => unknown;
-};
+/**
+ * What a field constructs: a function that returns one result per reader, in order. `R` is the type of the records the
+ * field leads to.
+ *
+ * For a `SelectionSet` reader, the result has each record replaced by `reader.read(record)`. For a `NoSelectionSet`
+ * reader, the result is whatever the field gives a reader that wrote no braces.
+ */
+export type FieldMap<R> = (
+  readers: ReadonlyArray<Reader<R>>,
+) => ReadonlyArray<unknown>;
 
-type RunnableField = (input: FieldInput) => ItemCleanupPair<ValueAndMap>;
+export type FieldFn = (
+  input: never,
+) => ItemCleanupPair<(readers: never) => ReadonlyArray<unknown>>;
 
-/** One execution of one plan on one record. */
-type Run = {
-  /** By step index. */
-  readonly values: ReadonlyArray<unknown>;
-  /**
-   * One element per entry of the `readerSelectionSets` of each field with braces under it, in step order: the field's
-   * value with each record replaced by that entry's object.
-   */
-  readonly appliedSelectionSets: ReadonlyArray<unknown>;
-};
+type RunnableField = (input: FieldInput) => ItemCleanupPair<FieldMap<unknown>>;
+
+const noSelectionSetReaders: ReadonlyArray<Reader<unknown>> = [
+  { kind: 'NoSelectionSet' },
+];
 
 export function loadEntrypoint(
   plan: LoadPlan,
@@ -126,35 +119,34 @@ export function loadEntrypoint(
   record: unknown,
 ): ItemCleanupPair<unknown> {
   const cleanups: Array<CleanupFn> = [];
-  const { values } = runPlan(plan, variables, record, cleanups);
+  const values = runPlan(plan, variables, record, cleanups);
   return [values[values.length - 1], () => disposeInReverse(cleanups)];
 }
 
-/** Runs each step of `plan` on `record`. Appends each field's cleanup to `cleanups`. */
+/**
+ * Runs each step of `plan` on `record` and returns the plan's values: one per reader of each field, and one per
+ * `BuildData` step, in step order. Appends each field's cleanup to `cleanups`.
+ */
 function runPlan(
   plan: LoadPlan,
   variables: Variables,
   record: unknown,
   cleanups: Array<CleanupFn>,
-): Run {
+): ReadonlyArray<unknown> {
   const values: Array<unknown> = [];
-  const appliedSelectionSets: Array<unknown> = [];
-  const run: Run = { values, appliedSelectionSets };
   for (const step of plan) {
     switch (step.kind) {
       case 'ConstructField': {
-        const [item, cleanup] = (step.field as RunnableField)({
+        const [map, cleanup] = (step.field as RunnableField)({
           data: step.dataIndex == null ? null : values[step.dataIndex],
           parameters: substitute(step.args, variables),
           self: record,
         });
         if (step.nested == null) {
           cleanups.push(cleanup);
+          values.push(map(noSelectionSetReaders)[0]);
         } else {
-          const {
-            steps: nestedSteps,
-            readerSelectionSets: nestedReaderSelectionSets,
-          } = step.nested;
+          const { steps: nestedSteps, readers: nestedReaders } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
           // cleanups of the steps that run after this field.
           const nestedCleanups: Array<CleanupFn> = [];
@@ -162,61 +154,62 @@ function runPlan(
             disposeInReverse(nestedCleanups);
             cleanup();
           });
-          // On each record the field's value leads to, run the nested steps, which construct every field of the
-          // merged selection set once. Then build each reader's object from that one run.
-          const objects = item.map(item.value, (target) => {
-            const nestedRun = runPlan(
-              nestedSteps,
-              variables,
-              target,
-              nestedCleanups,
-            );
-            return nestedReaderSelectionSets.map((selectionSet) =>
-              selectionData(selectionSet, nestedRun),
-            );
-          });
-          for (
-            let index = 0;
-            index < nestedReaderSelectionSets.length;
-            index++
-          ) {
-            appliedSelectionSets.push(
-              // This relies on `map` composing: `objectsOfRecord` is what the function above returned for one record.
-              item.map(
-                objects,
-                (objectsOfRecord) =>
-                  (objectsOfRecord as ReadonlyArray<unknown>)[index],
-              ),
-            );
-          }
+          // The nested steps run on a record the first time a reader reads it. Every reader's object for that record
+          // is built from that one run.
+          const nestedValuesByRecord = new Map<
+            unknown,
+            ReadonlyArray<unknown>
+          >();
+          const nestedValuesOf = (target: unknown): ReadonlyArray<unknown> => {
+            let nestedValues = nestedValuesByRecord.get(target);
+            if (nestedValues === undefined) {
+              nestedValues = runPlan(
+                nestedSteps,
+                variables,
+                target,
+                nestedCleanups,
+              );
+              nestedValuesByRecord.set(target, nestedValues);
+            }
+            return nestedValues;
+          };
+          values.push(
+            ...map(
+              nestedReaders.map((reader): Reader<unknown> => {
+                switch (reader.kind) {
+                  case 'NoSelectionSet':
+                    return reader;
+                  case 'SelectionSet': {
+                    const { selectionSet } = reader;
+                    return {
+                      kind: 'SelectionSet',
+                      read: (target) =>
+                        selectionData(selectionSet, nestedValuesOf(target)),
+                    };
+                  }
+                }
+              }),
+            ),
+          );
         }
-        values.push(item.value);
         break;
       }
       case 'BuildData': {
-        values.push(selectionData(step.selectionSet, run));
+        values.push(selectionData(step.selectionSet, values));
         break;
       }
     }
   }
-  return run;
+  return values;
 }
 
 function selectionData(
   selectionSet: SelectionSet,
-  run: Run,
+  values: ReadonlyArray<unknown>,
 ): { readonly [alias: SelectionName]: unknown } {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const selection of selectionSet) {
-    switch (selection.kind) {
-      case 'FieldValue':
-        data[selection.alias] = run.values[selection.fieldIndex];
-        break;
-      case 'AppliedSelectionSet':
-        data[selection.alias] =
-          run.appliedSelectionSets[selection.appliedSelectionSetIndex];
-        break;
-    }
+  for (const { alias, valueIndex } of selectionSet) {
+    data[alias] = values[valueIndex];
   }
   return data;
 }

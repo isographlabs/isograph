@@ -1,10 +1,11 @@
-// A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one, with `Mappable`,
+// A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one, with
 // `applyDirectly` and `mapNullablePromiseWrapper` copied from demos/construction/src/HomePage.tsx.
 // The maps the fields return, the PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend
 // on PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a
 // value, not to a field.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
+  type FieldMap,
   NOT_SET,
   type NotSet,
   type PromiseWrapper,
@@ -13,31 +14,49 @@ import {
 } from '@isograph/runtime';
 import { log } from './log';
 
-/**
- * What a field constructs: its value, and how a function of a record applies to that value. `R` is the record type the
- * function runs on. The result of `map` depends on `T`, which TypeScript cannot name per `map`, so it is `unknown`;
- * each reader's `data` type states it. `map` also accepts its own result as `value`, with a function of what the
- * earlier function returned.
- */
-export type Mappable<V, R> = {
-  readonly value: V;
-  readonly map: <T>(value: V, getSelectionSet: (record: R) => T) => unknown;
-};
-
 /** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
-export const applyDirectly = <V, T>(
-  value: V,
-  getSelectionSet: (record: V) => T,
-): T => getSelectionSet(value);
+export const applyDirectly =
+  <V>(value: V): FieldMap<V> =>
+  (readers) =>
+    readers.map((reader) => {
+      switch (reader.kind) {
+        case 'NoSelectionSet':
+          return value;
+        case 'SelectionSet':
+          return reader.read(value);
+      }
+    });
 
-/** The map of a wrapper of a nullable record: the selection set runs on the record once it resolves, unless it is null. */
-export const mapNullablePromiseWrapper = <R, T>(
-  wrapper: PromiseWrapper<R | null>,
-  getSelectionSet: (record: R) => T,
-): PromiseWrapper<T | null> =>
-  mapPromiseWrapper(wrapper, (record) =>
-    record == null ? null : getSelectionSet(record),
-  );
+/**
+ * The map of a wrapper of a nullable record: a reader with a selection set gets a wrapper of its object, or of null
+ * when the record is null.
+ */
+export const mapNullablePromiseWrapper =
+  <R>(wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
+  (readers) =>
+    readers.map((reader) => {
+      switch (reader.kind) {
+        case 'NoSelectionSet':
+          return wrapper;
+        case 'SelectionSet':
+          return mapPromiseWrapper(wrapper, (record) =>
+            record == null ? null : reader.read(record),
+          );
+      }
+    });
+
+/** The map of a wrapper of a record that is never null: a reader with a selection set gets a wrapper of its object. */
+export const mapNonNullablePromiseWrapper =
+  <R>(wrapper: PromiseWrapper<R>): FieldMap<R> =>
+  (readers) =>
+    readers.map((reader) => {
+      switch (reader.kind) {
+        case 'NoSelectionSet':
+          return wrapper;
+        case 'SelectionSet':
+          return mapPromiseWrapper(wrapper, (record) => reader.read(record));
+      }
+    });
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has
