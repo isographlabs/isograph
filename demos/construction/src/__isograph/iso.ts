@@ -3,9 +3,9 @@
 // receives, and what it returns. This demo has no Babel plugin, so the call runs, and `iso` returns the function it is
 // given.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { PromiseWrapper } from '@isograph/runtime';
+import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
 import type { Component } from '../component';
-import type { FieldMap, Query, User } from '../HomePage';
+import type { Query, User } from '../HomePage';
 
 type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
