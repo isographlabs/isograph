@@ -24,7 +24,7 @@ let loadPlan: LoadPlan | null = null;
 // on the Query record
 export default (): LoadPlan =>
   (loadPlan ??= [
-    // value 0
+    // step 0
     {
       kind: 'ConstructField',
       field: order,
@@ -33,14 +33,14 @@ export default (): LoadPlan =>
       nested: {
         // on the order's record
         steps: [
-          // value 0
+          // step 0
           {
             kind: 'ConstructOpaqueField',
             field: customer,
             args: [],
             data: null,
           },
-          // value 1
+          // step 1
           {
             kind: 'ConstructField',
             field: lines,
@@ -49,109 +49,109 @@ export default (): LoadPlan =>
             nested: {
               // on each line's record
               steps: [
-                // value 0
+                // step 0
                 {
                   kind: 'ConstructOpaqueField',
                   field: unitPrice,
                   args: [],
                   data: null,
                 },
-                // value 1
+                // step 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: quantity,
                   args: [],
                   data: null,
                 },
-                // value 2
+                // step 2
                 {
                   kind: 'ConstructOpaqueField',
                   field: lineTotal,
                   args: [],
                   // lineTotal's braces: { unitPrice quantity }
                   data: [
-                    { alias: 'unitPrice' as SelectionName, valueIndex: 0 },
-                    { alias: 'quantity' as SelectionName, valueIndex: 1 },
+                    { kind: 'OpaqueField', alias: 'unitPrice' as SelectionName, stepIndex: 0 },
+                    { kind: 'OpaqueField', alias: 'quantity' as SelectionName, stepIndex: 1 },
                   ],
                 },
               ],
               readers: [
-                // value 1. The braces under `lines` in subtotal: { lineTotal }
+                // reader 0. The braces under `lines` in subtotal: { lineTotal }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'lineTotal' as SelectionName, valueIndex: 2 }],
+                  selectionSet: [{ kind: 'OpaqueField', alias: 'lineTotal' as SelectionName, stepIndex: 2 }],
                 },
               ],
             },
           },
-          // value 2
+          // step 2
           {
             kind: 'ConstructOpaqueField',
             field: subtotal,
             args: [],
             // subtotal's braces: { lines { lineTotal } }
-            data: [{ alias: 'lines' as SelectionName, valueIndex: 1 }],
+            data: [{ kind: 'Field', alias: 'lines' as SelectionName, stepIndex: 1, readerIndex: 0 }],
           },
-          // value 3
+          // step 3
           {
             kind: 'ConstructOpaqueField',
             field: tax,
             args: [],
             // tax's braces: { subtotal }
-            data: [{ alias: 'subtotal' as SelectionName, valueIndex: 2 }],
+            data: [{ kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 }],
           },
-          // value 4
+          // step 4
           {
             kind: 'ConstructOpaqueField',
             field: total,
             args: [],
             // total's braces: { subtotal tax }
             data: [
-              { alias: 'subtotal' as SelectionName, valueIndex: 2 },
-              { alias: 'tax' as SelectionName, valueIndex: 3 },
+              { kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 },
+              { kind: 'OpaqueField', alias: 'tax' as SelectionName, stepIndex: 3 },
             ],
           },
-          // value 5
+          // step 5
           {
             kind: 'ConstructOpaqueField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             data: null,
           },
-          // value 6
+          // step 6
           {
             kind: 'ConstructOpaqueField',
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             // convertedTotal's braces: { total exchangeRate(currency: $currency) }
             data: [
-              { alias: 'total' as SelectionName, valueIndex: 4 },
-              { alias: 'exchangeRate' as SelectionName, valueIndex: 5 },
+              { kind: 'OpaqueField', alias: 'total' as SelectionName, stepIndex: 4 },
+              { kind: 'OpaqueField', alias: 'exchangeRate' as SelectionName, stepIndex: 5 },
             ],
           },
         ],
         readers: [
-          // value 0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
+          // reader 0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
           // "EUR") }
           {
             kind: 'SelectionSet',
             selectionSet: [
-              { alias: 'customer' as SelectionName, valueIndex: 0 },
-              { alias: 'subtotal' as SelectionName, valueIndex: 2 },
-              { alias: 'tax' as SelectionName, valueIndex: 3 },
-              { alias: 'total' as SelectionName, valueIndex: 4 },
-              { alias: 'convertedTotal' as SelectionName, valueIndex: 6 },
+              { kind: 'OpaqueField', alias: 'customer' as SelectionName, stepIndex: 0 },
+              { kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 },
+              { kind: 'OpaqueField', alias: 'tax' as SelectionName, stepIndex: 3 },
+              { kind: 'OpaqueField', alias: 'total' as SelectionName, stepIndex: 4 },
+              { kind: 'OpaqueField', alias: 'convertedTotal' as SelectionName, stepIndex: 6 },
             ],
           },
         ],
       },
     },
-    // value 1
+    // step 1
     {
       kind: 'ConstructOpaqueField',
       field: OrderSummary,
       args: [],
       // OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-      data: [{ alias: 'order' as SelectionName, valueIndex: 0 }],
+      data: [{ kind: 'Field', alias: 'order' as SelectionName, stepIndex: 0, readerIndex: 0 }],
     },
   ]);
