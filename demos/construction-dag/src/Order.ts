@@ -2,19 +2,19 @@
 // (OrderSummary.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment directly above
 // the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and every field,
 // scalars included, is declared in these files. The runtime knows nothing about time or about what fields return. A
-// field declared without `to` returns its value. A field declared with `to` returns `{ noSelectionSet, construct,
-// selectionSet }`. A field declared `@disposable` returns a pair of that and a cleanup, and a field without the
-// directive has no cleanup. `noSelectionSet` returns what a reader that wrote no braces under the field gets.
-// `construct` is called once when some reader wrote braces under the field. It receives `constructRecord`, which
-// constructs the fields selected on one record and returns them with their cleanup, calls it once on each record the
-// field leads to, and returns the results in the field's own structure with one cleanup for them. `selectionSet` is
-// called once for each reader that wrote braces, with what `construct` returned and that reader's `read` function, and
-// returns that reader's result. A field on Order receives the order's JSON as `self`. A field that points to a record
-// loads something that leads to that record, and returns the `construct` and `selectionSet` functions for that type.
-// The fields selected under the field are constructed on that record once it arrives. Every derived value is computed
-// in its field's constructor, once its inputs resolve; reading a value computes nothing. `logged` logs the constructor
-// and destructor call of a field declared `@disposable`; `log` logs each other constructor call and each computed
-// value.
+// field declared without `to` returns its value. A field declared with `to` returns `{ noSelectionSet,
+// mergedSelectionSet, readerSelectionSet }`. A field declared `@disposable` returns a pair of that and a cleanup, and a
+// field without the directive has no cleanup. `noSelectionSet` returns what a reader that wrote no braces under the
+// field gets. `mergedSelectionSet` is called once when some reader wrote braces under the field. It receives
+// `constructRecord`, which constructs the fields selected on one record and returns them with their cleanup, calls it
+// once on each record the field leads to, and returns the results in the field's own structure with one cleanup for
+// them. `readerSelectionSet` is called once for each reader that wrote braces, with what `mergedSelectionSet` returned
+// and that reader's `read` function, and returns that reader's result. A field on Order receives the order's JSON as
+// `self`. A field that points to a record loads something that leads to that record, and returns the
+// `mergedSelectionSet` and `readerSelectionSet` functions for that type. The fields selected under the field are
+// constructed on that record once it arrives. Every derived value is computed in its field's constructor, once its
+// inputs resolve; reading a value computes nothing. `logged` logs the constructor and destructor call of a field
+// declared `@disposable`; `log` logs each other constructor call and each computed value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import type { ConstructedField, PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
@@ -45,7 +45,7 @@ export declare const Order: {
   }>;
 };
 
-// A `to Order` field loads a PromiseWrapper of the order's JSON. Its `construct` function, from
+// A `to Order` field loads a PromiseWrapper of the order's JSON. Its `mergedSelectionSet` function, from
 // `constructInNonNullablePromiseWrapper`, constructs the fields on the record once the wrapper resolves.
 
 // export const order = iso(`
@@ -63,8 +63,8 @@ export declare const Order: {
 //       return [
 //         {
 //           noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
-//           construct: constructInNonNullablePromiseWrapper(wrapper),
-//           selectionSet: mapNonNullablePromiseWrapper,
+//           mergedSelectionSet: constructInNonNullablePromiseWrapper(wrapper),
+//           readerSelectionSet: mapNonNullablePromiseWrapper,
 //         },
 //         cancel,
 //       ];
@@ -82,8 +82,8 @@ export const order = ({
     return [
       {
         noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
-        construct: constructInNonNullablePromiseWrapper(wrapper),
-        selectionSet: mapNonNullablePromiseWrapper,
+        mergedSelectionSet: constructInNonNullablePromiseWrapper(wrapper),
+        readerSelectionSet: mapNonNullablePromiseWrapper,
       },
       cancel,
     ];
@@ -134,7 +134,7 @@ export const exchangeRate = ({
 type LineItem = { readonly lineTotal: PromiseWrapper<number> };
 
 /**
- * The `construct` function of a field that leads to a list of records.
+ * The `mergedSelectionSet` function of a field that leads to a list of records.
  */
 const constructInList =
   <R>(list: ReadonlyArray<R>) =>
@@ -144,7 +144,7 @@ const constructInList =
     joinCleanups(...list.map(constructRecord));
 
 /**
- * The `selectionSet` function of such a field. A reader gets a list with its object for each record.
+ * The `readerSelectionSet` function of such a field. A reader gets a list with its object for each record.
  */
 const mapList = <C, T extends object>(
   constructed: ReadonlyArray<C>,
@@ -152,11 +152,11 @@ const mapList = <C, T extends object>(
 ): ReadonlyArray<T> => constructed.map(read);
 
 // A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
-// list is the business of the field's `construct` and `selectionSet` functions. The lines are on the order's record.
-// For each line, the field starts the product fetch when it is constructed, so the product fetches start in parallel.
-// The value is one OrderLine record per line, whose backing data holds that fetch, and `construct` constructs the
-// fields selected under `lines` on each of them, and returns one cleanup for all of them. The field's own cleanup
-// cancels every fetch that has not ended.
+// list is the business of the field's `mergedSelectionSet` and `readerSelectionSet` functions. The lines are on the
+// order's record. For each line, the field starts the product fetch when it is constructed, so the product fetches
+// start in parallel. The value is one OrderLine record per line, whose backing data holds that fetch, and
+// `mergedSelectionSet` constructs the fields selected under `lines` on each of them, and returns one cleanup for all of
+// them. The field's own cleanup cancels every fetch that has not ended.
 
 // export const lines = iso(`
 //   field Order.lines to Array<OrderLine> @disposable
@@ -180,8 +180,8 @@ const mapList = <C, T extends object>(
 //       return [
 //         {
 //           noSelectionSet: () => orderLines.length,
-//           construct: constructInList(orderLines),
-//           selectionSet: mapList,
+//           mergedSelectionSet: constructInList(orderLines),
+//           readerSelectionSet: mapList,
 //         },
 //         cancel,
 //       ];
@@ -206,8 +206,8 @@ export const lines = ({
     return [
       {
         noSelectionSet: () => orderLines.length,
-        construct: constructInList(orderLines),
-        selectionSet: mapList,
+        mergedSelectionSet: constructInList(orderLines),
+        readerSelectionSet: mapList,
       },
       cancel,
     ];

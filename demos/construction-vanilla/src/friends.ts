@@ -25,8 +25,8 @@ export type Friend = PromiseWrapper<{
 } | null>;
 
 /**
- * The `construct` function of a field that leads to a list of records, each through a wrapper of its own, where a
- * record can be null.
+ * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
+ * where a record can be null.
  */
 const constructInListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
@@ -40,8 +40,8 @@ const constructInListOfNullablePromiseWrappers =
     );
 
 /**
- * The `selectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or of
- * null.
+ * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
+ * of null.
  */
 const mapListOfNullablePromiseWrappers = <C, T extends object>(
   constructed: ReadonlyArray<PromiseWrapper<C | null>>,
@@ -50,11 +50,11 @@ const mapListOfNullablePromiseWrappers = <C, T extends object>(
   constructed.map((wrapper) => mapNullablePromiseWrapper(wrapper, read));
 
 // A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
-// list is the business of the field's `construct` and `selectionSet` functions. The ids are on the user's record, so
-// the list exists as soon as the field does. Each friend is its own request, and all friends start in parallel when the
-// field is constructed. The value is one PromiseWrapper of the friend's JSON per id, and `construct` constructs the
-// fields selected under `friends` on each friend's record once it arrives, and returns one cleanup for all of them. The
-// field's own cleanup cancels every request that has not ended.
+// list is the business of the field's `mergedSelectionSet` and `readerSelectionSet` functions. The ids are on the
+// user's record, so the list exists as soon as the field does. Each friend is its own request, and all friends start in
+// parallel when the field is constructed. The value is one PromiseWrapper of the friend's JSON per id, and
+// `mergedSelectionSet` constructs the fields selected under `friends` on each friend's record once it arrives, and
+// returns one cleanup for all of them. The field's own cleanup cancels every request that has not ended.
 
 // export const friends = iso(`
 //   field User.friends to Array<User> @disposable
@@ -74,8 +74,8 @@ const mapListOfNullablePromiseWrappers = <C, T extends object>(
 //         wrappers.map((wrapper) =>
 //           mapPromiseWrapper(wrapper, (record) => record != null),
 //         ),
-//       construct: constructInListOfNullablePromiseWrappers(wrappers),
-//       selectionSet: mapListOfNullablePromiseWrappers,
+//       mergedSelectionSet: constructInListOfNullablePromiseWrappers(wrappers),
+//       readerSelectionSet: mapListOfNullablePromiseWrappers,
 //     },
 //     cancel,
 //   ];
@@ -96,8 +96,8 @@ export const friends = ({
         wrappers.map((wrapper) =>
           mapPromiseWrapper(wrapper, (record) => record != null),
         ),
-      construct: constructInListOfNullablePromiseWrappers(wrappers),
-      selectionSet: mapListOfNullablePromiseWrappers,
+      mergedSelectionSet: constructInListOfNullablePromiseWrappers(wrappers),
+      readerSelectionSet: mapListOfNullablePromiseWrappers,
     },
     cancel,
   ];

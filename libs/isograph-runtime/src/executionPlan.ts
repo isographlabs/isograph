@@ -20,9 +20,10 @@ type ExecutionPlanStep =
  * When `selectedWithoutSelectionSet` is true, some reader wrote no braces under the field, and the step appends what
  * the field's `noSelectionSet` function returns.
  *
- * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's `construct`
- * function once, which runs `nested.steps` on each record the field leads to. It then calls the field's `selectionSet`
- * function once for each entry of `nested.selectionSets` and appends each result, in order.
+ * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's
+ * `mergedSelectionSet` function once, which runs `nested.steps` on each record the field leads to. It then calls the
+ * field's `readerSelectionSet` function once for each entry of `nested.selectionSets` and appends each result, in
+ * order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -134,24 +135,24 @@ type FieldInput = {
  *
  * `noSelectionSet` returns what the field gives a reader that wrote no braces under it. It is called at most once.
  *
- * `construct` is called at most once, when some reader wrote braces under the field. It calls `constructRecord` once on
- * each record the field leads to. `constructRecord` constructs the fields selected on that record and returns them in a
- * pair with their cleanup. `construct` returns the results in the field's own structure, in a pair with a cleanup for
- * them. Whoever calls `constructRecord` owns the cleanup it returns.
+ * `mergedSelectionSet` is called at most once, when some reader wrote braces under the field. It calls
+ * `constructRecord` once on each record the field leads to. `constructRecord` constructs the fields selected on that
+ * record and returns them in a pair with their cleanup. `mergedSelectionSet` returns the results in the field's own
+ * structure, in a pair with a cleanup for them. Whoever calls `constructRecord` owns the cleanup it returns.
  *
- * `selectionSet` is called once for each reader that wrote braces under the field, with what `construct` returned as
- * `constructed`. `read` returns that reader's object for the fields constructed on one record, which is never null. The
- * result has each record's constructed fields replaced by `read` of them.
+ * `readerSelectionSet` is called once for each reader that wrote braces under the field, with what `mergedSelectionSet`
+ * returned as `constructed`. `read` returns that reader's object for the fields constructed on one record, which is
+ * never null. The result has each record's constructed fields replaced by `read` of them.
  *
- * `TConstructed` is the type of what `construct` returns. It is `never` where a field's function is checked against
- * this type, so that a `selectionSet` with any first parameter is accepted.
+ * `TConstructed` is the type of what `mergedSelectionSet` returns. It is `never` where a field's function is checked
+ * against this type, so that a `readerSelectionSet` with any first parameter is accepted.
  */
 export type ConstructedField<R, TConstructed = never> = {
   readonly noSelectionSet: () => unknown;
-  readonly construct: <C>(
+  readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<unknown>;
-  readonly selectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T extends object>(
     constructed: TConstructed,
     read: (constructedRecord: C) => T,
   ) => unknown;
@@ -166,23 +167,23 @@ export const applyDirectly = <V, R>(
   record: R,
 ): {
   readonly noSelectionSet: () => V;
-  readonly construct: <C>(
+  readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<C>;
-  readonly selectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T extends object>(
     constructed: C,
     read: (constructedRecord: C) => T,
   ) => T;
 } => ({
   noSelectionSet: () => value,
-  construct: (constructRecord) => constructRecord(record),
-  selectionSet: (constructed, read) => read(constructed),
+  mergedSelectionSet: (constructRecord) => constructRecord(record),
+  readerSelectionSet: (constructed, read) => read(constructed),
 });
 
 // The type of a step's field is each of these with `never` as its input, which every field's function is assignable to.
 // The executor calls a field through the same type with `FieldInput` as its input. For a field declared with `to`,
-// `TConstructed` is `never` on a step and `unknown` at the call, where the executor hands what `construct` returned
-// back to `selectionSet`.
+// `TConstructed` is `never` on a step and `unknown` at the call, where the executor hands what `mergedSelectionSet`
+// returned back to `readerSelectionSet`.
 
 type FieldFn<TInput, TConstructed> = (
   input: TInput,
@@ -298,12 +299,12 @@ function pushSelectionSetResults(
   variables: Variables,
 ): CleanupFn {
   const { steps, selectionSets } = nested;
-  const [constructed, disposeConstructed] = constructedField.construct(
+  const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
     (record) => runPlan(steps, variables, record),
   );
   for (const selectionSet of selectionSets) {
     mutableValues.push(
-      constructedField.selectionSet(
+      constructedField.readerSelectionSet(
         constructed,
         function read(nestedValues: ReadonlyArray<unknown>) {
           return selectionData(selectionSet, nestedValues);

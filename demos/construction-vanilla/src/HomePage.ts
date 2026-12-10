@@ -25,7 +25,7 @@ const USER_SECTION = {
   flexDirection: 'column',
 };
 
-// data.user is what user's `selectionSet` returned for the braces under `user`: readPromise(data.user) throws the
+// data.user is what user's `readerSelectionSet` returned for the braces under `user`: readPromise(data.user) throws the
 // pending promise until the user's record arrives, and is null when there is no user. One boundary, "Loading user...",
 // covers the whole user section. Then user.Avatar shows the avatar. readPromise(user.bestFriend) throws, inside its own
 // boundary, until the best friend's record arrives; then the best friend's FriendCard shows the name next to a boundary

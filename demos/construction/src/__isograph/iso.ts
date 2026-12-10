@@ -56,10 +56,10 @@ type Input<TSelf, TData> = {
 };
 
 // What the function of each selected field returns. A field declared with `to` returns its three functions, and
-// `declare const` names them without emitting code, so that a reader's type can say what `selectionSet` returns for
-// that reader's object: `typeof X.selectionSet<unknown, TObject>`. The first type argument is the type of the fields
-// constructed on one record, which no reader's type depends on. For a field declared `@disposable`, `[0]` takes the
-// item of the pair.
+// `declare const` names them without emitting code, so that a reader's type can say what `readerSelectionSet` returns
+// for that reader's object: `typeof X.readerSelectionSet<unknown, TObject>`. The first type argument is the type of the
+// fields constructed on one record, which no reader's type depends on. For a field declared `@disposable`, `[0]` takes
+// the item of the pair.
 declare const Query__user__constructed_field: ReturnType<typeof user>[0];
 declare const User__name__constructed_field: ReturnType<typeof name>;
 declare const Name__asString__constructed_field: ReturnType<typeof asString>;
@@ -70,17 +70,17 @@ declare const User__bestFriend__constructed_field: ReturnType<typeof bestFriend>
 declare const User__friends__constructed_field: ReturnType<typeof friends>[0];
 type Query__Header__output_type = ReturnType<typeof Header>[0];
 
-// What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the
-// type its `noSelectionSet` returns. A selection with braces has the type its `selectionSet` returns for the object of
+// What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the type
+// its `noSelectionSet` returns. A selection with braces has the type its `readerSelectionSet` returns for the object of
 // those braces.
 type Query__Header__data = {
   readonly user: ReturnType<
-    typeof Query__user__constructed_field.selectionSet<unknown, {
+    typeof Query__user__constructed_field.readerSelectionSet<unknown, {
       readonly email: ReturnType<typeof User__email__constructed_field.noSelectionSet>;
       readonly name: ReturnType<
-        typeof User__name__constructed_field.selectionSet<unknown, {
+        typeof User__name__constructed_field.readerSelectionSet<unknown, {
           readonly asString: ReturnType<
-            typeof Name__asString__constructed_field.selectionSet<unknown, {
+            typeof Name__asString__constructed_field.readerSelectionSet<unknown, {
               readonly uppercase: ReturnType<typeof String__uppercase__constructed_field.noSelectionSet>;
             }>
           >;
@@ -93,15 +93,15 @@ type Query__Header__data = {
 type Query__HomePage__data = {
   readonly Header: Query__Header__output_type;
   readonly user: ReturnType<
-    typeof Query__user__constructed_field.selectionSet<unknown, {
+    typeof Query__user__constructed_field.readerSelectionSet<unknown, {
       readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
       readonly bestFriend: ReturnType<
-        typeof User__bestFriend__constructed_field.selectionSet<unknown, {
+        typeof User__bestFriend__constructed_field.readerSelectionSet<unknown, {
           readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;
       readonly friends: ReturnType<
-        typeof User__friends__constructed_field.selectionSet<unknown, {
+        typeof User__friends__constructed_field.readerSelectionSet<unknown, {
           readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;
