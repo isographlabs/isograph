@@ -10,7 +10,11 @@
 // constructs the fields under this field on a record the first time a reader reads that record, and every reader's
 // object for that record is built from that one construction. `selectionSet` hands every reader the same record value,
 // and the field does not call `read` after its cleanup ran.
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
+import {
+  applyDirectly,
+  type PromiseWrapper,
+  readPromise,
+} from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 import { log } from './log';
@@ -76,13 +80,7 @@ export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
   log('constructing name');
-  return [
-    {
-      noSelectionSet: () => self.name,
-      selectionSet: (read) => read(self.name),
-    },
-    () => log('destroying name'),
-  ];
+  return [applyDirectly(self.name), () => log('destroying name')];
 });
 
 // A pointer from a Name record to the String record that is the same string.
@@ -90,10 +88,7 @@ export const asString = iso(`
   field Name.asString to String
 `)(({ self }) => {
   log('constructing asString');
-  return [
-    { noSelectionSet: () => self, selectionSet: (read) => read(self) },
-    () => log('destroying asString'),
-  ];
+  return [applyDirectly(self), () => log('destroying asString')];
 });
 
 // A field on String. Its record is the string, which arrives as `self`.
@@ -102,13 +97,7 @@ export const uppercase = iso(`
 `)(({ self }) => {
   log('constructing uppercase');
   const uppercased = self.toUpperCase();
-  return [
-    {
-      noSelectionSet: () => uppercased,
-      selectionSet: (read) => read(uppercased),
-    },
-    () => log('destroying uppercase'),
-  ];
+  return [applyDirectly(uppercased), () => log('destroying uppercase')];
 });
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
@@ -116,13 +105,7 @@ export const email = iso(`
   field User.email to String
 `)(({ self }) => {
   log('constructing email');
-  return [
-    {
-      noSelectionSet: () => self.email,
-      selectionSet: (read) => read(self.email),
-    },
-    () => log('destroying email'),
-  ];
+  return [applyDirectly(self.email), () => log('destroying email')];
 });
 
 // Selected in bestFriend's own braces.
@@ -131,10 +114,7 @@ export const bestFriendId = iso(`
 `)(({ self }) => {
   log('constructing bestFriendId');
   return [
-    {
-      noSelectionSet: () => self.bestFriendId,
-      selectionSet: (read) => read(self.bestFriendId),
-    },
+    applyDirectly(self.bestFriendId),
     () => log('destroying bestFriendId'),
   ];
 });

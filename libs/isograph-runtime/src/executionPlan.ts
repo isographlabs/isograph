@@ -110,6 +110,15 @@ export type FieldMap<R> = {
   readonly selectionSet: (read: (record: R) => unknown) => unknown;
 };
 
+/**
+ * What a field declared with `to` constructs when its record is there at construction: a reader that wrote no braces
+ * gets the record itself, and a reader that wrote braces gets its object for the record.
+ */
+export const applyDirectly = <R>(record: R): FieldMap<R> => ({
+  noSelectionSet: () => record,
+  selectionSet: (read) => read(record),
+});
+
 type OpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
 
 type FieldFn = (input: never) => ItemCleanupPair<{

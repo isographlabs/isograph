@@ -1,4 +1,5 @@
 export {
+  applyDirectly,
   type ArgumentName,
   type ExecutionPlan,
   type FieldMap,
