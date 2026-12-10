@@ -66,6 +66,8 @@ Each decision states upstream's behaviour and the held option. The user decided 
 
 Each step has its own document and leaves the repository passing its checks. The implementation is a stack of pull requests, one per step in this order, each of one commit and each based on the branch of the step before it. Steps 0, 1, 2 and 3 do not depend on each other. Step 4 needs steps 2 and 3. Step 5 needs step 4. Step 6 needs steps 1 to 5. Step 7 needs step 6.
 
+In a fresh worktree, `pnpm install` and `pnpm compile-libs` come before any JavaScript check: the runtime's tests and typecheck resolve `@isograph/disposable-types` through its built `dist`.
+
 0. [00-executor-tests.md](00-executor-tests.md): unit tests of the executor in `libs/isograph-runtime`.
 1. [01-babel-called-entity.md](01-babel-called-entity.md): the Babel plugin accepts a called entity literal and rejects the bare one.
 2. [02-disposable-directive.md](02-disposable-directive.md): the parser accepts `@disposable` on a `field` declaration.
