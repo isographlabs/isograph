@@ -4,8 +4,6 @@
 // a field. mapPromiseWrapper and chainDisposable are copied from the construction demo.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  NOT_SET,
-  type NotSet,
   type PromiseWrapper,
   type Result,
   transpose,
@@ -24,14 +22,7 @@ export const mergedSelectionSetOfNonNullablePromiseWrapper =
   <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ): ItemCleanupPair<PromiseWrapper<C>> =>
-    // `as`: NOT_SET is private to the runtime, so `constructRecord` cannot return it.
-    transpose<C>(
-      mapPromiseWrapper(
-        wrapper,
-        (record) =>
-          constructRecord(record) as ItemCleanupPair<Exclude<C, NotSet>>,
-      ),
-    );
+    transpose(mapPromiseWrapper(wrapper, (record) => constructRecord(record)));
 
 /**
  * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object.
@@ -53,14 +44,11 @@ export function mapPromiseWrapper<T, U>(
   f: (value: T) => U,
 ): PromiseWrapper<U> {
   const result = wrapper.result;
-  // `as Exclude<U, NotSet>`: NOT_SET is private to the runtime, so `f` cannot return it.
-  if (result !== NOT_SET && result.kind === 'Ok') {
-    return wrapResolvedValue<U>(f(result.value) as Exclude<U, NotSet>);
+  if (result != null && result.kind === 'Ok') {
+    return wrapResolvedValue<U>(f(result.value));
   }
-  const mapped = wrapPromise<U>(
-    wrapper.promise.then((value) => f(value) as Exclude<U, NotSet>),
-  );
-  if (result !== NOT_SET) {
+  const mapped = wrapPromise<U>(wrapper.promise.then((value) => f(value)));
+  if (result != null) {
     mapped.result = { kind: 'Err', error: result.error };
   }
   return mapped;
@@ -80,21 +68,21 @@ export function allPromiseWrappers<
   if (
     results.every(
       (result): result is Result<unknown, unknown> & { kind: 'Ok' } =>
-        result !== NOT_SET && result.kind === 'Ok',
+        result != null && result.kind === 'Ok',
     )
   ) {
     return wrapResolvedValue<T>(
-      results.map((result) => result.value) as unknown as Exclude<T, NotSet>,
+      results.map((result) => result.value) as unknown as T,
     );
   }
   const all = wrapPromise<T>(
     Promise.all(
       wrappers.map((wrapper) => wrapper.promise),
-    ) as unknown as Promise<Exclude<T, NotSet>>,
+    ) as unknown as Promise<T>,
   );
   const error = results.find(
     (result): result is Result<unknown, unknown> & { kind: 'Err' } =>
-      result !== NOT_SET && result.kind === 'Err',
+      result != null && result.kind === 'Err',
   );
   if (error !== undefined) {
     all.result = { kind: 'Err', error: error.error };
@@ -145,7 +133,7 @@ export function chainDisposable<T, U>(
   };
 
   const firstResult = first.result;
-  if (firstResult !== NOT_SET && firstResult.kind === 'Ok') {
+  if (firstResult != null && firstResult.kind === 'Ok') {
     // `first` already resolved: `next` starts now, so the chained wrapper is the one `next` returns.
     return [start(firstResult.value), dispose];
   }
@@ -154,12 +142,12 @@ export function chainDisposable<T, U>(
       if (status.kind === 'Disposed') {
         // The cleanup ran before `first` resolved. `next` never starts, and the owner no longer reads this wrapper,
         // so it never settles.
-        return new Promise<Exclude<U, NotSet>>(() => {});
+        return new Promise<U>(() => {});
       }
       return start(value).promise;
     }),
   );
-  if (firstResult !== NOT_SET) {
+  if (firstResult != null) {
     chained.result = { kind: 'Err', error: firstResult.error };
   }
   return [chained, dispose];
@@ -218,12 +206,12 @@ export function fetchDisposable<T>(
   log(`fetch ${url} start`);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<Exclude<T, NotSet>>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     timer = setTimeout(() => {
       ended = true;
       try {
         // As with a real fetch's JSON, the caller states the body's type T.
-        const body = respond(url) as Exclude<T, NotSet>;
+        const body = respond(url) as T;
         log(`fetch ${url} end`);
         resolve(body);
       } catch (error) {

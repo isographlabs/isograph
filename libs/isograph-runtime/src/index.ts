@@ -9,8 +9,6 @@ export {
 } from './executionPlan';
 export {
   getPromiseState,
-  NOT_SET,
-  type NotSet,
   type PromiseState,
   type PromiseWrapper,
   readPromise,

@@ -14,7 +14,6 @@
 // otherwise return and a cleanup. A field without the directive has no cleanup.
 import {
   applyDirectly,
-  type NotSet,
   type PromiseWrapper,
   readPromise,
   transpose,
@@ -37,14 +36,11 @@ const mergedSelectionSetOfNullablePromiseWrapper =
   <C,>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ): ItemCleanupPair<PromiseWrapper<C | null>> =>
-    // `as`: NOT_SET is private to the runtime, so `constructRecord` cannot return it.
-    transpose<C | null>(
+    transpose(
       mapPromiseWrapper(
         wrapper,
-        (record): ItemCleanupPair<Exclude<C, NotSet> | null> =>
-          record == null
-            ? [null, noop]
-            : (constructRecord(record) as ItemCleanupPair<Exclude<C, NotSet>>),
+        (record): ItemCleanupPair<C | null> =>
+          record == null ? [null, noop] : constructRecord(record),
       ),
     );
 

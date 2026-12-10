@@ -6,8 +6,6 @@
 // `readerSelectionSet` function belong to the type of a value, not to a field.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  NOT_SET,
-  type NotSet,
   type PromiseWrapper,
   transpose,
   wrapPromise,
@@ -27,14 +25,11 @@ export const mergedSelectionSetOfNullablePromiseWrapper =
   <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ): ItemCleanupPair<PromiseWrapper<C | null>> =>
-    // `as`: NOT_SET is private to the runtime, so `constructRecord` cannot return it.
-    transpose<C | null>(
+    transpose(
       mapPromiseWrapper(
         wrapper,
-        (record): ItemCleanupPair<Exclude<C, NotSet> | null> =>
-          record == null
-            ? [null, noop]
-            : (constructRecord(record) as ItemCleanupPair<Exclude<C, NotSet>>),
+        (record): ItemCleanupPair<C | null> =>
+          record == null ? [null, noop] : constructRecord(record),
       ),
     );
 
@@ -59,14 +54,11 @@ export function mapPromiseWrapper<T, U>(
   f: (value: T) => U,
 ): PromiseWrapper<U> {
   const result = wrapper.result;
-  // `as Exclude<U, NotSet>`: NOT_SET is private to the runtime, so `f` cannot return it.
-  if (result !== NOT_SET && result.kind === 'Ok') {
-    return wrapResolvedValue<U>(f(result.value) as Exclude<U, NotSet>);
+  if (result != null && result.kind === 'Ok') {
+    return wrapResolvedValue<U>(f(result.value));
   }
-  const mapped = wrapPromise<U>(
-    wrapper.promise.then((value) => f(value) as Exclude<U, NotSet>),
-  );
-  if (result !== NOT_SET) {
+  const mapped = wrapPromise<U>(wrapper.promise.then((value) => f(value)));
+  if (result != null) {
     mapped.result = { kind: 'Err', error: result.error };
   }
   return mapped;
@@ -150,11 +142,11 @@ function fakeRequest<T>(
   log(`request ${name} start`);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<Exclude<T, NotSet>>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     timer = setTimeout(() => {
       ended = true;
       try {
-        const body = answer() as Exclude<T, NotSet>;
+        const body = answer() as T;
         log(`request ${name} end`);
         resolve(body);
       } catch (error) {
