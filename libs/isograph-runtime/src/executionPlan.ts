@@ -14,13 +14,11 @@ type ExecutionPlanStep =
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `selectedWithoutSelectionSet` is true when some reader wrote no braces under the field. The step then calls the
- * field's `noSelectionSet` function once.
- *
  * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
- * `noSelectionSet` function returns. Otherwise the step calls the field's `selectionSet` function once for each entry
- * of `nested.selectionSets`, and the step's value is an array of those results in order, followed by the result of
- * the `noSelectionSet` function when a reader wrote no braces.
+ * `noSelectionSet` function returns, and `selectedWithoutSelectionSet` is true. Otherwise the step calls the field's `selectionSet` function once for each entry
+ * of `nested.selectionSets`, and the step's value is an array of those results in order. When
+ * `selectedWithoutSelectionSet` is true, some reader also wrote no braces, and the result of the `noSelectionSet`
+ * function follows them.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -212,9 +210,7 @@ function runPlan(
         const fieldMap = (step.field as RunnableField)(input);
         values.push(
           step.nested == null
-            ? step.selectedWithoutSelectionSet
-              ? fieldMap.noSelectionSet()
-              : undefined
+            ? fieldMap.noSelectionSet()
             : fieldValue(
                 fieldMap,
                 step.selectedWithoutSelectionSet,
@@ -232,9 +228,7 @@ function runPlan(
         cleanups.push(cleanup);
         values.push(
           step.nested == null
-            ? step.selectedWithoutSelectionSet
-              ? fieldMap.noSelectionSet()
-              : undefined
+            ? fieldMap.noSelectionSet()
             : fieldValue(
                 fieldMap,
                 step.selectedWithoutSelectionSet,
