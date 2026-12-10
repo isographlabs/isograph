@@ -224,6 +224,23 @@ Import specifiers have no file extension.
 
 Every list of imports and every list of import specifiers is sorted by byte order: import declarations by specifier within their group, specifiers by local name. A name is imported once. A file imports only what it uses, because the demo's `tsconfig.json` has `noUnusedLocals`.
 
+In byte order `I` comes before `_`, so `User__bestFriendId__resolver` comes before `User__bestFriend__resolver`.
+
+The formatter keeps the order of the specifiers. dprint sorts named imports case-insensitively by imported name unless told otherwise, so `configuration()` sets it to keep the order it is given, as it already does for import declarations.
+
+```rust
+// from crates/typescript_artifacts/src/format.rs, before
+        .module_sort_import_declarations(SortOrder::Maintain)
+        .module_blank_lines_after_imports(1)
+```
+
+```rust
+// from crates/typescript_artifacts/src/format.rs, after
+        .module_sort_import_declarations(SortOrder::Maintain)
+        .import_declaration_sort_named_imports(SortOrder::Maintain)
+        .module_blank_lines_after_imports(1)
+```
+
 ## The files
 
 `E` and `f` are the field's entity and name. `export(x)` is the exported const name of the literal of `x`. Each block is the exact output for the construction demo, before dprint wraps long lines.
@@ -293,8 +310,8 @@ import {
   HomePage as Query__HomePage__resolver,
   user as Query__user__resolver,
   uppercase as String__uppercase__resolver,
-  bestFriend as User__bestFriend__resolver,
   bestFriendId as User__bestFriendId__resolver,
+  bestFriend as User__bestFriend__resolver,
   email as User__email__resolver,
   friends as User__friends__resolver,
   name as User__name__resolver,
