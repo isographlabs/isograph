@@ -183,13 +183,13 @@ export function executeEntrypoint(
 
 /**
  * Runs each step of `plan` on `record` and returns the plan's values. Appends the cleanup of each field declared
- * `@disposable` to `cleanups`.
+ * `@disposable` to `mutableCleanups`.
  */
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-  cleanups: Array<CleanupFn>,
+  mutableCleanups: Array<CleanupFn>,
 ): ReadonlyArray<unknown> {
   const values: Array<unknown> = [];
   for (const step of plan) {
@@ -210,7 +210,7 @@ function runPlan(
             constructedField,
             step.nested,
             variables,
-            cleanups,
+            mutableCleanups,
           );
         }
         break;
@@ -219,7 +219,7 @@ function runPlan(
         const [constructedField, cleanup] = (
           step.field as DisposableFieldFn<FieldInput>
         )(input);
-        cleanups.push(cleanup);
+        mutableCleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
@@ -229,7 +229,7 @@ function runPlan(
             constructedField,
             step.nested,
             variables,
-            cleanups,
+            mutableCleanups,
           );
         }
         break;
@@ -242,7 +242,7 @@ function runPlan(
         const [value, cleanup] = (
           step.field as DisposableOpaqueFieldFn<FieldInput>
         )(input);
-        cleanups.push(cleanup);
+        mutableCleanups.push(cleanup);
         values.push(value);
         break;
       }
@@ -252,21 +252,21 @@ function runPlan(
 }
 
 /**
- * Appends to `values` one result per selection set that readers wrote under a field declared with `to`. It appends
- * to `cleanups` one cleanup that disposes the fields constructed under this field.
+ * Appends to `mutableValues` one result per selection set that readers wrote under a field declared with `to`. It appends
+ * to `mutableCleanups` one cleanup that disposes the fields constructed under this field.
  */
 function pushSelectionSetResults(
-  values: Array<unknown>,
+  mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown>,
   nested: NestedPlan,
   variables: Variables,
-  cleanups: Array<CleanupFn>,
+  mutableCleanups: Array<CleanupFn>,
 ): void {
   const { steps, selectionSets } = nested;
-  // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
-  // cleanups of the steps that run after this field.
+  // The nested runs' mutableCleanups stay at this field's position: they run before the field's own cleanup, and after the
+  // mutableCleanups of the steps that run after this field.
   const nestedCleanups: Array<CleanupFn> = [];
-  cleanups.push(() => disposeInReverse(nestedCleanups));
+  mutableCleanups.push(() => disposeInReverse(nestedCleanups));
   // The nested steps run on a record the first time a reader reads it. Every reader's object for that record is built
   // from that one run.
   const nestedValuesByRecord = new Map<unknown, ReadonlyArray<unknown>>();
@@ -279,7 +279,7 @@ function pushSelectionSetResults(
     return nestedValues;
   };
   for (const selectionSet of selectionSets) {
-    values.push(
+    mutableValues.push(
       constructedField.selectionSet((target) =>
         selectionData(selectionSet, nestedValuesOf(target)),
       ),
