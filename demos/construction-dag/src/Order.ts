@@ -13,7 +13,7 @@
 // nothing. `logged` logs the constructor and destructor call of a field declared `@disposable`; `log` logs each other
 // constructor call and each computed value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
-import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
+import type { ConstructedField, PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
 import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
@@ -51,7 +51,7 @@ export declare const Order: {
 //     parameters,
 //   }: {
 //     readonly parameters: { readonly id: string };
-//   }): ItemCleanupPair<FieldMap<typeof Order>> =>
+//   }): ItemCleanupPair<ConstructedField<typeof Order>> =>
 //     logged('Query.order', () => {
 //       const [wrapper, cancel] = fetchDisposable<typeof Order>(
 //         `/orders/${parameters.id}`,
@@ -69,7 +69,7 @@ export const order = ({
   parameters,
 }: {
   readonly parameters: { readonly id: string };
-}): ItemCleanupPair<FieldMap<typeof Order>> =>
+}): ItemCleanupPair<ConstructedField<typeof Order>> =>
   logged('Query.order', () => {
     const [wrapper, cancel] = fetchDisposable<typeof Order>(
       `/orders/${parameters.id}`,
@@ -150,7 +150,7 @@ const mapList =
 //     self,
 //   }: {
 //     readonly self: typeof Order;
-//   }): ItemCleanupPair<FieldMap<typeof OrderLine>> =>
+//   }): ItemCleanupPair<ConstructedField<typeof OrderLine>> =>
 //     logged('Order.lines', () => {
 //       const [orderLines, cancel] = joinCleanups(
 //         ...self.lines.map(
@@ -175,7 +175,7 @@ export const lines = ({
   self,
 }: {
   readonly self: typeof Order;
-}): ItemCleanupPair<FieldMap<typeof OrderLine>> =>
+}): ItemCleanupPair<ConstructedField<typeof OrderLine>> =>
   logged('Order.lines', () => {
     const [orderLines, cancel] = joinCleanups(
       ...self.lines.map(

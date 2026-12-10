@@ -15,7 +15,7 @@
 // (promiseHelpers.ts), not the runtime. `log` also writes to the log shown under the app.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  type FieldMap,
+  type ConstructedField,
   type PromiseWrapper,
   readPromise,
   wrapResolvedValue,
@@ -51,7 +51,7 @@ export declare const User: {
 
 // export const user = iso(`
 //   field Query.user to User @disposable
-// `)((): ItemCleanupPair<FieldMap<typeof User>> => {
+// `)((): ItemCleanupPair<ConstructedField<typeof User>> => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
 //   return [
 //     {
@@ -62,7 +62,7 @@ export declare const User: {
 //     cancel,
 //   ];
 // });
-export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
+export const user = (): ItemCleanupPair<ConstructedField<typeof User>> => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
     {
@@ -110,7 +110,7 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //   data,
 // }: {
 //   readonly data: { readonly bestFriendId: string | null };
-// }): ItemCleanupPair<FieldMap<typeof User>> => {
+// }): ItemCleanupPair<ConstructedField<typeof User>> => {
 //   if (data.bestFriendId == null) {
 //     return [
 //       {
@@ -138,7 +138,7 @@ export const bestFriend = ({
   data,
 }: {
   readonly data: { readonly bestFriendId: string | null };
-}): ItemCleanupPair<FieldMap<typeof User>> => {
+}): ItemCleanupPair<ConstructedField<typeof User>> => {
   if (data.bestFriendId == null) {
     return [
       {

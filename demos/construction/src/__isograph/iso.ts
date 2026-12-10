@@ -4,7 +4,7 @@
 // Babel plugin, so each call runs: a field's call returns the function it is given, and an entity's call returns
 // nothing.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { FieldMap } from '@isograph/runtime';
+import type { ConstructedField } from '@isograph/runtime';
 import type {
   asString,
   bestFriend,
@@ -28,14 +28,14 @@ type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> exten
  * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity it leads to. The
  * field's function decides what its two functions return.
  */
-type IdentityWithInputTo<TInput, TRecord> = <TFieldMap extends FieldMap<TRecord>>(
-  field: (input: TInput) => TFieldMap,
-) => (input: TInput) => TFieldMap;
+type IdentityWithInputTo<TInput, TRecord> = <TConstructedField extends ConstructedField<TRecord>>(
+  field: (input: TInput) => TConstructedField,
+) => (input: TInput) => TConstructedField;
 
 /** The type of `iso` for a field declared with `to` and `@disposable`. */
-type DisposableIdentityWithInputTo<TInput, TRecord> = <TFieldMap extends FieldMap<TRecord>>(
-  field: (input: TInput) => ItemCleanupPair<TFieldMap>,
-) => (input: TInput) => ItemCleanupPair<TFieldMap>;
+type DisposableIdentityWithInputTo<TInput, TRecord> = <TConstructedField extends ConstructedField<TRecord>>(
+  field: (input: TInput) => ItemCleanupPair<TConstructedField>,
+) => (input: TInput) => ItemCleanupPair<TConstructedField>;
 
 /** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
 type IdentityWithInput<TInput> = <TValue>(field: (input: TInput) => TValue) => (input: TInput) => TValue;
@@ -58,13 +58,13 @@ type Input<TSelf, TData> = {
 // `declare const` names them without emitting code, so that a reader's type can say what `selectionSet` returns for
 // that reader's object: `typeof X.selectionSet<TObject>`. For a field declared `@disposable`, `[0]` takes the item of
 // the pair.
-declare const Query__user__field_map: ReturnType<typeof user>[0];
-declare const User__name__field_map: ReturnType<typeof name>;
-declare const Name__asString__field_map: ReturnType<typeof asString>;
-declare const String__uppercase__field_map: ReturnType<typeof uppercase>;
-declare const User__email__field_map: ReturnType<typeof email>;
-declare const User__bestFriendId__field_map: ReturnType<typeof bestFriendId>;
-declare const User__bestFriend__field_map: ReturnType<typeof bestFriend>[0];
+declare const Query__user__constructed_field: ReturnType<typeof user>[0];
+declare const User__name__constructed_field: ReturnType<typeof name>;
+declare const Name__asString__constructed_field: ReturnType<typeof asString>;
+declare const String__uppercase__constructed_field: ReturnType<typeof uppercase>;
+declare const User__email__constructed_field: ReturnType<typeof email>;
+declare const User__bestFriendId__constructed_field: ReturnType<typeof bestFriendId>;
+declare const User__bestFriend__constructed_field: ReturnType<typeof bestFriend>[0];
 type Query__Header__output_type = ReturnType<typeof Header>[0];
 
 // What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the
@@ -72,13 +72,13 @@ type Query__Header__output_type = ReturnType<typeof Header>[0];
 // those braces.
 type Query__Header__data = {
   readonly user: ReturnType<
-    typeof Query__user__field_map.selectionSet<{
-      readonly email: ReturnType<typeof User__email__field_map.noSelectionSet>;
+    typeof Query__user__constructed_field.selectionSet<{
+      readonly email: ReturnType<typeof User__email__constructed_field.noSelectionSet>;
       readonly name: ReturnType<
-        typeof User__name__field_map.selectionSet<{
+        typeof User__name__constructed_field.selectionSet<{
           readonly asString: ReturnType<
-            typeof Name__asString__field_map.selectionSet<{
-              readonly uppercase: ReturnType<typeof String__uppercase__field_map.noSelectionSet>;
+            typeof Name__asString__constructed_field.selectionSet<{
+              readonly uppercase: ReturnType<typeof String__uppercase__constructed_field.noSelectionSet>;
             }>
           >;
         }>
@@ -90,11 +90,11 @@ type Query__Header__data = {
 type Query__HomePage__data = {
   readonly Header: Query__Header__output_type;
   readonly user: ReturnType<
-    typeof Query__user__field_map.selectionSet<{
-      readonly name: ReturnType<typeof User__name__field_map.noSelectionSet>;
+    typeof Query__user__constructed_field.selectionSet<{
+      readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
       readonly bestFriend: ReturnType<
-        typeof User__bestFriend__field_map.selectionSet<{
-          readonly name: ReturnType<typeof User__name__field_map.noSelectionSet>;
+        typeof User__bestFriend__constructed_field.selectionSet<{
+          readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;
     }>
@@ -102,7 +102,7 @@ type Query__HomePage__data = {
 };
 
 type User__bestFriend__data = {
-  readonly bestFriendId: ReturnType<typeof User__bestFriendId__field_map.noSelectionSet>;
+  readonly bestFriendId: ReturnType<typeof User__bestFriendId__constructed_field.noSelectionSet>;
 };
 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Query', T>): Entity;

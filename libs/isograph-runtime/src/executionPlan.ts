@@ -136,7 +136,7 @@ type FieldInput = {
  * `selectionSet` is called once for each reader that wrote braces under the field. `read` returns that reader's
  * object for a record. The result has each record replaced by `read(record)`.
  */
-export type FieldMap<R> = {
+export type ConstructedField<R> = {
   readonly noSelectionSet: () => unknown;
   readonly selectionSet: (read: (record: R) => unknown) => unknown;
 };
@@ -156,19 +156,21 @@ export const applyDirectly = <V, R>(
   selectionSet: (read) => read(record),
 });
 
-type FieldFn = (input: never) => FieldMap<unknown>;
+type FieldFn = (input: never) => ConstructedField<unknown>;
 
-type DisposableFieldFn = (input: never) => ItemCleanupPair<FieldMap<unknown>>;
+type DisposableFieldFn = (
+  input: never,
+) => ItemCleanupPair<ConstructedField<unknown>>;
 
 type OpaqueFieldFn = (input: never) => unknown;
 
 type DisposableOpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
 
-type RunnableField = (input: FieldInput) => FieldMap<unknown>;
+type RunnableField = (input: FieldInput) => ConstructedField<unknown>;
 
 type RunnableDisposableField = (
   input: FieldInput,
-) => ItemCleanupPair<FieldMap<unknown>>;
+) => ItemCleanupPair<ConstructedField<unknown>>;
 
 type RunnableOpaqueField = (input: FieldInput) => unknown;
 
@@ -205,14 +207,14 @@ function runPlan(
     };
     switch (step.kind) {
       case 'ConstructField': {
-        const fieldMap = (step.field as RunnableField)(input);
+        const constructedField = (step.field as RunnableField)(input);
         if (step.selectedWithoutSelectionSet) {
-          values.push(fieldMap.noSelectionSet());
+          values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
           pushSelectionSetResults(
             values,
-            fieldMap,
+            constructedField,
             step.nested,
             variables,
             cleanups,
@@ -221,17 +223,17 @@ function runPlan(
         break;
       }
       case 'ConstructDisposableField': {
-        const [fieldMap, cleanup] = (step.field as RunnableDisposableField)(
-          input,
-        );
+        const [constructedField, cleanup] = (
+          step.field as RunnableDisposableField
+        )(input);
         cleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
-          values.push(fieldMap.noSelectionSet());
+          values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
           pushSelectionSetResults(
             values,
-            fieldMap,
+            constructedField,
             step.nested,
             variables,
             cleanups,
@@ -262,7 +264,7 @@ function runPlan(
  */
 function pushSelectionSetResults(
   values: Array<unknown>,
-  fieldMap: FieldMap<unknown>,
+  constructedField: ConstructedField<unknown>,
   nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
@@ -285,7 +287,7 @@ function pushSelectionSetResults(
   };
   for (const selectionSet of selectionSets) {
     values.push(
-      fieldMap.selectionSet((target) =>
+      constructedField.selectionSet((target) =>
         selectionData(selectionSet, nestedValuesOf(target)),
       ),
     );

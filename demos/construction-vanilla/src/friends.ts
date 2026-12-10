@@ -3,7 +3,7 @@
 // User.friends, converted by hand like the fields in User.ts, and the components that render its value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import {
-  type FieldMap,
+  type ConstructedField,
   type PromiseWrapper,
   readPromise,
 } from '@isograph/runtime';
@@ -45,7 +45,7 @@ const mapListOfNullablePromiseWrappers =
 //   self,
 // }: {
 //   readonly self: typeof User;
-// }): ItemCleanupPair<FieldMap<typeof User>> => {
+// }): ItemCleanupPair<ConstructedField<typeof User>> => {
 //   const [wrappers, cancel] = joinCleanups(
 //     ...self.friendIds.map((id) =>
 //       fetchDisposable<typeof User | null>(`/users/${id}`),
@@ -66,7 +66,7 @@ export const friends = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<FieldMap<typeof User>> => {
+}): ItemCleanupPair<ConstructedField<typeof User>> => {
   const [wrappers, cancel] = joinCleanups(
     ...self.friendIds.map((id) =>
       fetchDisposable<typeof User | null>(`/users/${id}`),

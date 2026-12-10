@@ -1,9 +1,9 @@
 export {
   applyDirectly,
   type ArgumentName,
+  type ConstructedField,
   executeEntrypoint,
   type ExecutionPlan,
-  type FieldMap,
   type SelectionName,
   type VariableName,
 } from './executionPlan';
