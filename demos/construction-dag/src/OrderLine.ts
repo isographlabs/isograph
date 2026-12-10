@@ -1,6 +1,6 @@
 // The OrderLine entity and its fields: the iso literals the user writes, converted by hand. Each literal sits in a
-// comment directly above the code it turns into. Order.lines' `selectionSet` function runs the selection set written
-// under it once per line of the order, on that line's record. `log` logs each constructor call and each computed value.
+// comment directly above the code it turns into. Order.lines' `construct` function runs the selection set written under
+// it once per line of the order, on that line's record. `log` logs each constructor call and each computed value.
 import type { PromiseWrapper } from '@isograph/runtime';
 import { log } from './log.ts';
 import { formatUsd } from './money.ts';

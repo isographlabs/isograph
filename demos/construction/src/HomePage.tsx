@@ -4,53 +4,86 @@
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
 // field declared without `to` returns its value, and no reader writes braces under it. A field declared with `to`
-// returns `{ noSelectionSet, selectionSet }`. `noSelectionSet` returns what a reader that wrote no braces under the
-// field gets. `selectionSet` is called once for each reader that wrote braces. It receives that reader's `read`
-// function, calls it on each record the field leads to, and returns that reader's result. The runtime constructs the
-// fields under this field on a record the first time a reader reads that record, and every reader's object for that
-// record is built from that one construction. `selectionSet` hands every reader the same record value, and the field
-// does not call `read` after its cleanup ran. A field declared `@disposable` returns a pair of what it would otherwise
-// return and a cleanup. A field without the directive has no cleanup.
+// returns `{ noSelectionSet, construct, selectionSet }`. `noSelectionSet` returns what a reader that wrote no braces
+// under the field gets. `construct` is called once when some reader wrote braces under the field. It receives
+// `constructRecord`, which constructs the fields selected on one record and returns them with their cleanup. The field
+// calls it once on each record it leads to and returns the results in its own structure, with one cleanup for them.
+// `selectionSet` is called once for each reader that wrote braces, with what `construct` returned and that reader's
+// `read` function. It returns that structure with each record's constructed fields replaced by the reader's object. A
+// field declared `@disposable` returns a pair of what it would otherwise return and a cleanup. A field without the
+// directive has no cleanup.
 import {
   applyDirectly,
+  type NotSet,
   type PromiseWrapper,
   readPromise,
+  transpose,
 } from '@isograph/runtime';
-import { joinCleanups } from '@isograph/disposable-types';
+import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
-/**
- * The `selectionSet` function of a field that leads to one record through a wrapper, where the record can be null. A
- * reader gets a wrapper of its object, or of null when the record is null.
- */
-const mapNullablePromiseWrapper =
-  <R,>(wrapper: PromiseWrapper<R | null>) =>
-  <T extends object>(read: (record: R) => T): PromiseWrapper<T | null> =>
-    mapPromiseWrapper(wrapper, (record) =>
-      record == null ? null : read(record),
-    );
+const noop = (): void => {};
 
-// An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const. Fields
-// and generated files import that const as a type and write `typeof User` for the backing type. There is no second
-// export of a type. The Query record is backed by null, and a User record by the user's JSON. Nothing reads the
-// const's value, and its name is the author's choice: `StringEntity` avoids JavaScript's global `String`.
 /**
- * The `selectionSet` function of a field that leads to a list of records, each through a wrapper of its own, where a
- * record can be null. A reader gets a list with one wrapper per record, of its object or of null.
+ * The `construct` function of a field that leads to one record through a wrapper, where the record can be null. The
+ * fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes them on
+ * arrival when the record arrives after the cleanup ran.
  */
-const mapListOfNullablePromiseWrappers =
-  <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
-  <T extends object>(
-    read: (record: R) => T,
-  ): ReadonlyArray<PromiseWrapper<T | null>> =>
-    list.map((wrapper) =>
-      mapPromiseWrapper(wrapper, (record) =>
-        record == null ? null : read(record),
+const constructInNullablePromiseWrapper =
+  <R,>(wrapper: PromiseWrapper<R | null>) =>
+  <C,>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<PromiseWrapper<C | null>> =>
+    // `as`: NOT_SET is private to the runtime, so `constructRecord` cannot return it.
+    transpose<C | null>(
+      mapPromiseWrapper(
+        wrapper,
+        (record): ItemCleanupPair<Exclude<C, NotSet> | null> =>
+          record == null
+            ? [null, noop]
+            : (constructRecord(record) as ItemCleanupPair<Exclude<C, NotSet>>),
       ),
     );
+
+/**
+ * The `selectionSet` function of such a field. A reader gets a wrapper of its object, or of null when the record is
+ * null.
+ */
+const mapNullablePromiseWrapper = <C, T extends object>(
+  constructed: PromiseWrapper<C | null>,
+  read: (constructedRecord: C) => T,
+): PromiseWrapper<T | null> =>
+  mapPromiseWrapper(constructed, (constructedRecord) =>
+    constructedRecord == null ? null : read(constructedRecord),
+  );
+
+/**
+ * The `construct` function of a field that leads to a list of records, each through a wrapper of its own, where a
+ * record can be null.
+ */
+const constructInListOfNullablePromiseWrappers =
+  <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
+  <C,>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
+    joinCleanups(
+      ...list.map((wrapper) =>
+        constructInNullablePromiseWrapper(wrapper)(constructRecord),
+      ),
+    );
+
+/**
+ * The `selectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or of
+ * null.
+ */
+const mapListOfNullablePromiseWrappers = <C, T extends object>(
+  constructed: ReadonlyArray<PromiseWrapper<C | null>>,
+  read: (constructedRecord: C) => T,
+): ReadonlyArray<PromiseWrapper<T | null>> =>
+  constructed.map((wrapper) => mapNullablePromiseWrapper(wrapper, read));
 
 export const Query = iso(`entity Query`)<null>();
 
@@ -69,11 +102,11 @@ export const Name = iso(`entity Name`)<string>();
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
 // `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } friends { name } }`
-// in HomePage. It is constructed once, so /user is fetched once. Its `selectionSet` is called twice, once per reader.
-// The fields under `user` are constructed on the user's record once, when the first reader reads it, and each reader's
-// object is built from them. `/user` can answer null. A reader with a selection set then gets a wrapper that resolves
-// to null, and nothing is constructed under `user`. A reader without braces does not get the user's JSON. It gets a
-// wrapper of whether there is a user.
+// in HomePage. It is constructed once, so /user is fetched once. Its `construct` is called once, and constructs the
+// fields under `user` on the user's record when /user answers. Its `selectionSet` is called twice, once per reader, and
+// each reader's object is built from those constructed fields. `/user` can answer null. A reader with a selection set
+// then gets a wrapper that resolves to null, and nothing is constructed under `user`. A reader without braces does not
+// get the user's JSON. It gets a wrapper of whether there is a user.
 export const user = iso(`
   field Query.user to User @disposable
 `)(() => {
@@ -82,7 +115,8 @@ export const user = iso(`
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      selectionSet: mapNullablePromiseWrapper(wrapper),
+      construct: constructInNullablePromiseWrapper(wrapper),
+      selectionSet: mapNullablePromiseWrapper,
     },
     function cleanup() {
       log('destroying user');
@@ -98,12 +132,7 @@ export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
   log('constructing name');
-  const value = self.name;
-  return {
-    noSelectionSet: () => value,
-    selectionSet: <T extends object>(read: (record: string) => T) =>
-      read(value),
-  };
+  return applyDirectly(self.name, self.name);
 });
 
 // A pointer from a Name record to the String record that is the same string.
@@ -141,7 +170,8 @@ export const bestFriendId = iso(`
 
 // A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces, `{
 // bestFriendId }`, are built on the user's record and arrive as `data`. It leads to its record the way `user` does, so
-// it has the same `selectionSet`, and a reader without braces gets a wrapper of whether there is a best friend.
+// it has the same `construct` and `selectionSet`, and a reader without braces gets a wrapper of whether there is a best
+// friend.
 export const bestFriend = iso(`
   field User.bestFriend to User @disposable {
     bestFriendId
@@ -154,7 +184,8 @@ export const bestFriend = iso(`
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      selectionSet: mapNullablePromiseWrapper(wrapper),
+      construct: constructInNullablePromiseWrapper(wrapper),
+      selectionSet: mapNullablePromiseWrapper,
     },
     function cleanup() {
       log('destroying bestFriend');
@@ -165,10 +196,10 @@ export const bestFriend = iso(`
 
 // A pointer from a user's record to a list of users' records, selected under HomePage's `user`. The ids are on the
 // user's record, so the list exists as soon as the field does. Each friend is its own request, and all of them start
-// when the field is constructed. `selectionSet` returns one wrapper per friend and calls `read` on each friend's record
-// when it arrives, so the runtime constructs the fields under `friends` once on each friend's record. The runtime does
-// not know that the field leads to a list. A reader without braces gets one wrapper per friend of whether there is such
-// a user.
+// when the field is constructed. `construct` returns one wrapper per friend and calls `constructRecord` on each
+// friend's record when it arrives, so the fields under `friends` are constructed once on each friend's record. The
+// runtime does not know that the field leads to a list. A reader without braces gets one wrapper per friend of whether
+// there is such a user.
 export const friends = iso(`
   field User.friends to User @disposable
 `)(({ self }) => {
@@ -183,7 +214,8 @@ export const friends = iso(`
         wrappers.map((wrapper) =>
           mapPromiseWrapper(wrapper, (record) => record != null),
         ),
-      selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+      construct: constructInListOfNullablePromiseWrappers(wrappers),
+      selectionSet: mapListOfNullablePromiseWrappers,
     },
     function cleanup() {
       log('destroying friends');

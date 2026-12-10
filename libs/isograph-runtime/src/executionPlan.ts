@@ -20,12 +20,13 @@ type ExecutionPlanStep =
  * When `selectedWithoutSelectionSet` is true, some reader wrote no braces under the field, and the step appends what
  * the field's `noSelectionSet` function returns.
  *
- * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's
- * `selectionSet` function once for each entry of `nested.selectionSets` and appends each result, in order.
+ * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's `construct`
+ * function once, which runs `nested.steps` on each record the field leads to. It then calls the field's `selectionSet`
+ * function once for each entry of `nested.selectionSets` and appends each result, in order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
-  readonly field: FieldFn<never>;
+  readonly field: FieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -38,7 +39,7 @@ type ConstructFieldStep = {
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
-  readonly field: DisposableFieldFn<never>;
+  readonly field: DisposableFieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -133,12 +134,27 @@ type FieldInput = {
  *
  * `noSelectionSet` returns what the field gives a reader that wrote no braces under it. It is called at most once.
  *
- * `selectionSet` is called once for each reader that wrote braces under the field. `read` returns that reader's
- * object for a record, which is never null. The result has each record replaced by `read(record)`.
+ * `construct` is called at most once, when some reader wrote braces under the field. It calls `constructRecord` once on
+ * each record the field leads to. `constructRecord` constructs the fields selected on that record and returns them in a
+ * pair with their cleanup. `construct` returns the results in the field's own structure, in a pair with a cleanup for
+ * them. Whoever calls `constructRecord` owns the cleanup it returns.
+ *
+ * `selectionSet` is called once for each reader that wrote braces under the field, with what `construct` returned as
+ * `constructed`. `read` returns that reader's object for the fields constructed on one record, which is never null. The
+ * result has each record's constructed fields replaced by `read` of them.
+ *
+ * `TConstructed` is the type of what `construct` returns. It is `never` where a field's function is checked against
+ * this type, so that a `selectionSet` with any first parameter is accepted.
  */
-export type ConstructedField<R> = {
+export type ConstructedField<R, TConstructed = never> = {
   readonly noSelectionSet: () => unknown;
-  readonly selectionSet: (read: (record: R) => object) => unknown;
+  readonly construct: <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ) => ItemCleanupPair<unknown>;
+  readonly selectionSet: <C, T extends object>(
+    constructed: TConstructed,
+    read: (constructedRecord: C) => T,
+  ) => unknown;
 };
 
 /**
@@ -150,20 +166,31 @@ export const applyDirectly = <V, R>(
   record: R,
 ): {
   readonly noSelectionSet: () => V;
-  readonly selectionSet: <T extends object>(read: (record: R) => T) => T;
+  readonly construct: <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ) => ItemCleanupPair<C>;
+  readonly selectionSet: <C, T extends object>(
+    constructed: C,
+    read: (constructedRecord: C) => T,
+  ) => T;
 } => ({
   noSelectionSet: () => value,
-  selectionSet: (read) => read(record),
+  construct: (constructRecord) => constructRecord(record),
+  selectionSet: (constructed, read) => read(constructed),
 });
 
-// The type of a step's field is each of these with `never` as its input, which every field's function is assignable
-// to. The executor calls a field through the same type with `FieldInput` as its input.
+// The type of a step's field is each of these with `never` as its input, which every field's function is assignable to.
+// The executor calls a field through the same type with `FieldInput` as its input. For a field declared with `to`,
+// `TConstructed` is `never` on a step and `unknown` at the call, where the executor hands what `construct` returned
+// back to `selectionSet`.
 
-type FieldFn<TInput> = (input: TInput) => ConstructedField<unknown>;
-
-type DisposableFieldFn<TInput> = (
+type FieldFn<TInput, TConstructed> = (
   input: TInput,
-) => ItemCleanupPair<ConstructedField<unknown>>;
+) => ConstructedField<unknown, TConstructed>;
+
+type DisposableFieldFn<TInput, TConstructed> = (
+  input: TInput,
+) => ItemCleanupPair<ConstructedField<unknown, TConstructed>>;
 
 type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
 
@@ -176,27 +203,21 @@ export function executeEntrypoint(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  const cleanups: Array<CleanupFn> = [];
-  const values = runPlan(plan, variables, record, cleanups);
-  return [
-    values[values.length - 1],
-    function dispose() {
-      disposeInReverse(cleanups);
-    },
-  ];
+  const [values, dispose] = runPlan(plan, variables, record);
+  return [values[values.length - 1], dispose];
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values. Appends the cleanup of each field declared
- * `@disposable` to `mutableCleanups`.
+ * Runs each step of `plan` on `record`. Returns the plan's values in a pair with a cleanup that disposes, in reverse
+ * order, everything the steps constructed.
  */
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-  mutableCleanups: Array<CleanupFn>,
-): ReadonlyArray<unknown> {
+): ItemCleanupPair<ReadonlyArray<unknown>> {
   const values: Array<unknown> = [];
+  const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
     const input: FieldInput = {
       data: step.data == null ? null : selectionData(step.data, values),
@@ -205,36 +226,40 @@ function runPlan(
     };
     switch (step.kind) {
       case 'ConstructField': {
-        const constructedField = (step.field as FieldFn<FieldInput>)(input);
+        const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
+          input,
+        );
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
-          pushSelectionSetResults(
-            values,
-            constructedField,
-            step.nested,
-            variables,
-            mutableCleanups,
+          cleanups.push(
+            pushSelectionSetResults(
+              values,
+              constructedField,
+              step.nested,
+              variables,
+            ),
           );
         }
         break;
       }
       case 'ConstructDisposableField': {
         const [constructedField, cleanup] = (
-          step.field as DisposableFieldFn<FieldInput>
+          step.field as DisposableFieldFn<FieldInput, unknown>
         )(input);
-        mutableCleanups.push(cleanup);
+        cleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
         if (step.nested != null) {
-          pushSelectionSetResults(
-            values,
-            constructedField,
-            step.nested,
-            variables,
-            mutableCleanups,
+          cleanups.push(
+            pushSelectionSetResults(
+              values,
+              constructedField,
+              step.nested,
+              variables,
+            ),
           );
         }
         break;
@@ -247,51 +272,48 @@ function runPlan(
         const [value, cleanup] = (
           step.field as DisposableOpaqueFieldFn<FieldInput>
         )(input);
-        mutableCleanups.push(cleanup);
+        cleanups.push(cleanup);
         values.push(value);
         break;
       }
     }
   }
-  return values;
+  return [
+    values,
+    function dispose() {
+      disposeInReverse(cleanups);
+    },
+  ];
 }
 
 /**
- * Appends to `mutableValues` one result per selection set that readers wrote under a field declared with `to`. It
- * appends to `mutableCleanups` one cleanup that disposes the fields constructed under this field.
+ * Has a field declared with `to` construct the fields that readers selected under it, once on each record it leads to,
+ * and appends to `mutableValues` one result per selection set. Returns the cleanup for the constructed fields. The
+ * caller runs it before the field's own cleanup.
  */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
-  constructedField: ConstructedField<unknown>,
+  constructedField: ConstructedField<unknown, unknown>,
   nested: NestedPlan,
   variables: Variables,
-  mutableCleanups: Array<CleanupFn>,
-): void {
+): CleanupFn {
   const { steps, selectionSets } = nested;
-  // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
-  // cleanups of the steps that run after this field.
-  const nestedCleanups: Array<CleanupFn> = [];
-  mutableCleanups.push(function disposeNested() {
-    disposeInReverse(nestedCleanups);
-  });
-  // The nested steps run on a record the first time a reader reads it. Every reader's object for that record is built
-  // from that one run.
-  const nestedValuesByRecord = new Map<unknown, ReadonlyArray<unknown>>();
-  const nestedValuesOf = (target: unknown): ReadonlyArray<unknown> => {
-    let nestedValues = nestedValuesByRecord.get(target);
-    if (nestedValues === undefined) {
-      nestedValues = runPlan(steps, variables, target, nestedCleanups);
-      nestedValuesByRecord.set(target, nestedValues);
-    }
-    return nestedValues;
-  };
+  const [constructed, disposeConstructed] = constructedField.construct(
+    function constructRecord(record) {
+      return runPlan(steps, variables, record);
+    },
+  );
   for (const selectionSet of selectionSets) {
     mutableValues.push(
-      constructedField.selectionSet(function read(target) {
-        return selectionData(selectionSet, nestedValuesOf(target));
-      }),
+      constructedField.selectionSet(
+        constructed,
+        function read(nestedValues: ReadonlyArray<unknown>) {
+          return selectionData(selectionSet, nestedValues);
+        },
+      ),
     );
   }
+  return disposeConstructed;
 }
 
 function selectionData(

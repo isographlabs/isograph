@@ -8,7 +8,12 @@ import {
   readPromise,
 } from '@isograph/runtime';
 import { boundary, type Component, element } from './dom';
-import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
+import {
+  constructInNullablePromiseWrapper,
+  fetchDisposable,
+  mapNullablePromiseWrapper,
+  mapPromiseWrapper,
+} from './promiseHelpers';
 import type { User } from './User';
 
 /**
@@ -20,26 +25,36 @@ export type Friend = PromiseWrapper<{
 } | null>;
 
 /**
- * The `selectionSet` function of a field that leads to a list of records, each through a wrapper, where a record can be
- * null. A reader gets a list with one wrapper per element, of its object or of null.
+ * The `construct` function of a field that leads to a list of records, each through a wrapper of its own, where a
+ * record can be null.
  */
-const mapListOfNullablePromiseWrappers =
+const constructInListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
-  <T extends object>(
-    read: (record: R) => T,
-  ): ReadonlyArray<PromiseWrapper<T | null>> =>
-    list.map((wrapper) =>
-      mapPromiseWrapper(wrapper, (record) =>
-        record == null ? null : read(record),
+  <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
+    joinCleanups(
+      ...list.map((wrapper) =>
+        constructInNullablePromiseWrapper(wrapper)(constructRecord),
       ),
     );
 
+/**
+ * The `selectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or of
+ * null.
+ */
+const mapListOfNullablePromiseWrappers = <C, T extends object>(
+  constructed: ReadonlyArray<PromiseWrapper<C | null>>,
+  read: (constructedRecord: C) => T,
+): ReadonlyArray<PromiseWrapper<T | null>> =>
+  constructed.map((wrapper) => mapNullablePromiseWrapper(wrapper, read));
+
 // A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
-// list is the business of the field's `selectionSet` function. The ids are on the user's record, so the list exists as
-// soon as the field does. Each friend is its own request, and all friends start in parallel when the field is
-// constructed. The value is one PromiseWrapper of the friend's JSON per id, and `selectionSet` runs the selection set
-// written under `friends` on each friend's record once it arrives. The cleanup cancels every request that has not
-// ended; the runtime disposes the fields it constructed on each friend's record.
+// list is the business of the field's `construct` and `selectionSet` functions. The ids are on the user's record, so
+// the list exists as soon as the field does. Each friend is its own request, and all friends start in parallel when the
+// field is constructed. The value is one PromiseWrapper of the friend's JSON per id, and `construct` constructs the
+// fields selected under `friends` on each friend's record once it arrives, and returns one cleanup for all of them. The
+// field's own cleanup cancels every request that has not ended.
 
 // export const friends = iso(`
 //   field User.friends to Array<User> @disposable
@@ -59,7 +74,8 @@ const mapListOfNullablePromiseWrappers =
 //         wrappers.map((wrapper) =>
 //           mapPromiseWrapper(wrapper, (record) => record != null),
 //         ),
-//       selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+//       construct: constructInListOfNullablePromiseWrappers(wrappers),
+//       selectionSet: mapListOfNullablePromiseWrappers,
 //     },
 //     cancel,
 //   ];
@@ -80,7 +96,8 @@ export const friends = ({
         wrappers.map((wrapper) =>
           mapPromiseWrapper(wrapper, (record) => record != null),
         ),
-      selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+      construct: constructInListOfNullablePromiseWrappers(wrappers),
+      selectionSet: mapListOfNullablePromiseWrappers,
     },
     cancel,
   ];

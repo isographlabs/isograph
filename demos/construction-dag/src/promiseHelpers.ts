@@ -1,26 +1,45 @@
-// The `selectionSet` function of the `to Order` field, the PromiseWrapper helpers the fields use, and a fake fetch.
-// They depend on PromiseWrapper, not on executeEntrypoint: the runtime knows nothing about time. A `selectionSet`
-// function belongs to the type of a value, not to a field. mapPromiseWrapper and chainDisposable are copied from the
-// construction demo.
+// The `construct` and `selectionSet` functions of the `to Order` field, the PromiseWrapper helpers the fields use, and
+// a fake fetch. They depend on PromiseWrapper, not on executeEntrypoint: the runtime knows nothing about time. A
+// `construct` function and a `selectionSet` function belong to the type of a value, not to a field. mapPromiseWrapper
+// and chainDisposable are copied from the construction demo.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
   NOT_SET,
   type NotSet,
   type PromiseWrapper,
   type Result,
+  transpose,
   wrapPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
 import { log } from './log.ts';
 
 /**
- * The `selectionSet` function of a field that leads to one record through a wrapper, where the record is never null. A
- * reader gets a wrapper of its object.
+ * The `construct` function of a field that leads to one record through a wrapper, where the record is never null. The
+ * fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes them on
+ * arrival when the record arrives after the cleanup ran.
  */
-export const mapNonNullablePromiseWrapper =
+export const constructInNonNullablePromiseWrapper =
   <R>(wrapper: PromiseWrapper<R>) =>
-  <T extends object>(read: (record: R) => T): PromiseWrapper<T> =>
-    mapPromiseWrapper(wrapper, read);
+  <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<PromiseWrapper<C>> =>
+    // `as`: NOT_SET is private to the runtime, so `constructRecord` cannot return it.
+    transpose<C>(
+      mapPromiseWrapper(
+        wrapper,
+        (record) =>
+          constructRecord(record) as ItemCleanupPair<Exclude<C, NotSet>>,
+      ),
+    );
+
+/**
+ * The `selectionSet` function of such a field. A reader gets a wrapper of its object.
+ */
+export const mapNonNullablePromiseWrapper = <C, T extends object>(
+  constructed: PromiseWrapper<C>,
+  read: (constructedRecord: C) => T,
+): PromiseWrapper<T> => mapPromiseWrapper(constructed, read);
 
 /**
  * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has

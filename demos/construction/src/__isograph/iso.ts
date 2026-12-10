@@ -55,10 +55,11 @@ type Input<TSelf, TData> = {
   readonly self: TSelf;
 };
 
-// What the function of each selected field returns. A field declared with `to` returns its two functions, and
+// What the function of each selected field returns. A field declared with `to` returns its three functions, and
 // `declare const` names them without emitting code, so that a reader's type can say what `selectionSet` returns for
-// that reader's object: `typeof X.selectionSet<TObject>`. For a field declared `@disposable`, `[0]` takes the item of
-// the pair.
+// that reader's object: `typeof X.selectionSet<unknown, TObject>`. The first type argument is the type of the fields
+// constructed on one record, which no reader's type depends on. For a field declared `@disposable`, `[0]` takes the
+// item of the pair.
 declare const Query__user__constructed_field: ReturnType<typeof user>[0];
 declare const User__name__constructed_field: ReturnType<typeof name>;
 declare const Name__asString__constructed_field: ReturnType<typeof asString>;
@@ -74,12 +75,12 @@ type Query__Header__output_type = ReturnType<typeof Header>[0];
 // those braces.
 type Query__Header__data = {
   readonly user: ReturnType<
-    typeof Query__user__constructed_field.selectionSet<{
+    typeof Query__user__constructed_field.selectionSet<unknown, {
       readonly email: ReturnType<typeof User__email__constructed_field.noSelectionSet>;
       readonly name: ReturnType<
-        typeof User__name__constructed_field.selectionSet<{
+        typeof User__name__constructed_field.selectionSet<unknown, {
           readonly asString: ReturnType<
-            typeof Name__asString__constructed_field.selectionSet<{
+            typeof Name__asString__constructed_field.selectionSet<unknown, {
               readonly uppercase: ReturnType<typeof String__uppercase__constructed_field.noSelectionSet>;
             }>
           >;
@@ -92,15 +93,15 @@ type Query__Header__data = {
 type Query__HomePage__data = {
   readonly Header: Query__Header__output_type;
   readonly user: ReturnType<
-    typeof Query__user__constructed_field.selectionSet<{
+    typeof Query__user__constructed_field.selectionSet<unknown, {
       readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
       readonly bestFriend: ReturnType<
-        typeof User__bestFriend__constructed_field.selectionSet<{
+        typeof User__bestFriend__constructed_field.selectionSet<unknown, {
           readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;
       readonly friends: ReturnType<
-        typeof User__friends__constructed_field.selectionSet<{
+        typeof User__friends__constructed_field.selectionSet<unknown, {
           readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;

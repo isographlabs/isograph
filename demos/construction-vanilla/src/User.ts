@@ -4,15 +4,18 @@
 // user writes, converted by hand. Each literal sits in a comment directly above the code it turns into; there is no
 // compiler and no Babel plugin. There is no schema: every entity and every field, scalars included, is declared in
 // these three files. The runtime knows nothing about time or about what fields return. A field declared without `to`
-// returns its value. A field declared with `to` returns `{ noSelectionSet, selectionSet }`. A field declared
+// returns its value. A field declared with `to` returns `{ noSelectionSet, construct, selectionSet }`. A field declared
 // `@disposable` returns a pair of that and a cleanup, and a field without the directive has no cleanup.
-// `noSelectionSet` returns what a reader that wrote no braces under the field gets. `selectionSet` is called once for
-// each reader that wrote braces, receives that reader's `read` function, and returns that reader's result. A field on
-// User receives the user's JSON as `self`. A field that points to a User record loads something that leads to that
-// record, here a PromiseWrapper of the user's JSON, and returns the `selectionSet` function for that type, which hands
-// each reader the record once it arrives, and the runtime constructs the fields selected under the field on that record
-// the first time a reader reads it. The `selectionSet` functions and the PromiseWrapper helpers are a library
-// (promiseHelpers.ts), not the runtime. `log` also writes to the log shown under the app.
+// `noSelectionSet` returns what a reader that wrote no braces under the field gets. `construct` is called once when
+// some reader wrote braces under the field. It receives `constructRecord`, which constructs the fields selected on one
+// record and returns them with their cleanup, calls it once on each record the field leads to, and returns the results
+// in the field's own structure with one cleanup for them. `selectionSet` is called once for each reader that wrote
+// braces, with what `construct` returned and that reader's `read` function, and returns that reader's result. A field
+// on User receives the user's JSON as `self`. A field that points to a User record loads something that leads to that
+// record, here a PromiseWrapper of the user's JSON, and returns the `construct` and `selectionSet` functions for that
+// type. The fields selected under the field are constructed on that record once it arrives. The `construct` and
+// `selectionSet` functions and the PromiseWrapper helpers are a library (promiseHelpers.ts), not the runtime. `log`
+// also writes to the log shown under the app.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type ConstructedField,
@@ -25,6 +28,7 @@ import { log } from './log';
 import {
   fetchDisposable,
   fetchImageDisposable,
+  constructInNullablePromiseWrapper,
   mapNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers';
@@ -45,9 +49,9 @@ export declare const User: {
   readonly friendIds: ReadonlyArray<string>;
 };
 
-// A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its
-// `selectionSet` function, from `mapNullablePromiseWrapper`, hands the record to each reader once the wrapper resolves,
-// and never hands over null.
+// A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its `construct`
+// function, from `constructInNullablePromiseWrapper`, constructs the fields on the record once the wrapper resolves,
+// and constructs nothing when the record is null.
 
 // export const user = iso(`
 //   field Query.user to User @disposable
@@ -57,7 +61,8 @@ export declare const User: {
 //     {
 //       noSelectionSet: () =>
 //         mapPromiseWrapper(wrapper, (record) => record != null),
-//       selectionSet: mapNullablePromiseWrapper(wrapper),
+//       construct: constructInNullablePromiseWrapper(wrapper),
+//       selectionSet: mapNullablePromiseWrapper,
 //     },
 //     cancel,
 //   ];
@@ -68,7 +73,8 @@ export const user = (): ItemCleanupPair<ConstructedField<typeof User>> => {
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      selectionSet: mapNullablePromiseWrapper(wrapper),
+      construct: constructInNullablePromiseWrapper(wrapper),
+      selectionSet: mapNullablePromiseWrapper,
     },
     cancel,
   ];
@@ -100,7 +106,7 @@ export const name = ({ self }: { readonly self: typeof User }): string =>
 export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
   self.avatarUrl;
 
-// The same type of value as `user`, so the same `selectionSet` function.
+// The same type of value as `user`, so the same `construct` and `selectionSet` functions.
 
 // export const bestFriend = iso(`
 //   field User.bestFriend to User @disposable {
@@ -115,9 +121,10 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //     return [
 //       {
 //         noSelectionSet: () => wrapResolvedValue(false),
-//         selectionSet: mapNullablePromiseWrapper(
+//         construct: constructInNullablePromiseWrapper(
 //           wrapResolvedValue<typeof User | null>(null),
 //         ),
+//         selectionSet: mapNullablePromiseWrapper,
 //       },
 //       function cleanup() {},
 //     ];
@@ -129,7 +136,8 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //     {
 //       noSelectionSet: () =>
 //         mapPromiseWrapper(wrapper, (record) => record != null),
-//       selectionSet: mapNullablePromiseWrapper(wrapper),
+//       construct: constructInNullablePromiseWrapper(wrapper),
+//       selectionSet: mapNullablePromiseWrapper,
 //     },
 //     cancel,
 //   ];
@@ -143,9 +151,10 @@ export const bestFriend = ({
     return [
       {
         noSelectionSet: () => wrapResolvedValue(false),
-        selectionSet: mapNullablePromiseWrapper(
+        construct: constructInNullablePromiseWrapper(
           wrapResolvedValue<typeof User | null>(null),
         ),
+        selectionSet: mapNullablePromiseWrapper,
       },
       function cleanup() {},
     ];
@@ -157,7 +166,8 @@ export const bestFriend = ({
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      selectionSet: mapNullablePromiseWrapper(wrapper),
+      construct: constructInNullablePromiseWrapper(wrapper),
+      selectionSet: mapNullablePromiseWrapper,
     },
     cancel,
   ];
