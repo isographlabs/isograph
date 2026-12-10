@@ -1,7 +1,7 @@
 use serde::de;
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum DeserializationError {
     #[error("Error when deserializing.\n\n{0}")]
     Custom(String),

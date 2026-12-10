@@ -154,16 +154,10 @@ mod tests {
     }
 
     #[test]
-    fn a_directive_is_reported_as_unexpected_on_its_range() {
+    fn an_unknown_directive_is_reported_on_its_directive_list() {
         let contents = "iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1) export const f = iso(`field Pet.f @component { id }`)(() => 1)";
         let diagnostics = diagnostics_of(contents);
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.message.as_str())
-                .collect::<Vec<_>>(),
-            "unexpected directive".wrap_vec()
-        );
+        assert_eq!(diagnostics.len(), 1);
         let start = contents
             .find("@component")
             .expect("the fixture writes @component") as u32;
@@ -291,6 +285,15 @@ mod validation_tests {
 
     fn unknown_selectable(entity_name: &str, selectable: &str) -> ValidationError {
         ValidationError::UnknownSelectable(UnknownSelectableError(key(entity_name, selectable)))
+    }
+
+    /// The text under each `DirectiveSet` error of `errors`.
+    fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
+        errors
+            .iter()
+            .filter(|(error, _)| matches!(error, ValidationError::DirectiveSet(_)))
+            .map(|(_, text)| text.as_str())
+            .collect()
     }
 
     #[test]
@@ -516,5 +519,54 @@ mod validation_tests {
                 "Entity `Ownr` is not defined.".to_owned(),
             ]
         );
+    }
+
+    #[test]
+    fn a_directive_on_an_entrypoint_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`entrypoint Query.Page @loadable`)", &[]);
+        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
+    }
+
+    #[test]
+    fn a_directive_on_a_field_declaration_is_an_error_on_the_directive_list() {
+        let errors = errors_in("iso(`field Query.Page @updatable { x }`)", &[]);
+        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
+        let errors = errors_in("iso(`field Owner.x @loadable { displayName }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
+    }
+
+    #[test]
+    fn an_unknown_directive_on_a_selection_of_a_defined_field_is_one_error() {
+        let errors = errors_in("iso(`field Owner.x { displayName @updatable }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
+    }
+
+    #[test]
+    fn two_unknown_directives_on_a_selection_are_one_error_on_the_list() {
+        let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@a @b".wrap_vec());
+    }
+
+    #[test]
+    fn an_unknown_directive_on_an_undefined_selection_is_reported_with_it() {
+        let errors = errors_in("iso(`field Owner.x { missing @updatable }`)", &[]);
+        assert_eq!(errors.len(), 2);
+        assert_eq!(
+            errors[0],
+            (unknown_selectable("Owner", "missing"), "missing".to_owned())
+        );
+        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
+    }
+
+    #[test]
+    fn an_invalid_directive_list_is_no_parse_error_and_one_validation_error() {
+        let literal = "field Owner.x @updatable { displayName }";
+        assert_eq!(isograph_parser::parse_iso_literal(literal).errors, vec![]);
+        let errors = errors_in(&format!("iso(`{literal}`)"), &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
     }
 }

@@ -1,25 +1,27 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    EntityName, EntityNameAndSelectableName, RelativePathToSourceFile, SelectableName,
-    SelectionName, VariableName,
+    DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
+    SelectableName, SelectionName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, ListTypeAnnotation, Loadability,
-    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, UnionVariant,
-    VariableDeclarationList,
+    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
+    ListTypeAnnotation, SelectableDeclaration, Selection, SelectionSet, TypeAnnotation,
+    UnionVariant, VariableDeclarationList,
 };
 use pico_macros::memo;
 use prelude::Postfix;
+use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::merged_selection::UnknownFieldArgument;
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
 use crate::{
-    ClientId, CompilationProfile, EntityOrigin, EntityShape, IsographDb, NetworkProtocol,
-    ProfileEntity, SelectableKind, entity_fetch_plan, entity_named, entrypoint_fetch_plan,
-    field_declaration, parsed_iso_literals_in_file, selectable_named,
+    ClientId, CompilationProfile, EmptyDirectiveSet, EntityOrigin, EntityShape, IsographDb,
+    NetworkProtocol, ProfileEntity, SelectableKind, SelectionDirectiveSet, directive_set,
+    entity_fetch_plan, entity_named, entrypoint_fetch_plan, field_declaration,
+    parsed_iso_literals_in_file, selectable_named,
 };
 
 /// A reference in an iso literal that the source declarations do not satisfy.
@@ -54,6 +56,9 @@ pub enum ValidationError<TNotFetchable: std::fmt::Display, TArgumentError: std::
     Argument(TArgumentError),
     #[error("{0}")]
     LoadableParentNotFetchable(LoadableParentNotFetchable<TNotFetchable>),
+    /// A directive list that is not one of the sets its position accepts.
+    #[error("{0}")]
+    DirectiveSet(DeserializationError),
 }
 
 /// A `@loadable` selection of `selection` whose parent entity cannot be fetched by itself.
@@ -203,13 +208,30 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
             .boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_errors(db, client, declaration)
+                .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+                    declaration.directive_set.as_ref(),
+                ))
+                .boxed()
         }
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
+                .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+                    declaration.directive_set.as_ref(),
+                ))
                 .boxed()
         }
     }
+}
+
+/// `DirectiveSet` on `directives` when the list is not a `T`.
+fn directive_set_error<'a, T: Deserialize<'a>, TProfile: CompilationProfile>(
+    directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
+) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+    let list = directives?;
+    directive_set::<T>(list.item.reference())
+        .err()
+        .map(|error| ValidationError::DirectiveSet(error).with_span(list.location))
 }
 
 /// `DuplicateDefinition` on `name` when more than one source file declaration or the
@@ -466,16 +488,25 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(selection.name.location),
         )
+        .chain(directive_set_error::<SelectionDirectiveSet, TProfile>(
+            selection.directive_set.as_ref(),
+        ))
         .boxed(),
         Definitions::Unique(selectable) => {
-            let loadable = match selection.loadability() {
-                Loadability::Eager => None,
-                Loadability::Loadable(span) => {
-                    loadable_parent_error(db, client, key).map(|error| {
-                        ValidationError::LoadableParentNotFetchable(error).with_span(span)
-                    })
+            let loadable = selection.directive_set.as_ref().and_then(|list| {
+                match directive_set::<SelectionDirectiveSet>(list.item.reference()) {
+                    Err(error) => ValidationError::DirectiveSet(error)
+                        .with_span(list.location)
+                        .wrap_some(),
+                    Ok(SelectionDirectiveSet::None(EmptyDirectiveSet {})) => None,
+                    Ok(SelectionDirectiveSet::Loadable(_)) => {
+                        loadable_parent_error(db, client, key).map(|error| {
+                            ValidationError::LoadableParentNotFetchable(error)
+                                .with_span(list.location)
+                        })
+                    }
                 }
-            };
+            });
             let arguments = match selectable.kind {
                 SelectableKind::ClientField | SelectableKind::ClientPointer(_) => {
                     field_argument_errors(db, client, variables, key, selection)
@@ -509,7 +540,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             loadable.into_iter().chain(arguments).chain(nested).boxed()
         }
         Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-            std::iter::empty().boxed()
+            directive_set_error::<SelectionDirectiveSet, TProfile>(selection.directive_set.as_ref())
+                .into_iter()
+                .boxed()
         }
     }
 }

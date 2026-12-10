@@ -7,8 +7,8 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD, DirectivePosition,
-    Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
+    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD, Expectation, Found,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
     NamedTypeAnnotationPath, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, chunk, consume_directives,
     consume_selection_set, consume_variable_declaration_list, intern_block_string_value,
@@ -260,7 +260,7 @@ fn parse_entrypoint(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<EntrypointDeclaration, WithSpan<AstError>> {
     let (parent_type, name) = parse_type_dot_name(cursor)?;
-    let directive_set = consume_directives(cursor, DirectivePosition::Declaration)?;
+    let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     EntrypointDeclaration {
         parent_type,
@@ -276,7 +276,7 @@ fn parse_selectable_declaration(
     let (parent_type, name) = parse_type_dot_name(cursor)?;
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor)?;
-    let directive_set = consume_directives(cursor, DirectivePosition::Declaration)?;
+    let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     let description = consume_description(cursor);
     cursor.consume_line_breaks();
@@ -351,7 +351,7 @@ mod tests {
     use crate::{
         ArgumentListParent, AstError, BracketError, BracketKind, ChunkContentItemParent,
         DECLARATION_KEYWORD, Expectation, Found, IntegerValue, IsographDirectiveNameWrapper,
-        IsographFieldDirectiveListParent, IsographResolutionNode, Loadability, NamedTypeAnnotation,
+        IsographFieldDirectiveListParent, IsographResolutionNode, NamedTypeAnnotation,
         NonBracketTokenKind, NonConstantValue, NonConstantValueParent, NullTypeAnnotation,
         ObjectEntry, OpenBracket, ParseError, Selection, SelectionNameWrapper, SelectionSet,
         SelectionSetParent, Slot, TypeAnnotation, TypeAnnotationParent, UnionTypeAnnotation,
@@ -486,13 +486,6 @@ mod tests {
             .as_ref()
             .map(|wrapped| wrapped.item.reference())
             .expect("expected a selection")
-    }
-
-    fn unexpected_directives(text: &str, directives: &[&str]) -> Vec<WithSpan<AstError>> {
-        directives
-            .iter()
-            .map(|directive| AstError::UnexpectedDirective.with_span(span_of(text, directive)))
-            .collect()
     }
 
     fn assert_no_declaration(
@@ -1153,7 +1146,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@updatable"]));
+        assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert!(field.target_type.is_some());
         assert_eq!(
@@ -1186,7 +1179,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@updatable"]));
+        assert_eq!(errors, vec![]);
         let directives = as_selection(
             selections(selection_set_of(as_selectable(parse.reference())))[0]
                 .item
@@ -1244,7 +1237,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "notARealDirective"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@notARealDirective"]));
+        assert_eq!(errors, vec![]);
         assert_eq!(
             as_entrypoint(parse.reference())
                 .directive_set
@@ -1260,7 +1253,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_directive_before_the_description_is_unexpected_and_the_rest_parses() {
+    fn a_field_directive_before_the_description_parses_with_the_rest() {
         let text = "field Query.Foo($id: ID) @component \"the route\" { bar }";
         let (parse, errors) = parsed(
             text,
@@ -1283,7 +1276,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@component"]));
+        assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert!(field.variable_definitions.is_some());
         assert!(field.description.is_some());
@@ -1291,7 +1284,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_selection_with_arguments_is_an_error_on_the_arguments() {
+    fn a_loadable_selection_with_arguments_parses() {
         let text = "field Query.Foo { bar @loadable(lazyLoadArtifact: true), baz }";
         let (parse, errors) = parsed(
             text,
@@ -1313,12 +1306,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(
-            errors,
-            AstError::LoadableArguments
-                .with_span(span_of(text, "(lazyLoadArtifact: true)"))
-                .wrap_vec()
-        );
+        assert_eq!(errors, vec![]);
         let items = selections(selection_set_of(as_selectable(parse.reference())));
         assert_eq!(items.len(), 2);
         assert_eq!(
@@ -1328,7 +1316,7 @@ mod tests {
     }
 
     #[test]
-    fn each_of_several_directives_is_unexpected() {
+    fn several_directives_parse() {
         let text = "field Query.Foo @a @b(x: 1) { bar @c @d }";
         let (parse, errors) = parsed(
             text,
@@ -1355,10 +1343,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(
-            errors,
-            unexpected_directives(text, &["@a", "@b(x: 1)", "@c", "@d"])
-        );
+        assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert_eq!(
             field
@@ -1373,7 +1358,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entrypoint_directive_is_unexpected() {
+    fn an_entrypoint_directive_parses() {
         let text = "entrypoint Query.foo @lazyLoad";
         let (parse, errors) = parsed(
             text,
@@ -1386,7 +1371,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@lazyLoad"]));
+        assert_eq!(errors, vec![]);
         assert_eq!(
             as_entrypoint(parse.reference()).name.location,
             span_of(text, "foo")
@@ -1394,7 +1379,7 @@ mod tests {
     }
 
     #[test]
-    fn a_directive_with_an_argument_error_reports_both() {
+    fn a_directive_with_an_argument_error_reports_the_argument_error() {
         let text = "field Query.Foo { bar @loadable(x: 99999999999999999999) }";
         let (_, errors) = parsed(
             text,
@@ -1417,10 +1402,9 @@ mod tests {
         );
         assert_eq!(
             errors,
-            vec![
-                AstError::IntegerDoesNotFitI64.with_span(span_of(text, "99999999999999999999")),
-                AstError::LoadableArguments.with_span(span_of(text, "(x: 99999999999999999999)")),
-            ]
+            AstError::IntegerDoesNotFitI64
+                .with_span(span_of(text, "99999999999999999999"))
+                .wrap_vec()
         );
     }
 
@@ -1726,7 +1710,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@component"]));
+        assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert!(field.description.is_some());
         assert!(field.selection_set.is_some());
@@ -4244,7 +4228,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@component"]));
+        assert_eq!(errors, vec![]);
         let field = as_selectable(parse.reference());
         assert!(field.variable_definitions.is_none());
         assert_eq!(field.target_type, None);
@@ -4285,7 +4269,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@updatable"]));
+        assert_eq!(errors, vec![]);
         let declaration = as_selectable(parse.reference());
         assert!(declaration.variable_definitions.is_some());
         assert!(declaration.target_type.is_some());
@@ -4313,7 +4297,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@a", "@b"]));
+        assert_eq!(errors, vec![]);
         let directives = as_selectable(parse.reference())
             .directive_set
             .as_ref()
@@ -4338,7 +4322,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "b"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@a", "@b"]));
+        assert_eq!(errors, vec![]);
         let directives = as_entrypoint(parse.reference())
             .directive_set
             .as_ref()
@@ -4371,11 +4355,6 @@ mod tests {
             errors[0],
             expected(EndOfDeclaration, Found::Token(At)).with_span(span_of(text, "@")),
         );
-        assert!(
-            errors
-                .iter()
-                .all(|error| error.item != AstError::UnexpectedDirective)
-        );
     }
 
     #[test]
@@ -4400,9 +4379,8 @@ mod tests {
         let declaration = as_selectable(parse.reference());
         assert!(declaration.directive_set.is_some());
         assert_eq!(declaration.target_type, None);
-        assert_eq!(errors[0], unexpected_directives(text, &["@component"])[0]);
         assert_eq!(
-            errors[1],
+            errors[0],
             expected(EndOfDeclaration, Found::Token(Identifier)).with_span(span_of(text, "to")),
         );
     }
@@ -4621,127 +4599,6 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_selection_parses_without_errors() {
-        let text = "field Pet.X { PetCheckinsCard @loadable }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "X"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "PetCheckinsCard"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "loadable"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let selection = as_selection(
-            selections(selection_set_of(as_selectable(parse.reference())))[0]
-                .item
-                .reference(),
-        );
-        assert_eq!(
-            selection.loadability(),
-            Loadability::Loadable(span_of(text, "@loadable"))
-        );
-    }
-
-    #[test]
-    fn loadable_twice_is_loadable_at_the_first() {
-        let text = "field Pet.X { a @loadable @loadable }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "X"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "a"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "loadable"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "loadable"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let selection = as_selection(
-            selections(selection_set_of(as_selectable(parse.reference())))[0]
-                .item
-                .reference(),
-        );
-        let both = span_of(text, "@loadable @loadable");
-        let first = Span::new(both.start, both.start + "@loadable".len() as u32);
-        assert_eq!(selection.loadability(), Loadability::Loadable(first));
-    }
-
-    #[test]
-    fn a_selection_without_loadable_is_eager() {
-        let text = "field Pet.X { a, b @updatable }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "X"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "a"),
-                (IsographSemanticToken::FieldName, "b"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "updatable"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, unexpected_directives(text, &["@updatable"]));
-        let items = selections(selection_set_of(as_selectable(parse.reference())));
-        assert_eq!(items.len(), 2);
-        for item in items {
-            assert_eq!(
-                as_selection(item.item.reference()).loadability(),
-                Loadability::Eager
-            );
-        }
-    }
-
-    #[test]
-    fn loadable_on_a_declaration_is_unexpected() {
-        let text = "field Pet.X @loadable { a }";
-        let (_, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "X"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "loadable"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "a"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, unexpected_directives(text, &["@loadable"]));
-        let text = "entrypoint Pet.X @loadable";
-        let (_, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Pet"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "X"),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "loadable"),
-            ],
-        );
-        assert_eq!(errors, unexpected_directives(text, &["@loadable"]));
-    }
-
-    #[test]
     fn a_directive_with_empty_arguments_parses() {
         let text = "field Query.Foo { bar @loadable() }";
         let (parse, errors) = parsed(
@@ -4760,12 +4617,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(
-            errors,
-            AstError::LoadableArguments
-                .with_span(span_of(text, "()"))
-                .wrap_vec()
-        );
+        assert_eq!(errors, vec![]);
         let arguments = as_selection(
             selections(selection_set_of(as_selectable(parse.reference())))[0]
                 .item
@@ -4966,7 +4818,7 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@lazyLoad(x: 1)"]));
+        assert_eq!(errors, vec![]);
         let arguments = as_entrypoint(parse.reference())
             .directive_set
             .as_ref()
@@ -5003,7 +4855,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        assert_eq!(errors, unexpected_directives(text, &["@component(x: 1)"]));
+        assert_eq!(errors, vec![]);
         let arguments = as_selectable(parse.reference())
             .directive_set
             .as_ref()

@@ -1,6 +1,7 @@
 mod artifacts;
 mod compiler_errors;
 mod database;
+mod directive_set;
 mod entrypoint;
 mod field_declaration;
 mod generation_errors;
@@ -27,6 +28,10 @@ pub use database::{
     ClientId, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb,
     ProfileProtocolOptions, ProtocolOptions, SchemaPathMap, SourcePathMap, file_contents,
     protocol_options, schema_file_paths, source_file_paths,
+};
+pub use directive_set::{
+    EmptyDirectiveSet, LoadableDirectiveParameters, LoadableDirectiveSet, SelectionDirectiveSet,
+    directive_set,
 };
 pub use entrypoint::{
     EntrypointFetch, EntrypointWrapper, ProfileEntityNotFetchableError, ProfileEntrypointFetch,
