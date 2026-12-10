@@ -24,58 +24,39 @@ A project is supported when every `field` literal and every `entrypoint` literal
 
 A project that selects GraphQL fields therefore gets no artifact after step 5. Today it gets `iso.ts` with one untyped signature.
 
-## The parser: `Disposability`
+## The directive set of a field: `field_directive_set`
 
-Step 2 made the parser accept `@disposable`. This step adds the function that reads it, modelled on `Loadability` and `Selection::loadability` (`crates/isograph_parser/src/selections.rs:36-66`). `Loadability::Loadable` carries a span because validation locates an error on it. Nothing locates anything on `@disposable`, so `Disposable` carries none.
-
-```rust
-// from crates/isograph_parser/src/directives.rs, before
-enum DeclarationDirectiveName {
-```
+Step 2 added `SelectableDeclarationDirectiveSet`. This step adds the memo that answers "what is the directive set of this field", and its reader `declared_field`. The parser does not change in this step.
 
 ```rust
-// from crates/isograph_parser/src/directives.rs, after
-pub(crate) enum DeclarationDirectiveName {
-```
-
-```rust
-// hypothetical crates/isograph_parser/src/parse_iso_literal.rs, after SelectableDeclaration
-/// Whether a `field` declaration carries `@disposable`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Disposability {
-    NotDisposable,
-    Disposable,
+// hypothetical crates/isograph_compiler/src/directive_set.rs
+/// Why a field has no directive set.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum FieldDirectiveSetError {
+    #[error("{}", .0.0.message)]
+    Lookup(Diagnostic),
+    #[error("{0}")]
+    Deserialization(DeserializationError),
 }
 
-impl SelectableDeclaration {
-    /// `Disposable` when this declaration's directive list has `@disposable`.
-    pub fn disposability(&self) -> Disposability {
-        let disposable = self
-            .directive_set
-            .iter()
-            .flat_map(|list| list.item.0.iter())
-            .any(|directive| {
-                matches!(
-                    directive
-                        .item
-                        .name
-                        .item
-                        .0
-                        .lookup()
-                        .parse::<DeclarationDirectiveName>(),
-                    Ok(DeclarationDirectiveName::Disposable)
-                )
-            });
-        if disposable {
-            Disposability::Disposable
-        } else {
-            Disposability::NotDisposable
-        }
-    }
+/// The directive set of the `field` declaration of `field`. Caller: `declared_field`.
+#[memo]
+pub fn field_directive_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: EntityNameAndSelectableName,
+) -> Result<SelectableDeclarationDirectiveSet, FieldDirectiveSetError> {
+    let declaration = field_declaration(db, client, field)
+        .as_ref()
+        .map_err(|diagnostic| FieldDirectiveSetError::Lookup(diagnostic.clone()))?;
+    directive_set_opt(declaration.declaration.directive_set.as_ref())
+        .map_err(FieldDirectiveSetError::Deserialization)
 }
 ```
 
-`crates/isograph_parser/src/lib.rs` exports `Disposability`.
+`directive_set_opt` is added to `directive_set.rs` in this step, as step 1a writes it, with its two callers: `field_directive_set` and `resolve_selection`. Its test: a selection without a directive list is `SelectionDirectiveSet::None(EmptyDirectiveSet {})`, and a field declaration without one is `SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {})`.
+
+Validation (step 1a) reports an invalid directive list before generation runs, because artifacts are written only for a project without errors. The error arms below exist because the types allow them.
 
 ## The types, in `crates/isograph_compiler/src/execution_plan.rs`
 
@@ -106,7 +87,7 @@ pub struct DeclaredField<TLiteralContext> {
     pub context: TLiteralContext,
     /// The entity named in the field's `to` clause. `None`: the field is declared without `to`.
     pub target: Option<EntityName>,
-    pub disposability: Disposability,
+    pub directive_set: SelectableDeclarationDirectiveSet,
     /// The field's own braces. `None`: the declaration has none.
     pub data: Option<ReaderSelectionSet>,
 }
@@ -143,7 +124,7 @@ pub struct ExecutionPlan(pub Vec<ExecutionPlanStep>);
 
 pub struct ExecutionPlanStep {
     pub field: SelectableKey,
-    pub disposability: Disposability,
+    pub directive_set: SelectableDeclarationDirectiveSet,
     /// The field's own braces, as positions in this plan's values. `None`: it has none.
     pub data: Option<PlanSelectionSet>,
     pub kind: ExecutionPlanStepKind,
@@ -185,7 +166,7 @@ pub struct PlanSelection {
 }
 ```
 
-`WithoutSelectionSet` is an enum where the runtime has `selectedWithoutSelectionSet: boolean`. The four step kinds of the runtime are `disposability` times `kind` here.
+`WithoutSelectionSet` is an enum where the runtime has `selectedWithoutSelectionSet: boolean`. The four step kinds of the runtime are `directive_set` (`Disposable` or `None`) times `kind` here.
 
 The errors:
 
@@ -208,13 +189,15 @@ pub enum DeclaredFieldError {
     SelectionSetOnFieldWithoutTarget(SelectableKey),
     #[error("The `to` type of `{0}` did not parse.")]
     UnparsedTarget(SelectableKey),
+    #[error("{0}")]
+    DirectiveSet(DeserializationError),
 }
 
 /// Why a project has no `SourceDeclarations`.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
 pub enum ExecutionPlanError<TNotFetchable: std::fmt::Display> {
     #[error("{0}")]
-    Field(#[from] DeclaredFieldError),
+    Field(DeclaredFieldError),
     #[error("{}", .0.0.message)]
     #[from(skip)]
     Lookup(Diagnostic),
@@ -373,12 +356,25 @@ pub fn declared_field<TProfile: CompilationProfile>(
             resolve_selection_set(db, client, entity, selection_set.item.reference())
         })
         .transpose()?;
+    let directive_set = field_directive_set(
+        db,
+        client,
+        EntityNameAndSelectableName {
+            parent_entity_name: entity,
+            selectable_name: selectable,
+        },
+    )
+    .clone()
+    .map_err(|error| match error {
+        FieldDirectiveSetError::Lookup(diagnostic) => DeclaredFieldError::Lookup(diagnostic),
+        FieldDirectiveSetError::Deserialization(error) => DeclaredFieldError::DirectiveSet(error),
+    })?;
     DeclaredField {
         key,
         path: path.dereference(),
         context: context.clone(),
         target,
-        disposability: declaration.disposability(),
+        directive_set,
         data,
     }
     .wrap_ok()
@@ -413,8 +409,11 @@ fn resolve_selection<TProfile: CompilationProfile>(
     if selection.arguments.is_some() {
         return DeclaredFieldError::Arguments(key).wrap_err();
     }
-    if let Loadability::Loadable(_) = selection.loadability() {
-        return DeclaredFieldError::Loadable(key).wrap_err();
+    match directive_set_opt::<SelectionDirectiveSet>(selection.directive_set.as_ref())
+        .map_err(DeclaredFieldError::DirectiveSet)?
+    {
+        SelectionDirectiveSet::Loadable(_) => return DeclaredFieldError::Loadable(key).wrap_err(),
+        SelectionDirectiveSet::None(EmptyDirectiveSet {}) => {}
     }
     let selectable = selectable_named(db, client, key.entity, key.selectable)
         .as_ref()
@@ -466,7 +465,7 @@ struct StepsBuilder(Vec<StepBuilder>);
 
 struct StepBuilder {
     field: SelectableKey,
-    disposability: Disposability,
+    directive_set: SelectableDeclarationDirectiveSet,
     data: Option<Vec<SelectionRef>>,
     /// `Some` once a reader selected the field as a field declared with `to`.
     to: Option<ToStepBuilder>,
@@ -570,7 +569,7 @@ fn ensure_step<TProfile: CompilationProfile>(
     in_progress.pop();
     steps.0.push(StepBuilder {
         field: key,
-        disposability: field.disposability,
+        directive_set: field.directive_set,
         data,
         to: None,
     });
@@ -694,7 +693,7 @@ fn finish(
             .into_iter()
             .map(|step| ExecutionPlanStep {
                 field: step.field,
-                disposability: step.disposability,
+                directive_set: step.directive_set,
                 data: step.data.map(&resolve),
                 kind: match step.to {
                     None => ExecutionPlanStepKind::Opaque,
@@ -761,7 +760,8 @@ In a `tests` module of `execution_plan.rs`, with `TestProfile` and `db.insert_di
 - A field with variable definitions: `Variables`. A selection with arguments: `Arguments`. A selection with `@loadable`: `Loadable`.
 - `entrypoint Query.user` where `user` is declared with `to`: `EntrypointNotFetchable(ClientPointer)`.
 - `source_declarations` on the demo's literals: four entities, ten fields, one entrypoint. With the `entrypoint` literal written in two files: one entrypoint.
-- `disposability()` in the parser's tests: `Disposable` with `@disposable`, `NotDisposable` without, `NotDisposable` with `@updatable`.
+- `field_directive_set`: `Disposable` for a field declared with `@disposable`, `None` without, `Deserialization` for `@updatable`, `Lookup` for a field no literal declares.
+- A selection with `@updatable`: `DirectiveSet`.
 
 ## Checks
 

@@ -132,7 +132,7 @@ The TypeScript host resolves each literal's export name and hands the rest to `t
                         .const_export_name
                         .ok_or(TypeScriptGenerationError::FieldNotExported(field.key))?,
                     target: field.target,
-                    disposability: field.disposability,
+                    directive_set: field.directive_set,
                     data: field.data.clone(),
                 }
                 .wrap_ok()
@@ -240,6 +240,8 @@ The formatter keeps the order of the specifiers. dprint sorts named imports case
         .import_declaration_sort_named_imports(SortOrder::Maintain)
         .module_blank_lines_after_imports(1)
 ```
+
+The builders match on `SelectableDeclarationDirectiveSet::Disposable(_)` and `SelectableDeclarationDirectiveSet::None(_)` where a file depends on `@disposable`. `typescript_artifacts` names the type through `isograph_compiler`, which exports it, and does not depend on `isograph_parser` for it.
 
 ## The files
 
@@ -373,7 +375,7 @@ The comment in the block above stands for four steps and is not generated. A gen
 - One value import per source module, with one specifier per field the plan has a step for, at any depth.
 - `SelectionName` is imported only when the plan has at least one selection.
 - A step is an object with the properties in this order: `kind`, `field`, `args`, `data`, and for a `To` step `selectedWithoutSelectionSet` and `nested`.
-- `kind` is `ConstructOpaqueField`, `ConstructDisposableOpaqueField`, `ConstructField` or `ConstructDisposableField`, from the step's `kind` and `disposability`.
+- `kind` is `ConstructOpaqueField`, `ConstructDisposableOpaqueField`, `ConstructField` or `ConstructDisposableField`, from the step's `kind` and `directive_set`.
 - `args` is `[]`.
 - `data` is `null` or the array of `{ alias: '<alias>' as SelectionName, valueIndex: <n> }`.
 - `nested` is `null` or `{ steps: [...], selectionSets: [[...], ...] }`.
@@ -435,7 +437,7 @@ The two comments in the block above stand for lines left out here and are not ge
 - Import groups, in this order: the runtime's types, one import per source module of the entities used as a `to` target, one default type import per entrypoint, one `param_type` import per field. An entity that no `to` clause names is not imported.
 - One overload per `entity` literal, per `field` literal and per `entrypoint`. Its literal text is `entity <E>`, `field <E>.<f>` or `entrypoint <E>.<f>`.
 - All overloads are sorted by literal text with this comparison, which is upstream's `sort_field_name` (`iso_overload_file.rs:446`) applied to the whole text: when one text starts with the other, the longer is first; otherwise byte order. `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts a literal that starts with `field User.bestFriend`, so `field User.bestFriendId` has to be tried first.
-- The return type of an entity's overload is `Entity`. Of an entrypoint's, `typeof entrypoint_<E>__<f>`. Of a field's, by `target` and `disposability`: `IdentityWithInput<P>`, `DisposableIdentityWithInput<P>`, `IdentityWithInputTo<P, typeof <Target>__entity>` or `DisposableIdentityWithInputTo<P, typeof <Target>__entity>`, where `P` is the field's param type.
+- The return type of an entity's overload is `Entity`. Of an entrypoint's, `typeof entrypoint_<E>__<f>`. Of a field's, by `target` and `directive_set`: `IdentityWithInput<P>`, `DisposableIdentityWithInput<P>`, `IdentityWithInputTo<P, typeof <Target>__entity>` or `DisposableIdentityWithInputTo<P, typeof <Target>__entity>`, where `P` is the field's param type.
 - The implementation has the message `UNEXPECTED_INVOCATION` that `iso.rs` has today and the return type `never`.
 
 ### `tsconfig.json`
@@ -703,7 +705,7 @@ Added:
   - an empty project prints `iso.ts` with no import and no overload, and prints `tsconfig.json`;
   - the overload of `field User.bestFriendId` is before the overload of `field User.bestFriend`, and `entity UserProfile` is before `entity User`;
   - a source file at `src/pages/Home.tsx` with the artifact folder `src/__isograph` is imported from `../pages/Home` in `iso.ts` and from `../../../pages/Home` in `param_type.ts`;
-  - the four combinations of `target` and `disposability` print the four return types in `iso.ts`, the four `kind` strings in `execution_plan.ts`, and `[0]` in `output_type.ts` exactly for the two disposable ones;
+  - the four combinations of `target` and `directive_set` print the four return types in `iso.ts`, the four `kind` strings in `execution_plan.ts`, and `[0]` in `output_type.ts` exactly for the two disposable ones;
   - a field without braces has `readonly data: null`, and a field with empty braces has `readonly data: Record<PropertyKey, never>`;
   - an entity that no `to` clause names is not imported in `iso.ts`;
   - a plan with no selection does not import `SelectionName`;
