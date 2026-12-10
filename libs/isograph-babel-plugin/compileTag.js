@@ -19,12 +19,16 @@ function compileTag(t, path, config) {
   ) {
     const literal = parseIsoLiteral(path);
     if (literal.kind === 'entity') {
-      if (path.parentPath.isCallExpression({ callee: path.node })) {
+      const call = path.parentPath;
+      if (
+        !call.isCallExpression({ callee: path.node }) ||
+        call.node.arguments.length !== 0
+      ) {
         throw new Error(
-          'Invalid iso tag usage. An entity literal cannot be called.',
+          'Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().',
         );
       }
-      path.replaceWith(path.scope.buildUndefinedNode());
+      call.replaceWith(call.scope.buildUndefinedNode());
       return false;
     }
     const { keyword, parentObjectEntityName, selectableName } = literal;
