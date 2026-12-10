@@ -14,30 +14,33 @@ import {
 } from '@isograph/runtime';
 import { log } from './log';
 
-/** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
+/**
+ * The map of a field that leads to one record, which is there when the field is constructed. A reader without braces
+ * gets `value`. A reader with a selection set gets its object, built on `record`.
+ */
 export const applyDirectly =
-  <V>(value: V): FieldMap<V> =>
+  <R>(value: unknown, record: R): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
           return value;
         case 'SelectionSet':
-          return reader.read(value);
+          return reader.read(record);
       }
     });
 
 /**
- * The map of a wrapper of a nullable record: a reader with a selection set gets a wrapper of its object, or of null
- * when the record is null.
+ * The map of a field that leads to one record through a wrapper, where the record can be null. A reader without braces
+ * gets `value`. A reader with a selection set gets a wrapper of its object, or of null when the record is null.
  */
 export const mapNullablePromiseWrapper =
-  <R>(wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
+  <R>(value: unknown, wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
-          return wrapper;
+          return value;
         case 'SelectionSet':
           return mapPromiseWrapper(wrapper, (record) =>
             record == null ? null : reader.read(record),
@@ -45,14 +48,17 @@ export const mapNullablePromiseWrapper =
       }
     });
 
-/** The map of a wrapper of a record that is never null: a reader with a selection set gets a wrapper of its object. */
+/**
+ * The map of a field that leads to one record through a wrapper, where the record is never null. A reader without
+ * braces gets `value`. A reader with a selection set gets a wrapper of its object.
+ */
 export const mapNonNullablePromiseWrapper =
-  <R>(wrapper: PromiseWrapper<R>): FieldMap<R> =>
+  <R>(value: unknown, wrapper: PromiseWrapper<R>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
-          return wrapper;
+          return value;
         case 'SelectionSet':
           return mapPromiseWrapper(wrapper, (record) => reader.read(record));
       }

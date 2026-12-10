@@ -53,7 +53,7 @@ import {
 //         ),
 //         () => {},
 //       ]);
-//       return [mapNonNullablePromiseWrapper(summary), dispose];
+//       return [mapNonNullablePromiseWrapper(summary, summary), dispose];
 //     }),
 // );
 export const OrderSummary = ({
@@ -85,5 +85,5 @@ export const OrderSummary = ({
       ),
       () => {},
     ]);
-    return [mapNonNullablePromiseWrapper(summary), dispose];
+    return [mapNonNullablePromiseWrapper(summary, summary), dispose];
   });

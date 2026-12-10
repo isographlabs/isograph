@@ -20,16 +20,20 @@ export type Friend = PromiseWrapper<{
 } | null>;
 
 /**
- * The map of a list of wrappers of nullable records: a reader with a selection set gets a list with one wrapper per
- * element, of its object or of null.
+ * The map of a field that leads to a list of records, each through a wrapper, where a record can be null. A reader
+ * without braces gets `value`. A reader with a selection set gets a list with one wrapper per element, of its object
+ * or of null.
  */
 const mapListOfNullablePromiseWrappers =
-  <R>(list: ReadonlyArray<PromiseWrapper<R | null>>): FieldMap<R> =>
+  <R>(
+    value: unknown,
+    list: ReadonlyArray<PromiseWrapper<R | null>>,
+  ): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
-          return list;
+          return value;
         case 'SelectionSet':
           return list.map((wrapper) =>
             mapPromiseWrapper(wrapper, (record) =>
@@ -58,7 +62,15 @@ const mapListOfNullablePromiseWrappers =
 //       fetchDisposable<typeof User | null>(`/users/${id}`),
 //     ),
 //   );
-//   return [mapListOfNullablePromiseWrappers(wrappers), cancel];
+//   return [
+//     mapListOfNullablePromiseWrappers(
+//       wrappers.map((wrapper) =>
+//         mapPromiseWrapper(wrapper, (record) => record != null),
+//       ),
+//       wrappers,
+//     ),
+//     cancel,
+//   ];
 // });
 export const friends = ({
   self,
@@ -70,7 +82,15 @@ export const friends = ({
       fetchDisposable<typeof User | null>(`/users/${id}`),
     ),
   );
-  return [mapListOfNullablePromiseWrappers(wrappers), cancel];
+  return [
+    mapListOfNullablePromiseWrappers(
+      wrappers.map((wrapper) =>
+        mapPromiseWrapper(wrapper, (record) => record != null),
+      ),
+      wrappers,
+    ),
+    cancel,
+  ];
 };
 
 /** A fixed-size box per friend, so the fallback and the loaded card take the same space and nothing moves. */

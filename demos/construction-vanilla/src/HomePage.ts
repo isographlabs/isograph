@@ -63,36 +63,33 @@ const USER_SECTION = {
 //   };
 // }): ItemCleanupPair<FieldMap<Component<{}>>> => {
 //   log('creating HomePage');
-//   return [
-//     applyDirectly(() =>
-//       element(
-//         'main',
-//         {},
-//         boundary(USER_SECTION, 'Loading user...', () => {
-//           const user = readPromise(data.user);
-//           if (user == null) {
-//             return element('p', LABEL, 'No user');
-//           }
-//           return element(
-//             'div',
-//             { display: 'flex', flexDirection: 'column' },
-//             element('p', LABEL, 'User'),
-//             element('div', USER_SLOT, user.Avatar({ size: 48 })),
-//             element('p', LABEL, 'Best friend'),
-//             boundary(FRIEND_SLOT, 'Loading best friend...', () => {
-//               const bestFriend = readPromise(user.bestFriend);
-//               return bestFriend == null
-//                 ? element('span', {}, 'No best friend')
-//                 : bestFriend.FriendCard({ size: 32 });
-//             }),
-//             element('p', LABEL, 'Friends'),
-//             element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
-//           );
-//         }),
-//       ),
-//     ),
-//     () => log('destroying HomePage'),
-//   ];
+//   const value: Component<{}> = () =>
+//     element(
+//       'main',
+//       {},
+//       boundary(USER_SECTION, 'Loading user...', () => {
+//         const user = readPromise(data.user);
+//         if (user == null) {
+//           return element('p', LABEL, 'No user');
+//         }
+//         return element(
+//           'div',
+//           { display: 'flex', flexDirection: 'column' },
+//           element('p', LABEL, 'User'),
+//           element('div', USER_SLOT, user.Avatar({ size: 48 })),
+//           element('p', LABEL, 'Best friend'),
+//           boundary(FRIEND_SLOT, 'Loading best friend...', () => {
+//             const bestFriend = readPromise(user.bestFriend);
+//             return bestFriend == null
+//               ? element('span', {}, 'No best friend')
+//               : bestFriend.FriendCard({ size: 32 });
+//           }),
+//           element('p', LABEL, 'Friends'),
+//           element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
+//         );
+//       }),
+//     );
+//   return [applyDirectly(value, value), () => log('destroying HomePage')];
 // });
 export const HomePage = ({
   data,
@@ -106,34 +103,31 @@ export const HomePage = ({
   };
 }): ItemCleanupPair<FieldMap<Component<{}>>> => {
   log('creating HomePage');
-  return [
-    applyDirectly(() =>
-      element(
-        'main',
-        {},
-        boundary(USER_SECTION, 'Loading user...', () => {
-          const user = readPromise(data.user);
-          if (user == null) {
-            return element('p', LABEL, 'No user');
-          }
-          return element(
-            'div',
-            { display: 'flex', flexDirection: 'column' },
-            element('p', LABEL, 'User'),
-            element('div', USER_SLOT, user.Avatar({ size: 48 })),
-            element('p', LABEL, 'Best friend'),
-            boundary(FRIEND_SLOT, 'Loading best friend...', () => {
-              const bestFriend = readPromise(user.bestFriend);
-              return bestFriend == null
-                ? element('span', {}, 'No best friend')
-                : bestFriend.FriendCard({ size: 32 });
-            }),
-            element('p', LABEL, 'Friends'),
-            element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
-          );
-        }),
-      ),
-    ),
-    () => log('destroying HomePage'),
-  ];
+  const value: Component<{}> = () =>
+    element(
+      'main',
+      {},
+      boundary(USER_SECTION, 'Loading user...', () => {
+        const user = readPromise(data.user);
+        if (user == null) {
+          return element('p', LABEL, 'No user');
+        }
+        return element(
+          'div',
+          { display: 'flex', flexDirection: 'column' },
+          element('p', LABEL, 'User'),
+          element('div', USER_SLOT, user.Avatar({ size: 48 })),
+          element('p', LABEL, 'Best friend'),
+          boundary(FRIEND_SLOT, 'Loading best friend...', () => {
+            const bestFriend = readPromise(user.bestFriend);
+            return bestFriend == null
+              ? element('span', {}, 'No best friend')
+              : bestFriend.FriendCard({ size: 32 });
+          }),
+          element('p', LABEL, 'Friends'),
+          element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
+        );
+      }),
+    );
+  return [applyDirectly(value, value), () => log('destroying HomePage')];
 };
