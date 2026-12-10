@@ -70,6 +70,53 @@ declare const User__bestFriend__constructed_field: ReturnType<typeof bestFriend>
 declare const User__friends__constructed_field: ReturnType<typeof friends>[0];
 type Query__Header__output_type = ReturnType<typeof Header>[0];
 
+// Stands in for the type of the fields constructed on one record. No other type is assignable to it.
+declare const constructedOnRecordBrand: unique symbol;
+type ConstructedOnRecord = { readonly [constructedOnRecordBrand]: true };
+
+/** Compiles only when `TReaderSelectionSet` receives, as `constructed`, what `TMergedSelectionSet` returns. */
+type Agree<
+  TMergedSelectionSet extends (constructRecord: never) => ItemCleanupPair<Parameters<TReaderSelectionSet>[0]>,
+  TReaderSelectionSet extends (constructed: never, read: never) => unknown,
+> = readonly [TMergedSelectionSet, TReaderSelectionSet];
+
+// One entry per field declared with `to`. An entry does not compile when the field's `readerSelectionSet` does not
+// receive the structure its `mergedSelectionSet` returns.
+export type ConstructedFieldsAgree = readonly [
+  Agree<
+    typeof Query__user__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof Query__user__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof User__name__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof User__name__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof Name__asString__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof Name__asString__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof String__uppercase__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof String__uppercase__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof User__email__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof User__email__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof User__bestFriendId__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof User__bestFriendId__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof User__bestFriend__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof User__bestFriend__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+  Agree<
+    typeof User__friends__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
+    typeof User__friends__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
+  >,
+];
+
 // What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the type
 // its `noSelectionSet` returns. A selection with braces has the type its `readerSelectionSet` returns for the object of
 // those braces.
