@@ -2,14 +2,12 @@
 // src/__isograph/Query/OrderSummary/entrypoint.ts. iso(`entrypoint Query.OrderSummary`) becomes an import of this
 // module.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import {
-  executeEntrypoint,
-  type PromiseWrapper,
-  type VariableName,
-} from '@isograph/runtime';
+import { executeEntrypoint, type VariableName } from '@isograph/runtime';
+import type { OrderSummary } from '../../../OrderSummary.ts';
 import executionPlan from './execution_plan.ts';
 
-// `executeEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, OrderSummary's value.
+// `executeEntrypoint` returns `unknown`. The entrypoint's value is the item of the pair OrderSummary's function
+// returns.
 export default (variables: { readonly orderId: string }) =>
   executeEntrypoint(
     executionPlan(),
@@ -17,4 +15,4 @@ export default (variables: { readonly orderId: string }) =>
       ['orderId' as VariableName]: variables.orderId,
     },
     null,
-  ) as ItemCleanupPair<PromiseWrapper<string>>;
+  ) as ItemCleanupPair<ReturnType<typeof OrderSummary>[0]>;

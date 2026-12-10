@@ -3,9 +3,9 @@
 // Mirrors demos/construction/src/__isograph/Query/HomePage/entrypoint.ts; HomePage's value is a DOM Component.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { executeEntrypoint } from '@isograph/runtime';
-import type { Component } from '../../../dom';
+import type { HomePage } from '../../../HomePage';
 import executionPlan from './execution_plan';
 
-// `executeEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, HomePage's value.
+// `executeEntrypoint` returns `unknown`. The entrypoint's value is what HomePage's function returns.
 export default () =>
-  executeEntrypoint(executionPlan(), {}, null) as ItemCleanupPair<Component<{}>>;
+  executeEntrypoint(executionPlan(), {}, null) as ItemCleanupPair<ReturnType<typeof HomePage>>;
