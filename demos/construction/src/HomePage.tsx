@@ -18,31 +18,33 @@ import { iso } from './__isograph/iso';
 import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
-/** The map of a value that is itself the record: a reader without braces gets the value. */
+/**
+ * The map of a field that leads to one record, which is there when the field is constructed. A reader without braces
+ * gets `value`. A reader with a selection set gets its object, built on `record`.
+ */
 const applyDirectly =
-  <V,>(value: V): FieldMap<V> =>
+  <R,>(value: unknown, record: R): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
           return value;
         case 'SelectionSet':
-          return reader.read(value);
+          return reader.read(record);
       }
     });
 
 /**
- * The map of a wrapper of a nullable record. A reader without braces gets a wrapper of whether the record is present,
- * and not the record's backing data. A reader with a selection set gets a wrapper of its object, or of null when the
- * record is null.
+ * The map of a field that leads to one record through a wrapper, where the record can be null. A reader without braces
+ * gets `value`. A reader with a selection set gets a wrapper of its object, or of null when the record is null.
  */
 const mapNullablePromiseWrapper =
-  <R,>(wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
+  <R,>(value: unknown, wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
-          return mapPromiseWrapper(wrapper, (record) => record != null);
+          return value;
         case 'SelectionSet':
           return mapPromiseWrapper(wrapper, (record) =>
             record == null ? null : reader.read(record),
@@ -76,7 +78,10 @@ export const user = iso(`
 `)(() => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
-    mapNullablePromiseWrapper(wrapper),
+    mapNullablePromiseWrapper(
+      mapPromiseWrapper(wrapper, (record) => record != null),
+      wrapper,
+    ),
     () => {
       log('destroying user');
       cancel();
@@ -91,7 +96,7 @@ export const name = iso(`
   field User.name to String
 `)(({ self }) => {
   log('constructing name');
-  return [applyDirectly(self.name), () => log('destroying name')];
+  return [applyDirectly(self.name, self.name), () => log('destroying name')];
 });
 
 // A field on String. Its record is the string, which arrives as `self`.
@@ -100,7 +105,10 @@ export const uppercase = iso(`
 `)(({ self }) => {
   log('constructing uppercase');
   const uppercased = self.toUpperCase();
-  return [applyDirectly(uppercased), () => log('destroying uppercase')];
+  return [
+    applyDirectly(uppercased, uppercased),
+    () => log('destroying uppercase'),
+  ];
 });
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
@@ -108,7 +116,7 @@ export const email = iso(`
   field User.email
 `)(({ self }) => {
   log('constructing email');
-  return [applyDirectly(self.email), () => log('destroying email')];
+  return [applyDirectly(self.email, self.email), () => log('destroying email')];
 });
 
 // Selected in bestFriend's own braces.
@@ -117,7 +125,7 @@ export const bestFriendId = iso(`
 `)(({ self }) => {
   log('constructing bestFriendId');
   return [
-    applyDirectly(self.bestFriendId),
+    applyDirectly(self.bestFriendId, self.bestFriendId),
     () => log('destroying bestFriendId'),
   ];
 });
@@ -134,7 +142,10 @@ export const bestFriend = iso(`
     `/users/${data.bestFriendId}`,
   );
   return [
-    mapNullablePromiseWrapper(wrapper),
+    mapNullablePromiseWrapper(
+      mapPromiseWrapper(wrapper, (record) => record != null),
+      wrapper,
+    ),
     () => {
       log('destroying bestFriend');
       cancel();
@@ -169,7 +180,7 @@ export const Header = iso(`
       </Suspense>
     </p>
   );
-  return [applyDirectly(component), () => log('destroying Header')];
+  return [applyDirectly(component, component), () => log('destroying Header')];
 });
 
 // The entrypoint. Its selection tests:
@@ -221,5 +232,8 @@ export const HomePage = iso(`
       </p>
     </main>
   );
-  return [applyDirectly(component), () => log('destroying HomePage')];
+  return [
+    applyDirectly(component, component),
+    () => log('destroying HomePage'),
+  ];
 });
