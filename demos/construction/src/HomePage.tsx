@@ -12,76 +12,19 @@
 // `mergedSelectionSet` returned and that reader's `read` function. It returns that structure with each record's
 // constructed fields replaced by the reader's object. A field declared `@disposable` returns a pair of what it would
 // otherwise return and a cleanup. A field without the directive has no cleanup.
-import {
-  applyDirectly,
-  type PromiseWrapper,
-  readPromise,
-  transpose,
-} from '@isograph/runtime';
-import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import { applyDirectly, readPromise } from '@isograph/runtime';
+import { joinCleanups } from '@isograph/disposable-types';
 import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 import { log } from './log';
-import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
-
-const noop = (): void => {};
-
-/**
- * The `mergedSelectionSet` function of a field that leads to one record through a wrapper, where the record can be
- * null. The fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes
- * them on arrival when the record arrives after the cleanup ran.
- */
-const mergedSelectionSetOfNullablePromiseWrapper =
-  <R,>(wrapper: PromiseWrapper<R | null>) =>
-  <C,>(
-    constructRecord: (record: R) => ItemCleanupPair<C>,
-  ): ItemCleanupPair<PromiseWrapper<C | null>> =>
-    transpose(
-      mapPromiseWrapper(
-        wrapper,
-        (record): ItemCleanupPair<C | null> =>
-          record == null ? [null, noop] : constructRecord(record),
-      ),
-    );
-
-/**
- * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object, or of null when the record
- * is null.
- */
-const readerSelectionSetOfNullablePromiseWrapper = <C, T extends object>(
-  constructed: PromiseWrapper<C | null>,
-  read: (constructedRecord: C) => T,
-): PromiseWrapper<T | null> =>
-  mapPromiseWrapper(constructed, (constructedRecord) =>
-    constructedRecord == null ? null : read(constructedRecord),
-  );
-
-/**
- * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
- * where a record can be null.
- */
-const mergedSelectionSetOfListOfNullablePromiseWrappers =
-  <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
-  <C,>(
-    constructRecord: (record: R) => ItemCleanupPair<C>,
-  ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
-    joinCleanups(
-      ...list.map((wrapper) =>
-        mergedSelectionSetOfNullablePromiseWrapper(wrapper)(constructRecord),
-      ),
-    );
-
-/**
- * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
- * of null.
- */
-const readerSelectionSetOfListOfNullablePromiseWrappers = <C, T extends object>(
-  constructed: ReadonlyArray<PromiseWrapper<C | null>>,
-  read: (constructedRecord: C) => T,
-): ReadonlyArray<PromiseWrapper<T | null>> =>
-  constructed.map((wrapper) =>
-    readerSelectionSetOfNullablePromiseWrapper(wrapper, read),
-  );
+import {
+  fetchDisposable,
+  mapPromiseWrapper,
+  mergedSelectionSetOfListOfNullablePromiseWrappers,
+  mergedSelectionSetOfNullablePromiseWrapper,
+  readerSelectionSetOfListOfNullablePromiseWrappers,
+  readerSelectionSetOfNullablePromiseWrapper,
+} from './promiseHelpers';
 
 export const Query = iso(`entity Query`)<null>();
 

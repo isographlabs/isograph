@@ -1,8 +1,10 @@
-// The PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on PromiseWrapper, not on
+// The PromiseWrapper helpers the fields use, the `mergedSelectionSet` and `readerSelectionSet` functions of the value
+// types the fields lead to their records through, and a fake fetch. They depend on PromiseWrapper, not on
 // executeEntrypoint: the runtime knows nothing about time.
-import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import {
   type PromiseWrapper,
+  transpose,
   wrapPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
@@ -26,6 +28,68 @@ export function mapPromiseWrapper<T, U>(
   }
   return mapped;
 }
+
+const noop = (): void => {};
+
+/**
+ * The `mergedSelectionSet` function of a field that leads to one record through a wrapper, where the record can be
+ * null. The fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes
+ * them on arrival when the record arrives after the cleanup ran.
+ */
+export const mergedSelectionSetOfNullablePromiseWrapper =
+  <R>(wrapper: PromiseWrapper<R | null>) =>
+  <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<PromiseWrapper<C | null>> =>
+    transpose(
+      mapPromiseWrapper(
+        wrapper,
+        (record): ItemCleanupPair<C | null> =>
+          record == null ? [null, noop] : constructRecord(record),
+      ),
+    );
+
+/**
+ * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object, or of null when the record
+ * is null.
+ */
+export const readerSelectionSetOfNullablePromiseWrapper = <C, T extends object>(
+  constructed: PromiseWrapper<C | null>,
+  read: (constructedRecord: C) => T,
+): PromiseWrapper<T | null> =>
+  mapPromiseWrapper(constructed, (constructedRecord) =>
+    constructedRecord == null ? null : read(constructedRecord),
+  );
+
+/**
+ * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
+ * where a record can be null.
+ */
+export const mergedSelectionSetOfListOfNullablePromiseWrappers =
+  <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
+  <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
+    joinCleanups(
+      ...list.map((wrapper) =>
+        mergedSelectionSetOfNullablePromiseWrapper(wrapper)(constructRecord),
+      ),
+    );
+
+/**
+ * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
+ * of null.
+ */
+export const readerSelectionSetOfListOfNullablePromiseWrappers = <
+  C,
+  T extends object,
+>(
+  constructed: ReadonlyArray<PromiseWrapper<C | null>>,
+  read: (constructedRecord: C) => T,
+): ReadonlyArray<PromiseWrapper<T | null>> =>
+  constructed.map((wrapper) =>
+    readerSelectionSetOfNullablePromiseWrapper(wrapper, read),
+  );
 
 // Each request takes 500 to 2000 ms.
 const randomDelayMs = (): number => 500 + Math.random() * 1500;
