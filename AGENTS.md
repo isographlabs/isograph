@@ -139,6 +139,14 @@ An `Option` or `Result` the body will always unwrap should not have been optiona
 
 The parser never panics on any input. Malformed input is a representable state. Parses of user-supplied text, file reads, and socket reads return a typed error or a recovered region.
 
+## Validate on demand
+
+A check runs when a reader asks the question that the check answers, and not before. The parser answers one question: what is the structure of this text. The parser does not decide which directive names exist, which arguments a directive takes, whether a name refers to something that is declared, or whether a construct is supported. A later function answers each of those questions when something asks: a memo, or a plain function that a memo calls. The error first appears there, as a validation error or as the `Err` that the reader receives.
+
+Invalid input does not break anything that does not depend on the invalid part. A literal with an unknown directive still parses, and hover, semantic tokens, formatting and go-to-definition still work on it. Only a reader of the directive set receives the error.
+
+A function that rejects input which none of its callers asked it to judge validates too early. Move the check to the function that answers that question. `isograph_parser` records a directive list as written, and `directive_set` in `isograph_compiler` deserializes the list when validation or another reader asks for the set.
+
 ## Coding standards
 
 Make impossible states unrepresentable. Use the correct representation. Extra refactoring to get the right building blocks is required. Prefer the structurally correct solution to the easy one, even when the easy one is fast. Reuse the seams the code already has. Over-engineering is good when it constrains future agents that lack this context.
