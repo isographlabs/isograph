@@ -27,7 +27,25 @@ pub struct LoadableDirectiveSet {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LoadableDirectiveParameters {}
 
-/// No directive. What an `entrypoint` and a `field` declaration accept.
+/// The directives a `field` declaration accepts: `@disposable`, or none.
+#[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase", untagged)]
+pub enum SelectableDeclarationDirectiveSet {
+    Disposable(DisposableDirectiveSet),
+    None(EmptyDirectiveSet),
+}
+
+#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DisposableDirectiveSet {
+    pub disposable: DisposableDirectiveParameters,
+}
+
+#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DisposableDirectiveParameters {}
+
+/// No directive. What an `entrypoint` accepts.
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}
@@ -152,15 +170,19 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 
 #[cfg(test)]
 mod tests {
-    use isograph_parser::{IsoLiteralItem, IsographFieldDirectiveList, parse_iso_literal};
+    use isograph_parser::{
+        IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, parse_iso_literal,
+    };
     use prelude::Postfix;
 
-    use super::{EmptyDirectiveSet, LoadableDirectiveSet, SelectionDirectiveSet, directive_set};
+    use super::{
+        DisposableDirectiveSet, EmptyDirectiveSet, LoadableDirectiveSet,
+        SelectableDeclarationDirectiveSet, SelectionDirectiveSet, directive_set,
+    };
 
-    /// The directive list of the one selection of `field Query.Foo { bar <directives> }`.
-    fn selection_directives(directives: &str) -> IsographFieldDirectiveList {
-        let text = format!("field Query.Foo {{ bar {directives} }}");
-        let parsed = parse_iso_literal(&text);
+    /// The `field` declaration that `text` parses to, without a parse error.
+    fn field_declaration(text: &str) -> SelectableDeclaration {
+        let parsed = parse_iso_literal(text);
         assert_eq!(parsed.errors, vec![], "{text}");
         let item = parsed
             .item
@@ -171,6 +193,19 @@ mod tests {
             panic!("the fixture is a field declaration, got {item:?}");
         };
         declaration
+    }
+
+    /// The directive list of `field Query.user to User <directives>`.
+    fn declaration_directives(directives: &str) -> IsographFieldDirectiveList {
+        field_declaration(&format!("field Query.user to User {directives}"))
+            .directive_set
+            .expect("the fixture writes a directive list")
+            .item
+    }
+
+    /// The directive list of the one selection of `field Query.Foo { bar <directives> }`.
+    fn selection_directives(directives: &str) -> IsographFieldDirectiveList {
+        field_declaration(&format!("field Query.Foo {{ bar {directives} }}"))
             .selection_set
             .expect("the fixture writes a selection set")
             .item
@@ -235,5 +270,44 @@ mod tests {
     #[test]
     fn loadable_is_not_the_empty_set() {
         assert!(directive_set::<EmptyDirectiveSet>(&selection_directives("@loadable")).is_err());
+    }
+
+    #[test]
+    fn disposable_on_a_field_declaration_is_the_disposable_set() {
+        assert_eq!(
+            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(
+                "@disposable"
+            )),
+            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
+                .wrap_ok()
+        );
+    }
+
+    #[test]
+    fn disposable_with_an_empty_argument_list_is_the_disposable_set() {
+        assert_eq!(
+            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(
+                "@disposable()"
+            )),
+            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
+                .wrap_ok()
+        );
+    }
+
+    #[test]
+    fn a_field_declaration_rejects_an_argument_an_unknown_or_a_repeated_directive() {
+        let accepted: Vec<&str> = [
+            "@disposable(x: 1)",
+            "@disposable @disposable",
+            "@updatable",
+            "@disposable @updatable",
+        ]
+        .into_iter()
+        .filter(|directives| {
+            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
+                .is_ok()
+        })
+        .collect();
+        assert_eq!(accepted, Vec::<&str>::new());
     }
 }
