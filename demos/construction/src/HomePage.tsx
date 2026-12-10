@@ -98,7 +98,12 @@ export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
   log('constructing name');
-  return applyDirectly(self.name, self.name);
+  const value = self.name;
+  return {
+    noSelectionSet: () => value,
+    selectionSet: <T extends object>(read: (record: string) => T) =>
+      read(value),
+  };
 });
 
 // A pointer from a Name record to the String record that is the same string.
