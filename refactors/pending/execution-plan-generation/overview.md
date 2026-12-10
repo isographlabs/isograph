@@ -41,6 +41,7 @@ What the compiler generates differs from the hand-written files at `343106432` i
 6. The entrypoint's function takes the root record (decision 9).
 7. The files are formatted by the compiler's formatter (`crates/typescript_artifacts/src/format.rs`).
 8. Imports and import specifiers are sorted by byte order, and `__isograph/tsconfig.json` is written, as it is for every project today.
+9. An import of types only is `import type { A, B }`. The hand-written `execution_plan.ts` has `import { type A, type B }`.
 
 ## Decisions
 
