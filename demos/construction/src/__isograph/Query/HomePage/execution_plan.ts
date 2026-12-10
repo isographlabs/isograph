@@ -2,16 +2,16 @@
 // src/__isograph/Query/HomePage/execution_plan.ts
 import { type ExecutionPlan, type SelectionName } from '@isograph/runtime';
 import {
-  asString,
-  bestFriend,
-  bestFriendId,
-  email,
-  friends,
-  Header,
-  HomePage,
-  name,
-  uppercase,
-  user,
+  asString as Name__asString__resolver,
+  bestFriend as User__bestFriend__resolver,
+  bestFriendId as User__bestFriendId__resolver,
+  email as User__email__resolver,
+  friends as User__friends__resolver,
+  Header as Query__Header__resolver,
+  HomePage as Query__HomePage__resolver,
+  name as User__name__resolver,
+  uppercase as String__uppercase__resolver,
+  user as Query__user__resolver,
 } from '../../../HomePage';
 
 // A plan is an array of steps that run in order on one record. Running it produces the plan's values, an array that
@@ -39,7 +39,7 @@ export default (): ExecutionPlan =>
     // values 0 and 1
     {
       kind: 'ConstructDisposableField',
-      field: user,
+      field: Query__user__resolver,
       args: [],
       data: null,
       selectedWithoutSelectionSet: false,
@@ -49,7 +49,7 @@ export default (): ExecutionPlan =>
           // values 0 and 1
           {
             kind: 'ConstructField',
-            field: name,
+            field: User__name__resolver,
             args: [],
             data: null,
             // value 0. `name` without braces, in HomePage
@@ -60,7 +60,7 @@ export default (): ExecutionPlan =>
                 // value 0
                 {
                   kind: 'ConstructField',
-                  field: asString,
+                  field: Name__asString__resolver,
                   args: [],
                   data: null,
                   selectedWithoutSelectionSet: false,
@@ -70,7 +70,7 @@ export default (): ExecutionPlan =>
                       // value 0
                       {
                         kind: 'ConstructField',
-                        field: uppercase,
+                        field: String__uppercase__resolver,
                         args: [],
                         data: null,
                         selectedWithoutSelectionSet: true,
@@ -93,7 +93,7 @@ export default (): ExecutionPlan =>
           // value 2
           {
             kind: 'ConstructField',
-            field: email,
+            field: User__email__resolver,
             args: [],
             data: null,
             selectedWithoutSelectionSet: true,
@@ -102,7 +102,7 @@ export default (): ExecutionPlan =>
           // value 3
           {
             kind: 'ConstructField',
-            field: bestFriendId,
+            field: User__bestFriendId__resolver,
             args: [],
             data: null,
             selectedWithoutSelectionSet: true,
@@ -111,7 +111,7 @@ export default (): ExecutionPlan =>
           // value 4
           {
             kind: 'ConstructDisposableField',
-            field: bestFriend,
+            field: User__bestFriend__resolver,
             args: [],
             // bestFriend's braces: { bestFriendId }
             data: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
@@ -122,7 +122,7 @@ export default (): ExecutionPlan =>
                 // value 0
                 {
                   kind: 'ConstructField',
-                  field: name,
+                  field: User__name__resolver,
                   args: [],
                   data: null,
                   selectedWithoutSelectionSet: true,
@@ -138,7 +138,7 @@ export default (): ExecutionPlan =>
           // value 5
           {
             kind: 'ConstructDisposableField',
-            field: friends,
+            field: User__friends__resolver,
             args: [],
             data: null,
             selectedWithoutSelectionSet: false,
@@ -148,7 +148,7 @@ export default (): ExecutionPlan =>
                 // value 0
                 {
                   kind: 'ConstructField',
-                  field: name,
+                  field: User__name__resolver,
                   args: [],
                   data: null,
                   selectedWithoutSelectionSet: true,
@@ -177,7 +177,7 @@ export default (): ExecutionPlan =>
     // value 2
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: Header,
+      field: Query__Header__resolver,
       args: [],
       // Header's braces: { user { email name { asString { uppercase } } } }
       data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
@@ -185,7 +185,7 @@ export default (): ExecutionPlan =>
     // value 3
     {
       kind: 'ConstructOpaqueField',
-      field: HomePage,
+      field: Query__HomePage__resolver,
       args: [],
       // HomePage's braces: { Header user { name bestFriend { name } friends { name } } }
       data: [{ alias: 'Header' as SelectionName, valueIndex: 2 }, { alias: 'user' as SelectionName, valueIndex: 1 }],

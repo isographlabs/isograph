@@ -3,162 +3,25 @@
 // field receives, and what it returns. An entity's overload takes the backing type as a type argument. This demo has no
 // Babel plugin, so each call runs: a field's call returns the function it is given, and an entity's call returns
 // nothing.
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { ConstructedField } from '@isograph/runtime';
 import type {
-  asString,
-  bestFriend,
-  bestFriendId,
-  email,
-  friends,
-  Header,
-  name,
-  Name,
-  Query,
-  StringEntity,
-  uppercase,
-  user,
-  User,
-} from '../HomePage';
-
-type WhitespaceCharacter = ' ' | '\t' | '\n';
-type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
-type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> extends `${TString}${string}` ? T : never;
-
-/**
- * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity it leads to. The
- * field's function decides what its three functions return.
- */
-type IdentityWithInputTo<TInput, TRecord> = <TConstructedField extends ConstructedField<TRecord>>(
-  field: (input: TInput) => TConstructedField,
-) => (input: TInput) => TConstructedField;
-
-/** The type of `iso` for a field declared with `to` and `@disposable`. */
-type DisposableIdentityWithInputTo<TInput, TRecord> = <TConstructedField extends ConstructedField<TRecord>>(
-  field: (input: TInput) => ItemCleanupPair<TConstructedField>,
-) => (input: TInput) => ItemCleanupPair<TConstructedField>;
-
-/** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
-type IdentityWithInput<TInput> = <TValue>(field: (input: TInput) => TValue) => (input: TInput) => TValue;
-
-/** The type of `iso` for a field declared without `to` and with `@disposable`. */
-type DisposableIdentityWithInput<TInput> = <TValue>(
-  field: (input: TInput) => ItemCleanupPair<TValue>,
-) => (input: TInput) => ItemCleanupPair<TValue>;
-
-/** The type of `iso` for an entity. The const it is assigned to has the entity's backing type. */
-type Entity = <TBacking>() => TBacking;
-
-type Input<TSelf, TData> = {
-  readonly data: TData;
-  readonly parameters: Record<PropertyKey, never>;
-  readonly self: TSelf;
-};
-
-// What the function of each selected field returns. A field declared with `to` returns its three functions, and
-// `declare const` names them without emitting code, so that a reader's type can say what `readerSelectionSet` returns
-// for that reader's object: `typeof X.readerSelectionSet<unknown, TObject>`. The first type argument is the type of the
-// fields constructed on one record, which no reader's type depends on. For a field declared `@disposable`, `[0]` takes
-// the item of the pair.
-declare const Query__user__constructed_field: ReturnType<typeof user>[0];
-declare const User__name__constructed_field: ReturnType<typeof name>;
-declare const Name__asString__constructed_field: ReturnType<typeof asString>;
-declare const String__uppercase__constructed_field: ReturnType<typeof uppercase>;
-declare const User__email__constructed_field: ReturnType<typeof email>;
-declare const User__bestFriendId__constructed_field: ReturnType<typeof bestFriendId>;
-declare const User__bestFriend__constructed_field: ReturnType<typeof bestFriend>[0];
-declare const User__friends__constructed_field: ReturnType<typeof friends>[0];
-type Query__Header__output_type = ReturnType<typeof Header>[0];
-
-// Stands in for the type of the fields constructed on one record. No other type is assignable to it.
-declare const constructedOnRecordBrand: unique symbol;
-type ConstructedOnRecord = { readonly [constructedOnRecordBrand]: true };
-
-/** Compiles only when `TReaderSelectionSet` receives, as `constructed`, what `TMergedSelectionSet` returns. */
-type Agree<
-  TMergedSelectionSet extends (constructRecord: never) => ItemCleanupPair<Parameters<TReaderSelectionSet>[0]>,
-  TReaderSelectionSet extends (constructed: never, read: never) => unknown,
-> = readonly [TMergedSelectionSet, TReaderSelectionSet];
-
-// One entry per field declared with `to`. An entry does not compile when the field's `readerSelectionSet` does not
-// receive the structure its `mergedSelectionSet` returns.
-export type ConstructedFieldsAgree = readonly [
-  Agree<
-    typeof Query__user__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof Query__user__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof User__name__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof User__name__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof Name__asString__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof Name__asString__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof String__uppercase__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof String__uppercase__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof User__email__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof User__email__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof User__bestFriendId__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof User__bestFriendId__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof User__bestFriend__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof User__bestFriend__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-  Agree<
-    typeof User__friends__constructed_field.mergedSelectionSet<ConstructedOnRecord>,
-    typeof User__friends__constructed_field.readerSelectionSet<ConstructedOnRecord, object>
-  >,
-];
-
-// What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the type
-// its `noSelectionSet` returns. A selection with braces has the type its `readerSelectionSet` returns for the object of
-// those braces.
-type Query__Header__data = {
-  readonly user: ReturnType<
-    typeof Query__user__constructed_field.readerSelectionSet<unknown, {
-      readonly email: ReturnType<typeof User__email__constructed_field.noSelectionSet>;
-      readonly name: ReturnType<
-        typeof User__name__constructed_field.readerSelectionSet<unknown, {
-          readonly asString: ReturnType<
-            typeof Name__asString__constructed_field.readerSelectionSet<unknown, {
-              readonly uppercase: ReturnType<typeof String__uppercase__constructed_field.noSelectionSet>;
-            }>
-          >;
-        }>
-      >;
-    }>
-  >;
-};
-
-type Query__HomePage__data = {
-  readonly Header: Query__Header__output_type;
-  readonly user: ReturnType<
-    typeof Query__user__constructed_field.readerSelectionSet<unknown, {
-      readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
-      readonly bestFriend: ReturnType<
-        typeof User__bestFriend__constructed_field.readerSelectionSet<unknown, {
-          readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
-        }>
-      >;
-      readonly friends: ReturnType<
-        typeof User__friends__constructed_field.readerSelectionSet<unknown, {
-          readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
-        }>
-      >;
-    }>
-  >;
-};
-
-type User__bestFriend__data = {
-  readonly bestFriendId: ReturnType<typeof User__bestFriendId__constructed_field.noSelectionSet>;
-};
+  DisposableIdentityWithInput,
+  DisposableIdentityWithInputTo,
+  Entity,
+  IdentityWithInput,
+  IdentityWithInputTo,
+  MatchesWhitespaceAndString,
+} from '@isograph/runtime';
+import type { Name as Name__entity, StringEntity as String__entity, User as User__entity } from '../HomePage';
+import type { Name__asString__param } from './Name/asString/param_type';
+import type { Query__Header__param } from './Query/Header/param_type';
+import type { Query__HomePage__param } from './Query/HomePage/param_type';
+import type { Query__user__param } from './Query/user/param_type';
+import type { String__uppercase__param } from './String/uppercase/param_type';
+import type { User__bestFriend__param } from './User/bestFriend/param_type';
+import type { User__bestFriendId__param } from './User/bestFriendId/param_type';
+import type { User__email__param } from './User/email/param_type';
+import type { User__friends__param } from './User/friends/param_type';
+import type { User__name__param } from './User/name/param_type';
 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Query', T>): Entity;
 
@@ -170,43 +33,43 @@ export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Name', T>
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.user to User @disposable', T>,
-): DisposableIdentityWithInputTo<Input<typeof Query, null>, typeof User>;
+): DisposableIdentityWithInputTo<Query__user__param, typeof User__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.name to Name', T>,
-): IdentityWithInputTo<Input<typeof User, null>, typeof Name>;
+): IdentityWithInputTo<User__name__param, typeof Name__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString to String', T>,
-): IdentityWithInputTo<Input<typeof Name, null>, typeof StringEntity>;
+): IdentityWithInputTo<Name__asString__param, typeof String__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase to String', T>,
-): IdentityWithInputTo<Input<typeof StringEntity, null>, typeof StringEntity>;
+): IdentityWithInputTo<String__uppercase__param, typeof String__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.email to String', T>,
-): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
+): IdentityWithInputTo<User__email__param, typeof String__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriendId to String', T>,
-): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
+): IdentityWithInputTo<User__bestFriendId__param, typeof String__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriend to User @disposable', T>,
-): DisposableIdentityWithInputTo<Input<typeof User, User__bestFriend__data>, typeof User>;
+): DisposableIdentityWithInputTo<User__bestFriend__param, typeof User__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.friends to User @disposable', T>,
-): DisposableIdentityWithInputTo<Input<typeof User, null>, typeof User>;
+): DisposableIdentityWithInputTo<User__friends__param, typeof User__entity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.Header @disposable', T>,
-): DisposableIdentityWithInput<Input<typeof Query, Query__Header__data>>;
+): DisposableIdentityWithInput<Query__Header__param>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.HomePage', T>,
-): IdentityWithInput<Input<typeof Query, Query__HomePage__data>>;
+): IdentityWithInput<Query__HomePage__param>;
 
 export function iso(_literal: string): <TField>(field: TField) => TField {
   return (field) => field;

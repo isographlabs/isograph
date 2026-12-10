@@ -2,9 +2,9 @@
 // src/__isograph/Query/HomePage/entrypoint.ts. iso(`entrypoint Query.HomePage`) becomes an import of this module.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { executeEntrypoint } from '@isograph/runtime';
-import type { HomePage } from '../../../HomePage';
 import executionPlan from './execution_plan';
+import type { Query__HomePage__output_type } from './output_type';
 
 // `executeEntrypoint` returns `unknown`. The entrypoint's value is what HomePage's function returns.
 export default () =>
-  executeEntrypoint(executionPlan(), {}, null) as ItemCleanupPair<ReturnType<typeof HomePage>>;
+  executeEntrypoint(executionPlan(), {}, null) as ItemCleanupPair<Query__HomePage__output_type>;
