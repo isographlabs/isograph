@@ -133,7 +133,7 @@ type LineItem = { readonly lineTotal: PromiseWrapper<number> };
  */
 const mapList =
   <R>(list: ReadonlyArray<R>) =>
-  <T>(read: (record: R) => T): ReadonlyArray<T> =>
+  <T extends object>(read: (record: R) => T): ReadonlyArray<T> =>
     list.map((record) => read(record));
 
 // A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the

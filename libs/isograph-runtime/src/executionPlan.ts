@@ -134,11 +134,11 @@ type FieldInput = {
  * `noSelectionSet` returns what the field gives a reader that wrote no braces under it. It is called at most once.
  *
  * `selectionSet` is called once for each reader that wrote braces under the field. `read` returns that reader's
- * object for a record. The result has each record replaced by `read(record)`.
+ * object for a record, which is never null. The result has each record replaced by `read(record)`.
  */
 export type ConstructedField<R> = {
   readonly noSelectionSet: () => unknown;
-  readonly selectionSet: (read: (record: R) => unknown) => unknown;
+  readonly selectionSet: (read: (record: R) => object) => unknown;
 };
 
 /**
@@ -150,7 +150,7 @@ export const applyDirectly = <V, R>(
   record: R,
 ): {
   readonly noSelectionSet: () => V;
-  readonly selectionSet: <T>(read: (record: R) => T) => T;
+  readonly selectionSet: <T extends object>(read: (record: R) => T) => T;
 } => ({
   noSelectionSet: () => value,
   selectionSet: (read) => read(record),

@@ -28,7 +28,7 @@ import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
  */
 const mapNullablePromiseWrapper =
   <R,>(wrapper: PromiseWrapper<R | null>) =>
-  <T,>(read: (record: R) => T): PromiseWrapper<T | null> =>
+  <T extends object>(read: (record: R) => T): PromiseWrapper<T | null> =>
     mapPromiseWrapper(wrapper, (record) =>
       record == null ? null : read(record),
     );
@@ -43,7 +43,9 @@ const mapNullablePromiseWrapper =
  */
 const mapListOfNullablePromiseWrappers =
   <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
-  <T,>(read: (record: R) => T): ReadonlyArray<PromiseWrapper<T | null>> =>
+  <T extends object>(
+    read: (record: R) => T,
+  ): ReadonlyArray<PromiseWrapper<T | null>> =>
     list.map((wrapper) =>
       mapPromiseWrapper(wrapper, (record) =>
         record == null ? null : read(record),

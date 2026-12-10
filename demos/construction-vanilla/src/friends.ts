@@ -25,7 +25,9 @@ export type Friend = PromiseWrapper<{
  */
 const mapListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
-  <T>(read: (record: R) => T): ReadonlyArray<PromiseWrapper<T | null>> =>
+  <T extends object>(
+    read: (record: R) => T,
+  ): ReadonlyArray<PromiseWrapper<T | null>> =>
     list.map((wrapper) =>
       mapPromiseWrapper(wrapper, (record) =>
         record == null ? null : read(record),

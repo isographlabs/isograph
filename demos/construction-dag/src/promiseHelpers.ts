@@ -19,7 +19,7 @@ import { log } from './log.ts';
  */
 export const mapNonNullablePromiseWrapper =
   <R>(wrapper: PromiseWrapper<R>) =>
-  <T>(read: (record: R) => T): PromiseWrapper<T> =>
+  <T extends object>(read: (record: R) => T): PromiseWrapper<T> =>
     mapPromiseWrapper(wrapper, read);
 
 /**
