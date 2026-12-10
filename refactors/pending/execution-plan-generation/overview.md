@@ -1,0 +1,80 @@
+# Generating the construction demo's files
+
+This project makes the compiler generate every file under `demos/construction/src/__isograph/`, and makes the Babel plugin rewrite the demo's `iso` calls, so that the demo runs with no hand-written generated code. The files exist today, written by hand, at i2 `343106432`. They are the specification of the output.
+
+The scope is one demo (`demos/construction`), the Babel plugin, and source entities (`entity X` declared in an iso literal). The SWC plugin, arguments and variables, and entities that come from a GraphQL schema are later work and are listed at the end.
+
+This document supersedes `refactors/pending/language/load-plan-generation.md`, which plans the same generation for an earlier runtime (`loadPlan.ts`, one node kind, item plans). The decisions U3, U4, L2, L10 and L11 of that document are carried over below under their new numbers.
+
+The contract of a field, the plan format and the executor are in `../plan-iso/i2/contracts.md` and `../plan-iso/i2/construction-and-selection.md`.
+
+## What exists today
+
+- The parser accepts `entity Name`, `field Type.name`, `to Target`, variable definitions, arguments and `entrypoint Type.name` (`crates/isograph_parser/src/parse_iso_literal.rs:203-295`). It parses `@disposable` on a `field` and reports `AstError::UnexpectedDirective` on it, because `DeclarationDirectiveName` has no variant (`crates/isograph_parser/src/directives.rs:40`).
+- The language server already handles `entity`: keyword highlighting, hover, go-to-definition, references and completion all go through `resolve_offset` and `entity_named` (`crates/isograph_lsp/src/entity_or_selectable.rs:48`). No step of this project changes the language server.
+- Extraction finds each literal with one regex and records the name of the exported const (`TypeScriptLiteralContext::const_export_name`, `crates/isograph_extract_typescript/src/lib.rs:20-36`). It reports `MissingExport` for a `field` literal and nothing for an `entity` literal.
+- Validation rejects three things the demo needs: an entrypoint on a source entity (`EntrypointNotFetchable`, `crates/isograph_compiler/src/entrypoint.rs:48-50`), a selection without braces of a field declared with `to` a source entity (`MissingSelectionSet`, `crates/isograph_compiler/src/validation.rs:586-589`), and `@disposable`.
+- The compiler writes two files, `iso.ts` with one untyped signature and `tsconfig.json`, through `HostLanguage::generate_artifacts()`, which takes no input (`crates/isograph_compiler/src/host_language.rs:83`, `crates/typescript_artifacts/src/lib.rs:18-27`). It writes nothing while any file has an error (`crates/isograph_cli/src/compile.rs:56-75`).
+- The Babel plugin replaces a `field` literal with its function, an `entrypoint` literal with an import of `__isograph/<Type>/<field>/entrypoint.ts`, and a bare `entity` literal with `void 0`. It throws on a called entity literal, which is the form the demo uses (`libs/isograph-babel-plugin/compileTag.js:21-29`).
+- The demo has no `isograph.config.json` and no Babel plugin. Its `iso` runs at runtime and returns the function it is given.
+
+## The generated files
+
+```
+src/__isograph/iso.ts
+src/__isograph/tsconfig.json
+src/__isograph/<Entity>/<field>/param_type.ts     one per field
+src/__isograph/<Entity>/<field>/output_type.ts    one per field
+src/__isograph/<Entity>/<field>/execution_plan.ts one per entrypoint
+src/__isograph/<Entity>/<field>/entrypoint.ts     one per entrypoint
+```
+
+`param_type.ts`, `output_type.ts` and `entrypoint.ts` are upstream's file names (`../isograph/crates/artifact_content/src/generate_artifacts.rs:47-72`). `execution_plan.ts` is new. The types the generated files are written with (`IdentityWithInputTo`, `Entity`, `MatchesWhitespaceAndString`, `CheckedConstructedField` and the rest) are in `libs/isograph-runtime/src/isoTypes.ts`, which is not generated. Upstream generates those types into `iso.ts` (`../isograph/crates/artifact_content/src/iso_overload_file.rs`). i2 keeps `iso.ts` to imports, overloads and the `iso` function, by the user's decision.
+
+What the compiler generates differs from the hand-written files at `343106432` in these ways, and in no other:
+
+1. A generated file has no comment.
+2. An overload's literal is `field <Entity>.<name>`, as upstream writes it (`iso_overload_file.rs:84-92`), where the hand-written file has the whole declaration (`field Query.user to User @disposable`). The overloads are ordered by upstream's rule, which puts a field whose name is a prefix of another field's name after that field (`iso_overload_file.rs:446`, `sort_field_name`).
+3. `iso.ts` has one overload per `entrypoint` literal, which returns `typeof` the entrypoint module's default export, as upstream (`iso_overload_file.rs:22-52`).
+4. The body of `iso` throws, as upstream and as the compiler's `iso.ts` does today (`crates/typescript_artifacts/src/iso.rs:18-40`). The hand-written body returns its argument, because the demo has no Babel plugin yet.
+5. The steps of a plan are in the order the derivation produces (decision 7). Under `user` that order is `email`, `name`, `bestFriendId`, `bestFriend`, `friends`, where the hand-written plan has `name` first.
+6. The entrypoint's function takes the root record (decision 9).
+7. The files are formatted by the compiler's formatter (`crates/typescript_artifacts/src/format.rs`).
+
+## Decisions
+
+Each decision states upstream's behaviour and the held option. The user decided 1, 2 and 3 in chat on 2026-12-09. The others are held by this document and need the user's agreement before implementation.
+
+1. One demo. `demos/construction` is the only demo. `demos/pet-demo` is deleted by step 7.
+2. Babel first. The SWC plugin is unchanged by this project and keeps rejecting a called entity literal.
+3. The layout above, with `iso.ts` minimal and the execution plan importing each field as `<Entity>__<field>__resolver`.
+4. The name of an export. Upstream imports a field by the name of its exported const, which extraction records (`../isograph/crates/artifact_content/src/eager_reader_artifact.rs:520-570`). Held: the same, for fields and for entities. The compiler reads `const_export_name`, so the demo's `StringEntity` keeps its name. An `entity` literal without `export const <name> =` becomes a `MissingExport` error, as a `field` literal is today. This replaces the option stated in chat (a const must have the entity's name), because extraction already records the name.
+5. What `to` states. Upstream's pointer target is a type annotation with list and null wrappers. Held: generation reads only the entity name inside the annotation (`ClientPointerTarget::Parsed(Wrapper<EntityName>)`, `crates/isograph_compiler/src/schema.rs`). List and null wrappers have no effect on any generated file, because the field's three functions decide the structure. `friends to User` leads to a list in the demo.
+6. A selection without braces of a field declared with `to`. Upstream requires braces on an object selection. Held: valid (U4). It selects what the field's `noSelectionSet` returns. Empty braces are valid too (U3) and produce an empty selection set.
+7. The derivation of a plan. Upstream has no plan. Held: for one entrypoint, the compiler walks the entrypoint field's own braces in written order. For each selection it first adds the steps of the selected field's own braces, then the selected field's step, to the array for the record the selection is on, unless that array already has a step for the field. A selection with braces under it registers those braces with the selected field's step and walks them into the step's `nested.steps`. Every field is a step (L2). After the walk, positions are assigned array by array, nested arrays first: a step for a field with `to` takes one position when some selection of it has no braces, then one per distinct braces, and two braces are the same when their resolved selection sets are equal. A field that is reached again while its own braces are being walked is an error (L11).
+8. Arguments and variables. Upstream composes arguments per selection. Held: out of scope. A `field` literal with variable definitions, or a selection with arguments, makes generation fail with an error on that literal, and every step is generated with `args: []`. The demo has neither.
+9. The root record. Upstream's entrypoint has no record. The hand-written entrypoint passes `null`, which is correct only because the demo's `Query` is backed by `null`. Held: the generated entrypoint is `(record: typeof <Entity>__entity) => executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<<Entity>__<field>__output_type>`, and the application passes the root record. The demo's call becomes `iso(\`entrypoint Query.HomePage\`)(null)`.
+10. An entrypoint on a source entity is valid (L10) and generates an execution plan and no query. An entrypoint on an entity from a GraphQL schema keeps today's behaviour and generates nothing.
+11. `@disposable` is accepted on a `field` declaration, takes no arguments, and is an `UnexpectedDirective` on an `entrypoint` declaration and on a selection. It is modelled as the existing `Loadability` is (`crates/isograph_parser/src/selections.rs:38`): `enum Disposability { NotDisposable, Disposable(Span) }` and `SelectableDeclaration::disposability()`.
+12. A called entity literal. Upstream's Babel plugin has no entity support. Held: `iso(\`entity X\`)<T>()`, a call of the literal with no argument, is the one valid form, and the plugin replaces the outer call with `void 0`. An entity literal that is not called, or is called with an argument, is an error. The bare form that the plugin accepts today is removed, because its type is a function that nothing calls.
+13. Generated files are committed, as `demos/pet-demo/src/__isograph/` is today. Nothing in CI checks that they are current.
+
+## Steps
+
+Each step has its own document, is independently shippable, and leaves the repository passing its checks. Steps 1 to 3 are prefactors and can land in any order. Step 5 needs step 4. Step 6 needs steps 1 to 5. Step 7 needs step 6.
+
+1. [01-babel-called-entity.md](01-babel-called-entity.md): the Babel plugin accepts a called entity literal and rejects the bare one.
+2. [02-disposable-directive.md](02-disposable-directive.md): the parser accepts `@disposable` on a `field` declaration.
+3. [03-source-entity-validation.md](03-source-entity-validation.md): an entrypoint on a source entity and a selection without braces of a field with `to` are valid, an `entity` literal needs an export, and no query is generated for a source entity's entrypoint.
+4. [04-execution-plan-model.md](04-execution-plan-model.md): the compiler derives, in `crates/isograph_compiler`, the fields, entities and entrypoints of the project and the execution plan of each entrypoint, as data.
+5. [05-typescript-artifacts.md](05-typescript-artifacts.md): `HostLanguage::generate_artifacts` receives that data, and `crates/typescript_artifacts` prints the five kinds of file.
+6. [06-construction-demo.md](06-construction-demo.md): the demo gets an `isograph.config.json` and the Babel plugin, its hand-written `__isograph` files are replaced by generated ones, and `App.tsx` uses the entrypoint literal.
+7. [07-retire-pet-demo.md](07-retire-pet-demo.md): the tests, scripts, CI steps and editor settings that use `demos/pet-demo` move to their own fixtures or to `demos/construction`, and `demos/pet-demo` is deleted.
+
+## Later, not planned here
+
+- The SWC plugin: the called entity literal, and its own tests.
+- Arguments and variables: `args` in a step, a `parameters_type.ts` per field (upstream's name), and the entrypoint's variables.
+- Entities and fields from a GraphQL schema in an execution plan.
+- Comments in a generated plan that name the value positions.
+- A CI check that the committed generated files are current.
