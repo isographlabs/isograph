@@ -3,19 +3,10 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-type LoadPlanStep = ConstructFieldStep | ConstructPointerStep | BuildDataStep;
-
-/**
- * Calls the function of a field declared without `to` and appends the value it returns to the plan's values. No reader
- * writes braces under such a field. `dataValueIndex` is the position, among the plan's values, of the object for the
- * field's own braces.
- */
-type ConstructFieldStep = {
-  readonly kind: 'ConstructField';
-  readonly field: FieldFn;
-  readonly args: Args;
-  readonly dataValueIndex: number | null;
-};
+type LoadPlanStep =
+  | ConstructFieldStep
+  | ConstructOpaqueFieldStep
+  | BuildDataStep;
 
 /**
  * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers. Each
@@ -25,9 +16,9 @@ type ConstructFieldStep = {
  * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
  * braces written under the field, and a `NoSelectionSet` entry when some reader wrote none.
  */
-type ConstructPointerStep = {
-  readonly kind: 'ConstructPointer';
-  readonly field: PointerFn;
+type ConstructFieldStep = {
+  readonly kind: 'ConstructField';
+  readonly field: FieldFn;
   readonly args: Args;
   readonly dataValueIndex: number | null;
   readonly nested: {
@@ -37,6 +28,18 @@ type ConstructPointerStep = {
       | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
     >;
   } | null;
+};
+
+/**
+ * Calls the function of a field declared without `to` and appends the value it returns to the plan's values. No reader
+ * writes braces under such a field. `dataValueIndex` is the position, among the plan's values, of the object for the
+ * field's own braces.
+ */
+type ConstructOpaqueFieldStep = {
+  readonly kind: 'ConstructOpaqueField';
+  readonly field: OpaqueFieldFn;
+  readonly args: Args;
+  readonly dataValueIndex: number | null;
 };
 
 /**
@@ -114,17 +117,15 @@ export type FieldMap<R> = (
   readers: ReadonlyArray<Reader<R>>,
 ) => ReadonlyArray<unknown>;
 
-type FieldFn = (input: never) => ItemCleanupPair<unknown>;
+type OpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
 
-type PointerFn = (
+type FieldFn = (
   input: never,
 ) => ItemCleanupPair<(readers: never) => ReadonlyArray<unknown>>;
 
-type RunnableField = (input: FieldInput) => ItemCleanupPair<unknown>;
+type RunnableOpaqueField = (input: FieldInput) => ItemCleanupPair<unknown>;
 
-type RunnablePointer = (
-  input: FieldInput,
-) => ItemCleanupPair<FieldMap<unknown>>;
+type RunnableField = (input: FieldInput) => ItemCleanupPair<FieldMap<unknown>>;
 
 const noSelectionSetReaders: ReadonlyArray<Reader<unknown>> = [
   { kind: 'NoSelectionSet' },
@@ -154,8 +155,8 @@ function runPlan(
   const values: Array<unknown> = [];
   for (const step of plan) {
     switch (step.kind) {
-      case 'ConstructField': {
-        const [value, cleanup] = (step.field as RunnableField)({
+      case 'ConstructOpaqueField': {
+        const [value, cleanup] = (step.field as RunnableOpaqueField)({
           data:
             step.dataValueIndex == null ? null : values[step.dataValueIndex],
           parameters: substitute(step.args, variables),
@@ -165,8 +166,8 @@ function runPlan(
         values.push(value);
         break;
       }
-      case 'ConstructPointer': {
-        const [map, cleanup] = (step.field as RunnablePointer)({
+      case 'ConstructField': {
+        const [map, cleanup] = (step.field as RunnableField)({
           data:
             step.dataValueIndex == null ? null : values[step.dataValueIndex],
           parameters: substitute(step.args, variables),

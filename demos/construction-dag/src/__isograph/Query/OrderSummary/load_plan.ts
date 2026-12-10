@@ -26,7 +26,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // value 0
     {
-      kind: 'ConstructPointer',
+      kind: 'ConstructField',
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
       dataValueIndex: null,
@@ -35,14 +35,14 @@ export default (): LoadPlan =>
         steps: [
           // value 0
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: customer,
             args: [],
             dataValueIndex: null,
           },
           // value 1
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: lines,
             args: [],
             dataValueIndex: null,
@@ -51,14 +51,14 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: unitPrice,
                   args: [],
                   dataValueIndex: null,
                 },
                 // value 1
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: quantity,
                   args: [],
                   dataValueIndex: null,
@@ -73,7 +73,7 @@ export default (): LoadPlan =>
                 },
                 // value 3
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: lineTotal,
                   args: [],
                   dataValueIndex: 2,
@@ -95,7 +95,7 @@ export default (): LoadPlan =>
           },
           // value 3
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: subtotal,
             args: [],
             dataValueIndex: 2,
@@ -107,7 +107,7 @@ export default (): LoadPlan =>
           },
           // value 5
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: tax,
             args: [],
             dataValueIndex: 4,
@@ -122,14 +122,14 @@ export default (): LoadPlan =>
           },
           // value 7
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: total,
             args: [],
             dataValueIndex: 6,
           },
           // value 8
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             dataValueIndex: null,
@@ -144,7 +144,7 @@ export default (): LoadPlan =>
           },
           // value 10
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             dataValueIndex: 9,
@@ -174,7 +174,7 @@ export default (): LoadPlan =>
     },
     // value 2
     {
-      kind: 'ConstructField',
+      kind: 'ConstructOpaqueField',
       field: OrderSummary,
       args: [],
       dataValueIndex: 1,

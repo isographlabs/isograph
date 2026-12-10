@@ -15,8 +15,8 @@ import {
 
 // A plan is an array of steps that run in order on one record. Running it produces the plan's values, an array that
 // each step appends to. The comment above a step names the positions it fills.
-// A ConstructField step calls the function of a field declared without `to` and appends the value it returns.
-// A ConstructPointer step calls the function of a field declared with `to` and appends one value per reader of the
+// A ConstructOpaqueField step calls the function of a field declared without `to` and appends the value it returns.
+// A ConstructField step calls the function of a field declared with `to` and appends one value per reader of the
 // field. With `nested: null` it has one reader, which wrote no braces under it. Otherwise `nested.readers` lists the
 // field's readers, and `nested.steps` is the plan for each record the field leads to. A SelectionSet reader's
 // `selectionSet` reads the values of that nested plan.
@@ -35,7 +35,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // values 0 and 1
     {
-      kind: 'ConstructPointer',
+      kind: 'ConstructField',
       field: user,
       args: [],
       dataValueIndex: null,
@@ -44,7 +44,7 @@ export default (): LoadPlan =>
         steps: [
           // values 0 and 1
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: name,
             args: [],
             dataValueIndex: null,
@@ -53,7 +53,7 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructPointer',
+                  kind: 'ConstructField',
                   field: asString,
                   args: [],
                   dataValueIndex: null,
@@ -62,7 +62,7 @@ export default (): LoadPlan =>
                     steps: [
                       // value 0
                       {
-                        kind: 'ConstructPointer',
+                        kind: 'ConstructField',
                         field: uppercase,
                         args: [],
                         dataValueIndex: null,
@@ -92,7 +92,7 @@ export default (): LoadPlan =>
           },
           // value 2
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: email,
             args: [],
             dataValueIndex: null,
@@ -100,7 +100,7 @@ export default (): LoadPlan =>
           },
           // value 3
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: bestFriendId,
             args: [],
             dataValueIndex: null,
@@ -113,7 +113,7 @@ export default (): LoadPlan =>
           },
           // value 5
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: bestFriend,
             args: [],
             dataValueIndex: 4,
@@ -122,7 +122,7 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructPointer',
+                  kind: 'ConstructField',
                   field: name,
                   args: [],
                   dataValueIndex: null,
@@ -166,7 +166,7 @@ export default (): LoadPlan =>
     },
     // value 3
     {
-      kind: 'ConstructField',
+      kind: 'ConstructOpaqueField',
       field: Header,
       args: [],
       dataValueIndex: 2,
@@ -181,7 +181,7 @@ export default (): LoadPlan =>
     },
     // value 5
     {
-      kind: 'ConstructField',
+      kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
       dataValueIndex: 4,

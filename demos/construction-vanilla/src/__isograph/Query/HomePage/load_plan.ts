@@ -22,7 +22,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // value 0
     {
-      kind: 'ConstructPointer',
+      kind: 'ConstructField',
       field: user,
       args: [],
       dataValueIndex: null,
@@ -31,7 +31,7 @@ export default (): LoadPlan =>
         steps: [
           // value 0
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: avatarUrl,
             args: [],
             dataValueIndex: null,
@@ -43,14 +43,14 @@ export default (): LoadPlan =>
           },
           // value 2
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: Avatar,
             args: [],
             dataValueIndex: 1,
           },
           // value 3
           {
-            kind: 'ConstructField',
+            kind: 'ConstructOpaqueField',
             field: bestFriendId,
             args: [],
             dataValueIndex: null,
@@ -62,7 +62,7 @@ export default (): LoadPlan =>
           },
           // value 5
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: bestFriend,
             args: [],
             dataValueIndex: 4,
@@ -71,14 +71,14 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
                   dataValueIndex: null,
                 },
                 // value 1
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
                   dataValueIndex: null,
@@ -90,7 +90,7 @@ export default (): LoadPlan =>
                 },
                 // value 3
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: image,
                   args: [],
                   dataValueIndex: 2,
@@ -102,7 +102,7 @@ export default (): LoadPlan =>
                 },
                 // value 5
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
                   dataValueIndex: 4,
@@ -117,7 +117,7 @@ export default (): LoadPlan =>
                 },
                 // value 7
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
                   dataValueIndex: 6,
@@ -134,7 +134,7 @@ export default (): LoadPlan =>
           },
           // value 6
           {
-            kind: 'ConstructPointer',
+            kind: 'ConstructField',
             field: friends,
             args: [],
             dataValueIndex: null,
@@ -143,14 +143,14 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
                   dataValueIndex: null,
                 },
                 // value 1
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
                   dataValueIndex: null,
@@ -162,7 +162,7 @@ export default (): LoadPlan =>
                 },
                 // value 3
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: image,
                   args: [],
                   dataValueIndex: 2,
@@ -174,7 +174,7 @@ export default (): LoadPlan =>
                 },
                 // value 5
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
                   dataValueIndex: 4,
@@ -189,7 +189,7 @@ export default (): LoadPlan =>
                 },
                 // value 7
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
                   dataValueIndex: 6,
@@ -225,7 +225,7 @@ export default (): LoadPlan =>
     },
     // value 2
     {
-      kind: 'ConstructField',
+      kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
       dataValueIndex: 1,

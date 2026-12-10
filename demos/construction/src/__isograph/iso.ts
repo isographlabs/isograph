@@ -13,10 +13,10 @@ type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespac
 type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> extends `${TString}${string}` ? T : never;
 
 /** A field declared with `to`. `TRecord` is the backing type of the entity it leads to. */
-type Pointer<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
+type Field<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
 
 /** The type of `iso` for a field declared with `to`. */
-type IdentityWithInputTo<TInput, TRecord> = (field: Pointer<TInput, TRecord>) => Pointer<TInput, TRecord>;
+type IdentityWithInputTo<TInput, TRecord> = (field: Field<TInput, TRecord>) => Field<TInput, TRecord>;
 
 /** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
 type IdentityWithInput<TInput> = <TValue>(
