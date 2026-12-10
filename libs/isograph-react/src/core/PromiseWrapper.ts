@@ -1,8 +1,5 @@
 export type AnyError = any;
 
-export const NOT_SET = Symbol('NOT_SET');
-export type NotSet = typeof NOT_SET;
-
 export type Result<T, E> =
   | {
       readonly kind: 'Ok';
@@ -18,22 +15,22 @@ export type Result<T, E> =
  * Before the promise is resolved, value becomes non-null.
  */
 export type PromiseWrapper<T, E = any> = {
-  readonly promise: Promise<Exclude<T, NotSet>>;
-  result: Result<Exclude<T, NotSet>, E> | NotSet;
+  readonly promise: Promise<T>;
+  result: Result<T, E> | null;
 };
 
 export interface PromiseWrapperOk<T, E = any> extends PromiseWrapper<T, E> {
   result: {
     readonly kind: 'Ok';
-    readonly value: Exclude<T, NotSet>;
+    readonly value: T;
   };
 }
 
 export function wrapPromise<T>(
-  promise: Promise<Exclude<T, NotSet>>,
+  promise: Promise<T>,
 ): PromiseWrapper<T, unknown> {
   // TODO confirm suspense works if the promise is already resolved.
-  const wrapper: PromiseWrapper<T, any> = { promise, result: NOT_SET };
+  const wrapper: PromiseWrapper<T, any> = { promise, result: null };
   promise
     .then((v) => {
       wrapper.result = { kind: 'Ok', value: v };
@@ -44,9 +41,7 @@ export function wrapPromise<T>(
   return wrapper;
 }
 
-export function wrapResolvedValue<T>(
-  value: Exclude<T, NotSet>,
-): PromiseWrapperOk<T, never> {
+export function wrapResolvedValue<T>(value: T): PromiseWrapperOk<T, never> {
   return {
     promise: Promise.resolve(value),
     result: {
@@ -58,7 +53,7 @@ export function wrapResolvedValue<T>(
 
 export function readPromise<T, E>(p: PromiseWrapper<T, E>): T {
   const { result } = p;
-  if (result !== NOT_SET) {
+  if (result != null) {
     const resultKind = result;
     if (resultKind.kind === 'Ok') {
       return resultKind.value;
@@ -80,7 +75,7 @@ export type PromiseState<T, E> =
 export function getPromiseState<T, E>(
   p: PromiseWrapper<T, E>,
 ): PromiseState<T, E> {
-  if (p.result !== NOT_SET) {
+  if (p.result != null) {
     return p.result;
   }
   return {

@@ -11,11 +11,7 @@ import {
   type TypeName,
 } from './IsographEnvironment';
 import type { BaseStoreLayer } from './optimisticProxy';
-import {
-  NOT_SET,
-  type PromiseWrapper,
-  type PromiseWrapperOk,
-} from './PromiseWrapper';
+import { type PromiseWrapper, type PromiseWrapperOk } from './PromiseWrapper';
 
 export type RetainedQuery = {
   readonly normalizationAst: PromiseWrapper<NormalizationAst>;
@@ -31,7 +27,7 @@ function isRetainedQueryWithNormalizationAst(
   query: RetainedQuery,
 ): query is RetainedQueryWithNormalizationAst {
   return (
-    query.normalizationAst.result !== NOT_SET &&
+    query.normalizationAst.result != null &&
     query.normalizationAst.result.kind === 'Ok'
   );
 }
