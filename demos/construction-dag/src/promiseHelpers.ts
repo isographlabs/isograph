@@ -19,7 +19,7 @@ import { log } from './log.ts';
  * null. The fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes
  * them on arrival when the record arrives after the cleanup ran.
  */
-export const constructInNonNullablePromiseWrapper =
+export const mergedSelectionSetOfNonNullablePromiseWrapper =
   <R>(wrapper: PromiseWrapper<R>) =>
   <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
@@ -36,7 +36,10 @@ export const constructInNonNullablePromiseWrapper =
 /**
  * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object.
  */
-export const mapNonNullablePromiseWrapper = <C, T extends object>(
+export const readerSelectionSetOfNonNullablePromiseWrapper = <
+  C,
+  T extends object,
+>(
   constructed: PromiseWrapper<C>,
   read: (constructedRecord: C) => T,
 ): PromiseWrapper<T> => mapPromiseWrapper(constructed, read);

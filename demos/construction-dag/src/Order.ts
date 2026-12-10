@@ -22,8 +22,8 @@ import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
   allPromiseWrappers,
   fetchDisposable,
-  constructInNonNullablePromiseWrapper,
-  mapNonNullablePromiseWrapper,
+  mergedSelectionSetOfNonNullablePromiseWrapper,
+  readerSelectionSetOfNonNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
 import type { OrderLine, ProductJson } from './OrderLine.ts';
@@ -46,7 +46,7 @@ export declare const Order: {
 };
 
 // A `to Order` field loads a PromiseWrapper of the order's JSON. Its `mergedSelectionSet` function, from
-// `constructInNonNullablePromiseWrapper`, constructs the fields on the record once the wrapper resolves.
+// `mergedSelectionSetOfNonNullablePromiseWrapper`, constructs the fields on the record once the wrapper resolves.
 
 // export const order = iso(`
 //   field Query.order($id: ID!) to Order @disposable
@@ -63,8 +63,9 @@ export declare const Order: {
 //       return [
 //         {
 //           noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
-//           mergedSelectionSet: constructInNonNullablePromiseWrapper(wrapper),
-//           readerSelectionSet: mapNonNullablePromiseWrapper,
+//           mergedSelectionSet:
+//             mergedSelectionSetOfNonNullablePromiseWrapper(wrapper),
+//           readerSelectionSet: readerSelectionSetOfNonNullablePromiseWrapper,
 //         },
 //         cancel,
 //       ];
@@ -82,8 +83,9 @@ export const order = ({
     return [
       {
         noSelectionSet: () => mapPromiseWrapper(wrapper, () => true),
-        mergedSelectionSet: constructInNonNullablePromiseWrapper(wrapper),
-        readerSelectionSet: mapNonNullablePromiseWrapper,
+        mergedSelectionSet:
+          mergedSelectionSetOfNonNullablePromiseWrapper(wrapper),
+        readerSelectionSet: readerSelectionSetOfNonNullablePromiseWrapper,
       },
       cancel,
     ];
@@ -136,7 +138,7 @@ type LineItem = { readonly lineTotal: PromiseWrapper<number> };
 /**
  * The `mergedSelectionSet` function of a field that leads to a list of records.
  */
-const constructInList =
+const mergedSelectionSetOfList =
   <R>(list: ReadonlyArray<R>) =>
   <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
@@ -146,7 +148,7 @@ const constructInList =
 /**
  * The `readerSelectionSet` function of such a field. A reader gets a list with its object for each record.
  */
-const mapList = <C, T extends object>(
+const readerSelectionSetOfList = <C, T extends object>(
   constructed: ReadonlyArray<C>,
   read: (constructedRecord: C) => T,
 ): ReadonlyArray<T> => constructed.map(read);
@@ -180,8 +182,8 @@ const mapList = <C, T extends object>(
 //       return [
 //         {
 //           noSelectionSet: () => orderLines.length,
-//           mergedSelectionSet: constructInList(orderLines),
-//           readerSelectionSet: mapList,
+//           mergedSelectionSet: mergedSelectionSetOfList(orderLines),
+//           readerSelectionSet: readerSelectionSetOfList,
 //         },
 //         cancel,
 //       ];
@@ -206,8 +208,8 @@ export const lines = ({
     return [
       {
         noSelectionSet: () => orderLines.length,
-        mergedSelectionSet: constructInList(orderLines),
-        readerSelectionSet: mapList,
+        mergedSelectionSet: mergedSelectionSetOfList(orderLines),
+        readerSelectionSet: readerSelectionSetOfList,
       },
       cancel,
     ];

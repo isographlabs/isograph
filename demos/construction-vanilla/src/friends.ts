@@ -9,9 +9,9 @@ import {
 } from '@isograph/runtime';
 import { boundary, type Component, element } from './dom';
 import {
-  constructInNullablePromiseWrapper,
+  mergedSelectionSetOfNullablePromiseWrapper,
   fetchDisposable,
-  mapNullablePromiseWrapper,
+  readerSelectionSetOfNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers';
 import type { User } from './User';
@@ -28,14 +28,14 @@ export type Friend = PromiseWrapper<{
  * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
  * where a record can be null.
  */
-const constructInListOfNullablePromiseWrappers =
+const mergedSelectionSetOfListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
   <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
     joinCleanups(
       ...list.map((wrapper) =>
-        constructInNullablePromiseWrapper(wrapper)(constructRecord),
+        mergedSelectionSetOfNullablePromiseWrapper(wrapper)(constructRecord),
       ),
     );
 
@@ -43,11 +43,13 @@ const constructInListOfNullablePromiseWrappers =
  * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
  * of null.
  */
-const mapListOfNullablePromiseWrappers = <C, T extends object>(
+const readerSelectionSetOfListOfNullablePromiseWrappers = <C, T extends object>(
   constructed: ReadonlyArray<PromiseWrapper<C | null>>,
   read: (constructedRecord: C) => T,
 ): ReadonlyArray<PromiseWrapper<T | null>> =>
-  constructed.map((wrapper) => mapNullablePromiseWrapper(wrapper, read));
+  constructed.map((wrapper) =>
+    readerSelectionSetOfNullablePromiseWrapper(wrapper, read),
+  );
 
 // A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
 // list is the business of the field's `mergedSelectionSet` and `readerSelectionSet` functions. The ids are on the
@@ -74,8 +76,9 @@ const mapListOfNullablePromiseWrappers = <C, T extends object>(
 //         wrappers.map((wrapper) =>
 //           mapPromiseWrapper(wrapper, (record) => record != null),
 //         ),
-//       mergedSelectionSet: constructInListOfNullablePromiseWrappers(wrappers),
-//       readerSelectionSet: mapListOfNullablePromiseWrappers,
+//       mergedSelectionSet:
+//         mergedSelectionSetOfListOfNullablePromiseWrappers(wrappers),
+//       readerSelectionSet: readerSelectionSetOfListOfNullablePromiseWrappers,
 //     },
 //     cancel,
 //   ];
@@ -96,8 +99,9 @@ export const friends = ({
         wrappers.map((wrapper) =>
           mapPromiseWrapper(wrapper, (record) => record != null),
         ),
-      mergedSelectionSet: constructInListOfNullablePromiseWrappers(wrappers),
-      readerSelectionSet: mapListOfNullablePromiseWrappers,
+      mergedSelectionSet:
+        mergedSelectionSetOfListOfNullablePromiseWrappers(wrappers),
+      readerSelectionSet: readerSelectionSetOfListOfNullablePromiseWrappers,
     },
     cancel,
   ];

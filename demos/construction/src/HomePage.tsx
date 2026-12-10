@@ -32,7 +32,7 @@ const noop = (): void => {};
  * null. The fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes
  * them on arrival when the record arrives after the cleanup ran.
  */
-const constructInNullablePromiseWrapper =
+const mergedSelectionSetOfNullablePromiseWrapper =
   <R,>(wrapper: PromiseWrapper<R | null>) =>
   <C,>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
@@ -52,7 +52,7 @@ const constructInNullablePromiseWrapper =
  * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object, or of null when the record
  * is null.
  */
-const mapNullablePromiseWrapper = <C, T extends object>(
+const readerSelectionSetOfNullablePromiseWrapper = <C, T extends object>(
   constructed: PromiseWrapper<C | null>,
   read: (constructedRecord: C) => T,
 ): PromiseWrapper<T | null> =>
@@ -64,14 +64,14 @@ const mapNullablePromiseWrapper = <C, T extends object>(
  * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
  * where a record can be null.
  */
-const constructInListOfNullablePromiseWrappers =
+const mergedSelectionSetOfListOfNullablePromiseWrappers =
   <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
   <C,>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
     joinCleanups(
       ...list.map((wrapper) =>
-        constructInNullablePromiseWrapper(wrapper)(constructRecord),
+        mergedSelectionSetOfNullablePromiseWrapper(wrapper)(constructRecord),
       ),
     );
 
@@ -79,11 +79,13 @@ const constructInListOfNullablePromiseWrappers =
  * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
  * of null.
  */
-const mapListOfNullablePromiseWrappers = <C, T extends object>(
+const readerSelectionSetOfListOfNullablePromiseWrappers = <C, T extends object>(
   constructed: ReadonlyArray<PromiseWrapper<C | null>>,
   read: (constructedRecord: C) => T,
 ): ReadonlyArray<PromiseWrapper<T | null>> =>
-  constructed.map((wrapper) => mapNullablePromiseWrapper(wrapper, read));
+  constructed.map((wrapper) =>
+    readerSelectionSetOfNullablePromiseWrapper(wrapper, read),
+  );
 
 export const Query = iso(`entity Query`)<null>();
 
@@ -115,8 +117,8 @@ export const user = iso(`
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-      readerSelectionSet: mapNullablePromiseWrapper,
+      mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+      readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     function cleanup() {
       log('destroying user');
@@ -184,8 +186,8 @@ export const bestFriend = iso(`
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-      readerSelectionSet: mapNullablePromiseWrapper,
+      mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+      readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     function cleanup() {
       log('destroying bestFriend');
@@ -214,8 +216,9 @@ export const friends = iso(`
         wrappers.map((wrapper) =>
           mapPromiseWrapper(wrapper, (record) => record != null),
         ),
-      mergedSelectionSet: constructInListOfNullablePromiseWrappers(wrappers),
-      readerSelectionSet: mapListOfNullablePromiseWrappers,
+      mergedSelectionSet:
+        mergedSelectionSetOfListOfNullablePromiseWrappers(wrappers),
+      readerSelectionSet: readerSelectionSetOfListOfNullablePromiseWrappers,
     },
     function cleanup() {
       log('destroying friends');

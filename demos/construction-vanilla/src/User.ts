@@ -28,8 +28,8 @@ import { log } from './log';
 import {
   fetchDisposable,
   fetchImageDisposable,
-  constructInNullablePromiseWrapper,
-  mapNullablePromiseWrapper,
+  mergedSelectionSetOfNullablePromiseWrapper,
+  readerSelectionSetOfNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers';
 
@@ -50,8 +50,8 @@ export declare const User: {
 };
 
 // A `to User` field loads a PromiseWrapper of the user's JSON, or of null when there is no such user. Its
-// `mergedSelectionSet` function, from `constructInNullablePromiseWrapper`, constructs the fields on the record once the
-// wrapper resolves, and constructs nothing when the record is null.
+// `mergedSelectionSet` function, from `mergedSelectionSetOfNullablePromiseWrapper`, constructs the fields on the record
+// once the wrapper resolves, and constructs nothing when the record is null.
 
 // export const user = iso(`
 //   field Query.user to User @disposable
@@ -61,8 +61,8 @@ export declare const User: {
 //     {
 //       noSelectionSet: () =>
 //         mapPromiseWrapper(wrapper, (record) => record != null),
-//       mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-//       readerSelectionSet: mapNullablePromiseWrapper,
+//       mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+//       readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
 //     },
 //     cancel,
 //   ];
@@ -73,8 +73,8 @@ export const user = (): ItemCleanupPair<ConstructedField<typeof User>> => {
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-      readerSelectionSet: mapNullablePromiseWrapper,
+      mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+      readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     cancel,
   ];
@@ -121,10 +121,10 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //     return [
 //       {
 //         noSelectionSet: () => wrapResolvedValue(false),
-//         mergedSelectionSet: constructInNullablePromiseWrapper(
+//         mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(
 //           wrapResolvedValue<typeof User | null>(null),
 //         ),
-//         readerSelectionSet: mapNullablePromiseWrapper,
+//         readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
 //       },
 //       function cleanup() {},
 //     ];
@@ -136,8 +136,8 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //     {
 //       noSelectionSet: () =>
 //         mapPromiseWrapper(wrapper, (record) => record != null),
-//       mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-//       readerSelectionSet: mapNullablePromiseWrapper,
+//       mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+//       readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
 //     },
 //     cancel,
 //   ];
@@ -151,10 +151,10 @@ export const bestFriend = ({
     return [
       {
         noSelectionSet: () => wrapResolvedValue(false),
-        mergedSelectionSet: constructInNullablePromiseWrapper(
+        mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(
           wrapResolvedValue<typeof User | null>(null),
         ),
-        readerSelectionSet: mapNullablePromiseWrapper,
+        readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
       },
       function cleanup() {},
     ];
@@ -166,8 +166,8 @@ export const bestFriend = ({
     {
       noSelectionSet: () =>
         mapPromiseWrapper(wrapper, (record) => record != null),
-      mergedSelectionSet: constructInNullablePromiseWrapper(wrapper),
-      readerSelectionSet: mapNullablePromiseWrapper,
+      mergedSelectionSet: mergedSelectionSetOfNullablePromiseWrapper(wrapper),
+      readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     cancel,
   ];
