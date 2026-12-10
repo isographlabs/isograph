@@ -42,7 +42,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
         });
     let Some(declaration) = declarations.next() else {
         return Diagnostic::new(
-            format!("Field `{parent_entity_name}.{selectable_name}` is not defined."),
+            format!("Field `{parent_entity_name}.{selectable_name}` has no `field` declaration."),
             None,
         )
         .wrap_err();

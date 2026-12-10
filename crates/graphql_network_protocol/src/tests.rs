@@ -3,10 +3,12 @@ use std::path::Path;
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, FileMembership, IncludeFile,
-    IsographDb, NetworkProtocol, Selectable, SelectableTarget, UnionWrapper, Wrapper,
-    WrapperVariant, compiler_errors_in_file, iso_literal_validation_errors_in_file,
-    schema_file_paths,
+    ClientId, CompilationProfile, DeclaredFieldError, DefinitionLocation, EmptyDirectiveSet,
+    Entity, ExecutionPlan, ExecutionPlanError, ExecutionPlanStep, ExecutionPlanStepKind,
+    FileMembership, IncludeFile, IsographDb, NetworkProtocol, Selectable,
+    SelectableDeclarationDirectiveSet, SelectableKey, SelectableTarget, UnionWrapper, Wrapper,
+    WrapperVariant, compiler_errors_in_file, entrypoint_execution_plan,
+    iso_literal_validation_errors_in_file, schema_file_paths,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -1015,5 +1017,51 @@ fn an_input_field_defined_twice_is_two_selectables_and_an_error_on_each_definiti
     assert_eq!(
         schema_file_errors(&db, "a.graphql", text),
         messages(&[duplicate, duplicate])
+    );
+}
+
+const QUERY_SCHEMA: (&str, &str) = ("schema.graphql", "type Query { name: String }");
+
+#[test]
+fn an_entrypoint_on_an_entity_the_protocol_defines_has_a_plan() {
+    let db = project_db(
+        &[QUERY_SCHEMA],
+        &[(
+            "src/a.ts",
+            "export const Page = iso(`field Query.Page`)(() => 1); iso(`entrypoint Query.Page`);",
+        )],
+    );
+    let page = SelectableKey {
+        entity: entity("Query"),
+        selectable: selectable("Page"),
+    };
+    assert_eq!(
+        entrypoint_execution_plan(&db, CLIENT, page.entity, page.selectable).clone(),
+        ExecutionPlan(vec![ExecutionPlanStep {
+            field: page,
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            data: None,
+            kind: ExecutionPlanStepKind::Opaque,
+        }])
+        .wrap_ok()
+    );
+}
+
+#[test]
+fn a_selection_of_a_selectable_without_a_field_declaration_is_a_lookup_error() {
+    let db = project_db(
+        &[QUERY_SCHEMA],
+        &[(
+            "src/a.ts",
+            "export const Page = iso(`field Query.Page { name }`)(() => 1); iso(`entrypoint Query.Page`);",
+        )],
+    );
+    let plan = entrypoint_execution_plan(&db, CLIENT, entity("Query"), selectable("Page")).clone();
+    let Err(ExecutionPlanError::Field(DeclaredFieldError::Lookup(diagnostic))) = plan else {
+        panic!("expected a lookup error, found {plan:?}");
+    };
+    assert_eq!(
+        diagnostic.0.message,
+        "Field `Query.name` has no `field` declaration."
     );
 }
