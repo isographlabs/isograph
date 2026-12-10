@@ -1,6 +1,6 @@
 {
   "name": "@isograph/runtime",
-  "description": "The Isograph runtime: load plans and PromiseWrapper.",
+  "description": "The Isograph runtime: execution plans and PromiseWrapper.",
   "private": true,
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",

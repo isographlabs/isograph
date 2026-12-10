@@ -4,8 +4,8 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { loadEntrypoint } from '@isograph/runtime';
 import type { Component } from '../../../dom';
-import loadPlan from './load_plan';
+import executionPlan from './execution_plan';
 
 // `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, HomePage's value.
 export default () =>
-  loadEntrypoint(loadPlan(), {}, null) as ItemCleanupPair<Component<{}>>;
+  loadEntrypoint(executionPlan(), {}, null) as ItemCleanupPair<Component<{}>>;

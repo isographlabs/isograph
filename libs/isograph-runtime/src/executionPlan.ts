@@ -1,9 +1,9 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 
 /** The steps that run, in order, on one record. */
-export type LoadPlan = ReadonlyArray<LoadPlanStep>;
+export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
-type LoadPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
+type ExecutionPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
 
 /**
  * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers.
@@ -21,7 +21,7 @@ type ConstructFieldStep = {
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: {
-    readonly steps: LoadPlan;
+    readonly steps: ExecutionPlan;
     readonly readers: ReadonlyArray<
       | { readonly kind: 'NoSelectionSet' }
       | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
@@ -127,7 +127,7 @@ const noSelectionSetReaders: ReadonlyArray<Reader<unknown>> = [
 ];
 
 export function loadEntrypoint(
-  plan: LoadPlan,
+  plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
@@ -141,7 +141,7 @@ export function loadEntrypoint(
  * `cleanups`.
  */
 function runPlan(
-  plan: LoadPlan,
+  plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
   cleanups: Array<CleanupFn>,

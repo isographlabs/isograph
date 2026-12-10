@@ -1,11 +1,11 @@
 export {
   type ArgumentName,
+  type ExecutionPlan,
   type FieldMap,
   loadEntrypoint,
-  type LoadPlan,
   type SelectionName,
   type VariableName,
-} from './loadPlan';
+} from './executionPlan';
 export {
   getPromiseState,
   NOT_SET,
