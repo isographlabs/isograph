@@ -15,7 +15,7 @@ type ExecutionPlanStep =
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
  * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
- * `noSelectionSet` function returns, and `selectedWithoutSelectionSet` is true. Otherwise the step calls the field's `selectionSet` function once for each entry
+ * `noSelectionSet` function returns. Otherwise the step calls the field's `selectionSet` function once for each entry
  * of `nested.selectionSets`, and the step's value is an array of those results in order. When
  * `selectedWithoutSelectionSet` is true, some reader also wrote no braces, and the result of the `noSelectionSet`
  * function follows them.
