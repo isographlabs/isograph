@@ -42,7 +42,7 @@ export default (): LoadPlan =>
             field: Avatar,
             args: [],
             // Avatar's braces: { avatarUrl }
-            data: [{ kind: 'OpaqueField', alias: 'avatarUrl' as SelectionName, stepIndex: 0 }],
+            data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 0, readerIndex: null }],
           },
           // step 2
           {
@@ -57,7 +57,7 @@ export default (): LoadPlan =>
             field: bestFriend,
             args: [],
             // bestFriend's braces: { bestFriendId }
-            data: [{ kind: 'OpaqueField', alias: 'bestFriendId' as SelectionName, stepIndex: 2 }],
+            data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
             nested: {
               // on the best friend's record
               steps: [
@@ -81,7 +81,7 @@ export default (): LoadPlan =>
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }
-                  data: [{ kind: 'OpaqueField', alias: 'avatarUrl' as SelectionName, stepIndex: 1 }],
+                  data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 1, readerIndex: null }],
                 },
                 // step 3
                 {
@@ -89,7 +89,7 @@ export default (): LoadPlan =>
                   field: FriendAvatar,
                   args: [],
                   // FriendAvatar's braces: { image }
-                  data: [{ kind: 'OpaqueField', alias: 'image' as SelectionName, stepIndex: 2 }],
+                  data: [{ alias: 'image' as SelectionName, stepIndex: 2, readerIndex: null }],
                 },
                 // step 4
                 {
@@ -98,8 +98,8 @@ export default (): LoadPlan =>
                   args: [],
                   // FriendCard's braces: { name FriendAvatar }
                   data: [
-                    { kind: 'OpaqueField', alias: 'name' as SelectionName, stepIndex: 0 },
-                    { kind: 'OpaqueField', alias: 'FriendAvatar' as SelectionName, stepIndex: 3 },
+                    { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null },
+                    { alias: 'FriendAvatar' as SelectionName, stepIndex: 3, readerIndex: null },
                   ],
                 },
               ],
@@ -107,7 +107,7 @@ export default (): LoadPlan =>
                 // reader 0. The braces under `bestFriend` in HomePage: { FriendCard }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ kind: 'OpaqueField', alias: 'FriendCard' as SelectionName, stepIndex: 4 }],
+                  selectionSet: [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
                 },
               ],
             },
@@ -141,7 +141,7 @@ export default (): LoadPlan =>
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }
-                  data: [{ kind: 'OpaqueField', alias: 'avatarUrl' as SelectionName, stepIndex: 1 }],
+                  data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 1, readerIndex: null }],
                 },
                 // step 3
                 {
@@ -149,7 +149,7 @@ export default (): LoadPlan =>
                   field: FriendAvatar,
                   args: [],
                   // FriendAvatar's braces: { image }
-                  data: [{ kind: 'OpaqueField', alias: 'image' as SelectionName, stepIndex: 2 }],
+                  data: [{ alias: 'image' as SelectionName, stepIndex: 2, readerIndex: null }],
                 },
                 // step 4
                 {
@@ -158,8 +158,8 @@ export default (): LoadPlan =>
                   args: [],
                   // FriendCard's braces: { name FriendAvatar }
                   data: [
-                    { kind: 'OpaqueField', alias: 'name' as SelectionName, stepIndex: 0 },
-                    { kind: 'OpaqueField', alias: 'FriendAvatar' as SelectionName, stepIndex: 3 },
+                    { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null },
+                    { alias: 'FriendAvatar' as SelectionName, stepIndex: 3, readerIndex: null },
                   ],
                 },
               ],
@@ -167,7 +167,7 @@ export default (): LoadPlan =>
                 // reader 0. The braces under `friends` in HomePage: { FriendCard }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ kind: 'OpaqueField', alias: 'FriendCard' as SelectionName, stepIndex: 4 }],
+                  selectionSet: [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
                 },
               ],
             },
@@ -178,9 +178,9 @@ export default (): LoadPlan =>
           {
             kind: 'SelectionSet',
             selectionSet: [
-              { kind: 'OpaqueField', alias: 'Avatar' as SelectionName, stepIndex: 1 },
-              { kind: 'Field', alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
-              { kind: 'Field', alias: 'friends' as SelectionName, stepIndex: 4, readerIndex: 0 },
+              { alias: 'Avatar' as SelectionName, stepIndex: 1, readerIndex: null },
+              { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
+              { alias: 'friends' as SelectionName, stepIndex: 4, readerIndex: 0 },
             ],
           },
         ],
@@ -192,6 +192,6 @@ export default (): LoadPlan =>
       field: HomePage,
       args: [],
       // HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-      data: [{ kind: 'Field', alias: 'user' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+      data: [{ alias: 'user' as SelectionName, stepIndex: 0, readerIndex: 0 }],
     },
   ]);

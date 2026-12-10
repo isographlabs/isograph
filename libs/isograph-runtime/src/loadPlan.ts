@@ -6,14 +6,14 @@ export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 type LoadPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers. The
- * step's value is the array of results the map returns, one per reader.
+ * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers.
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `nested` is null when every reader wrote no braces under the field. The field then has one reader. Otherwise `steps`
- * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
- * braces written under the field, and a `NoSelectionSet` entry when some reader wrote none.
+ * `nested` is null when every reader wrote no braces under the field. The step's value is then the map's result for a
+ * reader without braces. Otherwise `steps` is the plan for each record the field leads to, and `readers` lists the
+ * distinct readers: one entry per distinct braces written under the field, and a `NoSelectionSet` entry when some
+ * reader wrote none. The step's value is then the array of results the map returns, one per entry of `readers`.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -56,21 +56,14 @@ type SelectionSet = ReadonlyArray<Selection>;
 
 /**
  * What one alias of a selection-set object gets from the values of the plan it reads. `stepIndex` is the position of a
- * step in that plan. An `OpaqueField` selection gets that step's value. A `Field` selection gets the result for the
- * reader at `readerIndex` among that step's readers.
+ * step in that plan. `readerIndex` is null when that step has no `readers`, and the alias gets the step's value.
+ * Otherwise it is a position in the step's `nested.readers`, and the alias gets the result for that reader.
  */
-type Selection =
-  | {
-      readonly kind: 'OpaqueField';
-      readonly alias: SelectionName;
-      readonly stepIndex: number;
-    }
-  | {
-      readonly kind: 'Field';
-      readonly alias: SelectionName;
-      readonly stepIndex: number;
-      readonly readerIndex: number;
-    };
+type Selection = {
+  readonly alias: SelectionName;
+  readonly stepIndex: number;
+  readonly readerIndex: number | null;
+};
 
 type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
@@ -144,8 +137,8 @@ export function loadEntrypoint(
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values, one per step: the value of a field declared
- * without `to`, or the array of results of a field declared with `to`. Appends each field's cleanup to `cleanups`.
+ * Runs each step of `plan` on `record` and returns the plan's values, one per step. Appends each field's cleanup to
+ * `cleanups`.
  */
 function runPlan(
   plan: LoadPlan,
@@ -174,7 +167,7 @@ function runPlan(
         });
         if (step.nested == null) {
           cleanups.push(cleanup);
-          values.push(map(noSelectionSetReaders));
+          values.push(map(noSelectionSetReaders)[0]);
         } else {
           const { steps: nestedSteps, readers: nestedReaders } = step.nested;
           // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
@@ -231,17 +224,11 @@ function selectionData(
   values: ReadonlyArray<unknown>,
 ): { readonly [alias: SelectionName]: unknown } {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const selection of selectionSet) {
-    switch (selection.kind) {
-      case 'OpaqueField':
-        data[selection.alias] = values[selection.stepIndex];
-        break;
-      case 'Field':
-        data[selection.alias] = (
-          values[selection.stepIndex] as ReadonlyArray<unknown>
-        )[selection.readerIndex];
-        break;
-    }
+  for (const { alias, stepIndex, readerIndex } of selectionSet) {
+    data[alias] =
+      readerIndex == null
+        ? values[stepIndex]
+        : (values[stepIndex] as ReadonlyArray<unknown>)[readerIndex];
   }
   return data;
 }

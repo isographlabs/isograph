@@ -70,8 +70,8 @@ export default (): LoadPlan =>
                   args: [],
                   // lineTotal's braces: { unitPrice quantity }
                   data: [
-                    { kind: 'OpaqueField', alias: 'unitPrice' as SelectionName, stepIndex: 0 },
-                    { kind: 'OpaqueField', alias: 'quantity' as SelectionName, stepIndex: 1 },
+                    { alias: 'unitPrice' as SelectionName, stepIndex: 0, readerIndex: null },
+                    { alias: 'quantity' as SelectionName, stepIndex: 1, readerIndex: null },
                   ],
                 },
               ],
@@ -79,7 +79,7 @@ export default (): LoadPlan =>
                 // reader 0. The braces under `lines` in subtotal: { lineTotal }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ kind: 'OpaqueField', alias: 'lineTotal' as SelectionName, stepIndex: 2 }],
+                  selectionSet: [{ alias: 'lineTotal' as SelectionName, stepIndex: 2, readerIndex: null }],
                 },
               ],
             },
@@ -90,7 +90,7 @@ export default (): LoadPlan =>
             field: subtotal,
             args: [],
             // subtotal's braces: { lines { lineTotal } }
-            data: [{ kind: 'Field', alias: 'lines' as SelectionName, stepIndex: 1, readerIndex: 0 }],
+            data: [{ alias: 'lines' as SelectionName, stepIndex: 1, readerIndex: 0 }],
           },
           // step 3
           {
@@ -98,7 +98,7 @@ export default (): LoadPlan =>
             field: tax,
             args: [],
             // tax's braces: { subtotal }
-            data: [{ kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 }],
+            data: [{ alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null }],
           },
           // step 4
           {
@@ -107,8 +107,8 @@ export default (): LoadPlan =>
             args: [],
             // total's braces: { subtotal tax }
             data: [
-              { kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 },
-              { kind: 'OpaqueField', alias: 'tax' as SelectionName, stepIndex: 3 },
+              { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
+              { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
             ],
           },
           // step 5
@@ -125,8 +125,8 @@ export default (): LoadPlan =>
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             // convertedTotal's braces: { total exchangeRate(currency: $currency) }
             data: [
-              { kind: 'OpaqueField', alias: 'total' as SelectionName, stepIndex: 4 },
-              { kind: 'OpaqueField', alias: 'exchangeRate' as SelectionName, stepIndex: 5 },
+              { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
+              { alias: 'exchangeRate' as SelectionName, stepIndex: 5, readerIndex: null },
             ],
           },
         ],
@@ -136,11 +136,11 @@ export default (): LoadPlan =>
           {
             kind: 'SelectionSet',
             selectionSet: [
-              { kind: 'OpaqueField', alias: 'customer' as SelectionName, stepIndex: 0 },
-              { kind: 'OpaqueField', alias: 'subtotal' as SelectionName, stepIndex: 2 },
-              { kind: 'OpaqueField', alias: 'tax' as SelectionName, stepIndex: 3 },
-              { kind: 'OpaqueField', alias: 'total' as SelectionName, stepIndex: 4 },
-              { kind: 'OpaqueField', alias: 'convertedTotal' as SelectionName, stepIndex: 6 },
+              { alias: 'customer' as SelectionName, stepIndex: 0, readerIndex: null },
+              { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
+              { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
+              { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
+              { alias: 'convertedTotal' as SelectionName, stepIndex: 6, readerIndex: null },
             ],
           },
         ],
@@ -152,6 +152,6 @@ export default (): LoadPlan =>
       field: OrderSummary,
       args: [],
       // OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-      data: [{ kind: 'Field', alias: 'order' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+      data: [{ alias: 'order' as SelectionName, stepIndex: 0, readerIndex: 0 }],
     },
   ]);
