@@ -123,7 +123,7 @@ type JsonValue =
   | { readonly [key: string]: JsonValue };
 
 type FieldInput = {
-  readonly data: unknown;
+  readonly data: { readonly [alias: SelectionName]: unknown } | null;
   readonly parameters: FieldParameters;
   readonly self: unknown;
 };
