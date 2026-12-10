@@ -15,14 +15,15 @@ import {
 
 // A plan is an array of steps that run in order on one record. Running it produces the plan's values, an array that
 // each step appends to. The comment above a step names the positions it fills.
-// A ConstructField step calls a field's function. Every field that any reader selects on the record has exactly one
-// such step, so the ConstructField steps are the merged selection set. The step appends one value per reader of the
-// field.
-// A field with `nested: null` has one reader, which wrote no braces under it. Otherwise `nested.readers` lists the
+// A ConstructField step calls the function of a field declared without `to` and appends the value it returns.
+// A ConstructPointer step calls the function of a field declared with `to` and appends one value per reader of the
+// field. With `nested: null` it has one reader, which wrote no braces under it. Otherwise `nested.readers` lists the
 // field's readers, and `nested.steps` is the plan for each record the field leads to. A SelectionSet reader's
 // `selectionSet` reads the values of that nested plan.
-// A BuildData step appends the object for a field's own braces. A later ConstructField step receives it as `data`
-// through `dataIndex`.
+// Every field that any reader selects on the record has exactly one of these two steps, so they are the merged
+// selection set.
+// A BuildData step appends the object for a field's own braces. A later step receives it as `data` through
+// `dataIndex`.
 // A selection gives its alias the value at `valueIndex`. The root plan's result is its last value, which is the
 // entrypoint's field.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
@@ -34,7 +35,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // values 0 and 1
     {
-      kind: 'ConstructField',
+      kind: 'ConstructPointer',
       field: user,
       args: [],
       dataIndex: null,
@@ -43,7 +44,7 @@ export default (): LoadPlan =>
         steps: [
           // values 0 and 1
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: name,
             args: [],
             dataIndex: null,
@@ -52,7 +53,7 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructPointer',
                   field: asString,
                   args: [],
                   dataIndex: null,
@@ -61,7 +62,7 @@ export default (): LoadPlan =>
                     steps: [
                       // value 0
                       {
-                        kind: 'ConstructField',
+                        kind: 'ConstructPointer',
                         field: uppercase,
                         args: [],
                         dataIndex: null,
@@ -91,7 +92,7 @@ export default (): LoadPlan =>
           },
           // value 2
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: email,
             args: [],
             dataIndex: null,
@@ -99,7 +100,7 @@ export default (): LoadPlan =>
           },
           // value 3
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: bestFriendId,
             args: [],
             dataIndex: null,
@@ -112,7 +113,7 @@ export default (): LoadPlan =>
           },
           // value 5
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: bestFriend,
             args: [],
             dataIndex: 4,
@@ -121,7 +122,7 @@ export default (): LoadPlan =>
               steps: [
                 // value 0
                 {
-                  kind: 'ConstructField',
+                  kind: 'ConstructPointer',
                   field: name,
                   args: [],
                   dataIndex: null,
@@ -169,7 +170,6 @@ export default (): LoadPlan =>
       field: Header,
       args: [],
       dataIndex: 2,
-      nested: null,
     },
     // value 4. HomePage's braces: { Header user { name bestFriend { name } } }
     {
@@ -185,6 +185,5 @@ export default (): LoadPlan =>
       field: HomePage,
       args: [],
       dataIndex: 4,
-      nested: null,
     },
   ]);

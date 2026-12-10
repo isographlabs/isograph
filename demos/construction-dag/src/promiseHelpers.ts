@@ -1,6 +1,6 @@
-// The maps the fields return, the PromiseWrapper helpers the fields use, and a fake fetch. They depend on PromiseWrapper,
-// not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a value, not to a field.
-// `applyDirectly`, mapPromiseWrapper and chainDisposable are copied from the construction demo.
+// The map the `to Order` field returns, the PromiseWrapper helpers the fields use, and a fake fetch. They depend on
+// PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. Each map belongs to the type of a value,
+// not to a field. mapPromiseWrapper and chainDisposable are copied from the construction demo.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type FieldMap,
@@ -12,22 +12,6 @@ import {
   wrapResolvedValue,
 } from '@isograph/runtime';
 import { log } from './log.ts';
-
-/**
- * The map of a field that leads to one record, which is there when the field is constructed. A reader without braces
- * gets `value`. A reader with a selection set gets its object, built on `record`.
- */
-export const applyDirectly =
-  <R>(value: unknown, record: R): FieldMap<R> =>
-  (readers) =>
-    readers.map((reader) => {
-      switch (reader.kind) {
-        case 'NoSelectionSet':
-          return value;
-        case 'SelectionSet':
-          return reader.read(record);
-      }
-    });
 
 /**
  * The map of a field that leads to one record through a wrapper, where the record is never null. A reader without

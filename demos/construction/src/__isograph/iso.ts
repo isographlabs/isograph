@@ -12,13 +12,16 @@ type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
 type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> extends `${TString}${string}` ? T : never;
 
-type Field<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
+/** A field declared with `to`. `TRecord` is the backing type of the entity it leads to. */
+type Pointer<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
 
-/** The type of `iso` for a field declared `to` an entity. The records it leads to have that entity's backing type. */
-type IdentityWithInputTo<TInput, TRecord> = (field: Field<TInput, TRecord>) => Field<TInput, TRecord>;
+/** The type of `iso` for a field declared with `to`. */
+type IdentityWithInputTo<TInput, TRecord> = (field: Pointer<TInput, TRecord>) => Pointer<TInput, TRecord>;
 
-/** The type of `iso` for any other field. The field's function decides the type of the records it leads to. */
-type IdentityWithInput<TInput> = <TRecord>(field: Field<TInput, TRecord>) => Field<TInput, TRecord>;
+/** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
+type IdentityWithInput<TInput> = <TValue>(
+  field: (input: TInput) => ItemCleanupPair<TValue>,
+) => (input: TInput) => ItemCleanupPair<TValue>;
 
 /** The type of `iso` for an entity. The const it is assigned to has the entity's backing type. */
 type Entity = <TBacking>() => TBacking;

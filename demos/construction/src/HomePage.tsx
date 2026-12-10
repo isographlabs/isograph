@@ -2,9 +2,10 @@
 // an `iso` call that gives the field's function its types. `__isograph/iso.ts` stands in for the generated file. There
 // is no compiler, no Babel plugin and no schema: every entity and every field, scalars included, is declared here.
 //
-// A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. It
-// returns `[map, cleanup]`. `map` receives the field's readers and returns one result per reader. A reader that wrote
-// braces under the field has a `read` function, which `map` calls on each record the field leads to. The runtime
+// A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
+// field declared without `to` returns `[value, cleanup]`, and no reader writes braces under it. A field declared with
+// `to` returns `[map, cleanup]`. `map` receives the field's readers and returns one result per reader. A reader that
+// wrote braces under the field has a `read` function, which `map` calls on each record the field leads to. The runtime
 // constructs the fields under this field on a record the first time a reader reads that record, and every reader's
 // object for that record is built from that one construction. `map` hands every reader the same record value, and the
 // field does not call `read` after its cleanup ran.
@@ -194,7 +195,7 @@ export const Header = iso(`
       </Suspense>
     </p>
   );
-  return [applyDirectly(component, component), () => log('destroying Header')];
+  return [component, () => log('destroying Header')];
 });
 
 // The entrypoint. Its selection tests:
@@ -246,8 +247,5 @@ export const HomePage = iso(`
       </p>
     </main>
   );
-  return [
-    applyDirectly(component, component),
-    () => log('destroying HomePage'),
-  ];
+  return [component, () => log('destroying HomePage')];
 });

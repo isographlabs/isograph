@@ -2,19 +2,19 @@
 // (OrderSummary.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment directly above
 // the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and every field,
 // scalars included, is declared in these files. The runtime knows nothing about time or about what fields return. A
-// field returns `[map, cleanup]`. `map` receives the field's readers and returns one result per reader. A field on
-// Order receives the order's JSON as `self`. A field that points to a record loads something that leads to that record,
-// and returns the map for that type. The map hands each reader the record once it arrives, and the runtime constructs
-// the fields selected under the field on that record the first time a reader reads it. Every derived value is computed
-// in its field's constructor, once its inputs resolve; reading a value computes nothing. `logged` logs each constructor
-// and destructor call; `log` logs each computed value.
+// field declared without `to` returns `[value, cleanup]`. A field declared with `to` returns `[map, cleanup]`. `map`
+// receives the field's readers and returns one result per reader. A field on Order receives the order's JSON as `self`.
+// A field that points to a record loads something that leads to that record, and returns the map for that type. The map
+// hands each reader the record once it arrives, and the runtime constructs the fields selected under the field on that
+// record the first time a reader reads it. Every derived value is computed in its field's constructor, once its inputs
+// resolve; reading a value computes nothing. `logged` logs each constructor and destructor call; `log` logs each
+// computed value.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
 import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
   allPromiseWrappers,
-  applyDirectly,
   fetchDisposable,
   mapNonNullablePromiseWrapper,
   mapPromiseWrapper,
@@ -83,25 +83,15 @@ export const order = ({
 // export const customer = iso(`
 //   field Order.customer
 // `)(
-//   ({
-//     self,
-//   }: {
-//     readonly self: typeof Order;
-//   }): ItemCleanupPair<FieldMap<string>> =>
-//     logged('Order.customer', () => [
-//       applyDirectly(self.customer, self.customer),
-//       () => {},
-//     ]),
+//   ({ self }: { readonly self: typeof Order }): ItemCleanupPair<string> =>
+//     logged('Order.customer', () => [self.customer, () => {}]),
 // );
 export const customer = ({
   self,
 }: {
   readonly self: typeof Order;
-}): ItemCleanupPair<FieldMap<string>> =>
-  logged('Order.customer', () => [
-    applyDirectly(self.customer, self.customer),
-    () => {},
-  ]);
+}): ItemCleanupPair<string> =>
+  logged('Order.customer', () => [self.customer, () => {}]);
 
 // The price of one US dollar in `currency`. It does not read `self`; its request starts when the field is constructed,
 // which is once the order has arrived, since the field sits on the order's record.
@@ -113,24 +103,24 @@ export const customer = ({
 //     parameters,
 //   }: {
 //     readonly parameters: { readonly currency: string };
-//   }): ItemCleanupPair<FieldMap<number>> =>
+//   }): ItemCleanupPair<PromiseWrapper<number>> =>
 //     logged('Order.exchangeRate', () => {
 //       const [wrapper, cancel] = fetchDisposable<number>(
 //         `/usd-rates/${parameters.currency}`,
 //       );
-//       return [mapNonNullablePromiseWrapper(wrapper, wrapper), cancel];
+//       return [wrapper, cancel];
 //     }),
 // );
 export const exchangeRate = ({
   parameters,
 }: {
   readonly parameters: { readonly currency: string };
-}): ItemCleanupPair<FieldMap<number>> =>
+}): ItemCleanupPair<PromiseWrapper<number>> =>
   logged('Order.exchangeRate', () => {
     const [wrapper, cancel] = fetchDisposable<number>(
       `/usd-rates/${parameters.currency}`,
     );
-    return [mapNonNullablePromiseWrapper(wrapper, wrapper), cancel];
+    return [wrapper, cancel];
   });
 
 /** A line in Order.subtotal's selection: the selection set `{ lineTotal }` on that line. */
@@ -212,9 +202,9 @@ export const lines = ({
 //     data,
 //   }: {
 //     readonly data: { readonly lines: ReadonlyArray<LineItem> };
-//   }): ItemCleanupPair<FieldMap<number>> =>
-//     logged('Order.subtotal', () => {
-//       const value = mapPromiseWrapper(
+//   }): ItemCleanupPair<PromiseWrapper<number>> =>
+//     logged('Order.subtotal', () => [
+//       mapPromiseWrapper(
 //         allPromiseWrappers(data.lines.map((item) => item.lineTotal)),
 //         (lineTotals) => {
 //           const subtotal = lineTotals.reduce(
@@ -224,17 +214,17 @@ export const lines = ({
 //           log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
 //           return subtotal;
 //         },
-//       );
-//       return [mapNonNullablePromiseWrapper(value, value), () => {}];
-//     }),
+//       ),
+//       () => {},
+//     ]),
 // );
 export const subtotal = ({
   data,
 }: {
   readonly data: { readonly lines: ReadonlyArray<LineItem> };
-}): ItemCleanupPair<FieldMap<number>> =>
-  logged('Order.subtotal', () => {
-    const value = mapPromiseWrapper(
+}): ItemCleanupPair<PromiseWrapper<number>> =>
+  logged('Order.subtotal', () => [
+    mapPromiseWrapper(
       allPromiseWrappers(data.lines.map((item) => item.lineTotal)),
       (lineTotals) => {
         const subtotal = lineTotals.reduce(
@@ -244,9 +234,9 @@ export const subtotal = ({
         log(`compute Order.subtotal = ${formatUsd(subtotal)}`);
         return subtotal;
       },
-    );
-    return [mapNonNullablePromiseWrapper(value, value), () => {}];
-  });
+    ),
+    () => {},
+  ]);
 
 const TAX_RATE = 0.08;
 
@@ -262,29 +252,29 @@ const TAX_RATE = 0.08;
 //     data,
 //   }: {
 //     readonly data: { readonly subtotal: PromiseWrapper<number> };
-//   }): ItemCleanupPair<FieldMap<number>> =>
-//     logged('Order.tax', () => {
-//       const value = mapPromiseWrapper(data.subtotal, (subtotal) => {
+//   }): ItemCleanupPair<PromiseWrapper<number>> =>
+//     logged('Order.tax', () => [
+//       mapPromiseWrapper(data.subtotal, (subtotal) => {
 //         const tax = Math.round(subtotal * TAX_RATE);
 //         log(`compute Order.tax = ${formatUsd(tax)}`);
 //         return tax;
-//       });
-//       return [mapNonNullablePromiseWrapper(value, value), () => {}];
-//     }),
+//       }),
+//       () => {},
+//     ]),
 // );
 export const tax = ({
   data,
 }: {
   readonly data: { readonly subtotal: PromiseWrapper<number> };
-}): ItemCleanupPair<FieldMap<number>> =>
-  logged('Order.tax', () => {
-    const value = mapPromiseWrapper(data.subtotal, (subtotal) => {
+}): ItemCleanupPair<PromiseWrapper<number>> =>
+  logged('Order.tax', () => [
+    mapPromiseWrapper(data.subtotal, (subtotal) => {
       const tax = Math.round(subtotal * TAX_RATE);
       log(`compute Order.tax = ${formatUsd(tax)}`);
       return tax;
-    });
-    return [mapNonNullablePromiseWrapper(value, value), () => {}];
-  });
+    }),
+    () => {},
+  ]);
 
 // export const total = iso(`
 //   field Order.total {
@@ -299,18 +289,18 @@ export const tax = ({
 //       readonly subtotal: PromiseWrapper<number>;
 //       readonly tax: PromiseWrapper<number>;
 //     };
-//   }): ItemCleanupPair<FieldMap<number>> =>
-//     logged('Order.total', () => {
-//       const value = mapPromiseWrapper(
+//   }): ItemCleanupPair<PromiseWrapper<number>> =>
+//     logged('Order.total', () => [
+//       mapPromiseWrapper(
 //         allPromiseWrappers([data.subtotal, data.tax]),
 //         ([subtotal, tax]) => {
 //           const total = subtotal + tax;
 //           log(`compute Order.total = ${formatUsd(total)}`);
 //           return total;
 //         },
-//       );
-//       return [mapNonNullablePromiseWrapper(value, value), () => {}];
-//     }),
+//       ),
+//       () => {},
+//     ]),
 // );
 export const total = ({
   data,
@@ -319,18 +309,18 @@ export const total = ({
     readonly subtotal: PromiseWrapper<number>;
     readonly tax: PromiseWrapper<number>;
   };
-}): ItemCleanupPair<FieldMap<number>> =>
-  logged('Order.total', () => {
-    const value = mapPromiseWrapper(
+}): ItemCleanupPair<PromiseWrapper<number>> =>
+  logged('Order.total', () => [
+    mapPromiseWrapper(
       allPromiseWrappers([data.subtotal, data.tax]),
       ([subtotal, tax]) => {
         const total = subtotal + tax;
         log(`compute Order.total = ${formatUsd(total)}`);
         return total;
       },
-    );
-    return [mapNonNullablePromiseWrapper(value, value), () => {}];
-  });
+    ),
+    () => {},
+  ]);
 
 // The order's total, which waits for the product fetches, and the exchange rate, which does not wait for anything.
 // `$currency` is this field's parameter; the selection passes it on to exchangeRate.
@@ -350,9 +340,9 @@ export const total = ({
 //       readonly exchangeRate: PromiseWrapper<number>;
 //     };
 //     readonly parameters: { readonly currency: string };
-//   }): ItemCleanupPair<FieldMap<Money>> =>
-//     logged('Order.convertedTotal', () => {
-//       const value = mapPromiseWrapper(
+//   }): ItemCleanupPair<PromiseWrapper<Money>> =>
+//     logged('Order.convertedTotal', () => [
+//       mapPromiseWrapper(
 //         allPromiseWrappers([data.total, data.exchangeRate]),
 //         ([total, rate]) => {
 //           const converted = {
@@ -362,9 +352,9 @@ export const total = ({
 //           log(`compute Order.convertedTotal = ${formatMoney(converted)}`);
 //           return converted;
 //         },
-//       );
-//       return [mapNonNullablePromiseWrapper(value, value), () => {}];
-//     }),
+//       ),
+//       () => {},
+//     ]),
 // );
 export const convertedTotal = ({
   data,
@@ -375,9 +365,9 @@ export const convertedTotal = ({
     readonly exchangeRate: PromiseWrapper<number>;
   };
   readonly parameters: { readonly currency: string };
-}): ItemCleanupPair<FieldMap<Money>> =>
-  logged('Order.convertedTotal', () => {
-    const value = mapPromiseWrapper(
+}): ItemCleanupPair<PromiseWrapper<Money>> =>
+  logged('Order.convertedTotal', () => [
+    mapPromiseWrapper(
       allPromiseWrappers([data.total, data.exchangeRate]),
       ([total, rate]) => {
         const converted = {
@@ -387,6 +377,6 @@ export const convertedTotal = ({
         log(`compute Order.convertedTotal = ${formatMoney(converted)}`);
         return converted;
       },
-    );
-    return [mapNonNullablePromiseWrapper(value, value), () => {}];
-  });
+    ),
+    () => {},
+  ]);

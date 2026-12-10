@@ -1,15 +1,15 @@
 // Mirrors demos/construction/src/User.tsx. The fields that render return a Component (dom.ts), a function that builds a
-// DOM element, in place of a React component; the other fields are the same.
-// The entities, and every field on them that HomePage's selection reaches except User.friends (friends.ts) and
-// Query.HomePage (HomePage.ts): the iso literals the user writes, converted by hand. Each literal sits in a comment
-// directly above the code it turns into; there is no compiler and no Babel plugin. There is no schema: every entity and
-// every field, scalars included, is declared in these three files. The runtime knows nothing about time or about what
-// fields return. A field returns `[map, cleanup]`. `map` receives the field's readers and returns one result per
-// reader. A field on User receives the user's JSON as `self`. A field that points to a User record loads something that
-// leads to that record, here a PromiseWrapper of the user's JSON, and returns the map for that type. The map hands each
-// reader the record once it arrives, and the runtime constructs the fields selected under the field on that record the
-// first time a reader reads it. The maps and the PromiseWrapper helpers are a library (promiseHelpers.ts), not the
-// runtime. `log` also writes to the log shown under the app.
+// DOM element, in place of a React component; the other fields are the same. The entities, and every field on them that
+// HomePage's selection reaches except User.friends (friends.ts) and Query.HomePage (HomePage.ts): the iso literals the
+// user writes, converted by hand. Each literal sits in a comment directly above the code it turns into; there is no
+// compiler and no Babel plugin. There is no schema: every entity and every field, scalars included, is declared in
+// these three files. The runtime knows nothing about time or about what fields return. A field declared without `to`
+// returns `[value, cleanup]`. A field declared with `to` returns `[map, cleanup]`. `map` receives the field's readers
+// and returns one result per reader. A field on User receives the user's JSON as `self`. A field that points to a User
+// record loads something that leads to that record, here a PromiseWrapper of the user's JSON, and returns the map for
+// that type. The map hands each reader the record once it arrives, and the runtime constructs the fields selected under
+// the field on that record the first time a reader reads it. The maps and the PromiseWrapper helpers are a library
+// (promiseHelpers.ts), not the runtime. `log` also writes to the log shown under the app.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   type FieldMap,
@@ -20,10 +20,8 @@ import {
 import { boundary, type Component, element } from './dom';
 import { log } from './log';
 import {
-  applyDirectly,
   fetchDisposable,
   fetchImageDisposable,
-  mapNonNullablePromiseWrapper,
   mapNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers';
@@ -79,29 +77,19 @@ export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
 //     self,
 //   }: {
 //     readonly self: typeof User;
-//   }): ItemCleanupPair<FieldMap<string | null>> => [
-//     applyDirectly(self.bestFriendId, self.bestFriendId),
-//     () => {},
-//   ],
+//   }): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}],
 // );
 export const bestFriendId = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<FieldMap<string | null>> => [
-  applyDirectly(self.bestFriendId, self.bestFriendId),
-  () => {},
-];
+}): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}];
 
 // export const name = iso(`
 //   field User.name
 // `)(
-//   ({
-//     self,
-//   }: {
-//     readonly self: typeof User;
-//   }): ItemCleanupPair<FieldMap<string>> => [
-//     applyDirectly(self.name, self.name),
+//   ({ self }: { readonly self: typeof User }): ItemCleanupPair<string> => [
+//     self.name,
 //     () => {},
 //   ],
 // );
@@ -109,20 +97,13 @@ export const name = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<FieldMap<string>> => [
-  applyDirectly(self.name, self.name),
-  () => {},
-];
+}): ItemCleanupPair<string> => [self.name, () => {}];
 
 // export const avatarUrl = iso(`
 //   field User.avatarUrl
 // `)(
-//   ({
-//     self,
-//   }: {
-//     readonly self: typeof User;
-//   }): ItemCleanupPair<FieldMap<string>> => [
-//     applyDirectly(self.avatarUrl, self.avatarUrl),
+//   ({ self }: { readonly self: typeof User }): ItemCleanupPair<string> => [
+//     self.avatarUrl,
 //     () => {},
 //   ],
 // );
@@ -130,10 +111,7 @@ export const avatarUrl = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<FieldMap<string>> => [
-  applyDirectly(self.avatarUrl, self.avatarUrl),
-  () => {},
-];
+}): ItemCleanupPair<string> => [self.avatarUrl, () => {}];
 
 // The same type of value as `user`, so the same map.
 
@@ -201,7 +179,7 @@ function avatarImage(url: string, size: number): HTMLElement {
 }
 
 // No `to`: Avatar's value is opaque to Isograph (here a Component<{ size: number }>, a function that builds an
-// element), so its map is `applyDirectly`.
+// element), so the field returns it directly.
 
 // export const Avatar = iso(`
 //   field User.Avatar {
@@ -211,25 +189,27 @@ function avatarImage(url: string, size: number): HTMLElement {
 //   data,
 // }: {
 //   readonly data: { readonly avatarUrl: string };
-// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+// }): ItemCleanupPair<Component<{ size: number }>> => {
 //   log('creating Avatar');
-//   const value: Component<{ size: number }> = ({ size }) =>
-//     avatarImage(data.avatarUrl, size);
-//   return [applyDirectly(value, value), () => log('destroying Avatar')];
+//   return [
+//     ({ size }) => avatarImage(data.avatarUrl, size),
+//     () => log('destroying Avatar'),
+//   ];
 // });
 export const Avatar = ({
   data,
 }: {
   readonly data: { readonly avatarUrl: string };
-}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+}): ItemCleanupPair<Component<{ size: number }>> => {
   log('creating Avatar');
-  const value: Component<{ size: number }> = ({ size }) =>
-    avatarImage(data.avatarUrl, size);
-  return [applyDirectly(value, value), () => log('destroying Avatar')];
+  return [
+    ({ size }) => avatarImage(data.avatarUrl, size),
+    () => log('destroying Avatar'),
+  ];
 };
 
-// The field loads a PromiseWrapper of the image's URL, which resolves once the image is loaded. Its map is
-// `mapNonNullablePromiseWrapper`, the map of a PromiseWrapper that is never null.
+// The field loads a PromiseWrapper of the image's URL, which resolves once the image is loaded, and returns that
+// wrapper.
 
 // export const image = iso(`
 //   field User.image {
@@ -239,17 +219,17 @@ export const Avatar = ({
 //   data,
 // }: {
 //   readonly data: { readonly avatarUrl: string };
-// }): ItemCleanupPair<FieldMap<string>> => {
+// }): ItemCleanupPair<PromiseWrapper<string>> => {
 //   const [wrapper, cancel] = fetchImageDisposable(data.avatarUrl);
-//   return [mapNonNullablePromiseWrapper(wrapper, wrapper), cancel];
+//   return [wrapper, cancel];
 // });
 export const image = ({
   data,
 }: {
   readonly data: { readonly avatarUrl: string };
-}): ItemCleanupPair<FieldMap<string>> => {
+}): ItemCleanupPair<PromiseWrapper<string>> => {
   const [wrapper, cancel] = fetchImageDisposable(data.avatarUrl);
-  return [mapNonNullablePromiseWrapper(wrapper, wrapper), cancel];
+  return [wrapper, cancel];
 };
 
 // Avatar renders as soon as the URL exists; FriendAvatar waits until the image is loaded.
@@ -262,21 +242,23 @@ export const image = ({
 //   data,
 // }: {
 //   readonly data: { readonly image: PromiseWrapper<string> };
-// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+// }): ItemCleanupPair<Component<{ size: number }>> => {
 //   log('creating FriendAvatar');
-//   const value: Component<{ size: number }> = ({ size }) =>
-//     avatarImage(readPromise(data.image), size);
-//   return [applyDirectly(value, value), () => log('destroying FriendAvatar')];
+//   return [
+//     ({ size }) => avatarImage(readPromise(data.image), size),
+//     () => log('destroying FriendAvatar'),
+//   ];
 // });
 export const FriendAvatar = ({
   data,
 }: {
   readonly data: { readonly image: PromiseWrapper<string> };
-}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+}): ItemCleanupPair<Component<{ size: number }>> => {
   log('creating FriendAvatar');
-  const value: Component<{ size: number }> = ({ size }) =>
-    avatarImage(readPromise(data.image), size);
-  return [applyDirectly(value, value), () => log('destroying FriendAvatar')];
+  return [
+    ({ size }) => avatarImage(readPromise(data.image), size),
+    () => log('destroying FriendAvatar'),
+  ];
 };
 
 // A friend in two stages. FriendCard is constructed once the friend's record exists, so `name` is there. The name shows
@@ -295,25 +277,27 @@ export const FriendAvatar = ({
 //     readonly name: string;
 //     readonly FriendAvatar: Component<{ size: number }>;
 //   };
-// }): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+// }): ItemCleanupPair<Component<{ size: number }>> => {
 //   log('creating FriendCard');
-//   const value: Component<{ size: number }> = ({ size }) =>
-//     element(
-//       'span',
-//       { display: 'flex', alignItems: 'center', gap: '8px' },
-//       element('span', { width: '40px' }, data.name),
-//       boundary(
-//         {
-//           width: '120px',
-//           height: `${size}px`,
-//           display: 'flex',
-//           alignItems: 'center',
-//         },
-//         'Loading image...',
-//         () => data.FriendAvatar({ size }),
+//   return [
+//     ({ size }) =>
+//       element(
+//         'span',
+//         { display: 'flex', alignItems: 'center', gap: '8px' },
+//         element('span', { width: '40px' }, data.name),
+//         boundary(
+//           {
+//             width: '120px',
+//             height: `${size}px`,
+//             display: 'flex',
+//             alignItems: 'center',
+//           },
+//           'Loading image...',
+//           () => data.FriendAvatar({ size }),
+//         ),
 //       ),
-//     );
-//   return [applyDirectly(value, value), () => log('destroying FriendCard')];
+//     () => log('destroying FriendCard'),
+//   ];
 // });
 export const FriendCard = ({
   data,
@@ -322,23 +306,25 @@ export const FriendCard = ({
     readonly name: string;
     readonly FriendAvatar: Component<{ size: number }>;
   };
-}): ItemCleanupPair<FieldMap<Component<{ size: number }>>> => {
+}): ItemCleanupPair<Component<{ size: number }>> => {
   log('creating FriendCard');
-  const value: Component<{ size: number }> = ({ size }) =>
-    element(
-      'span',
-      { display: 'flex', alignItems: 'center', gap: '8px' },
-      element('span', { width: '40px' }, data.name),
-      boundary(
-        {
-          width: '120px',
-          height: `${size}px`,
-          display: 'flex',
-          alignItems: 'center',
-        },
-        'Loading image...',
-        () => data.FriendAvatar({ size }),
+  return [
+    ({ size }) =>
+      element(
+        'span',
+        { display: 'flex', alignItems: 'center', gap: '8px' },
+        element('span', { width: '40px' }, data.name),
+        boundary(
+          {
+            width: '120px',
+            height: `${size}px`,
+            display: 'flex',
+            alignItems: 'center',
+          },
+          'Loading image...',
+          () => data.FriendAvatar({ size }),
+        ),
       ),
-    );
-  return [applyDirectly(value, value), () => log('destroying FriendCard')];
+    () => log('destroying FriendCard'),
+  ];
 };

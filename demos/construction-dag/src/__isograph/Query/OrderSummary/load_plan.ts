@@ -26,7 +26,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // value 0
     {
-      kind: 'ConstructField',
+      kind: 'ConstructPointer',
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
       dataIndex: null,
@@ -39,11 +39,10 @@ export default (): LoadPlan =>
             field: customer,
             args: [],
             dataIndex: null,
-            nested: null,
           },
           // value 1
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: lines,
             args: [],
             dataIndex: null,
@@ -56,7 +55,6 @@ export default (): LoadPlan =>
                   field: unitPrice,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 1
                 {
@@ -64,7 +62,6 @@ export default (): LoadPlan =>
                   field: quantity,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 2. lineTotal's braces: { unitPrice quantity }
                 {
@@ -80,7 +77,6 @@ export default (): LoadPlan =>
                   field: lineTotal,
                   args: [],
                   dataIndex: 2,
-                  nested: null,
                 },
               ],
               readers: [
@@ -103,7 +99,6 @@ export default (): LoadPlan =>
             field: subtotal,
             args: [],
             dataIndex: 2,
-            nested: null,
           },
           // value 4. tax's braces: { subtotal }
           {
@@ -116,7 +111,6 @@ export default (): LoadPlan =>
             field: tax,
             args: [],
             dataIndex: 4,
-            nested: null,
           },
           // value 6. total's braces: { subtotal tax }
           {
@@ -132,7 +126,6 @@ export default (): LoadPlan =>
             field: total,
             args: [],
             dataIndex: 6,
-            nested: null,
           },
           // value 8
           {
@@ -140,7 +133,6 @@ export default (): LoadPlan =>
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             dataIndex: null,
-            nested: null,
           },
           // value 9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
           {
@@ -156,7 +148,6 @@ export default (): LoadPlan =>
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             dataIndex: 9,
-            nested: null,
           },
         ],
         readers: [
@@ -187,6 +178,5 @@ export default (): LoadPlan =>
       field: OrderSummary,
       args: [],
       dataIndex: 1,
-      nested: null,
     },
   ]);

@@ -1,13 +1,12 @@
 // Query.OrderSummary, the entrypoint's field, converted by hand like the fields in Order.ts. Its value is the summary
 // text, computed once the order's record arrives and every value it selects on the order resolves.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
+import type { PromiseWrapper } from '@isograph/runtime';
 import { log, logged } from './log.ts';
 import { formatMoney, formatUsd, type Money } from './money.ts';
 import {
   allPromiseWrappers,
   chainDisposable,
-  mapNonNullablePromiseWrapper,
   mapPromiseWrapper,
 } from './promiseHelpers.ts';
 
@@ -36,7 +35,7 @@ import {
 //         readonly convertedTotal: PromiseWrapper<Money>;
 //       }>;
 //     };
-//   }): ItemCleanupPair<FieldMap<string>> =>
+//   }): ItemCleanupPair<PromiseWrapper<string>> =>
 //     logged('Query.OrderSummary', () => {
 //       const [summary, dispose] = chainDisposable(data.order, (order) => [
 //         mapPromiseWrapper(
@@ -53,7 +52,7 @@ import {
 //         ),
 //         () => {},
 //       ]);
-//       return [mapNonNullablePromiseWrapper(summary, summary), dispose];
+//       return [summary, dispose];
 //     }),
 // );
 export const OrderSummary = ({
@@ -68,7 +67,7 @@ export const OrderSummary = ({
       readonly convertedTotal: PromiseWrapper<Money>;
     }>;
   };
-}): ItemCleanupPair<FieldMap<string>> =>
+}): ItemCleanupPair<PromiseWrapper<string>> =>
   logged('Query.OrderSummary', () => {
     const [summary, dispose] = chainDisposable(data.order, (order) => [
       mapPromiseWrapper(
@@ -85,5 +84,5 @@ export const OrderSummary = ({
       ),
       () => {},
     ]);
-    return [mapNonNullablePromiseWrapper(summary, summary), dispose];
+    return [summary, dispose];
   });

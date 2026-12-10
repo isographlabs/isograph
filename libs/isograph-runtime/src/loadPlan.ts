@@ -3,20 +3,31 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-type LoadPlanStep = ConstructFieldStep | BuildDataStep;
+type LoadPlanStep = ConstructFieldStep | ConstructPointerStep | BuildDataStep;
 
 /**
- * Calls a field's function once, then calls the function it returns with the field's readers. Each reader's result is
- * appended to the plan's values. `dataIndex` is the position, among those values, of the object for the field's own
- * braces.
+ * Calls the function of a field declared without `to` and appends the value it returns to the plan's values. No reader
+ * writes braces under such a field. `dataIndex` is the position, among the plan's values, of the object for the
+ * field's own braces.
+ */
+type ConstructFieldStep = {
+  readonly kind: 'ConstructField';
+  readonly field: FieldFn;
+  readonly args: Args;
+  readonly dataIndex: number | null;
+};
+
+/**
+ * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers. Each
+ * reader's result is appended to the plan's values.
  *
  * `nested` is null when every reader wrote no braces under the field. The field then has one result. Otherwise `steps`
  * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
  * braces written under the field, and a `NoSelectionSet` entry when some reader wrote none.
  */
-type ConstructFieldStep = {
-  readonly kind: 'ConstructField';
-  readonly field: FieldFn;
+type ConstructPointerStep = {
+  readonly kind: 'ConstructPointer';
+  readonly field: PointerFn;
   readonly args: Args;
   readonly dataIndex: number | null;
   readonly nested: {
@@ -93,8 +104,8 @@ type Reader<R> =
   | { readonly kind: 'SelectionSet'; readonly read: (record: R) => unknown };
 
 /**
- * What a field constructs: a function that returns one result per reader, in order. `R` is the type of the records the
- * field leads to.
+ * What a field declared with `to` constructs: a function that returns one result per reader, in order. `R` is the type
+ * of the records the field leads to.
  *
  * For a `SelectionSet` reader, the result has each record replaced by `reader.read(record)`. For a `NoSelectionSet`
  * reader, the result is whatever the field gives a reader that wrote no braces.
@@ -103,11 +114,17 @@ export type FieldMap<R> = (
   readers: ReadonlyArray<Reader<R>>,
 ) => ReadonlyArray<unknown>;
 
-type FieldFn = (
+type FieldFn = (input: never) => ItemCleanupPair<unknown>;
+
+type PointerFn = (
   input: never,
 ) => ItemCleanupPair<(readers: never) => ReadonlyArray<unknown>>;
 
-type RunnableField = (input: FieldInput) => ItemCleanupPair<FieldMap<unknown>>;
+type RunnableField = (input: FieldInput) => ItemCleanupPair<unknown>;
+
+type RunnablePointer = (
+  input: FieldInput,
+) => ItemCleanupPair<FieldMap<unknown>>;
 
 const noSelectionSetReaders: ReadonlyArray<Reader<unknown>> = [
   { kind: 'NoSelectionSet' },
@@ -124,8 +141,9 @@ export function loadEntrypoint(
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values: one per reader of each field, and one per
- * `BuildData` step, in step order. Appends each field's cleanup to `cleanups`.
+ * Runs each step of `plan` on `record` and returns the plan's values: one per field declared without `to`, one per
+ * reader of each field declared with `to`, and one per `BuildData` step, in step order. Appends each field's cleanup
+ * to `cleanups`.
  */
 function runPlan(
   plan: LoadPlan,
@@ -137,7 +155,17 @@ function runPlan(
   for (const step of plan) {
     switch (step.kind) {
       case 'ConstructField': {
-        const [map, cleanup] = (step.field as RunnableField)({
+        const [value, cleanup] = (step.field as RunnableField)({
+          data: step.dataIndex == null ? null : values[step.dataIndex],
+          parameters: substitute(step.args, variables),
+          self: record,
+        });
+        cleanups.push(cleanup);
+        values.push(value);
+        break;
+      }
+      case 'ConstructPointer': {
+        const [map, cleanup] = (step.field as RunnablePointer)({
           data: step.dataIndex == null ? null : values[step.dataIndex],
           parameters: substitute(step.args, variables),
           self: record,

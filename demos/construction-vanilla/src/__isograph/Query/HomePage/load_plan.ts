@@ -22,7 +22,7 @@ export default (): LoadPlan =>
   (loadPlan ??= [
     // value 0
     {
-      kind: 'ConstructField',
+      kind: 'ConstructPointer',
       field: user,
       args: [],
       dataIndex: null,
@@ -35,7 +35,6 @@ export default (): LoadPlan =>
             field: avatarUrl,
             args: [],
             dataIndex: null,
-            nested: null,
           },
           // value 1. Avatar's braces: { avatarUrl }
           {
@@ -48,7 +47,6 @@ export default (): LoadPlan =>
             field: Avatar,
             args: [],
             dataIndex: 1,
-            nested: null,
           },
           // value 3
           {
@@ -56,7 +54,6 @@ export default (): LoadPlan =>
             field: bestFriendId,
             args: [],
             dataIndex: null,
-            nested: null,
           },
           // value 4. bestFriend's braces: { bestFriendId }
           {
@@ -65,7 +62,7 @@ export default (): LoadPlan =>
           },
           // value 5
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: bestFriend,
             args: [],
             dataIndex: 4,
@@ -78,7 +75,6 @@ export default (): LoadPlan =>
                   field: name,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 1
                 {
@@ -86,7 +82,6 @@ export default (): LoadPlan =>
                   field: avatarUrl,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 2. image's braces: { avatarUrl }
                 {
@@ -99,7 +94,6 @@ export default (): LoadPlan =>
                   field: image,
                   args: [],
                   dataIndex: 2,
-                  nested: null,
                 },
                 // value 4. FriendAvatar's braces: { image }
                 {
@@ -112,7 +106,6 @@ export default (): LoadPlan =>
                   field: FriendAvatar,
                   args: [],
                   dataIndex: 4,
-                  nested: null,
                 },
                 // value 6. FriendCard's braces: { name FriendAvatar }
                 {
@@ -128,7 +121,6 @@ export default (): LoadPlan =>
                   field: FriendCard,
                   args: [],
                   dataIndex: 6,
-                  nested: null,
                 },
               ],
               readers: [
@@ -142,7 +134,7 @@ export default (): LoadPlan =>
           },
           // value 6
           {
-            kind: 'ConstructField',
+            kind: 'ConstructPointer',
             field: friends,
             args: [],
             dataIndex: null,
@@ -155,7 +147,6 @@ export default (): LoadPlan =>
                   field: name,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 1
                 {
@@ -163,7 +154,6 @@ export default (): LoadPlan =>
                   field: avatarUrl,
                   args: [],
                   dataIndex: null,
-                  nested: null,
                 },
                 // value 2. image's braces: { avatarUrl }
                 {
@@ -176,7 +166,6 @@ export default (): LoadPlan =>
                   field: image,
                   args: [],
                   dataIndex: 2,
-                  nested: null,
                 },
                 // value 4. FriendAvatar's braces: { image }
                 {
@@ -189,7 +178,6 @@ export default (): LoadPlan =>
                   field: FriendAvatar,
                   args: [],
                   dataIndex: 4,
-                  nested: null,
                 },
                 // value 6. FriendCard's braces: { name FriendAvatar }
                 {
@@ -205,7 +193,6 @@ export default (): LoadPlan =>
                   field: FriendCard,
                   args: [],
                   dataIndex: 6,
-                  nested: null,
                 },
               ],
               readers: [
@@ -242,6 +229,5 @@ export default (): LoadPlan =>
       field: HomePage,
       args: [],
       dataIndex: 1,
-      nested: null,
     },
   ]);
