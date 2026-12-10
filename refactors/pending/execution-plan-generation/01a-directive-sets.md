@@ -177,7 +177,7 @@ pub struct LoadableDirectiveSet {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LoadableDirectiveParameters {}
 
-/// No directive. What an `entrypoint` accepts, and a `field` declaration until step 2.
+/// No directive. What an `entrypoint` and a `field` declaration accept.
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}
@@ -187,14 +187,6 @@ pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
 ) -> Result<T, DeserializationError> {
     from_directives(directives.0.iter())
-}
-
-/// The directive set of a node whose directive list is `directives`. A node without a list
-/// has the set that no directive deserializes to.
-pub fn directive_set_opt<'de, T: Deserialize<'de>>(
-    directives: Option<&'de WithSpan<IsographFieldDirectiveList>>,
-) -> Result<T, DeserializationError> {
-    from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
 }
 
 fn from_directives<'de, T: Deserialize<'de>>(
@@ -312,7 +304,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 
 The main chat ran this shape of deserializer in a scratch crate on 2026-12-10, with stand-in AST types: no directive, the one directive, an argument, an unknown directive and a duplicate directive give `None`, the variant, and three errors. If a name here does not compile against the real AST (`lookup`, a field path), the implementer fixes the path and reports it. An argument slot that did not parse is skipped, because the parser already reported it.
 
-`lib.rs` gains `mod directive_set;` and `pub use directive_set::{EmptyDirectiveSet, LoadableDirectiveParameters, LoadableDirectiveSet, SelectionDirectiveSet, directive_set, directive_set_opt};`. `directive_set_opt` gets its first caller in step 4 (`resolve_selection`); it is added there, not here.
+`lib.rs` gains `mod directive_set;` and `pub use directive_set::{EmptyDirectiveSet, LoadableDirectiveParameters, LoadableDirectiveSet, SelectionDirectiveSet, directive_set};`. Step 4 adds `directive_set_opt`, which takes the AST field's `Option<&WithSpan<IsographFieldDirectiveList>>` and deserializes a missing list as no directive, with its first callers (`field_directive_set`, `resolve_selection`).
 
 There is no memo per selection or per entrypoint literal. Neither has a key, and the pico design doc keys a memo by the narrowest input that determines the result. Their sets are deserialized inside the memo that walks them: `iso_literal_validation_errors_in_file` here, `declared_field` in step 4. The memo that answers "what is the directive set of this field" is `field_directive_set`, which step 4 adds with its reader.
 
