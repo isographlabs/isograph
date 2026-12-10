@@ -1,6 +1,9 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 
-/** The steps that run, in order, on one record. */
+/**
+ * The steps that run, in order, on one record. Running them produces the plan's values, an array that each step
+ * appends to.
+ */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
 type ExecutionPlanStep =
@@ -14,11 +17,11 @@ type ExecutionPlanStep =
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
- * `noSelectionSet` function returns. Otherwise the step calls the field's `selectionSet` function once for each entry
- * of `nested.selectionSets`, and the step's value is an array of those results in order. When
- * `selectedWithoutSelectionSet` is true, some reader also wrote no braces, and the result of the `noSelectionSet`
- * function follows them.
+ * When `selectedWithoutSelectionSet` is true, some reader wrote no braces under the field, and the step appends what
+ * the field's `noSelectionSet` function returns.
+ *
+ * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's
+ * `selectionSet` function once for each entry of `nested.selectionSets` and appends each result, in order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -43,8 +46,8 @@ type ConstructDisposableFieldStep = {
 };
 
 /**
- * Calls the function of a field declared without `to` and without `@disposable`. The step's value is the value the
- * function returns. No reader writes braces under such a field. `data` is the field's own braces, which read the
+ * Calls the function of a field declared without `to` and without `@disposable`, and appends the value the function
+ * returns. No reader writes braces under such a field. `data` is the field's own braces, which read the
  * plan's values, or null when the field has none.
  */
 type ConstructOpaqueFieldStep = {
@@ -88,16 +91,10 @@ type Args = ReadonlyArray<{
 
 type SelectionSet = ReadonlyArray<Selection>;
 
-/**
- * What one alias of a selection-set object gets from the values of the plan it reads. `stepIndex` is the position of a
- * step in that plan. `readerIndex` is null when that step has no `nested`, and the alias gets the step's value.
- * Otherwise the alias gets the element at `readerIndex` of the step's value: a position in the step's
- * `nested.selectionSets`, or the length of that array for a selection without braces.
- */
+/** One alias of a selection-set object. It gets the value at `valueIndex` of the values of the plan it reads. */
 type Selection = {
   readonly alias: SelectionName;
-  readonly stepIndex: number;
-  readonly readerIndex: number | null;
+  readonly valueIndex: number;
 };
 
 type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
@@ -189,8 +186,8 @@ export function loadEntrypoint(
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values, one per step. Appends the cleanup of each
- * field declared `@disposable` to `cleanups`.
+ * Runs each step of `plan` on `record` and returns the plan's values. Appends the cleanup of each field declared
+ * `@disposable` to `cleanups`.
  */
 function runPlan(
   plan: ExecutionPlan,
@@ -208,17 +205,18 @@ function runPlan(
     switch (step.kind) {
       case 'ConstructField': {
         const fieldMap = (step.field as RunnableField)(input);
-        values.push(
-          step.nested == null
-            ? fieldMap.noSelectionSet()
-            : fieldValue(
-                fieldMap,
-                step.selectedWithoutSelectionSet,
-                step.nested,
-                variables,
-                cleanups,
-              ),
-        );
+        if (step.selectedWithoutSelectionSet) {
+          values.push(fieldMap.noSelectionSet());
+        }
+        if (step.nested != null) {
+          pushSelectionSetResults(
+            values,
+            fieldMap,
+            step.nested,
+            variables,
+            cleanups,
+          );
+        }
         break;
       }
       case 'ConstructDisposableField': {
@@ -226,17 +224,18 @@ function runPlan(
           input,
         );
         cleanups.push(cleanup);
-        values.push(
-          step.nested == null
-            ? fieldMap.noSelectionSet()
-            : fieldValue(
-                fieldMap,
-                step.selectedWithoutSelectionSet,
-                step.nested,
-                variables,
-                cleanups,
-              ),
-        );
+        if (step.selectedWithoutSelectionSet) {
+          values.push(fieldMap.noSelectionSet());
+        }
+        if (step.nested != null) {
+          pushSelectionSetResults(
+            values,
+            fieldMap,
+            step.nested,
+            variables,
+            cleanups,
+          );
+        }
         break;
       }
       case 'ConstructOpaqueField': {
@@ -257,17 +256,16 @@ function runPlan(
 }
 
 /**
- * The value of the step of a field declared with `to` under which readers wrote braces: one result per selection
- * set, followed by the result for a reader without braces when there is one. It appends to `cleanups` one cleanup
- * that disposes the fields constructed under this field.
+ * Appends to `values` one result per selection set that readers wrote under a field declared with `to`. It appends
+ * to `cleanups` one cleanup that disposes the fields constructed under this field.
  */
-function fieldValue(
+function pushSelectionSetResults(
+  values: Array<unknown>,
   fieldMap: FieldMap<unknown>,
-  selectedWithoutSelectionSet: boolean,
   nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
-): ReadonlyArray<unknown> {
+): void {
   const { steps, selectionSets } = nested;
   // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
   // cleanups of the steps that run after this field.
@@ -284,15 +282,13 @@ function fieldValue(
     }
     return nestedValues;
   };
-  const results = selectionSets.map((selectionSet) =>
-    fieldMap.selectionSet((target) =>
-      selectionData(selectionSet, nestedValuesOf(target)),
-    ),
-  );
-  if (selectedWithoutSelectionSet) {
-    results.push(fieldMap.noSelectionSet());
+  for (const selectionSet of selectionSets) {
+    values.push(
+      fieldMap.selectionSet((target) =>
+        selectionData(selectionSet, nestedValuesOf(target)),
+      ),
+    );
   }
-  return results;
 }
 
 function selectionData(
@@ -300,11 +296,8 @@ function selectionData(
   values: ReadonlyArray<unknown>,
 ): { readonly [alias: SelectionName]: unknown } {
   const data: { [alias: SelectionName]: unknown } = {};
-  for (const { alias, stepIndex, readerIndex } of selectionSet) {
-    data[alias] =
-      readerIndex == null
-        ? values[stepIndex]
-        : (values[stepIndex] as ReadonlyArray<unknown>)[readerIndex];
+  for (const { alias, valueIndex } of selectionSet) {
+    data[alias] = values[valueIndex];
   }
   return data;
 }

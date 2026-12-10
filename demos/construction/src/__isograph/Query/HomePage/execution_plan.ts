@@ -13,24 +13,21 @@ import {
   user,
 } from '../../../HomePage';
 
-// A plan is an array of steps that run in order on one record. Running it produces the plan's values, one per step.
-// A ConstructOpaqueField step calls the function of a field declared without `to`. Its value is the value the function
-// returns.
-// A ConstructField step calls the function of a field declared with `to`. `selectedWithoutSelectionSet` is true when
-// some reader wrote no braces under the field. With `nested: null`, no reader wrote braces, and the step's value is the
-// field's result for a reader without braces. Otherwise `nested.steps` is the plan for each record the field leads to,
-// `nested.selectionSets` lists the distinct braces readers wrote under the field, and each reads the values of that
-// nested plan. The step's value is then an array with one result per selection set, followed by the result for a
-// reader without braces when there is one.
+// A plan is an array of steps that run in order on one record. Running it produces the plan's values, an array that
+// each step appends to. The comment above a step names the positions it fills.
+// A ConstructOpaqueField step calls the function of a field declared without `to` and appends the value it returns.
+// A ConstructField step calls the function of a field declared with `to`. When `selectedWithoutSelectionSet` is true,
+// some reader wrote no braces under the field, and the step appends the field's result for that reader. `nested` is
+// null when no reader wrote braces under the field. Otherwise `nested.steps` is the plan for each record the field
+// leads to, `nested.selectionSets` lists the distinct braces readers wrote under the field, and each reads the values
+// of that nested plan. The step then appends one result per selection set.
 // ConstructDisposableField and ConstructDisposableOpaqueField are the same two steps for a field declared
 // `@disposable`, whose function returns a pair with a cleanup.
 // Every field that any reader selects on the record has exactly one step, so a plan's steps are the merged selection
 // set.
 // `data` is the field's own braces, or null when it has none. The field receives the object built from them.
-// A selection names the step whose value its alias gets, by the step's position in `steps`. `readerIndex` is null when
-// that step has no `nested`. Otherwise it is a position in the step's array: the position of a selection set in
-// `nested.selectionSets`, or the length of that array for a selection without braces.
-// The root plan's result is the value of its last step, which is the entrypoint's field.
+// A selection gives its alias the value at `valueIndex`. The root plan's result is its last value, which is the
+// entrypoint's field.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
 
 let executionPlan: ExecutionPlan | null = null;
@@ -38,7 +35,7 @@ let executionPlan: ExecutionPlan | null = null;
 // on the Query record
 export default (): ExecutionPlan =>
   (executionPlan ??= [
-    // step 0
+    // values 0 and 1
     {
       kind: 'ConstructDisposableField',
       field: user,
@@ -48,18 +45,18 @@ export default (): ExecutionPlan =>
       nested: {
         // on the user's record
         steps: [
-          // step 0
+          // values 0 and 1
           {
             kind: 'ConstructField',
             field: name,
             args: [],
             data: null,
-            // `name` without braces, in HomePage
+            // value 0. `name` without braces, in HomePage
             selectedWithoutSelectionSet: true,
             nested: {
               // on the name's record
               steps: [
-                // step 0
+                // value 0
                 {
                   kind: 'ConstructField',
                   field: asString,
@@ -69,7 +66,7 @@ export default (): ExecutionPlan =>
                   nested: {
                     // on the string's record
                     steps: [
-                      // step 0
+                      // value 0
                       {
                         kind: 'ConstructField',
                         field: uppercase,
@@ -80,19 +77,19 @@ export default (): ExecutionPlan =>
                       },
                     ],
                     selectionSets: [
-                      // selection set 0. The braces under `asString` in Header: { uppercase }
-                      [{ alias: 'uppercase' as SelectionName, stepIndex: 0, readerIndex: null }],
+                      // value 0. The braces under `asString` in Header: { uppercase }
+                      [{ alias: 'uppercase' as SelectionName, valueIndex: 0 }],
                     ],
                   },
                 },
               ],
               selectionSets: [
-                // selection set 0. The braces under `name` in Header: { asString { uppercase } }
-                [{ alias: 'asString' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+                // value 1. The braces under `name` in Header: { asString { uppercase } }
+                [{ alias: 'asString' as SelectionName, valueIndex: 0 }],
               ],
             },
           },
-          // step 1
+          // value 2
           {
             kind: 'ConstructField',
             field: email,
@@ -101,7 +98,7 @@ export default (): ExecutionPlan =>
             selectedWithoutSelectionSet: true,
             nested: null,
           },
-          // step 2
+          // value 3
           {
             kind: 'ConstructField',
             field: bestFriendId,
@@ -110,18 +107,18 @@ export default (): ExecutionPlan =>
             selectedWithoutSelectionSet: true,
             nested: null,
           },
-          // step 3
+          // value 4
           {
             kind: 'ConstructDisposableField',
             field: bestFriend,
             args: [],
             // bestFriend's braces: { bestFriendId }
-            data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
+            data: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
             selectedWithoutSelectionSet: false,
             nested: {
               // on the best friend's record
               steps: [
-                // step 0
+                // value 0
                 {
                   kind: 'ConstructField',
                   field: name,
@@ -132,43 +129,34 @@ export default (): ExecutionPlan =>
                 },
               ],
               selectionSets: [
-                // selection set 0. The braces under `bestFriend` in HomePage: { name }
-                [{ alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null }],
+                // value 4. The braces under `bestFriend` in HomePage: { name }
+                [{ alias: 'name' as SelectionName, valueIndex: 0 }],
               ],
             },
           },
         ],
         selectionSets: [
-          // selection set 0. The braces under `user` in Header: { email name { asString { uppercase } } }
-          [
-            { alias: 'email' as SelectionName, stepIndex: 1, readerIndex: null },
-            { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 0 },
-          ],
-          // selection set 1. The braces under `user` in HomePage: { name bestFriend { name } }
-          [
-            { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 1 },
-            { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
-          ],
+          // value 0. The braces under `user` in Header: { email name { asString { uppercase } } }
+          [{ alias: 'email' as SelectionName, valueIndex: 2 }, { alias: 'name' as SelectionName, valueIndex: 1 }],
+          // value 1. The braces under `user` in HomePage: { name bestFriend { name } }
+          [{ alias: 'name' as SelectionName, valueIndex: 0 }, { alias: 'bestFriend' as SelectionName, valueIndex: 4 }],
         ],
       },
     },
-    // step 1
+    // value 2
     {
       kind: 'ConstructDisposableOpaqueField',
       field: Header,
       args: [],
       // Header's braces: { user { email name { asString { uppercase } } } }
-      data: [{ alias: 'user' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+      data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
     },
-    // step 2
+    // value 3
     {
       kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
       // HomePage's braces: { Header user { name bestFriend { name } } }
-      data: [
-        { alias: 'Header' as SelectionName, stepIndex: 1, readerIndex: null },
-        { alias: 'user' as SelectionName, stepIndex: 0, readerIndex: 1 },
-      ],
+      data: [{ alias: 'Header' as SelectionName, valueIndex: 2 }, { alias: 'user' as SelectionName, valueIndex: 1 }],
     },
   ]);

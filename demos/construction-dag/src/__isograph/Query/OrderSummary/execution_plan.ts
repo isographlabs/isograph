@@ -24,7 +24,7 @@ let executionPlan: ExecutionPlan | null = null;
 // on the Query record
 export default (): ExecutionPlan =>
   (executionPlan ??= [
-    // step 0
+    // value 0
     {
       kind: 'ConstructDisposableField',
       field: order,
@@ -34,14 +34,14 @@ export default (): ExecutionPlan =>
       nested: {
         // on the order's record
         steps: [
-          // step 0
+          // value 0
           {
             kind: 'ConstructOpaqueField',
             field: customer,
             args: [],
             data: null,
           },
-          // step 1
+          // value 1
           {
             kind: 'ConstructDisposableField',
             field: lines,
@@ -51,103 +51,103 @@ export default (): ExecutionPlan =>
             nested: {
               // on each line's record
               steps: [
-                // step 0
+                // value 0
                 {
                   kind: 'ConstructOpaqueField',
                   field: unitPrice,
                   args: [],
                   data: null,
                 },
-                // step 1
+                // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: quantity,
                   args: [],
                   data: null,
                 },
-                // step 2
+                // value 2
                 {
                   kind: 'ConstructOpaqueField',
                   field: lineTotal,
                   args: [],
                   // lineTotal's braces: { unitPrice quantity }
                   data: [
-                    { alias: 'unitPrice' as SelectionName, stepIndex: 0, readerIndex: null },
-                    { alias: 'quantity' as SelectionName, stepIndex: 1, readerIndex: null },
+                    { alias: 'unitPrice' as SelectionName, valueIndex: 0 },
+                    { alias: 'quantity' as SelectionName, valueIndex: 1 },
                   ],
                 },
               ],
               selectionSets: [
-                // selection set 0. The braces under `lines` in subtotal: { lineTotal }
-                [{ alias: 'lineTotal' as SelectionName, stepIndex: 2, readerIndex: null }],
+                // value 1. The braces under `lines` in subtotal: { lineTotal }
+                [{ alias: 'lineTotal' as SelectionName, valueIndex: 2 }],
               ],
             },
           },
-          // step 2
+          // value 2
           {
             kind: 'ConstructOpaqueField',
             field: subtotal,
             args: [],
             // subtotal's braces: { lines { lineTotal } }
-            data: [{ alias: 'lines' as SelectionName, stepIndex: 1, readerIndex: 0 }],
+            data: [{ alias: 'lines' as SelectionName, valueIndex: 1 }],
           },
-          // step 3
+          // value 3
           {
             kind: 'ConstructOpaqueField',
             field: tax,
             args: [],
             // tax's braces: { subtotal }
-            data: [{ alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null }],
+            data: [{ alias: 'subtotal' as SelectionName, valueIndex: 2 }],
           },
-          // step 4
+          // value 4
           {
             kind: 'ConstructOpaqueField',
             field: total,
             args: [],
             // total's braces: { subtotal tax }
             data: [
-              { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
-              { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
+              { alias: 'subtotal' as SelectionName, valueIndex: 2 },
+              { alias: 'tax' as SelectionName, valueIndex: 3 },
             ],
           },
-          // step 5
+          // value 5
           {
             kind: 'ConstructDisposableOpaqueField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             data: null,
           },
-          // step 6
+          // value 6
           {
             kind: 'ConstructOpaqueField',
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             // convertedTotal's braces: { total exchangeRate(currency: $currency) }
             data: [
-              { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
-              { alias: 'exchangeRate' as SelectionName, stepIndex: 5, readerIndex: null },
+              { alias: 'total' as SelectionName, valueIndex: 4 },
+              { alias: 'exchangeRate' as SelectionName, valueIndex: 5 },
             ],
           },
         ],
         selectionSets: [
-          // selection set 0. The braces under `order` in OrderSummary: { customer subtotal tax total
+          // value 0. The braces under `order` in OrderSummary: { customer subtotal tax total
           // convertedTotal(currency: "EUR") }
           [
-            { alias: 'customer' as SelectionName, stepIndex: 0, readerIndex: null },
-            { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
-            { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
-            { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
-            { alias: 'convertedTotal' as SelectionName, stepIndex: 6, readerIndex: null },
+            { alias: 'customer' as SelectionName, valueIndex: 0 },
+            { alias: 'subtotal' as SelectionName, valueIndex: 2 },
+            { alias: 'tax' as SelectionName, valueIndex: 3 },
+            { alias: 'total' as SelectionName, valueIndex: 4 },
+            { alias: 'convertedTotal' as SelectionName, valueIndex: 6 },
           ],
         ],
       },
     },
-    // step 1
+    // value 1
     {
       kind: 'ConstructDisposableOpaqueField',
       field: OrderSummary,
       args: [],
       // OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
-      data: [{ alias: 'order' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+      data: [{ alias: 'order' as SelectionName, valueIndex: 0 }],
     },
   ]);

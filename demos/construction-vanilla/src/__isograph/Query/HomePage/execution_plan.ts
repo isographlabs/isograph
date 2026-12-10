@@ -20,7 +20,7 @@ let executionPlan: ExecutionPlan | null = null;
 // on the Query record
 export default (): ExecutionPlan =>
   (executionPlan ??= [
-    // step 0
+    // value 0
     {
       kind: 'ConstructDisposableField',
       field: user,
@@ -30,88 +30,88 @@ export default (): ExecutionPlan =>
       nested: {
         // on the user's record
         steps: [
-          // step 0
+          // value 0
           {
             kind: 'ConstructOpaqueField',
             field: avatarUrl,
             args: [],
             data: null,
           },
-          // step 1
+          // value 1
           {
             kind: 'ConstructOpaqueField',
             field: Avatar,
             args: [],
             // Avatar's braces: { avatarUrl }
-            data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 0, readerIndex: null }],
+            data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 0 }],
           },
-          // step 2
+          // value 2
           {
             kind: 'ConstructOpaqueField',
             field: bestFriendId,
             args: [],
             data: null,
           },
-          // step 3
+          // value 3
           {
             kind: 'ConstructDisposableField',
             field: bestFriend,
             args: [],
             // bestFriend's braces: { bestFriendId }
-            data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
+            data: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 2 }],
             selectedWithoutSelectionSet: false,
             nested: {
               // on the best friend's record
               steps: [
-                // step 0
+                // value 0
                 {
                   kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
                   data: null,
                 },
-                // step 1
+                // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
                   data: null,
                 },
-                // step 2
+                // value 2
                 {
                   kind: 'ConstructDisposableOpaqueField',
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }
-                  data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 1, readerIndex: null }],
+                  data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
                 },
-                // step 3
+                // value 3
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
                   // FriendAvatar's braces: { image }
-                  data: [{ alias: 'image' as SelectionName, stepIndex: 2, readerIndex: null }],
+                  data: [{ alias: 'image' as SelectionName, valueIndex: 2 }],
                 },
-                // step 4
+                // value 4
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
                   // FriendCard's braces: { name FriendAvatar }
                   data: [
-                    { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, stepIndex: 3, readerIndex: null },
+                    { alias: 'name' as SelectionName, valueIndex: 0 },
+                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 3 },
                   ],
                 },
               ],
               selectionSets: [
-                // selection set 0. The braces under `bestFriend` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
+                // value 3. The braces under `bestFriend` in HomePage: { FriendCard }
+                [{ alias: 'FriendCard' as SelectionName, valueIndex: 4 }],
               ],
             },
           },
-          // step 4
+          // value 4
           {
             kind: 'ConstructDisposableField',
             field: friends,
@@ -121,72 +121,72 @@ export default (): ExecutionPlan =>
             nested: {
               // on each friend's record
               steps: [
-                // step 0
+                // value 0
                 {
                   kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
                   data: null,
                 },
-                // step 1
+                // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
                   data: null,
                 },
-                // step 2
+                // value 2
                 {
                   kind: 'ConstructDisposableOpaqueField',
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }
-                  data: [{ alias: 'avatarUrl' as SelectionName, stepIndex: 1, readerIndex: null }],
+                  data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
                 },
-                // step 3
+                // value 3
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
                   // FriendAvatar's braces: { image }
-                  data: [{ alias: 'image' as SelectionName, stepIndex: 2, readerIndex: null }],
+                  data: [{ alias: 'image' as SelectionName, valueIndex: 2 }],
                 },
-                // step 4
+                // value 4
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
                   // FriendCard's braces: { name FriendAvatar }
                   data: [
-                    { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null },
-                    { alias: 'FriendAvatar' as SelectionName, stepIndex: 3, readerIndex: null },
+                    { alias: 'name' as SelectionName, valueIndex: 0 },
+                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 3 },
                   ],
                 },
               ],
               selectionSets: [
-                // selection set 0. The braces under `friends` in HomePage: { FriendCard }
-                [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
+                // value 4. The braces under `friends` in HomePage: { FriendCard }
+                [{ alias: 'FriendCard' as SelectionName, valueIndex: 4 }],
               ],
             },
           },
         ],
         selectionSets: [
-          // selection set 0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends {
+          // value 0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends {
           // FriendCard } }
           [
-            { alias: 'Avatar' as SelectionName, stepIndex: 1, readerIndex: null },
-            { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
-            { alias: 'friends' as SelectionName, stepIndex: 4, readerIndex: 0 },
+            { alias: 'Avatar' as SelectionName, valueIndex: 1 },
+            { alias: 'bestFriend' as SelectionName, valueIndex: 3 },
+            { alias: 'friends' as SelectionName, valueIndex: 4 },
           ],
         ],
       },
     },
-    // step 1
+    // value 1
     {
       kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
       // HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-      data: [{ alias: 'user' as SelectionName, stepIndex: 0, readerIndex: 0 }],
+      data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
     },
   ]);
