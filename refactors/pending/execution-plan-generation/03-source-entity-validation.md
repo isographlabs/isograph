@@ -475,7 +475,7 @@ The function pushes to a local `Vec` today, and this step keeps that. The extrac
 Changed, because the behaviour they assert changes:
 
 - `crates/isograph_compiler/src/entrypoint.rs`, `a_source_entity_cannot_parent_an_entrypoint` becomes `a_source_entity_is_an_entrypoint_root`: the same fixture, calling `entrypoint_root`, asserts `EntrypointRoot::Source.wrap_ok()`.
-- `crates/isograph_lsp/src/file_diagnostics.rs:445` asserts the diagnostic of `EntrypointNotFetchable(Entity(SourceEntity))`. Its purpose is that a validation error becomes a diagnostic. Its fixture changes to an entrypoint that names an undefined field of the same entity, and it asserts the diagnostic of `UnknownSelectable`.
+- `crates/isograph_lsp/src/file_diagnostics.rs`, `validation_tests::an_entrypoint_checks_its_entity_then_its_field`: its third assertion is `EntrypointNotFetchable(Entity(SourceEntity))` for an entrypoint on the source entity `Owner`. It becomes the assertion that the same entrypoint has no validation error. Its first assertion already covers an entrypoint that names an undefined field.
 - `demos/pet-demo/src/Owner.ts:3` is `` iso(`entity Owner`); ``, and `crates/graphql_network_protocol/src/tests.rs` includes the file in tests that assert no compiler error. The line becomes `` export const Owner = iso(`entity Owner`); ``. The pet demo's `iso.ts` has one untyped signature, so its typecheck still passes.
 - Any other test that asserts a project has no error and whose fixture has an `entity` literal without `export const` gets `export const <Name> = ` in the fixture. `cargo test --workspace` names each one.
 
@@ -484,7 +484,7 @@ Changed, because the behaviour they assert changes:
 Added, in the `tests` module of the file each function is in, with the fixtures those modules already use:
 
 - `entrypoint.rs`: an entrypoint that names a field declared with `to` on a source entity is `ClientPointer`.
-- `validation.rs`, or the module that tests `iso_literal_validation_errors_in_file` today: `entity Query`, `entity User`, `field Query.user to User`, `field User.name to User`, `field Query.Page { user { name } }` and `entrypoint Query.Page` have no validation error. The same sources with `entrypoint Query.user` have exactly one, `EntrypointNotFetchable(ClientPointer)`, located on `user`.
+- `crates/isograph_lsp/src/file_diagnostics.rs`, module `validation_tests`, which tests `iso_literal_validation_errors_in_file` with source files only (`validation.rs` has no tests module): `entity Query`, `entity User`, `field Query.user to User`, `field User.name to User`, `field Query.Page { user { name } }` and `entrypoint Query.Page` have no validation error. The same sources with `entrypoint Query.user` have exactly one, `EntrypointNotFetchable(ClientPointer)`, located on `user`.
 - `crates/graphql_network_protocol/src/tests`: a selection without braces of a protocol selectable that returns an object type is still `MissingSelectionSet`, if no test asserts that through validation today.
 - `crates/isograph_extract_typescript/src/lib.rs`: `` iso(`entity User`)<T>() `` without an export has exactly `MissingEntityExport` located on `User`; with `export const Whatever = ` it has no error.
 
