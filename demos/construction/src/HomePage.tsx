@@ -69,8 +69,7 @@ export type Reader =
 /**
  * What a field constructs: a function that returns one result per reader, in order.
  *
- * `construct` constructs the fields under this field on one record. The function calls it once per record, and only
- * when some reader has a selection set.
+ * `construct` constructs the fields under this field on one record. The function calls it once per record.
  *
  * For a `SelectionSet` reader, the result has each record replaced by `reader.read(construct(record))`. For a
  * `NoSelectionSet` reader, the result is whatever the field gives a reader that wrote no braces.
@@ -293,27 +292,24 @@ export declare const User: {
 // `user { email }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed once, so /user is
 // fetched once. Its map runs its steps on the user's record once, and then builds each use site's object from them.
 // `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and `construct` is
-// not called.
+// not called for that record.
 export const user = iso(`
   field Query.user to User
 `)(() => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
     (construct, readers) => {
-      let constructedFields: PromiseWrapper<ConstructedFields | null> | null =
-        null;
+      const constructedFields = mapPromiseWrapper(wrapper, (record) =>
+        record == null ? null : construct(record),
+      );
       return readers.map((reader) => {
         switch (reader.kind) {
           case 'NoSelectionSet':
             return wrapper;
-          case 'SelectionSet': {
-            constructedFields ??= mapPromiseWrapper(wrapper, (record) =>
-              record == null ? null : construct(record),
-            );
+          case 'SelectionSet':
             return mapPromiseWrapper(constructedFields, (fields) =>
               fields == null ? null : reader.read(fields),
             );
-          }
         }
       });
     },
