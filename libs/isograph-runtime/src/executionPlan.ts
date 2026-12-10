@@ -14,7 +14,7 @@ type ExecutionPlanStep =
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `noSelectionSet` says whether some reader wrote no braces under the field. When one did, the step calls the field's
+ * `noSelectionSet` is true when some reader wrote no braces under the field. The step then calls the field's
  * `noSelectionSet` function once.
  *
  * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
@@ -27,7 +27,7 @@ type ConstructFieldStep = {
   readonly field: FieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly noSelectionSet: 'Selected' | 'NotSelected';
+  readonly noSelectionSet: boolean;
   readonly nested: NestedPlan | null;
 };
 
@@ -40,7 +40,7 @@ type ConstructDisposableFieldStep = {
   readonly field: DisposableFieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly noSelectionSet: 'Selected' | 'NotSelected';
+  readonly noSelectionSet: boolean;
   readonly nested: NestedPlan | null;
 };
 
@@ -261,14 +261,9 @@ function runPlan(
 /** The value of the step of a field declared with `to` under which no reader wrote braces. */
 function noSelectionSetValue(
   fieldMap: FieldMap<unknown>,
-  noSelectionSet: 'Selected' | 'NotSelected',
+  noSelectionSet: boolean,
 ): unknown {
-  switch (noSelectionSet) {
-    case 'Selected':
-      return fieldMap.noSelectionSet();
-    case 'NotSelected':
-      return undefined;
-  }
+  return noSelectionSet ? fieldMap.noSelectionSet() : undefined;
 }
 
 /**
@@ -278,7 +273,7 @@ function noSelectionSetValue(
  */
 function fieldValue(
   fieldMap: FieldMap<unknown>,
-  noSelectionSet: 'Selected' | 'NotSelected',
+  noSelectionSet: boolean,
   nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
@@ -304,12 +299,8 @@ function fieldValue(
       selectionData(selectionSet, nestedValuesOf(target)),
     ),
   );
-  switch (noSelectionSet) {
-    case 'Selected':
-      results.push(fieldMap.noSelectionSet());
-      break;
-    case 'NotSelected':
-      break;
+  if (noSelectionSet) {
+    results.push(fieldMap.noSelectionSet());
   }
   return results;
 }

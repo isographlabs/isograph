@@ -26,7 +26,7 @@ export default (): ExecutionPlan =>
       field: user,
       args: [],
       data: null,
-      noSelectionSet: 'NotSelected',
+      noSelectionSet: false,
       nested: {
         // on the user's record
         steps: [
@@ -59,7 +59,7 @@ export default (): ExecutionPlan =>
             args: [],
             // bestFriend's braces: { bestFriendId }
             data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
-            noSelectionSet: 'NotSelected',
+            noSelectionSet: false,
             nested: {
               // on the best friend's record
               steps: [
@@ -117,7 +117,7 @@ export default (): ExecutionPlan =>
             field: friends,
             args: [],
             data: null,
-            noSelectionSet: 'NotSelected',
+            noSelectionSet: false,
             nested: {
               // on each friend's record
               steps: [
