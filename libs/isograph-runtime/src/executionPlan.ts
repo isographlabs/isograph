@@ -25,7 +25,7 @@ type ExecutionPlanStep =
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
-  readonly field: FieldFn;
+  readonly field: FieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -38,7 +38,7 @@ type ConstructFieldStep = {
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
-  readonly field: DisposableFieldFn;
+  readonly field: DisposableFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -52,7 +52,7 @@ type ConstructDisposableFieldStep = {
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
-  readonly field: OpaqueFieldFn;
+  readonly field: OpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -63,7 +63,7 @@ type ConstructOpaqueFieldStep = {
  */
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
-  readonly field: DisposableOpaqueFieldFn;
+  readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -156,26 +156,19 @@ export const applyDirectly = <V, R>(
   selectionSet: (read) => read(record),
 });
 
-type FieldFn = (input: never) => ConstructedField<unknown>;
+// The type of a step's field is each of these with `never` as its input, which every field's function is assignable
+// to. The executor calls a field through the same type with `FieldInput` as its input.
 
-type DisposableFieldFn = (
-  input: never,
+type FieldFn<TInput> = (input: TInput) => ConstructedField<unknown>;
+
+type DisposableFieldFn<TInput> = (
+  input: TInput,
 ) => ItemCleanupPair<ConstructedField<unknown>>;
 
-type OpaqueFieldFn = (input: never) => unknown;
+type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
 
-type DisposableOpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
-
-type RunnableField = (input: FieldInput) => ConstructedField<unknown>;
-
-type RunnableDisposableField = (
-  input: FieldInput,
-) => ItemCleanupPair<ConstructedField<unknown>>;
-
-type RunnableOpaqueField = (input: FieldInput) => unknown;
-
-type RunnableDisposableOpaqueField = (
-  input: FieldInput,
+type DisposableOpaqueFieldFn<TInput> = (
+  input: TInput,
 ) => ItemCleanupPair<unknown>;
 
 export function executeEntrypoint(
@@ -207,7 +200,7 @@ function runPlan(
     };
     switch (step.kind) {
       case 'ConstructField': {
-        const constructedField = (step.field as RunnableField)(input);
+        const constructedField = (step.field as FieldFn<FieldInput>)(input);
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
@@ -224,7 +217,7 @@ function runPlan(
       }
       case 'ConstructDisposableField': {
         const [constructedField, cleanup] = (
-          step.field as RunnableDisposableField
+          step.field as DisposableFieldFn<FieldInput>
         )(input);
         cleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
@@ -242,13 +235,13 @@ function runPlan(
         break;
       }
       case 'ConstructOpaqueField': {
-        values.push((step.field as RunnableOpaqueField)(input));
+        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
         break;
       }
       case 'ConstructDisposableOpaqueField': {
-        const [value, cleanup] = (step.field as RunnableDisposableOpaqueField)(
-          input,
-        );
+        const [value, cleanup] = (
+          step.field as DisposableOpaqueFieldFn<FieldInput>
+        )(input);
         cleanups.push(cleanup);
         values.push(value);
         break;
