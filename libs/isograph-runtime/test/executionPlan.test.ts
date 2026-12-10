@@ -1,0 +1,1336 @@
+import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
+import { beforeEach, describe, expect, test } from 'vitest';
+import {
+  applyDirectly,
+  executeEntrypoint,
+  getPromiseState,
+  transpose,
+  wrapPromise,
+  type ArgumentName,
+  type ExecutionPlan,
+  type PromiseWrapper,
+  type SelectionName,
+  type VariableName,
+} from '../src/index';
+
+let log: Array<string> = [];
+beforeEach(() => {
+  log = [];
+});
+
+type Input = {
+  readonly data: { readonly [alias: string]: unknown } | null;
+  readonly parameters: { readonly [name: string]: unknown };
+  readonly self: unknown;
+};
+
+const select = (alias: string, valueIndex: number) => ({
+  alias: alias as SelectionName,
+  valueIndex,
+});
+
+/** A promise and the function that resolves it, which only the test calls. */
+function deferred<T>(): {
+  readonly promise: Promise<T>;
+  readonly resolve: (value: T) => void;
+  readonly reject: (error: unknown) => void;
+} {
+  let resolve: (value: T) => void = () => {};
+  let reject: (error: unknown) => void = () => {};
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** A field declared without `to`. */
+const opaque =
+  (name: string, value: (input: Input) => unknown) => (input: Input) => {
+    log.push(`construct ${name}`);
+    return value(input);
+  };
+
+/** A field declared without `to` and with `@disposable`. */
+const disposableOpaque =
+  (name: string, value: (input: Input) => unknown) =>
+  (input: Input): ItemCleanupPair<unknown> => {
+    log.push(`construct ${name}`);
+    return [value(input), () => log.push(`dispose ${name}`)];
+  };
+
+/** A field declared with `to` that leads directly to `record(input)`. A reader without braces gets `record(input)`. */
+const direct =
+  (name: string, record: (input: Input) => unknown) => (input: Input) => {
+    log.push(`construct ${name}`);
+    return applyDirectly(record(input), record(input));
+  };
+
+/** A field declared with `to` that leads to a record that arrives later. A reader without braces gets `'bare'`. */
+const promised =
+  <R>(name: string, record: Promise<R>) =>
+  () => {
+    log.push(`construct ${name}`);
+    return {
+      noSelectionSet: () => 'bare',
+      mergedSelectionSet: <C>(
+        constructRecord: (record: R) => ItemCleanupPair<C>,
+      ): ItemCleanupPair<PromiseWrapper<C>> =>
+        transpose(wrapPromise(record.then(constructRecord))),
+      readerSelectionSet: <C, T extends object>(
+        constructed: PromiseWrapper<C>,
+        read: (constructedRecord: C) => T,
+      ): PromiseWrapper<T> => wrapPromise(constructed.promise.then(read)),
+    };
+  };
+
+/** A field declared with `to` that leads to a list of records. A reader without braces gets the list's length. */
+const list =
+  <R>(name: string, records: ReadonlyArray<R>) =>
+  () => {
+    log.push(`construct ${name}`);
+    return {
+      noSelectionSet: () => records.length,
+      mergedSelectionSet: <C>(
+        constructRecord: (record: R) => ItemCleanupPair<C>,
+      ): ItemCleanupPair<ReadonlyArray<C>> =>
+        joinCleanups(...records.map(constructRecord)),
+      readerSelectionSet: <C, T extends object>(
+        constructed: ReadonlyArray<C>,
+        read: (constructedRecord: C) => T,
+      ): ReadonlyArray<T> => constructed.map(read),
+    };
+  };
+
+/**
+ * A field declared with `to` that leads to a list of records, each of which arrives later, as the construction demo's
+ * `friends` does. A reader without braces gets the list's length.
+ */
+const listOfPromised =
+  <R>(name: string, records: ReadonlyArray<Promise<R>>) =>
+  () => {
+    log.push(`construct ${name}`);
+    return {
+      noSelectionSet: () => records.length,
+      mergedSelectionSet: <C>(
+        constructRecord: (record: R) => ItemCleanupPair<C>,
+      ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C>>> =>
+        joinCleanups(
+          ...records.map((record) =>
+            transpose(wrapPromise(record.then(constructRecord))),
+          ),
+        ),
+      readerSelectionSet: <C, T extends object>(
+        constructed: ReadonlyArray<PromiseWrapper<C>>,
+        read: (constructedRecord: C) => T,
+      ): ReadonlyArray<PromiseWrapper<T>> =>
+        constructed.map((wrapper) => wrapPromise(wrapper.promise.then(read))),
+    };
+  };
+
+/** `field` with `@disposable`: the pair of what `field` returns and a cleanup that writes to the log. */
+const disposable =
+  <TInput, TField>(name: string, field: (input: TInput) => TField) =>
+  (input: TInput): ItemCleanupPair<TField> => [
+    field(input),
+    () => log.push(`dispose ${name}`),
+  ];
+
+const count = (line: string): number =>
+  log.filter((entry) => entry === line).length;
+
+describe('executeEntrypoint', () => {
+  describe('one record', () => {
+    const threeSteps = (): ExecutionPlan => [
+      {
+        kind: 'ConstructOpaqueField',
+        field: opaque('a', () => 'a'),
+        args: [],
+        data: null,
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: opaque('b', () => 'b'),
+        args: [],
+        data: null,
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: opaque('c', () => 'c'),
+        args: [],
+        data: null,
+      },
+    ];
+
+    test('steps run in plan order', () => {
+      executeEntrypoint(threeSteps(), {}, null);
+      expect(log).toEqual(['construct a', 'construct b', 'construct c']);
+    });
+
+    test("the entrypoint's value is the last step's value", () => {
+      const [value] = executeEntrypoint(threeSteps(), {}, null);
+      expect(value).toBe('c');
+    });
+
+    test('a field receives the object built from its braces', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', () => 1),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('b', () => 2),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('c', ({ data }) => data),
+          args: [],
+          data: [select('first', 0), select('second', 1)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(value).toEqual({ first: 1, second: 2 });
+    });
+
+    test('a field without braces receives null as data', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', ({ data }) => data),
+          args: [],
+          data: null,
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(value).toBeNull();
+    });
+
+    test('a field receives the record as self', () => {
+      const record = { id: 'record' };
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', ({ self }) => self),
+          args: [],
+          data: null,
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, record);
+      expect(value).toBe(record);
+    });
+
+    test('a field receives its arguments with variables substituted', () => {
+      const id = 'id' as VariableName;
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', ({ parameters }) => parameters),
+          args: [
+            {
+              name: 'variable' as ArgumentName,
+              value: { kind: 'Variable', name: id },
+            },
+            {
+              name: 'literal' as ArgumentName,
+              value: { kind: 'Literal', value: 3 },
+            },
+            {
+              name: 'string' as ArgumentName,
+              value: { kind: 'String', value: 'text' },
+            },
+            {
+              name: 'object' as ArgumentName,
+              value: {
+                kind: 'Object',
+                value: [['key', { kind: 'Variable', name: id }]],
+              },
+            },
+            {
+              name: 'list' as ArgumentName,
+              value: { kind: 'List', value: [{ kind: 'Variable', name: id }] },
+            },
+          ],
+          data: null,
+        },
+      ];
+      const [value] = executeEntrypoint(plan, { [id]: 'value' }, null);
+      expect(value).toEqual({
+        variable: 'value',
+        literal: 3,
+        string: 'text',
+        object: { key: 'value' },
+        list: ['value'],
+      });
+    });
+
+    test('the same plan runs twice independently', () => {
+      const plan = threeSteps();
+      const [, firstCleanup] = executeEntrypoint(plan, {}, null);
+      const [, secondCleanup] = executeEntrypoint(plan, {}, null);
+      expect(log).toEqual([
+        'construct a',
+        'construct b',
+        'construct c',
+        'construct a',
+        'construct b',
+        'construct c',
+      ]);
+      expect(() => firstCleanup()).not.toThrow();
+      expect(() => secondCleanup()).not.toThrow();
+    });
+  });
+
+  describe('a field with `to`', () => {
+    test("a selection without braces gets noSelectionSet's value", () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('user', () => 'record'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect((value as { readonly user: unknown }).user).toBe('record');
+    });
+
+    const userRecord = { id: 'user' };
+    let nameSelf: unknown = null;
+    const userWithName = (): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: direct('user', () => userRecord),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: {
+          steps: [
+            {
+              kind: 'ConstructOpaqueField',
+              field: opaque('name', ({ self }) => {
+                nameSelf = self;
+                return self;
+              }),
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [[select('name', 0)]],
+        },
+      },
+    ];
+
+    test('the steps under a field run on the record it leads to', () => {
+      const plan: ExecutionPlan = [
+        ...userWithName(),
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(value).toEqual({ user: { name: userRecord } });
+      expect(nameSelf).toBe(userRecord);
+    });
+
+    test("the steps under a field run inside the field's step", () => {
+      const plan: ExecutionPlan = [
+        ...userWithName(),
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('after', () => 'after'),
+          args: [],
+          data: null,
+        },
+      ];
+      executeEntrypoint(plan, {}, null);
+      expect(log).toEqual([
+        'construct user',
+        'construct name',
+        'construct after',
+      ]);
+    });
+
+    const record = { id: 'record' };
+    const twoSelectionSets = (): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: direct('user', () => record),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: true,
+        nested: {
+          steps: [
+            {
+              kind: 'ConstructOpaqueField',
+              field: opaque('a', () => 'a'),
+              args: [],
+              data: null,
+            },
+            {
+              kind: 'ConstructOpaqueField',
+              field: opaque('b', () => 'b'),
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [[select('a', 0)], [select('b', 1)]],
+        },
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: opaque('reader', ({ data }) => data),
+        args: [],
+        data: [select('bare', 0), select('first', 1), select('second', 2)],
+      },
+    ];
+
+    test('positions: without braces first, then one per selection set', () => {
+      const [value] = executeEntrypoint(twoSelectionSets(), {}, null);
+      expect(value).toEqual({
+        bare: record,
+        first: { a: 'a' },
+        second: { b: 'b' },
+      });
+    });
+
+    test('two readers of one field share one construction', () => {
+      executeEntrypoint(twoSelectionSets(), {}, null);
+      expect(count('construct user')).toBe(1);
+      expect(count('construct a')).toBe(1);
+      expect(count('construct b')).toBe(1);
+    });
+
+    test('a field under a field', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('user', () => 'user record'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructField',
+                field: direct('name', () => 'name record'),
+                args: [],
+                data: null,
+                selectedWithoutSelectionSet: false,
+                nested: {
+                  steps: [
+                    {
+                      kind: 'ConstructOpaqueField',
+                      field: opaque('upper', ({ self }) =>
+                        (self as string).toUpperCase(),
+                      ),
+                      args: [],
+                      data: null,
+                    },
+                  ],
+                  selectionSets: [[select('upper', 0)]],
+                },
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(value).toEqual({ user: { name: { upper: 'NAME RECORD' } } });
+      expect(log).toEqual([
+        'construct user',
+        'construct name',
+        'construct upper',
+        'construct reader',
+      ]);
+    });
+
+    test("a nested field reads its own braces from its own record's values", () => {
+      let friendData: unknown = null;
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('outer', () => 'outer value'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructField',
+          field: direct('user', () => 'user record'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('id', () => 'inner id'),
+                args: [],
+                data: null,
+              },
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('friend', ({ data }) => {
+                  friendData = data;
+                  return data;
+                }),
+                args: [],
+                data: [select('id', 0)],
+              },
+            ],
+            selectionSets: [[select('friend', 1)]],
+          },
+        },
+      ];
+      executeEntrypoint(plan, {}, null);
+      expect(friendData).toEqual({ id: 'inner id' });
+    });
+  });
+
+  describe('a record that arrives later', () => {
+    test('the steps under a field run when its record arrives, and its siblings do not wait', async () => {
+      const user = deferred<{ readonly name: string }>();
+      const plan: ExecutionPlan = [
+        // value 0: the braces { name } under `user`
+        {
+          kind: 'ConstructField',
+          field: promised('user', user.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              // value 0
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque(
+                  'name',
+                  ({ self }) => (self as { name: string }).name,
+                ),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+        // value 1
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+
+      const [value] = executeEntrypoint(plan, {}, null);
+      const page = value as {
+        readonly user: PromiseWrapper<{ readonly name: string }>;
+      };
+      expect(log).toEqual(['construct user', 'construct Page']);
+      expect(getPromiseState(page.user).kind).toBe('Pending');
+
+      user.resolve({ name: 'Sam' });
+      await expect(page.user.promise).resolves.toEqual({ name: 'Sam' });
+      expect(log).toEqual([
+        'construct user',
+        'construct Page',
+        'construct name',
+      ]);
+    });
+
+    test("each reader's wrapper resolves to that reader's object", async () => {
+      const user = deferred<string>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: promised('user', user.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('a', ({ self }) => `a of ${String(self)}`),
+                args: [],
+                data: null,
+              },
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('b', ({ self }) => `b of ${String(self)}`),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('a', 0)], [select('b', 1)]],
+          },
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('first', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('second', ({ data }) => data),
+          args: [],
+          data: [select('user', 1), select('first', 2)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const second = value as {
+        readonly user: PromiseWrapper<unknown>;
+        readonly first: { readonly user: PromiseWrapper<unknown> };
+      };
+      expect(getPromiseState(second.first.user).kind).toBe('Pending');
+      expect(getPromiseState(second.user).kind).toBe('Pending');
+
+      user.resolve('Sam');
+      await expect(second.first.user.promise).resolves.toEqual({
+        a: 'a of Sam',
+      });
+      await expect(second.user.promise).resolves.toEqual({ b: 'b of Sam' });
+      expect(count('construct a')).toBe(1);
+      expect(count('construct b')).toBe(1);
+    });
+
+    test('a record that arrives under a record that arrives', async () => {
+      const user = deferred<string>();
+      const bestFriend = deferred<string>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: promised('user', user.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructField',
+                field: promised('bestFriend', bestFriend.promise),
+                args: [],
+                data: null,
+                selectedWithoutSelectionSet: false,
+                nested: {
+                  steps: [
+                    {
+                      kind: 'ConstructOpaqueField',
+                      field: opaque('name', ({ self }) => self),
+                      args: [],
+                      data: null,
+                    },
+                  ],
+                  selectionSets: [[select('name', 0)]],
+                },
+              },
+            ],
+            selectionSets: [[select('bestFriend', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const reader = value as {
+        readonly user: PromiseWrapper<{
+          readonly bestFriend: PromiseWrapper<unknown>;
+        }>;
+      };
+      expect(log).toEqual(['construct user', 'construct reader']);
+
+      user.resolve('Sam');
+      const { bestFriend: bestFriendWrapper } = await reader.user.promise;
+      expect(log).toEqual([
+        'construct user',
+        'construct reader',
+        'construct bestFriend',
+      ]);
+      expect(getPromiseState(bestFriendWrapper).kind).toBe('Pending');
+
+      bestFriend.resolve('Mia');
+      await expect(bestFriendWrapper.promise).resolves.toEqual({ name: 'Mia' });
+      expect(log).toEqual([
+        'construct user',
+        'construct reader',
+        'construct bestFriend',
+        'construct name',
+      ]);
+    });
+
+    test('two fields wait independently', async () => {
+      const first = deferred<string>();
+      const second = deferred<string>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: promised('first', first.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('under first', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('value', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructField',
+          field: promised('second', second.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('under second', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('value', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('first', 0), select('second', 1)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const reader = value as {
+        readonly first: PromiseWrapper<unknown>;
+        readonly second: PromiseWrapper<unknown>;
+      };
+
+      second.resolve('2');
+      await expect(reader.second.promise).resolves.toEqual({ value: '2' });
+      expect(getPromiseState(reader.first).kind).toBe('Pending');
+      first.resolve('1');
+      await expect(reader.first.promise).resolves.toEqual({ value: '1' });
+      expect(log).toEqual([
+        'construct first',
+        'construct second',
+        'construct reader',
+        'construct under second',
+        'construct under first',
+      ]);
+    });
+
+    test('a null record constructs nothing', async () => {
+      const nullable =
+        <R>(name: string, record: Promise<R | null>) =>
+        () => {
+          log.push(`construct ${name}`);
+          return {
+            noSelectionSet: () => 'bare',
+            mergedSelectionSet: <C>(
+              constructRecord: (record: R) => ItemCleanupPair<C>,
+            ): ItemCleanupPair<PromiseWrapper<C | null>> =>
+              transpose(
+                wrapPromise(
+                  record.then(
+                    (present): ItemCleanupPair<C | null> =>
+                      present == null
+                        ? [null, () => {}]
+                        : constructRecord(present),
+                  ),
+                ),
+              ),
+            readerSelectionSet: <C, T extends object>(
+              constructed: PromiseWrapper<C | null>,
+              read: (constructedRecord: C) => T,
+            ): PromiseWrapper<T | null> =>
+              wrapPromise(
+                constructed.promise.then((constructedRecord) =>
+                  constructedRecord == null ? null : read(constructedRecord),
+                ),
+              ),
+          };
+        };
+      const user = deferred<string | null>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: nullable('user', user.promise),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('name', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const reader = value as { readonly user: PromiseWrapper<unknown> };
+
+      user.resolve(null);
+      await expect(reader.user.promise).resolves.toBeNull();
+      expect(log).toEqual(['construct user', 'construct reader']);
+    });
+  });
+
+  describe('a list of records', () => {
+    const friendsPlan = <R>(
+      records: ReadonlyArray<R>,
+      name: (input: Input) => unknown,
+    ): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: list('friends', records),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: {
+          steps: [
+            {
+              kind: 'ConstructOpaqueField',
+              field: opaque('name', name),
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [[select('name', 0)]],
+        },
+      },
+    ];
+
+    const r1 = { id: '1' };
+    const r2 = { id: '2' };
+    const r3 = { id: '3' };
+
+    test('the steps under a list run once per record, in list order', () => {
+      const [value] = executeEntrypoint(
+        friendsPlan([r1, r2, r3], ({ self }) => self),
+        {},
+        null,
+      );
+      expect(log).toEqual([
+        'construct friends',
+        'construct name',
+        'construct name',
+        'construct name',
+      ]);
+      expect(value).toEqual([{ name: r1 }, { name: r2 }, { name: r3 }]);
+      const [first, second, third] = value as ReadonlyArray<{
+        readonly name: unknown;
+      }>;
+      expect(first?.name).toBe(r1);
+      expect(second?.name).toBe(r2);
+      expect(third?.name).toBe(r3);
+    });
+
+    test('equal records are constructed separately', () => {
+      const [value] = executeEntrypoint(
+        friendsPlan([r1, r1], ({ self }) => self),
+        {},
+        null,
+      );
+      expect(count('construct name')).toBe(2);
+      const [first, second] = value as ReadonlyArray<unknown>;
+      expect(first).toEqual({ name: r1 });
+      expect(second).toEqual({ name: r1 });
+      expect(first).not.toBe(second);
+    });
+
+    test('an empty list constructs nothing', () => {
+      const [value] = executeEntrypoint(
+        friendsPlan([], ({ self }) => self),
+        {},
+        null,
+      );
+      expect(value).toEqual([]);
+      expect(log).toEqual(['construct friends']);
+    });
+
+    test('a list of records that arrive later', async () => {
+      const first = deferred<string>();
+      const second = deferred<string>();
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: listOfPromised('friends', [first.promise, second.promise]),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: opaque('name', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const [firstWrapper, secondWrapper] = value as ReadonlyArray<
+        PromiseWrapper<unknown>
+      >;
+      expect(log).toEqual(['construct friends']);
+
+      second.resolve('Leo');
+      await expect(secondWrapper!.promise).resolves.toEqual({ name: 'Leo' });
+      expect(log).toEqual(['construct friends', 'construct name']);
+      expect(getPromiseState(firstWrapper!).kind).toBe('Pending');
+
+      first.resolve('Mia');
+      await expect(firstWrapper!.promise).resolves.toEqual({ name: 'Mia' });
+      expect(log).toEqual([
+        'construct friends',
+        'construct name',
+        'construct name',
+      ]);
+    });
+  });
+
+  describe('disposal', () => {
+    test('cleanups run in reverse order of construction', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('a', () => 'a'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('b', () => 'b'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('c', () => 'c'),
+          args: [],
+          data: null,
+        },
+      ];
+      const [, cleanup] = executeEntrypoint(plan, {}, null);
+      cleanup();
+      expect(log.slice(-3)).toEqual(['dispose c', 'dispose b', 'dispose a']);
+    });
+
+    test('a plan without a disposable field has a cleanup that does nothing', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', () => 'a'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('b', () => 'b'),
+          args: [],
+          data: null,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('c', () => 'c'),
+          args: [],
+          data: null,
+        },
+      ];
+      const [, cleanup] = executeEntrypoint(plan, {}, null);
+      const before = [...log];
+      expect(() => cleanup()).not.toThrow();
+      expect(log).toEqual(before);
+    });
+
+    test('what is constructed under a field is disposed before the field', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructDisposableField',
+          field: disposable(
+            'user',
+            direct('user', () => 'user record'),
+          ),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructDisposableOpaqueField',
+                field: disposableOpaque('name', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: disposableOpaque('after', () => 'after'),
+          args: [],
+          data: null,
+        },
+      ];
+      const [, cleanup] = executeEntrypoint(plan, {}, null);
+      cleanup();
+      expect(log.slice(-3)).toEqual([
+        'dispose after',
+        'dispose name',
+        'dispose user',
+      ]);
+    });
+
+    test('every record of a list is disposed', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: list('friends', [{ id: '1' }, { id: '2' }]),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: {
+            steps: [
+              {
+                kind: 'ConstructDisposableOpaqueField',
+                field: disposableOpaque('name', ({ self }) => self),
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [[select('name', 0)]],
+          },
+        },
+      ];
+      const [, cleanup] = executeEntrypoint(plan, {}, null);
+      cleanup();
+      expect(count('dispose name')).toBe(2);
+    });
+
+    const userWithDisposableName = (user: Promise<string>): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: promised('user', user),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: {
+          steps: [
+            {
+              kind: 'ConstructDisposableOpaqueField',
+              field: disposableOpaque('name', ({ self }) => self),
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [[select('name', 0)]],
+        },
+      },
+    ];
+
+    test('disposal after the record arrived disposes what was constructed on it', async () => {
+      const user = deferred<string>();
+      const [value, cleanup] = executeEntrypoint(
+        userWithDisposableName(user.promise),
+        {},
+        null,
+      );
+      user.resolve('Sam');
+      await (value as PromiseWrapper<unknown>).promise;
+      cleanup();
+      expect(log.slice(-2)).toEqual(['construct name', 'dispose name']);
+    });
+
+    test('disposal before the record arrives disposes its fields when it arrives', async () => {
+      const user = deferred<string>();
+      const [value, cleanup] = executeEntrypoint(
+        userWithDisposableName(user.promise),
+        {},
+        null,
+      );
+      cleanup();
+      expect(log.some((line) => line.endsWith(' name'))).toBe(false);
+
+      user.resolve('Sam');
+      await (value as PromiseWrapper<unknown>).promise;
+      expect(log.slice(-2)).toEqual(['construct name', 'dispose name']);
+    });
+  });
+
+  test("the construction demo's plan", async () => {
+    type UserRecord = {
+      readonly name: string;
+      readonly email: string;
+      readonly bestFriendId: string;
+    };
+    const user = deferred<UserRecord>();
+    const bestFriend = deferred<UserRecord>();
+    const firstFriend = deferred<UserRecord>();
+    const secondFriend = deferred<UserRecord>();
+    const sam: UserRecord = {
+      name: 'Sam',
+      email: 'sam@example.com',
+      bestFriendId: '2',
+    };
+    const mia: UserRecord = {
+      name: 'Mia',
+      email: 'mia@example.com',
+      bestFriendId: '1',
+    };
+    const leo: UserRecord = {
+      name: 'Leo',
+      email: 'leo@example.com',
+      bestFriendId: '1',
+    };
+
+    const nameField = direct('name', ({ self }) => (self as UserRecord).name);
+    const plan: ExecutionPlan = [
+      {
+        kind: 'ConstructDisposableField',
+        field: disposable('user', promised('user', user.promise)),
+        args: [],
+        data: null,
+        selectedWithoutSelectionSet: false,
+        nested: {
+          steps: [
+            {
+              kind: 'ConstructField',
+              field: nameField,
+              args: [],
+              data: null,
+              selectedWithoutSelectionSet: true,
+              nested: {
+                steps: [
+                  {
+                    kind: 'ConstructField',
+                    field: direct('asString', ({ self }) => self),
+                    args: [],
+                    data: null,
+                    selectedWithoutSelectionSet: false,
+                    nested: {
+                      steps: [
+                        {
+                          kind: 'ConstructField',
+                          field: direct('uppercase', ({ self }) =>
+                            (self as string).toUpperCase(),
+                          ),
+                          args: [],
+                          data: null,
+                          selectedWithoutSelectionSet: true,
+                          nested: null,
+                        },
+                      ],
+                      selectionSets: [[select('uppercase', 0)]],
+                    },
+                  },
+                ],
+                selectionSets: [[select('asString', 0)]],
+              },
+            },
+            {
+              kind: 'ConstructField',
+              field: direct('email', ({ self }) => (self as UserRecord).email),
+              args: [],
+              data: null,
+              selectedWithoutSelectionSet: true,
+              nested: null,
+            },
+            {
+              kind: 'ConstructField',
+              field: direct(
+                'bestFriendId',
+                ({ self }) => (self as UserRecord).bestFriendId,
+              ),
+              args: [],
+              data: null,
+              selectedWithoutSelectionSet: true,
+              nested: null,
+            },
+            {
+              kind: 'ConstructDisposableField',
+              field: disposable(
+                'bestFriend',
+                promised('bestFriend', bestFriend.promise),
+              ),
+              args: [],
+              data: [select('bestFriendId', 3)],
+              selectedWithoutSelectionSet: false,
+              nested: {
+                steps: [
+                  {
+                    kind: 'ConstructField',
+                    field: nameField,
+                    args: [],
+                    data: null,
+                    selectedWithoutSelectionSet: true,
+                    nested: null,
+                  },
+                ],
+                selectionSets: [[select('name', 0)]],
+              },
+            },
+            {
+              kind: 'ConstructDisposableField',
+              field: disposable(
+                'friends',
+                listOfPromised('friends', [
+                  firstFriend.promise,
+                  secondFriend.promise,
+                ]),
+              ),
+              args: [],
+              data: null,
+              selectedWithoutSelectionSet: false,
+              nested: {
+                steps: [
+                  {
+                    kind: 'ConstructField',
+                    field: nameField,
+                    args: [],
+                    data: null,
+                    selectedWithoutSelectionSet: true,
+                    nested: null,
+                  },
+                ],
+                selectionSets: [[select('name', 0)]],
+              },
+            },
+          ],
+          selectionSets: [
+            [select('email', 2), select('name', 1)],
+            [select('name', 0), select('bestFriend', 4), select('friends', 5)],
+          ],
+        },
+      },
+      {
+        kind: 'ConstructDisposableOpaqueField',
+        field: disposableOpaque('Header', ({ data }) => data),
+        args: [],
+        data: [select('user', 0)],
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: opaque('HomePage', ({ data }) => data),
+        args: [],
+        data: [select('Header', 2), select('user', 1)],
+      },
+    ];
+
+    type HomePageUser = {
+      readonly name: string;
+      readonly bestFriend: PromiseWrapper<unknown>;
+      readonly friends: ReadonlyArray<PromiseWrapper<unknown>>;
+    };
+    const [value, cleanup] = executeEntrypoint(plan, {}, null);
+    const homePage = value as {
+      readonly Header: { readonly user: PromiseWrapper<object> };
+      readonly user: PromiseWrapper<HomePageUser>;
+    };
+
+    // Nothing under user is constructed before the user record arrives.
+    expect(log).toEqual([
+      'construct user',
+      'construct Header',
+      'construct HomePage',
+    ]);
+    expect(getPromiseState(homePage.Header.user).kind).toBe('Pending');
+    expect(getPromiseState(homePage.user).kind).toBe('Pending');
+
+    // When the user record arrives, the fields under user are constructed in plan order.
+    user.resolve(sam);
+    const headerUser = await homePage.Header.user.promise;
+    const homePageUser = await homePage.user.promise;
+    expect(log.slice(3)).toEqual([
+      'construct name',
+      'construct asString',
+      'construct uppercase',
+      'construct email',
+      'construct bestFriendId',
+      'construct bestFriend',
+      'construct friends',
+    ]);
+    expect(Object.keys(headerUser).sort()).toEqual(['email', 'name']);
+    expect(Object.keys(homePageUser).sort()).toEqual([
+      'bestFriend',
+      'friends',
+      'name',
+    ]);
+
+    // When the best friend record arrives, its name is constructed.
+    const beforeBestFriend = log.length;
+    bestFriend.resolve(mia);
+    await expect(homePageUser.bestFriend.promise).resolves.toEqual({
+      name: 'Mia',
+    });
+    expect(log.slice(beforeBestFriend)).toEqual(['construct name']);
+
+    // When each friend record arrives, that friend's name is constructed.
+    const [firstWrapper, secondWrapper] = homePageUser.friends;
+    const beforeFirstFriend = log.length;
+    firstFriend.resolve(mia);
+    await expect(firstWrapper!.promise).resolves.toEqual({ name: 'Mia' });
+    expect(log.slice(beforeFirstFriend)).toEqual(['construct name']);
+    const beforeSecondFriend = log.length;
+    secondFriend.resolve(leo);
+    await expect(secondWrapper!.promise).resolves.toEqual({ name: 'Leo' });
+    expect(log.slice(beforeSecondFriend)).toEqual(['construct name']);
+
+    // The root plan disposes Header, then what was constructed under user, then user.
+    cleanup();
+    expect(log.slice(-4)).toEqual([
+      'dispose Header',
+      'dispose friends',
+      'dispose bestFriend',
+      'dispose user',
+    ]);
+  });
+});
