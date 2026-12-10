@@ -252,8 +252,8 @@ function runPlan(
 }
 
 /**
- * Appends to `mutableValues` one result per selection set that readers wrote under a field declared with `to`. It appends
- * to `mutableCleanups` one cleanup that disposes the fields constructed under this field.
+ * Appends to `mutableValues` one result per selection set that readers wrote under a field declared with `to`. It
+ * appends to `mutableCleanups` one cleanup that disposes the fields constructed under this field.
  */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
@@ -263,8 +263,8 @@ function pushSelectionSetResults(
   mutableCleanups: Array<CleanupFn>,
 ): void {
   const { steps, selectionSets } = nested;
-  // The nested runs' mutableCleanups stay at this field's position: they run before the field's own cleanup, and after the
-  // mutableCleanups of the steps that run after this field.
+  // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
+  // cleanups of the steps that run after this field.
   const nestedCleanups: Array<CleanupFn> = [];
   mutableCleanups.push(() => disposeInReverse(nestedCleanups));
   // The nested steps run on a record the first time a reader reads it. Every reader's object for that record is built
