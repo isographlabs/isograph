@@ -21,7 +21,7 @@ type ConstructFieldStep = {
   readonly field: FieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly nested: Nested | null;
+  readonly nested: NestedPlan | null;
 };
 
 /**
@@ -33,7 +33,7 @@ type ConstructDisposableFieldStep = {
   readonly field: DisposableFieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly nested: Nested | null;
+  readonly nested: NestedPlan | null;
 };
 
 /**
@@ -66,7 +66,7 @@ type ConstructDisposableOpaqueFieldStep = {
  * under the field, and a `NoSelectionSet` entry when some reader wrote none. The step's value is then an array with
  * one result per entry of `readers`.
  */
-type Nested = {
+type NestedPlan = {
   readonly steps: ExecutionPlan;
   readonly readers: ReadonlyArray<
     | { readonly kind: 'NoSelectionSet' }
@@ -240,7 +240,7 @@ function runPlan(
  */
 function fieldValue(
   fieldMap: FieldMap<unknown>,
-  nested: Nested | null,
+  nested: NestedPlan | null,
   variables: Variables,
   cleanups: Array<CleanupFn>,
 ): unknown {
