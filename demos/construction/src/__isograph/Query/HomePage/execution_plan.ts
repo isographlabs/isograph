@@ -6,6 +6,7 @@ import {
   bestFriend,
   bestFriendId,
   email,
+  friends,
   Header,
   HomePage,
   name,
@@ -134,12 +135,42 @@ export default (): ExecutionPlan =>
               ],
             },
           },
+          // value 5
+          {
+            kind: 'ConstructDisposableField',
+            field: friends,
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: {
+              // on each friend's record
+              steps: [
+                // value 0
+                {
+                  kind: 'ConstructField',
+                  field: name,
+                  args: [],
+                  data: null,
+                  selectedWithoutSelectionSet: true,
+                  nested: null,
+                },
+              ],
+              selectionSets: [
+                // value 5. The braces under `friends` in HomePage: { name }
+                [{ alias: 'name' as SelectionName, valueIndex: 0 }],
+              ],
+            },
+          },
         ],
         selectionSets: [
           // value 0. The braces under `user` in Header: { email name { asString { uppercase } } }
           [{ alias: 'email' as SelectionName, valueIndex: 2 }, { alias: 'name' as SelectionName, valueIndex: 1 }],
-          // value 1. The braces under `user` in HomePage: { name bestFriend { name } }
-          [{ alias: 'name' as SelectionName, valueIndex: 0 }, { alias: 'bestFriend' as SelectionName, valueIndex: 4 }],
+          // value 1. The braces under `user` in HomePage: { name bestFriend { name } friends { name } }
+          [
+            { alias: 'name' as SelectionName, valueIndex: 0 },
+            { alias: 'bestFriend' as SelectionName, valueIndex: 4 },
+            { alias: 'friends' as SelectionName, valueIndex: 5 },
+          ],
         ],
       },
     },
@@ -156,7 +187,7 @@ export default (): ExecutionPlan =>
       kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
-      // HomePage's braces: { Header user { name bestFriend { name } } }
+      // HomePage's braces: { Header user { name bestFriend { name } friends { name } } }
       data: [{ alias: 'Header' as SelectionName, valueIndex: 2 }, { alias: 'user' as SelectionName, valueIndex: 1 }],
     },
   ]);

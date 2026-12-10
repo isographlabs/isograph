@@ -10,6 +10,7 @@ import type {
   bestFriend,
   bestFriendId,
   email,
+  friends,
   Header,
   name,
   Name,
@@ -65,6 +66,7 @@ declare const String__uppercase__constructed_field: ReturnType<typeof uppercase>
 declare const User__email__constructed_field: ReturnType<typeof email>;
 declare const User__bestFriendId__constructed_field: ReturnType<typeof bestFriendId>;
 declare const User__bestFriend__constructed_field: ReturnType<typeof bestFriend>[0];
+declare const User__friends__constructed_field: ReturnType<typeof friends>[0];
 type Query__Header__output_type = ReturnType<typeof Header>[0];
 
 // What each field with braces receives as `data`. A selection without braces of a field declared with `to` has the
@@ -94,6 +96,11 @@ type Query__HomePage__data = {
       readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
       readonly bestFriend: ReturnType<
         typeof User__bestFriend__constructed_field.selectionSet<{
+          readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
+        }>
+      >;
+      readonly friends: ReturnType<
+        typeof User__friends__constructed_field.selectionSet<{
           readonly name: ReturnType<typeof User__name__constructed_field.noSelectionSet>;
         }>
       >;
@@ -140,6 +147,10 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriend to User @disposable', T>,
 ): DisposableIdentityWithInputTo<Input<typeof User, User__bestFriend__data>, typeof User>;
+
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field User.friends to User @disposable', T>,
+): DisposableIdentityWithInputTo<Input<typeof User, null>, typeof User>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.Header @disposable', T>,

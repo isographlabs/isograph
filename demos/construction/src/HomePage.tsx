@@ -16,6 +16,7 @@ import {
   type PromiseWrapper,
   readPromise,
 } from '@isograph/runtime';
+import { joinCleanups } from '@isograph/disposable-types';
 import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 import { log } from './log';
@@ -36,12 +37,26 @@ const mapNullablePromiseWrapper =
 // and generated files import that const as a type and write `typeof User` for the backing type. There is no second
 // export of a type. The Query record is backed by null, and a User record by the user's JSON. Nothing reads the
 // const's value, and its name is the author's choice: `StringEntity` avoids JavaScript's global `String`.
+/**
+ * The `selectionSet` function of a field that leads to a list of records, each through a wrapper of its own, where a
+ * record can be null. A reader gets a list with one wrapper per record, of its object or of null.
+ */
+const mapListOfNullablePromiseWrappers =
+  <R,>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
+  <T,>(read: (record: R) => T): ReadonlyArray<PromiseWrapper<T | null>> =>
+    list.map((wrapper) =>
+      mapPromiseWrapper(wrapper, (record) =>
+        record == null ? null : read(record),
+      ),
+    );
+
 export const Query = iso(`entity Query`)<null>();
 
 export const User = iso(`entity User`)<{
   readonly name: string;
   readonly email: string;
   readonly bestFriendId: string;
+  readonly friendIds: ReadonlyArray<string>;
 }>();
 
 export const StringEntity = iso(`entity String`)<string>();
@@ -51,12 +66,12 @@ export const StringEntity = iso(`entity String`)<string>();
 export const Name = iso(`entity Name`)<string>();
 
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } }` in HomePage. It is
-// constructed once, so /user is fetched once. Its `selectionSet` is called twice, once per reader. The fields under
-// `user` are constructed on the user's record once, when the first reader reads it, and each reader's object is built
-// from them. `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and
-// nothing is constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of
-// whether there is a user.
+// `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } friends { name } }`
+// in HomePage. It is constructed once, so /user is fetched once. Its `selectionSet` is called twice, once per reader.
+// The fields under `user` are constructed on the user's record once, when the first reader reads it, and each reader's
+// object is built from them. `/user` can answer null. A reader with a selection set then gets a wrapper that resolves
+// to null, and nothing is constructed under `user`. A reader without braces does not get the user's JSON. It gets a
+// wrapper of whether there is a user.
 export const user = iso(`
   field Query.user to User @disposable
 `)(() => {
@@ -141,6 +156,35 @@ export const bestFriend = iso(`
   ];
 });
 
+// A pointer from a user's record to a list of users' records, selected under HomePage's `user`. The ids are on the
+// user's record, so the list exists as soon as the field does. Each friend is its own request, and all of them start
+// when the field is constructed. `selectionSet` returns one wrapper per friend and calls `read` on each friend's record
+// when it arrives, so the runtime constructs the fields under `friends` once on each friend's record. The runtime does
+// not know that the field leads to a list. A reader without braces gets one wrapper per friend of whether there is such
+// a user.
+export const friends = iso(`
+  field User.friends to User @disposable
+`)(({ self }) => {
+  const [wrappers, cancel] = joinCleanups(
+    ...self.friendIds.map((id) =>
+      fetchDisposable<typeof User | null>(`/users/${id}`),
+    ),
+  );
+  return [
+    {
+      noSelectionSet: () =>
+        wrappers.map((wrapper) =>
+          mapPromiseWrapper(wrapper, (record) => record != null),
+        ),
+      selectionSet: mapListOfNullablePromiseWrappers(wrappers),
+    },
+    () => {
+      log('destroying friends');
+      cancel();
+    },
+  ];
+});
+
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is the result of
 // user's `selectionSet` for the reader `{ email name { asString { uppercase } } }`. It is read inside its own boundary.
 // It is declared `@disposable` to show a field without `to` that returns a pair. Its cleanup releases nothing and only
@@ -179,22 +223,29 @@ export const Header = iso(`
 
 // The entrypoint. Its selection tests:
 // - One field constructed once and selected at two use sites with different braces under it: `user { email name {
-//   uppercase } }` in Header's braces and `user { name bestFriend { name } }` in HomePage's. Both use sites read the
-//   same constructed `user`. Its steps run once on the user's record and construct each field selected there once. Each
-//   reader's object is built from that run, so neither reader gets the other's field.
+//   asString { uppercase } } }` in Header's braces and `user { name bestFriend { name } friends { name } }` in
+//   HomePage's. Both use sites read the same constructed `user`. Its steps run once on the user's record and construct
+//   each field selected there once. Each reader's object is built from that run, so neither reader gets the other's
+//   field.
 // - The same structure one level down: `bestFriend { name }` under `user`. `bestFriend` sits on the user's record, has
 //   braces of its own, and has braces under it.
+// - A field that leads to a list of records: `friends { name }` under `user`. `name` is constructed once on each
+//   friend's record.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's
 //   braces.
 //
 // `data.Header` is Header's component. `data.user` is the result of user's `selectionSet` for HomePage's braces: the
-// name is read inside its own boundary, which suspends until /user answers. HomePage's value is its component.
+// name is read inside its own boundary, which suspends until /user answers. The friends' names are read inside one
+// boundary, which suspends until every friend's request has answered. HomePage's value is its component.
 export const HomePage = iso(`
   field Query.HomePage {
     Header
     user {
       name
       bestFriend {
+        name
+      }
+      friends {
         name
       }
     }
@@ -209,6 +260,15 @@ export const HomePage = iso(`
     }
     return readPromise(userData.bestFriend)?.name ?? 'No best friend';
   };
+  const FriendNames = () => {
+    const userData = readPromise(data.user);
+    if (userData == null) {
+      return 'No user';
+    }
+    return userData.friends
+      .map((friend) => readPromise(friend)?.name ?? 'No such user')
+      .join(', ');
+  };
   return () => (
     <main>
       <data.Header />
@@ -222,6 +282,12 @@ export const HomePage = iso(`
         Best friend:{' '}
         <Suspense fallback="Loading best friend...">
           <BestFriendName />
+        </Suspense>
+      </p>
+      <p>
+        Friends:{' '}
+        <Suspense fallback="Loading friends...">
+          <FriendNames />
         </Suspense>
       </p>
     </main>

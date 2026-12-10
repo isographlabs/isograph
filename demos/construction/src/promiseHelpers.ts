@@ -39,6 +39,7 @@ type FakeUser = {
   readonly name: string;
   readonly email: string;
   readonly bestFriendId: string;
+  readonly friendIds: ReadonlyArray<string>;
 };
 
 /** The signed-in user, whom `/user` returns. */
@@ -46,11 +47,29 @@ const currentUser: FakeUser = {
   name: 'Sam',
   email: 'sam@example.com',
   bestFriendId: '2',
+  friendIds: ['2', '3', '4'],
 };
 
 /** The users `/users/:id` returns, by id. */
 const usersById: { readonly [id: string]: FakeUser } = {
-  '2': { name: 'Mia', email: 'mia@example.com', bestFriendId: '1' },
+  '2': {
+    name: 'Mia',
+    email: 'mia@example.com',
+    bestFriendId: '1',
+    friendIds: [],
+  },
+  '3': {
+    name: 'Leo',
+    email: 'leo@example.com',
+    bestFriendId: '1',
+    friendIds: [],
+  },
+  '4': {
+    name: 'Zoe',
+    email: 'zoe@example.com',
+    bestFriendId: '1',
+    friendIds: [],
+  },
 };
 
 function respond(url: string): FakeUser | null {
