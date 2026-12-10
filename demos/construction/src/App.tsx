@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
-// const loadHomePage = iso(`entrypoint Query.HomePage`);
-// The Babel plugin would replace the literal with this import.
-import loadHomePage from './__isograph/Query/HomePage/entrypoint';
+import { iso } from './__isograph/iso';
 import type { Component } from './component';
 import { logEntries, subscribeToLog } from './log';
+
+// The Babel plugin replaces this call with an import of `__isograph/Query/HomePage/entrypoint.ts`.
+const loadHomePage = iso(`entrypoint Query.HomePage`);
 
 export function App() {
   const [HomePage, setHomePage] = useState<Component<{}> | null>(null);
@@ -11,7 +12,8 @@ export function App() {
   // Constructs the entrypoint once, after the first render. Construction starts the /user request; the cleanup calls
   // every field's cleanup, which cancels any request still in flight.
   useEffect(() => {
-    const [value, cleanup] = loadHomePage();
+    // The entrypoint takes the Query record, which is backed by null.
+    const [value, cleanup] = loadHomePage(null);
     setHomePage(() => value);
     return cleanup;
   }, []);

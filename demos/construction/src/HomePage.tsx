@@ -1,6 +1,7 @@
-// Query.HomePage and every entity and field its selection reaches. Each field is written as its author writes it, in
-// an `iso` call that gives the field's function its types. `__isograph/iso.ts` stands in for the generated file. There
-// is no compiler, no Babel plugin and no schema: every entity and every field, scalars included, is declared here.
+// Query.HomePage and every entity and field its selection reaches. Each field is written as its author writes it, in a
+// call of the iso function. The compiler generates `__isograph/` from these literals, and the overload of the iso
+// function it generates for a literal gives the field's function its types. The Babel plugin replaces each call with
+// the function it is given. There is no schema: every entity and every field, scalars included, is declared here.
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
 // field declared without `to` returns its value, and no reader writes braces under it. A field declared with `to`
