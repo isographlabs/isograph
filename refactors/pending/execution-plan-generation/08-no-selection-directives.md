@@ -12,7 +12,7 @@ Upstream has no `entity` literal. The pattern is i2's `EntrypointDeclaration`, w
 
 ```ts
 // src/Page.ts
-iso(`field Query.Page { user @loadable }`)   // `@loadable`: data did not match ... (the serde message), on the directive list
+iso(`field Query.Page { user @loadable }`)   // `@loadable`: unknown field `loadable`, there are no fields (the serde message), on the directive list
 iso(`field Query.Page2 { missing @loadable }`) // `@loadable`: the same error, then `missing`: Field `Query.missing` is not defined.
 iso(`entity Owner @bar`)                       // `@bar`: the same error, on the directive list. `Owner` is defined: hover, go-to-definition and `field Owner.x` work.
 ```
@@ -84,6 +84,8 @@ pub enum IsographFieldDirectiveListParent<'a> {
 ```
 
 The order of a directive list and the line break after it is `parse_entrypoint`'s. `consume_directives` is unchanged, so the `@` and the directive name get the semantic tokens they get elsewhere. If the formatter, the semantic tokens or position resolution need a change that this section does not list for `entity Foo @bar` to behave as `entrypoint Query.Page @bar` does, stop and ask.
+
+`docs-website/docs/design-docs/mental-model.md`, section Argument: the sentences "`@loadable(lazyLoadArtifact: true)` passes `lazyLoadArtifact` set to `true`. v1 supports no directive: the iso parser parses each directive and reports `unexpected directive` on its span." become "`@name(flag: true)` passes `flag` set to `true`. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection."
 
 `docs-website/docs/design-docs/mental-model.md`, section EntityDeclaration: the sentence "The parser accepts `entity` followed by the entity name and nothing else; a description, directives, or a body are not part of the grammar yet." becomes "The parser accepts `entity`, the entity name, and an optional directive list; validation accepts no directive there. A description or a body is not part of the grammar yet."
 
