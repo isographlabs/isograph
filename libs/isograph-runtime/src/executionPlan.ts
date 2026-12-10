@@ -176,7 +176,7 @@ type RunnableDisposableOpaqueField = (
   input: FieldInput,
 ) => ItemCleanupPair<unknown>;
 
-export function loadEntrypoint(
+export function executeEntrypoint(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,

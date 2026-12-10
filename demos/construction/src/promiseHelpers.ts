@@ -1,5 +1,5 @@
 // The PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on PromiseWrapper, not on
-// loadEntrypoint: the runtime knows nothing about time.
+// executeEntrypoint: the runtime knows nothing about time.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   NOT_SET,

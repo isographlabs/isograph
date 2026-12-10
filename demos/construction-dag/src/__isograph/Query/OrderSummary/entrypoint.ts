@@ -3,15 +3,15 @@
 // module.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
-  loadEntrypoint,
+  executeEntrypoint,
   type PromiseWrapper,
   type VariableName,
 } from '@isograph/runtime';
 import executionPlan from './execution_plan.ts';
 
-// `loadEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, OrderSummary's value.
+// `executeEntrypoint` returns `unknown`. The compiler knows the entrypoint field's output type, OrderSummary's value.
 export default (variables: { readonly orderId: string }) =>
-  loadEntrypoint(
+  executeEntrypoint(
     executionPlan(),
     {
       ['orderId' as VariableName]: variables.orderId,

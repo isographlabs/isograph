@@ -1,8 +1,8 @@
 // A copy of demos/construction/src/promiseHelpers.ts, so this demo imports nothing from that one, with
 // `mapNullablePromiseWrapper` copied from demos/construction/src/HomePage.tsx. The `selectionSet` function of the `to
 // User` fields, the PromiseWrapper helpers the construction sketch assumes, and a fake fetch. They depend on
-// PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. A `selectionSet` function belongs to the
-// type of a value, not to a field.
+// PromiseWrapper, not on executeEntrypoint: the runtime knows nothing about time. A `selectionSet` function belongs to
+// the type of a value, not to a field.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   NOT_SET,

@@ -32,12 +32,12 @@ const mapListOfNullablePromiseWrappers =
       ),
     );
 
-// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the list
-// is the business of the field's `selectionSet` function. The ids are on the user's record, so the list exists as soon
-// as the field does. Each friend is its own request, and all friends start in parallel when the field is constructed.
-// The value is one PromiseWrapper of the friend's JSON per id, and `selectionSet` runs the selection set written under
-// `friends` on each friend's record once it arrives. The cleanup cancels every request that has not ended; the runtime
-// disposes the fields it constructed on each friend's record.
+// A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
+// list is the business of the field's `selectionSet` function. The ids are on the user's record, so the list exists as
+// soon as the field does. Each friend is its own request, and all friends start in parallel when the field is
+// constructed. The value is one PromiseWrapper of the friend's JSON per id, and `selectionSet` runs the selection set
+// written under `friends` on each friend's record once it arrives. The cleanup cancels every request that has not
+// ended; the runtime disposes the fields it constructed on each friend's record.
 
 // export const friends = iso(`
 //   field User.friends to Array<User> @disposable

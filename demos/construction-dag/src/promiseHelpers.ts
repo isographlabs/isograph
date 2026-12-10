@@ -1,6 +1,6 @@
 // The `selectionSet` function of the `to Order` field, the PromiseWrapper helpers the fields use, and a fake fetch.
-// They depend on PromiseWrapper, not on loadEntrypoint: the runtime knows nothing about time. A `selectionSet` function
-// belongs to the type of a value, not to a field. mapPromiseWrapper and chainDisposable are copied from the
+// They depend on PromiseWrapper, not on executeEntrypoint: the runtime knows nothing about time. A `selectionSet`
+// function belongs to the type of a value, not to a field. mapPromiseWrapper and chainDisposable are copied from the
 // construction demo.
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {

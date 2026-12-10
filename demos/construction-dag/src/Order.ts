@@ -136,12 +136,12 @@ const mapList =
   <T>(read: (record: R) => T): ReadonlyArray<T> =>
     list.map((record) => read(record));
 
-// A list. loadEntrypoint constructs it once, like any other field, and does not know that its value is a list: the list
-// is the business of the field's `selectionSet` function. The lines are on the order's record. For each line, the field
-// starts the product fetch when it is constructed, so the product fetches start in parallel. The value is one OrderLine
-// record per line, whose backing data holds that fetch, and `selectionSet` runs the selection set written under `lines`
-// on each of them. The cleanup cancels every fetch that has not ended; the runtime disposes the fields it constructed
-// on each line's record.
+// A list. executeEntrypoint constructs it once, like any other field, and does not know that its value is a list: the
+// list is the business of the field's `selectionSet` function. The lines are on the order's record. For each line, the
+// field starts the product fetch when it is constructed, so the product fetches start in parallel. The value is one
+// OrderLine record per line, whose backing data holds that fetch, and `selectionSet` runs the selection set written
+// under `lines` on each of them. The cleanup cancels every fetch that has not ended; the runtime disposes the fields it
+// constructed on each line's record.
 
 // export const lines = iso(`
 //   field Order.lines to Array<OrderLine> @disposable
