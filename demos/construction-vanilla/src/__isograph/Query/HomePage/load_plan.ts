@@ -25,7 +25,7 @@ export default (): LoadPlan =>
       kind: 'ConstructPointer',
       field: user,
       args: [],
-      dataIndex: null,
+      dataValueIndex: null,
       nested: {
         // on the user's record
         steps: [
@@ -34,7 +34,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: avatarUrl,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
           },
           // value 1. Avatar's braces: { avatarUrl }
           {
@@ -46,14 +46,14 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: Avatar,
             args: [],
-            dataIndex: 1,
+            dataValueIndex: 1,
           },
           // value 3
           {
             kind: 'ConstructField',
             field: bestFriendId,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
           },
           // value 4. bestFriend's braces: { bestFriendId }
           {
@@ -65,7 +65,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: bestFriend,
             args: [],
-            dataIndex: 4,
+            dataValueIndex: 4,
             nested: {
               // on the best friend's record
               steps: [
@@ -74,14 +74,14 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: name,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructField',
                   field: avatarUrl,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 2. image's braces: { avatarUrl }
                 {
@@ -93,7 +93,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: image,
                   args: [],
-                  dataIndex: 2,
+                  dataValueIndex: 2,
                 },
                 // value 4. FriendAvatar's braces: { image }
                 {
@@ -105,7 +105,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: FriendAvatar,
                   args: [],
-                  dataIndex: 4,
+                  dataValueIndex: 4,
                 },
                 // value 6. FriendCard's braces: { name FriendAvatar }
                 {
@@ -120,7 +120,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: FriendCard,
                   args: [],
-                  dataIndex: 6,
+                  dataValueIndex: 6,
                 },
               ],
               readers: [
@@ -137,7 +137,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: friends,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
             nested: {
               // on each friend's record
               steps: [
@@ -146,14 +146,14 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: name,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructField',
                   field: avatarUrl,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 2. image's braces: { avatarUrl }
                 {
@@ -165,7 +165,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: image,
                   args: [],
-                  dataIndex: 2,
+                  dataValueIndex: 2,
                 },
                 // value 4. FriendAvatar's braces: { image }
                 {
@@ -177,7 +177,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: FriendAvatar,
                   args: [],
-                  dataIndex: 4,
+                  dataValueIndex: 4,
                 },
                 // value 6. FriendCard's braces: { name FriendAvatar }
                 {
@@ -192,7 +192,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: FriendCard,
                   args: [],
-                  dataIndex: 6,
+                  dataValueIndex: 6,
                 },
               ],
               readers: [
@@ -228,6 +228,6 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: HomePage,
       args: [],
-      dataIndex: 1,
+      dataValueIndex: 1,
     },
   ]);

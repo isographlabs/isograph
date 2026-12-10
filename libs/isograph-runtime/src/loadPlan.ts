@@ -7,14 +7,14 @@ type LoadPlanStep = ConstructFieldStep | ConstructPointerStep | BuildDataStep;
 
 /**
  * Calls the function of a field declared without `to` and appends the value it returns to the plan's values. No reader
- * writes braces under such a field. `dataIndex` is the position, among the plan's values, of the object for the
+ * writes braces under such a field. `dataValueIndex` is the position, among the plan's values, of the object for the
  * field's own braces.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn;
   readonly args: Args;
-  readonly dataIndex: number | null;
+  readonly dataValueIndex: number | null;
 };
 
 /**
@@ -29,7 +29,7 @@ type ConstructPointerStep = {
   readonly kind: 'ConstructPointer';
   readonly field: PointerFn;
   readonly args: Args;
-  readonly dataIndex: number | null;
+  readonly dataValueIndex: number | null;
   readonly nested: {
     readonly steps: LoadPlan;
     readonly readers: ReadonlyArray<
@@ -156,7 +156,8 @@ function runPlan(
     switch (step.kind) {
       case 'ConstructField': {
         const [value, cleanup] = (step.field as RunnableField)({
-          data: step.dataIndex == null ? null : values[step.dataIndex],
+          data:
+            step.dataValueIndex == null ? null : values[step.dataValueIndex],
           parameters: substitute(step.args, variables),
           self: record,
         });
@@ -166,7 +167,8 @@ function runPlan(
       }
       case 'ConstructPointer': {
         const [map, cleanup] = (step.field as RunnablePointer)({
-          data: step.dataIndex == null ? null : values[step.dataIndex],
+          data:
+            step.dataValueIndex == null ? null : values[step.dataValueIndex],
           parameters: substitute(step.args, variables),
           self: record,
         });

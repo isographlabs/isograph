@@ -23,7 +23,7 @@ import {
 // Every field that any reader selects on the record has exactly one of these two steps, so they are the merged
 // selection set.
 // A BuildData step appends the object for a field's own braces. A later step receives it as `data` through
-// `dataIndex`.
+// `dataValueIndex`.
 // A selection gives its alias the value at `valueIndex`. The root plan's result is its last value, which is the
 // entrypoint's field.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
@@ -38,7 +38,7 @@ export default (): LoadPlan =>
       kind: 'ConstructPointer',
       field: user,
       args: [],
-      dataIndex: null,
+      dataValueIndex: null,
       nested: {
         // on the user's record
         steps: [
@@ -47,7 +47,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: name,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
             nested: {
               // on the name's record
               steps: [
@@ -56,7 +56,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructPointer',
                   field: asString,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                   nested: {
                     // on the string's record
                     steps: [
@@ -65,7 +65,7 @@ export default (): LoadPlan =>
                         kind: 'ConstructPointer',
                         field: uppercase,
                         args: [],
-                        dataIndex: null,
+                        dataValueIndex: null,
                         nested: null,
                       },
                     ],
@@ -95,7 +95,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: email,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
             nested: null,
           },
           // value 3
@@ -103,7 +103,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: bestFriendId,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
             nested: null,
           },
           // value 4. bestFriend's braces: { bestFriendId }
@@ -116,7 +116,7 @@ export default (): LoadPlan =>
             kind: 'ConstructPointer',
             field: bestFriend,
             args: [],
-            dataIndex: 4,
+            dataValueIndex: 4,
             nested: {
               // on the best friend's record
               steps: [
@@ -125,7 +125,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructPointer',
                   field: name,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                   nested: null,
                 },
               ],
@@ -169,7 +169,7 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: Header,
       args: [],
-      dataIndex: 2,
+      dataValueIndex: 2,
     },
     // value 4. HomePage's braces: { Header user { name bestFriend { name } } }
     {
@@ -184,6 +184,6 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: HomePage,
       args: [],
-      dataIndex: 4,
+      dataValueIndex: 4,
     },
   ]);

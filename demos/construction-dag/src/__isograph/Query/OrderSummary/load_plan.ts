@@ -29,7 +29,7 @@ export default (): LoadPlan =>
       kind: 'ConstructPointer',
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
-      dataIndex: null,
+      dataValueIndex: null,
       nested: {
         // on the order's record
         steps: [
@@ -38,14 +38,14 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: customer,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
           },
           // value 1
           {
             kind: 'ConstructPointer',
             field: lines,
             args: [],
-            dataIndex: null,
+            dataValueIndex: null,
             nested: {
               // on each line's record
               steps: [
@@ -54,14 +54,14 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: unitPrice,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructField',
                   field: quantity,
                   args: [],
-                  dataIndex: null,
+                  dataValueIndex: null,
                 },
                 // value 2. lineTotal's braces: { unitPrice quantity }
                 {
@@ -76,7 +76,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: lineTotal,
                   args: [],
-                  dataIndex: 2,
+                  dataValueIndex: 2,
                 },
               ],
               readers: [
@@ -98,7 +98,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: subtotal,
             args: [],
-            dataIndex: 2,
+            dataValueIndex: 2,
           },
           // value 4. tax's braces: { subtotal }
           {
@@ -110,7 +110,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: tax,
             args: [],
-            dataIndex: 4,
+            dataValueIndex: 4,
           },
           // value 6. total's braces: { subtotal tax }
           {
@@ -125,14 +125,14 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: total,
             args: [],
-            dataIndex: 6,
+            dataValueIndex: 6,
           },
           // value 8
           {
             kind: 'ConstructField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-            dataIndex: null,
+            dataValueIndex: null,
           },
           // value 9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
           {
@@ -147,7 +147,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-            dataIndex: 9,
+            dataValueIndex: 9,
           },
         ],
         readers: [
@@ -177,6 +177,6 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: OrderSummary,
       args: [],
-      dataIndex: 1,
+      dataValueIndex: 1,
     },
   ]);
