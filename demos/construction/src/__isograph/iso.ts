@@ -27,7 +27,7 @@ type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> exten
 
 /**
  * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity it leads to. The
- * field's function decides what its two functions return.
+ * field's function decides what its three functions return.
  */
 type IdentityWithInputTo<TInput, TRecord> = <TConstructedField extends ConstructedField<TRecord>>(
   field: (input: TInput) => TConstructedField,

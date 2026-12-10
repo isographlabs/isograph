@@ -13,7 +13,7 @@ type ExecutionPlanStep =
   | ConstructDisposableOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to` and without `@disposable`. The function returns two functions.
+ * Calls the function of a field declared with `to` and without `@disposable`. The function returns three functions.
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
@@ -35,8 +35,8 @@ type ConstructFieldStep = {
 };
 
 /**
- * A `ConstructField` step for a field declared `@disposable`. The function returns the two functions in a pair with a
- * cleanup.
+ * A `ConstructField` step for a field declared `@disposable`. The function returns the three functions in a pair with
+ * a cleanup.
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
@@ -49,8 +49,8 @@ type ConstructDisposableFieldStep = {
 
 /**
  * Calls the function of a field declared without `to` and without `@disposable`, and appends the value the function
- * returns. No reader writes braces under such a field. `data` is the field's own braces, which read the
- * plan's values, or null when the field has none.
+ * returns. No reader writes braces under such a field. `data` is the field's own braces, which read the plan's values,
+ * or null when the field has none.
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
