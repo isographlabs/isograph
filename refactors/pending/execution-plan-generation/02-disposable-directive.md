@@ -149,7 +149,15 @@ Every exhaustive match on `AstError` gets the new variant beside `LoadableArgume
 
 ## Tests
 
-This step adds no test. No existing test uses `@disposable`, and the tests that assert `unexpected directive` on a declaration use `@updatable` or `@loadable`, which stay unexpected (`a_field_directive_sits_between_the_target_and_the_description`, `loadable_on_a_declaration_is_unexpected`, `an_entrypoint_directive_is_unexpected`). If an existing test fails, the step stops and reports the test.
+No existing test uses `@disposable`, and the tests that assert `unexpected directive` on a declaration use `@updatable` or `@loadable`, which stay unexpected (`a_field_directive_sits_between_the_target_and_the_description`, `loadable_on_a_declaration_is_unexpected`, `an_entrypoint_directive_is_unexpected`). If an existing test fails, the step stops and reports the test.
+
+Added, in the `tests` module of `parse_iso_literal.rs`, written as the three tests above are:
+
+- `field Query.user to User @disposable` has no error, and its `directive_set` has one directive named `disposable`.
+- `field Query.Header @disposable { user }` has no error and one selection.
+- `field Query.user @disposable(x: 1)` has exactly the error `DisposableArguments`, located on `(x: 1)`.
+- `entrypoint Query.HomePage @disposable` has exactly the error `UnexpectedDirective`.
+- `field Query.X { user @disposable }` has exactly the error `UnexpectedDirective`.
 
 ## Checks
 
