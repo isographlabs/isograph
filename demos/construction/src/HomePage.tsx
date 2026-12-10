@@ -3,13 +3,14 @@
 // is no compiler, no Babel plugin and no schema: every entity and every field, scalars included, is declared here.
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
-// field declared without `to` returns `[value, cleanup]`, and no reader writes braces under it. A field declared with
-// `to` returns `[{ noSelectionSet, selectionSet }, cleanup]`. `noSelectionSet` returns what a reader that wrote no
-// braces under the field gets. `selectionSet` is called once for each reader that wrote braces. It receives that
-// reader's `read` function, calls it on each record the field leads to, and returns that reader's result. The runtime
-// constructs the fields under this field on a record the first time a reader reads that record, and every reader's
-// object for that record is built from that one construction. `selectionSet` hands every reader the same record value,
-// and the field does not call `read` after its cleanup ran.
+// field declared without `to` returns its value, and no reader writes braces under it. A field declared with `to`
+// returns `{ noSelectionSet, selectionSet }`. `noSelectionSet` returns what a reader that wrote no braces under the
+// field gets. `selectionSet` is called once for each reader that wrote braces. It receives that reader's `read`
+// function, calls it on each record the field leads to, and returns that reader's result. The runtime constructs the
+// fields under this field on a record the first time a reader reads that record, and every reader's object for that
+// record is built from that one construction. `selectionSet` hands every reader the same record value, and the field
+// does not call `read` after its cleanup ran. A field declared `@disposable` returns a pair of what it would otherwise
+// return and a cleanup. A field without the directive has no cleanup.
 import {
   applyDirectly,
   type PromiseWrapper,
@@ -57,7 +58,7 @@ export const Name = iso(`entity Name`)<string>();
 // nothing is constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of
 // whether there is a user.
 export const user = iso(`
-  field Query.user to User
+  field Query.user to User @disposable
 `)(() => {
   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
   return [
@@ -80,7 +81,7 @@ export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
   log('constructing name');
-  return [applyDirectly(self.name), () => log('destroying name')];
+  return applyDirectly(self.name, self.name);
 });
 
 // A pointer from a Name record to the String record that is the same string.
@@ -88,7 +89,7 @@ export const asString = iso(`
   field Name.asString to String
 `)(({ self }) => {
   log('constructing asString');
-  return [applyDirectly(self), () => log('destroying asString')];
+  return applyDirectly(self, self);
 });
 
 // A field on String. Its record is the string, which arrives as `self`.
@@ -97,7 +98,7 @@ export const uppercase = iso(`
 `)(({ self }) => {
   log('constructing uppercase');
   const uppercased = self.toUpperCase();
-  return [applyDirectly(uppercased), () => log('destroying uppercase')];
+  return applyDirectly(uppercased, uppercased);
 });
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
@@ -105,7 +106,7 @@ export const email = iso(`
   field User.email to String
 `)(({ self }) => {
   log('constructing email');
-  return [applyDirectly(self.email), () => log('destroying email')];
+  return applyDirectly(self.email, self.email);
 });
 
 // Selected in bestFriend's own braces.
@@ -113,17 +114,14 @@ export const bestFriendId = iso(`
   field User.bestFriendId to String
 `)(({ self }) => {
   log('constructing bestFriendId');
-  return [
-    applyDirectly(self.bestFriendId),
-    () => log('destroying bestFriendId'),
-  ];
+  return applyDirectly(self.bestFriendId, self.bestFriendId);
 });
 
 // A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces, `{
 // bestFriendId }`, are built on the user's record and arrive as `data`. It leads to its record the way `user` does, so
 // it has the same `selectionSet`, and a reader without braces gets a wrapper of whether there is a best friend.
 export const bestFriend = iso(`
-  field User.bestFriend to User {
+  field User.bestFriend to User @disposable {
     bestFriendId
   }
 `)(({ data }) => {
@@ -164,7 +162,7 @@ export const Header = iso(`
       ? 'No user'
       : `${userData.name.asString.uppercase} (${userData.email})`;
   };
-  const component = () => (
+  return () => (
     <p>
       Header:{' '}
       <Suspense fallback="Loading user...">
@@ -172,7 +170,6 @@ export const Header = iso(`
       </Suspense>
     </p>
   );
-  return [component, () => log('destroying Header')];
 });
 
 // The entrypoint. Its selection tests:
@@ -207,7 +204,7 @@ export const HomePage = iso(`
     }
     return readPromise(userData.bestFriend)?.name ?? 'No best friend';
   };
-  const component = () => (
+  return () => (
     <main>
       <data.Header />
       <p>
@@ -224,5 +221,4 @@ export const HomePage = iso(`
       </p>
     </main>
   );
-  return [component, () => log('destroying HomePage')];
 });

@@ -3,43 +3,75 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 /** The steps that run, in order, on one record. */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
-type ExecutionPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
+type ExecutionPlanStep =
+  | ConstructFieldStep
+  | ConstructDisposableFieldStep
+  | ConstructOpaqueFieldStep
+  | ConstructDisposableOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to`, then calls the two functions it returns: `noSelectionSet` for a
- * reader that wrote no braces under the field, and `selectionSet` once for each reader that wrote braces.
+ * Calls the function of a field declared with `to` and without `@disposable`. The function returns two functions,
+ * which the step calls: `noSelectionSet` for a reader that wrote no braces under the field, and `selectionSet` once
+ * for each reader that wrote braces.
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
- *
- * `nested` is null when every reader wrote no braces under the field. The step's value is then what `noSelectionSet`
- * returns. Otherwise `steps` is the plan for each record the field leads to, and `readers` lists the distinct readers:
- * one entry per distinct braces written under the field, and a `NoSelectionSet` entry when some reader wrote none. The
- * step's value is then an array with one result per entry of `readers`.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly nested: {
-    readonly steps: ExecutionPlan;
-    readonly readers: ReadonlyArray<
-      | { readonly kind: 'NoSelectionSet' }
-      | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
-    >;
-  } | null;
+  readonly nested: Nested | null;
 };
 
 /**
- * Calls the function of a field declared without `to`. The step's value is the value the function returns. No reader
- * writes braces under such a field. `data` is the field's own braces, which read the plan's values, or null when the
- * field has none.
+ * A `ConstructField` step for a field declared `@disposable`. The function returns the two functions in a pair with a
+ * cleanup.
+ */
+type ConstructDisposableFieldStep = {
+  readonly kind: 'ConstructDisposableField';
+  readonly field: DisposableFieldFn;
+  readonly args: Args;
+  readonly data: SelectionSet | null;
+  readonly nested: Nested | null;
+};
+
+/**
+ * Calls the function of a field declared without `to` and without `@disposable`. The step's value is the value the
+ * function returns. No reader writes braces under such a field. `data` is the field's own braces, which read the
+ * plan's values, or null when the field has none.
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
+};
+
+/**
+ * A `ConstructOpaqueField` step for a field declared `@disposable`. The function returns the value in a pair with a
+ * cleanup.
+ */
+type ConstructDisposableOpaqueFieldStep = {
+  readonly kind: 'ConstructDisposableOpaqueField';
+  readonly field: DisposableOpaqueFieldFn;
+  readonly args: Args;
+  readonly data: SelectionSet | null;
+};
+
+/**
+ * What readers wrote in braces under a field declared with `to`. A step's `nested` is null when every reader wrote no
+ * braces under the field, and the step's value is then what `noSelectionSet` returns. Otherwise `steps` is the plan
+ * for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct braces written
+ * under the field, and a `NoSelectionSet` entry when some reader wrote none. The step's value is then an array with
+ * one result per entry of `readers`.
+ */
+type Nested = {
+  readonly steps: ExecutionPlan;
+  readonly readers: ReadonlyArray<
+    | { readonly kind: 'NoSelectionSet' }
+    | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
+  >;
 };
 
 declare const selectionNameBrand: unique symbol;
@@ -112,23 +144,37 @@ export type FieldMap<R> = {
 
 /**
  * What a field declared with `to` constructs when its record is there at construction: a reader that wrote no braces
- * gets the record itself, and a reader that wrote braces gets its object for the record.
+ * gets `value`, and a reader that wrote braces gets its object for `record`.
  */
-export const applyDirectly = <R>(record: R): FieldMap<R> => ({
-  noSelectionSet: () => record,
+export const applyDirectly = <R>(value: unknown, record: R): FieldMap<R> => ({
+  noSelectionSet: () => value,
   selectionSet: (read) => read(record),
 });
 
-type OpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
-
-type FieldFn = (input: never) => ItemCleanupPair<{
+type UncheckedFieldMap = {
   readonly noSelectionSet: () => unknown;
   readonly selectionSet: (read: never) => unknown;
-}>;
+};
 
-type RunnableOpaqueField = (input: FieldInput) => ItemCleanupPair<unknown>;
+type FieldFn = (input: never) => UncheckedFieldMap;
 
-type RunnableField = (input: FieldInput) => ItemCleanupPair<FieldMap<unknown>>;
+type DisposableFieldFn = (input: never) => ItemCleanupPair<UncheckedFieldMap>;
+
+type OpaqueFieldFn = (input: never) => unknown;
+
+type DisposableOpaqueFieldFn = (input: never) => ItemCleanupPair<unknown>;
+
+type RunnableField = (input: FieldInput) => FieldMap<unknown>;
+
+type RunnableDisposableField = (
+  input: FieldInput,
+) => ItemCleanupPair<FieldMap<unknown>>;
+
+type RunnableOpaqueField = (input: FieldInput) => unknown;
+
+type RunnableDisposableOpaqueField = (
+  input: FieldInput,
+) => ItemCleanupPair<unknown>;
 
 export function loadEntrypoint(
   plan: ExecutionPlan,
@@ -141,8 +187,8 @@ export function loadEntrypoint(
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values, one per step. Appends each field's cleanup to
- * `cleanups`.
+ * Runs each step of `plan` on `record` and returns the plan's values, one per step. Appends the cleanup of each
+ * field declared `@disposable` to `cleanups`.
  */
 function runPlan(
   plan: ExecutionPlan,
@@ -152,74 +198,83 @@ function runPlan(
 ): ReadonlyArray<unknown> {
   const values: Array<unknown> = [];
   for (const step of plan) {
+    const input: FieldInput = {
+      data: step.data == null ? null : selectionData(step.data, values),
+      parameters: substitute(step.args, variables),
+      self: record,
+    };
     switch (step.kind) {
-      case 'ConstructOpaqueField': {
-        const [value, cleanup] = (step.field as RunnableOpaqueField)({
-          data: step.data == null ? null : selectionData(step.data, values),
-          parameters: substitute(step.args, variables),
-          self: record,
-        });
-        cleanups.push(cleanup);
-        values.push(value);
+      case 'ConstructField': {
+        const fieldMap = (step.field as RunnableField)(input);
+        values.push(fieldValue(fieldMap, step.nested, variables, cleanups));
         break;
       }
-      case 'ConstructField': {
-        const [fieldMap, cleanup] = (step.field as RunnableField)({
-          data: step.data == null ? null : selectionData(step.data, values),
-          parameters: substitute(step.args, variables),
-          self: record,
-        });
-        if (step.nested == null) {
-          cleanups.push(cleanup);
-          values.push(fieldMap.noSelectionSet());
-        } else {
-          const { steps: nestedSteps, readers: nestedReaders } = step.nested;
-          // The nested runs' cleanups stay at this field's position: they run before `cleanup`, and after the
-          // cleanups of the steps that run after this field.
-          const nestedCleanups: Array<CleanupFn> = [];
-          cleanups.push(() => {
-            disposeInReverse(nestedCleanups);
-            cleanup();
-          });
-          // The nested steps run on a record the first time a reader reads it. Every reader's object for that record
-          // is built from that one run.
-          const nestedValuesByRecord = new Map<
-            unknown,
-            ReadonlyArray<unknown>
-          >();
-          const nestedValuesOf = (target: unknown): ReadonlyArray<unknown> => {
-            let nestedValues = nestedValuesByRecord.get(target);
-            if (nestedValues === undefined) {
-              nestedValues = runPlan(
-                nestedSteps,
-                variables,
-                target,
-                nestedCleanups,
-              );
-              nestedValuesByRecord.set(target, nestedValues);
-            }
-            return nestedValues;
-          };
-          values.push(
-            nestedReaders.map((reader) => {
-              switch (reader.kind) {
-                case 'NoSelectionSet':
-                  return fieldMap.noSelectionSet();
-                case 'SelectionSet': {
-                  const { selectionSet } = reader;
-                  return fieldMap.selectionSet((target) =>
-                    selectionData(selectionSet, nestedValuesOf(target)),
-                  );
-                }
-              }
-            }),
-          );
-        }
+      case 'ConstructDisposableField': {
+        const [fieldMap, cleanup] = (step.field as RunnableDisposableField)(
+          input,
+        );
+        cleanups.push(cleanup);
+        values.push(fieldValue(fieldMap, step.nested, variables, cleanups));
+        break;
+      }
+      case 'ConstructOpaqueField': {
+        values.push((step.field as RunnableOpaqueField)(input));
+        break;
+      }
+      case 'ConstructDisposableOpaqueField': {
+        const [value, cleanup] = (step.field as RunnableDisposableOpaqueField)(
+          input,
+        );
+        cleanups.push(cleanup);
+        values.push(value);
         break;
       }
     }
   }
   return values;
+}
+
+/**
+ * The value of the step of a field declared with `to`. With `nested`, it appends to `cleanups` one cleanup that
+ * disposes the fields constructed under this field.
+ */
+function fieldValue(
+  fieldMap: FieldMap<unknown>,
+  nested: Nested | null,
+  variables: Variables,
+  cleanups: Array<CleanupFn>,
+): unknown {
+  if (nested == null) {
+    return fieldMap.noSelectionSet();
+  }
+  const { steps, readers } = nested;
+  // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
+  // cleanups of the steps that run after this field.
+  const nestedCleanups: Array<CleanupFn> = [];
+  cleanups.push(() => disposeInReverse(nestedCleanups));
+  // The nested steps run on a record the first time a reader reads it. Every reader's object for that record is built
+  // from that one run.
+  const nestedValuesByRecord = new Map<unknown, ReadonlyArray<unknown>>();
+  const nestedValuesOf = (target: unknown): ReadonlyArray<unknown> => {
+    let nestedValues = nestedValuesByRecord.get(target);
+    if (nestedValues === undefined) {
+      nestedValues = runPlan(steps, variables, target, nestedCleanups);
+      nestedValuesByRecord.set(target, nestedValues);
+    }
+    return nestedValues;
+  };
+  return readers.map((reader) => {
+    switch (reader.kind) {
+      case 'NoSelectionSet':
+        return fieldMap.noSelectionSet();
+      case 'SelectionSet': {
+        const { selectionSet } = reader;
+        return fieldMap.selectionSet((target) =>
+          selectionData(selectionSet, nestedValuesOf(target)),
+        );
+      }
+    }
+  });
 }
 
 function selectionData(

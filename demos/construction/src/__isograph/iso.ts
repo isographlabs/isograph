@@ -12,16 +12,22 @@ type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
 type MatchesWhitespaceAndString<TString extends string, T> = Whitespace<T> extends `${TString}${string}` ? T : never;
 
-/** A field declared with `to`. `TRecord` is the backing type of the entity it leads to. */
-type Field<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
+/** What a field declared with `to` constructs. `TRecord` is the backing type of the entity it leads to. */
+type Field<TInput, TRecord> = (input: TInput) => FieldMap<TRecord>;
+
+/** A field declared with `to` and `@disposable`. */
+type DisposableField<TInput, TRecord> = (input: TInput) => ItemCleanupPair<FieldMap<TRecord>>;
 
 /** The type of `iso` for a field declared with `to`. */
 type IdentityWithInputTo<TInput, TRecord> = (field: Field<TInput, TRecord>) => Field<TInput, TRecord>;
 
+/** The type of `iso` for a field declared with `to` and `@disposable`. */
+type DisposableIdentityWithInputTo<TInput, TRecord> = (
+  field: DisposableField<TInput, TRecord>,
+) => DisposableField<TInput, TRecord>;
+
 /** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
-type IdentityWithInput<TInput> = <TValue>(
-  field: (input: TInput) => ItemCleanupPair<TValue>,
-) => (input: TInput) => ItemCleanupPair<TValue>;
+type IdentityWithInput<TInput> = <TValue>(field: (input: TInput) => TValue) => (input: TInput) => TValue;
 
 /** The type of `iso` for an entity. The const it is assigned to has the entity's backing type. */
 type Entity = <TBacking>() => TBacking;
@@ -58,8 +64,8 @@ export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity String', 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Name', T>): Entity;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.user to User', T>,
-): IdentityWithInputTo<Input<typeof Query, null>, typeof User>;
+  literal: T & MatchesWhitespaceAndString<'field Query.user to User @disposable', T>,
+): DisposableIdentityWithInputTo<Input<typeof Query, null>, typeof User>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.name to Name', T>,
@@ -82,8 +88,8 @@ export function iso<T>(
 ): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field User.bestFriend to User', T>,
-): IdentityWithInputTo<Input<typeof User, User__bestFriend__data>, typeof User>;
+  literal: T & MatchesWhitespaceAndString<'field User.bestFriend to User @disposable', T>,
+): DisposableIdentityWithInputTo<Input<typeof User, User__bestFriend__data>, typeof User>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.Header', T>,

@@ -22,7 +22,7 @@ export default (): ExecutionPlan =>
   (executionPlan ??= [
     // step 0
     {
-      kind: 'ConstructField',
+      kind: 'ConstructDisposableField',
       field: user,
       args: [],
       data: null,
@@ -53,7 +53,7 @@ export default (): ExecutionPlan =>
           },
           // step 3
           {
-            kind: 'ConstructField',
+            kind: 'ConstructDisposableField',
             field: bestFriend,
             args: [],
             // bestFriend's braces: { bestFriendId }
@@ -77,7 +77,7 @@ export default (): ExecutionPlan =>
                 },
                 // step 2
                 {
-                  kind: 'ConstructOpaqueField',
+                  kind: 'ConstructDisposableOpaqueField',
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }
@@ -114,7 +114,7 @@ export default (): ExecutionPlan =>
           },
           // step 4
           {
-            kind: 'ConstructField',
+            kind: 'ConstructDisposableField',
             field: friends,
             args: [],
             data: null,
@@ -137,7 +137,7 @@ export default (): ExecutionPlan =>
                 },
                 // step 2
                 {
-                  kind: 'ConstructOpaqueField',
+                  kind: 'ConstructDisposableOpaqueField',
                   field: image,
                   args: [],
                   // image's braces: { avatarUrl }

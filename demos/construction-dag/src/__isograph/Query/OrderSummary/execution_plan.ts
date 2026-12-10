@@ -26,7 +26,7 @@ export default (): ExecutionPlan =>
   (executionPlan ??= [
     // step 0
     {
-      kind: 'ConstructField',
+      kind: 'ConstructDisposableField',
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
       data: null,
@@ -42,7 +42,7 @@ export default (): ExecutionPlan =>
           },
           // step 1
           {
-            kind: 'ConstructField',
+            kind: 'ConstructDisposableField',
             field: lines,
             args: [],
             data: null,
@@ -113,7 +113,7 @@ export default (): ExecutionPlan =>
           },
           // step 5
           {
-            kind: 'ConstructOpaqueField',
+            kind: 'ConstructDisposableOpaqueField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
             data: null,
@@ -148,7 +148,7 @@ export default (): ExecutionPlan =>
     },
     // step 1
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructDisposableOpaqueField',
       field: OrderSummary,
       args: [],
       // OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }

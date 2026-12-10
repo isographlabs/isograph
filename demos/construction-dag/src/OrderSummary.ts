@@ -14,7 +14,7 @@ import {
 // set.
 
 // export const OrderSummary = iso(`
-//   field Query.OrderSummary {
+//   field Query.OrderSummary @disposable {
 //     order(id: $orderId) {
 //       customer
 //       subtotal

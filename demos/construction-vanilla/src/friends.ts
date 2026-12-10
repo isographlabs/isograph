@@ -40,7 +40,7 @@ const mapListOfNullablePromiseWrappers =
 // disposes the fields it constructed on each friend's record.
 
 // export const friends = iso(`
-//   field User.friends to Array<User>
+//   field User.friends to Array<User> @disposable
 // `)(({
 //   self,
 // }: {

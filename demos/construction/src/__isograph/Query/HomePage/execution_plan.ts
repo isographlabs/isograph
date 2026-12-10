@@ -20,6 +20,8 @@ import {
 // braces under the field, and the step's value is the field's result for such a reader. Otherwise `nested.readers`
 // lists the field's readers, `nested.steps` is the plan for each record the field leads to, and the step's value is an
 // array with one result per reader. A SelectionSet reader's `selectionSet` reads the values of that nested plan.
+// ConstructDisposableField and ConstructDisposableOpaqueField are the same two steps for a field declared
+// `@disposable`, whose function returns a pair with a cleanup.
 // Every field that any reader selects on the record has exactly one step, so a plan's steps are the merged selection
 // set.
 // `data` is the field's own braces, or null when it has none. The field receives the object built from them.
@@ -35,7 +37,7 @@ export default (): ExecutionPlan =>
   (executionPlan ??= [
     // step 0
     {
-      kind: 'ConstructField',
+      kind: 'ConstructDisposableField',
       field: user,
       args: [],
       data: null,
@@ -108,7 +110,7 @@ export default (): ExecutionPlan =>
           },
           // step 3
           {
-            kind: 'ConstructField',
+            kind: 'ConstructDisposableField',
             field: bestFriend,
             args: [],
             // bestFriend's braces: { bestFriendId }

@@ -4,7 +4,8 @@
 // user writes, converted by hand. Each literal sits in a comment directly above the code it turns into; there is no
 // compiler and no Babel plugin. There is no schema: every entity and every field, scalars included, is declared in
 // these three files. The runtime knows nothing about time or about what fields return. A field declared without `to`
-// returns `[value, cleanup]`. A field declared with `to` returns `[{ noSelectionSet, selectionSet }, cleanup]`.
+// returns its value. A field declared with `to` returns `{ noSelectionSet, selectionSet }`. A field declared
+// `@disposable` returns a pair of that and a cleanup, and a field without the directive has no cleanup.
 // `noSelectionSet` returns what a reader that wrote no braces under the field gets. `selectionSet` is called once for
 // each reader that wrote braces, receives that reader's `read` function, and returns that reader's result. A field on
 // User receives the user's JSON as `self`. A field that points to a User record loads something that leads to that
@@ -49,7 +50,7 @@ export declare const User: {
 // and never hands over null.
 
 // export const user = iso(`
-//   field Query.user to User
+//   field Query.user to User @disposable
 // `)((): ItemCleanupPair<FieldMap<typeof User>> => {
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>('/user');
 //   return [
@@ -78,50 +79,31 @@ export const user = (): ItemCleanupPair<FieldMap<typeof User>> => {
 // export const bestFriendId = iso(`
 //   field User.bestFriendId
 // `)(
-//   ({
-//     self,
-//   }: {
-//     readonly self: typeof User;
-//   }): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}],
+//   ({ self }: { readonly self: typeof User }): string | null =>
+//     self.bestFriendId,
 // );
 export const bestFriendId = ({
   self,
 }: {
   readonly self: typeof User;
-}): ItemCleanupPair<string | null> => [self.bestFriendId, () => {}];
+}): string | null => self.bestFriendId;
 
 // export const name = iso(`
 //   field User.name
-// `)(
-//   ({ self }: { readonly self: typeof User }): ItemCleanupPair<string> => [
-//     self.name,
-//     () => {},
-//   ],
-// );
-export const name = ({
-  self,
-}: {
-  readonly self: typeof User;
-}): ItemCleanupPair<string> => [self.name, () => {}];
+// `)(({ self }: { readonly self: typeof User }): string => self.name);
+export const name = ({ self }: { readonly self: typeof User }): string =>
+  self.name;
 
 // export const avatarUrl = iso(`
 //   field User.avatarUrl
-// `)(
-//   ({ self }: { readonly self: typeof User }): ItemCleanupPair<string> => [
-//     self.avatarUrl,
-//     () => {},
-//   ],
-// );
-export const avatarUrl = ({
-  self,
-}: {
-  readonly self: typeof User;
-}): ItemCleanupPair<string> => [self.avatarUrl, () => {}];
+// `)(({ self }: { readonly self: typeof User }): string => self.avatarUrl);
+export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
+  self.avatarUrl;
 
 // The same type of value as `user`, so the same `selectionSet` function.
 
 // export const bestFriend = iso(`
-//   field User.bestFriend to User {
+//   field User.bestFriend to User @disposable {
 //     bestFriendId
 //   }
 // `)(({
@@ -200,30 +182,24 @@ function avatarImage(url: string, size: number): HTMLElement {
 //   data,
 // }: {
 //   readonly data: { readonly avatarUrl: string };
-// }): ItemCleanupPair<Component<{ size: number }>> => {
+// }): Component<{ size: number }> => {
 //   log('creating Avatar');
-//   return [
-//     ({ size }) => avatarImage(data.avatarUrl, size),
-//     () => log('destroying Avatar'),
-//   ];
+//   return ({ size }) => avatarImage(data.avatarUrl, size);
 // });
 export const Avatar = ({
   data,
 }: {
   readonly data: { readonly avatarUrl: string };
-}): ItemCleanupPair<Component<{ size: number }>> => {
+}): Component<{ size: number }> => {
   log('creating Avatar');
-  return [
-    ({ size }) => avatarImage(data.avatarUrl, size),
-    () => log('destroying Avatar'),
-  ];
+  return ({ size }) => avatarImage(data.avatarUrl, size);
 };
 
 // The field loads a PromiseWrapper of the image's URL, which resolves once the image is loaded, and returns that
 // wrapper.
 
 // export const image = iso(`
-//   field User.image {
+//   field User.image @disposable {
 //     avatarUrl
 //   }
 // `)(({
@@ -253,23 +229,17 @@ export const image = ({
 //   data,
 // }: {
 //   readonly data: { readonly image: PromiseWrapper<string> };
-// }): ItemCleanupPair<Component<{ size: number }>> => {
+// }): Component<{ size: number }> => {
 //   log('creating FriendAvatar');
-//   return [
-//     ({ size }) => avatarImage(readPromise(data.image), size),
-//     () => log('destroying FriendAvatar'),
-//   ];
+//   return ({ size }) => avatarImage(readPromise(data.image), size);
 // });
 export const FriendAvatar = ({
   data,
 }: {
   readonly data: { readonly image: PromiseWrapper<string> };
-}): ItemCleanupPair<Component<{ size: number }>> => {
+}): Component<{ size: number }> => {
   log('creating FriendAvatar');
-  return [
-    ({ size }) => avatarImage(readPromise(data.image), size),
-    () => log('destroying FriendAvatar'),
-  ];
+  return ({ size }) => avatarImage(readPromise(data.image), size);
 };
 
 // A friend in two stages. FriendCard is constructed once the friend's record exists, so `name` is there. The name shows
@@ -288,27 +258,24 @@ export const FriendAvatar = ({
 //     readonly name: string;
 //     readonly FriendAvatar: Component<{ size: number }>;
 //   };
-// }): ItemCleanupPair<Component<{ size: number }>> => {
+// }): Component<{ size: number }> => {
 //   log('creating FriendCard');
-//   return [
-//     ({ size }) =>
-//       element(
-//         'span',
-//         { display: 'flex', alignItems: 'center', gap: '8px' },
-//         element('span', { width: '40px' }, data.name),
-//         boundary(
-//           {
-//             width: '120px',
-//             height: `${size}px`,
-//             display: 'flex',
-//             alignItems: 'center',
-//           },
-//           'Loading image...',
-//           () => data.FriendAvatar({ size }),
-//         ),
+//   return ({ size }) =>
+//     element(
+//       'span',
+//       { display: 'flex', alignItems: 'center', gap: '8px' },
+//       element('span', { width: '40px' }, data.name),
+//       boundary(
+//         {
+//           width: '120px',
+//           height: `${size}px`,
+//           display: 'flex',
+//           alignItems: 'center',
+//         },
+//         'Loading image...',
+//         () => data.FriendAvatar({ size }),
 //       ),
-//     () => log('destroying FriendCard'),
-//   ];
+//     );
 // });
 export const FriendCard = ({
   data,
@@ -317,25 +284,22 @@ export const FriendCard = ({
     readonly name: string;
     readonly FriendAvatar: Component<{ size: number }>;
   };
-}): ItemCleanupPair<Component<{ size: number }>> => {
+}): Component<{ size: number }> => {
   log('creating FriendCard');
-  return [
-    ({ size }) =>
-      element(
-        'span',
-        { display: 'flex', alignItems: 'center', gap: '8px' },
-        element('span', { width: '40px' }, data.name),
-        boundary(
-          {
-            width: '120px',
-            height: `${size}px`,
-            display: 'flex',
-            alignItems: 'center',
-          },
-          'Loading image...',
-          () => data.FriendAvatar({ size }),
-        ),
+  return ({ size }) =>
+    element(
+      'span',
+      { display: 'flex', alignItems: 'center', gap: '8px' },
+      element('span', { width: '40px' }, data.name),
+      boundary(
+        {
+          width: '120px',
+          height: `${size}px`,
+          display: 'flex',
+          alignItems: 'center',
+        },
+        'Loading image...',
+        () => data.FriendAvatar({ size }),
       ),
-    () => log('destroying FriendCard'),
-  ];
+    );
 };
