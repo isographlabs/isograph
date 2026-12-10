@@ -8,6 +8,7 @@ import {
   Header,
   HomePage,
   name,
+  uppercase,
   user,
 } from '../../../HomePage';
 
@@ -39,15 +40,36 @@ export default (): LoadPlan =>
       nested: {
         // on the user's record
         steps: [
-          // value 0
+          // values 0 and 1
           {
             kind: 'ConstructField',
             field: name,
             args: [],
             dataIndex: null,
-            nested: null,
+            nested: {
+              // on the name's record
+              steps: [
+                // value 0
+                {
+                  kind: 'ConstructField',
+                  field: uppercase,
+                  args: [],
+                  dataIndex: null,
+                  nested: null,
+                },
+              ],
+              readers: [
+                // value 0. `name` without braces, in HomePage
+                { kind: 'NoSelectionSet' },
+                // value 1. The braces under `name` in Header: { uppercase }
+                {
+                  kind: 'SelectionSet',
+                  selectionSet: [{ alias: 'uppercase' as SelectionName, valueIndex: 0 }],
+                },
+              ],
+            },
           },
-          // value 1
+          // value 2
           {
             kind: 'ConstructField',
             field: email,
@@ -55,7 +77,7 @@ export default (): LoadPlan =>
             dataIndex: null,
             nested: null,
           },
-          // value 2
+          // value 3
           {
             kind: 'ConstructField',
             field: bestFriendId,
@@ -63,17 +85,17 @@ export default (): LoadPlan =>
             dataIndex: null,
             nested: null,
           },
-          // value 3. bestFriend's braces: { bestFriendId }
+          // value 4. bestFriend's braces: { bestFriendId }
           {
             kind: 'BuildData',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 2 }],
+            selectionSet: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
           },
-          // value 4
+          // value 5
           {
             kind: 'ConstructField',
             field: bestFriend,
             args: [],
-            dataIndex: 3,
+            dataIndex: 4,
             nested: {
               // on the best friend's record
               steps: [
@@ -87,7 +109,7 @@ export default (): LoadPlan =>
                 },
               ],
               readers: [
-                // value 4. The braces under `bestFriend` in HomePage: { name }
+                // value 5. The braces under `bestFriend` in HomePage: { name }
                 {
                   kind: 'SelectionSet',
                   selectionSet: [{ alias: 'name' as SelectionName, valueIndex: 0 }],
@@ -97,23 +119,26 @@ export default (): LoadPlan =>
           },
         ],
         readers: [
-          // value 0. The braces under `user` in Header: { email }
+          // value 0. The braces under `user` in Header: { email name { uppercase } }
           {
             kind: 'SelectionSet',
-            selectionSet: [{ alias: 'email' as SelectionName, valueIndex: 1 }],
+            selectionSet: [
+              { alias: 'email' as SelectionName, valueIndex: 2 },
+              { alias: 'name' as SelectionName, valueIndex: 1 },
+            ],
           },
           // value 1. The braces under `user` in HomePage: { name bestFriend { name } }
           {
             kind: 'SelectionSet',
             selectionSet: [
               { alias: 'name' as SelectionName, valueIndex: 0 },
-              { alias: 'bestFriend' as SelectionName, valueIndex: 4 },
+              { alias: 'bestFriend' as SelectionName, valueIndex: 5 },
             ],
           },
         ],
       },
     },
-    // value 2. Header's braces: { user { email } }
+    // value 2. Header's braces: { user { email name { uppercase } } }
     {
       kind: 'BuildData',
       selectionSet: [{ alias: 'user' as SelectionName, valueIndex: 0 }],

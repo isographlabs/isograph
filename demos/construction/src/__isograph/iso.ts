@@ -6,7 +6,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { FieldMap, PromiseWrapper } from '@isograph/runtime';
 import type { Component } from '../component';
-import type { Query, User } from '../HomePage';
+import type { Query, StringEntity, User } from '../HomePage';
 
 type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}` ? Whitespace<In> : In;
@@ -30,7 +30,10 @@ type Input<TSelf, TData> = {
 };
 
 type Query__Header__data = {
-  readonly user: PromiseWrapper<{ readonly email: string } | null>;
+  readonly user: PromiseWrapper<{
+    readonly email: string;
+    readonly name: { readonly uppercase: string };
+  } | null>;
 };
 
 type Query__HomePage__data = {
@@ -47,13 +50,19 @@ export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Query', T
 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity User', T>): Entity;
 
+export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity String', T>): Entity;
+
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.user to User', T>,
 ): IdentityWithInputTo<Input<typeof Query, null>, typeof User>;
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field User.name', T>,
-): IdentityWithInput<Input<typeof User, null>>;
+  literal: T & MatchesWhitespaceAndString<'field User.name to String', T>,
+): IdentityWithInputTo<Input<typeof User, null>, typeof StringEntity>;
+
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field String.uppercase to String', T>,
+): IdentityWithInputTo<Input<typeof StringEntity, null>, typeof StringEntity>;
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.email', T>,

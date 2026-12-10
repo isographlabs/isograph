@@ -18,7 +18,7 @@ import { iso } from './__isograph/iso';
 import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
-/** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
+/** The map of a value that is itself the record: a reader without braces gets the value. */
 const applyDirectly =
   <V,>(value: V): FieldMap<V> =>
   (readers) =>
@@ -32,8 +32,9 @@ const applyDirectly =
     });
 
 /**
- * The map of a wrapper of a nullable record: a reader with a selection set gets a wrapper of its object, or of null
- * when the record is null.
+ * The map of a wrapper of a nullable record. A reader without braces gets a wrapper of whether the record is present,
+ * and not the record's backing data. A reader with a selection set gets a wrapper of its object, or of null when the
+ * record is null.
  */
 const mapNullablePromiseWrapper =
   <R,>(wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
@@ -41,7 +42,7 @@ const mapNullablePromiseWrapper =
     readers.map((reader) => {
       switch (reader.kind) {
         case 'NoSelectionSet':
-          return wrapper;
+          return mapPromiseWrapper(wrapper, (record) => record != null);
         case 'SelectionSet':
           return mapPromiseWrapper(wrapper, (record) =>
             record == null ? null : reader.read(record),
@@ -52,7 +53,7 @@ const mapNullablePromiseWrapper =
 // An entity's backing data is the `self` its fields receive. The user exports the entity's literal as a const. Fields
 // and generated files import that const as a type and write `typeof User` for the backing type. There is no second
 // export of a type. The Query record is backed by null, and a User record by the user's JSON. Nothing reads the
-// const's value.
+// const's value, and its name is the author's choice: `StringEntity` avoids JavaScript's global `String`.
 export const Query = iso(`entity Query`)<null>();
 
 export const User = iso(`entity User`)<{
@@ -61,12 +62,15 @@ export const User = iso(`entity User`)<{
   readonly bestFriendId: string;
 }>();
 
+export const StringEntity = iso(`entity String`)<string>();
+
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed once, so /user is
-// fetched once. Its map gets two readers. The fields under `user` are constructed on the user's record once, when the
-// first reader reads it, and each reader's object is built from them.
+// `user { email name { uppercase } }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed
+// once, so /user is fetched once. Its map gets two readers. The fields under `user` are constructed on the user's
+// record once, when the first reader reads it, and each reader's object is built from them.
 // `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and nothing is
-// constructed under `user`.
+// constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of whether there is
+// a user.
 export const user = iso(`
   field Query.user to User
 `)(() => {
@@ -80,12 +84,23 @@ export const user = iso(`
   ];
 });
 
-// Selected under HomePage's `user`.
+// A pointer from a user's record to a String record, the user's name. HomePage selects it without braces and gets the
+// string. Header selects `name { uppercase }` and gets the object for those braces, built on the string. On the
+// user's record `name` therefore has two readers, one of each kind.
 export const name = iso(`
-  field User.name
+  field User.name to String
 `)(({ self }) => {
   log('constructing name');
   return [applyDirectly(self.name), () => log('destroying name')];
+});
+
+// A field on String. Its record is the string, which arrives as `self`.
+export const uppercase = iso(`
+  field String.uppercase to String
+`)(({ self }) => {
+  log('constructing uppercase');
+  const uppercased = self.toUpperCase();
+  return [applyDirectly(uppercased), () => log('destroying uppercase')];
 });
 
 // Selected under Header's `user`, so that Header's braces under `user` differ from HomePage's.
@@ -107,9 +122,9 @@ export const bestFriendId = iso(`
   ];
 });
 
-// A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces,
-// `{ bestFriendId }`, are built on the user's record and arrive as `data`. Its value has the same type as `user`'s, so
-// it has the same map.
+// A pointer from a user's record to another user's record, selected under HomePage's `user`. Its own braces, `{
+// bestFriendId }`, are built on the user's record and arrive as `data`. It leads to its record the way `user` does, so
+// it has the same map, and a reader without braces gets a wrapper of whether there is a best friend.
 export const bestFriend = iso(`
   field User.bestFriend to User {
     bestFriendId
@@ -128,34 +143,40 @@ export const bestFriend = iso(`
 });
 
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is the result of
-// user's map for the reader `{ email }`. The email is read inside its own boundary.
+// user's map for the reader `{ email name { uppercase } }`. It is read inside its own boundary.
 export const Header = iso(`
   field Query.Header {
     user {
       email
+      name {
+        uppercase
+      }
     }
   }
 `)(({ data }) => {
   log('creating Header');
-  const Email = () => readPromise(data.user)?.email ?? 'No user';
-  return [
-    applyDirectly(() => (
-      <p>
-        Header:{' '}
-        <Suspense fallback="Loading user...">
-          <Email />
-        </Suspense>
-      </p>
-    )),
-    () => log('destroying Header'),
-  ];
+  const Email = () => {
+    const userData = readPromise(data.user);
+    return userData == null
+      ? 'No user'
+      : `${userData.name.uppercase} (${userData.email})`;
+  };
+  const component = () => (
+    <p>
+      Header:{' '}
+      <Suspense fallback="Loading user...">
+        <Email />
+      </Suspense>
+    </p>
+  );
+  return [applyDirectly(component), () => log('destroying Header')];
 });
 
 // The entrypoint. Its selection tests:
-// - One field constructed once and selected at two use sites with different braces under it: `user { email }` in
-//   Header's braces and `user { name bestFriend { name } }` in HomePage's. Both use sites read the same constructed
-//   `user`. Its steps run once on the user's record and construct each field selected there once. Each reader's
-//   object is built from that run, so neither reader gets the other's field.
+// - One field constructed once and selected at two use sites with different braces under it: `user { email name {
+//   uppercase } }` in Header's braces and `user { name bestFriend { name } }` in HomePage's. Both use sites read the
+//   same constructed `user`. Its steps run once on the user's record and construct each field selected there once. Each
+//   reader's object is built from that run, so neither reader gets the other's field.
 // - The same structure one level down: `bestFriend { name }` under `user`. `bestFriend` sits on the user's record, has
 //   braces of its own, and has braces under it.
 // - A client field on Query selected by another: HomePage selects Header, which is constructed before HomePage's
@@ -183,24 +204,22 @@ export const HomePage = iso(`
     }
     return readPromise(userData.bestFriend)?.name ?? 'No best friend';
   };
-  return [
-    applyDirectly(() => (
-      <main>
-        <data.Header />
-        <p>
-          User:{' '}
-          <Suspense fallback="Loading user...">
-            <Name />
-          </Suspense>
-        </p>
-        <p>
-          Best friend:{' '}
-          <Suspense fallback="Loading best friend...">
-            <BestFriendName />
-          </Suspense>
-        </p>
-      </main>
-    )),
-    () => log('destroying HomePage'),
-  ];
+  const component = () => (
+    <main>
+      <data.Header />
+      <p>
+        User:{' '}
+        <Suspense fallback="Loading user...">
+          <Name />
+        </Suspense>
+      </p>
+      <p>
+        Best friend:{' '}
+        <Suspense fallback="Loading best friend...">
+          <BestFriendName />
+        </Suspense>
+      </p>
+    </main>
+  );
+  return [applyDirectly(component), () => log('destroying HomePage')];
 });
