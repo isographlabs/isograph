@@ -6,7 +6,7 @@ export type Component<TRenderProps> = (
   renderProps: TRenderProps,
 ) => HTMLElement;
 
-export type Style = Readonly<Partial<CSSStyleDeclaration>>;
+type Style = Readonly<Partial<CSSStyleDeclaration>>;
 
 /** A new `tag` element with `style` and `children`. */
 export function element<TTag extends keyof HTMLElementTagNameMap>(

@@ -3,7 +3,7 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-export type LoadPlanStep = ConstructFieldStep | BuildDataStep;
+type LoadPlanStep = ConstructFieldStep | BuildDataStep;
 
 /**
  * Calls a field's function once, then calls the function it returns with the field's readers. Each reader's result is
@@ -14,7 +14,7 @@ export type LoadPlanStep = ConstructFieldStep | BuildDataStep;
  * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
  * braces written under the field, and a `NoSelectionSet` entry when some reader wrote none.
  */
-export type ConstructFieldStep = {
+type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn;
   readonly args: Args;
@@ -32,7 +32,7 @@ export type ConstructFieldStep = {
  * Builds the object for a field's own braces and appends it to the plan's values. A later `ConstructField` step
  * receives it as `data`.
  */
-export type BuildDataStep = {
+type BuildDataStep = {
   readonly kind: 'BuildData';
   readonly selectionSet: SelectionSet;
 };
@@ -43,12 +43,12 @@ export type SelectionName = string & { readonly [selectionNameBrand]: true };
 declare const argumentNameBrand: unique symbol;
 export type ArgumentName = string & { readonly [argumentNameBrand]: true };
 
-export type Args = ReadonlyArray<{
+type Args = ReadonlyArray<{
   readonly name: ArgumentName;
   readonly value: ArgumentValue;
 }>;
 
-export type SelectionSet = ReadonlyArray<Selection>;
+type SelectionSet = ReadonlyArray<Selection>;
 
 /** What one alias of a selection-set object gets: the value at `valueIndex` among the values of the plan it reads. */
 type Selection = {
@@ -56,9 +56,9 @@ type Selection = {
   readonly valueIndex: number;
 };
 
-export type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
+type FieldParameters = { readonly [name: ArgumentName]: JsonValue };
 
-export type ArgumentValue =
+type ArgumentValue =
   | { readonly kind: 'Variable'; readonly name: VariableName }
   | { readonly kind: 'Literal'; readonly value: number | boolean | null }
   | { readonly kind: 'String'; readonly value: string }
@@ -71,9 +71,9 @@ export type ArgumentValue =
 declare const variableNameBrand: unique symbol;
 export type VariableName = string & { readonly [variableNameBrand]: true };
 
-export type Variables = { readonly [name: VariableName]: JsonValue };
+type Variables = { readonly [name: VariableName]: JsonValue };
 
-export type JsonValue =
+type JsonValue =
   | null
   | boolean
   | number
@@ -81,14 +81,14 @@ export type JsonValue =
   | ReadonlyArray<JsonValue>
   | { readonly [key: string]: JsonValue };
 
-export type FieldInput = {
+type FieldInput = {
   readonly data: unknown;
   readonly parameters: FieldParameters;
   readonly self: unknown;
 };
 
 /** What one reader of a field asked for. `NoSelectionSet` is a selection of the field without braces. */
-export type Reader<R> =
+type Reader<R> =
   | { readonly kind: 'NoSelectionSet' }
   | { readonly kind: 'SelectionSet'; readonly read: (record: R) => unknown };
 
@@ -103,7 +103,7 @@ export type FieldMap<R> = (
   readers: ReadonlyArray<Reader<R>>,
 ) => ReadonlyArray<unknown>;
 
-export type FieldFn = (
+type FieldFn = (
   input: never,
 ) => ItemCleanupPair<(readers: never) => ReadonlyArray<unknown>>;
 

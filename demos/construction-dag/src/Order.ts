@@ -116,10 +116,10 @@ export const exchangeRate = ({
   });
 
 /** A line in Order.subtotal's selection: the selection set `{ lineTotal }` on that line. */
-export type LineItem = { readonly lineTotal: PromiseWrapper<number> };
+type LineItem = { readonly lineTotal: PromiseWrapper<number> };
 
 /** The map of a list of records: a reader with a selection set gets a list with its object for each element. */
-export const mapList =
+const mapList =
   <R>(list: ReadonlyArray<R>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {

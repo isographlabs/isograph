@@ -2,7 +2,7 @@
 // so the log keeps no list of past entries.
 // The demo's log: fetchDisposable and the fields write to it, and main.ts shows it under the page. Each entry is
 // stamped with the milliseconds since this module was evaluated, which is when the app's script started.
-export type LogEntry = { readonly ms: number; readonly message: string };
+type LogEntry = { readonly ms: number; readonly message: string };
 
 const start = performance.now();
 const listeners = new Set<(entry: LogEntry) => void>();

@@ -1,6 +1,6 @@
 // The demo's log: fetchDisposable and the fields write to it, and the app shows it under the page. Each entry is
 // stamped with the milliseconds since this module was evaluated, which is when the app's script started.
-export type LogEntry = { readonly ms: number; readonly message: string };
+type LogEntry = { readonly ms: number; readonly message: string };
 
 const start = performance.now();
 let entries: ReadonlyArray<LogEntry> = [];

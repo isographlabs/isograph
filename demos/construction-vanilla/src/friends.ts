@@ -23,7 +23,7 @@ export type Friend = PromiseWrapper<{
  * The map of a list of wrappers of nullable records: a reader with a selection set gets a list with one wrapper per
  * element, of its object or of null.
  */
-export const mapListOfNullablePromiseWrappers =
+const mapListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {

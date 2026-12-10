@@ -19,7 +19,7 @@ import { log } from './log';
 import { fetchDisposable, mapPromiseWrapper } from './promiseHelpers';
 
 /** The map of a value that is itself the record: `name {}` gives `{}`, and `HomePage {}` gives `{}`. */
-export const applyDirectly =
+const applyDirectly =
   <V,>(value: V): FieldMap<V> =>
   (readers) =>
     readers.map((reader) => {
@@ -35,7 +35,7 @@ export const applyDirectly =
  * The map of a wrapper of a nullable record: a reader with a selection set gets a wrapper of its object, or of null
  * when the record is null.
  */
-export const mapNullablePromiseWrapper =
+const mapNullablePromiseWrapper =
   <R,>(wrapper: PromiseWrapper<R | null>): FieldMap<R> =>
   (readers) =>
     readers.map((reader) => {
