@@ -30,7 +30,7 @@ export default (): ExecutionPlan =>
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
       data: null,
-      noSelectionSet: false,
+      selectedWithoutSelectionSet: false,
       nested: {
         // on the order's record
         steps: [
@@ -47,7 +47,7 @@ export default (): ExecutionPlan =>
             field: lines,
             args: [],
             data: null,
-            noSelectionSet: false,
+            selectedWithoutSelectionSet: false,
             nested: {
               // on each line's record
               steps: [

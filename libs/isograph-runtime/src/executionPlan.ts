@@ -14,8 +14,8 @@ type ExecutionPlanStep =
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
- * `noSelectionSet` is true when some reader wrote no braces under the field. The step then calls the field's
- * `noSelectionSet` function once.
+ * `selectedWithoutSelectionSet` is true when some reader wrote no braces under the field. The step then calls the
+ * field's `noSelectionSet` function once.
  *
  * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
  * `noSelectionSet` function returns. Otherwise the step calls the field's `selectionSet` function once for each entry
@@ -27,7 +27,7 @@ type ConstructFieldStep = {
   readonly field: FieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly noSelectionSet: boolean;
+  readonly selectedWithoutSelectionSet: boolean;
   readonly nested: NestedPlan | null;
 };
 
@@ -40,7 +40,7 @@ type ConstructDisposableFieldStep = {
   readonly field: DisposableFieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
-  readonly noSelectionSet: boolean;
+  readonly selectedWithoutSelectionSet: boolean;
   readonly nested: NestedPlan | null;
 };
 
@@ -212,10 +212,10 @@ function runPlan(
         const fieldMap = (step.field as RunnableField)(input);
         values.push(
           step.nested == null
-            ? noSelectionSetValue(fieldMap, step.noSelectionSet)
+            ? noSelectionSetValue(fieldMap, step.selectedWithoutSelectionSet)
             : fieldValue(
                 fieldMap,
-                step.noSelectionSet,
+                step.selectedWithoutSelectionSet,
                 step.nested,
                 variables,
                 cleanups,
@@ -230,10 +230,10 @@ function runPlan(
         cleanups.push(cleanup);
         values.push(
           step.nested == null
-            ? noSelectionSetValue(fieldMap, step.noSelectionSet)
+            ? noSelectionSetValue(fieldMap, step.selectedWithoutSelectionSet)
             : fieldValue(
                 fieldMap,
-                step.noSelectionSet,
+                step.selectedWithoutSelectionSet,
                 step.nested,
                 variables,
                 cleanups,
@@ -261,9 +261,9 @@ function runPlan(
 /** The value of the step of a field declared with `to` under which no reader wrote braces. */
 function noSelectionSetValue(
   fieldMap: FieldMap<unknown>,
-  noSelectionSet: boolean,
+  selectedWithoutSelectionSet: boolean,
 ): unknown {
-  return noSelectionSet ? fieldMap.noSelectionSet() : undefined;
+  return selectedWithoutSelectionSet ? fieldMap.noSelectionSet() : undefined;
 }
 
 /**
@@ -273,7 +273,7 @@ function noSelectionSetValue(
  */
 function fieldValue(
   fieldMap: FieldMap<unknown>,
-  noSelectionSet: boolean,
+  selectedWithoutSelectionSet: boolean,
   nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
@@ -299,7 +299,7 @@ function fieldValue(
       selectionData(selectionSet, nestedValuesOf(target)),
     ),
   );
-  if (noSelectionSet) {
+  if (selectedWithoutSelectionSet) {
     results.push(fieldMap.noSelectionSet());
   }
   return results;

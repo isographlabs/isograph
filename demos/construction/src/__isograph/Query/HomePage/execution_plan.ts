@@ -16,9 +16,9 @@ import {
 // A plan is an array of steps that run in order on one record. Running it produces the plan's values, one per step.
 // A ConstructOpaqueField step calls the function of a field declared without `to`. Its value is the value the function
 // returns.
-// A ConstructField step calls the function of a field declared with `to`. `noSelectionSet` is true when some reader
-// wrote no braces under the field. With `nested: null`, no reader wrote braces, and the step's value is the field's
-// result for a reader without braces. Otherwise `nested.steps` is the plan for each record the field leads to,
+// A ConstructField step calls the function of a field declared with `to`. `selectedWithoutSelectionSet` is true when
+// some reader wrote no braces under the field. With `nested: null`, no reader wrote braces, and the step's value is the
+// field's result for a reader without braces. Otherwise `nested.steps` is the plan for each record the field leads to,
 // `nested.selectionSets` lists the distinct braces readers wrote under the field, and each reads the values of that
 // nested plan. The step's value is then an array with one result per selection set, followed by the result for a
 // reader without braces when there is one.
@@ -44,7 +44,7 @@ export default (): ExecutionPlan =>
       field: user,
       args: [],
       data: null,
-      noSelectionSet: false,
+      selectedWithoutSelectionSet: false,
       nested: {
         // on the user's record
         steps: [
@@ -55,7 +55,7 @@ export default (): ExecutionPlan =>
             args: [],
             data: null,
             // `name` without braces, in HomePage
-            noSelectionSet: true,
+            selectedWithoutSelectionSet: true,
             nested: {
               // on the name's record
               steps: [
@@ -65,7 +65,7 @@ export default (): ExecutionPlan =>
                   field: asString,
                   args: [],
                   data: null,
-                  noSelectionSet: false,
+                  selectedWithoutSelectionSet: false,
                   nested: {
                     // on the string's record
                     steps: [
@@ -75,7 +75,7 @@ export default (): ExecutionPlan =>
                         field: uppercase,
                         args: [],
                         data: null,
-                        noSelectionSet: true,
+                        selectedWithoutSelectionSet: true,
                         nested: null,
                       },
                     ],
@@ -98,7 +98,7 @@ export default (): ExecutionPlan =>
             field: email,
             args: [],
             data: null,
-            noSelectionSet: true,
+            selectedWithoutSelectionSet: true,
             nested: null,
           },
           // step 2
@@ -107,7 +107,7 @@ export default (): ExecutionPlan =>
             field: bestFriendId,
             args: [],
             data: null,
-            noSelectionSet: true,
+            selectedWithoutSelectionSet: true,
             nested: null,
           },
           // step 3
@@ -117,7 +117,7 @@ export default (): ExecutionPlan =>
             args: [],
             // bestFriend's braces: { bestFriendId }
             data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
-            noSelectionSet: false,
+            selectedWithoutSelectionSet: false,
             nested: {
               // on the best friend's record
               steps: [
@@ -127,7 +127,7 @@ export default (): ExecutionPlan =>
                   field: name,
                   args: [],
                   data: null,
-                  noSelectionSet: true,
+                  selectedWithoutSelectionSet: true,
                   nested: null,
                 },
               ],
