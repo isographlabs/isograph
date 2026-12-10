@@ -29,7 +29,7 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
-      dataValueIndex: null,
+      data: null,
       nested: {
         // on the order's record
         steps: [
@@ -38,14 +38,14 @@ export default (): LoadPlan =>
             kind: 'ConstructOpaqueField',
             field: customer,
             args: [],
-            dataValueIndex: null,
+            data: null,
           },
           // value 1
           {
             kind: 'ConstructField',
             field: lines,
             args: [],
-            dataValueIndex: null,
+            data: null,
             nested: {
               // on each line's record
               steps: [
@@ -54,100 +54,80 @@ export default (): LoadPlan =>
                   kind: 'ConstructOpaqueField',
                   field: unitPrice,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: quantity,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
-                // value 2. lineTotal's braces: { unitPrice quantity }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [
-                    { alias: 'unitPrice' as SelectionName, valueIndex: 0 },
-                    { alias: 'quantity' as SelectionName, valueIndex: 1 },
-                  ],
-                },
-                // value 3
+                // value 2
                 {
                   kind: 'ConstructOpaqueField',
                   field: lineTotal,
                   args: [],
-                  dataValueIndex: 2,
+                  // lineTotal's braces: { unitPrice quantity }
+                  data: [
+                    { alias: 'unitPrice' as SelectionName, valueIndex: 0 },
+                    { alias: 'quantity' as SelectionName, valueIndex: 1 },
+                  ],
                 },
               ],
               readers: [
                 // value 1. The braces under `lines` in subtotal: { lineTotal }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'lineTotal' as SelectionName, valueIndex: 3 }],
+                  selectionSet: [{ alias: 'lineTotal' as SelectionName, valueIndex: 2 }],
                 },
               ],
             },
           },
-          // value 2. subtotal's braces: { lines { lineTotal } }
-          {
-            kind: 'BuildData',
-            selectionSet: [{ alias: 'lines' as SelectionName, valueIndex: 1 }],
-          },
-          // value 3
+          // value 2
           {
             kind: 'ConstructOpaqueField',
             field: subtotal,
             args: [],
-            dataValueIndex: 2,
+            // subtotal's braces: { lines { lineTotal } }
+            data: [{ alias: 'lines' as SelectionName, valueIndex: 1 }],
           },
-          // value 4. tax's braces: { subtotal }
-          {
-            kind: 'BuildData',
-            selectionSet: [{ alias: 'subtotal' as SelectionName, valueIndex: 3 }],
-          },
-          // value 5
+          // value 3
           {
             kind: 'ConstructOpaqueField',
             field: tax,
             args: [],
-            dataValueIndex: 4,
+            // tax's braces: { subtotal }
+            data: [{ alias: 'subtotal' as SelectionName, valueIndex: 2 }],
           },
-          // value 6. total's braces: { subtotal tax }
-          {
-            kind: 'BuildData',
-            selectionSet: [
-              { alias: 'subtotal' as SelectionName, valueIndex: 3 },
-              { alias: 'tax' as SelectionName, valueIndex: 5 },
-            ],
-          },
-          // value 7
+          // value 4
           {
             kind: 'ConstructOpaqueField',
             field: total,
             args: [],
-            dataValueIndex: 6,
+            // total's braces: { subtotal tax }
+            data: [
+              { alias: 'subtotal' as SelectionName, valueIndex: 2 },
+              { alias: 'tax' as SelectionName, valueIndex: 3 },
+            ],
           },
-          // value 8
+          // value 5
           {
             kind: 'ConstructOpaqueField',
             field: exchangeRate,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-            dataValueIndex: null,
+            data: null,
           },
-          // value 9. convertedTotal's braces: { total exchangeRate(currency: $currency) }
-          {
-            kind: 'BuildData',
-            selectionSet: [
-              { alias: 'total' as SelectionName, valueIndex: 7 },
-              { alias: 'exchangeRate' as SelectionName, valueIndex: 8 },
-            ],
-          },
-          // value 10
+          // value 6
           {
             kind: 'ConstructOpaqueField',
             field: convertedTotal,
             args: [{ name: 'currency' as ArgumentName, value: { kind: 'String', value: 'EUR' } }],
-            dataValueIndex: 9,
+            // convertedTotal's braces: { total exchangeRate(currency: $currency) }
+            data: [
+              { alias: 'total' as SelectionName, valueIndex: 4 },
+              { alias: 'exchangeRate' as SelectionName, valueIndex: 5 },
+            ],
           },
         ],
         readers: [
@@ -157,26 +137,21 @@ export default (): LoadPlan =>
             kind: 'SelectionSet',
             selectionSet: [
               { alias: 'customer' as SelectionName, valueIndex: 0 },
-              { alias: 'subtotal' as SelectionName, valueIndex: 3 },
-              { alias: 'tax' as SelectionName, valueIndex: 5 },
-              { alias: 'total' as SelectionName, valueIndex: 7 },
-              { alias: 'convertedTotal' as SelectionName, valueIndex: 10 },
+              { alias: 'subtotal' as SelectionName, valueIndex: 2 },
+              { alias: 'tax' as SelectionName, valueIndex: 3 },
+              { alias: 'total' as SelectionName, valueIndex: 4 },
+              { alias: 'convertedTotal' as SelectionName, valueIndex: 6 },
             ],
           },
         ],
       },
     },
-    // value 1. OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency:
-    // "EUR") } }
-    {
-      kind: 'BuildData',
-      selectionSet: [{ alias: 'order' as SelectionName, valueIndex: 0 }],
-    },
-    // value 2
+    // value 1
     {
       kind: 'ConstructOpaqueField',
       field: OrderSummary,
       args: [],
-      dataValueIndex: 1,
+      // OrderSummary's braces: { order(id: $orderId) { customer subtotal tax total convertedTotal(currency: "EUR") } }
+      data: [{ alias: 'order' as SelectionName, valueIndex: 0 }],
     },
   ]);

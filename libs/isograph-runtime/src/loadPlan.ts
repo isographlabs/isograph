@@ -3,14 +3,13 @@ import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 /** The steps that run, in order, on one record. */
 export type LoadPlan = ReadonlyArray<LoadPlanStep>;
 
-type LoadPlanStep =
-  | ConstructFieldStep
-  | ConstructOpaqueFieldStep
-  | BuildDataStep;
+type LoadPlanStep = ConstructFieldStep | ConstructOpaqueFieldStep;
 
 /**
  * Calls the function of a field declared with `to`, then calls the map it returns with the field's readers. Each
  * reader's result is appended to the plan's values.
+ *
+ * `data` is the field's own braces, which read the plan's values, or null when the field has none.
  *
  * `nested` is null when every reader wrote no braces under the field. The field then has one result. Otherwise `steps`
  * is the plan for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct
@@ -20,7 +19,7 @@ type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn;
   readonly args: Args;
-  readonly dataValueIndex: number | null;
+  readonly data: SelectionSet | null;
   readonly nested: {
     readonly steps: LoadPlan;
     readonly readers: ReadonlyArray<
@@ -32,23 +31,14 @@ type ConstructFieldStep = {
 
 /**
  * Calls the function of a field declared without `to` and appends the value it returns to the plan's values. No reader
- * writes braces under such a field. `dataValueIndex` is the position, among the plan's values, of the object for the
- * field's own braces.
+ * writes braces under such a field. `data` is the field's own braces, which read the plan's values, or null when the
+ * field has none.
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn;
   readonly args: Args;
-  readonly dataValueIndex: number | null;
-};
-
-/**
- * Builds the object for a field's own braces and appends it to the plan's values. A later `ConstructField` step
- * receives it as `data`.
- */
-type BuildDataStep = {
-  readonly kind: 'BuildData';
-  readonly selectionSet: SelectionSet;
+  readonly data: SelectionSet | null;
 };
 
 declare const selectionNameBrand: unique symbol;
@@ -142,9 +132,8 @@ export function loadEntrypoint(
 }
 
 /**
- * Runs each step of `plan` on `record` and returns the plan's values: one per field declared without `to`, one per
- * reader of each field declared with `to`, and one per `BuildData` step, in step order. Appends each field's cleanup
- * to `cleanups`.
+ * Runs each step of `plan` on `record` and returns the plan's values: one per field declared without `to`, and one per
+ * reader of each field declared with `to`, in step order. Appends each field's cleanup to `cleanups`.
  */
 function runPlan(
   plan: LoadPlan,
@@ -157,8 +146,7 @@ function runPlan(
     switch (step.kind) {
       case 'ConstructOpaqueField': {
         const [value, cleanup] = (step.field as RunnableOpaqueField)({
-          data:
-            step.dataValueIndex == null ? null : values[step.dataValueIndex],
+          data: step.data == null ? null : selectionData(step.data, values),
           parameters: substitute(step.args, variables),
           self: record,
         });
@@ -168,8 +156,7 @@ function runPlan(
       }
       case 'ConstructField': {
         const [map, cleanup] = (step.field as RunnableField)({
-          data:
-            step.dataValueIndex == null ? null : values[step.dataValueIndex],
+          data: step.data == null ? null : selectionData(step.data, values),
           parameters: substitute(step.args, variables),
           self: record,
         });
@@ -222,10 +209,6 @@ function runPlan(
             values.push(result);
           }
         }
-        break;
-      }
-      case 'BuildData': {
-        values.push(selectionData(step.selectionSet, values));
         break;
       }
     }

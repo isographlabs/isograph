@@ -20,10 +20,9 @@ import {
 // field. With `nested: null` it has one reader, which wrote no braces under it. Otherwise `nested.readers` lists the
 // field's readers, and `nested.steps` is the plan for each record the field leads to. A SelectionSet reader's
 // `selectionSet` reads the values of that nested plan.
-// Every field that any reader selects on the record has exactly one of these two steps, so they are the merged
-// selection set.
-// A BuildData step appends the object for a field's own braces. A later step receives it as `data` through
-// `dataValueIndex`.
+// Every step is one of these two, and every field that any reader selects on the record has exactly one step, so a
+// plan's steps are the merged selection set.
+// `data` is the field's own braces, or null when it has none. The field receives the object built from them.
 // A selection gives its alias the value at `valueIndex`. The root plan's result is its last value, which is the
 // entrypoint's field.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
@@ -38,7 +37,7 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: user,
       args: [],
-      dataValueIndex: null,
+      data: null,
       nested: {
         // on the user's record
         steps: [
@@ -47,7 +46,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: name,
             args: [],
-            dataValueIndex: null,
+            data: null,
             nested: {
               // on the name's record
               steps: [
@@ -56,7 +55,7 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: asString,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                   nested: {
                     // on the string's record
                     steps: [
@@ -65,7 +64,7 @@ export default (): LoadPlan =>
                         kind: 'ConstructField',
                         field: uppercase,
                         args: [],
-                        dataValueIndex: null,
+                        data: null,
                         nested: null,
                       },
                     ],
@@ -95,7 +94,7 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: email,
             args: [],
-            dataValueIndex: null,
+            data: null,
             nested: null,
           },
           // value 3
@@ -103,20 +102,16 @@ export default (): LoadPlan =>
             kind: 'ConstructField',
             field: bestFriendId,
             args: [],
-            dataValueIndex: null,
+            data: null,
             nested: null,
           },
-          // value 4. bestFriend's braces: { bestFriendId }
-          {
-            kind: 'BuildData',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
-          },
-          // value 5
+          // value 4
           {
             kind: 'ConstructField',
             field: bestFriend,
             args: [],
-            dataValueIndex: 4,
+            // bestFriend's braces: { bestFriendId }
+            data: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
             nested: {
               // on the best friend's record
               steps: [
@@ -125,12 +120,12 @@ export default (): LoadPlan =>
                   kind: 'ConstructField',
                   field: name,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                   nested: null,
                 },
               ],
               readers: [
-                // value 5. The braces under `bestFriend` in HomePage: { name }
+                // value 4. The braces under `bestFriend` in HomePage: { name }
                 {
                   kind: 'SelectionSet',
                   selectionSet: [{ alias: 'name' as SelectionName, valueIndex: 0 }],
@@ -153,37 +148,26 @@ export default (): LoadPlan =>
             kind: 'SelectionSet',
             selectionSet: [
               { alias: 'name' as SelectionName, valueIndex: 0 },
-              { alias: 'bestFriend' as SelectionName, valueIndex: 5 },
+              { alias: 'bestFriend' as SelectionName, valueIndex: 4 },
             ],
           },
         ],
       },
     },
-    // value 2. Header's braces: { user { email name { asString { uppercase } } } }
-    {
-      kind: 'BuildData',
-      selectionSet: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
-    },
-    // value 3
+    // value 2
     {
       kind: 'ConstructOpaqueField',
       field: Header,
       args: [],
-      dataValueIndex: 2,
+      // Header's braces: { user { email name { asString { uppercase } } } }
+      data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
     },
-    // value 4. HomePage's braces: { Header user { name bestFriend { name } } }
-    {
-      kind: 'BuildData',
-      selectionSet: [
-        { alias: 'Header' as SelectionName, valueIndex: 3 },
-        { alias: 'user' as SelectionName, valueIndex: 1 },
-      ],
-    },
-    // value 5
+    // value 3
     {
       kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
-      dataValueIndex: 4,
+      // HomePage's braces: { Header user { name bestFriend { name } } }
+      data: [{ alias: 'Header' as SelectionName, valueIndex: 2 }, { alias: 'user' as SelectionName, valueIndex: 1 }],
     },
   ]);

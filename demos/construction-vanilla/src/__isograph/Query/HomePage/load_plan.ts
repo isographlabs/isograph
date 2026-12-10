@@ -25,7 +25,7 @@ export default (): LoadPlan =>
       kind: 'ConstructField',
       field: user,
       args: [],
-      dataValueIndex: null,
+      data: null,
       nested: {
         // on the user's record
         steps: [
@@ -34,38 +34,30 @@ export default (): LoadPlan =>
             kind: 'ConstructOpaqueField',
             field: avatarUrl,
             args: [],
-            dataValueIndex: null,
+            data: null,
           },
-          // value 1. Avatar's braces: { avatarUrl }
-          {
-            kind: 'BuildData',
-            selectionSet: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 0 }],
-          },
-          // value 2
+          // value 1
           {
             kind: 'ConstructOpaqueField',
             field: Avatar,
             args: [],
-            dataValueIndex: 1,
+            // Avatar's braces: { avatarUrl }
+            data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 0 }],
           },
-          // value 3
+          // value 2
           {
             kind: 'ConstructOpaqueField',
             field: bestFriendId,
             args: [],
-            dataValueIndex: null,
+            data: null,
           },
-          // value 4. bestFriend's braces: { bestFriendId }
-          {
-            kind: 'BuildData',
-            selectionSet: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 3 }],
-          },
-          // value 5
+          // value 3
           {
             kind: 'ConstructField',
             field: bestFriend,
             args: [],
-            dataValueIndex: 4,
+            // bestFriend's braces: { bestFriendId }
+            data: [{ alias: 'bestFriendId' as SelectionName, valueIndex: 2 }],
             nested: {
               // on the best friend's record
               steps: [
@@ -74,70 +66,58 @@ export default (): LoadPlan =>
                   kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
-                // value 2. image's braces: { avatarUrl }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
-                },
-                // value 3
+                // value 2
                 {
                   kind: 'ConstructOpaqueField',
                   field: image,
                   args: [],
-                  dataValueIndex: 2,
+                  // image's braces: { avatarUrl }
+                  data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
                 },
-                // value 4. FriendAvatar's braces: { image }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [{ alias: 'image' as SelectionName, valueIndex: 3 }],
-                },
-                // value 5
+                // value 3
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
-                  dataValueIndex: 4,
+                  // FriendAvatar's braces: { image }
+                  data: [{ alias: 'image' as SelectionName, valueIndex: 2 }],
                 },
-                // value 6. FriendCard's braces: { name FriendAvatar }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [
-                    { alias: 'name' as SelectionName, valueIndex: 0 },
-                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 5 },
-                  ],
-                },
-                // value 7
+                // value 4
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
-                  dataValueIndex: 6,
+                  // FriendCard's braces: { name FriendAvatar }
+                  data: [
+                    { alias: 'name' as SelectionName, valueIndex: 0 },
+                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 3 },
+                  ],
                 },
               ],
               readers: [
-                // value 5. The braces under `bestFriend` in HomePage: { FriendCard }
+                // value 3. The braces under `bestFriend` in HomePage: { FriendCard }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'FriendCard' as SelectionName, valueIndex: 7 }],
+                  selectionSet: [{ alias: 'FriendCard' as SelectionName, valueIndex: 4 }],
                 },
               ],
             },
           },
-          // value 6
+          // value 4
           {
             kind: 'ConstructField',
             field: friends,
             args: [],
-            dataValueIndex: null,
+            data: null,
             nested: {
               // on each friend's record
               steps: [
@@ -146,60 +126,48 @@ export default (): LoadPlan =>
                   kind: 'ConstructOpaqueField',
                   field: name,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
                 // value 1
                 {
                   kind: 'ConstructOpaqueField',
                   field: avatarUrl,
                   args: [],
-                  dataValueIndex: null,
+                  data: null,
                 },
-                // value 2. image's braces: { avatarUrl }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
-                },
-                // value 3
+                // value 2
                 {
                   kind: 'ConstructOpaqueField',
                   field: image,
                   args: [],
-                  dataValueIndex: 2,
+                  // image's braces: { avatarUrl }
+                  data: [{ alias: 'avatarUrl' as SelectionName, valueIndex: 1 }],
                 },
-                // value 4. FriendAvatar's braces: { image }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [{ alias: 'image' as SelectionName, valueIndex: 3 }],
-                },
-                // value 5
+                // value 3
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendAvatar,
                   args: [],
-                  dataValueIndex: 4,
+                  // FriendAvatar's braces: { image }
+                  data: [{ alias: 'image' as SelectionName, valueIndex: 2 }],
                 },
-                // value 6. FriendCard's braces: { name FriendAvatar }
-                {
-                  kind: 'BuildData',
-                  selectionSet: [
-                    { alias: 'name' as SelectionName, valueIndex: 0 },
-                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 5 },
-                  ],
-                },
-                // value 7
+                // value 4
                 {
                   kind: 'ConstructOpaqueField',
                   field: FriendCard,
                   args: [],
-                  dataValueIndex: 6,
+                  // FriendCard's braces: { name FriendAvatar }
+                  data: [
+                    { alias: 'name' as SelectionName, valueIndex: 0 },
+                    { alias: 'FriendAvatar' as SelectionName, valueIndex: 3 },
+                  ],
                 },
               ],
               readers: [
-                // value 6. The braces under `friends` in HomePage: { FriendCard }
+                // value 4. The braces under `friends` in HomePage: { FriendCard }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'FriendCard' as SelectionName, valueIndex: 7 }],
+                  selectionSet: [{ alias: 'FriendCard' as SelectionName, valueIndex: 4 }],
                 },
               ],
             },
@@ -210,24 +178,20 @@ export default (): LoadPlan =>
           {
             kind: 'SelectionSet',
             selectionSet: [
-              { alias: 'Avatar' as SelectionName, valueIndex: 2 },
-              { alias: 'bestFriend' as SelectionName, valueIndex: 5 },
-              { alias: 'friends' as SelectionName, valueIndex: 6 },
+              { alias: 'Avatar' as SelectionName, valueIndex: 1 },
+              { alias: 'bestFriend' as SelectionName, valueIndex: 3 },
+              { alias: 'friends' as SelectionName, valueIndex: 4 },
             ],
           },
         ],
       },
     },
-    // value 1. HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
-    {
-      kind: 'BuildData',
-      selectionSet: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
-    },
-    // value 2
+    // value 1
     {
       kind: 'ConstructOpaqueField',
       field: HomePage,
       args: [],
-      dataValueIndex: 1,
+      // HomePage's braces: { user { Avatar bestFriend { FriendCard } friends { FriendCard } } }
+      data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
     },
   ]);
