@@ -2,6 +2,7 @@
 // src/__isograph/Query/HomePage/load_plan.ts
 import { type LoadPlan, type SelectionName } from '@isograph/runtime';
 import {
+  asString,
   bestFriend,
   bestFriendId,
   email,
@@ -52,19 +53,38 @@ export default (): LoadPlan =>
                 // value 0
                 {
                   kind: 'ConstructField',
-                  field: uppercase,
+                  field: asString,
                   args: [],
                   dataIndex: null,
-                  nested: null,
+                  nested: {
+                    // on the string's record
+                    steps: [
+                      // value 0
+                      {
+                        kind: 'ConstructField',
+                        field: uppercase,
+                        args: [],
+                        dataIndex: null,
+                        nested: null,
+                      },
+                    ],
+                    readers: [
+                      // value 0. The braces under `asString` in Header: { uppercase }
+                      {
+                        kind: 'SelectionSet',
+                        selectionSet: [{ alias: 'uppercase' as SelectionName, valueIndex: 0 }],
+                      },
+                    ],
+                  },
                 },
               ],
               readers: [
                 // value 0. `name` without braces, in HomePage
                 { kind: 'NoSelectionSet' },
-                // value 1. The braces under `name` in Header: { uppercase }
+                // value 1. The braces under `name` in Header: { asString { uppercase } }
                 {
                   kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'uppercase' as SelectionName, valueIndex: 0 }],
+                  selectionSet: [{ alias: 'asString' as SelectionName, valueIndex: 0 }],
                 },
               ],
             },
@@ -119,7 +139,7 @@ export default (): LoadPlan =>
           },
         ],
         readers: [
-          // value 0. The braces under `user` in Header: { email name { uppercase } }
+          // value 0. The braces under `user` in Header: { email name { asString { uppercase } } }
           {
             kind: 'SelectionSet',
             selectionSet: [
@@ -138,7 +158,7 @@ export default (): LoadPlan =>
         ],
       },
     },
-    // value 2. Header's braces: { user { email name { uppercase } } }
+    // value 2. Header's braces: { user { email name { asString { uppercase } } } }
     {
       kind: 'BuildData',
       selectionSet: [{ alias: 'user' as SelectionName, valueIndex: 0 }],

@@ -66,10 +66,14 @@ export const User = iso(`entity User`)<{
 
 export const StringEntity = iso(`entity String`)<string>();
 
+// A name is backed by a string. It is its own entity, so a field on String, such as `uppercase`, is not a field on a
+// name.
+export const Name = iso(`entity Name`)<string>();
+
 // The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email name { uppercase } }` in Header and `user { name bestFriend { name } }` in HomePage. It is constructed
-// once, so /user is fetched once. Its map gets two readers. The fields under `user` are constructed on the user's
-// record once, when the first reader reads it, and each reader's object is built from them.
+// `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } }` in HomePage. It is
+// constructed once, so /user is fetched once. Its map gets two readers. The fields under `user` are constructed on the
+// user's record once, when the first reader reads it, and each reader's object is built from them.
 // `/user` can answer null. A reader with a selection set then gets a wrapper that resolves to null, and nothing is
 // constructed under `user`. A reader without braces does not get the user's JSON. It gets a wrapper of whether there is
 // a user.
@@ -89,14 +93,22 @@ export const user = iso(`
   ];
 });
 
-// A pointer from a user's record to a String record, the user's name. HomePage selects it without braces and gets the
-// string. Header selects `name { uppercase }` and gets the object for those braces, built on the string. On the
-// user's record `name` therefore has two readers, one of each kind.
+// A pointer from a user's record to a Name record. HomePage selects it without braces and gets the string. Header
+// selects `name { asString { uppercase } }` and gets the object for those braces, built on the name. On the user's
+// record `name` therefore has two readers, one of each kind.
 export const name = iso(`
-  field User.name to String
+  field User.name to Name
 `)(({ self }) => {
   log('constructing name');
   return [applyDirectly(self.name, self.name), () => log('destroying name')];
+});
+
+// A pointer from a Name record to the String record that is the same string.
+export const asString = iso(`
+  field Name.asString to String
+`)(({ self }) => {
+  log('constructing asString');
+  return [applyDirectly(self, self), () => log('destroying asString')];
 });
 
 // A field on String. Its record is the string, which arrives as `self`.
@@ -154,13 +166,15 @@ export const bestFriend = iso(`
 });
 
 // A client field on Query that HomePage selects. It is the first use site of `user`: `data.user` is the result of
-// user's map for the reader `{ email name { uppercase } }`. It is read inside its own boundary.
+// user's map for the reader `{ email name { asString { uppercase } } }`. It is read inside its own boundary.
 export const Header = iso(`
   field Query.Header {
     user {
       email
       name {
-        uppercase
+        asString {
+          uppercase
+        }
       }
     }
   }
@@ -170,7 +184,7 @@ export const Header = iso(`
     const userData = readPromise(data.user);
     return userData == null
       ? 'No user'
-      : `${userData.name.uppercase} (${userData.email})`;
+      : `${userData.name.asString.uppercase} (${userData.email})`;
   };
   const component = () => (
     <p>
