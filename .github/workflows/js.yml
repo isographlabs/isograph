@@ -51,9 +51,6 @@ jobs:
       - name: Test the runtime
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/runtime test
-      - name: Typecheck the pet demo
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: pnpm --filter pet-demo typecheck
       - name: Typecheck the construction demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter construction-demo typecheck

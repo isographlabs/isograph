@@ -575,15 +575,15 @@ fn a_deleted_schema_file_contributes_nothing() {
 const PET_DEMO_SCHEMA: [(&str, &str); 3] = [
     (
         "schema/schema.graphql",
-        include_str!("../../../demos/pet-demo/schema/schema.graphql"),
+        include_str!("../tests/fixtures/pet-demo/schema/schema.graphql"),
     ),
     (
         "schema/extensions.graphql",
-        include_str!("../../../demos/pet-demo/schema/extensions.graphql"),
+        include_str!("../tests/fixtures/pet-demo/schema/extensions.graphql"),
     ),
     (
         "schema/scalars.graphql",
-        include_str!("../../../demos/pet-demo/schema/scalars.graphql"),
+        include_str!("../tests/fixtures/pet-demo/schema/scalars.graphql"),
     ),
 ];
 
@@ -595,43 +595,43 @@ const SOURCE_FILE: FileMembership = FileMembership {
 const PET_DEMO_SOURCES: [(&str, &str); 10] = [
     (
         "src/HomeRoute.ts",
-        include_str!("../../../demos/pet-demo/src/HomeRoute.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/HomeRoute.ts"),
     ),
     (
         "src/Owner.ts",
-        include_str!("../../../demos/pet-demo/src/Owner.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/Owner.ts"),
     ),
     (
         "src/Pet.ts",
-        include_str!("../../../demos/pet-demo/src/Pet.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/Pet.ts"),
     ),
     (
         "src/PetBestFriendCard.ts",
-        include_str!("../../../demos/pet-demo/src/PetBestFriendCard.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/PetBestFriendCard.ts"),
     ),
     (
         "src/PetCheckinsCard.ts",
-        include_str!("../../../demos/pet-demo/src/PetCheckinsCard.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/PetCheckinsCard.ts"),
     ),
     (
         "src/PetDetailRoute.ts",
-        include_str!("../../../demos/pet-demo/src/PetDetailRoute.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/PetDetailRoute.ts"),
     ),
     (
         "src/PetStatsCard.ts",
-        include_str!("../../../demos/pet-demo/src/PetStatsCard.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/PetStatsCard.ts"),
     ),
     (
         "src/PetSummaryCard.ts",
-        include_str!("../../../demos/pet-demo/src/PetSummaryCard.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/PetSummaryCard.ts"),
     ),
     (
         "src/SetTagline.ts",
-        include_str!("../../../demos/pet-demo/src/SetTagline.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/SetTagline.ts"),
     ),
     (
         "src/SpeciesRoute.ts",
-        include_str!("../../../demos/pet-demo/src/SpeciesRoute.ts"),
+        include_str!("../tests/fixtures/pet-demo/src/SpeciesRoute.ts"),
     ),
 ];
 
