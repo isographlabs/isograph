@@ -299,9 +299,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = nested;
   const [constructed, disposeConstructed] = constructedField.construct(
-    function constructRecord(record) {
-      return runPlan(steps, variables, record);
-    },
+    (record) => runPlan(steps, variables, record),
   );
   for (const selectionSet of selectionSets) {
     mutableValues.push(
