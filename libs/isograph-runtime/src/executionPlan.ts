@@ -145,7 +145,13 @@ export type FieldMap<R> = {
  * What a field declared with `to` constructs when its record is there at construction: a reader that wrote no braces
  * gets `value`, and a reader that wrote braces gets its object for `record`.
  */
-export const applyDirectly = <R>(value: unknown, record: R): FieldMap<R> => ({
+export const applyDirectly = <V, R>(
+  value: V,
+  record: R,
+): {
+  readonly noSelectionSet: () => V;
+  readonly selectionSet: <T>(read: (record: R) => T) => T;
+} => ({
   noSelectionSet: () => value,
   selectionSet: (read) => read(record),
 });
