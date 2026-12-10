@@ -212,7 +212,9 @@ function runPlan(
         const fieldMap = (step.field as RunnableField)(input);
         values.push(
           step.nested == null
-            ? noSelectionSetValue(fieldMap, step.selectedWithoutSelectionSet)
+            ? step.selectedWithoutSelectionSet
+              ? fieldMap.noSelectionSet()
+              : undefined
             : fieldValue(
                 fieldMap,
                 step.selectedWithoutSelectionSet,
@@ -230,7 +232,9 @@ function runPlan(
         cleanups.push(cleanup);
         values.push(
           step.nested == null
-            ? noSelectionSetValue(fieldMap, step.selectedWithoutSelectionSet)
+            ? step.selectedWithoutSelectionSet
+              ? fieldMap.noSelectionSet()
+              : undefined
             : fieldValue(
                 fieldMap,
                 step.selectedWithoutSelectionSet,
@@ -256,14 +260,6 @@ function runPlan(
     }
   }
   return values;
-}
-
-/** The value of the step of a field declared with `to` under which no reader wrote braces. */
-function noSelectionSetValue(
-  fieldMap: FieldMap<unknown>,
-  selectedWithoutSelectionSet: boolean,
-): unknown {
-  return selectedWithoutSelectionSet ? fieldMap.noSelectionSet() : undefined;
 }
 
 /**
