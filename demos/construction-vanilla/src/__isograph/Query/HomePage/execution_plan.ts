@@ -26,6 +26,7 @@ export default (): ExecutionPlan =>
       field: user,
       args: [],
       data: null,
+      noSelectionSet: 'NotSelected',
       nested: {
         // on the user's record
         steps: [
@@ -58,6 +59,7 @@ export default (): ExecutionPlan =>
             args: [],
             // bestFriend's braces: { bestFriendId }
             data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
+            noSelectionSet: 'NotSelected',
             nested: {
               // on the best friend's record
               steps: [
@@ -103,12 +105,9 @@ export default (): ExecutionPlan =>
                   ],
                 },
               ],
-              readers: [
-                // reader 0. The braces under `bestFriend` in HomePage: { FriendCard }
-                {
-                  kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
-                },
+              selectionSets: [
+                // selection set 0. The braces under `bestFriend` in HomePage: { FriendCard }
+                [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
               ],
             },
           },
@@ -118,6 +117,7 @@ export default (): ExecutionPlan =>
             field: friends,
             args: [],
             data: null,
+            noSelectionSet: 'NotSelected',
             nested: {
               // on each friend's record
               steps: [
@@ -163,26 +163,21 @@ export default (): ExecutionPlan =>
                   ],
                 },
               ],
-              readers: [
-                // reader 0. The braces under `friends` in HomePage: { FriendCard }
-                {
-                  kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
-                },
+              selectionSets: [
+                // selection set 0. The braces under `friends` in HomePage: { FriendCard }
+                [{ alias: 'FriendCard' as SelectionName, stepIndex: 4, readerIndex: null }],
               ],
             },
           },
         ],
-        readers: [
-          // reader 0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends { FriendCard } }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [
-              { alias: 'Avatar' as SelectionName, stepIndex: 1, readerIndex: null },
-              { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
-              { alias: 'friends' as SelectionName, stepIndex: 4, readerIndex: 0 },
-            ],
-          },
+        selectionSets: [
+          // selection set 0. The braces under `user` in HomePage: { Avatar bestFriend { FriendCard } friends {
+          // FriendCard } }
+          [
+            { alias: 'Avatar' as SelectionName, stepIndex: 1, readerIndex: null },
+            { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
+            { alias: 'friends' as SelectionName, stepIndex: 4, readerIndex: 0 },
+          ],
         ],
       },
     },

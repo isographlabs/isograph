@@ -10,17 +10,24 @@ type ExecutionPlanStep =
   | ConstructDisposableOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to` and without `@disposable`. The function returns two functions,
- * which the step calls: `noSelectionSet` for a reader that wrote no braces under the field, and `selectionSet` once
- * for each reader that wrote braces.
+ * Calls the function of a field declared with `to` and without `@disposable`. The function returns two functions.
  *
  * `data` is the field's own braces, which read the plan's values, or null when the field has none.
+ *
+ * `noSelectionSet` says whether some reader wrote no braces under the field. When one did, the step calls the field's
+ * `noSelectionSet` function once.
+ *
+ * `nested` is null when no reader wrote braces under the field. The step's value is then what the field's
+ * `noSelectionSet` function returns. Otherwise the step calls the field's `selectionSet` function once for each entry
+ * of `nested.selectionSets`, and the step's value is an array of those results in order, followed by the result of
+ * the `noSelectionSet` function when a reader wrote no braces.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
+  readonly noSelectionSet: 'Selected' | 'NotSelected';
   readonly nested: NestedPlan | null;
 };
 
@@ -33,6 +40,7 @@ type ConstructDisposableFieldStep = {
   readonly field: DisposableFieldFn;
   readonly args: Args;
   readonly data: SelectionSet | null;
+  readonly noSelectionSet: 'Selected' | 'NotSelected';
   readonly nested: NestedPlan | null;
 };
 
@@ -60,18 +68,13 @@ type ConstructDisposableOpaqueFieldStep = {
 };
 
 /**
- * What readers wrote in braces under a field declared with `to`. A step's `nested` is null when every reader wrote no
- * braces under the field, and the step's value is then what `noSelectionSet` returns. Otherwise `steps` is the plan
- * for each record the field leads to, and `readers` lists the distinct readers: one entry per distinct braces written
- * under the field, and a `NoSelectionSet` entry when some reader wrote none. The step's value is then an array with
- * one result per entry of `readers`.
+ * What readers wrote in braces under a field declared with `to`. `steps` is the plan for each record the field leads
+ * to. `selectionSets` has one entry per distinct braces written under the field, and each reads the values of that
+ * plan.
  */
 type NestedPlan = {
   readonly steps: ExecutionPlan;
-  readonly readers: ReadonlyArray<
-    | { readonly kind: 'NoSelectionSet' }
-    | { readonly kind: 'SelectionSet'; readonly selectionSet: SelectionSet }
-  >;
+  readonly selectionSets: ReadonlyArray<SelectionSet>;
 };
 
 declare const selectionNameBrand: unique symbol;
@@ -89,8 +92,9 @@ type SelectionSet = ReadonlyArray<Selection>;
 
 /**
  * What one alias of a selection-set object gets from the values of the plan it reads. `stepIndex` is the position of a
- * step in that plan. `readerIndex` is null when that step has no `readers`, and the alias gets the step's value.
- * Otherwise it is a position in the step's `nested.readers`, and the alias gets the result for that reader.
+ * step in that plan. `readerIndex` is null when that step has no `nested`, and the alias gets the step's value.
+ * Otherwise the alias gets the element at `readerIndex` of the step's value: a position in the step's
+ * `nested.selectionSets`, or the length of that array for a selection without braces.
  */
 type Selection = {
   readonly alias: SelectionName;
@@ -208,8 +212,14 @@ function runPlan(
         const fieldMap = (step.field as RunnableField)(input);
         values.push(
           step.nested == null
-            ? fieldMap.noSelectionSet()
-            : fieldValue(fieldMap, step.nested, variables, cleanups),
+            ? noSelectionSetValue(fieldMap, step.noSelectionSet)
+            : fieldValue(
+                fieldMap,
+                step.noSelectionSet,
+                step.nested,
+                variables,
+                cleanups,
+              ),
         );
         break;
       }
@@ -220,8 +230,14 @@ function runPlan(
         cleanups.push(cleanup);
         values.push(
           step.nested == null
-            ? fieldMap.noSelectionSet()
-            : fieldValue(fieldMap, step.nested, variables, cleanups),
+            ? noSelectionSetValue(fieldMap, step.noSelectionSet)
+            : fieldValue(
+                fieldMap,
+                step.noSelectionSet,
+                step.nested,
+                variables,
+                cleanups,
+              ),
         );
         break;
       }
@@ -242,17 +258,32 @@ function runPlan(
   return values;
 }
 
+/** The value of the step of a field declared with `to` under which no reader wrote braces. */
+function noSelectionSetValue(
+  fieldMap: FieldMap<unknown>,
+  noSelectionSet: 'Selected' | 'NotSelected',
+): unknown {
+  switch (noSelectionSet) {
+    case 'Selected':
+      return fieldMap.noSelectionSet();
+    case 'NotSelected':
+      return undefined;
+  }
+}
+
 /**
- * The value of the step of a field declared with `to` that has readers: one result per reader. It appends to
- * `cleanups` one cleanup that disposes the fields constructed under this field.
+ * The value of the step of a field declared with `to` under which readers wrote braces: one result per selection
+ * set, followed by the result for a reader without braces when there is one. It appends to `cleanups` one cleanup
+ * that disposes the fields constructed under this field.
  */
 function fieldValue(
   fieldMap: FieldMap<unknown>,
+  noSelectionSet: 'Selected' | 'NotSelected',
   nested: NestedPlan,
   variables: Variables,
   cleanups: Array<CleanupFn>,
 ): ReadonlyArray<unknown> {
-  const { steps, readers } = nested;
+  const { steps, selectionSets } = nested;
   // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
   // cleanups of the steps that run after this field.
   const nestedCleanups: Array<CleanupFn> = [];
@@ -268,18 +299,19 @@ function fieldValue(
     }
     return nestedValues;
   };
-  return readers.map((reader) => {
-    switch (reader.kind) {
-      case 'NoSelectionSet':
-        return fieldMap.noSelectionSet();
-      case 'SelectionSet': {
-        const { selectionSet } = reader;
-        return fieldMap.selectionSet((target) =>
-          selectionData(selectionSet, nestedValuesOf(target)),
-        );
-      }
-    }
-  });
+  const results = selectionSets.map((selectionSet) =>
+    fieldMap.selectionSet((target) =>
+      selectionData(selectionSet, nestedValuesOf(target)),
+    ),
+  );
+  switch (noSelectionSet) {
+    case 'Selected':
+      results.push(fieldMap.noSelectionSet());
+      break;
+    case 'NotSelected':
+      break;
+  }
+  return results;
 }
 
 function selectionData(

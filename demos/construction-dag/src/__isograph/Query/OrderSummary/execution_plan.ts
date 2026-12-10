@@ -30,6 +30,7 @@ export default (): ExecutionPlan =>
       field: order,
       args: [{ name: 'id' as ArgumentName, value: { kind: 'Variable', name: 'orderId' as VariableName } }],
       data: null,
+      noSelectionSet: 'NotSelected',
       nested: {
         // on the order's record
         steps: [
@@ -46,6 +47,7 @@ export default (): ExecutionPlan =>
             field: lines,
             args: [],
             data: null,
+            noSelectionSet: 'NotSelected',
             nested: {
               // on each line's record
               steps: [
@@ -75,12 +77,9 @@ export default (): ExecutionPlan =>
                   ],
                 },
               ],
-              readers: [
-                // reader 0. The braces under `lines` in subtotal: { lineTotal }
-                {
-                  kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'lineTotal' as SelectionName, stepIndex: 2, readerIndex: null }],
-                },
+              selectionSets: [
+                // selection set 0. The braces under `lines` in subtotal: { lineTotal }
+                [{ alias: 'lineTotal' as SelectionName, stepIndex: 2, readerIndex: null }],
               ],
             },
           },
@@ -130,19 +129,16 @@ export default (): ExecutionPlan =>
             ],
           },
         ],
-        readers: [
-          // reader 0. The braces under `order` in OrderSummary: { customer subtotal tax total convertedTotal(currency:
-          // "EUR") }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [
-              { alias: 'customer' as SelectionName, stepIndex: 0, readerIndex: null },
-              { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
-              { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
-              { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
-              { alias: 'convertedTotal' as SelectionName, stepIndex: 6, readerIndex: null },
-            ],
-          },
+        selectionSets: [
+          // selection set 0. The braces under `order` in OrderSummary: { customer subtotal tax total
+          // convertedTotal(currency: "EUR") }
+          [
+            { alias: 'customer' as SelectionName, stepIndex: 0, readerIndex: null },
+            { alias: 'subtotal' as SelectionName, stepIndex: 2, readerIndex: null },
+            { alias: 'tax' as SelectionName, stepIndex: 3, readerIndex: null },
+            { alias: 'total' as SelectionName, stepIndex: 4, readerIndex: null },
+            { alias: 'convertedTotal' as SelectionName, stepIndex: 6, readerIndex: null },
+          ],
         ],
       },
     },

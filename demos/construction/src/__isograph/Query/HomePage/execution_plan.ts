@@ -16,17 +16,20 @@ import {
 // A plan is an array of steps that run in order on one record. Running it produces the plan's values, one per step.
 // A ConstructOpaqueField step calls the function of a field declared without `to`. Its value is the value the function
 // returns.
-// A ConstructField step calls the function of a field declared with `to`. With `nested: null`, every reader wrote no
-// braces under the field, and the step's value is the field's result for such a reader. Otherwise `nested.readers`
-// lists the field's readers, `nested.steps` is the plan for each record the field leads to, and the step's value is an
-// array with one result per reader. A SelectionSet reader's `selectionSet` reads the values of that nested plan.
+// A ConstructField step calls the function of a field declared with `to`. `noSelectionSet` says whether some reader
+// wrote no braces under the field. With `nested: null`, no reader wrote braces, and the step's value is the field's
+// result for a reader without braces. Otherwise `nested.steps` is the plan for each record the field leads to,
+// `nested.selectionSets` lists the distinct braces readers wrote under the field, and each reads the values of that
+// nested plan. The step's value is then an array with one result per selection set, followed by the result for a
+// reader without braces when there is one.
 // ConstructDisposableField and ConstructDisposableOpaqueField are the same two steps for a field declared
 // `@disposable`, whose function returns a pair with a cleanup.
 // Every field that any reader selects on the record has exactly one step, so a plan's steps are the merged selection
 // set.
 // `data` is the field's own braces, or null when it has none. The field receives the object built from them.
 // A selection names the step whose value its alias gets, by the step's position in `steps`. `readerIndex` is null when
-// that step has no `readers`. Otherwise it is the reader's position in the step's `readers`.
+// that step has no `nested`. Otherwise it is a position in the step's array: the position of a selection set in
+// `nested.selectionSets`, or the length of that array for a selection without braces.
 // The root plan's result is the value of its last step, which is the entrypoint's field.
 // The plan is built on the first call and kept, so importing this module evaluates no field.
 
@@ -41,6 +44,7 @@ export default (): ExecutionPlan =>
       field: user,
       args: [],
       data: null,
+      noSelectionSet: 'NotSelected',
       nested: {
         // on the user's record
         steps: [
@@ -50,6 +54,8 @@ export default (): ExecutionPlan =>
             field: name,
             args: [],
             data: null,
+            // `name` without braces, in HomePage
+            noSelectionSet: 'Selected',
             nested: {
               // on the name's record
               steps: [
@@ -59,6 +65,7 @@ export default (): ExecutionPlan =>
                   field: asString,
                   args: [],
                   data: null,
+                  noSelectionSet: 'NotSelected',
                   nested: {
                     // on the string's record
                     steps: [
@@ -68,27 +75,20 @@ export default (): ExecutionPlan =>
                         field: uppercase,
                         args: [],
                         data: null,
+                        noSelectionSet: 'Selected',
                         nested: null,
                       },
                     ],
-                    readers: [
-                      // reader 0. The braces under `asString` in Header: { uppercase }
-                      {
-                        kind: 'SelectionSet',
-                        selectionSet: [{ alias: 'uppercase' as SelectionName, stepIndex: 0, readerIndex: null }],
-                      },
+                    selectionSets: [
+                      // selection set 0. The braces under `asString` in Header: { uppercase }
+                      [{ alias: 'uppercase' as SelectionName, stepIndex: 0, readerIndex: null }],
                     ],
                   },
                 },
               ],
-              readers: [
-                // reader 0. `name` without braces, in HomePage
-                { kind: 'NoSelectionSet' },
-                // reader 1. The braces under `name` in Header: { asString { uppercase } }
-                {
-                  kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'asString' as SelectionName, stepIndex: 0, readerIndex: 0 }],
-                },
+              selectionSets: [
+                // selection set 0. The braces under `name` in Header: { asString { uppercase } }
+                [{ alias: 'asString' as SelectionName, stepIndex: 0, readerIndex: 0 }],
               ],
             },
           },
@@ -98,6 +98,7 @@ export default (): ExecutionPlan =>
             field: email,
             args: [],
             data: null,
+            noSelectionSet: 'Selected',
             nested: null,
           },
           // step 2
@@ -106,6 +107,7 @@ export default (): ExecutionPlan =>
             field: bestFriendId,
             args: [],
             data: null,
+            noSelectionSet: 'Selected',
             nested: null,
           },
           // step 3
@@ -115,6 +117,7 @@ export default (): ExecutionPlan =>
             args: [],
             // bestFriend's braces: { bestFriendId }
             data: [{ alias: 'bestFriendId' as SelectionName, stepIndex: 2, readerIndex: null }],
+            noSelectionSet: 'NotSelected',
             nested: {
               // on the best friend's record
               steps: [
@@ -124,36 +127,28 @@ export default (): ExecutionPlan =>
                   field: name,
                   args: [],
                   data: null,
+                  noSelectionSet: 'Selected',
                   nested: null,
                 },
               ],
-              readers: [
-                // reader 0. The braces under `bestFriend` in HomePage: { name }
-                {
-                  kind: 'SelectionSet',
-                  selectionSet: [{ alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null }],
-                },
+              selectionSets: [
+                // selection set 0. The braces under `bestFriend` in HomePage: { name }
+                [{ alias: 'name' as SelectionName, stepIndex: 0, readerIndex: null }],
               ],
             },
           },
         ],
-        readers: [
-          // reader 0. The braces under `user` in Header: { email name { asString { uppercase } } }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [
-              { alias: 'email' as SelectionName, stepIndex: 1, readerIndex: null },
-              { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 1 },
-            ],
-          },
-          // reader 1. The braces under `user` in HomePage: { name bestFriend { name } }
-          {
-            kind: 'SelectionSet',
-            selectionSet: [
-              { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 0 },
-              { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
-            ],
-          },
+        selectionSets: [
+          // selection set 0. The braces under `user` in Header: { email name { asString { uppercase } } }
+          [
+            { alias: 'email' as SelectionName, stepIndex: 1, readerIndex: null },
+            { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 0 },
+          ],
+          // selection set 1. The braces under `user` in HomePage: { name bestFriend { name } }
+          [
+            { alias: 'name' as SelectionName, stepIndex: 0, readerIndex: 1 },
+            { alias: 'bestFriend' as SelectionName, stepIndex: 3, readerIndex: 0 },
+          ],
         ],
       },
     },
