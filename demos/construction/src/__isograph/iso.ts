@@ -51,7 +51,7 @@ type Entity = <TBacking>() => TBacking;
 
 type Input<TSelf, TData> = {
   readonly data: TData;
-  readonly parameters: {};
+  readonly parameters: Record<PropertyKey, never>;
   readonly self: TSelf;
 };
 
