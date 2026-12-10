@@ -108,7 +108,7 @@ export function FriendList({
     'div',
     { display: 'flex', gap: '16px' },
     ...friends.map((friend) =>
-      boundary(FRIEND_SLOT, 'Loading friend...', () => {
+      boundary(FRIEND_SLOT, 'Loading friend...', function render() {
         const data = readPromise(friend);
         return data == null
           ? element('span', {}, 'No friend')

@@ -119,7 +119,7 @@ export const avatarUrl = ({ self }: { readonly self: typeof User }): string =>
 //           wrapResolvedValue<typeof User | null>(null),
 //         ),
 //       },
-//       () => {},
+//       function cleanup() {},
 //     ];
 //   }
 //   const [wrapper, cancel] = fetchDisposable<typeof User | null>(
@@ -147,7 +147,7 @@ export const bestFriend = ({
           wrapResolvedValue<typeof User | null>(null),
         ),
       },
-      () => {},
+      function cleanup() {},
     ];
   }
   const [wrapper, cancel] = fetchDisposable<typeof User | null>(
@@ -184,7 +184,9 @@ function avatarImage(url: string, size: number): HTMLElement {
 //   readonly data: { readonly avatarUrl: string };
 // }): Component<{ size: number }> => {
 //   log('creating Avatar');
-//   return ({ size }) => avatarImage(data.avatarUrl, size);
+//   return function AvatarComponent({ size }) {
+//     return avatarImage(data.avatarUrl, size);
+//   };
 // });
 export const Avatar = ({
   data,
@@ -192,7 +194,9 @@ export const Avatar = ({
   readonly data: { readonly avatarUrl: string };
 }): Component<{ size: number }> => {
   log('creating Avatar');
-  return ({ size }) => avatarImage(data.avatarUrl, size);
+  return function AvatarComponent({ size }) {
+    return avatarImage(data.avatarUrl, size);
+  };
 };
 
 // The field loads a PromiseWrapper of the image's URL, which resolves once the image is loaded, and returns that
@@ -231,7 +235,9 @@ export const image = ({
 //   readonly data: { readonly image: PromiseWrapper<string> };
 // }): Component<{ size: number }> => {
 //   log('creating FriendAvatar');
-//   return ({ size }) => avatarImage(readPromise(data.image), size);
+//   return function FriendAvatarComponent({ size }) {
+//     return avatarImage(readPromise(data.image), size);
+//   };
 // });
 export const FriendAvatar = ({
   data,
@@ -239,7 +245,9 @@ export const FriendAvatar = ({
   readonly data: { readonly image: PromiseWrapper<string> };
 }): Component<{ size: number }> => {
   log('creating FriendAvatar');
-  return ({ size }) => avatarImage(readPromise(data.image), size);
+  return function FriendAvatarComponent({ size }) {
+    return avatarImage(readPromise(data.image), size);
+  };
 };
 
 // A friend in two stages. FriendCard is constructed once the friend's record exists, so `name` is there. The name shows
@@ -260,8 +268,8 @@ export const FriendAvatar = ({
 //   };
 // }): Component<{ size: number }> => {
 //   log('creating FriendCard');
-//   return ({ size }) =>
-//     element(
+//   return function FriendCardComponent({ size }) {
+//     return element(
 //       'span',
 //       { display: 'flex', alignItems: 'center', gap: '8px' },
 //       element('span', { width: '40px' }, data.name),
@@ -273,9 +281,12 @@ export const FriendAvatar = ({
 //           alignItems: 'center',
 //         },
 //         'Loading image...',
-//         () => data.FriendAvatar({ size }),
+//         function render() {
+//           return data.FriendAvatar({ size });
+//         },
 //       ),
 //     );
+//   };
 // });
 export const FriendCard = ({
   data,
@@ -286,8 +297,8 @@ export const FriendCard = ({
   };
 }): Component<{ size: number }> => {
   log('creating FriendCard');
-  return ({ size }) =>
-    element(
+  return function FriendCardComponent({ size }) {
+    return element(
       'span',
       { display: 'flex', alignItems: 'center', gap: '8px' },
       element('span', { width: '40px' }, data.name),
@@ -299,7 +310,10 @@ export const FriendCard = ({
           alignItems: 'center',
         },
         'Loading image...',
-        () => data.FriendAvatar({ size }),
+        function render() {
+          return data.FriendAvatar({ size });
+        },
       ),
     );
+  };
 };

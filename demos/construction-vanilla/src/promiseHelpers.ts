@@ -139,7 +139,7 @@ function fakeRequest<T>(
   });
   return [
     wrapPromise<T>(promise),
-    () => {
+    function cancel() {
       clearTimeout(timer);
       if (!ended) {
         ended = true;
@@ -157,7 +157,9 @@ export function fetchDisposable<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {
   // As with a real fetch's JSON, the caller states the body's type T.
-  return fakeRequest<T>(url, () => respond(url) as T);
+  return fakeRequest<T>(url, function answer() {
+    return respond(url) as T;
+  });
 }
 
 /**
@@ -171,10 +173,13 @@ export function fetchImageDisposable(
   const userId = Object.entries(users).find(
     ([, fakeUser]) => fakeUser.avatarUrl === url,
   )?.[0];
-  return fakeRequest<string>(`image of ${userId ?? 'an unknown user'}`, () => {
-    if (userId == null) {
-      throw new Error('fetchImageDisposable: no fake image at that URL');
-    }
-    return url;
-  });
+  return fakeRequest<string>(
+    `image of ${userId ?? 'an unknown user'}`,
+    function answer() {
+      if (userId == null) {
+        throw new Error('fetchImageDisposable: no fake image at that URL');
+      }
+      return url;
+    },
+  );
 }

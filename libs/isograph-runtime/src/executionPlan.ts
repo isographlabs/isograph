@@ -178,7 +178,12 @@ export function executeEntrypoint(
 ): ItemCleanupPair<unknown> {
   const cleanups: Array<CleanupFn> = [];
   const values = runPlan(plan, variables, record, cleanups);
-  return [values[values.length - 1], () => disposeInReverse(cleanups)];
+  return [
+    values[values.length - 1],
+    function dispose() {
+      disposeInReverse(cleanups);
+    },
+  ];
 }
 
 /**
@@ -266,7 +271,9 @@ function pushSelectionSetResults(
   // The nested runs' cleanups stay at this field's position: they run before the field's own cleanup, and after the
   // cleanups of the steps that run after this field.
   const nestedCleanups: Array<CleanupFn> = [];
-  mutableCleanups.push(() => disposeInReverse(nestedCleanups));
+  mutableCleanups.push(function disposeNested() {
+    disposeInReverse(nestedCleanups);
+  });
   // The nested steps run on a record the first time a reader reads it. Every reader's object for that record is built
   // from that one run.
   const nestedValuesByRecord = new Map<unknown, ReadonlyArray<unknown>>();
@@ -280,9 +287,9 @@ function pushSelectionSetResults(
   };
   for (const selectionSet of selectionSets) {
     mutableValues.push(
-      constructedField.selectionSet((target) =>
-        selectionData(selectionSet, nestedValuesOf(target)),
-      ),
+      constructedField.selectionSet(function read(target) {
+        return selectionData(selectionSet, nestedValuesOf(target));
+      }),
     );
   }
 }

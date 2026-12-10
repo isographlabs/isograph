@@ -37,7 +37,7 @@ import {
 //       }>;
 //     };
 //   }): ItemCleanupPair<PromiseWrapper<string>> =>
-//     logged('Query.OrderSummary', () => {
+//     logged('Query.OrderSummary', function construct() {
 //       const [summary, dispose] = chainDisposable(data.order, (order) => [
 //         mapPromiseWrapper(
 //           allPromiseWrappers([
@@ -51,7 +51,7 @@ import {
 //             return `Order for ${order.customer}: subtotal ${formatUsd(subtotal)}, tax ${formatUsd(tax)}, total ${formatUsd(total)} (${formatMoney(convertedTotal)})`;
 //           },
 //         ),
-//         () => {},
+//         function cleanup() {},
 //       ]);
 //       return [summary, dispose];
 //     }),
@@ -69,7 +69,7 @@ export const OrderSummary = ({
     }>;
   };
 }): ItemCleanupPair<PromiseWrapper<string>> =>
-  logged('Query.OrderSummary', () => {
+  logged('Query.OrderSummary', function construct() {
     const [summary, dispose] = chainDisposable(data.order, (order) => [
       mapPromiseWrapper(
         allPromiseWrappers([
@@ -83,7 +83,7 @@ export const OrderSummary = ({
           return `Order for ${order.customer}: subtotal ${formatUsd(subtotal)}, tax ${formatUsd(tax)}, total ${formatUsd(total)} (${formatMoney(convertedTotal)})`;
         },
       ),
-      () => {},
+      function cleanup() {},
     ]);
     return [summary, dispose];
   });

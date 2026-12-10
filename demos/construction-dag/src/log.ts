@@ -21,7 +21,7 @@ export function logged<T>(
   const [value, cleanup] = construct();
   return [
     value,
-    () => {
+    function destroy() {
       log(`destroy ${name}`);
       cleanup();
     },

@@ -52,7 +52,7 @@ export declare const Order: {
 //   }: {
 //     readonly parameters: { readonly id: string };
 //   }): ItemCleanupPair<ConstructedField<typeof Order>> =>
-//     logged('Query.order', () => {
+//     logged('Query.order', function construct() {
 //       const [wrapper, cancel] = fetchDisposable<typeof Order>(
 //         `/orders/${parameters.id}`,
 //       );
@@ -70,7 +70,7 @@ export const order = ({
 }: {
   readonly parameters: { readonly id: string };
 }): ItemCleanupPair<ConstructedField<typeof Order>> =>
-  logged('Query.order', () => {
+  logged('Query.order', function construct() {
     const [wrapper, cancel] = fetchDisposable<typeof Order>(
       `/orders/${parameters.id}`,
     );
@@ -105,7 +105,7 @@ export const customer = ({ self }: { readonly self: typeof Order }): string => {
 //   }: {
 //     readonly parameters: { readonly currency: string };
 //   }): ItemCleanupPair<PromiseWrapper<number>> =>
-//     logged('Order.exchangeRate', () => {
+//     logged('Order.exchangeRate', function construct() {
 //       const [wrapper, cancel] = fetchDisposable<number>(
 //         `/usd-rates/${parameters.currency}`,
 //       );
@@ -117,7 +117,7 @@ export const exchangeRate = ({
 }: {
   readonly parameters: { readonly currency: string };
 }): ItemCleanupPair<PromiseWrapper<number>> =>
-  logged('Order.exchangeRate', () => {
+  logged('Order.exchangeRate', function construct() {
     const [wrapper, cancel] = fetchDisposable<number>(
       `/usd-rates/${parameters.currency}`,
     );
@@ -151,7 +151,7 @@ const mapList =
 //   }: {
 //     readonly self: typeof Order;
 //   }): ItemCleanupPair<ConstructedField<typeof OrderLine>> =>
-//     logged('Order.lines', () => {
+//     logged('Order.lines', function construct() {
 //       const [orderLines, cancel] = joinCleanups(
 //         ...self.lines.map(
 //           ({ productId, quantity }): ItemCleanupPair<typeof OrderLine> => {
@@ -176,7 +176,7 @@ export const lines = ({
 }: {
   readonly self: typeof Order;
 }): ItemCleanupPair<ConstructedField<typeof OrderLine>> =>
-  logged('Order.lines', () => {
+  logged('Order.lines', function construct() {
     const [orderLines, cancel] = joinCleanups(
       ...self.lines.map(
         ({ productId, quantity }): ItemCleanupPair<typeof OrderLine> => {

@@ -212,7 +212,7 @@ export function fetchDisposable<T>(
   });
   return [
     wrapPromise<T>(promise),
-    () => {
+    function cancel() {
       clearTimeout(timer);
       if (!ended) {
         ended = true;

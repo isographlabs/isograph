@@ -57,11 +57,11 @@ const USER_SECTION = {
 //   };
 // }): Component<{}> => {
 //   log('creating HomePage');
-//   return () =>
-//     element(
+//   return function HomePageComponent() {
+//     return element(
 //       'main',
 //       {},
-//       boundary(USER_SECTION, 'Loading user...', () => {
+//       boundary(USER_SECTION, 'Loading user...', function renderUserSection() {
 //         const user = readPromise(data.user);
 //         if (user == null) {
 //           return element('p', LABEL, 'No user');
@@ -72,17 +72,22 @@ const USER_SECTION = {
 //           element('p', LABEL, 'User'),
 //           element('div', USER_SLOT, user.Avatar({ size: 48 })),
 //           element('p', LABEL, 'Best friend'),
-//           boundary(FRIEND_SLOT, 'Loading best friend...', () => {
-//             const bestFriend = readPromise(user.bestFriend);
-//             return bestFriend == null
-//               ? element('span', {}, 'No best friend')
-//               : bestFriend.FriendCard({ size: 32 });
-//           }),
+//           boundary(
+//             FRIEND_SLOT,
+//             'Loading best friend...',
+//             function renderBestFriend() {
+//               const bestFriend = readPromise(user.bestFriend);
+//               return bestFriend == null
+//                 ? element('span', {}, 'No best friend')
+//                 : bestFriend.FriendCard({ size: 32 });
+//             },
+//           ),
 //           element('p', LABEL, 'Friends'),
 //           element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
 //         );
 //       }),
 //     );
+//   };
 // });
 export const HomePage = ({
   data,
@@ -96,11 +101,11 @@ export const HomePage = ({
   };
 }): Component<{}> => {
   log('creating HomePage');
-  return () =>
-    element(
+  return function HomePageComponent() {
+    return element(
       'main',
       {},
-      boundary(USER_SECTION, 'Loading user...', () => {
+      boundary(USER_SECTION, 'Loading user...', function renderUserSection() {
         const user = readPromise(data.user);
         if (user == null) {
           return element('p', LABEL, 'No user');
@@ -111,15 +116,20 @@ export const HomePage = ({
           element('p', LABEL, 'User'),
           element('div', USER_SLOT, user.Avatar({ size: 48 })),
           element('p', LABEL, 'Best friend'),
-          boundary(FRIEND_SLOT, 'Loading best friend...', () => {
-            const bestFriend = readPromise(user.bestFriend);
-            return bestFriend == null
-              ? element('span', {}, 'No best friend')
-              : bestFriend.FriendCard({ size: 32 });
-          }),
+          boundary(
+            FRIEND_SLOT,
+            'Loading best friend...',
+            function renderBestFriend() {
+              const bestFriend = readPromise(user.bestFriend);
+              return bestFriend == null
+                ? element('span', {}, 'No best friend')
+                : bestFriend.FriendCard({ size: 32 });
+            },
+          ),
           element('p', LABEL, 'Friends'),
           element('div', FRIENDS_SLOT, FriendList({ friends: user.friends })),
         );
       }),
     );
+  };
 };

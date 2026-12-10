@@ -84,7 +84,7 @@ export const user = iso(`
         mapPromiseWrapper(wrapper, (record) => record != null),
       selectionSet: mapNullablePromiseWrapper(wrapper),
     },
-    () => {
+    function cleanup() {
       log('destroying user');
       cancel();
     },
@@ -156,7 +156,7 @@ export const bestFriend = iso(`
         mapPromiseWrapper(wrapper, (record) => record != null),
       selectionSet: mapNullablePromiseWrapper(wrapper),
     },
-    () => {
+    function cleanup() {
       log('destroying bestFriend');
       cancel();
     },
@@ -185,7 +185,7 @@ export const friends = iso(`
         ),
       selectionSet: mapListOfNullablePromiseWrappers(wrappers),
     },
-    () => {
+    function cleanup() {
       log('destroying friends');
       cancel();
     },
@@ -216,15 +216,19 @@ export const Header = iso(`
       : `${userData.name.asString.uppercase} (${userData.email})`;
   };
   return [
-    () => (
-      <p>
-        Header:{' '}
-        <Suspense fallback="Loading user...">
-          <Email />
-        </Suspense>
-      </p>
-    ),
-    () => log('destroying Header'),
+    function HeaderComponent() {
+      return (
+        <p>
+          Header:{' '}
+          <Suspense fallback="Loading user...">
+            <Email />
+          </Suspense>
+        </p>
+      );
+    },
+    function cleanup() {
+      log('destroying Header');
+    },
   ];
 });
 
@@ -276,27 +280,29 @@ export const HomePage = iso(`
       .map((friend) => readPromise(friend)?.name ?? 'No such user')
       .join(', ');
   };
-  return () => (
-    <main>
-      <data.Header />
-      <p>
-        User:{' '}
-        <Suspense fallback="Loading user...">
-          <Name />
-        </Suspense>
-      </p>
-      <p>
-        Best friend:{' '}
-        <Suspense fallback="Loading best friend...">
-          <BestFriendName />
-        </Suspense>
-      </p>
-      <p>
-        Friends:{' '}
-        <Suspense fallback="Loading friends...">
-          <FriendNames />
-        </Suspense>
-      </p>
-    </main>
-  );
+  return function HomePageComponent() {
+    return (
+      <main>
+        <data.Header />
+        <p>
+          User:{' '}
+          <Suspense fallback="Loading user...">
+            <Name />
+          </Suspense>
+        </p>
+        <p>
+          Best friend:{' '}
+          <Suspense fallback="Loading best friend...">
+            <BestFriendName />
+          </Suspense>
+        </p>
+        <p>
+          Friends:{' '}
+          <Suspense fallback="Loading friends...">
+            <FriendNames />
+          </Suspense>
+        </p>
+      </main>
+    );
+  };
 });

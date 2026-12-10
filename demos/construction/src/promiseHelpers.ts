@@ -109,7 +109,7 @@ function fakeRequest<T>(
   });
   return [
     wrapPromise<T>(promise),
-    () => {
+    function cancel() {
       clearTimeout(timer);
       if (!ended) {
         ended = true;
@@ -127,5 +127,7 @@ export function fetchDisposable<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {
   // As with a real fetch's JSON, the caller states the body's type T.
-  return fakeRequest<T>(url, () => respond(url) as T);
+  return fakeRequest<T>(url, function answer() {
+    return respond(url) as T;
+  });
 }
