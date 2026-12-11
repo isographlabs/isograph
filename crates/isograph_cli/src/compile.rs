@@ -464,26 +464,6 @@ mod tests {
     }
 
     #[test]
-    fn project_errors_include_a_generation_error_with_its_absolute_range() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/schema/schema.graphql", PET_SCHEMA);
-        let text = "export const Only = iso(`field Query.Only`)(() => null);\niso(`entrypoint Query.Only`);\n";
-        present(&mut state, "/tmp/proj/src/a.ts", text);
-        assert_eq!(
-            errors(state.reference()),
-            CompilerErrorReport {
-                path: PathBuf::from("/tmp/proj/src/a.ts"),
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(1, 22),
-                    lsp_types::Position::new(1, 26)
-                ),
-                message: "The entrypoint selects nothing the server returns.".to_owned(),
-            }
-            .wrap_vec()
-        );
-    }
-
-    #[test]
     fn project_errors_of_a_clean_pet_demo_like_project_is_empty() {
         let mut state = state();
         present(&mut state, "/tmp/proj/schema/schema.graphql", PET_SCHEMA);

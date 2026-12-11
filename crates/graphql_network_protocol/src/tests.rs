@@ -1,12 +1,10 @@
 use std::path::Path;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
-use graphql_schema_parser::OperationType;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompositeShape, Concreteness, DefinitionLocation, EntityShape,
-    EntrypointWrapper, FileMembership, IdentitySelection, IncludeFile, IsographDb, NetworkProtocol,
-    ProtocolSelectable, RootEntities, SelectableShape, UnionWrapper, Wrapper, WrapperVariant,
+    ClientId, CompilationProfile, DefinitionLocation, FileMembership, IncludeFile, IsographDb,
+    NetworkProtocol, ProtocolSelectable, UnionWrapper, Wrapper, WrapperVariant,
     compiler_errors_in_file, iso_literal_validation_errors_in_file, schema_file_paths,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -14,13 +12,10 @@ use prelude::Postfix;
 use span::Span;
 
 use crate::{
-    DuplicateOperation, EntityLookupError, GraphQLCompositeData, GraphQLEntityData,
-    GraphQLFetchPlan, GraphQLNetworkProtocol, GraphQLNotFetchable, GraphQLSelectableData,
-    GraphQLSelectableLookupError, IdField, NodeFieldArgument, NodeFieldError,
-    NodeFieldTypeMismatch, RootOperationTypes, RootOperationTypesError, SelectableLookupError,
-    entity_named, graphql_entity, graphql_fetch_plan, graphql_schema_file_errors,
-    graphql_selectable, graphql_selectables, parsed_schema_file, root_operation_types,
-    selectable_named,
+    EntityLookupError, GraphQLCompositeData, GraphQLEntityData, GraphQLNetworkProtocol,
+    GraphQLSelectableData, GraphQLSelectableLookupError, SelectableLookupError, entity_named,
+    graphql_entity, graphql_schema_file_errors, graphql_selectable, graphql_selectables,
+    parsed_schema_file, selectable_named,
 };
 
 struct GraphQLProfile;
@@ -427,16 +422,12 @@ fn graphql_entity_data_follows_the_kind_of_type() {
     assert_eq!(data("U"), GraphQLEntityData::Union);
     assert_eq!(
         data("Node"),
-        GraphQLEntityData::Interface(GraphQLCompositeData {
-            interfaces: vec![],
-            id_field: IdField::Present,
-        })
+        GraphQLEntityData::Interface(GraphQLCompositeData { interfaces: vec![] })
     );
     assert_eq!(
         data("T"),
         GraphQLEntityData::Object(GraphQLCompositeData {
             interfaces: vec![entity("Node"), entity("Other")],
-            id_field: IdField::Present,
         })
     );
     assert_eq!(
@@ -445,103 +436,6 @@ fn graphql_entity_data_follows_the_kind_of_type() {
             .expect("T parses")
             .map(|t| t.definition),
         located_in("a.graphql", schema, "T implements", "T").wrap_some()
-    );
-}
-
-#[test]
-fn id_field_is_present_only_for_a_field_id_of_type_non_null_id() {
-    let schema = "scalar ID scalar String \
-        type Present { id: ID! } type Nullable { id: ID } type Text { id: String! } \
-        type List { id: [ID!]! } type Missing { name: String } type Duplicated { id: ID! id: ID! } \
-        interface Interface { id: ID! } type Extended { name: String } \
-        extend type Extended { id: ID! }";
-    let db = db_with(&[("a.graphql", schema)]);
-    let id_field = |name: &str| match graphql_entity(&db, CLIENT, entity(name))
-        .clone()
-        .expect("the fixture parses")
-        .expect("the fixture defines the type")
-        .data
-    {
-        GraphQLEntityData::Object(composite) | GraphQLEntityData::Interface(composite) => {
-            composite.id_field.wrap_some()
-        }
-        GraphQLEntityData::Scalar(_)
-        | GraphQLEntityData::Enum
-        | GraphQLEntityData::InputObject
-        | GraphQLEntityData::Union => None,
-    };
-    assert_eq!(id_field("Present"), IdField::Present.wrap_some());
-    assert_eq!(id_field("Interface"), IdField::Present.wrap_some());
-    assert_eq!(id_field("Extended"), IdField::Present.wrap_some());
-    for absent in ["Nullable", "Text", "List", "Missing", "Duplicated"] {
-        assert_eq!(id_field(absent), IdField::Absent.wrap_some(), "{absent}");
-    }
-}
-
-#[test]
-fn the_graphql_shapes_name_typename_and_id() {
-    let id: SelectableName = selectable("id");
-    let composite = |id_field| GraphQLCompositeData {
-        interfaces: vec![],
-        id_field,
-    };
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Object(composite(
-            IdField::Present
-        ))),
-        EntityShape::Composite(CompositeShape {
-            concreteness: Concreteness::Concrete,
-            identity: IdentitySelection::Select(id)
-        })
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Interface(composite(
-            IdField::Present
-        ))),
-        EntityShape::Composite(CompositeShape {
-            concreteness: Concreteness::Abstract,
-            identity: IdentitySelection::Select(id)
-        })
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Object(composite(
-            IdField::Absent
-        ))),
-        EntityShape::Composite(CompositeShape {
-            concreteness: Concreteness::Concrete,
-            identity: IdentitySelection::Omit
-        })
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Union),
-        EntityShape::Composite(CompositeShape {
-            concreteness: Concreteness::Abstract,
-            identity: IdentitySelection::Omit
-        })
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Scalar(entity("ID"))),
-        EntityShape::Leaf
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::Enum),
-        EntityShape::Leaf
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::entity_shape(&GraphQLEntityData::InputObject),
-        EntityShape::Input
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::selectable_shape(&GraphQLSelectableData::Field),
-        SelectableShape::Direct
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::selectable_shape(&GraphQLSelectableData::Refinement),
-        SelectableShape::Refinement
-    );
-    assert_eq!(
-        GraphQLNetworkProtocol::discriminator(),
-        selectable("__typename")
     );
 }
 
@@ -744,323 +638,6 @@ const PET_DEMO_SCHEMA: [(&str, &str); 3] = [
     ),
 ];
 
-fn roots(files: &[(&str, &str)]) -> Result<RootOperationTypes, RootOperationTypesError> {
-    root_operation_types(&db_with(files), CLIENT).clone()
-}
-
-#[test]
-fn root_operation_types_follow_the_schema_definition_and_extensions() {
-    assert_eq!(
-        roots(&PET_DEMO_SCHEMA),
-        RootOperationTypes {
-            query: entity("Query"),
-            mutation: entity("Mutation").wrap_some(),
-            subscription: None,
-        }
-        .wrap_ok()
-    );
-    assert_eq!(
-        roots(&[("a.graphql", "type Query { a: Int }")]),
-        RootOperationTypes {
-            query: entity("Query"),
-            mutation: entity("Mutation").wrap_some(),
-            subscription: entity("Subscription").wrap_some(),
-        }
-        .wrap_ok()
-    );
-    assert_eq!(
-        roots(&[
-            ("a.graphql", "schema { query: RootQuery }"),
-            ("b.graphql", "extend schema { subscription: S }"),
-        ]),
-        RootOperationTypes {
-            query: entity("RootQuery"),
-            mutation: None,
-            subscription: entity("S").wrap_some(),
-        }
-        .wrap_ok()
-    );
-    assert_eq!(
-        roots(&[("a.graphql", "type Broken { a: ! } schema { query: Query }")]),
-        RootOperationTypes {
-            query: entity("Query"),
-            mutation: None,
-            subscription: None,
-        }
-        .wrap_ok()
-    );
-}
-
-#[test]
-fn a_broken_schema_definition_is_an_error_of_the_root_types() {
-    let Err(RootOperationTypesError::DuplicateSchemaDefinition(duplicate)) = roots(&[
-        ("b.graphql", "schema { query: B }"),
-        ("a.graphql", "schema { query: A }"),
-    ]) else {
-        panic!("expected a duplicate schema definition");
-    };
-    assert_eq!(duplicate.first.path, path("a.graphql"));
-    assert_eq!(duplicate.second.path, path("b.graphql"));
-    assert!(matches!(
-        roots(&[(
-            "a.graphql",
-            "schema { query: Q } extend schema { query: A }"
-        )]),
-        Err(RootOperationTypesError::DuplicateOperation(
-            DuplicateOperation {
-                operation: OperationType::Query,
-                ..
-            }
-        ))
-    ));
-    assert!(matches!(
-        roots(&[("a.graphql", "schema { mutation: M }")]),
-        Err(RootOperationTypesError::MissingQuery(_))
-    ));
-    assert!(matches!(
-        roots(&[("a.graphql", "schema { query: }")]),
-        Err(RootOperationTypesError::Syntax(_))
-    ));
-    assert!(matches!(
-        roots(&[("a.graphql", "extend schema { query: Q }")]),
-        Err(RootOperationTypesError::ExtensionWithoutDefinition(_))
-    ));
-}
-
-fn fetch_plan(db: &Db, name: &str) -> Result<GraphQLFetchPlan, GraphQLNotFetchable> {
-    graphql_fetch_plan(db, CLIENT, entity(name)).clone()
-}
-
-/// The operation type of `name`'s plan, which the fixture makes a root fetch.
-fn root_plan(db: &Db, name: &str) -> OperationType {
-    fetch_plan(db, name)
-        .expect("the fixture makes this entity a root operation type")
-        .operation_type
-}
-
-/// The root entities of `name`'s plan, which the fixture makes a root fetch.
-fn plan_roots(db: &Db, name: &str) -> RootEntities {
-    match fetch_plan(db, name)
-        .expect("the fixture makes this entity a root operation type")
-        .wrapper
-    {
-        EntrypointWrapper::Unwrapped(roots) => roots,
-        EntrypointWrapper::Wrapped => {
-            panic!("the fixture makes {name} a root operation type, which is unwrapped")
-        }
-    }
-}
-
-fn root_entities(operation: &str, others: &[&str]) -> RootEntities {
-    RootEntities {
-        operation: entity(operation),
-        others: others.iter().map(|other| entity(other)).collect(),
-    }
-}
-
-fn wrapped_plan() -> Result<GraphQLFetchPlan, GraphQLNotFetchable> {
-    GraphQLFetchPlan {
-        operation_type: OperationType::Query,
-        wrapper: EntrypointWrapper::Wrapped,
-    }
-    .wrap_ok()
-}
-
-#[test]
-fn the_pet_demo_roots_are_fetched_unwrapped_and_its_node_objects_by_id() {
-    let db = db_with(&PET_DEMO_SCHEMA);
-    assert_eq!(
-        fetch_plan(&db, "Query"),
-        GraphQLFetchPlan {
-            operation_type: OperationType::Query,
-            wrapper: EntrypointWrapper::Unwrapped(root_entities("Query", &["Mutation"])),
-        }
-        .wrap_ok()
-    );
-    assert_eq!(
-        fetch_plan(&db, "Mutation"),
-        GraphQLFetchPlan {
-            operation_type: OperationType::Mutation,
-            wrapper: EntrypointWrapper::Unwrapped(root_entities("Mutation", &["Query"])),
-        }
-        .wrap_ok()
-    );
-    for node in ["Pet", "Checkin", "Viewer", "BlogItem", "AdItem", "Image"] {
-        assert_eq!(fetch_plan(&db, node), wrapped_plan(), "{node}");
-    }
-    for neither in ["PetStats", "BestFriendRelationship"] {
-        assert_eq!(
-            fetch_plan(&db, neither),
-            GraphQLNotFetchable::NeitherRootNorNode(entity(neither)).wrap_err(),
-            "{neither}"
-        );
-    }
-    for not_object in [
-        "Node",
-        "ICheckin",
-        "NewsfeedItem",
-        "String",
-        "PetSpecies",
-        "SetPetTaglineParams",
-    ] {
-        assert_eq!(
-            fetch_plan(&db, not_object),
-            GraphQLNotFetchable::NotObject(entity(not_object)).wrap_err(),
-            "{not_object}"
-        );
-    }
-    assert_eq!(
-        fetch_plan(&db, "Nobody"),
-        GraphQLNotFetchable::UnknownEntity(entity("Nobody")).wrap_err()
-    );
-}
-
-#[test]
-fn the_default_root_types_are_fetchable_and_an_unnamed_mutation_is_not() {
-    let db = db_with(&[(
-        "a.graphql",
-        "type Query { a: Int } type Subscription { petAdded: Int }",
-    )]);
-    assert_eq!(root_plan(&db, "Subscription"), OperationType::Subscription);
-    assert_eq!(
-        plan_roots(&db, "Subscription"),
-        root_entities("Subscription", &["Query", "Mutation"])
-    );
-    let db = db_with(&[(
-        "a.graphql",
-        "schema { query: Query } type Query { a: Int } type Mutation { a: Int }",
-    )]);
-    assert_eq!(
-        fetch_plan(&db, "Mutation"),
-        GraphQLNotFetchable::NeitherRootNorNode(entity("Mutation")).wrap_err()
-    );
-}
-
-#[test]
-fn a_root_that_is_not_an_object_is_not_fetchable() {
-    let db = db_with(&[(
-        "a.graphql",
-        "schema { query: Q } union Q = A type A { a: Int }",
-    )]);
-    assert_eq!(
-        fetch_plan(&db, "Q"),
-        GraphQLNotFetchable::NotObject(entity("Q")).wrap_err()
-    );
-}
-
-#[test]
-fn a_syntax_error_in_the_query_root_fails_node_fetches_and_not_other_roots() {
-    let db = db_with(&[
-        ("a.graphql", NODE_SCHEMA),
-        ("b.graphql", "type Query { node(id: ID!): ! }"),
-    ]);
-    assert!(matches!(
-        fetch_plan(&db, "Query"),
-        Err(GraphQLNotFetchable::Entity(_))
-    ));
-    assert!(matches!(
-        fetch_plan(&db, "Pet"),
-        Err(GraphQLNotFetchable::NodeField(NodeFieldError::Selectable(
-            _
-        )))
-    ));
-    assert_eq!(root_plan(&db, "Mutation"), OperationType::Mutation);
-}
-
-const NODE_SCHEMA: &str = "interface Node { id: ID! } type Pet implements Node { id: ID! } \
-    type PetStats { weight: Int } type Viewer { id: ID! } type Mutation { a: Int } \
-    union Searchable = Pet";
-
-#[test]
-fn a_broken_node_field_fails_node_fetches_only() {
-    let query_root = entity("Query");
-    for (node, expected) in [
-        (
-            "node(id: ID!): [Node]",
-            NodeFieldError::ReturnsList(query_root),
-        ),
-        (
-            "node(id: ID!): [Node]!",
-            NodeFieldError::ReturnsList(query_root),
-        ),
-        (
-            "node(id: ID!): Viewer",
-            NodeFieldError::TypeMismatch(NodeFieldTypeMismatch {
-                query_root,
-                returns: entity("Viewer"),
-                entity: entity("Pet"),
-            }),
-        ),
-        (
-            "node(id: ID!): Missing",
-            NodeFieldError::UnknownTarget(entity("Missing")),
-        ),
-        ("other: Int", NodeFieldError::NotFound(query_root)),
-        (
-            "node(key: ID!): Node",
-            NodeFieldError::IdArgument(query_root),
-        ),
-        ("node(id: ID): Node", NodeFieldError::IdArgument(query_root)),
-        (
-            "node(id: String!): Node",
-            NodeFieldError::IdArgument(query_root),
-        ),
-        ("node: Node", NodeFieldError::IdArgument(query_root)),
-        (
-            "node(id: ID!, tenant: String!): Node",
-            NodeFieldError::RequiredArgument(NodeFieldArgument {
-                query_root,
-                argument: "tenant".intern().to(),
-            }),
-        ),
-    ] {
-        let query = format!("type Query {{ {node} }}");
-        let db = db_with(&[("a.graphql", NODE_SCHEMA), ("b.graphql", query.as_str())]);
-        assert_eq!(
-            fetch_plan(&db, "Pet"),
-            GraphQLNotFetchable::NodeField(expected).wrap_err(),
-            "{node}"
-        );
-        assert_eq!(root_plan(&db, "Query"), OperationType::Query, "{node}");
-        assert_eq!(
-            root_plan(&db, "Mutation"),
-            OperationType::Mutation,
-            "{node}"
-        );
-        assert_eq!(
-            fetch_plan(&db, "Viewer"),
-            GraphQLNotFetchable::NeitherRootNorNode(entity("Viewer")).wrap_err(),
-            "{node}"
-        );
-    }
-}
-
-#[test]
-fn node_may_return_the_entity_or_an_interface_or_union_containing_it() {
-    for node in [
-        "node(id: ID!): Node",
-        "node(id: ID!): Node!",
-        "node(id: ID!): Searchable",
-        "node(id: ID!): Pet",
-    ] {
-        let query = format!("type Query {{ {node} }}");
-        let db = db_with(&[("a.graphql", NODE_SCHEMA), ("b.graphql", query.as_str())]);
-        assert_eq!(fetch_plan(&db, "Pet"), wrapped_plan(), "{node}");
-    }
-}
-
-#[test]
-fn node_arguments_other_than_id_with_a_default_or_nullable_type_give_a_plan() {
-    let db = db_with(&[
-        ("a.graphql", NODE_SCHEMA),
-        (
-            "b.graphql",
-            "type Query { node(id: ID!, hint: Int = 0, ids: [ID!], tenant: String! = \"a\"): Node }",
-        ),
-    ]);
-    assert_eq!(fetch_plan(&db, "Pet"), wrapped_plan());
-}
-
 const SOURCE_FILE: FileMembership = FileMembership {
     source_file: IncludeFile::Include,
     schema_file: IncludeFile::Skip,
@@ -1110,13 +687,9 @@ const PET_DEMO_SOURCES: [(&str, &str); 10] = [
 ];
 
 /// A database with `schema` as schema files and `sources` as source files, every file
-/// inserted before the first lookup, and `query_text_format: Expanded`, which the pet demo's
-/// config sets.
+/// inserted before the first lookup.
 fn project_db(schema: &[(&str, &str)], sources: &[(&str, &str)]) -> Db {
     let mut db = db_with(schema);
-    db.set_protocol_options(isograph_config::GraphQLConfig {
-        query_text_format: isograph_config::QueryTextFormat::Expanded,
-    });
     for (file, contents) in sources {
         db.insert_disk_file(path(file), SOURCE_FILE, contents.dereference().to_owned());
     }
@@ -1198,45 +771,12 @@ fn the_pet_demo_has_no_compiler_errors() {
 }
 
 #[test]
-fn an_inline_cycle_is_a_generation_error_of_each_field_at_its_name() {
-    let contents = "export const a = iso(`field Pet.a { b }`)(() => 1)\nexport const b = iso(`field Pet.b { a }`)(() => 1)";
-    let db = pet_demo_with(&[("src/a.ts", contents)]);
-    assert_eq!(
-        compiler_errors(&db, "src/a.ts", contents),
-        messages(&[
-            ("These fields inline each other: Pet.a -> Pet.b.", "a"),
-            ("These fields inline each other: Pet.b -> Pet.a.", "b"),
-        ])
-    );
-}
-
-#[test]
-fn a_field_inlining_a_broken_field_in_another_file_has_no_error_of_its_own() {
-    let broken = "export const broken = iso(`field Pet.broken { a }`)(() => 1)\nexport const a = iso(`field Pet.a { broken }`)(() => 1)";
-    let user = "export const user = iso(`field Pet.user { broken }`)(() => 1)";
-    let db = pet_demo_with(&[("src/broken.ts", broken), ("src/user.ts", user)]);
-    assert_eq!(compiler_errors(&db, "src/user.ts", user), vec![]);
-    assert_eq!(compiler_errors(&db, "src/broken.ts", broken).len(), 2);
-}
-
-#[test]
 fn a_file_with_a_validation_error_reports_no_generation_error() {
     let contents = "export const a = iso(`field Pet.a { b, nope }`)(() => 1)\nexport const b = iso(`field Pet.b { a }`)(() => 1)";
     let db = pet_demo_with(&[("src/a.ts", contents)]);
     assert_eq!(
         compiler_errors(&db, "src/a.ts", contents),
         messages(&[("Field `Pet.nope` is not defined.", "nope")])
-    );
-}
-
-#[test]
-fn an_entrypoint_that_selects_nothing_is_an_error_at_its_name() {
-    let contents =
-        "export const Only = iso(`field Query.Only`)(() => 1)\niso(`entrypoint Query.Only`)";
-    let db = pet_demo_with(&[("src/a.ts", contents)]);
-    assert_eq!(
-        compiler_errors(&db, "src/a.ts", contents),
-        messages(&[("The entrypoint selects nothing the server returns.", "Only")])
     );
 }
 
@@ -1529,6 +1069,3 @@ fn an_input_field_defined_twice_is_an_error() {
         Err(GraphQLSelectableLookupError::DuplicateInputField(_))
     ));
 }
-
-mod merged_selection;
-mod query;

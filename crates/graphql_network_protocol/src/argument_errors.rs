@@ -2,17 +2,14 @@ use common_lang_types::{ArgumentName, EntityName, ValueKeyName, VariableName};
 use graphql_schema_parser::{NullableTypeAnnotation, TypeAnnotation};
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, NonNullVariableType, ProtocolEntity, SelectableKey,
-    VariableType, variable_type,
-};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, ProtocolEntity, SelectableKey};
 use isograph_parser::{ArgumentList, NonConstantValue, VariableDeclarationList};
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::print_operation::print_variable_type;
 use crate::protocol_data::{GraphQLEntityData, graphql_entity, input_fields};
 use crate::schema_lookup::{entity_named, selectable_named};
+use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 
 /// What is wrong with an argument a selection passes.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -126,7 +123,7 @@ impl Scope {
                 .map(|variable| {
                     (
                         variable.item.name.item.0.item.0,
-                        variable_type(variable.item.type_.reference()).ok(),
+                        variable_type(variable.item.type_.reference()),
                     )
                 })
                 .collect(),
