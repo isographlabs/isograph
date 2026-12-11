@@ -4,7 +4,7 @@ The user's rule, 2026-12-10: the network protocol defines entities and selectabl
 
 The rule is written in "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`. No doc comment, error message or name that this step writes describes a definition by where it comes from.
 
-This step reworks the open stack. It is five changes, each its own PR, in the order of "The stack".
+This step reworks the open stack. It is four changes, each its own PR, in the order of "The stack".
 
 Upstream: the core builds the merged selection set (`../isograph/crates/isograph_schema/src/create_merged_selection_set.rs`), the protocol trait has `generate_query_text` and `wrap_merged_selection_map` (`../isograph/crates/isograph_schema/src/network_protocol.rs:37` and `:46`), and items carry `associated_data: DefinitionLocation<server data, client data>` (`../isograph/crates/isograph_schema/src/new_data_model/data_model_items.rs:54`). Deviation, by the user's rule above: i2's core has no merged selection, no query text and no fetch plan, and a definition carries no trace of where it comes from, because after this step nothing in the core reads one.
 
@@ -14,13 +14,12 @@ Bottom to top, each one commit. PR numbers are kept where a PR exists; `gh stack
 
 1. PR 1046, `epg/08-no-selection-directives`, rebased onto `i2` as the first PR. Its changes to `crates/isograph_compiler/src/execution_plan.rs` move into PR 1039 (the file does not exist below it). Nothing else in it changes.
 2. PR 1038, `epg/03-source-entity-validation`, rewritten: section "Validation".
-3. New PR, `epg/09-delete-query-generation`: section "Query generation".
-4. New PR, `epg/10-schema-file-errors`: section "Schema file errors".
-5. New PR, `epg/11-definitions-without-origin`: section "Definitions".
-6. PR 1039, `epg/04-execution-plan-model`, rewritten: section "Execution plan".
-7. PR 1040, `epg/05-typescript-artifacts`, rewritten: section "Artifacts".
-8. PR 1041, `epg/06-construction-demo`, rebased. The demo's generated files are regenerated; the expected diff is empty.
-9. PR 1042, `epg/07-retire-pet-demo`, rebased. A pet demo file that no remaining test reads is deleted, not moved to the fixtures.
+3. PR 1047, `epg/09-delete-query-generation`: section "Query generation".
+4. PR 1048, `epg/09-definitions-without-origin`: sections "Schema file errors" and "Definitions", in one commit. The lookup error can be removed only in the commit in which the schema file reports what the lookup error reported.
+5. PR 1039, `epg/04-execution-plan-model`, rewritten: section "Execution plan".
+6. PR 1040, `epg/05-typescript-artifacts`, rewritten: section "Artifacts".
+7. PR 1041, `epg/06-construction-demo`, rebased. The demo's generated files are regenerated; the expected diff is empty.
+8. PR 1042, `epg/07-retire-pet-demo`, rebased. A pet demo file that no remaining test reads is deleted, not moved to the fixtures.
 
 Each PR passes `cargo clippy --workspace --all-targets` and `cargo test --workspace` by itself. Stop and ask when a section does not match the code.
 
@@ -98,13 +97,13 @@ Until the next PR, the query generator's own errors still reach the editor throu
 
 Tests: every test of a deleted rule is deleted. Kept or added, in `crates/isograph_lsp/src/file_diagnostics.rs`: one test per bullet of "What the user sees".
 
-## Query generation (new PR)
+## Query generation (PR 1047)
 
 Commit title: `Delete query generation and the protocol's fetch functions`.
 
 Nothing reads query text: no artifact contains it at any point of this stack, and the user's rule says the core does not assume that selections are merged and fetched. AGENTS.md: "We do not have anything we do not use."
 
-Deleted from `crates/isograph_compiler/src`: `merged_selection.rs`, `query.rs`, `generation_errors.rs`, `entrypoint.rs`, `protocol_shape.rs`, their exports in `lib.rs`, `CompilerError::Generation`, `EntrypointNotFetchableError`, `EntityNotFetchableError`, and the `TNotFetchable` parameter of `ValidationError`. `compiler_errors_in_file` chains parse, host and validation errors. `missing_field_arguments` stays in `validation.rs`.
+Deleted from `crates/isograph_compiler/src`: `merged_selection.rs`, `query.rs`, `generation_errors.rs`, `entrypoint.rs`, `protocol_shape.rs`, `normalization_ast.rs`, their exports in `lib.rs`, `CompilerError::Generation`, `EntrypointNotFetchableError`, `EntityNotFetchableError`, and the `TNotFetchable` parameter of `ValidationError`. `compiler_errors_in_file` chains parse, host and validation errors. `missing_field_arguments` stays in `validation.rs`.
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs, after
@@ -127,45 +126,45 @@ pub trait NetworkProtocol: Sized + 'static {
 
 Removed from the trait: `FetchPlan`, `NotFetchable`, `Options`, `fetch_plan`, `entity_shape`, `selectable_shape`, `discriminator`, `entrypoint_wrapper`, `options`, `query_text`.
 
-Deleted from `crates/graphql_network_protocol/src`: `fetch_plan.rs`, `print_operation.rs`, `query_text.rs`, `root_operation_types.rs`, `tests/query.rs`, `tests/merged_selection.rs`, the tests in `tests.rs` of anything deleted, the trait functions above, and every item that loses its last caller (for a `pub` item, check with `git grep`; `GraphQLConfig` in `isograph_config` stays if the config file's parser reads it). The test profiles in `isograph_cli`, `isograph_lsp` and `isograph_compiler` lose the same functions. `crates/isograph_cli/src/compile.rs` loses `project_errors_include_a_generation_error_with_its_absolute_range` and any other test of a generation error.
+Deleted from `crates/graphql_network_protocol/src`: `fetch_plan.rs`, `print_operation.rs`, `query_text.rs`, `root_operation_types.rs`, `tests/query.rs`, `tests/merged_selection.rs`, the tests in `tests.rs` of anything deleted, the trait functions above, and every item that loses its last caller (for a `pub` item, check with `git grep`). `GraphQLConfig`, `QueryTextFormat` and the `graphql` key of the config file are removed from `isograph_config`, because nothing reads them. The GraphQL crate keeps `variable_type.rs` (`VariableType`, `variable_type`, `print_variable_type`), which its argument check reads. The test profiles in `isograph_cli`, `isograph_lsp` and `isograph_compiler` lose the same functions. `crates/isograph_cli/src/compile.rs` loses `project_errors_include_a_generation_error_with_its_absolute_range` and any other test of a generation error.
 
 Existing properties this PR alters: a GraphQL project gets no query text and no diagnostic from query generation. The errors that only the query generator reported are not reported: an entrypoint on a type the schema cannot fetch, a selection of a composite schema field without braces, an inline cycle, a merge conflict, an integer out of GraphQL's range, a variable that is not declared (the protocol's `Argument` errors in validation are unchanged).
 
-## Schema file errors (new PR)
+## Schema file errors (PR 1048)
 
-Commit title: `Report duplicate and orphaned schema definitions as schema file errors`.
-
-Today `graphql_schema_file_errors` reports a parse error and `InvalidIdField` only. A type defined twice, a field or input field defined twice, an extension of a type that is never defined, an extension of the wrong kind, and a field that collides with a refinement are `Err`s of the by-name lookups (`EntityLookupError`, `SelectableLookupError`, `GraphQLSelectableLookupError`), which reached the editor only through the query generator. The next PR removes the lookup error, so the schema file reports them first.
-
-`GraphQLSchemaFileError` gains one variant per case, holding the existing error struct, and `graphql_schema_file_errors` reports each on the name of the definition, extension or field in `path` that the error is about:
+`graphql_schema_file_errors` reports what the by-name lookups returned as `Err`: a type defined more than once, a field or an input field defined more than once, an extension of a type that is never defined, an extension of another kind, and a field named like a refinement. Each is reported on the name of the definition, extension or field in `path`.
 
 ```rust
 // from crates/graphql_network_protocol/src/schema_files.rs, after
 pub enum GraphQLSchemaFileError {
     #[error("{0}")]
     Parse(graphql_schema_parser::ParseError),
-    #[error("The `id` field on `{0}` must have type `ID!`.")]
-    InvalidIdField(EntityName),
-    #[error("{0}")]
-    DuplicateDefinition(Box<DuplicateDefinition>),
-    #[error("{0}")]
-    ExtensionWithoutDefinition(Box<ExtensionWithoutDefinition>),
-    #[error("{0}")]
-    ExtensionKindMismatch(Box<ExtensionKindMismatch>),
-    #[error("{0}")]
-    DuplicateField(Box<DuplicateField>),
-    #[error("{0}")]
-    DuplicateInputField(Box<DuplicateInputField>),
-    #[error("{0}")]
-    RefinementCollision(Box<RefinementCollision>),
+    #[error("Type `{0}` is defined more than once in the schema.")]
+    DuplicateDefinition(EntityName),
+    #[error("Type `{0}` is extended but never defined.")]
+    ExtensionWithoutDefinition(EntityName),
+    #[error("An extension of `{0}` is not the kind of type `{0}` is defined as.")]
+    ExtensionKindMismatch(EntityName),
+    #[error("Field `{0}` is defined more than once in the schema.")]
+    DuplicateField(SelectableKey),
+    #[error("Input field `{0}` is defined more than once in the schema.")]
+    DuplicateInputField(SelectableKey),
+    #[error("Field `{0}` is defined in the schema and is also a refinement.")]
+    RefinementCollision(SelectableKey),
 }
 ```
 
-A duplicate is reported on every definition of the name in `path`, as validation does for `entity` and `field` literals. `EntitySyntaxError` is already the `Parse` error. `RefinementTargetError` is the target's own error and is not reported a second time. Tests, in `crates/graphql_network_protocol/src/tests.rs`: one per new variant, asserting the file, the range and the message, and one that a duplicate across two schema files is reported in both.
+A variant holds the name it is about. The lookup error structs (`DuplicateDefinition`, `ExtensionWithoutDefinition`, `ExtensionKindMismatch`, `DuplicateField`, `DuplicateInputField`, `RefinementCollision`, `EntitySyntaxError`, `RefinementTargetError`) and the enums that held them (`EntityLookupError`, `SelectableLookupError`, `GraphQLSelectableLookupError`, `GraphQLLookupError`) are deleted, because the error's span is the location and nothing reads the other definition's location.
 
-If a case of the three lookup error enums is not covered by this list, stop and ask.
+A duplicate is reported on every definition of the name in `path`, as validation does for `entity` and `field` literals. A definition that does not parse is the `Parse` error and is not defined. An extension of another kind contributes no fields.
 
-## Definitions (new PR)
+`InvalidIdField` is removed. It checked that an `id` field has type `ID!` for the identity that query generation read, and nothing reads identity.
+
+The schema lookups return every definition: `entities_named` (memo) returns `Vec<SchemaEntity>`, `entity_named` returns the type when the schema defines it exactly once, and `fields_named` (memo) returns every field of that name on a type defined exactly once.
+
+Tests, in `crates/graphql_network_protocol/src/tests.rs`: one per variant, asserting the message and the text or range the error covers, and one that a duplicate across two schema files is reported in both.
+
+## Definitions (PR 1048)
 
 Commit title: `Give definitions one type that does not record where they come from`.
 
@@ -274,14 +273,15 @@ Relative to the current PR 1039 plus the `execution_plan.rs` changes of PR 1046:
     };
 ```
 
-- A selection of a selectable that no `field` literal declares fails where the plan asks for its declaration: `ensure_step` calls `declared_field`, whose lookup of the declaration fails with `DeclaredFieldError::Lookup`. Report the message that lookup gives; if it is misleading for a schema field, stop and ask.
+- A selection of a selectable that no `field` literal declares fails where the plan asks for its declaration: `ensure_step` calls `declared_field`, whose lookup of the declaration fails with `DeclaredFieldError::Lookup`. `field_declaration` reports ``Field `E.f` has no `field` declaration.`` where it reported ``Field `E.f` is not defined.``, because the function searches `field` declarations and a selectable can be defined without one.
+- `entrypoint_execution_plan` looks up the entrypoint's selectable for its target and does not look up the entity.
 - An entrypoint is a selection of its field without braces. After `ensure_step` adds the root step, when the root field is declared with `to`, `entrypoint_execution_plan` sets `without_selection_set = WithoutSelectionSet::Selected` on the root step's `to`, creating it when no selection had. The root step is the last step, so the executor's `values[values.length - 1]` is the root field's value without a selection set.
 
-Tests: the tests of the two deleted errors and of `ProtocolSelectable` are deleted. New: `an_entrypoint_on_a_field_declared_with_to_selects_it_without_a_selection_set` (the root step is `To` with `without_selection_set: Selected` and no `nested`), `an_entrypoint_on_an_entity_the_protocol_defines_has_a_plan`, `a_selection_of_a_selectable_without_a_field_declaration_is_a_lookup_error`.
+Tests: the tests of the two deleted errors and of `ProtocolSelectable` are deleted. New, in `execution_plan.rs`: `an_entrypoint_on_a_field_declared_with_to_selects_it_without_a_selection_set` (the root step is `To` with `without_selection_set: Selected` and no `nested`), `an_entrypoint_on_a_field_declared_without_to_has_an_opaque_last_step`, `an_entrypoint_on_a_field_that_is_not_defined_is_a_lookup_error`. New, in `crates/graphql_network_protocol/src/tests.rs`, because they need a protocol that defines something: `an_entrypoint_on_an_entity_the_protocol_defines_has_a_plan`, `a_selection_of_a_selectable_without_a_field_declaration_is_a_lookup_error`.
 
 ## Artifacts (PR 1040, rewritten)
 
-Relative to the current PR 1040: `SourceDeclarations` and the builders no longer mention the deleted errors. For an entrypoint whose field is declared with `to`, `entrypoint.ts` casts to `ItemCleanupPair<T>` where `T` is the type `param_type.rs` prints for a selection of that field without braces, and the `iso.ts` overload of that `entrypoint` literal uses the same type. If `param_type.rs` has no function that builds that type from a `DeclaredField` alone, stop and ask. New test: the `entrypoint.ts` of `entrypoint Query.user`, where `user` is `field Query.user to User`.
+Relative to the current PR 1040: `SourceDeclarations` and the builders no longer mention the deleted errors. For an entrypoint whose field is declared with `to`, `entrypoint.ts` casts to `ItemCleanupPair<T>` where `T` is the type `param_type.rs` prints for a selection of that field without braces, and the `iso.ts` overload of that `entrypoint` literal uses the same type. `param_type.rs` has `selected_type(field: SelectableKey, kind: &ReaderSelectionKind) -> TypeScriptType` and `selected_output_type_name(field: SelectableKey, kind: &ReaderSelectionKind) -> String`, which `object_type` and `selected_output_types` call for a selection and `entrypoint_module` calls for the entrypoint. The entrypoint's kind is `Opaque` when the field is declared without `to` and `WithoutSelectionSet` when it is declared with `to`. The `iso.ts` overload is `typeof` the default export of `entrypoint.ts` and does not change. New test: `an_entrypoint_returns_what_a_selection_of_its_field_without_braces_reads`.
 
 ## Checks
 
