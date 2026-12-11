@@ -4,9 +4,27 @@ The schema is a graph. An entity is a node. A selectable is a named pointer from
 
 There is one kind of entity and one kind of selectable. `User`, `String`, `Query`, and the result of `field User.Avatar` are all entities.
 
-Isograph takes upstream entities and selectables, for example from a GraphQL schema, and adds ones defined in the project. A `SelectableDeclaration` (iso keyword `field`) adds a selectable. An `EntityDeclaration` (iso keyword `entity`) adds a named entity.
+The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. A compiler plugin that provides them, for example from a GraphQL schema, is another way. "Where entities and selectables come from" below states the rule.
 
 The building blocks are `Wrapper`, `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
+
+## Where entities and selectables come from
+
+An entity or a selectable exists. The compiler core and the runtime do not know how it came to exist, and nothing in either branches on that.
+
+There is more than one way to produce one:
+
+- An iso literal in the project declares it (`entity`, `field`).
+- A compiler plugin provides it. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field.
+- Other ways may be added later.
+
+Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once. The core has no other fact about where a definition comes from.
+
+A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
+
+The model has no network protocol. The framework does not send a request. It does not merge the selections under an entrypoint into one request, it does not print query text, and it has no rule that an entity or an entrypoint can or cannot be fetched. A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the default and complete case, not a special case next to a fetched one.
+
+`NetworkProtocol` is a legacy name. What it named is a compiler plugin: code that provides entities and selectables. Those pass validation like any others, and they carry the same information that the core reads from every entity and selectable. A plugin may also contribute behavior, for example registering a query and fetching it at the root. How a plugin contributes behavior is not designed.
 
 ## Type parameters
 
@@ -22,7 +40,7 @@ trait RuntimeFramework {}
 
 `THostLanguage: HostLanguage` controls how iso literals are extracted and how artifacts are generated.
 
-`TNetworkProtocol: NetworkProtocol` controls communication with the upstream: send GraphQL, read from a local DB, and so on.
+`TNetworkProtocol: NetworkProtocol` is the compiler plugin that provides entities and selectables from the project's schema files. The name is legacy. It does not control communication, and the core does not communicate.
 
 `TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
 
@@ -90,17 +108,17 @@ struct AnonymousEntity {
 }
 ```
 
-A named entity has a name such as `User`, `Query`, or `String`. Upstream supplies some. The project adds others.
+A named entity has a name such as `User`, `Query`, or `String`. The project declares some. A compiler plugin can provide others.
 
 An anonymous entity is created by a selectable declaration with no `to` clause, for example `field Foo.Bar`. It has exactly one incoming selectable: the selectable that declaration defines. It has no name, so no other selectable can point at it.
 
 `defined_by` is that unique incoming selectable. The selectable itself lives on the parent entity.
 
-A selectable declaration's parent is a named entity. That entity may be upstream (`field User.Avatar` where `User` comes from GraphQL) or from an entity declaration.
+A selectable declaration's parent is a named entity. That entity may come from an entity declaration or from a plugin (`field User.Avatar` where `User` is a type of a GraphQL schema).
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword is `entity`. The parser accepts `entity` followed by the entity name and nothing else; a description, directives, or a body are not part of the grammar yet. Upstream named entities are not entity declarations. GraphQL `type User` and `scalar ID` are upstream; they are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword is `entity`. The parser accepts `entity` followed by the entity name and nothing else; a description, directives, or a body are not part of the grammar yet. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
@@ -116,7 +134,7 @@ This defines the named entity `Friend`. A selectable declaration can point at it
 
 ## Selectable
 
-A selectable is a named pointer from an entity to a wrapper of an entity. Upstream supplies some. The project adds others.
+A selectable is a named pointer from an entity to a wrapper of an entity. The project declares some. A compiler plugin can provide others.
 
 ```rust
 struct Selectable {
@@ -133,7 +151,7 @@ Nested selections under a selection of this selectable are selections on the inn
 
 ## SelectableDeclaration
 
-A `SelectableDeclaration` adds a selectable. The iso keyword is `field`. Upstream selectables are not selectable declarations. GraphQL fields are upstream; they are not this form.
+A `SelectableDeclaration` adds a selectable. The iso keyword is `field`. A selectable that a plugin provides is not a selectable declaration. A GraphQL field is not this form.
 
 Every selectable declaration produces exactly one selectable. Not every selectable comes from a declaration.
 
@@ -216,7 +234,7 @@ struct Directive {
 }
 ```
 
-An argument definition is a name, a type, and an optional default. An upstream GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax. `$id: ID! = "x"` has a default.
+An argument definition is a name, a type, and an optional default. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax. `$id: ID! = "x"` has a default.
 
 An argument is a `name: value` pair. The names are argument definitions of the selectable or directive being applied. A value is a variable or a literal. A variable names an argument of the enclosing selectable declaration.
 
@@ -252,7 +270,7 @@ A selectable declaration may have a selection set on its parent entity. A select
 
 ## Entrypoint
 
-An entrypoint is an entity plus a selectable on that entity, marked fetchable.
+An entrypoint is an entity plus a selectable on that entity. It is the selectable that the application asks the runtime to construct on a record of that entity. Its value is the value of a selection of that selectable with no selection set.
 
 ```rust
 struct Entrypoint {
@@ -274,7 +292,51 @@ An entrypoint does not create a selectable. It marks one that already exists.
 
 ## Example
 
-Upstream GraphQL schema:
+Every entity and selectable is declared in the project:
+
+```text
+entity Query
+entity User
+
+field Query.viewer to User
+
+field User.name
+
+field User.Avatar {
+  name
+}
+
+field Query.HomePage {
+  viewer {
+    Avatar
+  }
+}
+
+entrypoint Query.HomePage
+```
+
+Named entities: `Query`, `User`.
+
+Anonymous entities: the result of `User.name`, the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
+
+Selectables:
+
+```text
+Query.viewer     ->  Union([Inner(User), Null])
+User.name        ->  name anonymous entity
+User.Avatar      ->  Avatar anonymous entity
+Query.HomePage   ->  HomePage anonymous entity
+```
+
+Selections inside `User.Avatar`: `name`.
+
+Selections inside `Query.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Query.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
+
+Entrypoint: entity `Query`, selectable `HomePage`.
+
+## Example with a GraphQL plugin
+
+GraphQL schema, which the plugin reads:
 
 ```graphql
 type Query {
@@ -310,11 +372,11 @@ field Query.HomePage($id: ID!) {
 entrypoint Query.HomePage
 ```
 
-Named entities from upstream: `Query`, `User`, `ID`, `String`.
+Named entities the plugin provides: `Query`, `User`, `ID`, `String`.
 
 Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
 
-Selectables from upstream:
+Selectables the plugin provides:
 
 ```text
 Query.user       ->  Union([Inner(User), Null])
