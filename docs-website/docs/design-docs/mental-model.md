@@ -118,7 +118,7 @@ A selectable declaration's parent is a named entity. That entity may come from a
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword is `entity`. The parser accepts `entity` followed by the entity name and nothing else; a description, directives, or a body are not part of the grammar yet. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword is `entity`. The parser accepts `entity`, the entity name, and an optional directive list; validation accepts no directive there. A description or a body is not part of the grammar yet. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
@@ -240,7 +240,7 @@ An argument is a `name: value` pair. The names are argument definitions of the s
 
 `user(id: $id)` passes `id` set to the variable `$id`. `user(id: 4)` passes a different value to the same definition.
 
-A directive takes the same `Argument` type. `@loadable(lazyLoadArtifact: true)` passes `lazyLoadArtifact` set to `true`. v1 supports no directive: the iso parser parses each directive and reports `unexpected directive` on its span.
+A directive takes the same `Argument` type. `@name(flag: true)` passes `flag` set to `true`. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection.
 
 ## Selection
 

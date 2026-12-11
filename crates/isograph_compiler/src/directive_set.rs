@@ -9,24 +9,6 @@ use serde::de::value::MapDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
-/// The directives a selection accepts: `@loadable`, or none.
-#[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(rename_all = "camelCase", untagged)]
-pub enum SelectionDirectiveSet {
-    Loadable(LoadableDirectiveSet),
-    None(EmptyDirectiveSet),
-}
-
-#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct LoadableDirectiveSet {
-    pub loadable: LoadableDirectiveParameters,
-}
-
-#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct LoadableDirectiveParameters {}
-
 /// The directives a `field` declaration accepts: `@disposable`, or none.
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", untagged)]
@@ -45,7 +27,7 @@ pub struct DisposableDirectiveSet {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct DisposableDirectiveParameters {}
 
-/// No directive. What an `entrypoint` accepts.
+/// No directive. What an `entity`, an `entrypoint` and a selection accept.
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}
@@ -176,8 +158,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, LoadableDirectiveSet,
-        SelectableDeclarationDirectiveSet, SelectionDirectiveSet, directive_set,
+        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet, directive_set,
     };
 
     /// The `field` declaration that `text` parses to, without a parse error.
@@ -221,47 +202,16 @@ mod tests {
     }
 
     #[test]
-    fn loadable_is_the_loadable_set() {
-        assert_eq!(
-            directive_set::<SelectionDirectiveSet>(&selection_directives("@loadable")),
-            SelectionDirectiveSet::Loadable(LoadableDirectiveSet::default()).wrap_ok()
-        );
-    }
-
-    #[test]
-    fn loadable_with_an_empty_argument_list_is_the_loadable_set() {
-        assert_eq!(
-            directive_set::<SelectionDirectiveSet>(&selection_directives("@loadable()")),
-            SelectionDirectiveSet::Loadable(LoadableDirectiveSet::default()).wrap_ok()
-        );
-    }
-
-    #[test]
-    fn an_argument_an_unknown_directive_or_a_repeated_directive_is_an_error() {
-        let accepted: Vec<&str> = [
-            "@loadable(x: 1)",
-            "@updatable",
-            "@loadable @loadable",
-            "@loadable @updatable",
-        ]
-        .into_iter()
-        .filter(|directives| {
-            directive_set::<SelectionDirectiveSet>(&selection_directives(directives)).is_ok()
-        })
-        .collect();
-        assert_eq!(accepted, Vec::<&str>::new());
-    }
-
-    #[test]
     fn a_variable_an_object_or_a_list_argument_is_an_error() {
         let accepted: Vec<&str> = [
-            "@loadable(x: $v)",
-            "@loadable(x: { a: 1 })",
-            "@loadable(x: [1])",
+            "@disposable(x: $v)",
+            "@disposable(x: { a: 1 })",
+            "@disposable(x: [1])",
         ]
         .into_iter()
         .filter(|directives| {
-            directive_set::<SelectionDirectiveSet>(&selection_directives(directives)).is_ok()
+            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
+                .is_ok()
         })
         .collect();
         assert_eq!(accepted, Vec::<&str>::new());

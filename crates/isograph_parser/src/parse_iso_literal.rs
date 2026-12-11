@@ -34,6 +34,9 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub name: WithSpan<EntityNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(EntityDeclaration)]
+    pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -249,9 +252,11 @@ fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSp
     let name = cursor
         .require_token(NonBracketTokenKind::Identifier, IsographSemanticToken::Type)
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
+    let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     EntityDeclaration {
         name: name.interned().map(EntityNameWrapper),
+        directive_set,
     }
     .wrap_ok()
 }
@@ -5090,6 +5095,105 @@ mod tests {
                 .with_span(span_of(text, "extra"))
                 .wrap_vec(),
         );
+    }
+
+    #[test]
+    fn an_entity_directive_parses() {
+        let text = "entity Pet @bar";
+        let (parse, errors) = parsed(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "entity"),
+                (IsographSemanticToken::Type, "Pet"),
+                (IsographSemanticToken::At, "@"),
+                (IsographSemanticToken::DirectiveName, "bar"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        let directives = as_entity(parse.reference())
+            .directive_set
+            .as_ref()
+            .expect("the fixture writes a directive list");
+        assert_eq!(
+            directives
+                .item
+                .0
+                .iter()
+                .map(|directive| (directive.item.name.item, directive.location))
+                .collect::<Vec<_>>(),
+            (
+                IsographDirectiveNameWrapper("bar".intern().to()),
+                span_of(text, "@bar")
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_entity_without_a_directive_has_no_directive_list() {
+        let (parse, errors) = parsed("entity Pet", ENTITY_PET_TOKENS);
+        assert_eq!(errors, vec![]);
+        assert_eq!(as_entity(parse.reference()).directive_set, None);
+    }
+
+    #[test]
+    fn a_token_after_an_entity_directive_is_leftover() {
+        let text = "entity Pet @bar extra";
+        let (parse, errors) = parsed(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "entity"),
+                (IsographSemanticToken::Type, "Pet"),
+                (IsographSemanticToken::At, "@"),
+                (IsographSemanticToken::DirectiveName, "bar"),
+                (IsographSemanticToken::Content, "extra"),
+            ],
+        );
+        assert_eq!(
+            as_entity(parse.reference())
+                .directive_set
+                .as_ref()
+                .expect("the directive list is kept")
+                .location,
+            span_of(text, "@bar")
+        );
+        assert_eq!(
+            first_slot(parse.reference())
+                .extra
+                .as_ref()
+                .expect("extra is leftover")
+                .location,
+            span_of(text, "extra"),
+        );
+        assert_eq!(
+            errors,
+            expected(EndOfDeclaration, Found::Token(Identifier))
+                .with_span(span_of(text, "extra"))
+                .wrap_vec(),
+        );
+    }
+
+    #[test]
+    fn a_position_on_an_entity_directive_name_resolves_to_the_directive_name() {
+        let text = "entity Pet @bar";
+        let (parse, _) = parsed(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "entity"),
+                (IsographSemanticToken::Type, "Pet"),
+                (IsographSemanticToken::At, "@"),
+                (IsographSemanticToken::DirectiveName, "bar"),
+            ],
+        );
+        match parse.resolve((), span_of(text, "bar")) {
+            IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
+                match name.parent.parent.parent {
+                    IsographFieldDirectiveListParent::EntityDeclaration(_) => {}
+                    parent => panic!("expected an entity directive list, got {parent:?}"),
+                }
+            }
+            node => panic!("expected the directive name leaf, got {node:?}"),
+        }
     }
 
     #[test]

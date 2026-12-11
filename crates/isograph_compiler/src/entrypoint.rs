@@ -38,7 +38,7 @@ impl RootEntities {
 }
 
 /// The protocol's plan for fetching `entity` by itself.
-pub fn entity_fetch_plan<TProfile: CompilationProfile>(
+fn entity_fetch_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: &ProfileEntity<TProfile>,
