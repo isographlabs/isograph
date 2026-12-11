@@ -16,8 +16,7 @@ mod wrapper;
 
 pub use artifacts::ArtifactPath;
 pub use compiler_errors::{
-    CompilerError, ProfileCompilerError, ProfileSchemaFileError, compiler_errors_in_file,
-    schema_errors_in_file,
+    CompilerError, ProfileCompilerError, compiler_errors_in_file, schema_errors_in_file,
 };
 pub use database::{
     ClientId, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb, SchemaPathMap,
@@ -50,8 +49,8 @@ pub use selectable_for_path::{
     selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
 };
 pub use validation::{
-    DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, ProfileValidationError,
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
+    DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, SelectableKey,
+    SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
     UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
 };
 pub use wrapper::{Nullability, UnionWrapper, Wrapper, WrapperVariant};

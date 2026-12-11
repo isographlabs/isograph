@@ -8,13 +8,15 @@ mod variable_type;
 
 use std::path::Path;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    EntityName, LocationFreeDiagnostic, RelativePathToSourceFile, SelectableName,
+};
 use isograph_compiler::{
     ClientId, CompilationProfile, Entity, IncludeFile, IsographDb, NetworkProtocol, Selectable,
     SelectableKey,
 };
 use isograph_parser::{ArgumentList, VariableDeclarationList};
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 pub use argument_errors::{
     ArgumentOf, GraphQLArgumentError, InputFieldOf, LiteralKind, LiteralTypeMismatch,
@@ -28,9 +30,6 @@ pub use variable_type::{NonNullVariableType, VariableType};
 pub struct GraphQLNetworkProtocol;
 
 impl NetworkProtocol for GraphQLNetworkProtocol {
-    type SchemaFileError = GraphQLSchemaFileError;
-    type ArgumentError = GraphQLArgumentError;
-
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile {
         match relative_path.extension().and_then(|e| e.to_str()) {
             Some("graphql" | "graphqls") => IncludeFile::Include,
@@ -42,8 +41,10 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
         db: &IsographDb<TProfile>,
         client: ClientId,
         path: RelativePathToSourceFile,
-    ) -> Option<Vec<WithSpan<GraphQLSchemaFileError>>> {
-        graphql_schema_file_errors(db, client, path).clone()
+    ) -> Option<Vec<WithSpan<LocationFreeDiagnostic>>> {
+        graphql_schema_file_errors(db, client, path)
+            .as_ref()
+            .map(|errors| errors.iter().map(located_message).collect())
     }
 
     fn selection_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
@@ -53,7 +54,7 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
         selection_name: span::Span,
         arguments: Option<&WithSpan<ArgumentList>>,
         variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<GraphQLArgumentError>> {
+    ) -> Vec<WithSpan<LocationFreeDiagnostic>> {
         argument_errors::selection_argument_errors(
             db,
             client,
@@ -62,6 +63,9 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
             arguments,
             variables,
         )
+        .iter()
+        .map(located_message)
+        .collect()
     }
 
     fn field_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
@@ -70,8 +74,11 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
         field_variables: Option<&WithSpan<VariableDeclarationList>>,
         arguments: Option<&WithSpan<ArgumentList>>,
         variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<GraphQLArgumentError>> {
+    ) -> Vec<WithSpan<LocationFreeDiagnostic>> {
         argument_errors::field_argument_errors(db, client, field_variables, arguments, variables)
+            .iter()
+            .map(located_message)
+            .collect()
     }
 
     fn entities<TProfile: CompilationProfile<NetworkProtocol = Self>>(
@@ -98,4 +105,9 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
     ) -> Vec<Selectable> {
         graphql_selectables(db, client, entity).clone()
     }
+}
+
+/// The message of `error`, at its span.
+fn located_message<E: std::fmt::Display>(error: &WithSpan<E>) -> WithSpan<LocationFreeDiagnostic> {
+    LocationFreeDiagnostic(error.item.to_string()).with_span(error.location)
 }

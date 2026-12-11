@@ -209,17 +209,15 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, FileMembership, IncludeFile, IsographDb,
-        ProfileValidationError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-        UnknownEntityError, UnknownSelectableError, iso_literal_validation_errors_in_file,
+        ClientId, DuplicateDefinitionError, FileMembership, IncludeFile, IsographDb, SelectableKey,
+        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
+        ValidationError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
     use crate::hover::hover_for_position;
     use crate::test_profile::TestProfile;
-
-    type ValidationError = ProfileValidationError<TestProfile>;
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,

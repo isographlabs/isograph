@@ -492,16 +492,11 @@ mod memo_tests {
         schema_file: isograph_compiler::IncludeFile::Skip,
     };
 
-    use std::convert::Infallible;
-
-    use common_lang_types::{EntityName, SelectableName};
+    use common_lang_types::{EntityName, LocationFreeDiagnostic, SelectableName};
 
     struct TestNetworkProtocol;
 
     impl NetworkProtocol for TestNetworkProtocol {
-        type SchemaFileError = Infallible;
-        type ArgumentError = Infallible;
-
         fn should_include_schema_file(_relative_path: &Path) -> IncludeFile {
             IncludeFile::Skip
         }
@@ -510,7 +505,7 @@ mod memo_tests {
             db: &IsographDb<TProfile>,
             client: ClientId,
             path: common_lang_types::RelativePathToSourceFile,
-        ) -> Option<Vec<span::WithSpan<Infallible>>> {
+        ) -> Option<Vec<span::WithSpan<LocationFreeDiagnostic>>> {
             isograph_compiler::file_contents(db, client, path)
                 .as_ref()
                 .map(|_| Vec::new())
@@ -523,7 +518,7 @@ mod memo_tests {
             _selection_name: span::Span,
             _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
             _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-        ) -> Vec<span::WithSpan<Infallible>> {
+        ) -> Vec<span::WithSpan<LocationFreeDiagnostic>> {
             Vec::new()
         }
 
@@ -533,7 +528,7 @@ mod memo_tests {
             _field_variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
             _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
             _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-        ) -> Vec<span::WithSpan<Infallible>> {
+        ) -> Vec<span::WithSpan<LocationFreeDiagnostic>> {
             Vec::new()
         }
 

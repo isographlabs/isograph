@@ -1,7 +1,5 @@
-/// A fancy wrapper around a String. Use this for errors that occur before we've
-/// parsed things. (Locations don't exist at that point, and are created when
-/// parsing.)
-#[derive(derive_more::From, derive_more::Display)]
+/// A message without a location. Whoever knows the location wraps it.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::From, derive_more::Display)]
 pub struct LocationFreeDiagnostic(pub String);
 
 pub type LocationFreeDiagnosticResult<T> = Result<T, LocationFreeDiagnostic>;

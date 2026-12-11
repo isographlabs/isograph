@@ -1,7 +1,9 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    EntityName, LocationFreeDiagnostic, RelativePathToSourceFile, SelectableName,
+};
 
 use isograph_parser::{ArgumentList, ParsedIsoLiteral, VariableDeclarationList};
 use span::{Span, WithSpan};
@@ -99,11 +101,6 @@ pub trait CompilationProfile: 'static {
 /// A provider of entities and selectables from the project's schema files. The name is legacy:
 /// the core sends no request.
 pub trait NetworkProtocol: Sized + 'static {
-    /// An error of a selection's argument values.
-    type ArgumentError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
-    /// An error the protocol reports for a schema file.
-    type SchemaFileError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
-
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile;
 
     /// The errors of the schema file `path` as `client` reads it, in file-absolute spans;
@@ -112,7 +109,7 @@ pub trait NetworkProtocol: Sized + 'static {
         db: &IsographDb<TProfile>,
         client: ClientId,
         path: RelativePathToSourceFile,
-    ) -> Option<Vec<WithSpan<Self::SchemaFileError>>>;
+    ) -> Option<Vec<WithSpan<LocationFreeDiagnostic>>>;
 
     /// The errors of `arguments`, passed by a selection of `selectable` whose name is at
     /// `selection_name`, inside a `field` declaration whose variables are `variables`. Empty
@@ -125,7 +122,7 @@ pub trait NetworkProtocol: Sized + 'static {
         selection_name: Span,
         arguments: Option<&WithSpan<ArgumentList>>,
         variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<Self::ArgumentError>>;
+    ) -> Vec<WithSpan<LocationFreeDiagnostic>>;
 
     /// The errors of the values of `arguments`, passed by a selection of a `field` declaration
     /// whose variables are `field_variables`, inside a `field` declaration whose variables are
@@ -136,7 +133,7 @@ pub trait NetworkProtocol: Sized + 'static {
         field_variables: Option<&WithSpan<VariableDeclarationList>>,
         arguments: Option<&WithSpan<ArgumentList>>,
         variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<Self::ArgumentError>>;
+    ) -> Vec<WithSpan<LocationFreeDiagnostic>>;
 
     /// Every definition the protocol has of the entity named `name`.
     fn entities<TProfile: CompilationProfile<NetworkProtocol = Self>>(

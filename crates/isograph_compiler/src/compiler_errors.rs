@@ -1,4 +1,4 @@
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{LocationFreeDiagnostic, RelativePathToSourceFile};
 use isograph_parser::ParseError;
 use pico_macros::memo;
 use prelude::Postfix;
@@ -12,22 +12,17 @@ use crate::{
 
 /// An error the compiler reports for a source file.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum CompilerError<THostError: std::fmt::Display, TArgumentError: std::fmt::Display> {
+pub enum CompilerError<THostError: std::fmt::Display> {
     #[error("{0}")]
     Parse(ParseError),
     #[error("{0}")]
     Host(THostError),
     #[error("{0}")]
-    Validation(ValidationError<TArgumentError>),
+    Validation(ValidationError),
 }
 
-pub type ProfileCompilerError<TProfile> = CompilerError<
-    <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error,
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::ArgumentError,
->;
-
-pub type ProfileSchemaFileError<TProfile> =
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::SchemaFileError;
+pub type ProfileCompilerError<TProfile> =
+    CompilerError<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error>;
 
 /// Every error the protocol reports for the schema file `path` as `client` reads it, as
 /// file-absolute spans; `None` when the file has no text.
@@ -36,7 +31,7 @@ pub fn schema_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ProfileSchemaFileError<TProfile>>>> {
+) -> Option<Vec<WithSpan<LocationFreeDiagnostic>>> {
     TProfile::NetworkProtocol::schema_file_errors(db, client, path)
 }
 

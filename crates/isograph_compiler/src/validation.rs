@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{
     ArgumentName, DeserializationError, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
+    LocationFreeDiagnostic, RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
@@ -24,7 +24,7 @@ use crate::{
 
 /// A reference in an iso literal that the source declarations do not satisfy.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ValidationError<TArgumentError: std::fmt::Display> {
+pub enum ValidationError {
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -41,7 +41,7 @@ pub enum ValidationError<TArgumentError: std::fmt::Display> {
     UnknownFieldArgument(UnknownFieldArgument),
     /// The protocol's verdict on a selection's argument values.
     #[error("{0}")]
-    Argument(TArgumentError),
+    Argument(LocationFreeDiagnostic),
     /// A directive list that is not one of the sets its position accepts.
     #[error("{0}")]
     DirectiveSet(DeserializationError),
@@ -68,10 +68,6 @@ pub struct UnknownFieldArgument {
     pub field: SelectableKey,
     pub argument: ArgumentName,
 }
-
-pub type ProfileValidationError<TProfile> = ValidationError<
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::ArgumentError,
->;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Entity `{0}` is not defined.")]
@@ -107,7 +103,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ProfileValidationError<TProfile>>>> {
+) -> Option<Vec<WithSpan<ValidationError>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
@@ -124,34 +120,32 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-type ValidationErrors<'a, TProfile> =
-    Box<dyn Iterator<Item = WithSpan<ProfileValidationError<TProfile>>> + 'a>;
+type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
 
 /// The validation errors of one iso literal item, in literal-relative spans.
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     item: &'a IsoLiteralItem,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     match item {
         IsoLiteralItem::Entity(declaration) => duplicate_entity_error(db, client, declaration.name)
             .into_iter()
-            .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+            .chain(directive_set_error::<EmptyDirectiveSet>(
                 declaration.directive_set.as_ref(),
             ))
             .boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_errors(db, client, declaration)
-                .chain(directive_set_error::<
-                    SelectableDeclarationDirectiveSet,
-                    TProfile,
-                >(declaration.directive_set.as_ref()))
+                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                    declaration.directive_set.as_ref(),
+                ))
                 .boxed()
         }
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
-                .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+                .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
                 .boxed()
@@ -160,9 +154,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
 }
 
 /// `DirectiveSet` on `directives` when the list is not a `T`.
-fn directive_set_error<'a, T: Deserialize<'a>, TProfile: CompilationProfile>(
+fn directive_set_error<'a, T: Deserialize<'a>>(
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     let list = directives?;
     directive_set::<T>(list.item.reference())
         .err()
@@ -175,7 +169,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     match entity_definitions(db, client, name.item.0) {
         Definitions::Duplicated => {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
@@ -211,7 +205,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     declaration: &'a SelectableDeclaration,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     let entity = declaration.parent_type.item.0;
     if let EntityDefinedness::Undefined = entity_definedness(db, client, entity) {
         return std::iter::once(
@@ -262,7 +256,7 @@ fn pointer_target_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     match entity_definedness(db, client, name.item.0) {
         EntityDefinedness::Undefined => {
             ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
@@ -302,7 +296,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     let entity = declaration.parent_type.item.0;
     if let EntityDefinedness::Undefined = entity_definedness(db, client, entity) {
         return ValidationError::UnknownEntity(UnknownEntityError(entity))
@@ -329,7 +323,7 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection_set: &'a SelectionSet,
-) -> impl Iterator<Item = WithSpan<ProfileValidationError<TProfile>>> + 'a {
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let selections = || {
         selection_set
             .0
@@ -362,12 +356,12 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection: &'a Selection,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     let key = SelectableKey {
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let errors: ValidationErrors<'a, TProfile> =
+    let errors: ValidationErrors<'a> =
         match selectable_definitions(db, client, key.entity, key.selectable) {
             Definitions::Undefined => std::iter::once(
                 ValidationError::UnknownSelectable(UnknownSelectableError(key))
@@ -389,7 +383,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                         .into_iter()
                         .map(|error| error.map(ValidationError::Argument)),
                     );
-                let nested: ValidationErrors<'a, TProfile> =
+                let nested: ValidationErrors<'a> =
                     match (selection.selection_set.as_ref(), selectable.target_entity()) {
                         (None, _) => std::iter::empty().boxed(),
                         (Some(nested), None) => std::iter::once(
@@ -407,7 +401,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             }
             Definitions::Duplicated => std::iter::empty().boxed(),
         };
-    directive_set_error::<EmptyDirectiveSet, TProfile>(selection.directive_set.as_ref())
+    directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
         .chain(errors)
         .boxed()
@@ -421,7 +415,7 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     nested: &'a WithSpan<SelectionSet>,
     target: EntityName,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     match entity_definedness(db, client, target) {
         EntityDefinedness::Defined => {
             validate_selection_set(db, client, variables, target, nested.item.reference()).boxed()
@@ -439,7 +433,7 @@ fn field_argument_errors<TProfile: CompilationProfile>(
     variables: Option<&WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
     selection: &Selection,
-) -> Vec<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Vec<WithSpan<ValidationError>> {
     let Ok(declaration) = field_declaration(
         db,
         client,

@@ -1,16 +1,12 @@
-use std::convert::Infallible;
 use std::path::Path;
 
-use common_lang_types::{EntityName, SelectableName};
+use common_lang_types::{EntityName, LocationFreeDiagnostic, SelectableName};
 use isograph_compiler::{ClientId, CompilationProfile, IncludeFile, IsographDb, NetworkProtocol};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 
 pub(crate) struct TestNetworkProtocol;
 
 impl NetworkProtocol for TestNetworkProtocol {
-    type SchemaFileError = Infallible;
-    type ArgumentError = Infallible;
-
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile {
         match relative_path.extension().and_then(|e| e.to_str()) {
             Some("graphql") => IncludeFile::Include,
@@ -22,7 +18,7 @@ impl NetworkProtocol for TestNetworkProtocol {
         db: &IsographDb<TProfile>,
         client: ClientId,
         path: common_lang_types::RelativePathToSourceFile,
-    ) -> Option<Vec<span::WithSpan<Infallible>>> {
+    ) -> Option<Vec<span::WithSpan<LocationFreeDiagnostic>>> {
         isograph_compiler::file_contents(db, client, path)
             .as_ref()
             .map(|_| Vec::new())
@@ -35,7 +31,7 @@ impl NetworkProtocol for TestNetworkProtocol {
         _selection_name: span::Span,
         _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
         _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-    ) -> Vec<span::WithSpan<Infallible>> {
+    ) -> Vec<span::WithSpan<LocationFreeDiagnostic>> {
         Vec::new()
     }
 
@@ -45,7 +41,7 @@ impl NetworkProtocol for TestNetworkProtocol {
         _field_variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
         _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
         _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-    ) -> Vec<span::WithSpan<Infallible>> {
+    ) -> Vec<span::WithSpan<LocationFreeDiagnostic>> {
         Vec::new()
     }
 
