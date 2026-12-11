@@ -78,7 +78,7 @@ pub struct SelectableDeclaration {
 }
 
 /// The name of an entity, `Query` in `entrypoint Query.foo` and `Pet` in `entity Pet`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
 #[resolve_position(parent_type = EntityNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 

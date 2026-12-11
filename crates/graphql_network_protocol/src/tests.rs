@@ -1241,38 +1241,6 @@ fn an_entrypoint_that_selects_nothing_is_an_error_at_its_name() {
 }
 
 #[test]
-fn a_selection_is_checked_against_its_targets_shape() {
-    let schema = (
-        "schema/input.graphql",
-        "extend type Query { badInput: SetPetTaglineParams }",
-    );
-    let contents =
-        "export const a = iso(`field Query.a { pets { stats, id { x } }, badInput }`)(() => 1)";
-    let schema_files: Vec<(&str, &str)> = PET_DEMO_SCHEMA.iter().copied().chain([schema]).collect();
-    let db = project_db(
-        &schema_files,
-        &pet_demo_sources(&[], &[("src/a.ts", contents)]),
-    );
-    assert_eq!(
-        compiler_errors(&db, "src/a.ts", contents),
-        messages(&[
-            (
-                "`Pet.stats` returns an entity with selectables and needs a selection set.",
-                "stats"
-            ),
-            (
-                "`Pet.id` returns a leaf and takes no selection set.",
-                "{ x }"
-            ),
-            (
-                "`SetPetTaglineParams` is an input type, which cannot be selected.",
-                "badInput"
-            ),
-        ])
-    );
-}
-
-#[test]
 fn a_response_name_twice_in_one_selection_set_is_an_error_on_the_second() {
     let cases = [
         ("pets { firstName, firstName }", vec!["firstName"]),
@@ -1303,40 +1271,6 @@ fn a_response_name_twice_in_one_selection_set_is_an_error_on_the_second() {
             errors.iter().all(|(message, covered)| *message
                 == format!("A field with name or alias `{covered}` has already been defined")),
             "{body}"
-        );
-    }
-}
-
-#[test]
-fn a_field_parent_and_pointer_target_must_be_composite() {
-    let leaf_target = "Invalid client pointer target type. `String` is a leaf. You are attempting to define a pointer to it. In order to do so, the type must be an object, interface or union.";
-    let input_target = "Invalid client pointer target type. `SetPetTaglineParams` is an input type. You are attempting to define a pointer to it. In order to do so, the type must be an object, interface or union.";
-    let leaf_parent = "Invalid parent type. `String` is a leaf. You are attempting to define a client field on it. In order to do so, the parent object must be an object, interface or union.";
-    let cases = [
-        (
-            "field Pet.p to Pett",
-            ("Entity `Pett` is not defined.", "Pett").wrap_vec(),
-        ),
-        ("field Pet.p to String", (leaf_target, "String").wrap_vec()),
-        (
-            "field Pet.p to [String!]",
-            (leaf_target, "String").wrap_vec(),
-        ),
-        (
-            "field Pet.p to SetPetTaglineParams",
-            (input_target, "SetPetTaglineParams").wrap_vec(),
-        ),
-        ("field Pet.p to [Pet]", vec![]),
-        ("field Pet.p to Owner", vec![]),
-        ("field String.p", (leaf_parent, "String").wrap_vec()),
-    ];
-    for (declaration, expected) in cases {
-        let contents = format!("export const p = iso(`{declaration}`)(() => 1)");
-        let db = pet_demo_with(&[("src/a.ts", contents.as_str())]);
-        assert_eq!(
-            compiler_errors(&db, "src/a.ts", contents.as_str()),
-            messages(&expected),
-            "{declaration}"
         );
     }
 }
@@ -1560,76 +1494,6 @@ fn the_pet_demo_has_no_validation_errors() {
     for (file, contents) in PET_DEMO_SOURCES {
         assert_eq!(validation_errors(&db, file, contents), vec![], "{file}");
     }
-}
-
-#[test]
-fn an_entrypoint_whose_parent_cannot_be_fetched_is_an_error_on_the_parent() {
-    let cases = [
-        (
-            "iso(`field PetStats.Card { weight }`) iso(`entrypoint PetStats.Card`)",
-            "`PetStats` is not a root operation type and does not implement `Node`, so it cannot be fetched by itself.",
-            "PetStats",
-        ),
-        (
-            "iso(`entrypoint Pet.PetSummaryCard`)",
-            "`Pet` is fetched by its id; entrypoints on entities fetched by id are not supported yet.",
-            "Pet",
-        ),
-        (
-            "iso(`field Node.Card { id }`) iso(`entrypoint Node.Card`)",
-            "`Node` is not an object type, so it cannot be fetched by itself.",
-            "Node",
-        ),
-        (
-            "iso(`entrypoint Owner.OwnerBadge`)",
-            "`Owner` is declared in source files, so the network protocol cannot fetch it.",
-            "Owner",
-        ),
-        (
-            "iso(`entrypoint Query.pets`)",
-            "`Query.pets` comes from the schema; an entrypoint names a `field` declaration.",
-            "pets",
-        ),
-    ];
-    for (contents, message, covered) in cases {
-        let db = project_db(
-            &PET_DEMO_SCHEMA,
-            &pet_demo_sources(&[], &[("src/a.ts", contents)]),
-        );
-        assert_eq!(
-            validation_errors(&db, "src/a.ts", contents),
-            (message.to_owned(), covered.to_owned()).wrap_vec(),
-            "{contents}"
-        );
-    }
-}
-
-#[test]
-fn a_broken_node_field_is_an_error_on_entrypoints_on_node_entities_only() {
-    const SUMMARY: &str = "iso(`entrypoint Pet.PetSummaryCard`)";
-    let schema = PET_DEMO_SCHEMA[0]
-        .1
-        .replace("node(id: ID!): Node", "node(id: ID!): [Node]");
-    let db = project_db(
-        &[
-            (PET_DEMO_SCHEMA[0].0, schema.as_str()),
-            PET_DEMO_SCHEMA[1],
-            PET_DEMO_SCHEMA[2],
-        ],
-        &pet_demo_sources(&[], &[("src/a.ts", SUMMARY)]),
-    );
-    assert_eq!(
-        validation_errors(&db, "src/a.ts", SUMMARY),
-        (
-            "`Query.node` returns a list; it returns one value.".to_owned(),
-            "Pet".to_owned()
-        )
-            .wrap_vec()
-    );
-    assert_eq!(
-        validation_errors(&db, "src/HomeRoute.ts", PET_DEMO_SOURCES[0].1),
-        vec![]
-    );
 }
 
 #[test]

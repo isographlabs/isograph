@@ -1,6 +1,6 @@
 import { iso } from './__isograph/iso';
 
-iso(`entity Owner`);
+export const Owner = iso(`entity Owner`);
 
 export const displayName = iso(`
   field Owner.displayName "How the owner signs their name."

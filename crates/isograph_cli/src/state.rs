@@ -3141,7 +3141,7 @@ mod tests {
 
     const BROKEN: &str = "iso(`entrypoint`)";
     const EMPTY_LITERAL: &str = "iso(` `)";
-    const CLEAN: &str = "iso(`entity Query`)";
+    const CLEAN: &str = "export const Query = iso(`entity Query`)";
 
     fn empty_literal_message() -> String {
         isograph_parser::ParseError::Ast(isograph_parser::AstError::EmptyLiteral).to_string()
@@ -3241,7 +3241,7 @@ mod tests {
     fn an_editor_buffer_selecting_an_undefined_field_publishes_that_validation_error() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
-        let text = "iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
+        let text = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
         let armed = handle(&mut state, did_open(client_1, X_URI, text));
         let effects = fire(&mut state, armed);
         let start = text.find("nope").expect("the fixture selects nope") as u32;
@@ -3268,7 +3268,10 @@ mod tests {
     fn a_literal_with_only_a_host_language_problem_publishes_that_problem() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
-        let armed = handle(&mut state, did_open(client_1, X_URI, "iso`entity Query`"));
+        let armed = handle(
+            &mut state,
+            did_open(client_1, X_URI, "export const Query = iso`entity Query`"),
+        );
         let effects = fire(&mut state, armed);
         assert_eq!(
             published(effects, rx.reference())[X_URI]
@@ -4174,7 +4177,7 @@ scalar ID
 
     #[test]
     fn a_source_entity_beside_a_schema_type_is_a_duplicate() {
-        let text = "iso(`entity Pet`)";
+        let text = "export const Pet = iso(`entity Pet`)";
         let mut state = with_schema(text);
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, text));

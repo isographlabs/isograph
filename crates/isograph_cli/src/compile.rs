@@ -208,10 +208,8 @@ mod tests {
     use crate::watch::ProjectGlobs;
 
     const BROKEN: &str = "iso(`entrypoint`)";
-    const CLEAN: &str =
-        "iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
-    const UNDEFINED_FIELD: &str =
-        "iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
+    const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
+    const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
 
     const PET_SCHEMA: &str = "scalar ID\nscalar String\ntype Query {\n  pets: [Pet!]!\n  pet(id: ID!): Pet\n}\n\ntype Pet {\n  id: ID!\n  firstName: String!\n  lastName: String!\n  best_friend: Pet\n}\n";
     const PET: &str = "export const fullName = iso(`\n  field Pet.fullName {\n    firstName\n    lastName\n  }\n`)(() => null);\n\nexport const bestFriend = iso(`\n  field Pet.bestFriend to Pet {\n    best_friend {\n      id\n    }\n  }\n`)(() => null);\n";
@@ -447,7 +445,8 @@ mod tests {
     #[test]
     fn project_errors_include_a_missing_export_on_the_field_name() {
         let mut state = state();
-        let text = "iso(`entity Query`) iso(`field Query.HomeRoute`)(() => null)";
+        let text =
+            "export const Query = iso(`entity Query`) iso(`field Query.HomeRoute`)(() => null)";
         present(&mut state, "/tmp/proj/src/a.ts", text);
         let start = text.find("HomeRoute").expect("the fixture names HomeRoute") as u32;
         assert_eq!(
