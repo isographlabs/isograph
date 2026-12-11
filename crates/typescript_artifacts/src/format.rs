@@ -23,6 +23,7 @@ pub(crate) fn configuration() -> Configuration {
         .arrow_function_use_parentheses(UseParentheses::Force)
         .binary_expression_operator_position(OperatorPosition::SameLine)
         .module_sort_import_declarations(SortOrder::Maintain)
+        .import_declaration_sort_named_imports(SortOrder::Maintain)
         .module_blank_lines_after_imports(1)
         .build()
 }
