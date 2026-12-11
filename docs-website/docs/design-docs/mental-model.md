@@ -14,7 +14,7 @@ Isograph programs form a stack of layers. A layer is a schema: entities and sele
 
 A layer decides what it exposes to the layer above. It can expose a selectable it defines, it can re-expose an entity or a selectable of the lower layer unchanged, and it can leave any of them out.
 
-The lowest layer is not written in Isograph. It is a schema that exists outside the program: the tables of a SQL database, the types of a GraphQL API.
+The lowest layer is not written in Isograph. It is a schema that exists outside the program, for example the tables of a SQL database.
 
 The application is the top layer. It selects only what the layer directly below it exposes.
 
@@ -42,7 +42,7 @@ A function constructs a field's value. The function produces the value by any me
 
 Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
 
-There is no network protocol. Nothing in the model sends a request, merges the selections under an entrypoint into one request, prints query text, or decides that an entity or an entrypoint can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is behavior that a plugin adds: a GraphQL plugin provides the selectables of a GraphQL schema, and adds to an execution plan the steps that register a query and fetch it. A SQL plugin would add the steps that run a SQL query.
+There is no network protocol. Nothing in the model sends a request, merges the selections under an entrypoint into one request, prints query text, or decides that an entity or an entrypoint can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is an implementation detail of certain fields. The function of such a field sends a request when its step constructs the field, and the cleanup that the function returns cancels or releases it. Its step is a step like any other: the plan has no step kind for a query, and the runtime does not know that a request was sent. A GraphQL plugin provides the selectables of a GraphQL schema and the functions that construct them. GraphQL is not a layer and not a boundary between layers.
 
 A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
 
@@ -50,7 +50,7 @@ Not designed yet:
 
 - How a layer states what it exposes.
 - The form of the information that a provided selectable carries for the execution plan.
-- How a plugin adds steps to an execution plan.
+- How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
 
 Until the plugin interface exists, a selection of a selectable that a GraphQL schema provides validates and has no execution plan.
 
