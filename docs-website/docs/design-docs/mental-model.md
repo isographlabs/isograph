@@ -60,7 +60,7 @@ A reference to a name that exists only outside the set of its context is a valid
 
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
-This is the intended design and is not implemented. Today the core reads iso literals directly, and the `NetworkProtocol` type parameter is the single other source.
+This is the intended design and is not implemented. Today the core reads iso literals directly, and iso literals are the only source.
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
@@ -78,7 +78,7 @@ Not designed yet:
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
 
-Until the plugin interface exists, a selection of a selectable that a GraphQL schema provides validates and has no execution plan.
+Until the plugin interface exists, no plugin provides an entity or a selectable, and iso literals are the only definitions.
 
 ## Type parameters
 
@@ -94,7 +94,7 @@ trait RuntimeFramework {}
 
 `TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
 
-The code still has a `NetworkProtocol` trait and type parameter. It provides entities and selectables from the project's schema files and reports the errors of those files. It sends and describes no request. It is what remains of the network protocol. The list of sources replaces it.
+The code has one type parameter, `CompilationProfile`, whose only associated type is `HostLanguage`. The `NetworkProtocol` trait is deleted, and the list of sources is not implemented.
 
 ## Wrapper
 
