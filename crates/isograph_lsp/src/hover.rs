@@ -475,12 +475,8 @@ mod tests {
             description: description.map(|description| description.intern().to()),
             definition: definition(),
             kind: match target {
-                Some(target) => isograph_compiler::SelectableKind::ClientPointer(
-                    isograph_compiler::ClientPointerTarget::Parsed(
-                        isograph_compiler::Wrapper::Inner(target.intern().to()),
-                    ),
-                ),
-                None => isograph_compiler::SelectableKind::ClientField,
+                Some(target) => isograph_compiler::SelectableKind::To(target.intern().to()),
+                None => isograph_compiler::SelectableKind::Opaque,
             },
         }
     }

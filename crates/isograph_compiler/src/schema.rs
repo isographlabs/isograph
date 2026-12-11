@@ -9,7 +9,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
-use crate::wrapper::{Wrapper, wrapper_of_type_annotation};
+use crate::wrapper::wrapper_of_type_annotation;
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, parsed_iso_literals_in_file,
     source_file_paths,
@@ -33,38 +33,24 @@ pub struct Selectable {
 }
 
 /// What a selectable points at.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
-    /// `field P.f` with no `to`: its value is what its resolver returns.
-    ClientField,
-    /// `field P.f to T`: its resolver returns a link to a `T`.
-    ClientPointer(ClientPointerTarget),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ClientPointerTarget {
-    Parsed(Wrapper<EntityName>),
-    /// A `to` type with a list whose inner type did not parse (`to [!]`).
+    /// `field P.f` with no `to`: its value is what its resolver returns, and a selection of
+    /// it takes no selection set.
+    Opaque,
+    /// `field P.f to T`: its resolver returns a link to a `T`. The entity is the first entity
+    /// that the type after `to` names.
+    To(EntityName),
+    /// `field P.f to [!]`: the type after `to` has a list whose inner type did not parse.
     Unparsed,
 }
 
 impl Selectable {
-    /// The entity selections under a selection of this selectable select on: the first
-    /// inner entity of its target.
+    /// The entity selections under a selection of this selectable select on.
     pub fn target_entity(&self) -> Option<EntityName> {
-        match self.kind.reference() {
-            SelectableKind::ClientField => None,
-            SelectableKind::ClientPointer(target) => target.target_entity(),
-        }
-    }
-}
-
-impl ClientPointerTarget {
-    /// The first inner entity of the `to` type.
-    pub fn target_entity(&self) -> Option<EntityName> {
-        match self {
-            ClientPointerTarget::Parsed(target) => target.inner_values().next().copied(),
-            ClientPointerTarget::Unparsed => None,
+        match self.kind {
+            SelectableKind::Opaque | SelectableKind::Unparsed => None,
+            SelectableKind::To(entity) => entity.wrap_some(),
         }
     }
 }
@@ -307,11 +293,10 @@ pub(crate) fn selectable_of_declaration(
             .description
             .map(|description| description.item.0),
         kind: match declaration.target_type.as_ref() {
-            None => SelectableKind::ClientField,
-            Some(target_type) => SelectableKind::ClientPointer(
-                wrapper_of_type_annotation(target_type.item.reference())
-                    .map_or(ClientPointerTarget::Unparsed, ClientPointerTarget::Parsed),
-            ),
+            None => SelectableKind::Opaque,
+            Some(target_type) => wrapper_of_type_annotation(target_type.item.reference())
+                .and_then(|wrapper| wrapper.inner_values().next().copied())
+                .map_or(SelectableKind::Unparsed, SelectableKind::To),
         },
         definition: DefinitionLocation {
             path,

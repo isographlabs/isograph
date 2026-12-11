@@ -111,9 +111,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile};
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientPointerTarget, DefinitionLocation, Entity, Selectable, SelectableKind, Wrapper,
-    };
+    use isograph_compiler::{DefinitionLocation, Entity, Selectable, SelectableKind};
     use prelude::Postfix;
     use span::Span;
 
@@ -139,9 +137,7 @@ mod tests {
             parent_entity: "Pet".intern().to(),
             description: None,
             definition: selectable_definition,
-            kind: SelectableKind::ClientPointer(ClientPointerTarget::Parsed(Wrapper::Inner(
-                "User".intern().to::<EntityName>(),
-            ))),
+            kind: SelectableKind::To("User".intern().to::<EntityName>()),
         });
         assert_eq!(entity.definition(), entity_definition);
         assert_eq!(selectable.definition(), selectable_definition);
