@@ -1,7 +1,5 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, compiler_errors_in_file, schema_errors_in_file,
-};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, compiler_errors_in_file};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
@@ -18,25 +16,6 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::Diagnostic>> {
     let errors = compiler_errors_in_file(db, client, path).as_ref()?;
-    if errors.is_empty() {
-        return Vec::new().wrap_some();
-    }
-    let line_index = line_index(db, client, path).as_ref()?;
-    errors
-        .iter()
-        .map(|error| diagnostic(line_index, error.location, error.item.to_string()))
-        .collect::<Vec<_>>()
-        .wrap_some()
-}
-
-/// `lsp_types::Diagnostic`s of the schema file `path` as `client` reads it.
-#[memo]
-pub fn lsp_diagnostics_for_schema_file<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
-    let errors = schema_errors_in_file(db, client, path).as_ref()?;
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }
@@ -71,7 +50,6 @@ mod tests {
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
-        schema_file: isograph_compiler::IncludeFile::Skip,
     };
 
     fn client() -> ClientId {
@@ -210,8 +188,9 @@ mod validation_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, FileMembership, IncludeFile, IsographDb,
-        ProfileValidationError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-        UnknownEntityError, UnknownSelectableError, iso_literal_validation_errors_in_file,
+        NonNullVariableType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+        UnknownEntityError, UnknownSelectableError, ValidationError, VariableType,
+        VariableTypeMismatch, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -219,11 +198,8 @@ mod validation_tests {
     use crate::hover::hover_for_position;
     use crate::test_profile::TestProfile;
 
-    type ValidationError = ProfileValidationError<TestProfile>;
-
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
     };
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
@@ -360,6 +336,118 @@ mod validation_tests {
             ),
             vec![unknown("id"), unknown("other")]
         );
+    }
+
+    const ARGUMENT_FIELDS: (&str, &str) = (
+        "src/Arguments.ts",
+        "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
+    );
+
+    /// The validation errors of `field Owner.x($n: Int!, $maybe: Int, $s: String!)`
+    /// whose selection set is `body`, beside `ARGUMENT_FIELDS`.
+    fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
+        errors_in(
+            format!("iso(`field Owner.x($n: Int!, $maybe: Int, $s: String!) {{ {body} }}`)")
+                .as_str(),
+            &[ARGUMENT_FIELDS],
+        )
+    }
+
+    fn named(name: &str) -> NonNullVariableType {
+        NonNullVariableType::Named(entity(name))
+    }
+
+    #[test]
+    fn a_variable_the_enclosing_declaration_does_not_declare_is_an_error_on_its_use() {
+        assert_eq!(argument_value_errors("limited(limit: $n)"), vec![]);
+        assert_eq!(
+            argument_value_errors("limited(limit: $missing)"),
+            (
+                ValidationError::UndefinedVariable("missing".intern().to()),
+                "$missing".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_variable_whose_type_the_position_does_not_accept_is_an_error_on_its_use() {
+        let mismatch = |variable: &str, variable_type: VariableType| {
+            (
+                ValidationError::VariableTypeMismatch(
+                    VariableTypeMismatch {
+                        variable: variable.intern().to(),
+                        variable_type,
+                        expected: VariableType::NonNull(named("Int")),
+                    }
+                    .boxed(),
+                ),
+                format!("${variable}"),
+            )
+        };
+        assert_eq!(
+            argument_value_errors("limited(limit: $maybe)"),
+            mismatch("maybe", VariableType::Nullable(named("Int"))).wrap_vec()
+        );
+        assert_eq!(
+            argument_value_errors("limited(limit: $s)"),
+            mismatch("s", VariableType::NonNull(named("String"))).wrap_vec()
+        );
+        assert_eq!(argument_value_errors("filtered(filter: $n)"), vec![]);
+        assert_eq!(argument_value_errors("filtered(filter: $maybe)"), vec![]);
+    }
+
+    #[test]
+    fn null_in_a_non_null_position_is_an_error_on_the_null() {
+        assert_eq!(
+            argument_value_errors("limited(limit: null)"),
+            (
+                ValidationError::NullForNonNull(VariableType::NonNull(named("Int")).boxed()),
+                "null".to_owned()
+            )
+                .wrap_vec()
+        );
+        assert_eq!(argument_value_errors("filtered(filter: null)"), vec![]);
+    }
+
+    #[test]
+    fn a_list_literal_in_a_list_position_is_checked_item_by_item() {
+        assert_eq!(argument_value_errors("tagged(tags: [])"), vec![]);
+        assert_eq!(
+            argument_value_errors("tagged(tags: [$s, $missing, null, $n])"),
+            vec![
+                (
+                    ValidationError::UndefinedVariable("missing".intern().to()),
+                    "$missing".to_owned()
+                ),
+                (
+                    ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
+                    "null".to_owned()
+                ),
+                (
+                    ValidationError::VariableTypeMismatch(
+                        VariableTypeMismatch {
+                            variable: "n".intern().to(),
+                            variable_type: VariableType::NonNull(named("Int")),
+                            expected: VariableType::NonNull(named("String")),
+                        }
+                        .boxed()
+                    ),
+                    "$n".to_owned()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_string_integer_boolean_or_object_literal_has_no_value_error() {
+        for value in ["5", "\"x\"", "true", "{ a: 1 }", "[1]"] {
+            assert_eq!(
+                argument_value_errors(format!("limited(limit: {value})").as_str()),
+                vec![],
+                "{value}"
+            );
+        }
     }
 
     #[test]

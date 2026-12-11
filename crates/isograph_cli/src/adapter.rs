@@ -108,8 +108,7 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
                 params
                     .context
                     .include_declaration
-                    .then_some(references.declaration)
-                    .flatten(),
+                    .then_some(references.declaration),
                 references.references,
             ),
             isograph_lsp::ReferencesUnderCursor::NoTarget => Vec::new().wrap_ok(),
@@ -432,11 +431,6 @@ pub(crate) mod tests {
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
-    };
-    const SCHEMA_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Skip,
-        schema_file: IncludeFile::Include,
     };
 
     const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(\n    $bar: Int,\n    $baz: String,\n  ) {\n    id,\n  }\n`);\n";
@@ -792,13 +786,13 @@ pub(crate) mod tests {
         );
     }
 
-    const SCHEMA: &str = "type Pet {\n  owner: User\n}\n";
+    const PET: &str = "const Pet = {\n  owner: null,\n};\n";
 
-    /// The definition of `owner` in `src/schema.graphql` as `SCHEMA` holds it on disk.
+    /// The definition of `owner` in `src/Pet.ts` as `PET` holds it on disk.
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
-        let start = SCHEMA.find("owner").expect("the fixture names owner") as u32;
+        let start = PET.find("owner").expect("the fixture names owner") as u32;
         isograph_compiler::DefinitionLocation {
-            path: "src/schema.graphql".intern().to(),
+            path: "src/Pet.ts".intern().to(),
             span: span::Span::new(start, start + "owner".len() as u32),
         }
     }
@@ -819,15 +813,11 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_maps_to_the_defining_files_uri_and_range() {
         let mut db = config_db();
-        db.insert_disk_file(
-            "src/schema.graphql".intern().to(),
-            SCHEMA_FILE,
-            SCHEMA.to_owned(),
-        );
+        db.insert_disk_file("src/Pet.ts".intern().to(), SOURCE_FILE, PET.to_owned());
         assert_eq!(
             definition_lsp_location(db.reference(), client(), owner_definition()),
             lsp_types::Location {
-                uri: "file:///tmp/proj/src/schema.graphql"
+                uri: "file:///tmp/proj/src/Pet.ts"
                     .parse::<lsp_types::Uri>()
                     .expect("the fixture URI parses"),
                 range: line_range(1, 2, 7),
@@ -839,9 +829,9 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_range_comes_from_the_clients_buffer_of_the_defining_file() {
         let mut db = config_db();
-        let schema_path: RelativePathToSourceFile = "src/schema.graphql".intern().to();
-        db.insert_disk_file(schema_path, SCHEMA_FILE, SCHEMA.to_owned());
-        db.set_editor_buffer(client(), schema_path, SCHEMA_FILE, format!("\n{SCHEMA}"));
+        let path: RelativePathToSourceFile = "src/Pet.ts".intern().to();
+        db.insert_disk_file(path, SOURCE_FILE, PET.to_owned());
+        db.set_editor_buffer(client(), path, SOURCE_FILE, format!("\n{PET}"));
         let range_for = |client: ClientId| {
             definition_lsp_location(db.reference(), client, owner_definition())
                 .map(|location| location.range)

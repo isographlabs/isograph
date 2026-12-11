@@ -408,15 +408,13 @@ export const HomeRoute = iso(`
 
 #[cfg(test)]
 mod memo_tests {
-    use std::path::Path;
-
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
-        IsoLiteralStartIndex, IsographDb, LiteralId, NetworkProtocol, extract_iso_literals,
-        iso_literal_extraction, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-        parsed_iso_literal, parsed_iso_literals_in_file, text_through_last_iso_literal,
+        ClientId, CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex,
+        IsographDb, LiteralId, extract_iso_literals, iso_literal_extraction,
+        iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
+        parsed_iso_literals_in_file, text_through_last_iso_literal,
     };
     use isograph_parser::{
         AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
@@ -432,89 +430,12 @@ mod memo_tests {
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
-        schema_file: isograph_compiler::IncludeFile::Skip,
     };
-
-    use std::convert::Infallible;
-
-    use common_lang_types::{EntityName, SelectableName};
-    use isograph_compiler::{ProtocolEntity, ProtocolSelectable};
-
-    struct TestNetworkProtocol;
-
-    impl NetworkProtocol for TestNetworkProtocol {
-        type EntityData = ();
-        type SelectableData = ();
-        type LookupError = Infallible;
-        type SchemaFileError = Infallible;
-        type ArgumentError = Infallible;
-
-        fn should_include_schema_file(_relative_path: &Path) -> IncludeFile {
-            IncludeFile::Skip
-        }
-
-        fn schema_file_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            db: &IsographDb<TProfile>,
-            client: ClientId,
-            path: common_lang_types::RelativePathToSourceFile,
-        ) -> Option<Vec<span::WithSpan<Infallible>>> {
-            isograph_compiler::file_contents(db, client, path)
-                .as_ref()
-                .map(|_| Vec::new())
-        }
-
-        fn selection_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            _selectable: isograph_compiler::SelectableKey,
-            _selection_name: span::Span,
-            _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
-            _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-        ) -> Vec<span::WithSpan<Infallible>> {
-            Vec::new()
-        }
-
-        fn field_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            _field_variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-            _arguments: Option<&span::WithSpan<isograph_parser::ArgumentList>>,
-            _variables: Option<&span::WithSpan<isograph_parser::VariableDeclarationList>>,
-        ) -> Vec<span::WithSpan<Infallible>> {
-            Vec::new()
-        }
-
-        fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            _name: EntityName,
-        ) -> Result<Option<ProtocolEntity<()>>, Infallible> {
-            None.wrap_ok()
-        }
-
-        fn selectable<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            _entity: EntityName,
-            _selectable: SelectableName,
-        ) -> Result<Option<ProtocolSelectable<()>>, Infallible> {
-            None.wrap_ok()
-        }
-
-        fn selectables<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-            _db: &IsographDb<TProfile>,
-            _client: ClientId,
-            _entity: EntityName,
-        ) -> Vec<(SelectableName, ProtocolSelectable<()>)> {
-            Vec::new()
-        }
-    }
 
     struct TestProfile;
 
     impl CompilationProfile for TestProfile {
         type HostLanguage = TypeScriptHostLanguage;
-        type NetworkProtocol = TestNetworkProtocol;
     }
 
     fn iso_literal_item(parsed: &ParsedIsoLiteral) -> Option<&IsoLiteralItem> {

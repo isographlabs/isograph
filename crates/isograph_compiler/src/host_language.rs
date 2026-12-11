@@ -1,14 +1,10 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use isograph_parser::ParsedIsoLiteral;
+use span::WithSpan;
 
-use isograph_parser::{ArgumentList, ParsedIsoLiteral, VariableDeclarationList};
-use span::{Span, WithSpan};
-
-use crate::{
-    ArtifactPath, ClientId, IsographDb, ProtocolEntity, ProtocolSelectable, SelectableKey,
-};
+use crate::ArtifactPath;
 
 /// Byte offset of the iso literal text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -85,81 +81,9 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
 }
 
-/// One choice of host language and network protocol. A binary names one.
+/// One choice of host language. A binary names one.
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
-    type NetworkProtocol: NetworkProtocol;
-}
-
-/// The way the compiler communicates with the upstream.
-pub trait NetworkProtocol: Sized + 'static {
-    /// What the protocol records about an entity it defines.
-    type EntityData: Clone + Debug + PartialEq + Eq + 'static;
-    /// What the protocol records about a selectable it defines.
-    type SelectableData: Clone + Debug + PartialEq + Eq + 'static;
-    /// Why the protocol's lookup of an entity or selectable failed.
-    type LookupError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
-    /// An error of a selection's argument values.
-    type ArgumentError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
-    /// An error the protocol reports for a schema file.
-    type SchemaFileError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
-
-    fn should_include_schema_file(relative_path: &Path) -> IncludeFile;
-
-    /// The errors of the schema file `path` as `client` reads it, in file-absolute spans;
-    /// `None` when the file has no text.
-    fn schema_file_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        path: RelativePathToSourceFile,
-    ) -> Option<Vec<WithSpan<Self::SchemaFileError>>>;
-
-    /// The errors of `arguments`, passed by a selection of the protocol selectable `selectable`
-    /// whose name is at `selection_name`, inside a `field` declaration whose variables are
-    /// `variables`. Spans are relative to the selection's literal.
-    fn selection_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        selectable: SelectableKey,
-        selection_name: Span,
-        arguments: Option<&WithSpan<ArgumentList>>,
-        variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<Self::ArgumentError>>;
-
-    /// The errors of the values of `arguments`, passed by a selection of a `field` declaration
-    /// whose variables are `field_variables`, inside a `field` declaration whose variables are
-    /// `variables`. Spans are relative to the selection's literal.
-    fn field_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        field_variables: Option<&WithSpan<VariableDeclarationList>>,
-        arguments: Option<&WithSpan<ArgumentList>>,
-        variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<Self::ArgumentError>>;
-
-    /// The entity `name` as the protocol defines it; `Ok(None)` when it defines none.
-    fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        name: EntityName,
-    ) -> Result<Option<ProtocolEntity<Self::EntityData>>, Self::LookupError>;
-
-    /// The selectable `selectable` of `entity` as the protocol defines it; `Ok(None)` when it
-    /// defines none.
-    fn selectable<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-        selectable: SelectableName,
-    ) -> Result<Option<ProtocolSelectable<Self::SelectableData>>, Self::LookupError>;
-
-    /// Every selectable the protocol defines on `entity`, by name. A name may repeat;
-    /// `selectables_for_entity` keeps names defined exactly once.
-    fn selectables<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-    ) -> Vec<(SelectableName, ProtocolSelectable<Self::SelectableData>)>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

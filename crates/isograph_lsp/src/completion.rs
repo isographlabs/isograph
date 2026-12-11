@@ -142,9 +142,7 @@ fn completion_items<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-fn completion_item<TSelectableData>(
-    selectable: &Selectable<TSelectableData>,
-) -> lsp_types::CompletionItem {
+fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         label: selectable.name.to_string(),
         kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
@@ -171,7 +169,6 @@ mod tests {
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
     };
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet \"Who owns it.\"`) iso(`field Pet.name`) iso(`field Pet.plain`)";

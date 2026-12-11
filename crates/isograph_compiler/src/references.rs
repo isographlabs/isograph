@@ -219,7 +219,6 @@ mod tests {
     const CLIENT: ClientId = ClientId(1);
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
     };
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";

@@ -13,9 +13,6 @@ pub struct IsographProjectConfig {
     pub json_schema: Option<String>,
     /// Glob patterns relative to the config file's directory.
     pub source_files: Vec<String>,
-    /// Glob patterns relative to the config file's directory.
-    #[serde(default)]
-    pub schema: Vec<String>,
     /// The directory, relative to the config file's directory, whose `__isograph` folder holds
     /// the generated artifacts. Absent: the compiler writes no artifacts, and the transforms
     /// look in the config file's directory.
@@ -34,22 +31,6 @@ mod tests {
     #[test]
     fn isograph_folder_is_the_generated_directory_name() {
         assert_eq!(ISOGRAPH_FOLDER, "__isograph");
-    }
-
-    #[test]
-    fn a_config_without_schema_has_no_schema_globs() {
-        let config: IsographProjectConfig =
-            serde_json::from_str(r#"{"source_files":["src/**"]}"#).expect("the config is valid");
-        assert_eq!(config.source_files, ["src/**"]);
-        assert_eq!(config.schema, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_config_with_schema_has_those_globs() {
-        let config: IsographProjectConfig =
-            serde_json::from_str(r#"{"source_files":[],"schema":["schema/**","!schema/old/**"]}"#)
-                .expect("the config is valid");
-        assert_eq!(config.schema, ["schema/**", "!schema/old/**"]);
     }
 
     #[test]

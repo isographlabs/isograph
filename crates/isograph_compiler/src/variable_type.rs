@@ -3,7 +3,7 @@ use isograph_parser::{TypeAnnotation, UnionVariant};
 use prelude::Postfix;
 use span::WithSpan;
 
-/// A variable's type: GraphQL's type grammar, which iso type annotations also write.
+/// A variable's type: a named type or a list, each nullable or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VariableType {
     NonNull(NonNullVariableType),
