@@ -397,7 +397,6 @@ mod tests {
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
-        schema_file: isograph_compiler::IncludeFile::Skip,
     };
 
     fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {
@@ -406,7 +405,7 @@ mod tests {
 
     fn empty() -> IsographState<TestProfile> {
         IsographState::new(
-            crate::watch::ProjectGlobs::parse(&["src/**".to_owned()], &[], None)
+            crate::watch::ProjectGlobs::parse(&["src/**".to_owned()], None)
                 .expect("the test glob is valid"),
             None,
         )
@@ -1265,17 +1264,6 @@ mod tests {
         );
     }
 
-    fn with_schema_glob() -> IsographState<TestProfile> {
-        let mut state = with_config();
-        state.globs = crate::watch::ProjectGlobs::parse(
-            &["src/**".to_owned()],
-            &["schema/**".to_owned()],
-            None,
-        )
-        .expect("the test globs are valid");
-        state
-    }
-
     fn disk_file_changed(path: &str, presence: Presence) -> IsographEvent {
         InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
             path: PathBuf::from(path),
@@ -1295,50 +1283,23 @@ mod tests {
             .collect()
     }
 
-    fn schema_disk_paths(state: &IsographState<TestProfile>) -> Vec<&'static str> {
-        state
-            .db
-            .get_schema_path_map()
-            .untracked()
-            .disk
-            .iter()
-            .map(|path| path.lookup())
-            .collect()
-    }
-
     #[test]
-    fn disk_changed_lists_source_and_schema_paths_by_the_globs() {
-        let mut state = with_schema_glob();
+    fn disk_changed_lists_a_source_path_by_the_globs() {
+        let mut state = with_config();
         handle(
             &mut state,
             disk_file_changed("/tmp/proj/src/a.ts", Presence::Present("a".to_owned())),
         );
         handle(
             &mut state,
-            disk_file_changed(
-                "/tmp/proj/schema/a.graphql",
-                Presence::Present("type Query".to_owned()),
-            ),
-        );
-        handle(
-            &mut state,
             disk_file_changed("/tmp/proj/other/a.ts", Presence::Present("b".to_owned())),
         );
         assert_eq!(source_disk_paths(state.reference()), "src/a.ts".wrap_vec());
-        assert_eq!(
-            schema_disk_paths(state.reference()),
-            "schema/a.graphql".wrap_vec()
-        );
         handle(
             &mut state,
             disk_file_changed("/tmp/proj/src/a.ts", Presence::Absent),
         );
-        handle(
-            &mut state,
-            disk_file_changed("/tmp/proj/schema/a.graphql", Presence::Absent),
-        );
         assert_eq!(source_disk_paths(state.reference()), Vec::<&str>::new());
-        assert_eq!(schema_disk_paths(state.reference()), Vec::<&str>::new());
     }
 
     #[test]
@@ -3284,29 +3245,6 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_schema_buffer_publishes_its_schema_error() {
-        let mut state = with_schema_glob();
-        let (client_1, rx) = diagnostics_client(&mut state);
-        let uri = "file:///tmp/proj/schema/a.graphql";
-        let armed = handle(&mut state, did_open(client_1, uri, "type {"));
-        let effects = fire(&mut state, armed);
-        assert_eq!(
-            published(effects, rx.reference())[uri]
-                .iter()
-                .map(|diagnostic| (diagnostic.range, diagnostic.message.as_str()))
-                .collect::<Vec<_>>(),
-            (
-                lsp_types::Range::new(
-                    lsp_types::Position::new(0, 5),
-                    lsp_types::Position::new(0, 6)
-                ),
-                "Expected non-variable identifier (e.g. 'x' or 'Foo'), found open brace ('{')."
-            )
-                .wrap_vec()
-        );
-    }
-
-    #[test]
     fn fixing_a_published_file_publishes_an_empty_list_once() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
@@ -3706,156 +3644,6 @@ mod tests {
         assert!(state.diagnostics_debounce.is_none());
     }
 
-    const SCHEMA_PATH: &str = "/tmp/proj/schema/schema.graphql";
-    const SCHEMA_URI: &str = "file:///tmp/proj/schema/schema.graphql";
-    const SCHEMA: &str = "type Query {
-  pet: Pet
-  feed: [FeedItem!]!
-}
-type Pet {
-  \"The pet's given name.\"
-  name: String!
-  nickname: String
-}
-union FeedItem = Pet | Owner
-type Owner {
-  id: ID!
-}
-scalar String
-scalar ID
-";
-    const SCHEMA_SELECTING: &str =
-        "iso(`field Query.HomeRoute { pet { name }, feed { asPet { name } } }`)";
-
-    /// A state with `SCHEMA` on disk as a schema file and `text` on disk as `src/x.ts`.
-    fn with_schema(text: &str) -> IsographState<TestProfile> {
-        let mut state = with_schema_glob();
-        disk_changed(&mut state, SCHEMA_PATH, SCHEMA);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
-        state
-    }
-
-    /// The range in a `textDocument/definition` result of the first `needle` in `SCHEMA`
-    /// that follows `context`.
-    fn schema_definition_json(context: &str, needle: &str) -> serde_json::Value {
-        let start = SCHEMA
-            .find(context)
-            .expect("the schema contains the context")
-            + context
-                .find(needle)
-                .expect("the context contains the needle");
-        let line = SCHEMA[..start].matches('\n').count() as u32;
-        let character =
-            (start - SCHEMA[..start].rfind('\n').map_or(0, |newline| newline + 1)) as u32;
-        serde_json::json!({
-            "uri": SCHEMA_URI,
-            "range": {
-                "start": { "line": line, "character": character },
-                "end": { "line": line, "character": character + needle.len() as u32 },
-            },
-        })
-    }
-
-    #[test]
-    fn hover_and_definition_of_schema_fields_and_refinements_read_the_schema_file() {
-        let mut state = with_schema(SCHEMA_SELECTING);
-        let one = live_client(&mut state);
-        let at = |needle: &str| hover_params(X_URI, 0, column(SCHEMA_SELECTING, needle));
-        let definition = |state: &mut IsographState<TestProfile>, needle: &str| {
-            request_result(
-                state,
-                &one,
-                lsp_types::request::GotoDefinition::METHOD,
-                at(needle),
-            )
-        };
-        assert_eq!(
-            hover_text(&mut state, &one, X_URI, 0, column(SCHEMA_SELECTING, "pet")),
-            some("field **Query.pet**: **Pet**")
-        );
-        assert_eq!(
-            definition(&mut state, "pet"),
-            schema_definition_json("pet: Pet", "pet")
-        );
-        assert_eq!(
-            hover_text(&mut state, &one, X_URI, 0, column(SCHEMA_SELECTING, "name")),
-            some("field **Pet.name**: **String**\n\nThe pet's given name.")
-        );
-        assert_eq!(
-            hover_text(
-                &mut state,
-                &one,
-                X_URI,
-                0,
-                column(SCHEMA_SELECTING, "asPet")
-            ),
-            some("field **FeedItem.asPet**: **Pet**")
-        );
-        assert_eq!(
-            definition(&mut state, "asPet"),
-            schema_definition_json("type Pet", "Pet")
-        );
-        assert_eq!(
-            hover_text(
-                &mut state,
-                &one,
-                X_URI,
-                0,
-                column(SCHEMA_SELECTING, "Query")
-            ),
-            some("entity **Query**")
-        );
-        assert_eq!(
-            definition(&mut state, "Query"),
-            schema_definition_json("type Query", "Query")
-        );
-    }
-
-    #[test]
-    fn completion_on_a_schema_type_lists_its_fields_and_refinements() {
-        let mut state = with_schema(SCHEMA_SELECTING);
-        let one = live_client(&mut state);
-        let items =
-            |state: &mut IsographState<TestProfile>, needle: &str| -> Vec<(String, String)> {
-                request_result(
-                    state,
-                    &one,
-                    lsp_types::request::Completion::METHOD,
-                    hover_params(X_URI, 0, column(SCHEMA_SELECTING, needle)),
-                )
-                .as_array()
-                .expect("completion returns an array")
-                .iter()
-                .map(|item| {
-                    (
-                        item["label"]
-                            .as_str()
-                            .expect("an item has a label")
-                            .to_owned(),
-                        item["detail"]
-                            .as_str()
-                            .expect("a schema item has a detail")
-                            .to_owned(),
-                    )
-                })
-                .collect()
-            };
-        assert_eq!(
-            items(&mut state, "name }, feed"),
-            vec![
-                ("__typename".to_owned(), "String".to_owned()),
-                ("nickname".to_owned(), "String".to_owned())
-            ]
-        );
-        assert_eq!(
-            items(&mut state, "asPet"),
-            vec![
-                ("__typename".to_owned(), "String".to_owned()),
-                ("asOwner".to_owned(), "Owner".to_owned())
-            ]
-        );
-    }
-
     const Y_URI: &str = "file:///tmp/proj/src/y.ts";
 
     fn include_declaration() -> serde_json::Value {
@@ -4023,55 +3811,6 @@ scalar ID
     }
 
     #[test]
-    fn references_to_a_refinement_field_have_the_schema_declaration() {
-        let refining = "iso(`field Query.y { feed { asPet { nickname } } }`)";
-        let mut state = with_schema(SCHEMA_SELECTING);
-        disk_changed(&mut state, "/tmp/proj/src/y.ts", refining);
-        let one = live_client(&mut state);
-        let at = column(SCHEMA_SELECTING, "asPet");
-        let uses = vec![
-            reference_at("x.ts", SCHEMA_SELECTING, "asPet", 0),
-            reference_at("y.ts", refining, "asPet", 0),
-        ];
-        assert_eq!(
-            sorted_locations(references_result(
-                &mut state,
-                &one,
-                X_URI,
-                at,
-                exclude_declaration()
-            )),
-            sorted(uses.clone())
-        );
-        assert_eq!(
-            sorted_locations(references_result(
-                &mut state,
-                &one,
-                X_URI,
-                at,
-                include_declaration()
-            )),
-            sorted_locations(serde_json::Value::Array(
-                [
-                    uses.iter()
-                        .map(|(uri, line, start, _, end)| {
-                            serde_json::json!({
-                                "uri": uri,
-                                "range": {
-                                    "start": { "line": line, "character": start },
-                                    "end": { "line": line, "character": end },
-                                },
-                            })
-                        })
-                        .collect::<Vec<_>>(),
-                    schema_definition_json("type Pet", "Pet").wrap_vec(),
-                ]
-                .concat()
-            ))
-        );
-    }
-
-    #[test]
     fn references_read_the_clients_buffer_and_another_client_reads_disk() {
         let buffer = "iso(`field Pet.y { fullName }`)";
         let mut state = with_config();
@@ -4133,65 +3872,5 @@ scalar ID
                 "{needle}"
             );
         }
-    }
-
-    #[test]
-    fn validation_reads_the_schema_and_follows_a_schema_edit_on_disk() {
-        let text = "export const V = iso(`field Query.V { pet { nope, name } }`)(() => null)";
-        let mut state = with_schema(text);
-        let (client_1, rx) = diagnostics_client(&mut state);
-        let armed = handle(&mut state, did_open(client_1, X_URI, text));
-        let start = column(text, "nope");
-        assert_eq!(
-            published(fire(&mut state, armed), rx.reference()),
-            HashMap::from([(
-                X_URI.to_owned(),
-                lsp_types::Diagnostic {
-                    range: lsp_types::Range::new(
-                        lsp_types::Position::new(0, start),
-                        lsp_types::Position::new(0, start + 4)
-                    ),
-                    severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
-                    source: "isograph".to_owned().wrap_some(),
-                    message: "Field `Pet.nope` is not defined.".to_owned(),
-                    ..Default::default()
-                }
-                .wrap_vec()
-            )])
-        );
-        let timers = disk_changed_timers(handle(
-            &mut state,
-            disk_file_changed(
-                SCHEMA_PATH,
-                Presence::Present(SCHEMA.replace("nickname: String", "nope: String")),
-            ),
-        ));
-        assert_eq!(
-            published(
-                handle(&mut state, timers.diagnostics.event.to()),
-                rx.reference()
-            ),
-            HashMap::from([(X_URI.to_owned(), vec![])])
-        );
-    }
-
-    #[test]
-    fn a_source_entity_beside_a_schema_type_is_a_duplicate() {
-        let text = "export const Pet = iso(`entity Pet`)";
-        let mut state = with_schema(text);
-        let (client_1, rx) = diagnostics_client(&mut state);
-        let armed = handle(&mut state, did_open(client_1, X_URI, text));
-        let messages: Vec<String> = published(fire(&mut state, armed), rx.reference())
-            .remove(X_URI)
-            .expect("the file has diagnostics")
-            .into_iter()
-            .map(|diagnostic| diagnostic.message)
-            .collect();
-        assert_eq!(
-            messages,
-            "Entity `Pet` is defined more than once."
-                .to_owned()
-                .wrap_vec()
-        );
     }
 }

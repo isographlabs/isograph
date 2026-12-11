@@ -11,16 +11,14 @@ mod selectable_for_path;
 #[cfg(test)]
 mod test_profile;
 mod validation;
+mod variable_type;
 mod wrapper;
 
 pub use artifacts::ArtifactPath;
-pub use compiler_errors::{
-    CompilerError, ProfileCompilerError, ProfileSchemaFileError, compiler_errors_in_file,
-    schema_errors_in_file,
-};
+pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
 pub use database::{
-    ClientId, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb, SchemaPathMap,
-    SourcePathMap, file_contents, schema_file_paths, source_file_paths,
+    ClientId, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb, SourcePathMap,
+    file_contents, source_file_paths,
 };
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -35,9 +33,7 @@ pub use iso_literals::{
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
-    ClientPointerTarget, DefinitionLocation, Entity, EntityOrigin, LiteralContextOf, ProfileEntity,
-    ProfileLookupError, ProfileSelectable, ProtocolEntity, ProtocolSelectable, Selectable,
-    SelectableKind, ServerSelectable, SourceSelectableDefinition, SourceSelectableKind,
+    ClientPointerTarget, DefinitionLocation, Entity, LiteralContextOf, Selectable, SelectableKind,
     entity_named, selectable_named, selectables_for_entity,
 };
 pub use selectable_for_path::{
@@ -45,8 +41,10 @@ pub use selectable_for_path::{
     selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
 };
 pub use validation::{
-    DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, ProfileValidationError,
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
-    UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+    DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, SelectableKey,
+    SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
+    UnknownSelectableError, ValidationError, VariableTypeMismatch,
+    iso_literal_validation_errors_in_file,
 };
+pub use variable_type::{NonNullVariableType, VariableType};
 pub use wrapper::{Nullability, UnionWrapper, Wrapper, WrapperVariant};

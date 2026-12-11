@@ -2,9 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use globset::Glob;
-use isograph_compiler::{
-    CompilationProfile, FileMembership, HostLanguage, IncludeFile, NetworkProtocol,
-};
+use isograph_compiler::{CompilationProfile, FileMembership, HostLanguage, IncludeFile};
 use isograph_config::ISOGRAPH_FOLDER;
 use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
@@ -34,8 +32,6 @@ pub enum WatchError {
     Notify(notify::Error),
     #[error("invalid source_files glob {}: {}", .0.glob, .0.source)]
     SourceFilesGlob(InvalidGlob),
-    #[error("invalid schema glob {}: {}", .0.glob, .0.source)]
-    SchemaGlob(InvalidGlob),
 }
 
 #[derive(Debug)]
@@ -195,11 +191,10 @@ pub fn apply<TProfile: CompilationProfile>(
     }
 }
 
-/// The config's `source_files` and `schema` globs, and the artifact folder the watcher skips.
+/// The config's `source_files` globs, and the artifact folder the watcher skips.
 #[derive(Clone)]
 pub(crate) struct ProjectGlobs {
     source_files: Globs,
-    schema: Globs,
     /// `<output_directory>/__isograph`, or `__isograph` when the config has none.
     artifact_folder: PathBuf,
 }
@@ -207,12 +202,10 @@ pub(crate) struct ProjectGlobs {
 impl ProjectGlobs {
     pub(crate) fn parse(
         source_files: &[String],
-        schema: &[String],
         output_directory: Option<&Path>,
     ) -> Result<Self, WatchError> {
         ProjectGlobs {
             source_files: Globs::parse(source_files).map_err(WatchError::SourceFilesGlob)?,
-            schema: Globs::parse(schema).map_err(WatchError::SchemaGlob)?,
             artifact_folder: output_directory
                 .unwrap_or(Path::new(""))
                 .join(ISOGRAPH_FOLDER),
@@ -236,17 +229,6 @@ impl ProjectGlobs {
         TProfile::HostLanguage::should_include_source_file(relative)
     }
 
-    /// Matches `schema` and the network protocol includes it.
-    pub(crate) fn should_include_schema_file<TProfile: CompilationProfile>(
-        &self,
-        relative: &Path,
-    ) -> IncludeFile {
-        if !self.schema.contains(relative) {
-            return IncludeFile::Skip;
-        }
-        TProfile::NetworkProtocol::should_include_schema_file(relative)
-    }
-
     /// Which of the config's file lists `relative` belongs to.
     pub(crate) fn membership<TProfile: CompilationProfile>(
         &self,
@@ -254,15 +236,6 @@ impl ProjectGlobs {
     ) -> FileMembership {
         FileMembership {
             source_file: self.should_include_source_file::<TProfile>(relative),
-            schema_file: self.should_include_schema_file::<TProfile>(relative),
-        }
-    }
-
-    /// A source file or a schema file.
-    fn should_include_file<TProfile: CompilationProfile>(&self, relative: &Path) -> IncludeFile {
-        match self.should_include_source_file::<TProfile>(relative) {
-            IncludeFile::Include => IncludeFile::Include,
-            IncludeFile::Skip => self.should_include_schema_file::<TProfile>(relative),
         }
     }
 }
@@ -487,9 +460,7 @@ fn categorize_file(
         return None;
     }
     let relative = pathdiff::diff_paths(path, config_directory)?;
-    if globs.source_files.contains(relative.reference())
-        || globs.schema.contains(relative.reference())
-    {
+    if globs.source_files.contains(relative.reference()) {
         ChangedFileKind::File.wrap_some()
     } else {
         None
@@ -609,7 +580,7 @@ fn post_file<TProfile: CompilationProfile>(
         Some(relative) => relative,
         None => return,
     };
-    match globs.should_include_file::<TProfile>(relative.reference()) {
+    match globs.should_include_source_file::<TProfile>(relative.reference()) {
         IncludeFile::Skip => return,
         IncludeFile::Include => {}
     }
@@ -681,7 +652,6 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use intern::Lookup;
     use intern::string_key::Intern;
     use isograph_compiler::{CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction};
     use isograph_config::ISOGRAPH_FOLDER;
@@ -690,12 +660,11 @@ mod tests {
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::{
-        ChangedFileKind, Globs, ProjectGlobs, SourceEventKind, WatchError, apply,
-        categorize_and_filter_events, categorize_folder, start,
+        ChangedFileKind, Globs, ProjectGlobs, SourceEventKind, apply, categorize_and_filter_events,
+        categorize_folder, start,
     };
     use crate::event::IsographEvent;
     use crate::state::{IsographState, handle, intern_config_directory};
-    use crate::test_profile::TestNetworkProtocol;
 
     #[derive(Clone, Debug, PartialEq, Eq, Error)]
     #[error("in host")]
@@ -736,7 +705,6 @@ mod tests {
 
     impl CompilationProfile for InHostProfile {
         type HostLanguage = InHost;
-        type NetworkProtocol = TestNetworkProtocol;
     }
 
     fn interned(s: &str) -> common_lang_types::RelativePathToSourceFile {
@@ -768,24 +736,12 @@ mod tests {
 
     impl Harness {
         fn new(source_files: &[&str]) -> Self {
-            Self::with_schema(source_files, &[])
+            Self::with_output(source_files, None)
         }
 
-        fn with_schema(source_files: &[&str], schema: &[&str]) -> Self {
-            Self::with_output(source_files, schema, None)
-        }
-
-        fn with_output(
-            source_files: &[&str],
-            schema: &[&str],
-            output_directory: Option<&Path>,
-        ) -> Self {
-            let globs = ProjectGlobs::parse(
-                owned(source_files).as_slice(),
-                owned(schema).as_slice(),
-                output_directory,
-            )
-            .expect("the test globs are valid");
+        fn with_output(source_files: &[&str], output_directory: Option<&Path>) -> Self {
+            let globs = ProjectGlobs::parse(owned(source_files).as_slice(), output_directory)
+                .expect("the test globs are valid");
             let dir = tempfile::tempdir().expect("a test can create a temp directory");
             let config_path = dir.path().join("isograph.config.json");
             std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
@@ -853,8 +809,7 @@ mod tests {
 
     #[test]
     fn folder_src_under_the_config_directory_is_a_source_folder() {
-        let globs =
-            ProjectGlobs::parse(&["src/**/*.in".to_owned()], &[], None).expect("valid glob");
+        let globs = ProjectGlobs::parse(&["src/**/*.in".to_owned()], None).expect("valid glob");
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let config_path = dir.path().join("isograph.config.json");
         std::fs::write(config_path.reference(), "{}\n").expect("a test can write a config");
@@ -1026,7 +981,7 @@ mod tests {
 
     #[test]
     fn the_output_directorys_isograph_folder_is_out_of_scope_and_the_root_one_is_not() {
-        let mut h = Harness::with_output(&["**/*.in"], &[], Path::new("src").wrap_some());
+        let mut h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
         h.write("src/__isograph/a.in", "skip");
         h.write(&format!("{ISOGRAPH_FOLDER}/b.in"), "keep");
         h.ingest(
@@ -1052,7 +1007,7 @@ mod tests {
 
     #[test]
     fn boot_skips_the_output_directorys_isograph_folder() {
-        let mut h = Harness::with_output(&["**/*.in"], &[], Path::new("src").wrap_some());
+        let mut h = Harness::with_output(&["**/*.in"], Path::new("src").wrap_some());
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
         let (watch_tx, _watch_rx) = unbounded_channel();
@@ -1164,137 +1119,5 @@ mod tests {
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
         );
-    }
-
-    fn schema_paths(state: &IsographState<InHostProfile>) -> Vec<String> {
-        let mut paths: Vec<String> = state
-            .db
-            .get_schema_path_map()
-            .untracked()
-            .disk
-            .iter()
-            .map(|path| path.lookup().to_owned())
-            .collect();
-        paths.sort();
-        paths
-    }
-
-    fn create(h: &mut Harness, relative: &str, contents: &str) {
-        h.write(relative, contents);
-        let path = h.abs(relative);
-        h.ingest((SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_vec());
-    }
-
-    #[test]
-    fn a_graphql_file_under_the_schema_globs_is_stored_and_listed() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "schema/a.graphql", "type Query");
-        assert_eq!(
-            contents(h.state.reference(), "schema/a.graphql").as_deref(),
-            "type Query".wrap_some()
-        );
-        assert_eq!(schema_paths(h.state.reference()), ["schema/a.graphql"]);
-    }
-
-    #[test]
-    fn a_graphql_file_outside_the_schema_globs_is_not_stored() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "other/a.graphql", "type Query");
-        assert!(contents(h.state.reference(), "other/a.graphql").is_none());
-        assert_eq!(schema_paths(h.state.reference()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_file_the_protocol_skips_under_the_schema_globs_is_not_stored() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "schema/a.ts", "export {}");
-        assert!(contents(h.state.reference(), "schema/a.ts").is_none());
-        assert_eq!(schema_paths(h.state.reference()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_source_file_under_the_schema_globs_is_stored_and_not_listed() {
-        let mut h = Harness::with_schema(&["**/*.in"], &["schema/**"]);
-        create(&mut h, "schema/a.in", "a");
-        assert_eq!(
-            contents(h.state.reference(), "schema/a.in").as_deref(),
-            "a".wrap_some()
-        );
-        assert_eq!(schema_paths(h.state.reference()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_source_file_is_not_listed_as_a_schema_file() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "src/a.in", "a");
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
-        );
-        assert_eq!(schema_paths(h.state.reference()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn remove_of_a_schema_file_removes_its_text_and_listing() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "schema/a.graphql", "type Query");
-        create(&mut h, "schema/b.graphql", "type Mutation");
-        h.ingest(
-            (
-                SourceEventKind::Remove(h.abs("schema/a.graphql")),
-                ChangedFileKind::File,
-            )
-                .wrap_vec(),
-        );
-        assert!(contents(h.state.reference(), "schema/a.graphql").is_none());
-        assert_eq!(schema_paths(h.state.reference()), ["schema/b.graphql"]);
-    }
-
-    #[test]
-    fn remove_of_the_schema_folder_removes_every_listing_under_it() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        create(&mut h, "schema/a.graphql", "type Query");
-        create(&mut h, "src/a.in", "a");
-        h.ingest(
-            (
-                SourceEventKind::Remove(h.abs("schema")),
-                ChangedFileKind::Folder,
-            )
-                .wrap_vec(),
-        );
-        assert!(contents(h.state.reference(), "schema/a.graphql").is_none());
-        assert_eq!(schema_paths(h.state.reference()), Vec::<String>::new());
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
-        );
-    }
-
-    #[test]
-    fn boot_interns_a_schema_file_written_before_start() {
-        let mut h = Harness::with_schema(&["src/**/*.in"], &["schema/**"]);
-        h.write("schema/a.graphql", "type Query");
-        h.write("other/b.graphql", "type Query");
-        let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
-        h.ingest(started.boot);
-        assert_eq!(
-            contents(h.state.reference(), "schema/a.graphql").as_deref(),
-            "type Query".wrap_some()
-        );
-        assert!(contents(h.state.reference(), "other/b.graphql").is_none());
-        assert_eq!(schema_paths(h.state.reference()), ["schema/a.graphql"]);
-    }
-
-    #[test]
-    fn an_invalid_schema_glob_is_a_schema_glob_error() {
-        let error = ProjectGlobs::parse(&["src/**".to_owned()], &["schema/[".to_owned()], None)
-            .err()
-            .expect("schema/[ is not a glob");
-        let WatchError::SchemaGlob(invalid) = error else {
-            panic!("expected SchemaGlob, got {error}");
-        };
-        assert_eq!(invalid.glob, "schema/[");
     }
 }

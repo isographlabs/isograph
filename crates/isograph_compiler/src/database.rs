@@ -23,7 +23,6 @@ pub struct IsographDb<TProfile: CompilationProfile> {
     #[tracked]
     source_path_map: SourcePathMap,
     #[tracked]
-    schema_path_map: SchemaPathMap,
     phantom_data: PhantomData<TProfile>,
 }
 
@@ -34,7 +33,6 @@ impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
             disk_file_map: DiskFileMap::default(),
             editor_buffer_map: EditorBufferMap::default(),
             source_path_map: SourcePathMap::default(),
-            schema_path_map: SchemaPathMap::default(),
             phantom_data: PhantomData,
         }
     }
@@ -57,18 +55,10 @@ pub struct SourcePathMap {
     pub editor_buffers: BTreeSet<EditorBufferKey>,
 }
 
-/// Every schema file path on disk, and every editor buffer of a schema file path.
-#[derive(Debug, Default)]
-pub struct SchemaPathMap {
-    pub disk: BTreeSet<RelativePathToSourceFile>,
-    pub editor_buffers: BTreeSet<EditorBufferKey>,
-}
-
-/// Which of the config's file lists a path belongs to. A path can be in both.
+/// Which of the config's file lists a path belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileMembership {
     pub source_file: IncludeFile,
-    pub schema_file: IncludeFile,
 }
 
 /// Every client's editor buffers.
@@ -126,28 +116,6 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Every schema file `client` reads: disk paths and this client's editor buffer paths, sorted.
-#[memo]
-pub fn schema_file_paths<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> Vec<RelativePathToSourceFile> {
-    let view = db.get_schema_path_map();
-    let map = view.tracked();
-    map.disk
-        .iter()
-        .copied()
-        .chain(
-            map.editor_buffers
-                .iter()
-                .filter(|key| key.client == client)
-                .map(|key| key.path),
-        )
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
 impl<TProfile: CompilationProfile> IsographDb<TProfile> {
     pub fn set_editor_buffer(
         &mut self,
@@ -166,18 +134,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
                 .contains(&key)
         {
             self.get_source_path_map_mut()
-                .tracked()
-                .editor_buffers
-                .insert(key);
-        }
-        if matches!(membership.schema_file, IncludeFile::Include)
-            && !self
-                .get_schema_path_map()
-                .untracked()
-                .editor_buffers
-                .contains(&key)
-        {
-            self.get_schema_path_map_mut()
                 .tracked()
                 .editor_buffers
                 .insert(key);
@@ -209,17 +165,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
                 .editor_buffers
                 .remove(&key);
         }
-        if self
-            .get_schema_path_map()
-            .untracked()
-            .editor_buffers
-            .contains(&key)
-        {
-            self.get_schema_path_map_mut()
-                .tracked()
-                .editor_buffers
-                .remove(&key);
-        }
         let Some(editor_buffer_id) = self
             .get_editor_buffer_map()
             .untracked()
@@ -247,18 +192,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
                 .editor_buffers
                 .retain(|key| !is_client(key));
         }
-        if self
-            .get_schema_path_map()
-            .untracked()
-            .editor_buffers
-            .iter()
-            .any(is_client)
-        {
-            self.get_schema_path_map_mut()
-                .tracked()
-                .editor_buffers
-                .retain(|key| !is_client(key));
-        }
         if !self
             .get_editor_buffer_map()
             .untracked()
@@ -278,20 +211,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         for editor_buffer_id in editor_buffer_ids {
             self.remove(editor_buffer_id);
         }
-    }
-
-    /// Every schema file path `client` has an editor buffer of.
-    pub fn editor_buffer_schema_paths_of_client(
-        &self,
-        client: ClientId,
-    ) -> Vec<RelativePathToSourceFile> {
-        self.get_schema_path_map()
-            .tracked()
-            .editor_buffers
-            .iter()
-            .filter(|key| key.client == client)
-            .map(|key| key.path)
-            .collect()
     }
 
     /// Every source file path `client` has an editor buffer of.
@@ -321,11 +240,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         {
             self.get_source_path_map_mut().tracked().disk.insert(path);
         }
-        if matches!(membership.schema_file, IncludeFile::Include)
-            && !self.get_schema_path_map().untracked().disk.contains(&path)
-        {
-            self.get_schema_path_map_mut().tracked().disk.insert(path);
-        }
     }
 
     pub fn remove_disk_file(&mut self, path: RelativePathToSourceFile) {
@@ -334,9 +248,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         }
         if self.get_source_path_map().untracked().disk.contains(&path) {
             self.get_source_path_map_mut().tracked().disk.remove(&path);
-        }
-        if self.get_schema_path_map().untracked().disk.contains(&path) {
-            self.get_schema_path_map_mut().tracked().disk.remove(&path);
         }
     }
 
@@ -364,18 +275,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
                 .disk
                 .retain(|key| !in_folder(key));
         }
-        if self
-            .get_schema_path_map()
-            .untracked()
-            .disk
-            .iter()
-            .any(in_folder)
-        {
-            self.get_schema_path_map_mut()
-                .tracked()
-                .disk
-                .retain(|key| !in_folder(key));
-        }
     }
 }
 
@@ -391,19 +290,9 @@ mod tests {
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
     };
-    const SCHEMA_FILE: FileMembership = FileMembership {
+    const OTHER_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Skip,
-        schema_file: IncludeFile::Include,
-    };
-    const BOTH_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Include,
-    };
-    const NEITHER_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Skip,
-        schema_file: IncludeFile::Skip,
     };
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
@@ -988,24 +877,6 @@ mod tests {
             .collect()
     }
 
-    fn schema_disk_paths(db: &IsographDb<TestProfile>) -> Vec<RelativePathToSourceFile> {
-        db.get_schema_path_map()
-            .untracked()
-            .disk
-            .iter()
-            .copied()
-            .collect()
-    }
-
-    fn schema_editor_buffer_keys(db: &IsographDb<TestProfile>) -> Vec<EditorBufferKey> {
-        db.get_schema_path_map()
-            .untracked()
-            .editor_buffers
-            .iter()
-            .copied()
-            .collect()
-    }
-
     fn source_editor_buffer_keys(db: &IsographDb<TestProfile>) -> Vec<EditorBufferKey> {
         db.get_source_path_map()
             .untracked()
@@ -1016,47 +887,22 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_disk_file_is_read_and_listed_as_schema_only() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("schema/a.graphql");
-        db.insert_disk_file(path, SCHEMA_FILE, "type Query".to_owned());
-        assert_eq!(
-            read(db.reference(), ClientId(1), path),
-            "type Query".to_owned().wrap_some()
-        );
-        assert_eq!(schema_disk_paths(db.reference()), path.wrap_vec());
-        assert_eq!(
-            source_disk_paths(db.reference()),
-            Vec::<RelativePathToSourceFile>::new()
-        );
-    }
-
-    #[test]
-    fn a_source_disk_file_is_listed_as_source_only() {
+    fn a_source_disk_file_is_read_and_listed() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         db.insert_disk_file(path, SOURCE_FILE, "a".to_owned());
-        assert_eq!(source_disk_paths(db.reference()), path.wrap_vec());
         assert_eq!(
-            schema_disk_paths(db.reference()),
-            Vec::<RelativePathToSourceFile>::new()
+            read(db.reference(), ClientId(1), path),
+            "a".to_owned().wrap_some()
         );
-    }
-
-    #[test]
-    fn a_disk_file_in_both_lists_is_listed_in_both() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("both/a.ts");
-        db.insert_disk_file(path, BOTH_FILE, "a".to_owned());
         assert_eq!(source_disk_paths(db.reference()), path.wrap_vec());
-        assert_eq!(schema_disk_paths(db.reference()), path.wrap_vec());
     }
 
     #[test]
-    fn a_disk_file_in_neither_list_is_read_and_not_listed() {
+    fn a_disk_file_that_is_not_a_source_file_is_read_and_not_listed() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("other/a.txt");
-        db.insert_disk_file(path, NEITHER_FILE, "a".to_owned());
+        db.insert_disk_file(path, OTHER_FILE, "a".to_owned());
         assert_eq!(
             read(db.reference(), ClientId(1), path),
             "a".to_owned().wrap_some()
@@ -1065,39 +911,28 @@ mod tests {
             source_disk_paths(db.reference()),
             Vec::<RelativePathToSourceFile>::new()
         );
-        assert_eq!(
-            schema_disk_paths(db.reference()),
-            Vec::<RelativePathToSourceFile>::new()
-        );
     }
 
     #[test]
     fn a_second_insert_of_a_listed_path_lists_it_once_and_reads_the_second_text() {
         let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("schema/a.graphql");
-        db.insert_disk_file(path, SCHEMA_FILE, "first".to_owned());
-        db.insert_disk_file(path, SCHEMA_FILE, "second".to_owned());
+        let path = intern_path("src/a.ts");
+        db.insert_disk_file(path, SOURCE_FILE, "first".to_owned());
+        db.insert_disk_file(path, SOURCE_FILE, "second".to_owned());
         assert_eq!(
             read(db.reference(), ClientId(1), path),
             "second".to_owned().wrap_some()
         );
-        assert_eq!(schema_disk_paths(db.reference()), path.wrap_vec());
+        assert_eq!(source_disk_paths(db.reference()), path.wrap_vec());
     }
 
     #[test]
     fn remove_disk_file_removes_the_text_and_the_listing() {
         let mut db = IsographDb::<TestProfile>::default();
-        let schema = intern_path("schema/a.graphql");
-        let source = intern_path("src/a.ts");
-        db.insert_disk_file(schema, SCHEMA_FILE, "type Query".to_owned());
-        db.insert_disk_file(source, SOURCE_FILE, "a".to_owned());
-        db.remove_disk_file(schema);
-        db.remove_disk_file(source);
-        assert!(read(db.reference(), ClientId(1), schema).is_none());
-        assert_eq!(
-            schema_disk_paths(db.reference()),
-            Vec::<RelativePathToSourceFile>::new()
-        );
+        let path = intern_path("src/a.ts");
+        db.insert_disk_file(path, SOURCE_FILE, "a".to_owned());
+        db.remove_disk_file(path);
+        assert!(read(db.reference(), ClientId(1), path).is_none());
         assert_eq!(
             source_disk_paths(db.reference()),
             Vec::<RelativePathToSourceFile>::new()
@@ -1107,51 +942,31 @@ mod tests {
     #[test]
     fn remove_disk_files_from_path_removes_listed_descendants_only() {
         let mut db = IsographDb::<TestProfile>::default();
-        let inside = intern_path("schema/a.graphql");
-        let outside = intern_path("schema2/b.graphql");
-        let source_inside = intern_path("schema/a.ts");
-        let source_outside = intern_path("schema2/b.ts");
-        db.insert_disk_file(inside, SCHEMA_FILE, "a".to_owned());
-        db.insert_disk_file(outside, SCHEMA_FILE, "b".to_owned());
-        db.insert_disk_file(source_inside, SOURCE_FILE, "a".to_owned());
-        db.insert_disk_file(source_outside, SOURCE_FILE, "b".to_owned());
-        db.remove_disk_files_from_path(intern_path("schema"));
+        let inside = intern_path("src/a.ts");
+        let outside = intern_path("src2/b.ts");
+        db.insert_disk_file(inside, SOURCE_FILE, "a".to_owned());
+        db.insert_disk_file(outside, SOURCE_FILE, "b".to_owned());
+        db.remove_disk_files_from_path(intern_path("src"));
         assert!(read(db.reference(), ClientId(1), inside).is_none());
-        assert_eq!(schema_disk_paths(db.reference()), outside.wrap_vec());
-        assert_eq!(source_disk_paths(db.reference()), source_outside.wrap_vec());
+        assert_eq!(source_disk_paths(db.reference()), outside.wrap_vec());
     }
 
     #[test]
-    fn an_editor_buffer_is_listed_by_its_membership_and_dropped_on_close() {
+    fn an_editor_buffer_of_a_source_file_is_listed_and_dropped_on_close() {
         let mut db = IsographDb::<TestProfile>::default();
-        let source = intern_path("src/a.ts");
-        let schema = intern_path("schema/a.graphql");
-        db.set_editor_buffer(ClientId(1), source, SOURCE_FILE, "a".to_owned());
-        db.set_editor_buffer(ClientId(1), schema, SCHEMA_FILE, "b".to_owned());
-        let source_key = EditorBufferKey {
-            client: ClientId(1),
-            path: source,
-        };
-        let schema_key = EditorBufferKey {
-            client: ClientId(1),
-            path: schema,
-        };
+        let path = intern_path("src/a.ts");
+        db.set_editor_buffer(ClientId(1), path, SOURCE_FILE, "a".to_owned());
         assert_eq!(
             source_editor_buffer_keys(db.reference()),
-            source_key.wrap_vec()
+            EditorBufferKey {
+                client: ClientId(1),
+                path,
+            }
+            .wrap_vec()
         );
-        assert_eq!(
-            schema_editor_buffer_keys(db.reference()),
-            schema_key.wrap_vec()
-        );
-        db.remove_editor_buffer(ClientId(1), source);
-        db.remove_editor_buffer(ClientId(1), schema);
+        db.remove_editor_buffer(ClientId(1), path);
         assert_eq!(
             source_editor_buffer_keys(db.reference()),
-            Vec::<EditorBufferKey>::new()
-        );
-        assert_eq!(
-            schema_editor_buffer_keys(db.reference()),
             Vec::<EditorBufferKey>::new()
         );
     }
@@ -1159,28 +974,32 @@ mod tests {
     #[test]
     fn remove_editor_buffers_of_client_drops_that_clients_listed_keys_only() {
         let mut db = IsographDb::<TestProfile>::default();
-        let source = intern_path("src/a.ts");
-        let schema = intern_path("schema/a.graphql");
-        db.set_editor_buffer(ClientId(1), source, SOURCE_FILE, "a".to_owned());
-        db.set_editor_buffer(ClientId(1), schema, SCHEMA_FILE, "b".to_owned());
-        db.set_editor_buffer(ClientId(2), source, SOURCE_FILE, "a".to_owned());
-        db.set_editor_buffer(ClientId(2), schema, SCHEMA_FILE, "b".to_owned());
+        let path = intern_path("src/a.ts");
+        db.set_editor_buffer(ClientId(1), path, SOURCE_FILE, "a".to_owned());
+        db.set_editor_buffer(ClientId(2), path, SOURCE_FILE, "a".to_owned());
         db.remove_editor_buffers_of_client(ClientId(1));
         assert_eq!(
             source_editor_buffer_keys(db.reference()),
             EditorBufferKey {
                 client: ClientId(2),
-                path: source,
+                path,
             }
             .wrap_vec()
         );
+    }
+
+    #[test]
+    fn editor_buffer_paths_of_client_excludes_a_buffer_that_is_not_a_source_file() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.set_editor_buffer(
+            ClientId(1),
+            intern_path("other/a.ts"),
+            OTHER_FILE,
+            "one".to_owned(),
+        );
         assert_eq!(
-            schema_editor_buffer_keys(db.reference()),
-            EditorBufferKey {
-                client: ClientId(2),
-                path: schema,
-            }
-            .wrap_vec()
+            db.editor_buffer_paths_of_client(ClientId(1)),
+            Vec::<RelativePathToSourceFile>::new()
         );
     }
 
@@ -1197,27 +1016,6 @@ mod tests {
     fn editor_buffer_paths_of_client_excludes_disk_only_paths() {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(intern_path("src/a.ts"), SOURCE_FILE, "disk".to_owned());
-        assert_eq!(
-            db.editor_buffer_paths_of_client(ClientId(1)),
-            Vec::<RelativePathToSourceFile>::new()
-        );
-    }
-
-    #[test]
-    fn editor_buffer_paths_of_client_excludes_a_buffer_that_is_not_a_source_file() {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.set_editor_buffer(
-            ClientId(1),
-            intern_path("other/a.ts"),
-            NEITHER_FILE,
-            "one".to_owned(),
-        );
-        db.set_editor_buffer(
-            ClientId(1),
-            intern_path("schema/a.graphql"),
-            SCHEMA_FILE,
-            "two".to_owned(),
-        );
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(1)),
             Vec::<RelativePathToSourceFile>::new()

@@ -37,7 +37,6 @@ mod tests {
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
-        schema_file: isograph_compiler::IncludeFile::Skip,
     };
 
     fn client() -> ClientId {

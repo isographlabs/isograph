@@ -348,16 +348,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "combine"
-version = "4.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
-dependencies = [
- "bytes",
- "memchr",
-]
-
-[[package]]
 name = "common_lang_types"
 version = "0.5.3"
 dependencies = [
@@ -799,38 +789,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphql-parser"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a818c0d883d7c0801df27be910917750932be279c7bc82dc541b8769425f409"
-dependencies = [
- "combine",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "graphql_network_protocol"
-version = "0.5.3"
-dependencies = [
- "common_lang_types",
- "derive_more",
- "graphql-parser",
- "graphql_schema_parser",
- "intern",
- "isograph_compiler",
- "isograph_config",
- "isograph_extract_typescript",
- "isograph_parser",
- "pico",
- "pico_macros",
- "prelude",
- "span",
- "strum",
- "thiserror 1.0.69",
- "tracing",
-]
-
-[[package]]
 name = "graphql_schema_parser"
 version = "0.5.3"
 dependencies = [
@@ -1115,7 +1073,6 @@ dependencies = [
  "freddie_single_instance",
  "freddie_timer",
  "globset 0.3.0",
- "graphql_network_protocol",
  "intern",
  "isograph_compiler",
  "isograph_config",
@@ -2650,7 +2607,6 @@ dependencies = [
 name = "ts_graphql_react_isograph_cli"
 version = "0.5.3"
 dependencies = [
- "graphql_network_protocol",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",

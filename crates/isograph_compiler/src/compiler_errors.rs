@@ -5,40 +5,24 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, NetworkProtocol, ValidationError,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, ValidationError,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_validation_errors_in_file,
 };
 
 /// An error the compiler reports for a source file.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum CompilerError<THostError: std::fmt::Display, TArgumentError: std::fmt::Display> {
+pub enum CompilerError<THostError: std::fmt::Display> {
     #[error("{0}")]
     Parse(ParseError),
     #[error("{0}")]
     Host(THostError),
     #[error("{0}")]
-    Validation(ValidationError<TArgumentError>),
+    Validation(ValidationError),
 }
 
-pub type ProfileCompilerError<TProfile> = CompilerError<
-    <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error,
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::ArgumentError,
->;
-
-pub type ProfileSchemaFileError<TProfile> =
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::SchemaFileError;
-
-/// Every error the protocol reports for the schema file `path` as `client` reads it, as
-/// file-absolute spans; `None` when the file has no text.
-#[memo]
-pub fn schema_errors_in_file<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ProfileSchemaFileError<TProfile>>>> {
-    TProfile::NetworkProtocol::schema_file_errors(db, client, path)
-}
+pub type ProfileCompilerError<TProfile> =
+    CompilerError<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error>;
 
 /// Every compiler error of `path` as `client` reads it, as file-absolute spans.
 #[memo]
@@ -86,7 +70,6 @@ mod tests {
 
     const SOURCE_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Include,
-        schema_file: IncludeFile::Skip,
     };
 
     fn path() -> RelativePathToSourceFile {

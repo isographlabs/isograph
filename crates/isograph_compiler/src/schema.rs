@@ -11,46 +11,34 @@ use span::Span;
 
 use crate::wrapper::{Wrapper, wrapper_of_type_annotation};
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, NetworkProtocol,
-    parsed_iso_literals_in_file, source_file_paths,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, parsed_iso_literals_in_file,
+    source_file_paths,
 };
 
 /// A node of the schema graph.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entity<TEntityData> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entity {
     pub name: EntityName,
     pub definition: DefinitionLocation,
-    pub origin: EntityOrigin<TEntityData>,
-}
-
-/// Who defines an entity.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EntityOrigin<TEntityData> {
-    /// `entity Owner` in a source file.
-    Source,
-    Protocol(TEntityData),
 }
 
 /// A named pointer from an entity to a wrapper of an entity.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selectable<TSelectableData> {
+pub struct Selectable {
     pub name: SelectableName,
     pub parent_entity: EntityName,
     pub description: Option<DescriptionValue>,
-    /// `None`: the protocol defines it and no file has its text.
-    pub definition: Option<DefinitionLocation>,
-    pub kind: SelectableKind<TSelectableData>,
+    pub definition: DefinitionLocation,
+    pub kind: SelectableKind,
 }
 
-/// Who defines a selectable, and what it points at.
+/// What a selectable points at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SelectableKind<TSelectableData> {
+pub enum SelectableKind {
     /// `field P.f` with no `to`: its value is what its resolver returns.
     ClientField,
     /// `field P.f to T`: its resolver returns a link to a `T`.
     ClientPointer(ClientPointerTarget),
-    /// Defined by the network protocol.
-    Server(ServerSelectable<TSelectableData>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,20 +48,13 @@ pub enum ClientPointerTarget {
     Unparsed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerSelectable<TSelectableData> {
-    pub target: Wrapper<EntityName>,
-    pub data: TSelectableData,
-}
-
-impl<TSelectableData> Selectable<TSelectableData> {
+impl Selectable {
     /// The entity selections under a selection of this selectable select on: the first
     /// inner entity of its target.
     pub fn target_entity(&self) -> Option<EntityName> {
         match self.kind.reference() {
             SelectableKind::ClientField => None,
             SelectableKind::ClientPointer(target) => target.target_entity(),
-            SelectableKind::Server(server) => server.target.inner_values().next().copied(),
         }
     }
 }
@@ -92,55 +73,6 @@ impl ClientPointerTarget {
 pub type LiteralContextOf<TProfile> =
     <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::LiteralContext;
 
-/// The entity and selectable types of a profile.
-pub type ProfileEntity<TProfile> =
-    Entity<<<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::EntityData>;
-pub type ProfileSelectable<TProfile> = Selectable<
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::SelectableData,
->;
-
-/// What a `field <entity>.<selectable>` declaration in a source file defines.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SourceSelectableDefinition {
-    pub name: SelectableName,
-    pub parent_entity: EntityName,
-    pub description: Option<DescriptionValue>,
-    pub kind: SourceSelectableKind,
-    pub definition: DefinitionLocation,
-}
-
-/// The kinds of selectable a `field` declaration defines.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SourceSelectableKind {
-    ClientField,
-    ClientPointer(ClientPointerTarget),
-}
-
-impl SourceSelectableDefinition {
-    /// The entity selections under a selection of this selectable select on.
-    pub fn target_entity(&self) -> Option<EntityName> {
-        match self.kind.reference() {
-            SourceSelectableKind::ClientField => None,
-            SourceSelectableKind::ClientPointer(target) => target.target_entity(),
-        }
-    }
-
-    fn selectable<TSelectableData>(&self) -> Selectable<TSelectableData> {
-        Selectable {
-            name: self.name,
-            parent_entity: self.parent_entity,
-            description: self.description,
-            definition: self.definition.wrap_some(),
-            kind: match self.kind.reference() {
-                SourceSelectableKind::ClientField => SelectableKind::ClientField,
-                SourceSelectableKind::ClientPointer(target) => {
-                    SelectableKind::ClientPointer(target.clone())
-                }
-            },
-        }
-    }
-}
-
 /// Where an entity or selectable is defined: a span of a file, in that file's byte offsets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefinitionLocation {
@@ -148,67 +80,19 @@ pub struct DefinitionLocation {
     pub span: Span,
 }
 
-/// An entity the protocol defines.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProtocolEntity<TEntityData> {
-    pub definition: DefinitionLocation,
-    pub data: TEntityData,
-}
-
-/// A selectable the protocol defines.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProtocolSelectable<TSelectableData> {
-    pub description: Option<DescriptionValue>,
-    pub target: Wrapper<EntityName>,
-    /// `None`: the protocol defines it and no file has its text.
-    pub definition: Option<DefinitionLocation>,
-    pub data: TSelectableData,
-}
-
-impl<TSelectableData> ProtocolSelectable<TSelectableData> {
-    fn into_selectable(
-        self,
-        parent_entity: EntityName,
-        name: SelectableName,
-    ) -> Selectable<TSelectableData> {
-        Selectable {
-            name,
-            parent_entity,
-            description: self.description,
-            definition: self.definition,
-            kind: SelectableKind::Server(ServerSelectable {
-                target: self.target,
-                data: self.data,
-            }),
-        }
-    }
-}
-
-pub type ProfileLookupError<TProfile> =
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::LookupError;
-
-/// What the source files and the protocol define under one name.
-pub(crate) enum Definitions<T, TLookupError> {
+/// What the source files define under one name.
+pub(crate) enum Definitions<T> {
     Undefined,
     Unique(T),
-    /// More than one definition among the source declarations and the protocol.
     Duplicated,
-    /// The protocol's lookup failed and no source declaration has the name.
-    ProtocolLookupFailed(TLookupError),
 }
 
-impl<T, TLookupError> Definitions<T, TLookupError> {
-    /// `source` chained with the protocol's definition. A protocol `Err` counts as one
-    /// definition.
-    fn count(source: impl Iterator<Item = T>, protocol: Result<Option<T>, TLookupError>) -> Self {
-        let mut source = source.peekable();
-        match (source.next(), source.peek().is_some(), protocol) {
-            (None, _, Ok(None)) => Definitions::Undefined,
-            (None, _, Ok(Some(definition))) | (Some(definition), false, Ok(None)) => {
-                Definitions::Unique(definition)
-            }
-            (None, _, Err(error)) => Definitions::ProtocolLookupFailed(error),
-            (Some(_), true, _) | (Some(_), false, Ok(Some(_)) | Err(_)) => Definitions::Duplicated,
+impl<T> Definitions<T> {
+    fn count(mut definitions: impl Iterator<Item = T>) -> Self {
+        match (definitions.next(), definitions.next()) {
+            (None, _) => Definitions::Undefined,
+            (Some(definition), None) => Definitions::Unique(definition),
+            (Some(_), Some(_)) => Definitions::Duplicated,
         }
     }
 }
@@ -218,22 +102,11 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Definitions<ProfileEntity<TProfile>, ProfileLookupError<TProfile>> {
+) -> Definitions<Entity> {
     Definitions::count(
         source_entity_definitions(db, client, entity_name)
             .iter()
-            .map(|definition| Entity {
-                name: entity_name,
-                definition: definition.dereference(),
-                origin: EntityOrigin::Source,
-            }),
-        TProfile::NetworkProtocol::entity(db, client, entity_name).map(|protocol| {
-            protocol.map(|protocol| Entity {
-                name: entity_name,
-                definition: protocol.definition,
-                origin: EntityOrigin::Protocol(protocol.data),
-            })
-        }),
+            .copied(),
     )
 }
 
@@ -244,16 +117,11 @@ pub(crate) fn selectable_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> Definitions<ProfileSelectable<TProfile>, ProfileLookupError<TProfile>> {
+) -> Definitions<Selectable> {
     Definitions::count(
         source_selectable_definitions(db, client, entity_name, selectable_name)
             .iter()
-            .map(SourceSelectableDefinition::selectable),
-        TProfile::NetworkProtocol::selectable(db, client, entity_name, selectable_name).map(
-            |protocol| {
-                protocol.map(|protocol| protocol.into_selectable(entity_name, selectable_name))
-            },
-        ),
+            .cloned(),
     )
 }
 
@@ -263,7 +131,7 @@ pub fn entity_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> DiagnosticResult<ProfileEntity<TProfile>> {
+) -> DiagnosticResult<Entity> {
     match entity_definitions(db, client, entity_name) {
         Definitions::Unique(entity) => entity.wrap_ok(),
         Definitions::Undefined => {
@@ -274,9 +142,6 @@ pub fn entity_named<TProfile: CompilationProfile>(
             None,
         )
         .wrap_err(),
-        Definitions::ProtocolLookupFailed(error) => {
-            Diagnostic::new(error.to_string(), None).wrap_err()
-        }
     }
 }
 
@@ -288,7 +153,7 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> DiagnosticResult<ProfileSelectable<TProfile>> {
+) -> DiagnosticResult<Selectable> {
     match selectable_definitions(db, client, entity_name, selectable_name) {
         Definitions::Unique(selectable) => selectable.wrap_ok(),
         Definitions::Undefined => Diagnostic::new(
@@ -301,20 +166,17 @@ pub fn selectable_named<TProfile: CompilationProfile>(
             None,
         )
         .wrap_err(),
-        Definitions::ProtocolLookupFailed(error) => {
-            Diagnostic::new(error.to_string(), None).wrap_err()
-        }
     }
 }
 
 /// Every selectable on the entity named `entity_name` that exactly one source file
-/// declaration or protocol definition defines, by name.
+/// declaration defines, by name.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> DiagnosticResult<Vec<ProfileSelectable<TProfile>>> {
+) -> DiagnosticResult<Vec<Selectable>> {
     entity_named(db, client, entity_name).clone()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
@@ -325,18 +187,13 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                         source_item.literal_start,
                         declaration,
                     )
-                    .selectable()
                 })
             }
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
-    let protocol = TProfile::NetworkProtocol::selectables(db, client, entity_name)
-        .into_iter()
-        .map(|(name, protocol)| protocol.into_selectable(entity_name, name));
     source
-        .chain(protocol)
         .fold(
-            BTreeMap::<SelectableName, Vec<ProfileSelectable<TProfile>>>::new(),
+            BTreeMap::<SelectableName, Vec<Selectable>>::new(),
             |mut by_name, selectable| {
                 by_name.entry(selectable.name).or_default().push(selectable);
                 by_name
@@ -344,7 +201,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         )
         .into_values()
         .filter_map(|definitions| {
-            <[ProfileSelectable<TProfile>; 1]>::try_from(definitions)
+            <[Selectable; 1]>::try_from(definitions)
                 .ok()
                 .map(|[selectable]| selectable)
         })
@@ -352,22 +209,26 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// Where `entity <entity_name>` is declared in the source files `client` reads.
+/// The entity each `entity <entity_name>` declaration in the source files `client` reads
+/// defines.
 #[memo]
 pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Vec<DefinitionLocation> {
+) -> Vec<Entity> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Entity(declaration) => {
-                (declaration.name.item.0 == entity_name).then(|| DefinitionLocation {
-                    path: source_item.path,
-                    span: declaration
-                        .name
-                        .location
-                        .with_offset(source_item.literal_start),
+                (declaration.name.item.0 == entity_name).then(|| Entity {
+                    name: entity_name,
+                    definition: DefinitionLocation {
+                        path: source_item.path,
+                        span: declaration
+                            .name
+                            .location
+                            .with_offset(source_item.literal_start),
+                    },
                 })
             }
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
@@ -383,7 +244,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> Vec<SourceSelectableDefinition> {
+) -> Vec<Selectable> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
@@ -438,16 +299,16 @@ pub(crate) fn selectable_of_declaration(
     path: RelativePathToSourceFile,
     literal_start: u32,
     declaration: &SelectableDeclaration,
-) -> SourceSelectableDefinition {
-    SourceSelectableDefinition {
+) -> Selectable {
+    Selectable {
         name: declaration.name.item.0,
         parent_entity: declaration.parent_type.item.0,
         description: declaration
             .description
             .map(|description| description.item.0),
         kind: match declaration.target_type.as_ref() {
-            None => SourceSelectableKind::ClientField,
-            Some(target_type) => SourceSelectableKind::ClientPointer(
+            None => SelectableKind::ClientField,
+            Some(target_type) => SelectableKind::ClientPointer(
                 wrapper_of_type_annotation(target_type.item.reference())
                     .map_or(ClientPointerTarget::Unparsed, ClientPointerTarget::Parsed),
             ),

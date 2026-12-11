@@ -5,7 +5,7 @@ use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, compiler_errors_in_file,
-    schema_errors_in_file, schema_file_paths, source_file_paths,
+    source_file_paths,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -127,7 +127,7 @@ impl ArtifactFiles {
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
-    let source_reports = source_file_paths(input.db, input.client)
+    let per_file = source_file_paths(input.db, input.client)
         .iter()
         .copied()
         .map(|path| {
@@ -137,20 +137,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
                 path,
                 compiler_errors_in_file(input.db, input.client, path).as_ref(),
             )
-        });
-    let schema_reports = schema_file_paths(input.db, input.client)
-        .iter()
-        .copied()
-        .map(|path| {
-            file_reports(
-                input.db,
-                input.client,
-                path,
-                schema_errors_in_file(input.db, input.client, path).as_ref(),
-            )
-        });
-    let per_file = source_reports
-        .chain(schema_reports)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut reports: Vec<CompilerErrorReport> = per_file.into_iter().flatten().collect();
     reports.sort_by(|a, b| {
@@ -211,20 +198,14 @@ mod tests {
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
 
-    const PET_SCHEMA: &str = "scalar ID\nscalar String\ntype Query {\n  pets: [Pet!]!\n  pet(id: ID!): Pet\n}\n\ntype Pet {\n  id: ID!\n  firstName: String!\n  lastName: String!\n  best_friend: Pet\n}\n";
-    const PET: &str = "export const fullName = iso(`\n  field Pet.fullName {\n    firstName\n    lastName\n  }\n`)(() => null);\n\nexport const bestFriend = iso(`\n  field Pet.bestFriend to Pet {\n    best_friend {\n      id\n    }\n  }\n`)(() => null);\n";
-    const HOME_ROUTE: &str = "export const HomeRoute = iso(`\n  field Query.HomeRoute {\n    pets {\n      id\n      fullName\n      bestFriend {\n        firstName\n      }\n    }\n  }\n`)(() => null);\n\nconsole.log(iso(`entrypoint Query.HomeRoute`));\n";
-
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
-        schema_file: isograph_compiler::IncludeFile::Skip,
     };
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
         let owned = |globs: &[&str]| globs.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
         let mut state = IsographState::new(
-            ProjectGlobs::parse(&owned(source_files), &owned(&["schema/**"]), None)
-                .expect("the test globs are valid"),
+            ProjectGlobs::parse(&owned(source_files), None).expect("the test globs are valid"),
             None,
         );
         intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
@@ -336,40 +317,6 @@ mod tests {
     }
 
     #[test]
-    fn project_errors_of_a_schema_file_are_its_schema_errors() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/schema/a.graphql",
-            "type Query {\n  a: String\n}\ntype {",
-        );
-        assert_eq!(
-            errors(state.reference())
-                .into_iter()
-                .map(|report| (report.path, report.range.start, report.message))
-                .collect::<Vec<_>>(),
-            (
-                PathBuf::from("/tmp/proj/schema/a.graphql"),
-                lsp_types::Position::new(3, 5),
-                "Expected non-variable identifier (e.g. 'x' or 'Foo'), found open brace ('{')."
-                    .to_owned()
-            )
-                .wrap_vec()
-        );
-    }
-
-    #[test]
-    fn project_errors_of_a_clean_schema_file_are_empty() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/schema/a.graphql",
-            "type Query { a: String }",
-        );
-        assert_eq!(errors(state.reference()), vec![]);
-    }
-
-    #[test]
     fn project_errors_are_sorted_by_path_then_start() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/b.ts", BROKEN);
@@ -415,34 +362,6 @@ mod tests {
     }
 
     #[test]
-    fn project_errors_follow_a_schema_change() {
-        let mut state = state();
-        present(
-            &mut state,
-            "/tmp/proj/schema/schema.graphql",
-            "scalar String\ntype Query {\n  a: String\n}\n",
-        );
-        present(
-            &mut state,
-            "/tmp/proj/src/a.ts",
-            "export const x = iso(`field Query.x { nope }`)(() => null)",
-        );
-        assert_eq!(
-            errors(state.reference())
-                .into_iter()
-                .map(|report| report.message)
-                .collect::<Vec<_>>(),
-            "Field `Query.nope` is not defined.".to_owned().wrap_vec()
-        );
-        present(
-            &mut state,
-            "/tmp/proj/schema/schema.graphql",
-            "scalar String\ntype Query {\n  a: String\n  nope: String\n}\n",
-        );
-        assert_eq!(errors(state.reference()), vec![]);
-    }
-
-    #[test]
     fn project_errors_include_a_missing_export_on_the_field_name() {
         let mut state = state();
         let text =
@@ -461,15 +380,6 @@ mod tests {
             }
             .wrap_vec()
         );
-    }
-
-    #[test]
-    fn project_errors_of_a_clean_pet_demo_like_project_is_empty() {
-        let mut state = state();
-        present(&mut state, "/tmp/proj/schema/schema.graphql", PET_SCHEMA);
-        present(&mut state, "/tmp/proj/src/Pet.ts", PET);
-        present(&mut state, "/tmp/proj/src/HomeRoute.ts", HOME_ROUTE);
-        assert_eq!(errors(state.reference()), vec![]);
     }
 
     #[test]
@@ -509,7 +419,7 @@ mod tests {
     #[test]
     fn project_errors_without_a_working_directory_is_missing_working_directory() {
         let mut state = IsographState::<TestProfile>::new(
-            ProjectGlobs::parse(&["src/**".to_owned()], &[], None).expect("the test glob is valid"),
+            ProjectGlobs::parse(&["src/**".to_owned()], None).expect("the test glob is valid"),
             None,
         );
         state
@@ -549,8 +459,7 @@ mod generation_tests {
     use crate::test_profile::TestProfile;
     use crate::watch::ProjectGlobs;
 
-    const QUERY_SCHEMA: &str = "scalar ID\nscalar String\ntype Query { id: ID! name: String }\n";
-    const HOME_ROUTE: &str = "export const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
+    const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
     const ARTIFACT_FILES: [&str; 2] = ["iso.ts", "tsconfig.json"];
@@ -563,23 +472,16 @@ mod generation_tests {
         artifact_folder: Option<ArtifactFolder>,
     ) -> IsographState<TProfile> {
         let mut state = IsographState::new(
-            ProjectGlobs::parse(
-                &["src/**".to_owned()],
-                &["schema/**".to_owned()],
-                Path::new("src").wrap_some(),
-            )
-            .expect("the test glob is valid"),
+            ProjectGlobs::parse(&["src/**".to_owned()], Path::new("src").wrap_some())
+                .expect("the test glob is valid"),
             artifact_folder,
         );
         intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
         state
     }
 
-    /// A state with an artifact folder and `QUERY_SCHEMA` on disk.
     fn state() -> IsographState<TestProfile> {
-        let mut state = state_of(folder().wrap_some());
-        present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
-        state
+        state_of(folder().wrap_some())
     }
 
     fn disk_changed<TProfile: CompilationProfile>(
@@ -673,7 +575,6 @@ mod generation_tests {
     #[test]
     fn without_an_artifact_folder_the_fire_writes_nothing() {
         let mut state = state_of::<TestProfile>(None);
-        present(&mut state, "/tmp/proj/schema/schema.graphql", QUERY_SCHEMA);
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         assert!(fire(&mut state).is_empty());
     }
@@ -753,7 +654,7 @@ mod generation_tests {
         assert_eq!(deleted_paths(changes.reference()), ["Old/x.ts"]);
     }
 
-    const INLINED: &str = "export const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
+    const INLINED: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const Inner = iso(`field Query.Inner { id }`)(() => null);\nexport const Outer = iso(`field Query.Outer { Inner }`)(() => null);\niso(`entrypoint Query.Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_rewrites_no_artifact() {

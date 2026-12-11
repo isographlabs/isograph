@@ -6,9 +6,9 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_parser::{
-    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
-    ListTypeAnnotation, SelectableDeclaration, Selection, SelectionSet, TypeAnnotation,
-    UnionVariant, VariableDeclarationList,
+    ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
+    IsographFieldDirectiveList, ListTypeAnnotation, NonConstantValue, SelectableDeclaration,
+    Selection, SelectionSet, TypeAnnotation, UnionVariant, VariableDeclarationList,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -16,15 +16,15 @@ use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
+use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NetworkProtocol,
-    SelectableDeclarationDirectiveSet, SelectableKind, directive_set, field_declaration,
-    parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, SelectableDeclarationDirectiveSet,
+    directive_set, field_declaration, parsed_iso_literals_in_file,
 };
 
 /// A reference in an iso literal that the source declarations do not satisfy.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ValidationError<TArgumentError: std::fmt::Display> {
+pub enum ValidationError {
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -39,9 +39,17 @@ pub enum ValidationError<TArgumentError: std::fmt::Display> {
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
     UnknownFieldArgument(UnknownFieldArgument),
-    /// The protocol's verdict on a selection's argument values.
-    #[error("{0}")]
-    Argument(TArgumentError),
+    #[error("This variable is not defined: ${0}")]
+    UndefinedVariable(VariableName),
+    #[error(
+        "Mismatched type. Received ${}, with type {}, expected {}.",
+        .0.variable,
+        print_variable_type(.0.variable_type.reference()),
+        print_variable_type(.0.expected.reference())
+    )]
+    VariableTypeMismatch(Box<VariableTypeMismatch>),
+    #[error("Expected non null input of type {}, found null", print_variable_type(.0))]
+    NullForNonNull(Box<VariableType>),
     /// A directive list that is not one of the sets its position accepts.
     #[error("{0}")]
     DirectiveSet(DeserializationError),
@@ -61,6 +69,14 @@ pub struct MissingFieldArgument {
     pub variable: VariableName,
 }
 
+/// A variable a selection passes in a position whose type does not accept the variable's type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariableTypeMismatch {
+    pub variable: VariableName,
+    pub variable_type: VariableType,
+    pub expected: VariableType,
+}
+
 /// An argument a selection passes to a `field` declaration that does not declare it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` declares no variable `${argument}`.")]
@@ -68,10 +84,6 @@ pub struct UnknownFieldArgument {
     pub field: SelectableKey,
     pub argument: ArgumentName,
 }
-
-pub type ProfileValidationError<TProfile> = ValidationError<
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::ArgumentError,
->;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Entity `{0}` is not defined.")]
@@ -107,7 +119,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ProfileValidationError<TProfile>>>> {
+) -> Option<Vec<WithSpan<ValidationError>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
@@ -124,34 +136,32 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-type ValidationErrors<'a, TProfile> =
-    Box<dyn Iterator<Item = WithSpan<ProfileValidationError<TProfile>>> + 'a>;
+type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
 
 /// The validation errors of one iso literal item, in literal-relative spans.
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     item: &'a IsoLiteralItem,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     match item {
         IsoLiteralItem::Entity(declaration) => duplicate_entity_error(db, client, declaration.name)
             .into_iter()
-            .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+            .chain(directive_set_error::<EmptyDirectiveSet>(
                 declaration.directive_set.as_ref(),
             ))
             .boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_errors(db, client, declaration)
-                .chain(directive_set_error::<
-                    SelectableDeclarationDirectiveSet,
-                    TProfile,
-                >(declaration.directive_set.as_ref()))
+                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                    declaration.directive_set.as_ref(),
+                ))
                 .boxed()
         }
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
-                .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+                .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
                 .boxed()
@@ -160,35 +170,32 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
 }
 
 /// `DirectiveSet` on `directives` when the list is not a `T`.
-fn directive_set_error<'a, T: Deserialize<'a>, TProfile: CompilationProfile>(
+fn directive_set_error<'a, T: Deserialize<'a>>(
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     let list = directives?;
     directive_set::<T>(list.item.reference())
         .err()
         .map(|error| ValidationError::DirectiveSet(error).with_span(list.location))
 }
 
-/// `DuplicateDefinition` on `name` when more than one source file declaration or the
-/// protocol defines it.
+/// `DuplicateDefinition` on `name` when more than one source file declaration defines it.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     match entity_definitions(db, client, name.item.0) {
         Definitions::Duplicated => {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
                 .with_span(name.location)
                 .wrap_some()
         }
-        Definitions::Undefined | Definitions::Unique(_) | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Undefined | Definitions::Unique(_) => None,
     }
 }
 
-/// Whether the source files or the protocol define the entity named `entity`.
+/// Whether the source files define the entity named `entity`.
 fn entity_definedness<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -196,9 +203,7 @@ fn entity_definedness<TProfile: CompilationProfile>(
 ) -> EntityDefinedness {
     match entity_definitions(db, client, entity) {
         Definitions::Undefined => EntityDefinedness::Undefined,
-        Definitions::Unique(_) | Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-            EntityDefinedness::Defined
-        }
+        Definitions::Unique(_) | Definitions::Duplicated => EntityDefinedness::Defined,
     }
 }
 
@@ -215,7 +220,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     declaration: &'a SelectableDeclaration,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     let entity = declaration.parent_type.item.0;
     if let EntityDefinedness::Undefined = entity_definedness(db, client, entity) {
         return std::iter::once(
@@ -234,9 +239,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 .with_span(declaration.name.location)
                 .wrap_some()
         }
-        Definitions::Undefined | Definitions::Unique(_) | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Undefined | Definitions::Unique(_) => None,
     };
     let targets = declaration.target_type.iter().flat_map(move |target_type| {
         named_types(target_type.item.reference())
@@ -268,7 +271,7 @@ fn pointer_target_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     match entity_definedness(db, client, name.item.0) {
         EntityDefinedness::Undefined => {
             ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
@@ -308,7 +311,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Option<WithSpan<ValidationError>> {
     let entity = declaration.parent_type.item.0;
     if let EntityDefinedness::Undefined = entity_definedness(db, client, entity) {
         return ValidationError::UnknownEntity(UnknownEntityError(entity))
@@ -323,9 +326,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
         Definitions::Undefined => ValidationError::UnknownSelectable(UnknownSelectableError(key))
             .with_span(declaration.name.location)
             .wrap_some(),
-        Definitions::Unique(_) | Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Unique(_) | Definitions::Duplicated => None,
     }
 }
 
@@ -337,7 +338,7 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection_set: &'a SelectionSet,
-) -> impl Iterator<Item = WithSpan<ProfileValidationError<TProfile>>> + 'a {
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let selections = || {
         selection_set
             .0
@@ -370,12 +371,12 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection: &'a Selection,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     let key = SelectableKey {
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let errors: ValidationErrors<'a, TProfile> =
+    let errors: ValidationErrors<'a> =
         match selectable_definitions(db, client, key.entity, key.selectable) {
             Definitions::Undefined => std::iter::once(
                 ValidationError::UnknownSelectable(UnknownSelectableError(key))
@@ -383,25 +384,8 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             )
             .boxed(),
             Definitions::Unique(selectable) => {
-                let arguments = match selectable.kind {
-                    SelectableKind::ClientField | SelectableKind::ClientPointer(_) => {
-                        field_argument_errors(db, client, variables, key, selection)
-                    }
-                    SelectableKind::Server(_) => {
-                        TProfile::NetworkProtocol::selection_argument_errors(
-                            db,
-                            client,
-                            key,
-                            selection.name.location,
-                            selection.arguments.as_ref(),
-                            variables,
-                        )
-                        .into_iter()
-                        .map(|error| error.map(ValidationError::Argument))
-                        .collect()
-                    }
-                };
-                let nested: ValidationErrors<'a, TProfile> =
+                let arguments = field_argument_errors(db, client, variables, key, selection);
+                let nested: ValidationErrors<'a> =
                     match (selection.selection_set.as_ref(), selectable.target_entity()) {
                         (None, _) => std::iter::empty().boxed(),
                         (Some(nested), None) => std::iter::once(
@@ -417,11 +401,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                     };
                 arguments.into_iter().chain(nested).boxed()
             }
-            Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-                std::iter::empty().boxed()
-            }
+            Definitions::Duplicated => std::iter::empty().boxed(),
         };
-    directive_set_error::<EmptyDirectiveSet, TProfile>(selection.directive_set.as_ref())
+    directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
         .chain(errors)
         .boxed()
@@ -435,7 +417,7 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     nested: &'a WithSpan<SelectionSet>,
     target: EntityName,
-) -> ValidationErrors<'a, TProfile> {
+) -> ValidationErrors<'a> {
     match entity_definedness(db, client, target) {
         EntityDefinedness::Defined => {
             validate_selection_set(db, client, variables, target, nested.item.reference()).boxed()
@@ -446,14 +428,14 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
 
 /// The errors of the arguments `selection` passes to the `field` declaration `field`, inside a
 /// declaration whose variables are `variables`: each variable with no default it does not pass,
-/// each argument the field does not declare, and the protocol's verdict on the values.
+/// each argument the field does not declare, and the errors of the values.
 fn field_argument_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     variables: Option<&WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
     selection: &Selection,
-) -> Vec<WithSpan<ProfileValidationError<TProfile>>> {
+) -> Vec<WithSpan<ValidationError>> {
     let Ok(declaration) = field_declaration(
         db,
         client,
@@ -484,23 +466,148 @@ fn field_argument_errors<TProfile: CompilationProfile>(
             })
             .with_span(argument.item.name.location)
         });
-    let values = TProfile::NetworkProtocol::field_argument_errors(
-        db,
-        client,
-        field_variables,
-        selection.arguments.as_ref(),
-        variables,
-    )
-    .into_iter()
-    .map(|error| error.map(ValidationError::Argument));
     missing_field_arguments(db, client, field, selection)
         .into_iter()
         .map(|missing| {
             ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
         })
         .chain(unknown)
-        .chain(values)
+        .chain(argument_value_errors(
+            field_variables,
+            selection.arguments.as_ref(),
+            variables,
+        ))
         .collect()
+}
+
+/// The variables of a `field` declaration, with their types when they converted.
+struct Scope(Vec<(VariableName, Option<VariableType>)>);
+
+impl Scope {
+    fn of(variables: Option<&WithSpan<VariableDeclarationList>>) -> Self {
+        Scope(
+            variables
+                .iter()
+                .flat_map(|list| list.item.0.iter())
+                .filter_map(|slot| slot.item.item.as_ref())
+                .map(|variable| {
+                    (
+                        variable.item.name.item.0.item.0,
+                        variable_type(variable.item.type_.reference()),
+                    )
+                })
+                .collect(),
+        )
+    }
+}
+
+/// The errors of the values of `arguments`, passed to a `field` declaration whose variables are
+/// `field_variables`, inside a `field` declaration whose variables are `variables`.
+fn argument_value_errors(
+    field_variables: Option<&WithSpan<VariableDeclarationList>>,
+    arguments: Option<&WithSpan<ArgumentList>>,
+    variables: Option<&WithSpan<VariableDeclarationList>>,
+) -> Vec<WithSpan<ValidationError>> {
+    let declared = Scope::of(field_variables);
+    let scope = Scope::of(variables);
+    arguments
+        .into_iter()
+        .flat_map(|arguments| arguments.item.0.iter())
+        .filter_map(|slot| slot.item.item.as_ref())
+        .flat_map(|argument| {
+            let expected = declared.0.iter().find_map(|(name, type_)| {
+                (name.lookup() == argument.item.name.item.0.lookup())
+                    .then_some(type_.as_ref())
+                    .flatten()
+            });
+            match expected {
+                None => Vec::new(),
+                Some(expected) => {
+                    value_errors(scope.reference(), argument.item.value.reference(), expected)
+                }
+            }
+        })
+        .collect()
+}
+
+/// Whether a variable of `supplied` type is accepted in a position of `expected` type
+/// (upstream's `variable_type_satisfies_argument_type`).
+fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> bool {
+    match (supplied, expected) {
+        (VariableType::Nullable(_), VariableType::NonNull(_)) => false,
+        (
+            VariableType::NonNull(supplied) | VariableType::Nullable(supplied),
+            VariableType::NonNull(expected) | VariableType::Nullable(expected),
+        ) => match (supplied, expected) {
+            (NonNullVariableType::Named(supplied), NonNullVariableType::Named(expected)) => {
+                supplied == expected
+            }
+            (NonNullVariableType::List(supplied), NonNullVariableType::List(expected)) => {
+                variable_type_satisfies(supplied, expected)
+            }
+            (NonNullVariableType::Named(_), NonNullVariableType::List(_))
+            | (NonNullVariableType::List(_), NonNullVariableType::Named(_)) => false,
+        },
+    }
+}
+
+/// The errors of `value` in a position of `expected` type: a variable `scope` does not declare,
+/// a variable whose type the position does not accept, and `null` in a non-null position. A
+/// list literal in a list position is checked item by item. No rule says which entity a string,
+/// integer, boolean or object literal belongs to, so those literals have no errors.
+fn value_errors(
+    scope: &Scope,
+    value: &WithSpan<NonConstantValue>,
+    expected: &VariableType,
+) -> Vec<WithSpan<ValidationError>> {
+    match value.item.reference() {
+        NonConstantValue::Variable(variable) => {
+            let name = variable.0.item.0.item.0;
+            match scope.0.iter().find(|(declared, _)| *declared == name) {
+                None => ValidationError::UndefinedVariable(name)
+                    .with_span(value.location)
+                    .wrap_vec(),
+                Some((_, None)) => Vec::new(),
+                Some((_, Some(variable_type))) => {
+                    if variable_type_satisfies(variable_type, expected) {
+                        Vec::new()
+                    } else {
+                        ValidationError::VariableTypeMismatch(
+                            VariableTypeMismatch {
+                                variable: name,
+                                variable_type: variable_type.clone(),
+                                expected: expected.clone(),
+                            }
+                            .boxed(),
+                        )
+                        .with_span(value.location)
+                        .wrap_vec()
+                    }
+                }
+            }
+        }
+        NonConstantValue::Null(_) => match expected {
+            VariableType::Nullable(_) => Vec::new(),
+            VariableType::NonNull(_) => ValidationError::NullForNonNull(expected.clone().boxed())
+                .with_span(value.location)
+                .wrap_vec(),
+        },
+        NonConstantValue::List(list) => match expected {
+            VariableType::NonNull(NonNullVariableType::List(item_type))
+            | VariableType::Nullable(NonNullVariableType::List(item_type)) => list
+                .0
+                .iter()
+                .filter_map(|slot| slot.item.item.as_ref())
+                .flat_map(|item| value_errors(scope, item.item.value.reference(), item_type))
+                .collect(),
+            VariableType::NonNull(NonNullVariableType::Named(_))
+            | VariableType::Nullable(NonNullVariableType::Named(_)) => Vec::new(),
+        },
+        NonConstantValue::String(_)
+        | NonConstantValue::Integer(_)
+        | NonConstantValue::Boolean(_)
+        | NonConstantValue::Object(_) => Vec::new(),
+    }
 }
 
 /// The variables of the `field` declaration `field` that have no default and that `selection`
