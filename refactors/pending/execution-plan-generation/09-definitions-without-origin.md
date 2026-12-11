@@ -2,6 +2,8 @@
 
 The user's rule, 2026-12-10: the network protocol defines entities and selectables, and so do `iso` literals. Once defined they are the same thing. The core does not treat an entity or selectable from the protocol as a different kind from one a literal declares. A network protocol does not imply that selections are merged into one request per entrypoint and fetched; that is one strategy, and the core does not assume it. Validation has no rule that forbids a construct ("cannot fetch `Query`", "needs a selection set"). It reports a name that does not exist or is defined twice, and text that cannot be read.
 
+The rule is written in "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`. No doc comment, error message or name that this step writes describes a definition by where it comes from.
+
 This step reworks the open stack. It is five changes, each its own PR, in the order of "The stack".
 
 Upstream: the core builds the merged selection set (`../isograph/crates/isograph_schema/src/create_merged_selection_set.rs`), the protocol trait has `generate_query_text` and `wrap_merged_selection_map` (`../isograph/crates/isograph_schema/src/network_protocol.rs:37` and `:46`), and items carry `associated_data: DefinitionLocation<server data, client data>` (`../isograph/crates/isograph_schema/src/new_data_model/data_model_items.rs:54`). Deviation, by the user's rule above: i2's core has no merged selection, no query text and no fetch plan, and a definition carries no trace of where it comes from, because after this step nothing in the core reads one.
