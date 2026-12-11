@@ -60,6 +60,8 @@ No scratch pad in this repo. No tests for work still under discussion.
 
 A doc may split into a problem discussion and an ordered list of independently shippable changes, prefactors first. Identify those and ship them as prefactors. If a refactor is too large, say so and split into conceptually different files.
 
+Doc changes ship without review: commit and push a change to a design doc, a refactor doc, or this file to `i2` directly.
+
 Stale is fine while a doc is idle. Update it when we start working on it. If we are working on `A` and `B` depends on `A`, do not keep `B` current unless `B` is in the discussion.
 
 Stay in the doc until the user gives explicit permission to implement. "Looks good," edits to the doc, "go on," "continue," and further planning are not permission. Ambiguity means do not implement.
@@ -255,7 +257,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 ## Invariants - do not work around these
 
 - The framework is dumb. The runtime and the code the compiler generates know nothing about the values fields return: a user's types (a `PromiseWrapper`, a cell, plain data) pass through untouched.
-- The framework does not know how an entity or a selectable came to exist. An iso literal declares one, a compiler plugin provides one, and nothing in the compiler core or the runtime branches on which. The model has no network protocol: no request, no merged selection, no query text, and no rule that something can or cannot be fetched. `NetworkProtocol` is the legacy name of the plugin that provides entities and selectables. See "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`.
+- The framework does not know how an entity or a selectable came to exist. An iso literal declares one, a lower layer or a compiler plugin provides one, and nothing in the compiler core or the runtime branches on which. The model has no network protocol: no request, no merged selection, no query text, and no rule that something can or cannot be fetched. Fetching is behavior a plugin adds to an execution plan. The `NetworkProtocol` trait that remains in the code only provides entities and selectables from schema files; do not add fetching, query generation or a check of where a definition comes from to it or to the core. See "Layers" and "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`.
 - Never throw information away. A remainder after matching some variants is a narrower type that does not include those variants, not the original type.
 - No tree-sitter. Parsers are tokenize and grammar consume in our crates (the iso parser also match-brackets and chunks). A highlighting or schema-parse need is that pipeline, not a grammar.js.
 - No manual `ResolvePosition` impls. If one seems needed, that is a missing feature in `resolve_position`; add it as a prefactor first.
