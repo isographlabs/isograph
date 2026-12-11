@@ -255,6 +255,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 ## Invariants - do not work around these
 
 - The framework is dumb. The runtime and the code the compiler generates know nothing about the values fields return: a user's types (a `PromiseWrapper`, a cell, plain data) pass through untouched.
+- The framework does not know how an entity or a selectable came to exist. An iso literal declares one, a compiler plugin provides one, and nothing in the compiler core or the runtime branches on which. The model has no network protocol: no request, no merged selection, no query text, and no rule that something can or cannot be fetched. `NetworkProtocol` is the legacy name of the plugin that provides entities and selectables. See "Where entities and selectables come from" in `docs-website/docs/design-docs/mental-model.md`.
 - Never throw information away. A remainder after matching some variants is a narrower type that does not include those variants, not the original type.
 - No tree-sitter. Parsers are tokenize and grammar consume in our crates (the iso parser also match-brackets and chunks). A highlighting or schema-parse need is that pipeline, not a grammar.js.
 - No manual `ResolvePosition` impls. If one seems needed, that is a missing feature in `resolve_position`; add it as a prefactor first.
