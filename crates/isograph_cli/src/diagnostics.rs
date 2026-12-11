@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
@@ -60,26 +60,30 @@ fn publish_to_client<TProfile: CompilationProfile>(
         .text_document
         .as_ref()
         .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
-    let previous = std::mem::take(&mut session.published_diagnostics);
-    let mut current = client_diagnostics(db, client);
-    let outcomes: Vec<_> = changed_diagnostics(previous.reference(), current.reference())
-        .map(|(path, diagnostics)| (path, publish_notification(db, path, diagnostics)))
-        .collect();
-    let notifications: Vec<lsp_server::Notification> = outcomes
-        .into_iter()
-        .filter_map(|(path, outcome)| {
-            outcome
-                .map_err(|error| {
-                    tracing::warn!(%error, path = path.lookup(), "publishDiagnostics");
-                    match previous.0.get(&path) {
-                        Some(sent) => current.insert(path, sent.clone()),
-                        None => current.remove(&path),
-                    };
-                })
-                .ok()
+    let current = client_diagnostics(db, client);
+    let outcomes: Vec<Result<lsp_server::Notification, RelativePathToSourceFile>> =
+        changed_diagnostics(
+            session.published_diagnostics.reference(),
+            current.reference(),
+        )
+        .map(|(path, diagnostics)| {
+            publish_notification(db, path, diagnostics).map_err(|error| {
+                tracing::warn!(%error, path = path.lookup(), "publishDiagnostics");
+                path
+            })
         })
         .collect();
-    session.published_diagnostics = PublishedDiagnostics(current);
+    let failed: HashSet<RelativePathToSourceFile> = outcomes
+        .iter()
+        .filter_map(|outcome| outcome.as_ref().err().copied())
+        .collect();
+    session.published_diagnostics = published_after(
+        session.published_diagnostics.reference(),
+        current,
+        failed.reference(),
+    );
+    let notifications: Vec<lsp_server::Notification> =
+        outcomes.into_iter().filter_map(Result::ok).collect();
     if notifications.is_empty() {
         return None;
     }
@@ -91,6 +95,22 @@ fn publish_to_client<TProfile: CompilationProfile>(
         .boxed(),
     )
     .wrap_some()
+}
+
+/// What the client holds once the notifications are sent: `current`, except that a path in
+/// `failed`, whose notification could not be built, keeps what `previous` has for it.
+fn published_after(
+    previous: &PublishedDiagnostics,
+    current: HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
+    failed: &HashSet<RelativePathToSourceFile>,
+) -> PublishedDiagnostics {
+    let kept = failed
+        .iter()
+        .filter_map(|path| (path.dereference(), previous.0.get(path)?.clone()).wrap_some());
+    let sent = current
+        .into_iter()
+        .filter(|(path, _)| !failed.contains(path));
+    PublishedDiagnostics(sent.chain(kept).collect())
 }
 
 /// Non-empty diagnostics of every source file `client` has open.

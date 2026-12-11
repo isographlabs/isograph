@@ -239,18 +239,18 @@ fn parse_bracket_interior_type(
     cursor: &mut ItemCursor<'_>,
     level: &WithSpan<ChunkedLevel>,
 ) -> Result<BracketInteriorType, WithSpan<AstError>> {
-    if level.item.len() == 0 {
+    let Some((first, rest)) = level.item.0.split_first() else {
         return AstError::expected(Expectation::TypeAnnotation, Found::EndOfChunk)
             .with_span(Span::new(level.location.end, level.location.end))
             .wrap_err();
-    }
+    };
     let slot = crate::parse_one_chunk(
-        &level.item.0[0],
-        cursor.stream_chunk(&level.item.0[0].item),
+        first,
+        cursor.stream_chunk(&first.item),
         Expectation::EndOfType,
         parse_type_annotation,
     );
-    if let Some(comma) = level.item.0[0].item.boundary_comma() {
+    if let Some(comma) = first.item.boundary_comma() {
         cursor.report_error(
             AstError::expected(
                 Expectation::EndOfType,
@@ -259,7 +259,7 @@ fn parse_bracket_interior_type(
             .with_span(comma),
         );
     }
-    if let Some(extra) = level.item.0.get(1) {
+    if let Some(extra) = rest.first() {
         cursor.report_error(
             AstError::expected(
                 Expectation::EndOfType,
@@ -267,7 +267,7 @@ fn parse_bracket_interior_type(
             )
             .with_span(extra.location),
         );
-        for chunk in level.item.0[1..].iter() {
+        for chunk in rest {
             cursor.record_leftover_chunk(chunk.item.reference());
         }
     }

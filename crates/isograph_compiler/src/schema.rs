@@ -74,7 +74,7 @@ pub(crate) enum Definitions<T> {
 }
 
 impl<T> Definitions<T> {
-    fn count(mut definitions: impl Iterator<Item = T>) -> Self {
+    pub(crate) fn count(mut definitions: impl Iterator<Item = T>) -> Self {
         match (definitions.next(), definitions.next()) {
             (None, _) => Definitions::Undefined,
             (Some(definition), None) => Definitions::Unique(definition),

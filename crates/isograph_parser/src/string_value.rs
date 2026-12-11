@@ -42,16 +42,12 @@ fn clean_block_string(source: &str) -> String {
 }
 
 fn get_common_indent(source: &str) -> usize {
-    let lines = source.lines().skip(1);
-    let mut common_indent: Option<usize> = None;
-    for line in lines {
-        if let Some((first_index, _)) = line.match_indices(is_not_whitespace).next()
-            && common_indent.is_none_or(|indent| first_index < indent)
-        {
-            common_indent = first_index.wrap_some()
-        }
-    }
-    common_indent.unwrap_or(0)
+    source
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.find(is_not_whitespace))
+        .min()
+        .unwrap_or(0)
 }
 
 fn line_is_whitespace(line: &str) -> bool {
