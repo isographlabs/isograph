@@ -50,6 +50,14 @@ To find the entity with a given name, the core asks each source in the list for 
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The set has no order. It is not a stack, and no source in it takes precedence over another. Lookup asks each source in the set, and the rule above applies within the set: a name that two sources define is defined more than once, which is an error. A definition never hides or replaces another definition of the same name.
+
+The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
+
+Validation of a reference uses the set of the context in which the reference is written. Go to definition leads from a reference to the definition it names, and that definition can be written in a different context with a different set. From the application, go to definition on `validatedUser` leads to the declaration of `validatedUser`. From inside that declaration, go to definition on `users` leads to the base layer, because the set of that declaration's context contains it. Go to definition therefore leaves the context it starts in, and each reference along the way is resolved against the set of its own context.
+
+A reference to a name that exists only outside the set of its context is a validation error. At first, go to definition does not resolve such a reference. Resolving it is wanted later.
+
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
 This is the intended design and is not implemented. Today the core reads iso literals directly, and the `NetworkProtocol` type parameter is the single other source.
@@ -65,7 +73,8 @@ A project in which every entity and selectable is declared in iso literals, and 
 Not designed yet:
 
 - The trait that a source implements, and how a project configures its list of sources.
-- How a layer states what it exposes.
+- What delimits a context, and how the set of sources of a context is stated.
+- How a layer states what it exposes, and what a re-exposed entity or selectable is.
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
 
