@@ -1,46 +1,29 @@
 mod argument_errors;
-mod fetch_plan;
-mod print_operation;
 mod protocol_data;
-mod query_text;
-mod root_operation_types;
 mod schema_files;
 mod schema_lookup;
 #[cfg(test)]
 mod tests;
+mod variable_type;
 
 use std::path::Path;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
-use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityShape, EntrypointOperation, EntrypointWrapper, IncludeFile,
-    IsographDb, NetworkProtocol, ProtocolEntity, ProtocolQueryText, ProtocolSelectable,
-    SelectableKey, SelectableShape,
+    ClientId, CompilationProfile, IncludeFile, IsographDb, NetworkProtocol, ProtocolEntity,
+    ProtocolSelectable, SelectableKey,
 };
-use isograph_config::{GraphQLConfig, IsographProjectConfig};
 use isograph_parser::{ArgumentList, VariableDeclarationList};
-use prelude::Postfix;
 use span::WithSpan;
 
 pub use argument_errors::{
     ArgumentOf, GraphQLArgumentError, InputFieldOf, LiteralKind, LiteralTypeMismatch,
     VariableTypeMismatch,
 };
-pub use fetch_plan::{
-    GraphQLFetchPlan, GraphQLNotFetchable, NodeFieldArgument, NodeFieldError,
-    NodeFieldTypeMismatch, graphql_fetch_plan,
-};
 pub use protocol_data::{
     DuplicateInputField, GraphQLCompositeData, GraphQLEntityData, GraphQLSelectableData,
-    GraphQLSelectableLookupError, IdField, RefinementCollision, RefinementTargetError,
-    graphql_entity, graphql_selectable, graphql_selectables,
-};
-use protocol_data::{TYPENAME, graphql_entity_shape, graphql_selectable_shape};
-pub use query_text::QUERY_TEXT_FILE_NAME;
-pub use root_operation_types::{
-    DuplicateOperation, DuplicateSchemaDefinition, RootOperationTypes, RootOperationTypesError,
-    root_operation_types,
+    GraphQLSelectableLookupError, RefinementCollision, RefinementTargetError, graphql_entity,
+    graphql_selectable, graphql_selectables,
 };
 pub use schema_files::{GraphQLSchemaFileError, graphql_schema_file_errors, parsed_schema_file};
 pub use schema_lookup::{
@@ -48,6 +31,7 @@ pub use schema_lookup::{
     ExtensionKindMismatch, ExtensionWithoutDefinition, InSchemaFile, SchemaEntity,
     SelectableLookupError, entity_named, selectable_named,
 };
+pub use variable_type::{NonNullVariableType, VariableType};
 
 pub struct GraphQLNetworkProtocol;
 
@@ -62,12 +46,9 @@ pub enum GraphQLLookupError {
 impl NetworkProtocol for GraphQLNetworkProtocol {
     type EntityData = GraphQLEntityData;
     type SelectableData = GraphQLSelectableData;
-    type FetchPlan = GraphQLFetchPlan;
-    type NotFetchable = GraphQLNotFetchable;
     type LookupError = GraphQLLookupError;
     type SchemaFileError = GraphQLSchemaFileError;
     type ArgumentError = GraphQLArgumentError;
-    type Options = GraphQLConfig;
 
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile {
         match relative_path.extension().and_then(|e| e.to_str()) {
@@ -139,40 +120,5 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
         entity: EntityName,
     ) -> Vec<(SelectableName, ProtocolSelectable<GraphQLSelectableData>)> {
         graphql_selectables(db, client, entity).clone()
-    }
-
-    fn fetch_plan<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-    ) -> Result<GraphQLFetchPlan, GraphQLNotFetchable> {
-        graphql_fetch_plan(db, client, entity).clone()
-    }
-
-    fn entity_shape(data: &GraphQLEntityData) -> EntityShape {
-        graphql_entity_shape(data)
-    }
-
-    fn selectable_shape(data: &GraphQLSelectableData) -> SelectableShape {
-        graphql_selectable_shape(data)
-    }
-
-    fn discriminator() -> SelectableName {
-        TYPENAME.intern().to()
-    }
-
-    fn entrypoint_wrapper(plan: &GraphQLFetchPlan) -> EntrypointWrapper {
-        plan.wrapper.clone()
-    }
-
-    fn options(config: &IsographProjectConfig) -> GraphQLConfig {
-        config.graphql
-    }
-
-    fn query_text(
-        options: &GraphQLConfig,
-        operation: &EntrypointOperation<'_, Self>,
-    ) -> ProtocolQueryText {
-        query_text::query_text(options.query_text_format, operation)
     }
 }

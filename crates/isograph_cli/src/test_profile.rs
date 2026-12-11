@@ -9,20 +9,13 @@ use isograph_compiler::{
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("test protocol")]
-pub(crate) struct TestProtocolError;
-
 pub(crate) struct TestNetworkProtocol;
 
 impl NetworkProtocol for TestNetworkProtocol {
     type EntityData = ();
     type SelectableData = ();
-    type FetchPlan = ();
-    type NotFetchable = TestProtocolError;
     type LookupError = Infallible;
     type SchemaFileError = Infallible;
-    type Options = ();
     type ArgumentError = Infallible;
 
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile {
@@ -86,45 +79,6 @@ impl NetworkProtocol for TestNetworkProtocol {
         _entity: EntityName,
     ) -> Vec<(SelectableName, ProtocolSelectable<()>)> {
         Vec::new()
-    }
-
-    fn fetch_plan<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        _db: &IsographDb<TProfile>,
-        _client: ClientId,
-        _entity: EntityName,
-    ) -> Result<(), TestProtocolError> {
-        TestProtocolError.wrap_err()
-    }
-
-    fn entity_shape(_data: &()) -> isograph_compiler::EntityShape {
-        isograph_compiler::EntityShape::Leaf
-    }
-
-    fn selectable_shape(_data: &()) -> isograph_compiler::SelectableShape {
-        isograph_compiler::SelectableShape::Direct
-    }
-
-    fn discriminator() -> SelectableName {
-        intern::string_key::Intern::intern("__typename").to()
-    }
-
-    fn entrypoint_wrapper(_plan: &()) -> isograph_compiler::EntrypointWrapper {
-        isograph_compiler::EntrypointWrapper::Unwrapped(isograph_compiler::RootEntities {
-            operation: intern::string_key::Intern::intern("Query").to(),
-            others: std::collections::BTreeSet::new(),
-        })
-    }
-
-    fn options(_config: &isograph_config::IsographProjectConfig) {}
-
-    fn query_text(
-        _options: &(),
-        _operation: &isograph_compiler::EntrypointOperation<'_, Self>,
-    ) -> isograph_compiler::ProtocolQueryText {
-        isograph_compiler::ProtocolQueryText {
-            text: common_lang_types::QueryText(String::new()),
-            file_name: None,
-        }
     }
 }
 

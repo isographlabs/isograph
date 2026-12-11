@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
-    SelectableName, SelectionName, VariableName,
+    ArgumentName, DeserializationError, EntityName, EntityNameAndSelectableName,
+    RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
@@ -15,7 +15,6 @@ use prelude::Postfix;
 use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::merged_selection::UnknownFieldArgument;
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NetworkProtocol,
@@ -62,29 +61,12 @@ pub struct MissingFieldArgument {
     pub variable: VariableName,
 }
 
-/// Why `entrypoint E.f` cannot be fetched.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum EntrypointNotFetchableError<TNotFetchable: std::fmt::Display> {
-    #[error("`{}.{}` comes from the schema; an entrypoint names a `field` declaration.", .0.entity, .0.selectable)]
-    ProtocolSelectable(SelectableKey),
-    #[error("{0}")]
-    Entity(EntityNotFetchableError<TNotFetchable>),
-    #[error(
-        "`{0}` is fetched by its id; entrypoints on entities fetched by id are not supported \
-        yet."
-    )]
-    WrappedNotSupported(EntityName),
-}
-
-/// Why an entity cannot be fetched by itself.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum EntityNotFetchableError<TNotFetchable: std::fmt::Display> {
-    #[error("`{0}` is declared in source files, so the network protocol cannot fetch it.")]
-    SourceEntity(EntityName),
-    #[error("`{0}` has no selectables, so it cannot be fetched.")]
-    NotComposite(EntityName),
-    #[error("{0}")]
-    Protocol(TNotFetchable),
+/// An argument a selection passes to a `field` declaration that does not declare it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` declares no variable `${argument}`.")]
+pub struct UnknownFieldArgument {
+    pub field: SelectableKey,
+    pub argument: ArgumentName,
 }
 
 pub type ProfileValidationError<TProfile> = ValidationError<
