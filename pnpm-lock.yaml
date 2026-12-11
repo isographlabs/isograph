@@ -67,12 +67,6 @@ importers:
         specifier: 5.4.21
         version: 5.4.21(@types/node@22.17.2)(terser@5.43.1)
 
-  demos/pet-demo:
-    devDependencies:
-      typescript:
-        specifier: 5.6.3
-        version: 5.6.3
-
   docs-website:
     dependencies:
       '@docusaurus/core':

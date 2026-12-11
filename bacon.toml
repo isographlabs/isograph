@@ -8,7 +8,7 @@
 default_job = "check"
 
 # Build is a custom job, the rest of the file is from the Bacon default configuration
-# Builds, then restarts a running pet-demo daemon (scripts/watch-rs-build.sh).
+# Builds, then restarts a running construction demo daemon (scripts/watch-rs-build.sh).
 [jobs.build]
 command = ["./scripts/watch-rs-build.sh"]
 watch = ["crates"]
