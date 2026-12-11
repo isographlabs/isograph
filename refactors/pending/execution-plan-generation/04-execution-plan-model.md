@@ -85,11 +85,19 @@ pub struct DeclaredField<TLiteralContext> {
     pub key: SelectableKey,
     pub path: RelativePathToSourceFile,
     pub context: TLiteralContext,
-    /// The entity named in the field's `to` clause. `None`: the field is declared without `to`.
-    pub target: Option<EntityName>,
+    pub target: DeclaredFieldTarget,
     pub directive_set: SelectableDeclarationDirectiveSet,
     /// The field's own braces. `None`: the declaration has none.
     pub data: Option<ReaderSelectionSet>,
+}
+
+/// What a `field` literal points at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeclaredFieldTarget {
+    /// The field is declared without `to`.
+    Opaque,
+    /// The first entity that the type after `to` names.
+    To(EntityName),
 }
 
 /// An entrypoint and the plan that constructs its field.
@@ -231,7 +239,7 @@ pub fn source_declarations<TProfile: CompilationProfile>(
 ) -> Result<SourceDeclarations<LiteralContextOf<TProfile>>, ProfileExecutionPlanError<TProfile>>;
 
 /// The `field entity.selectable` literal, with its own braces resolved.
-/// Callers: `source_declarations`, `ensure_step`.
+/// Callers: `source_declarations`, `with_fields_of`.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -340,15 +348,15 @@ pub fn declared_field<TProfile: CompilationProfile>(
     if declaration.variable_definitions.is_some() {
         return DeclaredFieldError::Variables(key).wrap_err();
     }
-    let target = declaration
-        .target_type
+    let target = match selectable_named(db, client, entity, selectable)
         .as_ref()
-        .map(|target_type| {
-            wrapper_of_type_annotation(target_type.item.reference())
-                .and_then(|wrapper| wrapper.inner_values().next().copied())
-                .ok_or(DeclaredFieldError::UnparsedTarget(key))
-        })
-        .transpose()?;
+        .map_err(|diagnostic| DeclaredFieldError::Lookup(diagnostic.clone()))?
+        .kind
+    {
+        SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
+        SelectableKind::To(target) => DeclaredFieldTarget::To(target),
+        SelectableKind::Unparsed => return DeclaredFieldError::UnparsedTarget(key).wrap_err(),
+    };
     let data = declaration
         .selection_set
         .as_ref()
@@ -418,26 +426,20 @@ fn resolve_selection<TProfile: CompilationProfile>(
     let selectable = selectable_named(db, client, key.entity, key.selectable)
         .as_ref()
         .map_err(|diagnostic| DeclaredFieldError::Lookup(diagnostic.clone()))?;
-    let kind = match (selectable.kind.reference(), selection.selection_set.as_ref()) {
-        (SelectableKind::Server(_), _) => {
-            return DeclaredFieldError::ProtocolSelectable(key).wrap_err();
-        }
-        (SelectableKind::ClientField, None) => ReaderSelectionKind::Opaque,
-        (SelectableKind::ClientField, Some(_)) => {
+    let kind = match (selectable.kind, selection.selection_set.as_ref()) {
+        (SelectableKind::Opaque, None) => ReaderSelectionKind::Opaque,
+        (SelectableKind::Opaque, Some(_)) => {
             return DeclaredFieldError::SelectionSetOnFieldWithoutTarget(key).wrap_err();
         }
-        (SelectableKind::ClientPointer(_), None) => ReaderSelectionKind::WithoutSelectionSet,
-        (SelectableKind::ClientPointer(target), Some(nested)) => {
-            let target = target
-                .target_entity()
-                .ok_or(DeclaredFieldError::UnparsedTarget(key))?;
-            ReaderSelectionKind::WithSelectionSet(resolve_selection_set(
-                db,
-                client,
-                target,
-                nested.item.reference(),
-            )?)
+        (SelectableKind::To(_) | SelectableKind::Unparsed, None) => {
+            ReaderSelectionKind::WithoutSelectionSet
         }
+        (SelectableKind::Unparsed, Some(_)) => {
+            return DeclaredFieldError::UnparsedTarget(key).wrap_err();
+        }
+        (SelectableKind::To(target), Some(nested)) => ReaderSelectionKind::WithSelectionSet(
+            resolve_selection_set(db, client, target, nested.item.reference())?,
+        ),
     };
     ReaderSelection {
         alias: selection
@@ -455,283 +457,371 @@ The match in `resolve_selection` is on two levels in every arm, which the "match
 
 ### `entrypoint_execution_plan` and the derivation
 
-The derivation is decision 7 of the overview. The walk appends to arrays and hands out indexes into them, so it is a state machine and uses mutable builders. The builders are private to the module.
+The derivation is decision 7 of the overview. The plan of a record is a function of the selection sets read on that record. No function takes a `&mut` parameter, and no value holds an index into another value.
+
+- `step_fields` returns the fields those selection sets select, in step order. A field is after every field its own braces select. `InProgress::with` returns the list with one more field, or the cycle error, so no caller pairs a push with a pop.
+- `step_selections` groups the selections of one field. `ToSelections.written` is an `IndexMap`, which holds each distinct selection set once, in the order readers first wrote them.
+- `Step::values` lists the values a step constructs, in order. The values of every step, in step order, numbered from zero, are the positions. `ExecutionPlanStepKind` is made from the same `StepSelections`, so a step's kind and its number of positions cannot disagree.
+- `ValuePositions::selection_set` turns a selection set into positions.
 
 ```rust
-// hypothetical crates/isograph_compiler/src/execution_plan.rs
-/// The steps on one record, while readers are still being walked.
-#[derive(Default)]
-struct StepsBuilder(Vec<StepBuilder>);
-
-struct StepBuilder {
-    field: SelectableKey,
-    directive_set: SelectableDeclarationDirectiveSet,
-    data: Option<Vec<SelectionRef>>,
-    /// `Some` once a reader selected the field as a field declared with `to`.
-    to: Option<ToStepBuilder>,
-}
-
-struct ToStepBuilder {
-    without_selection_set: WithoutSelectionSet,
-    nested: Option<NestedBuilder>,
-}
-
-#[derive(Default)]
-struct NestedBuilder {
-    steps: StepsBuilder,
-    selection_sets: Vec<WalkedSelectionSet>,
-}
-
-/// One reader's braces under a field: as written, for comparing with the next reader's, and
-/// as references into the nested steps.
-struct WalkedSelectionSet {
-    written: ReaderSelectionSet,
-    selections: Vec<SelectionRef>,
-}
-
-/// A selection, as the step that constructs the selected field and which of that step's
-/// positions the reader gets. Steps and selection sets are only appended, so both stay valid.
-struct SelectionRef {
-    alias: SelectionName,
-    step: usize,
-    slot: Slot,
-}
-
-enum Slot {
-    /// The step's first position: an opaque field's value, or `noSelectionSet`'s.
-    First,
-    /// The position of the selection set at this index of `nested.selection_sets`.
-    SelectionSet(usize),
-}
-
-impl Default for ToStepBuilder {
-    fn default() -> Self {
-        Self {
-            without_selection_set: WithoutSelectionSet::NotSelected,
-            nested: None,
-        }
-    }
-}
-
+// from crates/isograph_compiler/src/execution_plan.rs
+/// The plan that constructs `entrypoint entity.selectable`. Its last step is the entrypoint's
+/// field, which the entrypoint selects without braces. Caller: `source_declarations`.
 #[memo]
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     selectable: SelectableName,
-) -> Result<ExecutionPlan, ProfileExecutionPlanError<TProfile>> {
-    let key = SelectableKey { entity, selectable };
-    let entity_value = entity_named(db, client, entity)
+) -> Result<ExecutionPlan, ExecutionPlanError> {
+    let root_field = selectable_named(db, client, entity, selectable)
         .as_ref()
         .map_err(|diagnostic| ExecutionPlanError::Lookup(diagnostic.clone()))?;
-    let selectable_value = selectable_named(db, client, entity, selectable)
-        .as_ref()
-        .map_err(|diagnostic| ExecutionPlanError::Lookup(diagnostic.clone()))?;
-    match entrypoint_root(db, client, entity_value, selectable_value)
-        .map_err(ExecutionPlanError::EntrypointNotFetchable)?
-    {
-        EntrypointRoot::Source => {}
-        EntrypointRoot::Protocol(_) => {
-            return ExecutionPlanError::ProtocolEntrypoint(key).wrap_err();
+    let entrypoint = ReaderSelectionSet(
+        ReaderSelection {
+            alias: selectable.unchecked_conversion(),
+            field: SelectableKey { entity, selectable },
+            kind: match root_field.kind {
+                SelectableKind::Opaque => ReaderSelectionKind::Opaque,
+                SelectableKind::To(_) | SelectableKind::Unparsed => {
+                    ReaderSelectionKind::WithoutSelectionSet
+                }
+            },
         }
-    }
-    let mut steps = StepsBuilder::default();
-    ensure_step(db, client, &mut steps, key, &mut Vec::new())?;
-    let (plan, _) = finish(steps, Vec::new());
+        .wrap_vec(),
+    );
+    let in_progress = InProgress::default();
+    let reader = Reader {
+        selection_set: entrypoint.reference(),
+        in_progress: in_progress.reference(),
+    };
+    let (plan, _) = record_plan(db, client, reader.wrap_vec().as_slice())?;
     plan.wrap_ok()
 }
 
-/// The index in `steps` of the step that constructs `key`, added now if `steps` has none.
-/// The steps of the field's own braces are added before it. `in_progress` holds the fields
-/// whose own braces are being walked.
-fn ensure_step<TProfile: CompilationProfile>(
+/// The plan for one record, and each of `readers`, the selection sets read on the record, as
+/// positions in the plan's values.
+fn record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    steps: &mut StepsBuilder,
-    key: SelectableKey,
-    in_progress: &mut Vec<SelectableKey>,
-) -> Result<usize, ProfileExecutionPlanError<TProfile>> {
-    if let Some(index) = steps.0.iter().position(|step| step.field == key) {
-        return index.wrap_ok();
-    }
-    if in_progress.contains(key.reference()) {
-        return ExecutionPlanError::Cycle(key).wrap_err();
-    }
-    let field = declared_field(db, client, key.entity, key.selectable)
-        .as_ref()
-        .map_err(|error| ExecutionPlanError::Field(error.clone()))?;
-    in_progress.push(key);
-    let data = field
-        .data
-        .as_ref()
-        .map(|data| walk_selection_set(db, client, steps, data, in_progress))
-        .transpose()?;
-    in_progress.pop();
-    steps.0.push(StepBuilder {
-        field: key,
-        directive_set: field.directive_set,
-        data,
-        to: None,
-    });
-    (steps.0.len() - 1).wrap_ok()
-}
-
-/// Adds to `steps` a step for each field `selection_set` selects, registers each selection
-/// with its step, and returns the selections as references into `steps`.
-fn walk_selection_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    steps: &mut StepsBuilder,
-    selection_set: &ReaderSelectionSet,
-    in_progress: &mut Vec<SelectableKey>,
-) -> Result<Vec<SelectionRef>, ProfileExecutionPlanError<TProfile>> {
-    selection_set
-        .0
+    readers: &[Reader<'_>],
+) -> Result<(ExecutionPlan, Vec<PlanSelectionSet>), ExecutionPlanError> {
+    let fields = step_fields(db, client, readers)?;
+    let selections: Vec<Selected<'_>> = readers
         .iter()
-        .map(|selection| {
-            let step = ensure_step(db, client, steps, selection.field, in_progress)?;
-            let slot = match selection.kind.reference() {
-                ReaderSelectionKind::Opaque => Slot::First,
-                ReaderSelectionKind::WithoutSelectionSet => {
-                    steps.0[step]
-                        .to
-                        .get_or_insert_with(ToStepBuilder::default)
-                        .without_selection_set = WithoutSelectionSet::Selected;
-                    Slot::First
-                }
-                ReaderSelectionKind::WithSelectionSet(written) => {
-                    let nested = steps.0[step]
-                        .to
-                        .get_or_insert_with(ToStepBuilder::default)
-                        .nested
-                        .get_or_insert_with(NestedBuilder::default);
-                    let existing = nested
-                        .selection_sets
-                        .iter()
-                        .position(|walked| walked.written == *written);
-                    match existing {
-                        Some(index) => Slot::SelectionSet(index),
-                        None => {
-                            let selections = walk_selection_set(
-                                db,
-                                client,
-                                &mut nested.steps,
-                                written,
-                                in_progress,
-                            )?;
-                            nested.selection_sets.push(WalkedSelectionSet {
-                                written: written.clone(),
-                                selections,
-                            });
-                            Slot::SelectionSet(nested.selection_sets.len() - 1)
-                        }
-                    }
-                }
-            };
-            SelectionRef {
-                alias: selection.alias,
-                step,
-                slot,
+        .copied()
+        .chain(fields.values().filter_map(StepField::data))
+        .flat_map(Reader::selections)
+        .collect();
+    let steps: Vec<Step<'_>> = fields
+        .iter()
+        .map(|(key, field)| Step {
+            key: key.dereference(),
+            field,
+            selections: step_selections(key.dereference(), field.target, selections.as_slice()),
+        })
+        .collect();
+    let positions = ValuePositions(steps.iter().flat_map(Step::values).zip(0..).collect());
+    let plan = steps
+        .iter()
+        .map(|step| {
+            ExecutionPlanStep {
+                field: step.key,
+                directive_set: step.field.directive_set,
+                data: step.field.data.map(|data| positions.selection_set(data)),
+                kind: step_kind(db, client, step.selections.reference())?,
             }
             .wrap_ok()
         })
-        .collect()
+        .collect::<Result<Vec<_>, ExecutionPlanError>>()?;
+    (
+        ExecutionPlan(plan),
+        readers
+            .iter()
+            .map(|reader| positions.selection_set(reader.selection_set))
+            .collect(),
+    )
+        .wrap_ok()
 }
 
-/// `steps` as a plan, and `readers`, the selection sets that read `steps`' values, as
-/// positions in them. A step's positions follow the previous step's.
-fn finish(
-    steps: StepsBuilder,
-    readers: Vec<Vec<SelectionRef>>,
-) -> (ExecutionPlan, Vec<PlanSelectionSet>) {
-    let positions: Vec<StepPositions> = steps
+/// The fields whose own braces contain a selection set, outermost first. A field is in it at
+/// most once.
+#[derive(Clone, Debug, Default)]
+struct InProgress(Vec<SelectableKey>);
+
+impl InProgress {
+    /// `self`, then `key`. A cycle when `self` already has `key`.
+    fn with(&self, key: SelectableKey) -> Result<InProgress, ExecutionPlanError> {
+        if self.0.contains(key.reference()) {
+            return ExecutionPlanError::Cycle(key).wrap_err();
+        }
+        InProgress(self.0.iter().copied().chain(std::iter::once(key)).collect()).wrap_ok()
+    }
+}
+
+/// A selection set read on one record.
+#[derive(Clone, Copy)]
+struct Reader<'a> {
+    selection_set: &'a ReaderSelectionSet,
+    /// The fields whose own braces `selection_set` is inside.
+    in_progress: &'a InProgress,
+}
+
+impl<'a> Reader<'a> {
+    fn selections(self) -> impl Iterator<Item = Selected<'a>> {
+        self.selection_set.0.iter().map(move |selection| Selected {
+            value: SelectedValue::of(selection),
+            in_progress: self.in_progress,
+        })
+    }
+}
+
+/// One selection of a reader.
+#[derive(Clone, Copy)]
+struct Selected<'a> {
+    value: SelectedValue<'a>,
+    /// The fields whose own braces the selection is inside.
+    in_progress: &'a InProgress,
+}
+
+/// What a selection reads: the value of `field`, as the field's step constructs it or through
+/// braces a reader wrote under the field. A plan has one position for each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct SelectedValue<'a> {
+    field: SelectableKey,
+    /// `None`: the selection has no braces.
+    selection_set: Option<&'a ReaderSelectionSet>,
+}
+
+impl<'a> SelectedValue<'a> {
+    fn of(selection: &'a ReaderSelection) -> Self {
+        SelectedValue {
+            field: selection.field,
+            selection_set: match selection.kind.reference() {
+                ReaderSelectionKind::Opaque | ReaderSelectionKind::WithoutSelectionSet => None,
+                ReaderSelectionKind::WithSelectionSet(selection_set) => selection_set.wrap_some(),
+            },
+        }
+    }
+}
+
+/// A field that one record's plan has a step for.
+struct StepField<'db> {
+    directive_set: SelectableDeclarationDirectiveSet,
+    target: DeclaredFieldTarget,
+    /// The field's own braces. `None`: the declaration has none.
+    data: Option<&'db ReaderSelectionSet>,
+    /// The fields whose own braces the first selection of the field is inside, then the field.
+    in_progress: InProgress,
+}
+
+impl StepField<'_> {
+    /// The field's own braces, which are read on the field's record.
+    fn data(&self) -> Option<Reader<'_>> {
+        self.data.map(|selection_set| Reader {
+            selection_set,
+            in_progress: self.in_progress.reference(),
+        })
+    }
+}
+
+/// The fields `readers` select and the fields the own braces of those fields select, in step
+/// order: a field is after every field its own braces select.
+fn step_fields<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    readers: &[Reader<'_>],
+) -> Result<IndexMap<SelectableKey, StepField<'db>>, ExecutionPlanError> {
+    readers.iter().try_fold(IndexMap::new(), |fields, reader| {
+        with_fields_of(db, client, fields, reader.dereference())
+    })
+}
+
+/// `fields`, then the fields `reader` selects that `fields` does not have, each after the
+/// fields its own braces select.
+fn with_fields_of<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    fields: IndexMap<SelectableKey, StepField<'db>>,
+    reader: Reader<'_>,
+) -> Result<IndexMap<SelectableKey, StepField<'db>>, ExecutionPlanError> {
+    reader
+        .selection_set
         .0
         .iter()
-        .scan(0, |next, step| {
-            let without_selection_set = match step.to.as_ref().map(|to| to.without_selection_set)
-            {
-                Some(WithoutSelectionSet::Selected) => 1,
-                Some(WithoutSelectionSet::NotSelected) | None => 0,
+        .try_fold(fields, |fields, selection| {
+            let key = selection.field;
+            if fields.contains_key(key.reference()) {
+                return fields.wrap_ok();
+            }
+            let in_progress = reader.in_progress.with(key)?;
+            let declared = declared_field(db, client, key.entity, key.selectable)
+                .as_ref()
+                .map_err(|error| ExecutionPlanError::Field(error.clone()))?;
+            let field = StepField {
+                directive_set: declared.directive_set,
+                target: declared.target,
+                data: declared.data.as_ref(),
+                in_progress,
             };
-            let positions = StepPositions {
-                first: *next,
-                without_selection_set,
+            let mut fields = match field.data() {
+                Some(data) => with_fields_of(db, client, fields, data)?,
+                None => fields,
             };
-            *next += match step.to.as_ref() {
-                None => 1,
-                Some(to) => {
-                    without_selection_set
-                        + to.nested
-                            .as_ref()
-                            .map_or(0, |nested| nested.selection_sets.len())
-                }
+            fields.insert(key, field);
+            fields.wrap_ok()
+        })
+}
+
+/// One step of a record's plan, before the plans nested under it are made.
+struct Step<'a> {
+    key: SelectableKey,
+    field: &'a StepField<'a>,
+    selections: StepSelections<'a>,
+}
+
+impl<'a> Step<'a> {
+    /// The values the step constructs, in the order of their positions.
+    fn values(&self) -> Vec<SelectedValue<'a>> {
+        let without_braces = SelectedValue {
+            field: self.key,
+            selection_set: None,
+        };
+        match self.selections.reference() {
+            StepSelections::Opaque => without_braces.wrap_vec(),
+            StepSelections::To(to) => match to.without_selection_set {
+                WithoutSelectionSet::Selected => without_braces.wrap_some(),
+                WithoutSelectionSet::NotSelected => None,
+            }
+            .into_iter()
+            .chain(to.written.keys().map(|selection_set| SelectedValue {
+                field: self.key,
+                selection_set: selection_set.dereference().wrap_some(),
+            }))
+            .collect(),
+        }
+    }
+}
+
+/// How the selection sets read on one record select one field.
+enum StepSelections<'a> {
+    /// The field is declared without `to`.
+    Opaque,
+    To(ToSelections<'a>),
+}
+
+/// How the selection sets read on one record select one field declared with `to`.
+struct ToSelections<'a> {
+    without_selection_set: WithoutSelectionSet,
+    /// The distinct braces readers wrote under the field, in the order they first wrote them,
+    /// each with the fields whose own braces its first reader is inside.
+    written: IndexMap<&'a ReaderSelectionSet, &'a InProgress>,
+}
+
+/// How `selections`, every selection read on one record, select the field `key`.
+fn step_selections<'a>(
+    key: SelectableKey,
+    target: DeclaredFieldTarget,
+    selections: &[Selected<'a>],
+) -> StepSelections<'a> {
+    match target {
+        DeclaredFieldTarget::Opaque => StepSelections::Opaque,
+        DeclaredFieldTarget::To(_) => {
+            let of_field = || {
+                selections
+                    .iter()
+                    .filter(move |selected| selected.value.field == key)
             };
-            positions.wrap_some()
+            StepSelections::To(ToSelections {
+                without_selection_set: if of_field()
+                    .any(|selected| selected.value.selection_set.is_none())
+                {
+                    WithoutSelectionSet::Selected
+                } else {
+                    WithoutSelectionSet::NotSelected
+                },
+                written: of_field()
+                    .filter_map(|selected| {
+                        selected
+                            .value
+                            .selection_set
+                            .map(|selection_set| (selection_set, selected.in_progress))
+                    })
+                    .fold(
+                        IndexMap::new(),
+                        |mut written, (selection_set, in_progress)| {
+                            written.entry(selection_set).or_insert(in_progress);
+                            written
+                        },
+                    ),
+            })
+        }
+    }
+}
+
+fn step_kind<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selections: &StepSelections<'_>,
+) -> Result<ExecutionPlanStepKind, ExecutionPlanError> {
+    match selections {
+        StepSelections::Opaque => ExecutionPlanStepKind::Opaque.wrap_ok(),
+        StepSelections::To(to) => ExecutionPlanStepKind::To(ToStep {
+            without_selection_set: to.without_selection_set,
+            nested: nested_plan(db, client, to.written.reference())?,
+        })
+        .wrap_ok(),
+    }
+}
+
+/// The plan for the records a field leads to, with one selection set for each of `written`.
+/// `None`: `written` is empty.
+fn nested_plan<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    written: &IndexMap<&ReaderSelectionSet, &InProgress>,
+) -> Result<Option<NestedPlan>, ExecutionPlanError> {
+    if written.is_empty() {
+        return None.wrap_ok();
+    }
+    let readers: Vec<Reader<'_>> = written
+        .iter()
+        .map(|(selection_set, in_progress)| Reader {
+            selection_set,
+            in_progress,
         })
         .collect();
-    let resolve = |selections: Vec<SelectionRef>| {
+    let (steps, selection_sets) = record_plan(db, client, readers.as_slice())?;
+    NestedPlan {
+        steps,
+        selection_sets,
+    }
+    .wrap_some()
+    .wrap_ok()
+}
+
+/// The position of each value of one record's plan in the plan's values.
+struct ValuePositions<'a>(HashMap<SelectedValue<'a>, usize>);
+
+impl ValuePositions<'_> {
+    /// `selection_set`, one of the selection sets the plan was made for, as positions.
+    fn selection_set(&self, selection_set: &ReaderSelectionSet) -> PlanSelectionSet {
         PlanSelectionSet(
-            selections
-                .into_iter()
-                .map(|selection| {
-                    let step = positions[selection.step].reference();
-                    PlanSelection {
-                        alias: selection.alias,
-                        value_index: step.first
-                            + match selection.slot {
-                                Slot::First => 0,
-                                Slot::SelectionSet(index) => step.without_selection_set + index,
-                            },
-                    }
+            selection_set
+                .0
+                .iter()
+                .map(|selection| PlanSelection {
+                    alias: selection.alias,
+                    value_index: self.0[SelectedValue::of(selection).reference()],
                 })
                 .collect(),
         )
-    };
-    let plan = ExecutionPlan(
-        steps
-            .0
-            .into_iter()
-            .map(|step| ExecutionPlanStep {
-                field: step.field,
-                directive_set: step.directive_set,
-                data: step.data.map(&resolve),
-                kind: match step.to {
-                    None => ExecutionPlanStepKind::Opaque,
-                    Some(to) => ExecutionPlanStepKind::To(ToStep {
-                        without_selection_set: to.without_selection_set,
-                        nested: to.nested.map(|nested| {
-                            let (steps, selection_sets) = finish(
-                                nested.steps,
-                                nested
-                                    .selection_sets
-                                    .into_iter()
-                                    .map(|walked| walked.selections)
-                                    .collect(),
-                            );
-                            NestedPlan {
-                                steps,
-                                selection_sets,
-                            }
-                        }),
-                    }),
-                },
-            })
-            .collect(),
-    );
-    (plan, readers.into_iter().map(resolve).collect())
-}
-
-/// Where one step's positions are in its plan's values.
-struct StepPositions {
-    first: usize,
-    /// 1 when the step has a position for readers without braces, else 0.
-    without_selection_set: usize,
+    }
 }
 ```
 
-The code above is the design. Where it does not compile as written (a borrow, a missing `Copy`, a method name), the fix keeps the types, the signatures and the order of steps and positions. A fix that needs a different type, an `Rc`, a `RefCell` or a clone of a builder stops the step and goes to the main chat.
-
-`steps.0[step]` and `positions[selection.step]` index with a `usize` the builder itself handed out. They are the two places this module can panic. The alternative is an `Option` every caller unwraps.
+`self.0[SelectedValue::of(selection).reference()]` in `ValuePositions::selection_set` indexes a `HashMap`, and is the one place this module can panic. The invariant is that every selection of a selection set read on a record reads a value that some step of the record's plan constructs. `step_fields` adds a field for every selection of every reader, and `step_selections` makes a value for every selection of that field. The type system does not express that a key built from one of those selections is in a map built from all of them. The alternative is an `Option` every caller unwraps.
 
 ### The result on the construction demo
 
