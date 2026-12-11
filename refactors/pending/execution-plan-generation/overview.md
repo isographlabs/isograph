@@ -79,6 +79,7 @@ In a fresh worktree, `pnpm install` and `pnpm compile-libs` come before any Java
 6. [06-construction-demo.md](06-construction-demo.md): the demo gets an `isograph.config.json` and the Babel plugin, its hand-written `__isograph` files are replaced by generated ones, and `App.tsx` uses the entrypoint literal.
 7. [07-retire-pet-demo.md](07-retire-pet-demo.md): the pet demo's files that tests include move into the crate that includes them, the scripts, CI steps and editor settings point at `demos/construction`, and `demos/pet-demo` is deleted.
 8. [08-no-selection-directives.md](08-no-selection-directives.md): an `entity` literal gets a directive list, and an entity and a selection accept no directive; `@loadable` and its validation are deleted until the feature exists.
+9. [09-definitions-without-origin.md](09-definitions-without-origin.md): the core does not know where a definition comes from. Validation loses the rules that forbid a construct, query generation and the protocol's fetch functions are deleted, `Entity` and `Selectable` record no origin, and steps 3, 4 and 5 are rewritten accordingly. Where this document and steps 3, 4 or 5 disagree, this document holds.
 
 ## Later, not planned here
 
