@@ -2,13 +2,13 @@ use common_lang_types::{ArgumentName, EntityName, ValueKeyName, VariableName};
 use graphql_schema_parser::{NullableTypeAnnotation, TypeAnnotation};
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, ProtocolEntity, SelectableKey};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, SelectableKey};
 use isograph_parser::{ArgumentList, NonConstantValue, VariableDeclarationList};
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::protocol_data::{GraphQLEntityData, graphql_entity, input_fields};
-use crate::schema_lookup::{entity_named, selectable_named};
+use crate::protocol_data::{graphql_selectables_named, input_fields};
+use crate::schema_lookup::{TypeKind, entity_named, fields_named, type_definition_kind};
 use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 
 /// What is wrong with an argument a selection passes.
@@ -161,21 +161,22 @@ pub(crate) fn selection_argument_errors<TProfile: CompilationProfile>(
     arguments: Option<&WithSpan<ArgumentList>>,
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Vec<WithSpan<GraphQLArgumentError>> {
-    let Ok(field) = selectable_named(db, client, selectable.entity, selectable.selectable) else {
+    if graphql_selectables_named(db, client, selectable.entity, selectable.selectable).is_empty() {
         return Vec::new();
-    };
-    let expected: Vec<Expected> = field
-        .iter()
-        .flat_map(|field| field.item.item.arguments.iter())
-        .map(|argument| Expected {
-            name: argument.item.name.item.0.lookup(),
-            type_: variable_type_of_graphql_type(argument.item.type_.item.reference()),
-            default: match argument.item.default_value {
-                Some(_) => DefaultValue::Present,
-                None => DefaultValue::Absent,
-            },
-        })
-        .collect();
+    }
+    let expected: Vec<Expected> =
+        fields_named(db, client, selectable.entity, selectable.selectable)
+            .iter()
+            .flat_map(|field| field.item.item.arguments.iter())
+            .map(|argument| Expected {
+                name: argument.item.name.item.0.lookup(),
+                type_: variable_type_of_graphql_type(argument.item.type_.item.reference()),
+                default: match argument.item.default_value {
+                    Some(_) => DefaultValue::Present,
+                    None => DefaultValue::Absent,
+                },
+            })
+            .collect();
     let scope = Scope::of(variables);
     let passed: Vec<_> = passed_arguments(arguments).collect();
     let missing = expected
@@ -378,31 +379,29 @@ fn named_value_errors<TProfile: CompilationProfile>(
         .with_span(value.location)
         .wrap_vec()
     };
-    let Ok(Some(ProtocolEntity { data, .. })) = graphql_entity(db, client, entity) else {
+    let Some(schema_entity) = entity_named(db, client, entity) else {
         return Vec::new();
     };
-    match (data, value.item.reference()) {
-        (GraphQLEntityData::InputObject, NonConstantValue::Object(object)) => {
+    match (
+        type_definition_kind(schema_entity.definition.item.item.reference()),
+        value.item.reference(),
+    ) {
+        (TypeKind::InputObject, NonConstantValue::Object(object)) => {
             object_errors(db, client, scope, value.location, object, entity)
         }
-        (GraphQLEntityData::InputObject | GraphQLEntityData::Enum, _) => mismatch(),
-        (GraphQLEntityData::Scalar(_), NonConstantValue::Integer(integer))
+        (TypeKind::InputObject | TypeKind::Enum, _) => mismatch(),
+        (TypeKind::Scalar, NonConstantValue::Integer(integer))
             if entity.lookup() == "Int" && i32::try_from(integer.0).is_err() =>
         {
             GraphQLArgumentError::IntegerOutOfRange(integer.0)
                 .with_span(value.location)
                 .wrap_vec()
         }
-        (GraphQLEntityData::Scalar(_), _) => match scalar_accepts(entity.lookup(), kind) {
+        (TypeKind::Scalar, _) => match scalar_accepts(entity.lookup(), kind) {
             ScalarAcceptance::Accepted => Vec::new(),
             ScalarAcceptance::Rejected => mismatch(),
         },
-        (
-            GraphQLEntityData::Object(_)
-            | GraphQLEntityData::Interface(_)
-            | GraphQLEntityData::Union,
-            _,
-        ) => Vec::new(),
+        (TypeKind::Object | TypeKind::Interface | TypeKind::Union, _) => Vec::new(),
     }
 }
 
@@ -434,7 +433,7 @@ fn object_errors<TProfile: CompilationProfile>(
     object: &isograph_parser::ObjectLiteral,
     entity: EntityName,
 ) -> Vec<WithSpan<GraphQLArgumentError>> {
-    let Ok(Some(schema_entity)) = entity_named(db, client, entity) else {
+    let Some(schema_entity) = entity_named(db, client, entity) else {
         return Vec::new();
     };
     let fields: Vec<Expected> = input_fields(schema_entity)

@@ -18,7 +18,7 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NetworkProtocol,
-    SelectableDeclarationDirectiveSet, SelectableKind, directive_set, field_declaration,
+    SelectableDeclarationDirectiveSet, directive_set, field_declaration,
     parsed_iso_literals_in_file,
 };
 
@@ -182,9 +182,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
                 .with_span(name.location)
                 .wrap_some()
         }
-        Definitions::Undefined | Definitions::Unique(_) | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Undefined | Definitions::Unique(_) => None,
     }
 }
 
@@ -196,9 +194,7 @@ fn entity_definedness<TProfile: CompilationProfile>(
 ) -> EntityDefinedness {
     match entity_definitions(db, client, entity) {
         Definitions::Undefined => EntityDefinedness::Undefined,
-        Definitions::Unique(_) | Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-            EntityDefinedness::Defined
-        }
+        Definitions::Unique(_) | Definitions::Duplicated => EntityDefinedness::Defined,
     }
 }
 
@@ -234,9 +230,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 .with_span(declaration.name.location)
                 .wrap_some()
         }
-        Definitions::Undefined | Definitions::Unique(_) | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Undefined | Definitions::Unique(_) => None,
     };
     let targets = declaration.target_type.iter().flat_map(move |target_type| {
         named_types(target_type.item.reference())
@@ -323,9 +317,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
         Definitions::Undefined => ValidationError::UnknownSelectable(UnknownSelectableError(key))
             .with_span(declaration.name.location)
             .wrap_some(),
-        Definitions::Unique(_) | Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-            None
-        }
+        Definitions::Unique(_) | Definitions::Duplicated => None,
     }
 }
 
@@ -383,11 +375,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             )
             .boxed(),
             Definitions::Unique(selectable) => {
-                let arguments = match selectable.kind {
-                    SelectableKind::ClientField | SelectableKind::ClientPointer(_) => {
-                        field_argument_errors(db, client, variables, key, selection)
-                    }
-                    SelectableKind::Server(_) => {
+                let arguments = field_argument_errors(db, client, variables, key, selection)
+                    .into_iter()
+                    .chain(
                         TProfile::NetworkProtocol::selection_argument_errors(
                             db,
                             client,
@@ -397,10 +387,8 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             variables,
                         )
                         .into_iter()
-                        .map(|error| error.map(ValidationError::Argument))
-                        .collect()
-                    }
-                };
+                        .map(|error| error.map(ValidationError::Argument)),
+                    );
                 let nested: ValidationErrors<'a, TProfile> =
                     match (selection.selection_set.as_ref(), selectable.target_entity()) {
                         (None, _) => std::iter::empty().boxed(),
@@ -415,11 +403,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             selection_set_errors(db, client, variables, nested, target)
                         }
                     };
-                arguments.into_iter().chain(nested).boxed()
+                arguments.chain(nested).boxed()
             }
-            Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-                std::iter::empty().boxed()
-            }
+            Definitions::Duplicated => std::iter::empty().boxed(),
         };
     directive_set_error::<EmptyDirectiveSet, TProfile>(selection.directive_set.as_ref())
         .into_iter()

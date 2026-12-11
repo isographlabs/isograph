@@ -1,7 +1,7 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use graphql_schema_parser::{
-    DefinitionError, DefinitionName, EntityNameWrapper, FieldDefinition, TypeDefinition,
-    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
+    EntityNameWrapper, FieldDefinition, TypeDefinition, TypeExtension, TypeSystemDefinition,
+    TypeSystemDefinitionOrExtension, TypeSystemExtension,
 };
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
 use pico_macros::memo;
@@ -23,47 +23,6 @@ pub struct InSchemaFile<T> {
 pub struct SchemaEntity {
     pub definition: InSchemaFile<TypeDefinition>,
     pub extensions: Vec<InSchemaFile<TypeExtension>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum EntityLookupError {
-    #[error("{0}")]
-    Syntax(Box<EntitySyntaxError>),
-    #[error("{0}")]
-    DuplicateDefinition(Box<DuplicateDefinition>),
-    #[error("{0}")]
-    ExtensionWithoutDefinition(Box<ExtensionWithoutDefinition>),
-    #[error("{0}")]
-    ExtensionKindMismatch(Box<ExtensionKindMismatch>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("A definition or extension of `{name}` has a syntax error: {}", .failed.item.item.error.item)]
-pub struct EntitySyntaxError {
-    pub name: EntityName,
-    pub failed: InSchemaFile<DefinitionError>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Type `{name}` is defined more than once in the schema.")]
-pub struct DuplicateDefinition {
-    pub name: EntityName,
-    pub first: InSchemaFile<TypeDefinition>,
-    pub second: InSchemaFile<TypeDefinition>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Type `{name}` is extended but never defined.")]
-pub struct ExtensionWithoutDefinition {
-    pub name: EntityName,
-    pub extension: InSchemaFile<TypeExtension>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("An extension of `{name}` is not the kind of type `{name}` is defined as.")]
-pub struct ExtensionKindMismatch {
-    pub name: EntityName,
-    pub extension: InSchemaFile<TypeExtension>,
 }
 
 /// The kind of a type definition or extension (spec 3.4).
@@ -121,168 +80,108 @@ pub(crate) fn type_extension_kind(extension: &TypeExtension) -> TypeKind {
     }
 }
 
-/// The entries of one name across every schema file.
-struct NamedSchemaEntries {
-    definitions: Vec<InSchemaFile<TypeDefinition>>,
-    extensions: Vec<InSchemaFile<TypeExtension>>,
-    first_failure: Option<InSchemaFile<DefinitionError>>,
+/// Every definition of the type named `name` as `client` reads the schema, each with the
+/// extensions of its kind, in schema file path order then source order. A definition or
+/// extension that did not parse is not in it.
+#[memo]
+pub fn entities_named<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Vec<SchemaEntity> {
+    let extensions = extensions_named(db, client, name);
+    definitions_named(db, client, name)
+        .into_iter()
+        .map(|definition| {
+            let kind = type_definition_kind(definition.item.item.reference());
+            SchemaEntity {
+                definition,
+                extensions: extensions
+                    .iter()
+                    .filter(|extension| {
+                        type_extension_kind(extension.item.item.reference()) == kind
+                    })
+                    .cloned()
+                    .collect(),
+            }
+        })
+        .collect()
 }
 
-/// The named entity `name` as `client` reads the schema; `Ok(None)` when no schema file
-/// defines or extends it.
-#[memo]
+/// The type named `name` when the schema defines it exactly once.
 pub fn entity_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<Option<SchemaEntity>, EntityLookupError> {
-    let entries =
-        schema_entries(db, client).fold(
-            NamedSchemaEntries {
-                definitions: Vec::new(),
-                extensions: Vec::new(),
-                first_failure: None,
-            },
-            |mut entries, schema_entry| {
-                let path = schema_entry.path;
-                match schema_entry.entry {
-                    Ok(entry) => match entry.item.reference() {
-                        TypeSystemDefinitionOrExtension::Definition(
-                            TypeSystemDefinition::Type(definition),
-                        ) => {
-                            if type_definition_name(definition).item.0 == name {
-                                entries.definitions.push(InSchemaFile {
-                                    path,
-                                    item: definition.clone().with_span(entry.location),
-                                });
-                            }
-                        }
-                        TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
-                            extension,
-                        )) => {
-                            if type_extension_name(extension).item.0 == name {
-                                entries.extensions.push(InSchemaFile {
-                                    path,
-                                    item: extension.clone().with_span(entry.location),
-                                });
-                            }
-                        }
-                        TypeSystemDefinitionOrExtension::Definition(
-                            TypeSystemDefinition::Schema(_) | TypeSystemDefinition::Directive(_),
-                        )
-                        | TypeSystemDefinitionOrExtension::Extension(
-                            TypeSystemExtension::Schema(_),
-                        ) => {}
-                    },
-                    Err(failed) => {
-                        if failed.item.name == DefinitionName::Entity(name).wrap_some()
-                            && entries.first_failure.is_none()
-                        {
-                            entries.first_failure = InSchemaFile {
-                                path,
-                                item: failed.dereference(),
-                            }
-                            .wrap_some();
-                        }
-                    }
-                }
-                entries
-            },
-        );
-    if let Some(failed) = entries.first_failure {
-        return EntityLookupError::Syntax(EntitySyntaxError { name, failed }.boxed()).wrap_err();
+) -> Option<&SchemaEntity> {
+    match entities_named(db, client, name).as_slice() {
+        [schema_entity] => schema_entity.wrap_some(),
+        [] | [_, _, ..] => None,
     }
-    let mut definitions = entries.definitions.into_iter();
-    let Some(definition) = definitions.next() else {
-        return match entries.extensions.into_iter().next() {
-            None => None.wrap_ok(),
-            Some(extension) => EntityLookupError::ExtensionWithoutDefinition(
-                ExtensionWithoutDefinition { name, extension }.boxed(),
-            )
-            .wrap_err(),
-        };
-    };
-    if let Some(second) = definitions.next() {
-        return EntityLookupError::DuplicateDefinition(
-            DuplicateDefinition {
-                name,
-                first: definition,
-                second,
+}
+
+/// Every parsed definition of the type named `name`, with its file.
+pub(crate) fn definitions_named<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Vec<InSchemaFile<TypeDefinition>> {
+    schema_entries(db, client)
+        .filter_map(|schema_entry| {
+            let entry = schema_entry.entry.as_ref().ok()?;
+            match entry.item.reference() {
+                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                    definition,
+                )) => (type_definition_name(definition).item.0 == name).then(|| InSchemaFile {
+                    path: schema_entry.path,
+                    item: definition.clone().with_span(entry.location),
+                }),
+                TypeSystemDefinitionOrExtension::Definition(
+                    TypeSystemDefinition::Schema(_) | TypeSystemDefinition::Directive(_),
+                )
+                | TypeSystemDefinitionOrExtension::Extension(_) => None,
             }
-            .boxed(),
-        )
-        .wrap_err();
-    }
-    let kind = type_definition_kind(definition.item.item.reference());
-    if let Some(extension) = entries
-        .extensions
-        .iter()
-        .find(|extension| type_extension_kind(extension.item.item.reference()) != kind)
-    {
-        return EntityLookupError::ExtensionKindMismatch(
-            ExtensionKindMismatch {
-                name,
-                extension: extension.clone(),
+        })
+        .collect()
+}
+
+/// Every parsed extension of the type named `name`, with its file.
+fn extensions_named<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Vec<InSchemaFile<TypeExtension>> {
+    schema_entries(db, client)
+        .filter_map(|schema_entry| {
+            let entry = schema_entry.entry.as_ref().ok()?;
+            match entry.item.reference() {
+                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                    extension,
+                )) => (type_extension_name(extension).item.0 == name).then(|| InSchemaFile {
+                    path: schema_entry.path,
+                    item: extension.clone().with_span(entry.location),
+                }),
+                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Schema(_))
+                | TypeSystemDefinitionOrExtension::Definition(_) => None,
             }
-            .boxed(),
-        )
-        .wrap_err();
-    }
-    SchemaEntity {
-        definition,
-        extensions: entries.extensions,
-    }
-    .wrap_some()
-    .wrap_ok()
+        })
+        .collect()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
-pub enum SelectableLookupError {
-    #[error("{0}")]
-    Entity(EntityLookupError),
-    #[error("{0}")]
-    DuplicateField(Box<DuplicateField>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Field `{entity}.{selectable}` is defined more than once in the schema.")]
-pub struct DuplicateField {
-    pub entity: EntityName,
-    pub selectable: SelectableName,
-    pub first: InSchemaFile<FieldDefinition>,
-    pub second: InSchemaFile<FieldDefinition>,
-}
-
-/// The field `selectable` of the entity `entity` in the schema; `Ok(None)` when the entity
-/// does not exist in the schema or has no such field.
+/// Every field named `selectable` of the type `entity`, when the schema defines the type
+/// exactly once.
 #[memo]
-pub fn selectable_named<TProfile: CompilationProfile>(
+pub fn fields_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     selectable: SelectableName,
-) -> Result<Option<InSchemaFile<FieldDefinition>>, SelectableLookupError> {
-    let Some(schema_entity) = entity_named(db, client, entity).clone()? else {
-        return None.wrap_ok();
-    };
-    let mut fields = schema_entity_fields(schema_entity.reference())
-        .filter(|field| field.item.item.name.item.0 == selectable);
-    let Some(first) = fields.next() else {
-        return None.wrap_ok();
-    };
-    match fields.next() {
-        None => first.wrap_some().wrap_ok(),
-        Some(second) => SelectableLookupError::DuplicateField(
-            DuplicateField {
-                entity,
-                selectable,
-                first,
-                second,
-            }
-            .boxed(),
-        )
-        .wrap_err(),
-    }
+) -> Vec<InSchemaFile<FieldDefinition>> {
+    entity_named(db, client, entity)
+        .into_iter()
+        .flat_map(schema_entity_fields)
+        .filter(|field| field.item.item.name.item.0 == selectable)
+        .collect()
 }
 
 /// Every field of `schema_entity`: the definition's then each extension's, with its file.

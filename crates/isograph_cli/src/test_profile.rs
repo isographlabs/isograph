@@ -2,19 +2,12 @@ use std::convert::Infallible;
 use std::path::Path;
 
 use common_lang_types::{EntityName, SelectableName};
-use isograph_compiler::{
-    ClientId, CompilationProfile, IncludeFile, IsographDb, NetworkProtocol, ProtocolEntity,
-    ProtocolSelectable,
-};
+use isograph_compiler::{ClientId, CompilationProfile, IncludeFile, IsographDb, NetworkProtocol};
 use isograph_extract_typescript::TypeScriptHostLanguage;
-use prelude::Postfix;
 
 pub(crate) struct TestNetworkProtocol;
 
 impl NetworkProtocol for TestNetworkProtocol {
-    type EntityData = ();
-    type SelectableData = ();
-    type LookupError = Infallible;
     type SchemaFileError = Infallible;
     type ArgumentError = Infallible;
 
@@ -56,28 +49,28 @@ impl NetworkProtocol for TestNetworkProtocol {
         Vec::new()
     }
 
-    fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    fn entities<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _name: EntityName,
-    ) -> Result<Option<ProtocolEntity<()>>, Infallible> {
-        None.wrap_ok()
+    ) -> Vec<isograph_compiler::Entity> {
+        Vec::new()
     }
 
-    fn selectable<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    fn selectables_named<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _entity: EntityName,
         _selectable: SelectableName,
-    ) -> Result<Option<ProtocolSelectable<()>>, Infallible> {
-        None.wrap_ok()
+    ) -> Vec<isograph_compiler::Selectable> {
+        Vec::new()
     }
 
     fn selectables<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _entity: EntityName,
-    ) -> Vec<(SelectableName, ProtocolSelectable<()>)> {
+    ) -> Vec<isograph_compiler::Selectable> {
         Vec::new()
     }
 }

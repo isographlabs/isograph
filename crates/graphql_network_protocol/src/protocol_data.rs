@@ -5,221 +5,56 @@ use graphql_schema_parser::{
     FieldDefinition, InputValueDefinition, NullableTypeAnnotation, TypeAnnotation, TypeDefinition,
     TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
 };
-use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, ProtocolEntity,
-    ProtocolSelectable, UnionWrapper, Wrapper, WrapperVariant,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, Selectable,
+    SelectableTarget, UnionWrapper, Wrapper, WrapperVariant,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::schema_files::schema_entries;
 use crate::schema_lookup::{
-    EntityLookupError, InSchemaFile, SchemaEntity, SelectableLookupError, entity_named,
-    schema_entity_fields, selectable_named, type_definition_name,
+    InSchemaFile, SchemaEntity, definitions_named, entity_named, schema_entity_fields,
+    type_definition_name,
 };
-
-/// What the GraphQL protocol records about a type.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GraphQLEntityData {
-    /// A scalar, by its name.
-    Scalar(EntityName),
-    Enum,
-    /// An input object: an argument type, never a selection target.
-    InputObject,
-    Object(GraphQLCompositeData),
-    Interface(GraphQLCompositeData),
-    Union,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GraphQLCompositeData {
-    /// The interfaces this type declares it implements, in definition then extension order.
-    pub interfaces: Vec<EntityName>,
-}
 
 /// The selectable GraphQL selects in every selection set on a composite type.
 pub(crate) const TYPENAME: &str = "__typename";
 const STRING: &str = "String";
 
-/// What the GraphQL protocol records about a selectable.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum GraphQLSelectableData {
-    /// A field of the schema, printed as `name(arguments)`.
-    Field,
-    /// `asUser` on a union or interface: printed as `... on User`, where `User` is the
-    /// selectable's target.
-    Refinement,
-    /// A field of an input object: read in parameter types, never selected.
-    InputField,
-}
-
-/// The GraphQL type `name` as `client` reads the schema, with the data the protocol records.
+/// Every definition the schema has of the type named `name`, as `client` reads it.
 #[memo]
-pub fn graphql_entity<TProfile: CompilationProfile>(
+pub fn graphql_entities<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<Option<ProtocolEntity<GraphQLEntityData>>, EntityLookupError> {
-    let Some(schema_entity) = entity_named(db, client, name).clone()? else {
-        return None.wrap_ok();
-    };
-    let composite =
-        |definition_interfaces: &[span::WithSpan<graphql_schema_parser::EntityNameWrapper>]| {
-            GraphQLCompositeData {
-                interfaces: definition_interfaces
-                    .iter()
-                    .chain(schema_entity.extensions.iter().flat_map(|extension| {
-                        match extension.item.item.reference() {
-                            TypeExtension::Object(object) => object.interfaces.as_slice(),
-                            TypeExtension::Interface(interface) => interface.interfaces.as_slice(),
-                            TypeExtension::Scalar(_)
-                            | TypeExtension::Union(_)
-                            | TypeExtension::Enum(_)
-                            | TypeExtension::InputObject(_) => &[],
-                        }
-                    }))
-                    .map(|interface| interface.item.0)
-                    .collect(),
-            }
-        };
-    let data = match schema_entity.definition.item.item.reference() {
-        TypeDefinition::Scalar(_) => GraphQLEntityData::Scalar(name),
-        TypeDefinition::Enum(_) => GraphQLEntityData::Enum,
-        TypeDefinition::InputObject(_) => GraphQLEntityData::InputObject,
-        TypeDefinition::Object(object) => {
-            GraphQLEntityData::Object(composite(object.interfaces.as_slice()))
-        }
-        TypeDefinition::Interface(interface) => {
-            GraphQLEntityData::Interface(composite(interface.interfaces.as_slice()))
-        }
-        TypeDefinition::Union(_) => GraphQLEntityData::Union,
-    };
-    ProtocolEntity {
-        definition: definition_location(schema_entity.reference()),
-        data,
-    }
-    .wrap_some()
-    .wrap_ok()
+) -> Vec<Entity> {
+    definitions_named(db, client, name)
+        .into_iter()
+        .map(|definition| Entity {
+            name,
+            definition: DefinitionLocation {
+                path: definition.path,
+                span: type_definition_name(definition.item.item.reference()).location,
+            },
+        })
+        .collect()
 }
 
-/// The path of `schema_entity`'s definition and the span of its name.
-fn definition_location(schema_entity: &SchemaEntity) -> DefinitionLocation {
-    DefinitionLocation {
-        path: schema_entity.definition.path,
-        span: type_definition_name(schema_entity.definition.item.item.reference()).location,
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
-pub enum GraphQLSelectableLookupError {
-    #[error("{0}")]
-    Selectable(SelectableLookupError),
-    #[error("{0}")]
-    #[from(skip)]
-    RefinementTarget(RefinementTargetError),
-    #[error("{0}")]
-    #[from(skip)]
-    RefinementCollision(Box<RefinementCollision>),
-    #[error("{0}")]
-    #[from(skip)]
-    DuplicateInputField(Box<DuplicateInputField>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Input field `{entity}.{selectable}` is defined more than once in the schema.")]
-pub struct DuplicateInputField {
-    pub entity: EntityName,
-    pub selectable: SelectableName,
-    pub first: InSchemaFile<InputValueDefinition>,
-    pub second: InSchemaFile<InputValueDefinition>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{entity}.{selectable}` refines to `{target}`, whose lookup failed: {error}")]
-pub struct RefinementTargetError {
-    pub entity: EntityName,
-    pub selectable: SelectableName,
-    pub target: EntityName,
-    pub error: EntityLookupError,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Field `{entity}.{selectable}` is defined in the schema and is also a refinement.")]
-pub struct RefinementCollision {
-    pub entity: EntityName,
-    pub selectable: SelectableName,
-    pub field: InSchemaFile<FieldDefinition>,
-}
-
-/// The selectable `selectable` of the GraphQL type `entity`: a field of the type, or a
-/// refinement `as<Type>` of a union or interface.
+/// Every definition the schema has of the selectable named `selectable` on the type `entity`.
 #[memo]
-pub fn graphql_selectable<TProfile: CompilationProfile>(
+pub fn graphql_selectables_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     selectable: SelectableName,
-) -> Result<Option<ProtocolSelectable<GraphQLSelectableData>>, GraphQLSelectableLookupError> {
-    if selectable.lookup() == TYPENAME
-        && let Ok(Some(schema_entity)) = entity_named(db, client, entity)
-        && let TypenameSelectable::Present = typename_selectable(schema_entity)
-    {
-        return typename().wrap_some().wrap_ok();
-    }
-    if let Some(input_field) = input_field_named(db, client, entity, selectable)? {
-        return input_field.wrap_some().wrap_ok();
-    }
-    let field = selectable_named(db, client, entity, selectable).clone()?;
-    let refinement = refinement_named(db, client, entity, selectable)?;
-    match (field, refinement) {
-        (Some(field), Some(_)) => GraphQLSelectableLookupError::RefinementCollision(
-            RefinementCollision {
-                entity,
-                selectable,
-                field,
-            }
-            .boxed(),
-        )
-        .wrap_err(),
-        (Some(field), None) => field_selectable(field).wrap_some().wrap_ok(),
-        (None, refinement) => refinement.wrap_ok(),
-    }
-}
-
-/// The input field `selectable` of the input object `entity`; `Ok(None)` when `entity` is not
-/// an input object or has no such field.
-fn input_field_named<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
-) -> Result<Option<ProtocolSelectable<GraphQLSelectableData>>, GraphQLSelectableLookupError> {
-    let Some(schema_entity) = entity_named(db, client, entity)
-        .clone()
-        .map_err(|error| GraphQLSelectableLookupError::Selectable(error.to()))?
-    else {
-        return None.wrap_ok();
-    };
-    let mut fields = input_fields(schema_entity.reference())
-        .filter(|field| field.item.item.name.item.0.to::<SelectableName>() == selectable);
-    let Some(first) = fields.next() else {
-        return None.wrap_ok();
-    };
-    match fields.next() {
-        None => input_field_selectable(first).wrap_some().wrap_ok(),
-        Some(second) => GraphQLSelectableLookupError::DuplicateInputField(
-            DuplicateInputField {
-                entity,
-                selectable,
-                first,
-                second,
-            }
-            .boxed(),
-        )
-        .wrap_err(),
-    }
+) -> Vec<Selectable> {
+    graphql_selectables(db, client, entity)
+        .iter()
+        .filter(|defined| defined.name == selectable)
+        .cloned()
+        .collect()
 }
 
 /// Every field of an input object's definition and its input object extensions, with its
@@ -258,104 +93,64 @@ pub(crate) fn input_fields(
     definition_fields.chain(extension_fields)
 }
 
-/// The protocol selectable an input object field defines.
+/// The selectable a field of the input object `entity` defines.
 fn input_field_selectable(
+    entity: EntityName,
     field: InSchemaFile<InputValueDefinition>,
-) -> ProtocolSelectable<GraphQLSelectableData> {
-    ProtocolSelectable {
+) -> Selectable {
+    Selectable {
+        name: field.item.item.name.item.0.to(),
+        parent_entity: entity,
         description: field
             .item
             .item
             .description
             .map(|description| description.item.0),
-        target: wrapper_of_graphql_type(field.item.item.type_.item.reference()),
         definition: DefinitionLocation {
             path: field.path,
             span: field.item.item.name.location,
         }
         .wrap_some(),
-        data: GraphQLSelectableData::InputField,
+        target: SelectableTarget::Parsed(wrapper_of_graphql_type(
+            field.item.item.type_.item.reference(),
+        ))
+        .wrap_some(),
     }
-}
-
-/// The refinement `selectable` of `entity`: `as<T>` where `T` is a member of the union
-/// `entity`, or an object type implementing the interface `entity`.
-fn refinement_named<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
-) -> Result<Option<ProtocolSelectable<GraphQLSelectableData>>, GraphQLSelectableLookupError> {
-    let Some(target) = selectable
-        .lookup()
-        .strip_prefix(REFINEMENT_PREFIX)
-        .map(|target| target.intern().to::<EntityName>())
-    else {
-        return None.wrap_ok();
-    };
-    let Ok(Some(schema_entity)) = entity_named(db, client, entity) else {
-        return None.wrap_ok();
-    };
-    let is_candidate = match schema_entity.definition.item.item.reference() {
-        TypeDefinition::Union(_) => union_members(schema_entity).contains(&target),
-        TypeDefinition::Interface(_) => match graphql_entity(db, client, target) {
-            Ok(Some(ProtocolEntity {
-                data: GraphQLEntityData::Object(object),
-                ..
-            })) => object.interfaces.contains(&entity),
-            Ok(_) | Err(_) => false,
-        },
-        TypeDefinition::Scalar(_)
-        | TypeDefinition::Object(_)
-        | TypeDefinition::Enum(_)
-        | TypeDefinition::InputObject(_) => false,
-    };
-    if !is_candidate {
-        return None.wrap_ok();
-    }
-    refinement_to(db, client, target).map_err(|error| {
-        GraphQLSelectableLookupError::RefinementTarget(RefinementTargetError {
-            entity,
-            selectable,
-            target,
-            error,
-        })
-    })
 }
 
 const REFINEMENT_PREFIX: &str = "as";
 
-/// The refinement to `target` when it is an object type.
+/// The refinement of `entity` to `target`, when the schema defines `target` exactly once and
+/// as an object type.
 fn refinement_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    entity: EntityName,
     target: EntityName,
-) -> Result<Option<ProtocolSelectable<GraphQLSelectableData>>, EntityLookupError> {
-    match graphql_entity(db, client, target).clone()? {
-        Some(ProtocolEntity {
-            definition,
-            data: GraphQLEntityData::Object(_),
-        }) => ProtocolSelectable {
+) -> Option<Selectable> {
+    let schema_entity = entity_named(db, client, target)?;
+    match schema_entity.definition.item.item.reference() {
+        TypeDefinition::Object(object) => Selectable {
+            name: refinement_name(target),
+            parent_entity: entity,
             description: None,
-            target: Wrapper::Union(UnionWrapper(vec![
+            definition: DefinitionLocation {
+                path: schema_entity.definition.path,
+                span: object.name.location,
+            }
+            .wrap_some(),
+            target: SelectableTarget::Parsed(Wrapper::Union(UnionWrapper(vec![
                 WrapperVariant::Inner(target),
                 WrapperVariant::Null,
-            ])),
-            definition: definition.wrap_some(),
-            data: GraphQLSelectableData::Refinement,
+            ])))
+            .wrap_some(),
         }
-        .wrap_some()
-        .wrap_ok(),
-        Some(ProtocolEntity {
-            data:
-                GraphQLEntityData::Scalar(_)
-                | GraphQLEntityData::Enum
-                | GraphQLEntityData::InputObject
-                | GraphQLEntityData::Interface(_)
-                | GraphQLEntityData::Union,
-            ..
-        })
-        | None => None.wrap_ok(),
+        .wrap_some(),
+        TypeDefinition::Scalar(_)
+        | TypeDefinition::Interface(_)
+        | TypeDefinition::Union(_)
+        | TypeDefinition::Enum(_)
+        | TypeDefinition::InputObject(_) => None,
     }
 }
 
@@ -385,23 +180,25 @@ pub(crate) fn union_members(schema_entity: &SchemaEntity) -> BTreeSet<EntityName
         .collect()
 }
 
-/// The protocol selectable a schema field defines.
-fn field_selectable(
-    field: InSchemaFile<FieldDefinition>,
-) -> ProtocolSelectable<GraphQLSelectableData> {
-    ProtocolSelectable {
+/// The selectable a field of the type `entity` defines.
+fn field_selectable(entity: EntityName, field: InSchemaFile<FieldDefinition>) -> Selectable {
+    Selectable {
+        name: field.item.item.name.item.0,
+        parent_entity: entity,
         description: field
             .item
             .item
             .description
             .map(|description| description.item.0),
-        target: wrapper_of_graphql_type(field.item.item.type_.item.reference()),
         definition: DefinitionLocation {
             path: field.path,
             span: field.item.item.name.location,
         }
         .wrap_some(),
-        data: GraphQLSelectableData::Field,
+        target: SelectableTarget::Parsed(wrapper_of_graphql_type(
+            field.item.item.type_.item.reference(),
+        ))
+        .wrap_some(),
     }
 }
 
@@ -426,47 +223,51 @@ fn nullable(variant: WrapperVariant<EntityName>) -> Wrapper<EntityName> {
     Wrapper::Union(UnionWrapper(vec![variant, WrapperVariant::Null]))
 }
 
-/// Every selectable of the GraphQL type `entity`: its fields, then its refinements whose
-/// target resolves. A name may repeat. Empty when the type's lookup fails.
+/// Every selectable of the GraphQL type `entity`: its fields, its input fields, its
+/// refinements, then `__typename`. A name may repeat. Empty when the schema does not define
+/// the type exactly once.
 #[memo]
 pub fn graphql_selectables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-) -> Vec<(SelectableName, ProtocolSelectable<GraphQLSelectableData>)> {
-    let Ok(Some(schema_entity)) = entity_named(db, client, entity) else {
+) -> Vec<Selectable> {
+    let Some(schema_entity) = entity_named(db, client, entity) else {
         return Vec::new();
     };
-    let candidates: Vec<EntityName> = match schema_entity.definition.item.item.reference() {
+    let refinements = refinement_candidates(db, client, entity, schema_entity)
+        .into_iter()
+        .filter_map(|target| refinement_to(db, client, entity, target));
+    let input_fields =
+        input_fields(schema_entity).map(|field| input_field_selectable(entity, field));
+    let typename = match typename_selectable(schema_entity) {
+        TypenameSelectable::Present => typename(entity).wrap_some(),
+        TypenameSelectable::Absent => None,
+    };
+    schema_entity_fields(schema_entity)
+        .map(|field| field_selectable(entity, field))
+        .chain(input_fields)
+        .chain(refinements)
+        .chain(typename)
+        .collect()
+}
+
+/// The types `entity` has a refinement to when they are object types: the members of a
+/// union, and the object types that implement an interface.
+pub(crate) fn refinement_candidates<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    schema_entity: &SchemaEntity,
+) -> Vec<EntityName> {
+    match schema_entity.definition.item.item.reference() {
         TypeDefinition::Union(_) => union_members(schema_entity).into_iter().collect(),
         TypeDefinition::Interface(_) => object_types_implementing(db, client, entity).clone(),
         TypeDefinition::Scalar(_)
         | TypeDefinition::Object(_)
         | TypeDefinition::Enum(_)
         | TypeDefinition::InputObject(_) => Vec::new(),
-    };
-    let refinements = candidates.into_iter().filter_map(|target| {
-        refinement_to(db, client, target)
-            .ok()
-            .flatten()
-            .map(|refinement| (refinement_name(target), refinement))
-    });
-    let input_fields = input_fields(schema_entity).map(|field| {
-        (
-            field.item.item.name.item.0.to::<SelectableName>(),
-            input_field_selectable(field),
-        )
-    });
-    let typename = match typename_selectable(schema_entity) {
-        TypenameSelectable::Present => (TYPENAME.intern().to(), typename()).wrap_some(),
-        TypenameSelectable::Absent => None,
-    };
-    schema_entity_fields(schema_entity)
-        .map(|field| (field.item.item.name.item.0, field_selectable(field)))
-        .chain(input_fields)
-        .chain(refinements)
-        .chain(typename)
-        .collect()
+    }
 }
 
 /// Whether a type has the `__typename` selectable.
@@ -489,18 +290,19 @@ fn typename_selectable(schema_entity: &SchemaEntity) -> TypenameSelectable {
     }
 }
 
-/// `__typename`: a field of type `String!` that the schema text does not define.
-fn typename() -> ProtocolSelectable<GraphQLSelectableData> {
-    ProtocolSelectable {
+/// `__typename` on `entity`: a field of type `String!` that the schema text does not define.
+fn typename(entity: EntityName) -> Selectable {
+    Selectable {
+        name: TYPENAME.intern().to(),
+        parent_entity: entity,
         description: None,
-        target: Wrapper::Inner(STRING.intern().to()),
         definition: None,
-        data: GraphQLSelectableData::Field,
+        target: SelectableTarget::Parsed(Wrapper::Inner(STRING.intern().to())).wrap_some(),
     }
 }
 
 /// `as<target>`.
-fn refinement_name(target: EntityName) -> SelectableName {
+pub(crate) fn refinement_name(target: EntityName) -> SelectableName {
     format!("{REFINEMENT_PREFIX}{target}").intern().to()
 }
 

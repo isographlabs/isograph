@@ -9,7 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
     NetworkProtocol,
 };
-use crate::{ArtifactPath, ClientId, IsographDb, ProtocolEntity, ProtocolSelectable};
+use crate::{ArtifactPath, ClientId, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -59,9 +59,6 @@ impl HostLanguage for TestHostLanguage {
 pub(crate) struct TestNetworkProtocol;
 
 impl NetworkProtocol for TestNetworkProtocol {
-    type EntityData = ();
-    type SelectableData = ();
-    type LookupError = Infallible;
     type SchemaFileError = Infallible;
     type ArgumentError = Infallible;
 
@@ -100,28 +97,28 @@ impl NetworkProtocol for TestNetworkProtocol {
         Vec::new()
     }
 
-    fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    fn entities<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _name: EntityName,
-    ) -> Result<Option<ProtocolEntity<()>>, Infallible> {
-        None.wrap_ok()
+    ) -> Vec<crate::Entity> {
+        Vec::new()
     }
 
-    fn selectable<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    fn selectables_named<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _entity: EntityName,
         _selectable: SelectableName,
-    ) -> Result<Option<ProtocolSelectable<()>>, Infallible> {
-        None.wrap_ok()
+    ) -> Vec<crate::Selectable> {
+        Vec::new()
     }
 
     fn selectables<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _entity: EntityName,
-    ) -> Vec<(SelectableName, ProtocolSelectable<()>)> {
+    ) -> Vec<crate::Selectable> {
         Vec::new()
     }
 }

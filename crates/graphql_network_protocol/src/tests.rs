@@ -3,19 +3,18 @@ use std::path::Path;
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileMembership, IncludeFile, IsographDb,
-    NetworkProtocol, ProtocolSelectable, UnionWrapper, Wrapper, WrapperVariant,
-    compiler_errors_in_file, iso_literal_validation_errors_in_file, schema_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, FileMembership, IncludeFile,
+    IsographDb, NetworkProtocol, Selectable, SelectableTarget, UnionWrapper, Wrapper,
+    WrapperVariant, compiler_errors_in_file, iso_literal_validation_errors_in_file,
+    schema_file_paths,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 use span::Span;
 
 use crate::{
-    EntityLookupError, GraphQLCompositeData, GraphQLEntityData, GraphQLNetworkProtocol,
-    GraphQLSelectableData, GraphQLSelectableLookupError, SelectableLookupError, entity_named,
-    graphql_entity, graphql_schema_file_errors, graphql_selectable, graphql_selectables,
-    parsed_schema_file, selectable_named,
+    GraphQLNetworkProtocol, SchemaEntity, entity_named, fields_named, graphql_entities,
+    graphql_schema_file_errors, graphql_selectables, graphql_selectables_named, parsed_schema_file,
 };
 
 struct GraphQLProfile;
@@ -78,17 +77,46 @@ fn located_in(file: &str, contents: &str, context: &str, name: &str) -> Definiti
     }
 }
 
-fn entity_error(db: &Db, name: &str) -> EntityLookupError {
+/// The type named `name`, which the fixture defines exactly once.
+fn unique(db: &Db, name: &str) -> SchemaEntity {
     entity_named(db, CLIENT, entity(name))
-        .clone()
-        .expect_err("the fixture makes this lookup fail")
+        .cloned()
+        .expect("the fixture defines this type exactly once")
 }
 
-fn field(db: &Db, parent: &str, name: &str) -> ProtocolSelectable<GraphQLSelectableData> {
-    graphql_selectable(db, CLIENT, entity(parent), selectable(name))
+/// Each schema file error message of `file` and the text its span covers.
+fn schema_file_errors(db: &Db, file: &str, contents: &str) -> Vec<(String, String)> {
+    graphql_schema_file_errors(db, CLIENT, path(file))
         .clone()
-        .expect("the fixture defines this selectable without error")
-        .expect("the fixture defines this selectable")
+        .expect("the test inserted the file")
+        .into_iter()
+        .map(|error| {
+            (
+                error.item.to_string(),
+                contents[error.location.as_usize_range()].to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The selectable named `name` on `parent`, which the fixture defines exactly once.
+fn field(db: &Db, parent: &str, name: &str) -> Selectable {
+    match graphql_selectables_named(db, CLIENT, entity(parent), selectable(name)).as_slice() {
+        [selectable] => selectable.clone(),
+        [] | [_, _, ..] => panic!("the fixture defines `{parent}.{name}` exactly once"),
+    }
+}
+
+fn parsed(wrapper: Wrapper<EntityName>) -> Option<SelectableTarget> {
+    SelectableTarget::Parsed(wrapper).wrap_some()
+}
+
+/// The names of every selectable of `parent`, in order.
+fn selectable_names(db: &Db, parent: &str) -> Vec<String> {
+    graphql_selectables(db, CLIENT, entity(parent))
+        .iter()
+        .map(|selectable| selectable.name.to_string())
+        .collect()
 }
 
 fn nullable(variant: WrapperVariant<EntityName>) -> Wrapper<EntityName> {
@@ -154,20 +182,9 @@ fn parsed_schema_file_parses_the_clients_buffer_and_is_none_without_text() {
             .len()
     };
     assert_eq!(definitions(CLIENT), 1);
-    assert!(
-        entity_named(&db, CLIENT, entity("Open"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
-    assert_eq!(
-        entity_named(&db, CLIENT, entity("Disk")).clone(),
-        None.wrap_ok()
-    );
-    assert!(
-        entity_named(&db, ClientId(2), entity("Disk"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
+    assert!(entity_named(&db, CLIENT, entity("Open")).is_some());
+    assert_eq!(entity_named(&db, CLIENT, entity("Disk")), None);
+    assert!(entity_named(&db, ClientId(2), entity("Disk")).is_some());
     assert_eq!(
         parsed_schema_file(&db, CLIENT, path("missing.graphql")).clone(),
         None
@@ -200,41 +217,6 @@ fn a_failed_schema_definition_is_one_schema_file_error_on_its_span() {
 }
 
 #[test]
-fn an_id_field_whose_type_is_not_id_non_null_is_an_error_on_its_type() {
-    let text = "type A { id: String }\ntype B { id: ID }\ninterface C { id: [ID!] }\nextend type D { id: Int }\ntype E { id: ID! }\ninput F { id: Int }\ntype D { x: Int }";
-    let db = db_with(&[("a.graphql", text)]);
-    assert_eq!(
-        graphql_schema_file_errors(&db, CLIENT, path("a.graphql"))
-            .clone()
-            .expect("the test inserted the file")
-            .iter()
-            .map(|error| (
-                error.item.to_string(),
-                &text[error.location.as_usize_range()]
-            ))
-            .collect::<Vec<_>>(),
-        vec![
-            (
-                "The `id` field on `A` must have type `ID!`.".to_owned(),
-                "String"
-            ),
-            (
-                "The `id` field on `B` must have type `ID!`.".to_owned(),
-                "ID"
-            ),
-            (
-                "The `id` field on `C` must have type `ID!`.".to_owned(),
-                "[ID!]"
-            ),
-            (
-                "The `id` field on `D` must have type `ID!`.".to_owned(),
-                "Int"
-            ),
-        ]
-    );
-}
-
-#[test]
 fn a_definition_merges_with_extensions_in_any_order_and_file() {
     for files in [
         [
@@ -247,144 +229,156 @@ fn a_definition_merges_with_extensions_in_any_order_and_file() {
         ],
     ] {
         let db = db_with(&files);
-        let user = entity_named(&db, CLIENT, entity("User"))
-            .clone()
-            .expect("User parses")
-            .expect("User is defined");
+        let user = unique(&db, "User");
         assert_eq!(user.extensions.len(), 1, "{files:?}");
         assert_ne!(user.definition.path, user.extensions[0].path, "{files:?}");
-        let extension_file = user.extensions[0].path;
         assert_eq!(
-            selectable_named(&db, CLIENT, entity("User"), selectable("name"))
-                .clone()
-                .expect("name parses")
-                .map(|field| field.path),
-            extension_file.wrap_some(),
+            fields_named(&db, CLIENT, entity("User"), selectable("name"))
+                .iter()
+                .map(|field| field.path)
+                .collect::<Vec<_>>(),
+            vec![user.extensions[0].path],
             "{files:?}"
         );
-        assert!(
-            selectable_named(&db, CLIENT, entity("User"), selectable("id"))
-                .clone()
-                .is_ok_and(|f| f.is_some())
+        assert_eq!(
+            fields_named(&db, CLIENT, entity("User"), selectable("id")).len(),
+            1,
+            "{files:?}"
         );
+        assert_eq!(selectable_names(&db, "User"), ["id", "name", "__typename"]);
     }
 }
 
 #[test]
-fn two_definitions_are_a_duplicate_of_that_entity_only() {
-    let db = db_with(&[
-        ("a.graphql", "type User { a: A } type Query { a: A }"),
-        ("b.graphql", "type User { b: B }"),
-    ]);
-    let EntityLookupError::DuplicateDefinition(duplicate) = entity_error(&db, "User") else {
-        panic!("expected a duplicate definition");
-    };
-    assert_eq!(duplicate.first.path, path("a.graphql"));
-    assert_eq!(duplicate.second.path, path("b.graphql"));
-    assert!(
-        entity_named(&db, CLIENT, entity("Query"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
+fn a_type_defined_twice_is_two_entities_and_an_error_on_each_definition() {
+    let a = "type User { a: A } type Query { a: A }";
+    let b = "type User { b: B }";
+    let db = db_with(&[("a.graphql", a), ("b.graphql", b)]);
+    assert_eq!(
+        graphql_entities(&db, CLIENT, entity("User")).clone(),
+        vec![
+            Entity {
+                name: entity("User"),
+                definition: located("a.graphql", a, "User"),
+            },
+            Entity {
+                name: entity("User"),
+                definition: located("b.graphql", b, "User"),
+            },
+        ]
     );
+    assert_eq!(entity_named(&db, CLIENT, entity("User")), None);
+    assert!(graphql_selectables(&db, CLIENT, entity("User")).is_empty());
+    let duplicate = (
+        "Type `User` is defined more than once in the schema.",
+        "User",
+    );
+    assert_eq!(
+        schema_file_errors(&db, "a.graphql", a),
+        messages(&[duplicate])
+    );
+    assert_eq!(
+        schema_file_errors(&db, "b.graphql", b),
+        messages(&[duplicate])
+    );
+    assert_eq!(graphql_entities(&db, CLIENT, entity("Query")).len(), 1);
 
-    let one_file = db_with(&[("a.graphql", "type User { a: A } type User { b: B }")]);
-    assert!(matches!(
-        entity_error(&one_file, "User"),
-        EntityLookupError::DuplicateDefinition(_)
-    ));
+    let text = "type User { a: A } type User { b: B }";
+    let one_file = db_with(&[("a.graphql", text)]);
+    assert_eq!(
+        schema_file_errors(&one_file, "a.graphql", text),
+        messages(&[duplicate, duplicate])
+    );
 }
 
 #[test]
-fn an_extension_without_a_definition_or_of_another_kind_is_an_error_of_that_entity() {
-    let db = db_with(&[("a.graphql", "extend type User { a: A } type Other { a: A }")]);
-    assert!(matches!(
-        entity_error(&db, "User"),
-        EntityLookupError::ExtensionWithoutDefinition(_)
-    ));
-    assert!(
-        entity_named(&db, CLIENT, entity("Other"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
+fn an_extension_without_a_definition_or_of_another_kind_is_an_error_on_its_name() {
+    let text = "extend type User { a: A } type Other { a: A }";
+    let db = db_with(&[("a.graphql", text)]);
+    assert_eq!(
+        schema_file_errors(&db, "a.graphql", text),
+        messages(&[("Type `User` is extended but never defined.", "User")])
     );
+    assert!(graphql_entities(&db, CLIENT, entity("User")).is_empty());
+    assert!(entity_named(&db, CLIENT, entity("Other")).is_some());
 
-    let mismatch = db_with(&[("a.graphql", "type User { a: A } extend input User { b: B }")]);
-    assert!(matches!(
-        entity_error(&mismatch, "User"),
-        EntityLookupError::ExtensionKindMismatch(_)
-    ));
+    let text = "type User { a: A } extend input User { b: B }";
+    let mismatch = db_with(&[("a.graphql", text)]);
+    let errors = graphql_schema_file_errors(&mismatch, CLIENT, path("a.graphql"))
+        .clone()
+        .expect("the test inserted the file");
+    assert_eq!(
+        errors
+            .iter()
+            .map(|error| (error.item.to_string(), error.location))
+            .collect::<Vec<_>>(),
+        vec![(
+            "An extension of `User` is not the kind of type `User` is defined as.".to_owned(),
+            located_in("a.graphql", text, "User { b", "User").span
+        )]
+    );
+    assert!(unique(&mismatch, "User").extensions.is_empty());
+    assert_eq!(selectable_names(&mismatch, "User"), ["a", "__typename"]);
 }
 
 #[test]
-fn a_broken_definition_fails_only_lookups_of_its_name() {
+fn a_definition_that_does_not_parse_is_not_defined_and_the_others_are() {
     let db = db_with(&[
         ("a.graphql", "type User { a: ! }"),
         ("b.graphql", "type Query { user: User }"),
     ]);
-    let EntityLookupError::Syntax(syntax) = entity_error(&db, "User") else {
-        panic!("expected a syntax error");
-    };
-    assert_eq!(syntax.failed.path, path("a.graphql"));
-    assert!(
-        entity_named(&db, CLIENT, entity("Query"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
+    assert!(graphql_entities(&db, CLIENT, entity("User")).is_empty());
+    assert!(entity_named(&db, CLIENT, entity("Query")).is_some());
     assert_eq!(
         field(&db, "Query", "user").target,
-        nullable(WrapperVariant::Inner(entity("User")))
+        parsed(nullable(WrapperVariant::Inner(entity("User"))))
     );
 
     let same_file = db_with(&[("a.graphql", "type Broken { a: ! } type User { id: ID! }")]);
-    assert!(
-        entity_named(&same_file, CLIENT, entity("User"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
+    assert!(entity_named(&same_file, CLIENT, entity("User")).is_some());
 }
 
 #[test]
-fn missing_names_are_none() {
+fn a_name_the_schema_does_not_define_has_no_definition() {
     let db = db_with(&[(
         "a.graphql",
         "type User { id: ID! } type Query { a: Missing }",
     )]);
-    assert_eq!(
-        entity_named(&db, CLIENT, entity("Nobody")).clone(),
-        None.wrap_ok()
-    );
-    assert_eq!(
-        entity_named(&db, CLIENT, entity("Missing")).clone(),
-        None.wrap_ok()
-    );
-    assert_eq!(
-        selectable_named(&db, CLIENT, entity("User"), selectable("nope")).clone(),
-        None.wrap_ok()
-    );
+    assert!(graphql_entities(&db, CLIENT, entity("Nobody")).is_empty());
+    assert!(graphql_entities(&db, CLIENT, entity("Missing")).is_empty());
+    assert!(graphql_selectables_named(&db, CLIENT, entity("User"), selectable("nope")).is_empty());
+    assert!(graphql_selectables_named(&db, CLIENT, entity("Nobody"), selectable("id")).is_empty());
+    assert!(graphql_selectables(&db, CLIENT, entity("Nobody")).is_empty());
     assert_eq!(
         field(&db, "Query", "a").target,
-        nullable(WrapperVariant::Inner(entity("Missing")))
+        parsed(nullable(WrapperVariant::Inner(entity("Missing"))))
     );
 }
 
 #[test]
-fn a_field_defined_twice_is_an_error_of_that_field_only() {
-    let db = db_with(&[(
-        "a.graphql",
-        "type User { id: ID! other: Int } extend type User { id: ID }",
-    )]);
-    assert!(matches!(
-        selectable_named(&db, CLIENT, entity("User"), selectable("id")).clone(),
-        Err(SelectableLookupError::DuplicateField(_))
-    ));
-    assert!(
-        selectable_named(&db, CLIENT, entity("User"), selectable("other"))
-            .clone()
-            .is_ok_and(|f| f.is_some())
+fn a_field_defined_twice_is_two_selectables_and_an_error_on_each_definition() {
+    let text = "type User { id: ID! other: Int } extend type User { id: ID }";
+    let db = db_with(&[("a.graphql", text)]);
+    assert_eq!(
+        graphql_selectables_named(&db, CLIENT, entity("User"), selectable("id")).len(),
+        2
+    );
+    assert_eq!(
+        graphql_selectables_named(&db, CLIENT, entity("User"), selectable("other")).len(),
+        1
+    );
+    let duplicate = (
+        "Field `User.id` is defined more than once in the schema.",
+        "id",
+    );
+    assert_eq!(
+        schema_file_errors(&db, "a.graphql", text),
+        messages(&[duplicate, duplicate])
     );
 }
 
 #[test]
-fn an_editor_buffer_that_breaks_a_type_breaks_it_for_that_client_only() {
+fn an_editor_buffer_that_breaks_a_type_removes_it_for_that_client_only() {
     let mut db = db_with(&[("a.graphql", "type User { id: ID! }")]);
     db.set_editor_buffer(
         CLIENT,
@@ -392,50 +386,28 @@ fn an_editor_buffer_that_breaks_a_type_breaks_it_for_that_client_only() {
         SCHEMA_FILE,
         "type User { id: ! }".to_owned(),
     );
-    assert!(matches!(
-        entity_error(&db, "User"),
-        EntityLookupError::Syntax(_)
-    ));
-    assert!(
-        entity_named(&db, ClientId(2), entity("User"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
+    assert!(graphql_entities(&db, CLIENT, entity("User")).is_empty());
+    assert_eq!(graphql_entities(&db, ClientId(2), entity("User")).len(), 1);
 }
 
 #[test]
-fn graphql_entity_data_follows_the_kind_of_type() {
+fn every_kind_of_type_is_an_entity_located_at_its_name() {
     let schema = "scalar ID enum E { A } input I { a: Int } union U = T \
-        interface Node { id: ID! } type T implements Node { id: ID! } \
-        extend type T implements Other";
+        interface Node { id: ID! } type T implements Node { id: ID! }";
     let db = db_with(&[("a.graphql", schema)]);
-    let data = |name: &str| {
-        graphql_entity(&db, CLIENT, entity(name))
-            .clone()
-            .expect("the fixture parses")
-            .expect("the fixture defines the type")
-            .data
-    };
-    assert_eq!(data("ID"), GraphQLEntityData::Scalar(entity("ID")));
-    assert_eq!(data("E"), GraphQLEntityData::Enum);
-    assert_eq!(data("I"), GraphQLEntityData::InputObject);
-    assert_eq!(data("U"), GraphQLEntityData::Union);
+    for name in ["ID", "E", "I", "U", "Node"] {
+        assert_eq!(
+            graphql_entities(&db, CLIENT, entity(name)).len(),
+            1,
+            "{name}"
+        );
+    }
     assert_eq!(
-        data("Node"),
-        GraphQLEntityData::Interface(GraphQLCompositeData { interfaces: vec![] })
-    );
-    assert_eq!(
-        data("T"),
-        GraphQLEntityData::Object(GraphQLCompositeData {
-            interfaces: vec![entity("Node"), entity("Other")],
-        })
-    );
-    assert_eq!(
-        graphql_entity(&db, CLIENT, entity("T"))
-            .clone()
-            .expect("T parses")
-            .map(|t| t.definition),
-        located_in("a.graphql", schema, "T implements", "T").wrap_some()
+        graphql_entities(&db, CLIENT, entity("T")).clone(),
+        vec![Entity {
+            name: entity("T"),
+            definition: located_in("a.graphql", schema, "T implements", "T"),
+        }]
     );
 }
 
@@ -446,29 +418,32 @@ fn a_field_targets_its_type_as_a_wrapper() {
     let pets = field(&db, "Query", "pets");
     assert_eq!(
         pets.target,
-        Wrapper::List(Wrapper::Inner(entity("Pet")).boxed())
+        parsed(Wrapper::List(Wrapper::Inner(entity("Pet")).boxed()))
     );
-    assert_eq!(pets.data, GraphQLSelectableData::Field);
+    assert_eq!(pets.parent_entity, entity("Query"));
     assert_eq!(
         pets.definition,
         located("a.graphql", schema, "pets").wrap_some()
     );
     assert_eq!(
         field(&db, "Query", "pet").target,
-        nullable(WrapperVariant::Inner(entity("Pet")))
+        parsed(nullable(WrapperVariant::Inner(entity("Pet"))))
     );
     assert_eq!(
         field(&db, "Query", "maybe").target,
-        nullable(WrapperVariant::List(
+        parsed(nullable(WrapperVariant::List(
             nullable(WrapperVariant::Inner(entity("Pet"))).boxed()
-        ))
+        )))
     );
     let id = field(&db, "Query", "id");
-    assert_eq!(id.target, Wrapper::Inner(entity("ID")));
+    assert_eq!(id.target, parsed(Wrapper::Inner(entity("ID"))));
     assert_eq!(
         id.description.map(|d| d.to_string()),
         "Its id.".to_owned().wrap_some()
     );
+    let typename = field(&db, "Query", "__typename");
+    assert_eq!(typename.target, parsed(Wrapper::Inner(entity("String"))));
+    assert_eq!(typename.definition, None);
 }
 
 #[test]
@@ -477,25 +452,21 @@ fn a_union_refines_to_each_object_member_of_its_definition_and_extensions() {
     let extension = "extend union U = C";
     let db = db_with(&[("a.graphql", schema), ("b.graphql", extension)]);
     let as_a = field(&db, "U", "asA");
-    assert_eq!(as_a.data, GraphQLSelectableData::Refinement);
-    assert_eq!(as_a.target, nullable(WrapperVariant::Inner(entity("A"))));
+    assert_eq!(
+        as_a.target,
+        parsed(nullable(WrapperVariant::Inner(entity("A"))))
+    );
     assert_eq!(
         as_a.definition,
         located_in("a.graphql", schema, "A {", "A").wrap_some()
     );
     assert_eq!(
         field(&db, "U", "asC").target,
-        nullable(WrapperVariant::Inner(entity("C")))
+        parsed(nullable(WrapperVariant::Inner(entity("C"))))
     );
+    assert!(graphql_selectables_named(&db, CLIENT, entity("U"), selectable("asD")).is_empty());
     assert_eq!(
-        graphql_selectable(&db, CLIENT, entity("U"), selectable("asD")).clone(),
-        None.wrap_ok()
-    );
-    assert_eq!(
-        graphql_selectables(&db, CLIENT, entity("U"))
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .collect::<Vec<_>>(),
+        selectable_names(&db, "U"),
         ["asA", "asB", "asC", "__typename"]
     );
 }
@@ -512,88 +483,71 @@ fn an_interface_refines_to_each_object_implementing_it_and_not_to_interfaces() {
     ]);
     assert_eq!(
         field(&db, "Node", "asPet").target,
-        nullable(WrapperVariant::Inner(entity("Pet")))
+        parsed(nullable(WrapperVariant::Inner(entity("Pet"))))
     );
     assert_eq!(
         field(&db, "Node", "asOwner").target,
-        nullable(WrapperVariant::Inner(entity("Owner")))
+        parsed(nullable(WrapperVariant::Inner(entity("Owner"))))
+    );
+    assert!(
+        graphql_selectables_named(&db, CLIENT, entity("Node"), selectable("asNamed")).is_empty()
     );
     assert_eq!(
-        graphql_selectable(&db, CLIENT, entity("Node"), selectable("asNamed")).clone(),
-        None.wrap_ok()
-    );
-    assert_eq!(
-        graphql_selectables(&db, CLIENT, entity("Node"))
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .collect::<Vec<_>>(),
+        selectable_names(&db, "Node"),
         ["id", "asOwner", "asPet", "__typename"]
     );
 }
 
 #[test]
-fn a_broken_refinement_target_fails_that_refinement_only() {
+fn a_union_member_that_does_not_parse_has_no_refinement() {
     let db = db_with(&[(
         "a.graphql",
         "union U = A | B type A { a: ! } type B { b: Int }",
     )]);
-    assert!(matches!(
-        graphql_selectable(&db, CLIENT, entity("U"), selectable("asA")).clone(),
-        Err(GraphQLSelectableLookupError::RefinementTarget(_))
-    ));
-    assert!(
-        graphql_selectable(&db, CLIENT, entity("U"), selectable("asB"))
-            .clone()
-            .is_ok_and(|s| s.is_some())
-    );
-    assert_eq!(
-        graphql_selectables(&db, CLIENT, entity("U"))
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .collect::<Vec<_>>(),
-        ["asB", "__typename"]
-    );
+    assert!(graphql_selectables_named(&db, CLIENT, entity("U"), selectable("asA")).is_empty());
+    assert_eq!(selectable_names(&db, "U"), ["asB", "__typename"]);
 }
 
 #[test]
-fn a_field_named_like_a_refinement_collides_with_it() {
-    let db = db_with(&[(
-        "a.graphql",
-        "interface I { asPet: Pet other: Int } type Pet implements I { asPet: Pet other: Int }",
-    )]);
-    assert!(matches!(
-        graphql_selectable(&db, CLIENT, entity("I"), selectable("asPet")).clone(),
-        Err(GraphQLSelectableLookupError::RefinementCollision(_))
-    ));
-    assert!(
-        graphql_selectable(&db, CLIENT, entity("I"), selectable("other"))
-            .clone()
-            .is_ok_and(|s| s.is_some())
+fn a_field_named_like_a_refinement_is_two_selectables_and_an_error_on_the_field() {
+    let text =
+        "interface I { asPet: Pet other: Int } type Pet implements I { asPet: Pet other: Int }";
+    let db = db_with(&[("a.graphql", text)]);
+    assert_eq!(
+        graphql_selectables_named(&db, CLIENT, entity("I"), selectable("asPet")).len(),
+        2
+    );
+    assert_eq!(
+        graphql_selectables_named(&db, CLIENT, entity("I"), selectable("other")).len(),
+        1
+    );
+    let errors = graphql_schema_file_errors(&db, CLIENT, path("a.graphql"))
+        .clone()
+        .expect("the test inserted the file");
+    assert_eq!(
+        errors
+            .iter()
+            .map(|error| (error.item.to_string(), error.location))
+            .collect::<Vec<_>>(),
+        vec![(
+            "Field `I.asPet` is defined in the schema and is also a refinement.".to_owned(),
+            located("a.graphql", text, "asPet").span
+        )]
     );
 }
 
 #[test]
 fn scalars_are_entities_and_the_selectables_of_a_broken_type_are_empty() {
     let db = db_with(&[("a.graphql", "scalar String type Broken { a: ! }")]);
-    assert!(
-        graphql_entity(&db, CLIENT, entity("String"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
+    assert_eq!(graphql_entities(&db, CLIENT, entity("String")).len(), 1);
+    assert!(graphql_selectables(&db, CLIENT, entity("String")).is_empty());
     assert!(graphql_selectables(&db, CLIENT, entity("Broken")).is_empty());
 }
 
 #[test]
 fn adding_and_removing_a_schema_file_changes_lookups() {
     let mut db = db_with(&[("a.graphql", "type User { id: ID! }")]);
-    let extensions = |db: &Db| {
-        entity_named(db, CLIENT, entity("User"))
-            .clone()
-            .expect("User parses")
-            .expect("User is defined")
-            .extensions
-            .len()
-    };
+    let extensions = |db: &Db| unique(db, "User").extensions.len();
     assert_eq!(extensions(&db), 0);
     db.insert_disk_file(
         path("b.graphql"),
@@ -612,15 +566,8 @@ fn a_deleted_schema_file_contributes_nothing() {
         ("b.graphql", "type Gone"),
     ]);
     db.remove_disk_file(path("b.graphql"));
-    assert!(
-        entity_named(&db, CLIENT, entity("User"))
-            .clone()
-            .is_ok_and(|e| e.is_some())
-    );
-    assert_eq!(
-        entity_named(&db, CLIENT, entity("Gone")).clone(),
-        None.wrap_ok()
-    );
+    assert!(entity_named(&db, CLIENT, entity("User")).is_some());
+    assert_eq!(entity_named(&db, CLIENT, entity("Gone")), None);
 }
 
 const PET_DEMO_SCHEMA: [(&str, &str); 3] = [
@@ -1037,35 +984,36 @@ fn the_pet_demo_has_no_validation_errors() {
 }
 
 #[test]
-fn an_input_object_field_is_an_input_field_selectable() {
+fn an_input_object_field_is_a_selectable() {
     let schema = "input Filter { and: [Filter!] } extend input Filter { name: String! }";
     let db = db_with(&[("a.graphql", schema)]);
-    let and = field(&db, "Filter", "and");
     assert_eq!(
-        and.target,
-        nullable(WrapperVariant::List(
+        field(&db, "Filter", "and").target,
+        parsed(nullable(WrapperVariant::List(
             Wrapper::Inner(entity("Filter")).boxed()
-        ))
+        )))
     );
-    assert_eq!(and.data, GraphQLSelectableData::InputField);
     assert_eq!(
         field(&db, "Filter", "name").target,
-        Wrapper::Inner(entity("String"))
+        parsed(Wrapper::Inner(entity("String")))
     );
-    assert_eq!(
-        graphql_selectables(&db, CLIENT, entity("Filter"))
-            .iter()
-            .map(|(name, _)| name.dereference())
-            .collect::<Vec<_>>(),
-        vec![selectable("and"), selectable("name")]
-    );
+    assert_eq!(selectable_names(&db, "Filter"), ["and", "name"]);
 }
 
 #[test]
-fn an_input_field_defined_twice_is_an_error() {
-    let db = db_with(&[("a.graphql", "input F { a: Int a: Int }")]);
-    assert!(matches!(
-        graphql_selectable(&db, CLIENT, entity("F"), selectable("a")).clone(),
-        Err(GraphQLSelectableLookupError::DuplicateInputField(_))
-    ));
+fn an_input_field_defined_twice_is_two_selectables_and_an_error_on_each_definition() {
+    let text = "input F { a: Int a: Int }";
+    let db = db_with(&[("a.graphql", text)]);
+    assert_eq!(
+        graphql_selectables_named(&db, CLIENT, entity("F"), selectable("a")).len(),
+        2
+    );
+    let duplicate = (
+        "Input field `F.a` is defined more than once in the schema.",
+        "a",
+    );
+    assert_eq!(
+        schema_file_errors(&db, "a.graphql", text),
+        messages(&[duplicate, duplicate])
+    );
 }

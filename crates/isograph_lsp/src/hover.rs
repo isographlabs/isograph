@@ -49,20 +49,18 @@ fn hover_markdown<TProfile: CompilationProfile>(
     }
 }
 
-fn entity_or_selectable_hover_markdown<TEntityData, TSelectableData>(
-    item: &EntityOrSelectable<TEntityData, TSelectableData>,
-) -> String {
+fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
     match item {
         EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity),
         EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(selectable),
     }
 }
 
-fn entity_hover_markdown<TEntityData>(entity: &Entity<TEntityData>) -> String {
+fn entity_hover_markdown(entity: &Entity) -> String {
     format!("entity **{}**", entity.name)
 }
 
-fn selectable_hover_markdown<TSelectableData>(selectable: &Selectable<TSelectableData>) -> String {
+fn selectable_hover_markdown(selectable: &Selectable) -> String {
     let description = selectable
         .description
         .map(|description| format!("\n\n{description}"))
@@ -471,32 +469,25 @@ mod tests {
         }
     }
 
-    fn pet_owner(
-        target: Option<&str>,
-        description: Option<&str>,
-    ) -> isograph_compiler::Selectable<()> {
+    fn pet_owner(target: Option<&str>, description: Option<&str>) -> isograph_compiler::Selectable {
         isograph_compiler::Selectable {
             name: "owner".intern().to(),
             parent_entity: "Pet".intern().to(),
             description: description.map(|description| description.intern().to()),
             definition: definition().wrap_some(),
-            kind: match target {
-                Some(target) => isograph_compiler::SelectableKind::ClientPointer(
-                    isograph_compiler::ClientPointerTarget::Parsed(
-                        isograph_compiler::Wrapper::Inner(target.intern().to()),
-                    ),
-                ),
-                None => isograph_compiler::SelectableKind::ClientField,
-            },
+            target: target.map(|target| {
+                isograph_compiler::SelectableTarget::Parsed(isograph_compiler::Wrapper::Inner(
+                    target.intern().to(),
+                ))
+            }),
         }
     }
 
     #[test]
     fn entity_hover_names_the_entity() {
-        let entity = isograph_compiler::Entity::<()> {
+        let entity = isograph_compiler::Entity {
             name: "Pet".intern().to(),
             definition: definition(),
-            origin: isograph_compiler::EntityOrigin::Source,
         };
         assert_eq!(entity_hover_markdown(entity.reference()), "entity **Pet**");
     }

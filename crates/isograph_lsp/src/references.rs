@@ -7,7 +7,7 @@ use isograph_parser::resolve_offset;
 use prelude::Postfix;
 use span::Span;
 
-use crate::entity_or_selectable::{ProfileEntityOrSelectable, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::line_index;
 
@@ -57,7 +57,7 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     client: ClientId,
     literal_id: LiteralId,
     cursor: Span,
-) -> Option<ProfileEntityOrSelectable<TProfile>> {
+) -> Option<EntityOrSelectable> {
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
     entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor)?.reference())?.ok()
 }
@@ -65,7 +65,7 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    item: &ProfileEntityOrSelectable<TProfile>,
+    item: &EntityOrSelectable,
 ) -> References {
     let target = item.reference_target();
     References {

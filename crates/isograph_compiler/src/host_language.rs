@@ -6,9 +6,7 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
 use isograph_parser::{ArgumentList, ParsedIsoLiteral, VariableDeclarationList};
 use span::{Span, WithSpan};
 
-use crate::{
-    ArtifactPath, ClientId, IsographDb, ProtocolEntity, ProtocolSelectable, SelectableKey,
-};
+use crate::{ArtifactPath, ClientId, Entity, IsographDb, Selectable, SelectableKey};
 
 /// Byte offset of the iso literal text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -91,14 +89,9 @@ pub trait CompilationProfile: 'static {
     type NetworkProtocol: NetworkProtocol;
 }
 
-/// The way the compiler communicates with the upstream.
+/// A provider of entities and selectables from the project's schema files. The name is legacy:
+/// the core sends no request.
 pub trait NetworkProtocol: Sized + 'static {
-    /// What the protocol records about an entity it defines.
-    type EntityData: Clone + Debug + PartialEq + Eq + 'static;
-    /// What the protocol records about a selectable it defines.
-    type SelectableData: Clone + Debug + PartialEq + Eq + 'static;
-    /// Why the protocol's lookup of an entity or selectable failed.
-    type LookupError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
     /// An error of a selection's argument values.
     type ArgumentError: Clone + Debug + PartialEq + Eq + std::fmt::Display + 'static;
     /// An error the protocol reports for a schema file.
@@ -114,9 +107,10 @@ pub trait NetworkProtocol: Sized + 'static {
         path: RelativePathToSourceFile,
     ) -> Option<Vec<WithSpan<Self::SchemaFileError>>>;
 
-    /// The errors of `arguments`, passed by a selection of the protocol selectable `selectable`
-    /// whose name is at `selection_name`, inside a `field` declaration whose variables are
-    /// `variables`. Spans are relative to the selection's literal.
+    /// The errors of `arguments`, passed by a selection of `selectable` whose name is at
+    /// `selection_name`, inside a `field` declaration whose variables are `variables`. Empty
+    /// when the protocol does not define `selectable`. Spans are relative to the selection's
+    /// literal.
     fn selection_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -137,29 +131,28 @@ pub trait NetworkProtocol: Sized + 'static {
         variables: Option<&WithSpan<VariableDeclarationList>>,
     ) -> Vec<WithSpan<Self::ArgumentError>>;
 
-    /// The entity `name` as the protocol defines it; `Ok(None)` when it defines none.
-    fn entity<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    /// Every definition the protocol has of the entity named `name`.
+    fn entities<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: EntityName,
-    ) -> Result<Option<ProtocolEntity<Self::EntityData>>, Self::LookupError>;
+    ) -> Vec<Entity>;
 
-    /// The selectable `selectable` of `entity` as the protocol defines it; `Ok(None)` when it
-    /// defines none.
-    fn selectable<TProfile: CompilationProfile<NetworkProtocol = Self>>(
+    /// Every definition the protocol has of the selectable named `selectable` on `entity`.
+    fn selectables_named<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         entity: EntityName,
         selectable: SelectableName,
-    ) -> Result<Option<ProtocolSelectable<Self::SelectableData>>, Self::LookupError>;
+    ) -> Vec<Selectable>;
 
-    /// Every selectable the protocol defines on `entity`, by name. A name may repeat;
+    /// Every selectable the protocol defines on `entity`. A name may repeat;
     /// `selectables_for_entity` keeps names defined exactly once.
     fn selectables<TProfile: CompilationProfile<NetworkProtocol = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         entity: EntityName,
-    ) -> Vec<(SelectableName, ProtocolSelectable<Self::SelectableData>)>;
+    ) -> Vec<Selectable>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
