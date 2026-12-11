@@ -31,13 +31,11 @@ pub use database::{
 };
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    LoadableDirectiveParameters, LoadableDirectiveSet, SelectableDeclarationDirectiveSet,
-    SelectionDirectiveSet, directive_set,
+    SelectableDeclarationDirectiveSet, directive_set,
 };
 pub use entrypoint::{
     EntrypointFetch, EntrypointWrapper, ProfileEntityNotFetchableError, ProfileEntrypointFetch,
-    ProfileEntrypointNotFetchableError, ProfileFetchPlan, RootEntities, entity_fetch_plan,
-    entrypoint_fetch_plan,
+    ProfileEntrypointNotFetchableError, ProfileFetchPlan, RootEntities, entrypoint_fetch_plan,
 };
 pub use field_declaration::{FieldDeclaration, field_declaration};
 pub use generation_errors::{QueryGenerationError, iso_literal_generation_errors_in_file};
@@ -84,9 +82,8 @@ pub use selectable_for_path::{
 };
 pub use validation::{
     DuplicateDefinitionError, DuplicateResponseName, EntityNotFetchableError,
-    EntrypointNotFetchableError, InvalidEntityError, LoadableParentNotFetchable,
-    MissingFieldArgument, ProfileLoadableParentNotFetchable, ProfileValidationError, SelectableKey,
-    SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
-    ValidationError, iso_literal_validation_errors_in_file,
+    EntrypointNotFetchableError, InvalidEntityError, MissingFieldArgument, ProfileValidationError,
+    SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+    UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
 };
 pub use wrapper::{Nullability, UnionWrapper, Wrapper, WrapperVariant};

@@ -217,6 +217,7 @@ mod validation_tests {
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
+    use crate::hover::hover_for_position;
     use crate::test_profile::TestProfile;
 
     type ValidationError = ProfileValidationError<TestProfile>;
@@ -266,9 +267,18 @@ mod validation_tests {
             ]
             .concat(),
         );
-        iso_literal_validation_errors_in_file(&db, client(), path("src/a.ts"))
+        errors_of(&db, "src/a.ts", contents)
+    }
+
+    /// Each validation error of `file`, whose text is `contents`, and the text its span covers.
+    fn errors_of(
+        db: &IsographDb<TestProfile>,
+        file: &str,
+        contents: &str,
+    ) -> Vec<(ValidationError, String)> {
+        iso_literal_validation_errors_in_file(db, client(), path(file))
             .clone()
-            .expect("the test inserted src/a.ts")
+            .expect("the test inserted the file")
             .into_iter()
             .map(|error| {
                 (
@@ -528,6 +538,38 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_directive_on_an_entity_is_a_directive_set_error() {
+        let contents = "iso(`entity Owner @bar`)";
+        let db = db_with(&[("src/Owner.ts", contents)]);
+        let errors = errors_of(&db, "src/Owner.ts", contents);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@bar".wrap_vec());
+    }
+
+    #[test]
+    fn an_entity_with_an_invalid_directive_is_still_defined() {
+        let selecting = "iso(`field Owner.x`)";
+        let db = db_with(&[
+            ("src/Owner.ts", "iso(`entity Owner @bar`)"),
+            ("src/x.ts", selecting),
+        ]);
+        assert_eq!(errors_of(&db, "src/x.ts", selecting), vec![]);
+        let owner = lsp_types::Position::new(
+            0,
+            selecting.find("Owner").expect("the fixture names Owner") as u32,
+        );
+        assert_eq!(
+            hover_for_position(&db, client(), path("src/x.ts"), owner).map(|hover| {
+                match hover.contents {
+                    lsp_types::HoverContents::Markup(markup) => markup.value,
+                    contents => panic!("expected markup contents, got {contents:?}"),
+                }
+            }),
+            "entity **Owner**".to_owned().wrap_some()
+        );
+    }
+
+    #[test]
     fn a_directive_on_a_field_declaration_is_an_error_on_the_directive_list() {
         let errors = errors_in("iso(`field Query.Page @updatable { x }`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
@@ -541,6 +583,9 @@ mod validation_tests {
         let errors = errors_in("iso(`field Owner.x { displayName @updatable }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
+        let errors = errors_in("iso(`field Owner.x { displayName @loadable }`)", &[]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
     }
 
     #[test]
@@ -554,11 +599,22 @@ mod validation_tests {
     fn an_unknown_directive_on_an_undefined_selection_is_reported_with_it() {
         let errors = errors_in("iso(`field Owner.x { missing @updatable }`)", &[]);
         assert_eq!(errors.len(), 2);
+        assert_eq!(directive_set_texts(&errors[..1]), "@updatable".wrap_vec());
         assert_eq!(
-            errors[0],
+            errors[1],
             (unknown_selectable("Owner", "missing"), "missing".to_owned())
         );
-        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
+    }
+
+    #[test]
+    fn a_directive_on_a_selection_of_an_undefined_field_is_reported_before_the_unknown_field() {
+        let errors = errors_in("iso(`field Owner.x { missing @loadable }`)", &[]);
+        assert_eq!(errors.len(), 2);
+        assert_eq!(directive_set_texts(&errors[..1]), "@loadable".wrap_vec());
+        assert_eq!(
+            errors[1],
+            (unknown_selectable("Owner", "missing"), "missing".to_owned())
+        );
     }
 
     #[test]
