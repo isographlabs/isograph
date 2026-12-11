@@ -18,15 +18,14 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::merged_selection::UnknownFieldArgument;
 use crate::schema::{Definitions, entity_definitions, selectable_definitions};
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, EntityOrigin, EntityShape, IsographDb,
-    NetworkProtocol, ProfileEntity, SelectableDeclarationDirectiveSet, SelectableKind,
-    directive_set, entity_named, entrypoint_fetch_plan, field_declaration,
-    parsed_iso_literals_in_file, selectable_named,
+    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, NetworkProtocol,
+    SelectableDeclarationDirectiveSet, SelectableKind, directive_set, field_declaration,
+    parsed_iso_literals_in_file,
 };
 
 /// A reference in an iso literal that the source declarations do not satisfy.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ValidationError<TNotFetchable: std::fmt::Display, TArgumentError: std::fmt::Display> {
+pub enum ValidationError<TArgumentError: std::fmt::Display> {
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -36,19 +35,9 @@ pub enum ValidationError<TNotFetchable: std::fmt::Display, TArgumentError: std::
     #[error("{0}")]
     SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
     #[error("{0}")]
-    EntrypointNotFetchable(EntrypointNotFetchableError<TNotFetchable>),
-    #[error("{0}")]
     MissingFieldArgument(MissingFieldArgument),
-    #[error("`{0}` returns a leaf and takes no selection set.")]
-    SelectionSetOnLeaf(SelectableKey),
-    #[error("`{0}` returns an entity with selectables and needs a selection set.")]
-    MissingSelectionSet(SelectableKey),
-    #[error("`{0}` is an input type, which cannot be selected.")]
-    InputTarget(EntityName),
     #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
-    #[error("{0}")]
-    InvalidEntity(InvalidEntityError),
     #[error("{0}")]
     UnknownFieldArgument(UnknownFieldArgument),
     /// The protocol's verdict on a selection's argument values.
@@ -57,31 +46,6 @@ pub enum ValidationError<TNotFetchable: std::fmt::Display, TArgumentError: std::
     /// A directive list that is not one of the sets its position accepts.
     #[error("{0}")]
     DirectiveSet(DeserializationError),
-}
-
-/// An entity that cannot parent a `field` declaration or be the target of its `to` clause.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum InvalidEntityError {
-    #[error(
-        "Invalid parent type. `{0}` is a leaf. You are attempting to define a client field on it. \
-        In order to do so, the parent object must be an object, interface or union."
-    )]
-    LeafParent(EntityName),
-    #[error(
-        "Invalid parent type. `{0}` is an input type. You are attempting to define a client field \
-        on it. In order to do so, the parent object must be an object, interface or union."
-    )]
-    InputParent(EntityName),
-    #[error(
-        "Invalid client pointer target type. `{0}` is a leaf. You are attempting to define a \
-        pointer to it. In order to do so, the type must be an object, interface or union."
-    )]
-    LeafTarget(EntityName),
-    #[error(
-        "Invalid client pointer target type. `{0}` is an input type. You are attempting to define \
-        a pointer to it. In order to do so, the type must be an object, interface or union."
-    )]
-    InputTarget(EntityName),
 }
 
 /// A selection whose response name, its alias or else its name, an earlier selection in the
@@ -124,7 +88,6 @@ pub enum EntityNotFetchableError<TNotFetchable: std::fmt::Display> {
 }
 
 pub type ProfileValidationError<TProfile> = ValidationError<
-    <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::NotFetchable,
     <<TProfile as CompilationProfile>::NetworkProtocol as NetworkProtocol>::ArgumentError,
 >;
 
@@ -293,9 +256,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             None
         }
     };
-    let parent = parent_error(db, client, entity).map(|error| {
-        ValidationError::InvalidEntity(error).with_span(declaration.parent_type.location)
-    });
     let targets = declaration.target_type.iter().flat_map(move |target_type| {
         named_types(target_type.item.reference())
             .into_iter()
@@ -303,7 +263,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     });
     duplicate
         .into_iter()
-        .chain(parent)
         .chain(targets)
         .chain(
             declaration
@@ -322,42 +281,20 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// `InvalidEntityError` when the defined entity `parent` cannot parent a `field` declaration.
-fn parent_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-) -> Option<InvalidEntityError> {
-    let entity = entity_named(db, client, parent).as_ref().ok()?;
-    match target_shape::<TProfile>(entity) {
-        TargetShape::Composite => None,
-        TargetShape::Leaf => InvalidEntityError::LeafParent(parent).wrap_some(),
-        TargetShape::Input => InvalidEntityError::InputParent(parent).wrap_some(),
-    }
-}
-
-/// The error of `name`, a type a `to` clause names: undefined, or not an entity a pointer can
-/// point to.
+/// `UnknownEntity` on `name`, a type a `to` clause names, when it is not defined.
 fn pointer_target_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ProfileValidationError<TProfile>>> {
-    let target = name.item.0;
-    if let EntityDefinedness::Undefined = entity_definedness(db, client, target) {
-        return ValidationError::UnknownEntity(UnknownEntityError(target))
-            .with_span(name.location)
-            .wrap_some();
+    match entity_definedness(db, client, name.item.0) {
+        EntityDefinedness::Undefined => {
+            ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
+                .with_span(name.location)
+                .wrap_some()
+        }
+        EntityDefinedness::Defined => None,
     }
-    let entity = entity_named(db, client, target).as_ref().ok()?;
-    let error = match target_shape::<TProfile>(entity) {
-        TargetShape::Composite => return None,
-        TargetShape::Leaf => InvalidEntityError::LeafTarget(target),
-        TargetShape::Input => InvalidEntityError::InputTarget(target),
-    };
-    ValidationError::InvalidEntity(error)
-        .with_span(name.location)
-        .wrap_some()
 }
 
 /// Every named type in `annotation`, in source order.
@@ -384,8 +321,7 @@ fn list_named_types(list: &ListTypeAnnotation) -> Vec<WithSpan<EntityNameWrapper
         .collect()
 }
 
-/// `entrypoint E.f`: `E` and `E.f` are defined, `E` comes from the protocol, `E.f` is a
-/// `field` declaration, and the protocol can fetch `E`.
+/// `entrypoint E.f`: `E` and `E.f` are defined.
 fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -402,29 +338,13 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
         selectable: declaration.name.item.0,
     };
     match selectable_definitions(db, client, key.entity, key.selectable) {
-        Definitions::Undefined => {
-            return ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                .with_span(declaration.name.location)
-                .wrap_some();
-        }
+        Definitions::Undefined => ValidationError::UnknownSelectable(UnknownSelectableError(key))
+            .with_span(declaration.name.location)
+            .wrap_some(),
         Definitions::Unique(_) | Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
+            None
         }
     }
-    let entity = entity_named(db, client, key.entity).as_ref().ok()?;
-    let selectable = selectable_named(db, client, key.entity, key.selectable)
-        .as_ref()
-        .ok()?;
-    let location = |error: &EntrypointNotFetchableError<_>| match error {
-        EntrypointNotFetchableError::ProtocolSelectable(_) => declaration.name.location,
-        EntrypointNotFetchableError::Entity(_)
-        | EntrypointNotFetchableError::WrappedNotSupported(_) => declaration.parent_type.location,
-    };
-    entrypoint_fetch_plan(db, client, entity, selectable)
-        .err()
-        .map(|error| {
-            let span = location(error.reference());
-            ValidationError::EntrypointNotFetchable(error).with_span(span)
-        })
 }
 
 /// The validation errors of `selection_set`, a selection set on `parent`, in literal-relative
@@ -501,7 +421,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                 };
                 let nested: ValidationErrors<'a, TProfile> =
                     match (selection.selection_set.as_ref(), selectable.target_entity()) {
-                        (None, None) => std::iter::empty().boxed(),
+                        (None, _) => std::iter::empty().boxed(),
                         (Some(nested), None) => std::iter::once(
                             ValidationError::SelectionSetOnFieldWithoutTarget(
                                 SelectionSetOnFieldWithoutTargetError(key),
@@ -509,15 +429,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             .with_span(nested.location),
                         )
                         .boxed(),
-                        (selection_set, Some(target)) => target_errors(
-                            db,
-                            client,
-                            variables,
-                            key,
-                            selection,
-                            selection_set,
-                            target,
-                        ),
+                        (Some(nested), Some(target)) => {
+                            selection_set_errors(db, client, variables, nested, target)
+                        }
                     };
                 arguments.into_iter().chain(nested).boxed()
             }
@@ -531,66 +445,20 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// What a selection of a selectable whose target entity has this shape needs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TargetShape {
-    /// Selected whole: no selection set.
-    Leaf,
-    /// Never selected.
-    Input,
-    /// Selected through a selection set.
-    Composite,
-}
-
-/// The shape of `entity` as a selection's target. A source entity is composite.
-fn target_shape<TProfile: CompilationProfile>(entity: &ProfileEntity<TProfile>) -> TargetShape {
-    match entity.origin.reference() {
-        EntityOrigin::Source => TargetShape::Composite,
-        EntityOrigin::Protocol(data) => match TProfile::NetworkProtocol::entity_shape(data) {
-            EntityShape::Leaf => TargetShape::Leaf,
-            EntityShape::Input => TargetShape::Input,
-            EntityShape::Composite(_) => TargetShape::Composite,
-        },
-    }
-}
-
-/// The errors of `selection`, a selection of `key` whose target entity is `target`, and of its
-/// `selection_set`: the target's shape decides whether it takes one.
-fn target_errors<'a, TProfile: CompilationProfile>(
+/// The errors of `nested`, a selection set on the entity named `target`. Nothing when `target`
+/// is not defined: the declaration that names it reports that.
+fn selection_set_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
-    key: SelectableKey,
-    selection: &'a Selection,
-    selection_set: Option<&'a WithSpan<SelectionSet>>,
+    nested: &'a WithSpan<SelectionSet>,
     target: EntityName,
 ) -> ValidationErrors<'a, TProfile> {
-    let Ok(entity) = entity_named(db, client, target) else {
-        return match (selection_set, entity_definedness(db, client, target)) {
-            (Some(nested), EntityDefinedness::Defined) => {
-                validate_selection_set(db, client, variables, target, nested.item.reference())
-                    .boxed()
-            }
-            (None, _) | (Some(_), EntityDefinedness::Undefined) => std::iter::empty().boxed(),
-        };
-    };
-    match (target_shape::<TProfile>(entity), selection_set) {
-        (TargetShape::Input, _) => {
-            std::iter::once(ValidationError::InputTarget(target).with_span(selection.name.location))
-                .boxed()
-        }
-        (TargetShape::Leaf, None) => std::iter::empty().boxed(),
-        (TargetShape::Leaf, Some(nested)) => {
-            std::iter::once(ValidationError::SelectionSetOnLeaf(key).with_span(nested.location))
-                .boxed()
-        }
-        (TargetShape::Composite, None) => std::iter::once(
-            ValidationError::MissingSelectionSet(key).with_span(selection.name.location),
-        )
-        .boxed(),
-        (TargetShape::Composite, Some(nested)) => {
+    match entity_definedness(db, client, target) {
+        EntityDefinedness::Defined => {
             validate_selection_set(db, client, variables, target, nested.item.reference()).boxed()
         }
+        EntityDefinedness::Undefined => std::iter::empty().boxed(),
     }
 }
 

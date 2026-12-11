@@ -6,7 +6,9 @@ use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
-use isograph_parser::{IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper};
+use isograph_parser::{
+    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
+};
 use prelude::Postfix;
 use regex::Regex;
 use span::WithSpanPostfix;
@@ -45,6 +47,10 @@ pub enum TypeScriptHostError {
     MissingExport {
         suggested_name: SelectableNameWrapper,
     },
+    #[error(
+        "This isograph entity literal must be exported as a named export, for example as `export const {suggested_name}`"
+    )]
+    MissingEntityExport { suggested_name: EntityNameWrapper },
     #[error("Isograph literals must be immediately called, and passed a function")]
     MissingAssociatedFunction,
 }
@@ -102,7 +108,7 @@ impl HostLanguage for TypeScriptHostLanguage {
     }
 
     /// A tagged template call and a missing associated function are located on the literal; a
-    /// missing export is located on the field's name.
+    /// missing export is located on the field's or the entity's name.
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
@@ -112,19 +118,31 @@ impl HostLanguage for TypeScriptHostLanguage {
         if let IsoCall::TaggedTemplate = extraction.context.call {
             errors.push(TypeScriptHostError::MissingParentheses.with_span(span));
         }
-        let parsed_item = parsed.item.as_ref().and_then(item_of);
-        if let Some(IsoLiteralItem::Selectable(selectable)) = parsed_item {
-            if extraction.context.const_export_name.is_none() {
-                errors.push(
-                    TypeScriptHostError::MissingExport {
-                        suggested_name: selectable.name.item,
-                    }
-                    .with_span(selectable.name.location.with_offset(span.start)),
-                );
+        match parsed.item.as_ref().and_then(item_of) {
+            Some(IsoLiteralItem::Selectable(selectable)) => {
+                if extraction.context.const_export_name.is_none() {
+                    errors.push(
+                        TypeScriptHostError::MissingExport {
+                            suggested_name: selectable.name.item,
+                        }
+                        .with_span(selectable.name.location.with_offset(span.start)),
+                    );
+                }
+                if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
+                    errors.push(TypeScriptHostError::MissingAssociatedFunction.with_span(span));
+                }
             }
-            if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
-                errors.push(TypeScriptHostError::MissingAssociatedFunction.with_span(span));
+            Some(IsoLiteralItem::Entity(entity)) => {
+                if extraction.context.const_export_name.is_none() {
+                    errors.push(
+                        TypeScriptHostError::MissingEntityExport {
+                            suggested_name: entity.name.item,
+                        }
+                        .with_span(entity.name.location.with_offset(span.start)),
+                    );
+                }
             }
+            Some(IsoLiteralItem::Entrypoint(_)) | None => {}
         }
         errors
     }
@@ -401,8 +419,8 @@ mod memo_tests {
         parsed_iso_literal, parsed_iso_literals_in_file, text_through_last_iso_literal,
     };
     use isograph_parser::{
-        AstError, IsoLiteralItem, IsographSemanticToken, ParseError, ParsedIsoLiteral,
-        SelectableNameWrapper, parse_iso_literal,
+        AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
+        ParsedIsoLiteral, SelectableNameWrapper, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::{Span, WithSpanPostfix};
@@ -848,6 +866,27 @@ iso(`entrypoint Query.HomeRoute`)";
             .with_span(name_span(&extraction, "fullName"))
             .wrap_vec()
         );
+    }
+
+    #[test]
+    fn entity_without_export_is_missing_entity_export() {
+        let (_db, _path, extraction, parsed) =
+            one_literal("iso(`entity User`)<{ readonly id: string }>()");
+        assert_eq!(
+            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
+            TypeScriptHostError::MissingEntityExport {
+                suggested_name: EntityNameWrapper("User".intern().to()),
+            }
+            .with_span(name_span(&extraction, "User"))
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn exported_entity_is_valid() {
+        let (_db, _path, extraction, parsed) =
+            one_literal("export const Whatever = iso(`entity User`)<{ readonly id: string }>()");
+        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
     }
 
     #[test]

@@ -514,28 +514,6 @@ fn an_entrypoint_that_selects_nothing_from_the_server_is_empty() {
 }
 
 #[test]
-fn an_entrypoint_on_a_leaf_is_a_validation_error_on_the_parent() {
-    let contents = "iso(`field String.X`)\niso(`entrypoint String.X`)";
-    let db = demo(&[], &[("src/Leaf.ts", contents)], &[]);
-    assert_eq!(
-        validation_errors(&db, "src/Leaf.ts", contents),
-        vec![
-            (
-                "Invalid parent type. `String` is a leaf. You are attempting to define a client \
-                field on it. In order to do so, the parent object must be an object, interface or \
-                union."
-                    .to_owned(),
-                "String".to_owned()
-            ),
-            (
-                "`String` has no selectables, so it cannot be fetched.".to_owned(),
-                "String".to_owned()
-            )
-        ]
-    );
-}
-
-#[test]
 fn a_nested_selection_of_a_root_entity_selects_no_identity() {
     let schema = "scalar ID\nscalar String\ntype Query { id: ID! greeting: String query: Query! tags: [String] }\n";
     let db = project_db(
@@ -727,15 +705,15 @@ fn a_users_typename_merges_with_the_discriminator() {
 }
 
 #[test]
-fn typename_is_a_leaf_without_arguments() {
+fn typename_takes_no_arguments_and_a_selection_set_under_it_selects_on_its_target() {
     let contents = "export const T = iso(`field Query.T { pets { __typename { x } }, viewer { __typename(a: 1) } }`)(() => 1)";
     let db = demo(&[], &[("src/T.ts", contents)], &[]);
     assert_eq!(
         validation_errors(&db, "src/T.ts", contents),
         vec![
             (
-                "`Pet.__typename` returns a leaf and takes no selection set.".to_owned(),
-                "{ x }".to_owned()
+                "Field `String.x` is not defined.".to_owned(),
+                "x".to_owned()
             ),
             (
                 "`Viewer.__typename` takes no argument `a`.".to_owned(),

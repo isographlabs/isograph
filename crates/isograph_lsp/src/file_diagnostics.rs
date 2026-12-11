@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn a_stray_close_parenthesis_is_reported_as_unexpected_close_parenthesis() {
         let diagnostics = diagnostics_of(
-            "export const x = iso(`field Pet.x { id ) }`)(() => 1) iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1)",
+            "export const x = iso(`field Pet.x { id ) }`)(() => 1) export const Pet = iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1)",
         );
         assert_eq!(
             diagnostics
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn an_unknown_directive_is_reported_on_its_directive_list() {
-        let contents = "iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1) export const f = iso(`field Pet.f @component { id }`)(() => 1)";
+        let contents = "export const Pet = iso(`entity Pet`) export const id = iso(`field Pet.id`)(() => 1) export const f = iso(`field Pet.f @component { id }`)(() => 1)";
         let diagnostics = diagnostics_of(contents);
         assert_eq!(diagnostics.len(), 1);
         let start = contents
@@ -209,10 +209,9 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, EntityNotFetchableError, EntrypointNotFetchableError,
-        FileMembership, IncludeFile, IsographDb, ProfileValidationError, SelectableKey,
-        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
-        iso_literal_validation_errors_in_file,
+        ClientId, DuplicateDefinitionError, FileMembership, IncludeFile, IsographDb,
+        ProfileValidationError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+        UnknownEntityError, UnknownSelectableError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -454,13 +453,47 @@ mod validation_tests {
         );
         assert_eq!(
             errors_in("iso(`entrypoint Owner.displayName`)", &[]),
-            (
-                ValidationError::EntrypointNotFetchable(EntrypointNotFetchableError::Entity(
-                    EntityNotFetchableError::SourceEntity(entity("Owner"))
-                )),
-                "Owner".to_owned()
-            )
-                .wrap_vec()
+            vec![]
+        );
+    }
+
+    const PAGE: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name to User`) iso(`field Query.Page { user { name } }`)";
+
+    #[test]
+    fn a_page_and_its_entrypoint_have_no_error() {
+        assert_eq!(
+            errors_in(
+                [PAGE, "iso(`entrypoint Query.Page`)"].join(" ").as_str(),
+                &[]
+            ),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn an_entrypoint_on_a_field_declared_with_to_has_no_error() {
+        assert_eq!(
+            errors_in(
+                [PAGE, "iso(`entrypoint Query.user`)"].join(" ").as_str(),
+                &[]
+            ),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn a_field_declared_with_to_is_selected_with_or_without_a_selection_set() {
+        assert_eq!(
+            errors_in(
+                [
+                    PAGE,
+                    "iso(`field Query.Other { user, user2: user { name { name } } }`)"
+                ]
+                .join(" ")
+                .as_str(),
+                &[]
+            ),
+            vec![]
         );
     }
 
@@ -489,11 +522,11 @@ mod validation_tests {
         let files = [
             (
                 "src/Owner.ts",
-                "iso(`entity Owner`)\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
+                "export const Owner = iso(`entity Owner`)\nexport const displayName = iso(`field Owner.displayName \"How the owner signs.\"`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
             ),
             (
                 "src/Pet.ts",
-                "iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner! { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner! { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
