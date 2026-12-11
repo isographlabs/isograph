@@ -4,7 +4,7 @@ Overview: [overview.md](overview.md).
 
 `libs/isograph-runtime/src/executionPlan.ts` has no test. This step adds `libs/isograph-runtime/test/executionPlan.test.ts`. Each test writes a plan by hand as a fixture, runs it with `executeEntrypoint`, and asserts the order in which fields are constructed, what each field receives, what waits on what, what is constructed when a wait ends, and what is disposed in which order.
 
-The tests call fields that keep the contract (`../plan-iso/i2/contracts.md`). No test asserts what the executor does with a field that breaks it: a field that returns the wrong shape, a plan with a wrong `valueIndex`, a `readerSelectionSet` that ignores `constructed`.
+The tests call fields that keep the contract (`../pico/plan-iso/i2/contracts.md`). No test asserts what the executor does with a field that breaks it: a field that returns the wrong shape, a plan with a wrong `valueIndex`, a `readerSelectionSet` that ignores `constructed`.
 
 The tests run in CI today with no further change: `.github/workflows/js.yml` runs `pnpm --filter @isograph/runtime test`, and the pre-commit hooks run the same command. `libs/isograph-runtime/vitest.config.ts` typechecks the test files with `tsconfig.test.json`.
 

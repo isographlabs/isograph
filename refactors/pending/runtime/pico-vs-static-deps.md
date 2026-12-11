@@ -6,7 +6,7 @@ This doc compares Pico (`libs/pico-js`), where a derived node's dependencies are
 
 Upstream isograph has no dependency graph. The reader walk records every record it visits (`../isograph/libs/isograph-react/src/core/read.ts:155-158`), and `callSubscriptions` re-reads each fragment subscription whose visited records overlap the records a response wrote (`core/subscribe.ts:63-109`). Upstream dependencies are therefore read-time dependencies at record granularity.
 
-Measurements cited below come from `../plan-iso/pico/` and `../pico-js-artifacts/results/`. The heap figures were measured for this doc (method under "Memory").
+Measurements cited below come from `../pico/plan-iso/pico/` and `../pico/pico-js-artifacts/results/`. The heap figures were measured for this doc (method under "Memory").
 
 ## The two shapes
 
@@ -64,7 +64,7 @@ The sketch needs no read tracking, no heights, no `MAYBE_DIRTY`, no verification
 
 `readSource` stores `dependentsStatus`, loads the edge cursor, compares the edge's dependency, and stores the cursor (`libs/pico-js/src/graph/read.ts:763-801`); `readDerived` does the same plus a `firstKnownMarkedDependentEdge` check. With a stable read set this is all v0 pays: the operation counts in `pico-js-performance.md` (Operation counts) show 0.0 million edge-list operations for the current engine's lineage on every stable-dependency workload. The per-read cost is small in absolute terms: a whole update with four tracked reads took 22.7 ns (`failed-experiments.md`, deferred reads).
 
-The only measurement of declared dependencies is draft #1029 (`../pico-js-artifacts/results/dependency-arrays/specialized/summary.txt`). It put `reads`/`mayRead` on top of v0's scheduler and edges, so it measures the declared API running on v0's engine; no engine without tracking was built. Each figure below is how much longer the declared version took than inline reads, with the recorded interval:
+The only measurement of declared dependencies is draft #1029 (`../pico/pico-js-artifacts/results/dependency-arrays/specialized/summary.txt`). It put `reads`/`mayRead` on top of v0's scheduler and edges, so it measures the declared API running on v0's engine; no engine without tracking was built. Each figure below is how much longer the declared version took than inline reads, with the recorded interval:
 
 - On 1, 4 and 16 fixed sources it took +1.7% (-4.2 to +7.1), -0.2% (-2.0 to +1.4) and -8.1% (-9.9 to -6.1).
 - On a 12-node derived chain it took +39.3% (+37.8 to +41.0), on conditional reads through `mayRead` +27.6% (+23.2 to +32.3), and on a projection with 100 subscribers +4.9% (+4.3 to +5.5).
@@ -101,11 +101,11 @@ derivedDisposable(() => {
 derivedDisposable(() => list.items().filter(({ value }) => value.hasBeenFriendedInSession()).length); // friendedCount: one read per item
 ```
 
-A static engine expresses the second as a bind (a node whose value is a node) and the third as a list join, as `../plan-iso/pico/pico-js-dependency-arrays.md` (Joins) designs them. Each costs one or two extra nodes, a height raise when the target is taller, and an API the user writes by hand. #1029's conditional case, the cheapest of these forms, was 27.6% slower than v0.
+A static engine expresses the second as a bind (a node whose value is a node) and the third as a list join, as `../pico/plan-iso/pico/pico-js-dependency-arrays.md` (Joins) designs them. Each costs one or two extra nodes, a height raise when the target is taller, and an API the user writes by hand. #1029's conditional case, the cheapest of these forms, was 27.6% slower than v0.
 
 ### User-written computations outside the plan
 
-Cells are created in field bodies at run time. The compiler sees `selects`; it does not see what a field body's derived cell reads. Declaring those reads is a hand encoding plus a lint rule (`../plan-iso/pico/future-improvements.md`, "a lint rule that enforces hoisted dependency declarations"), and an undeclared read is either stale or needs the A9 fallback.
+Cells are created in field bodies at run time. The compiler sees `selects`; it does not see what a field body's derived cell reads. Declaring those reads is a hand encoding plus a lint rule (`../pico/plan-iso/pico/future-improvements.md`, "a lint rule that enforces hoisted dependency declarations"), and an undeclared read is either stale or needs the A9 fallback.
 
 ### Item plans
 
@@ -165,7 +165,7 @@ This is mutable-state.md as written: the plan is static and constructed once, an
 
 ## Experiment that would confirm it
 
-One command, in the style of #1029's harness and `../pico-js-artifacts/results/batch-cutoff32/METHODS.md`: fresh-process pairs in alternating order, outputs verified equal before timing, paired 95% intervals, and counters for recomputes, edge links and unlinks. Engine A is v0 at the current `libs/pico-js`. Engine B is `propagate` over `PlanDependents`. Engine C is the dependency-arrays design (`reads`, `mayRead`, bind, list join) on #1029's branch.
+One command, in the style of #1029's harness and `../pico/pico-js-artifacts/results/batch-cutoff32/METHODS.md`: fresh-process pairs in alternating order, outputs verified equal before timing, paired 95% intervals, and counters for recomputes, edge links and unlinks. Engine A is v0 at the current `libs/pico-js`. Engine B is `propagate` over `PlanDependents`. Engine C is the dependency-arrays design (`reads`, `mayRead`, bind, list join) on #1029's branch.
 
 1. The first case constructs and tears down K = 10, 100 and 1,000 instances of the friend plan, on A (one Pico derived node per plan node, reading its selects and parent) and on B, and records time and retained heap. The held position predicts that B saves about 1.5 KB per instance on Node and constructs faster.
 2. The second case writes node 0 of one instance and propagates, with and without a `===` result at node 1, on A and B. The held position predicts B no slower, and equal work in the cutoff variant.

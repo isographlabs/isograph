@@ -6,7 +6,7 @@ The scope is one demo (`demos/construction`), the Babel plugin, and source entit
 
 This document supersedes `refactors/pending/language/load-plan-generation.md`, which plans the same generation for an earlier runtime (`loadPlan.ts`, one node kind, item plans). The decisions U3, U4, L2, L10 and L11 of that document are carried over below under their new numbers.
 
-The contract of a field, the plan format and the executor are in `../plan-iso/i2/contracts.md` and `../plan-iso/i2/construction-and-selection.md`.
+The contract of a field, the plan format and the executor are in `../pico/plan-iso/i2/contracts.md` and `../pico/plan-iso/i2/construction-and-selection.md`.
 
 ## What exists today
 
