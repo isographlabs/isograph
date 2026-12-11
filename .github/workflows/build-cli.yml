@@ -25,6 +25,15 @@ jobs:
     name: Build ${{ inputs.artifact-name }}
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
+    # The environment actions-rust-lang/setup-rust-toolchain set. These jobs do
+    # not use that action because on macOS it runs `brew install bash`, which
+    # builds from source on Intel runners.
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: short
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       # The key hashes every input of the build. On an exact hit, the binary
@@ -37,11 +46,15 @@ jobs:
           key: isograph-bin-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
         if: steps.binary-cache.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ inputs.target }} --no-self-update
+          rustup override set stable
+      - name: Cache Rust build
+        if: steps.binary-cache.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          toolchain: stable
-          override: true
-          target: ${{ inputs.target }}
+          cache-on-failure: true
       - name: Enable longer pathnames for git
         if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.longpaths
         run: git config --system core.longpaths true
@@ -66,6 +79,15 @@ jobs:
     needs: build
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
+    # The environment actions-rust-lang/setup-rust-toolchain set. These jobs do
+    # not use that action because on macOS it runs `brew install bash`, which
+    # builds from source on Intel runners.
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: short
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       # The key hashes every input of the job. An exact hit means these inputs
@@ -78,10 +100,15 @@ jobs:
           key: passed-isograph-bin-test-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup override set stable
+      - name: Cache Rust build
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          toolchain: stable
-          override: true
+          cache-on-failure: true
       - uses: actions/download-artifact@v4
         if: steps.passed.outputs.cache-hit != 'true'
         with:
