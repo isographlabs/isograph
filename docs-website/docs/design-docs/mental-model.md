@@ -38,6 +38,22 @@ There is more than one way to produce one:
 
 Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once. The core has no other fact about where a definition comes from.
 
+### Sources
+
+The compiler holds a list of sources. A source is anything that defines entities and selectables. Every source implements one trait, and the core knows a source only through that trait.
+
+- The iso literals in the project's file tree are one source.
+- A GraphQL schema is another source.
+- A lower layer is another source.
+
+To find the entity with a given name, the core asks each source in the list for the entity with that name. To find a selectable, it asks each source for the selectable with that name on that entity. A source answers with one definition or with none. It does not answer with a list. The name is not defined when no source answers, defined once when one source answers, and defined more than once when two sources answer.
+
+The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
+
+In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
+
+This is the intended design and is not implemented. Today the core reads iso literals directly, and the `NetworkProtocol` type parameter is the single other source.
+
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
 Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
@@ -48,6 +64,7 @@ A project in which every entity and selectable is declared in iso literals, and 
 
 Not designed yet:
 
+- The trait that a source implements, and how a project configures its list of sources.
 - How a layer states what it exposes.
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
@@ -68,7 +85,7 @@ trait RuntimeFramework {}
 
 `TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
 
-The code still has a `NetworkProtocol` trait and type parameter. It provides entities and selectables from the project's schema files and reports the errors of those files. It sends and describes no request. It is what remains of the network protocol, and the plugin interface replaces it.
+The code still has a `NetworkProtocol` trait and type parameter. It provides entities and selectables from the project's schema files and reports the errors of those files. It sends and describes no request. It is what remains of the network protocol. The list of sources replaces it.
 
 ## Wrapper
 
