@@ -63,13 +63,26 @@ What remains, per literal:
                         )
                         .boxed(),
                         (Some(nested), Some(target)) => {
-                            validate_selection_set(db, client, variables, target, nested.item.reference())
-                                .boxed()
+                            selection_set_errors(db, client, variables, nested, target)
                         }
                     };
-```
 
-`validate_selection_set` on a target that is not defined reports `UnknownSelectable` for each name in it today or nothing; keep what `selection_set_errors` does today for an undefined target (nothing, because the declaration that names the target reports it).
+/// The errors of `nested`, a selection set on the entity named `target`. Nothing when `target` is not defined: the declaration that names it reports that.
+fn selection_set_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    variables: Option<&'a WithSpan<VariableDeclarationList>>,
+    nested: &'a WithSpan<SelectionSet>,
+    target: EntityName,
+) -> ValidationErrors<'a, TProfile> {
+    match entity_definedness(db, client, target) {
+        EntityDefinedness::Defined => {
+            validate_selection_set(db, client, variables, target, nested.item.reference()).boxed()
+        }
+        EntityDefinedness::Undefined => std::iter::empty().boxed(),
+    }
+}
+```
 
 What the user sees:
 
