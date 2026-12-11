@@ -4,9 +4,27 @@ The schema is a graph. An entity is a node. A selectable is a named pointer from
 
 There is one kind of entity and one kind of selectable. `User`, `String`, `Query`, and the result of `field User.Avatar` are all entities.
 
-The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. A compiler plugin that provides them, for example from a GraphQL schema, is another way. "Where entities and selectables come from" below states the rule.
+The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
 The building blocks are `Wrapper`, `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
+
+## Layers
+
+Isograph programs form a stack of layers. A layer is a schema: entities and selectables. A layer is written against the layer directly below it. Its selectables are defined by selections on the lower layer's entities and by functions over what those selections return.
+
+A layer decides what it exposes to the layer above. It can expose a selectable it defines, it can re-expose an entity or a selectable of the lower layer unchanged, and it can leave any of them out.
+
+The lowest layer is not written in Isograph. It is a schema that exists outside the program: the tables of a SQL database, the types of a GraphQL API.
+
+The application is the top layer. It selects only what the layer directly below it exposes.
+
+```text
+layer 0   the users table                 a SQL schema
+layer 1   validatedUser                   reads users and checks authorization; does not expose users
+layer 2   the application                 selects validatedUser; cannot name users
+```
+
+Two properties follow. Every selection in the application can be traced down through the layers to what it reaches at the base: `validatedUser` reaches `users`. A layer boundary is a static guarantee: the application reaches `users` only through `validatedUser`, because layer 1 does not expose `users`.
 
 ## Where entities and selectables come from
 
@@ -15,34 +33,42 @@ An entity or a selectable exists. The compiler core and the runtime do not know 
 There is more than one way to produce one:
 
 - An iso literal in the project declares it (`entity`, `field`).
-- A compiler plugin provides it. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field.
-- Other ways may be added later.
+- The layer below provides it.
+- A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
 
 Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once. The core has no other fact about where a definition comes from.
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
-The model has no network protocol. The framework does not send a request. It does not merge the selections under an entrypoint into one request, it does not print query text, and it has no rule that an entity or an entrypoint can or cannot be fetched. A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the default and complete case, not a special case next to a fetched one.
+Every selectable carries what the compiler needs in order to write a selection of that selectable into an execution plan. For a selectable that an iso literal declares, that is the function attached to the literal and the selection set that the function reads. A selectable that is provided carries the same kind of information, supplied by whatever provides it. The core writes the plan from that information.
 
-`NetworkProtocol` is a legacy name. What it named is a compiler plugin: code that provides entities and selectables. Those pass validation like any others, and they carry the same information that the core reads from every entity and selectable. A plugin may also contribute behavior, for example registering a query and fetching it at the root. How a plugin contributes behavior is not designed.
+There is no network protocol. Nothing in the model sends a request, merges the selections under an entrypoint into one request, prints query text, or decides that an entity or an entrypoint can or cannot be fetched. A selectable from a GraphQL schema and a selectable that an iso literal declares are the same thing to the core. Fetching is behavior that a plugin adds: a GraphQL plugin provides the selectables of a GraphQL schema, and adds to an execution plan the steps that register a query and fetch it. A SQL plugin would add the steps that run a SQL query.
+
+A project in which every entity and selectable is declared in iso literals, and every value is constructed by a field's function, is the complete case that the compiler supports first. It is not a special case next to a fetched one.
+
+Not designed yet:
+
+- How a layer states what it exposes.
+- The form of the information that a provided selectable carries for the execution plan.
+- How a plugin adds steps to an execution plan.
+
+Until the plugin interface exists, a selection of a selectable that a GraphQL schema provides validates and has no execution plan.
 
 ## Type parameters
 
-The compiler is parameterized by three types. Method sets are TBD.
+The compiler is parameterized by two types. Method sets are TBD.
 
 ```rust
 trait HostLanguage {}
-
-trait NetworkProtocol {}
 
 trait RuntimeFramework {}
 ```
 
 `THostLanguage: HostLanguage` controls how iso literals are extracted and how artifacts are generated.
 
-`TNetworkProtocol: NetworkProtocol` is the compiler plugin that provides entities and selectables from the project's schema files. The name is legacy. It does not control communication, and the core does not communicate.
-
 `TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
+
+The code still has a `NetworkProtocol` trait and type parameter. It provides entities and selectables from the project's schema files and reports the errors of those files. It sends and describes no request. It is what remains of the network protocol, and the plugin interface replaces it.
 
 ## Wrapper
 
