@@ -10,12 +10,11 @@ pub(crate) struct TypeScriptModule {
     pub items: Vec<TypeScriptItem>,
 }
 
-/// `import { <specifier>, ... } from '<from>';`, with `type` after `import` for
-/// `ImportKind::Type`.
+/// `import <clause> from '<from>';`, with `type` after `import` for `ImportKind::Type`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Import {
     pub kind: ImportKind,
-    pub specifiers: Vec<ImportSpecifier>,
+    pub clause: ImportClause,
     pub from: String,
 }
 
@@ -23,6 +22,14 @@ pub(crate) struct Import {
 pub(crate) enum ImportKind {
     Type,
     Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ImportClause {
+    /// `<local>`
+    Default(String),
+    /// `{ <specifier>, ... }`
+    Named(Vec<ImportSpecifier>),
 }
 
 /// `<imported> as <local>`, or `<imported>` when `local` is `None`.
@@ -34,8 +41,14 @@ pub(crate) struct ImportSpecifier {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptItem {
-    /// `type <name><params> = <type>;`
-    TypeAlias(TypeAlias),
+    /// `export type <name> = <type>;`
+    ExportedTypeAlias(TypeAlias),
+    /// `declare const <name>: <type>;`
+    DeclaredConst(DeclaredConst),
+    /// `export declare const <name>: <type>;`
+    ExportedDeclaredConst(DeclaredConst),
+    /// `export function <name><type_params>(<params>): <type>;`
+    ExportedFunctionOverload(FunctionSignature),
     /// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
     ExportedThrowingFunction(ThrowingFunction),
     /// `let <name>: <type> = null;`
@@ -54,19 +67,13 @@ pub(crate) struct ExportDefault {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
     pub name: String,
-    pub type_params: Vec<TypeParam>,
     pub aliased: TypeScriptType,
 }
 
-/// A type parameter's name.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypeParam(pub String);
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FunctionSignature {
+pub(crate) struct DeclaredConst {
     pub name: String,
-    pub params: Vec<TypedName>,
-    pub return_type: TypeScriptType,
+    pub type_: TypeScriptType,
 }
 
 /// A name and its type: a function parameter, or a `let`.
@@ -76,28 +83,50 @@ pub(crate) struct TypedName {
     pub type_: TypeScriptType,
 }
 
+/// A type parameter's name.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeParam(pub String);
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FunctionSignature {
+    pub name: String,
+    pub type_params: Vec<TypeParam>,
+    pub params: Vec<TypedName>,
+    pub return_type: TypeScriptType,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ThrowingFunction {
     pub signature: FunctionSignature,
     pub message: String,
 }
 
-/// A TypeScript type.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
     /// `Name<Args>`, or `Name` with no arguments.
     Reference(TypeReference),
-    Function(Box<FunctionType>),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
     /// `A | B`
     Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`
+    Object(Vec<ReadonlyProperty>),
+    /// `typeof <a>.<b><Args>`
+    TypeofQuery(TypeofQuery),
+    /// `<object>[<index>]`
+    IndexedAccess(Box<IndexedAccess>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
     String,
-    Any,
     Null,
+    Unknown,
+    Never,
+    Object,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,12 +135,24 @@ pub(crate) struct TypeReference {
     pub args: Vec<TypeScriptType>,
 }
 
-/// `<params>(<params>) => <return>`
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FunctionType {
-    pub type_params: Vec<TypeParam>,
-    pub params: Vec<TypedName>,
-    pub return_type: TypeScriptType,
+pub(crate) struct ReadonlyProperty {
+    pub name: String,
+    pub type_: TypeScriptType,
+}
+
+/// `typeof <first>.<rest...><args>`
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeofQuery {
+    pub first: String,
+    pub rest: Vec<String>,
+    pub args: Vec<TypeScriptType>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct IndexedAccess {
+    pub object: TypeScriptType,
+    pub index: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -125,6 +166,8 @@ pub(crate) enum Expression {
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
+    /// `<callee>(<args>)`
+    Call(Box<CallExpression>),
     /// `(<params>): <return_type> => <body>`
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
@@ -159,6 +202,12 @@ pub(crate) struct AsExpression {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CallExpression {
+    pub callee: Expression,
+    pub args: Vec<Expression>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArrowFunction {
     pub params: Vec<TypedName>,
     pub return_type: Option<TypeScriptType>,
@@ -182,6 +231,15 @@ impl TypeScriptType {
     pub(crate) fn generic(name: &str, args: Vec<TypeScriptType>) -> Self {
         Self::Reference(TypeReference {
             name: name.to_owned(),
+            args,
+        })
+    }
+
+    /// `typeof <first>.<rest...><args>`
+    pub(crate) fn typeof_query(first: &str, rest: &[&str], args: Vec<TypeScriptType>) -> Self {
+        Self::TypeofQuery(TypeofQuery {
+            first: first.to_owned(),
+            rest: rest.iter().map(|name| (*name).to_owned()).collect(),
             args,
         })
     }
@@ -226,7 +284,16 @@ impl Import {
         specifiers.sort_by(|a, b| a.local_name().cmp(b.local_name()));
         Import {
             kind,
-            specifiers,
+            clause: ImportClause::Named(specifiers),
+            from,
+        }
+    }
+
+    /// `import <kind> <local> from '<from>';`
+    pub(crate) fn default_binding(kind: ImportKind, local: String, from: String) -> Self {
+        Import {
+            kind,
+            clause: ImportClause::Default(local),
             from,
         }
     }

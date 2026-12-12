@@ -1,15 +1,17 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use common_lang_types::{ConstExportName, RelativePathToSourceFile};
+use common_lang_types::{ConstExportName, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
-use isograph_compiler::{DeclaredField, SelectableKey, SourceDeclarations};
+use isograph_compiler::{DeclaredEntity, DeclaredField, SelectableKey, SourceDeclarations};
 
 use crate::ArtifactError;
 
 /// The declarations of a project, indexed for the builders.
 pub(crate) struct Project<'a> {
-    artifact_folder: &'a Path,
+    pub artifact_folder: &'a Path,
+    pub declarations: &'a SourceDeclarations<ConstExportName>,
+    entities: BTreeMap<EntityName, &'a DeclaredEntity<ConstExportName>>,
     fields: BTreeMap<SelectableKey, &'a DeclaredField<ConstExportName>>,
 }
 
@@ -20,12 +22,29 @@ impl<'a> Project<'a> {
     ) -> Self {
         Project {
             artifact_folder,
+            declarations,
+            entities: declarations
+                .entities
+                .iter()
+                .map(|entity| (entity.name, entity))
+                .collect(),
             fields: declarations
                 .fields
                 .iter()
                 .map(|field| (field.key, field))
                 .collect(),
         }
+    }
+
+    /// `EntityNotDeclared` when no `entity` literal declares `name`.
+    pub(crate) fn entity(
+        &self,
+        name: EntityName,
+    ) -> Result<&'a DeclaredEntity<ConstExportName>, ArtifactError> {
+        self.entities
+            .get(&name)
+            .copied()
+            .ok_or(ArtifactError::EntityNotDeclared(name))
     }
 
     /// `FieldNotDeclared` when no `field` literal declares `key`.

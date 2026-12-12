@@ -468,8 +468,11 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`)<null>();\nexport const HomeRoute = iso(`field Query.HomeRoute`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 3] = [
+    const ARTIFACT_FILES: [&str; 6] = [
+        "Query/HomeRoute/entrypoint.ts",
         "Query/HomeRoute/execution_plan.ts",
+        "Query/HomeRoute/output_type.ts",
+        "Query/HomeRoute/param_type.ts",
         "iso.ts",
         "tsconfig.json",
     ];
@@ -698,7 +701,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn removing_the_entrypoint_literal_deletes_its_execution_plan() {
+    fn removing_the_entrypoint_literal_deletes_its_two_files() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         changes(&mut state);
@@ -712,8 +715,33 @@ mod generation_tests {
         let changes = changes(&mut state);
         assert_eq!(
             deleted_paths(changes.reference()),
-            ["Query/HomeRoute/execution_plan.ts"]
+            [
+                "Query/HomeRoute/entrypoint.ts",
+                "Query/HomeRoute/execution_plan.ts"
+            ]
         );
-        assert!(written_paths(changes.reference()).is_empty());
+        assert_eq!(written_paths(changes.reference()), ["iso.ts"]);
+    }
+
+    #[test]
+    fn the_construction_demo_has_no_errors_and_generates_its_artifacts() {
+        let mut state = state();
+        present(
+            &mut state,
+            "/tmp/proj/src/HomePage.tsx",
+            include_str!("../../../demos/construction/src/HomePage.tsx"),
+        );
+        present(
+            &mut state,
+            "/tmp/proj/src/App.tsx",
+            include_str!("../../../demos/construction/src/App.tsx"),
+        );
+        assert_eq!(
+            crate::compile::project_errors(state.compile_input().reference())
+                .expect("the config directory is set"),
+            vec![]
+        );
+        let changes = changes(&mut state);
+        assert_eq!(written_paths(changes.reference()).len(), 24);
     }
 }
