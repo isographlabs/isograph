@@ -10,7 +10,7 @@ After this step:
 - A field's braces are stored as written, without spans, and without looking up any field that they select. A selection is looked up by the function that needs the answer.
 - The plan of one record is a memo, keyed by the record's entity and by the braces that are read on the record.
 - Every function of this step returns `DiagnosticResult<T>`. `DeclaredFieldError`, `ExecutionPlanError`, `ArtifactError`, `ArtifactFormatError`, `TypeScriptGenerationError`, `FieldDirectiveSetError` and the associated type `HostLanguage::GenerationError` are deleted.
-- The artifact folder is a singleton source in the database.
+- The config is a singleton source in the database, and a memo returns its artifact folder.
 
 ## What the user does and sees
 
@@ -80,6 +80,7 @@ In `crates/isograph_compiler`:
 - `entity_literal_context(db, client, entity_name) -> DiagnosticResult<LiteralContextOf<TProfile>>`, in `schema.rs`. It reads every parsed literal.
 - `selectable_reader_selection_set(db, client, key) -> DiagnosticResult<Option<ReaderSelectionSet>>`, in `field_declaration.rs`. It reads `field_declaration`.
 - `field_directive_set(db, client, field) -> DiagnosticResult<SelectableDeclarationDirectiveSet>`, in `directive_set.rs`. It exists. Its error type changes.
+- `artifact_folder(db) -> DiagnosticResult<RelativePathToArtifactFolder>`, in `database.rs`. It reads the singleton `CompilerConfig`.
 - `declared_field(db, client, key) -> DiagnosticResult<DeclaredField>`, in `execution_plan.rs`. It reads `selectable_kind`, `field_directive_set` and `field_declaration`.
 - `fields_selected_by(db, client, key) -> DiagnosticResult<Vec<SelectableKey>>`, in `execution_plan.rs`. It reads `selectable_reader_selection_set` and `selection_set_target`.
 - `field_does_not_select_itself(db, client, key) -> DiagnosticResult<()>`, in `execution_plan.rs`. It reads `fields_selected_by` of each field that the braces reach.
@@ -87,7 +88,7 @@ In `crates/isograph_compiler`:
 
 In `crates/typescript_artifacts`, each with the bound `TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>` except `source_from_artifact_folder`:
 
-- `source_from_artifact_folder(db, path: RelativePathToSourceFile) -> DiagnosticResult<String>`, in `project.rs`. It reads the singleton `RelativePathToArtifactFolder`.
+- `source_from_artifact_folder(db, path: RelativePathToSourceFile) -> DiagnosticResult<String>`, in `project.rs`. It reads `artifact_folder`.
 - `entity_export(db, client, entity) -> DiagnosticResult<SourceExport>`, in `project.rs`. It reads `entity_named` and `entity_literal_context`.
 - `field_export(db, client, key) -> DiagnosticResult<SourceExport>`, in `project.rs`. It reads `field_declaration`.
 - `iso_artifact(db, client) -> DiagnosticResult<(ArtifactPath, String)>`, in `iso.rs`. It reads the three lists of keys, `declared_field` of each field, and `entity_export` and `source_from_artifact_folder` of each `to` target.
@@ -324,49 +325,44 @@ Callers: `generate_artifacts` above, and the tests of `compile.rs` that call `re
 
 `Diagnostic` does not implement `Display`, so the log line reads the message field.
 
-## The artifact folder is a source
+## The config is a source
 
-Upstream keeps the config as a singleton (`../isograph/crates/isograph_config/src/compilation_options.rs:16`) and reads `config.artifact_directory.relative_path`, an interned string, when it computes an import path (`../isograph/crates/artifact_content/src/eager_reader_artifact.rs:538`). i2 has no config source. `docs-website/docs/design-docs/pico.md:90` says `CompilerConfig` is a singleton, and no such singleton exists in the code. This step adds a singleton for the one config value that a memo reads. A singleton of the whole config would make every artifact memo depend on `source_files`, which no artifact reads.
+Upstream keeps the config as a singleton, `CompilerConfig` with `#[derive(Singleton)]` (`../isograph/crates/isograph_config/src/compilation_options.rs:16`), and reads `config.artifact_directory.relative_path`, an interned string, when it computes an import path (`../isograph/crates/artifact_content/src/eager_reader_artifact.rs:538`). `docs-website/docs/design-docs/pico.md:44` and `:90` say the same of i2. This step adds that singleton. The user decided that the database holds the entire config, and that a memo projects each field that another memo reads.
 
-The type is the artifact folder's path relative to the directory of the config file, interned. `RelativePathToSourceFile` is relative to the same directory. The type is not a `PathBuf`, because `pico.md:48` keeps OS paths out of the inner model.
+`CompilerConfig` is not `IsographProjectConfig`. `IsographProjectConfig` is what serde reads from the config file: it holds a `PathBuf`, which `pico.md:48` keeps out of the database, and it derives neither `Clone` nor `Eq`. Upstream has the same two types. `CompilerConfig` has no `$schema`, which is a hint for the editor of the config file and not a value of the config. It lives in `isograph_compiler`, next to `DiskFile`, and not in `isograph_config`, which is in the SWC plugin's dependency chain and does not depend on pico.
 
 ```rust
-// from crates/common_lang_types/src/string_key_types.rs
-string_key_newtype!(RelativePathToArtifactFolder);
-
-impl Singleton for RelativePathToArtifactFolder {
-    fn get_singleton_key() -> Key {
-        use ::std::hash::{DefaultHasher, Hash, Hasher};
-        let mut s = DefaultHasher::new();
-        ::core::any::TypeId::of::<RelativePathToArtifactFolder>().hash(&mut s);
-        s.finish().to()
-    }
+// from crates/isograph_compiler/src/database.rs
+/// The config file's values, as the database holds them.
+#[derive(Clone, Debug, PartialEq, Eq, Singleton)]
+pub struct CompilerConfig {
+    /// The glob patterns of the source files, relative to the config file's directory.
+    pub source_files: Vec<String>,
+    /// The folder the artifacts are written to, relative to the config file's directory.
+    /// `None`: the config has no `output_directory`.
+    pub artifact_folder: Option<RelativePathToArtifactFolder>,
 }
 
-impl Source for RelativePathToArtifactFolder {
-    fn get_key(&self) -> Key {
-        RelativePathToArtifactFolder::get_singleton_key()
-    }
+/// The folder the artifacts are written to, relative to the config file's directory. `Err`
+/// when the database has no config, or when the config has no `output_directory`.
+#[memo]
+pub fn artifact_folder<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> DiagnosticResult<RelativePathToArtifactFolder> {
+    db.get_singleton::<CompilerConfig>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.".to_owned(), None))?
+        .artifact_folder
+        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
 }
 ```
 
-This is `CurrentWorkingDirectory` and its two impls (`crates/common_lang_types/src/string_key_types.rs:83-98`) with the type name changed. There is no other difference.
+`RelativePathToArtifactFolder` is a `string_key_newtype!` in `crates/common_lang_types/src/string_key_types.rs`: the artifact folder's path relative to the directory of the config file, interned. `RelativePathToSourceFile` is relative to the same directory.
+
+`artifact_folder` is the projection memo. A memo that calls it depends on its result and not on the config, so a change to `source_files` does not re-invoke an artifact memo. No memo reads `source_files` today. The watcher and `ProjectGlobs` read the globs from `IsographProjectConfig` outside the database.
 
 The name `ArtifactFolder` is taken: `crates/isograph_cli/src/state.rs` has `ArtifactFolder(pub PathBuf)`, the absolute path that `WriteArtifactsEffect` carries. That type and `IsographState.artifact_folder` stay.
 
-The daemon sets the singleton. The config is read once, when the daemon starts (`crates/isograph_cli/src/daemon.rs:80-99`). No event carries the config, and a change to the config file does nothing while the daemon runs (`crates/isograph_cli/src/watch.rs:165`). `handle` therefore never has the config. The daemon sets `RelativePathToArtifactFolder` where it sets `CurrentWorkingDirectory`.
-
-```rust
-// from crates/isograph_cli/src/state.rs
-/// Sets `artifact_folder`, the artifact folder relative to the config's directory, as the
-/// database's `RelativePathToArtifactFolder`. Callers: `serve`, and the tests' `state_of`.
-pub(crate) fn intern_artifact_folder(
-    db: &mut IsographDb<impl CompilationProfile>,
-    artifact_folder: &str,
-) {
-    db.set(artifact_folder.intern().to::<RelativePathToArtifactFolder>());
-}
-```
+The daemon sets the singleton. The config is read once, when the daemon starts (`crates/isograph_cli/src/daemon.rs:80-99`). No event carries the config, and a change to the config file does nothing while the daemon runs (`crates/isograph_cli/src/watch.rs:165`). `handle` therefore never has the config.
 
 Before:
 
@@ -382,18 +378,28 @@ After:
 // from crates/isograph_cli/src/daemon.rs
     let mut state = IsographState::<TProfile>::new(globs.clone(), artifact_folder.clone());
     intern_config_directory(&mut state.db, config_path.reference());
-    if config.output_directory.is_some() {
-        let Some(relative) = globs.artifact_folder().to_str() else {
-            tracing::error!("the artifact folder's path is not UTF-8");
-            return;
-        };
-        intern_artifact_folder(&mut state.db, relative);
-    }
+    let relative_artifact_folder = match config.output_directory {
+        Some(_) => {
+            let Some(relative) = globs.artifact_folder().to_str() else {
+                tracing::error!("the artifact folder's path is not UTF-8");
+                return;
+            };
+            relative
+                .intern()
+                .to::<RelativePathToArtifactFolder>()
+                .wrap_some()
+        }
+        None => None,
+    };
+    state.db.set(CompilerConfig {
+        source_files: config.source_files,
+        artifact_folder: relative_artifact_folder,
+    });
 ```
 
-`globs.artifact_folder()` is `<output_directory>/__isograph` relative to the config's directory (`crates/isograph_cli/src/watch.rs:209`). When the config has no `output_directory` the singleton is not set, `IsographState.artifact_folder` is `None`, and `compile` returns before it calls the host. A path that is not UTF-8 stops the daemon with a logged error, as an invalid glob does at `daemon.rs:86`. This adds no panic.
+`globs.artifact_folder()` is `<output_directory>/__isograph` relative to the config's directory (`crates/isograph_cli/src/watch.rs:209`). When the config has no `output_directory`, `CompilerConfig.artifact_folder` is `None`, `IsographState.artifact_folder` is `None`, and `compile` returns before it calls the host. A path that is not UTF-8 stops the daemon with a logged error, as an invalid glob does.
 
-One memo reads the singleton, and every artifact memo that imports a source file calls that memo.
+One memo reads `artifact_folder`, and every artifact memo that imports a source file calls that memo.
 
 Before:
 
@@ -418,18 +424,13 @@ After:
 
 ```rust
 // from crates/typescript_artifacts/src/project.rs
-/// The specifier of the source file at `path` from `iso.ts`. `Err` when the config has no
-/// `output_directory`.
+/// The specifier of the source file at `path` from `iso.ts`. `Err` when `artifact_folder` is.
 #[memo]
 pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<String> {
-    let artifact_folder = db
-        .get_singleton::<RelativePathToArtifactFolder>()
-        .ok_or_else(|| {
-            Diagnostic::new("The config has no `output_directory`.".to_owned(), None)
-        })?;
+    let artifact_folder = artifact_folder(db).clone()?;
     let source = Path::new(path.lookup()).with_extension("");
     let relative = pathdiff::diff_paths(source.as_path(), Path::new(artifact_folder.lookup()))
         .map(|relative| relative.to_string_lossy().into_owned())
@@ -455,7 +456,7 @@ These are the only memos of this step that depend on every literal, apart from t
 ```rust
 // from crates/isograph_compiler/src/schema.rs
 /// The key of every `entrypoint` literal in the source files `client` reads, each once, in
-/// key order. Callers: `typescript_artifacts::generate_artifacts`, `iso_artifact`.
+/// key order.
 #[memo]
 pub fn entrypoint_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -476,7 +477,7 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
 }
 
 /// The key of every `field` literal in the source files `client` reads, each once, in key
-/// order. Callers: `typescript_artifacts::generate_artifacts`, `iso_artifact`.
+/// order.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -497,7 +498,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
 }
 
 /// The name of every `entity` literal in the source files `client` reads, each once, in name
-/// order. Caller: `iso_artifact`.
+/// order.
 #[memo]
 pub fn declared_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -522,8 +523,7 @@ The three `filter_map` bodies are the three walks of `source_declarations` (`cra
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs
-/// The host-language context of the `entity <entity_name>` literal. Caller:
-/// `typescript_artifacts::entity_export`.
+/// The host-language context of the `entity <entity_name>` literal.
 #[memo]
 pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -604,8 +604,6 @@ impl Selectable {
 }
 
 /// What the selectable named `selectable_name` on the entity named `entity_name` points at.
-/// Callers: `selection_set_target`, `declared_field`, and the `param_type.ts` and
-/// `entrypoint.ts` printers.
 #[memo]
 pub fn selectable_kind<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -620,7 +618,7 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
 }
 
 /// The entity that a selection set under a selection of `entity_name.selectable_name` selects
-/// on. Callers: `fields_selected_by`, and the `param_type.ts` printer.
+/// on.
 #[memo]
 pub fn selection_set_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -751,8 +749,7 @@ pub enum SelectionArguments {
 }
 
 /// The braces of `field entity.selectable` as written. `None`: the declaration has no
-/// braces. `Err` only when the field is not defined exactly once. Callers: `with_fields_of`,
-/// `fields_selected_by`, and the `param_type.ts` and `execution_plan.ts` printers.
+/// braces. `Err` only when the field is not defined exactly once.
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -859,8 +856,7 @@ pub enum FieldVariables {
 
 /// The target, directive set and variables of `field entity.selectable`. `Err` when the
 /// field is not defined exactly once, when the type after `to` did not parse, or when the
-/// directive list is not a directive set. Callers: `with_fields_of`, `iso_artifact`,
-/// `output_type_artifact`.
+/// directive list is not a directive set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -930,8 +926,14 @@ After:
     let declaration = field_declaration(db, client, field)
         .as_ref()
         .map_err(Clone::clone)?;
-    directive_set_opt(declaration.declaration.directive_set.as_ref())
-        .map_err(|error| Diagnostic::new(error.to_string(), None))
+    from_directives(
+        declaration
+            .declaration
+            .directive_set
+            .iter()
+            .flat_map(|list| list.item.0.iter()),
+    )
+    .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 ```
 
@@ -963,8 +965,7 @@ After:
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
 /// The plan for one record of `entity`, and each of `readers`, the selection sets read on
-/// the record, as positions in the plan's values. Callers: `entrypoint_execution_plan`,
-/// `nested_plan`.
+/// the record, as positions in the plan's values.
 #[memo]
 fn record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1050,8 +1051,7 @@ After:
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
 /// The plan that constructs `entrypoint entity.selectable`. Its last step is the entrypoint's
-/// field, which the entrypoint selects without braces. Caller: the `execution_plan.ts`
-/// printer.
+/// field, which the entrypoint selects without braces.
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -1471,7 +1471,7 @@ The check is therefore its own pair of memos, and `with_fields_of` runs it befor
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
 /// The fields that the braces of `field entity.selectable` select, at every depth, each
-/// once. Caller: `field_does_not_select_itself`.
+/// once.
 #[memo]
 fn fields_selected_by<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1518,7 +1518,7 @@ fn push_selected_fields<TProfile: CompilationProfile>(
 }
 
 /// `Err` when the braces of `field entity.selectable` select the field, directly or through
-/// the braces of the fields they select. Caller: `with_fields_of`.
+/// the braces of the fields they select.
 #[memo]
 fn field_does_not_select_itself<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1742,8 +1742,7 @@ After:
 
 ```rust
 // from crates/typescript_artifacts/src/lib.rs
-/// The path of `module` and its text, printed by swc and formatted by dprint. Callers: the
-/// five artifact memos.
+/// The path of `module` and its text, printed by swc and formatted by dprint.
 fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let text = format::formatted(
         format::configuration().reference(),
@@ -1762,8 +1761,7 @@ Each artifact memo is its module builder followed by `printed`. Each builder kee
 
 ```rust
 // from crates/typescript_artifacts/src/execution_plan.rs
-/// `<E>/<f>/execution_plan.ts` of `entrypoint entity.selectable`. Caller:
-/// `generate_artifacts`.
+/// `<E>/<f>/execution_plan.ts` of `entrypoint entity.selectable`.
 #[memo]
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1870,8 +1868,7 @@ After:
 ```rust
 // from crates/typescript_artifacts/src/param_type.rs
 /// The name that `<E>/<f>/output_type.ts` exports and a selection of `field`, a selectable
-/// of this `kind`, reads its type from. Callers: `push_output_type_imports`,
-/// `entrypoint_module`.
+/// of this `kind`, reads its type from.
 pub(crate) fn selected_output_type_name(field: SelectableKey, kind: SelectableKind) -> String {
     match kind {
         SelectableKind::Opaque => output_type_name(field),
@@ -1880,7 +1877,7 @@ pub(crate) fn selected_output_type_name(field: SelectableKey, kind: SelectableKi
 }
 
 /// The type a reader gets for a selection without braces of `field`, a selectable of this
-/// `kind`. Callers: `selected_type`, `entrypoint_module`.
+/// `kind`.
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,
@@ -2045,8 +2042,7 @@ After:
 // from crates/typescript_artifacts/src/lib.rs
 /// The path and text of every artifact: `iso.ts`, then two files per field, then two files
 /// per entrypoint, then `tsconfig.json`, each borrowed from the result of the memo that made
-/// it. `Err` when any one artifact cannot be made. Caller:
-/// `TypeScriptHostLanguage::generate_artifacts`.
+/// it. `Err` when any one artifact cannot be made.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -2143,12 +2139,12 @@ Tests assert the message of a `Diagnostic`. No test matches an error variant.
 
 `crates/typescript_artifacts/tests/generate_artifacts.rs`. The tests of `crates/typescript_artifacts/src/lib.rs` move to this integration test file. They build a database from source text and call `TypeScriptHostLanguage::generate_artifacts(db, CLIENT)`, so they run the real extraction. `typescript_artifacts` gains the dev-dependency `isograph_extract_typescript`. `isograph_extract_typescript` depends on `typescript_artifacts`, and Cargo allows that cycle through a dev-dependency. The tests must be an integration test for it to work: an integration test links the same build of `typescript_artifacts` that `isograph_extract_typescript` links, and a unit test inside `src/` would link a second build whose types do not unify with the first. The file defines `struct TestProfile;` with `impl CompilationProfile for TestProfile { type HostLanguage = TypeScriptHostLanguage; }`. No test host and no second extractor exist. A test that needs a private function of `typescript_artifacts` stays in `src/` under `#[cfg(test)]` and calls that function with plain values.
 
-- The helpers `entity`, `entity_at`, `field`, `reader`, `step`, `select`, `selected_without_braces` and `empty` are deleted. `four_kinds` becomes a source text. `generated` takes `&[(&str, &str)]`, pairs of path and contents, inserts each with `insert_disk_file`, sets `RelativePathToArtifactFolder` to `src/__isograph`, and returns the artifacts. `text_at` and `position` stay.
+- The helpers `entity`, `entity_at`, `field`, `reader`, `step`, `select`, `selected_without_braces` and `empty` are deleted. `four_kinds` becomes a source text. `generated` takes `&[(&str, &str)]`, pairs of path and contents, inserts each with `insert_disk_file`, sets a `CompilerConfig` whose artifact folder is `src/__isograph`, and returns the artifacts. `text_at` and `position` stay.
 - Every existing test keeps its assertions on the generated text and states its project as source text. `a_source_file_is_imported_relative_to_each_artifact` puts the `Pet` literals in `src/pages/Home.tsx`.
-- Five tests are new, and each asserts the message that `generate_artifacts` returns. A field whose parent has no `entity` literal returns "Entity `Query` is not defined.". An `entity` literal that is not exported returns "The `entity Query` literal is not assigned to an exported const.". A `field` literal that is not exported returns "The `field Query.Only` literal is not assigned to an exported const.". A database without `RelativePathToArtifactFolder` returns "The config has no `output_directory`.". A field that selects a field that is not defined returns "Field `X.y` is not defined.".
+- Five tests are new, and each asserts the message that `generate_artifacts` returns. A field whose parent has no `entity` literal returns "Entity `Query` is not defined.". An `entity` literal that is not exported returns "The `entity Query` literal is not assigned to an exported const.". A `field` literal that is not exported returns "The `field Query.Only` literal is not assigned to an exported const.". A database without a `CompilerConfig` returns "The database has no config.", and one whose config has no artifact folder returns "The config has no `output_directory`.". A field that selects a field that is not defined returns "Field `X.y` is not defined.".
 - The helpers `sources`, `project` and `error_message` build a database from pairs of path and contents, set the artifact folder, and return the message of the error.
 
-`crates/isograph_cli/src/compile.rs`. `state_of` calls `intern_artifact_folder(&mut state.db, "src/__isograph")` when it is given a folder. Every generation test keeps its assertions. `a_project_whose_field_selects_itself_has_no_errors_and_writes_nothing` still passes: `execution_plan_artifact` returns the cycle diagnostic.
+`crates/isograph_cli/src/compile.rs`. `state_of` sets a `CompilerConfig` whose artifact folder is `src/__isograph` when it is given a folder, and `None` otherwise. Every generation test keeps its assertions. `a_project_whose_field_selects_itself_has_no_errors_and_writes_nothing` still passes: `execution_plan_artifact` returns the cycle diagnostic.
 
 `crates/isograph_compiler/src/selectable_for_path.rs` and `validation.rs` tests do not change.
 
@@ -2170,7 +2166,7 @@ Into PR 1039 (`epg/04-execution-plan-model`):
 2. `field_declaration.rs`: `ReaderSelectionSet`, `ReaderSelection`, `SelectionArguments`, `selectable_reader_selection_set`. They are written here from the start, and never in `execution_plan.rs`.
 3. `directive_set.rs`: `field_directive_set` returns `DiagnosticResult`. `FieldDirectiveSetError` is not added.
 4. `execution_plan.rs`: `DeclaredField`, `FieldVariables`, `declared_field`, `fields_selected_by`, `field_does_not_select_itself`, `record_plan`, `entrypoint_execution_plan` and the helpers, as in this doc. `DeclaredFieldError`, `ExecutionPlanError`, `SourceDeclarations`, `DeclaredEntity`, `DeclaredEntrypoint`, `source_declarations`, `resolve_selection`, `resolve_selection_set`, `ReaderSelectionKind`, `InProgress`, `Reader` and `Selected` are not added. `lib.rs` exports what remains.
-5. `common_lang_types`: `RelativePathToArtifactFolder`. `isograph_cli`: `intern_artifact_folder`, the call in `daemon.rs`, the call in the tests' `state_of`.
+5. `common_lang_types`: `RelativePathToArtifactFolder`. `isograph_compiler`: `CompilerConfig` and `artifact_folder`. `isograph_cli`: the `db.set` in `daemon.rs` and in the tests' `state_of`.
 6. `host_language.rs`: the new `generate_artifacts`, without `GenerationError`. `test_profile.rs` and the `InHost` of `watch.rs`.
 7. `typescript_artifacts`: the three context types move in. `Cargo.toml` gains `pico`, `pico_macros` and `tracing`. `project.rs` has `SourceExport`, `field_export` and `source_from_artifact_folder`. `format.rs` and `printed` return `DiagnosticResult`. `execution_plan.rs` has `execution_plan_artifact`. `iso_artifact(db)` takes no client in this PR, because `iso.ts` is a constant module here. `generate_artifacts(db, client)` returns `iso.ts`, `tsconfig.json` and one `execution_plan.ts` per entrypoint. `tests/generate_artifacts.rs`, with the dev-dependency on `isograph_extract_typescript`.
 8. `isograph_extract_typescript`: the re-export, the one-line `generate_artifacts`. `TypeScriptGenerationError` is not added.
@@ -2201,7 +2197,6 @@ PR 1041 and PR 1042 are rebased. The demo's generated files are regenerated, and
 - `entrypoint_execution_plan` changes from a memo to a plain function that borrows the result of `record_plan`.
 - `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction` move into `typescript_artifacts`, where the alternative is to merge that crate with `isograph_extract_typescript`.
 - The artifact folder is set when the daemon starts and not in `handle`, because no event carries the config.
-- The singleton is named `RelativePathToArtifactFolder`, because `ArtifactFolder` is the name of the absolute path in `isograph_cli`.
 - `SelectionArguments` and `FieldVariables` are new two-variant enums whose only reader is the planner's rejection.
 - A memo argument of type `MemoRef<T>` made by `intern_ref` panics on `lookup`, this design avoids it with `Vec<MemoRef<T>>`, and whether to fix `#[memo]` in pico is undecided.
 - `declared_field` returns an error for a `to` type that did not parse, so `iso.ts` fails for such a field, which validation also reports.

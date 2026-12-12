@@ -159,7 +159,7 @@ A token that carries no semantic information is not recorded and is not a resolv
 
 A more performant, less idiomatic impl lives behind a newtype/struct/enum that exposes an idiomatic API.
 
-No comment that restates the code, that describes what wasn't done, or that describes what lives elsewhere unless a reader of this file has a concrete reason to expect it here. A doc comment names what the thing is and stops.
+No comment that restates the code, that describes what wasn't done, or that describes what lives elsewhere unless a reader of this file has a concrete reason to expect it here. A doc comment names what the thing is and stops. A comment never names the callers of the item it is on.
 
 Never rely on discipline what we can enforce with newtypes.
 

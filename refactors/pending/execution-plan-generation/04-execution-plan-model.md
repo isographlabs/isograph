@@ -30,19 +30,12 @@ Every step is generated with `args: []`, because a plan with variables or argume
 
 ## The directive set of a field: `field_directive_set`
 
-`SelectableDeclarationDirectiveSet` is the directive set of a `field` declaration (step 2). This step adds `directive_set_opt`, which deserializes the directive list of a node that may have no list, and the memo `field_directive_set`, which answers "what is the directive set of this field". The parser does not change in this step.
+`SelectableDeclarationDirectiveSet` is the directive set of a `field` declaration (step 2). This step adds the memo `field_directive_set`, which answers "what is the directive set of this field". The parser does not change in this step.
 
 ```rust
 // from crates/isograph_compiler/src/directive_set.rs
-/// The directive set of a node whose directive list is `directives`. A node without a list
-/// has the set that no directive deserializes to.
-pub fn directive_set_opt<'de, T: Deserialize<'de>>(
-    directives: Option<&'de WithSpan<IsographFieldDirectiveList>>,
-) -> Result<T, DeserializationError> {
-    from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
-}
-
-/// The directive set of the `field` declaration of `field`. Caller: `declared_field`.
+/// The directive set of the `field` declaration of `field`. A declaration without a directive
+/// list has the set that no directive deserializes to.
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -52,12 +45,18 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let declaration = field_declaration(db, client, field)
         .as_ref()
         .map_err(Clone::clone)?;
-    directive_set_opt(declaration.declaration.directive_set.as_ref())
-        .map_err(|error| Diagnostic::new(error.to_string(), None))
+    from_directives(
+        declaration
+            .declaration
+            .directive_set
+            .iter()
+            .flat_map(|list| list.item.0.iter()),
+    )
+    .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 ```
 
-`directive_set_opt` has one caller, `field_directive_set`. A field declaration without a directive list has the set `SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {})`.
+A field declaration without a directive list has the set `SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {})`.
 
 The diagnostic of a list that does not deserialize has no location. ["`declared_field`"](10-artifact-memos.md#declared_field) states the reason, and the reason `DeserializationError` stays an error type.
 
@@ -699,7 +698,7 @@ pub(crate) fn source_from_field_folder(from_artifact_folder: &str) -> String {
 
 Import specifiers have no file extension.
 
-- `source_from_artifact_folder` is a memo in `crates/typescript_artifacts/src/project.rs` that returns the specifier of a source file from `iso.ts`. ["The artifact folder is a source"](10-artifact-memos.md#the-artifact-folder-is-a-source) has it. For `src/HomePage.tsx` and the artifact folder `src/__isograph` the specifier is `../HomePage`.
+- `source_from_artifact_folder` is a memo in `crates/typescript_artifacts/src/project.rs` that returns the specifier of a source file from `iso.ts`. ["The config is a source"](10-artifact-memos.md#the-config-is-a-source) has it. For `src/HomePage.tsx` and the artifact folder `src/__isograph` the specifier is `../HomePage`.
 - `source_from_field_folder` returns the specifier of the same file from a file in `<Entity>/<field>/`. For the same file it is `../../../HomePage`.
 - `field_export` is a memo in `project.rs` that returns the exported const name and the source file of one `field` literal, as a `SourceExport`. ["`project.rs`"](10-artifact-memos.md#projectrs) has `SourceExport` and `field_export`. The plan module imports each field as `<export name> as <Entity>__<field>__resolver`.
 
@@ -730,8 +729,7 @@ The formatter keeps the order of the specifiers. dprint sorts named imports case
 // from crates/typescript_artifacts/src/lib.rs
 /// The path and text of every artifact: `iso.ts`, then the execution plan of each
 /// entrypoint, then `tsconfig.json`, each borrowed from the result of the memo that made it.
-/// `Err` when any one artifact cannot be made. Caller:
-/// `TypeScriptHostLanguage::generate_artifacts`.
+/// `Err` when any one artifact cannot be made.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -754,7 +752,7 @@ where
 
 ```rust
 // from crates/typescript_artifacts/src/iso.rs
-/// `iso.ts`. Caller: `generate_artifacts`.
+/// `iso.ts`.
 #[memo]
 pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
@@ -766,7 +764,7 @@ pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
 - ["`generate_artifacts`"](10-artifact-memos.md#generate_artifacts) has `tsconfig_artifact`, and states why `generate_artifacts` is a plain function.
 - ["Printing"](10-artifact-memos.md#printing) has `printed` and `formatted`, which return `DiagnosticResult`.
 - ["Which crate holds the memos"](10-artifact-memos.md#which-crate-holds-the-memos) has `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction`, which live in `typescript_artifacts` because `field_export` reads `const_export_name`. `isograph_extract_typescript` re-exports them.
-- ["The artifact folder is a source"](10-artifact-memos.md#the-artifact-folder-is-a-source) has the singleton `RelativePathToArtifactFolder`, `intern_artifact_folder`, and the place where the daemon sets the singleton.
+- ["The config is a source"](10-artifact-memos.md#the-config-is-a-source) has the singleton `CompilerConfig`, the memo `artifact_folder`, and the place where the daemon sets the singleton.
 
 `compile` calls `generate_artifacts` of `crates/isograph_cli/src/compile.rs` only when `project_errors` is empty.
 
@@ -847,7 +845,6 @@ The `tests` module of `crates/isograph_compiler/src/schema.rs` asserts these fac
 
 The `tests` module of `crates/isograph_compiler/src/directive_set.rs` asserts one fact.
 
-- `directive_set_opt` of a field declaration without a directive list is `SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {})`, and of a selection without one is `EmptyDirectiveSet {}`.
 
 The tests of `crates/typescript_artifacts/tests/generate_artifacts.rs` assert with `contains`, or with the position of one substring before another in the generated text.
 
@@ -856,12 +853,12 @@ The tests of `crates/typescript_artifacts/tests/generate_artifacts.rs` assert wi
 - The comments of "The comments in the plan" are present for a value that a selection reads, and absent for a value that no selection reads.
 - A plan with no selection does not import `SelectionName`.
 - The specifier of `User.bestFriendId` is before the specifier of `User.bestFriend`.
-- A `field` literal that is not exported, a database without `RelativePathToArtifactFolder`, and a field that selects a field that is not defined return their messages.
+- A `field` literal that is not exported, a database without a `CompilerConfig`, a config without an artifact folder, and a field that selects a field that is not defined return their messages.
 
 The module `generation_tests` of `crates/isograph_cli/src/compile.rs` changes as follows.
 
 - The fixture `HOME_ROUTE` is an exported `entity Query`, an exported `field Query.HomeRoute` and `entrypoint Query.HomeRoute`. `ARTIFACT_FILES` is `Query/HomeRoute/execution_plan.ts`, `iso.ts` and `tsconfig.json`, in path order.
-- The helper `state_of` calls `intern_artifact_folder(&mut state.db, "src/__isograph")` when the state has an artifact folder.
+- The helper `state_of` sets a `CompilerConfig` whose artifact folder is `src/__isograph` when the state has an artifact folder, and `None` otherwise.
 - A project whose field selects itself has no project errors and writes nothing.
 - Removing the `entrypoint` literal deletes `Query/HomeRoute/execution_plan.ts` and writes nothing.
 - The other tests of the module keep what they assert about writes, deletes and unchanged files.
