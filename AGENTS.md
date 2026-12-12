@@ -194,7 +194,7 @@ Do not pass a value used only on one arm of the `Result` or `Option` the functio
 
 ## `&mut T`
 
-Return values; do not thread mutable state. If a function could take `&mut Vec<T>` and only pushes, do not pass the vec. Return `T`, or pass `impl FnOnce(T)` (or `FnMut`) that itself pushes. The caller writes `|t| vec.push(t)` next to the vec.
+A function may deliver its results by pushing to a `&mut` parameter (`errors: &mut Vec<CommaWithoutItem>`, `out: &mut String`) or by calling an `impl FnMut(T)` that the caller passes. Do not rewrite such a function to return a new collection or a new string. Each returned collection is an allocation, and allocating performs poorly.
 
 ## Iterators
 
