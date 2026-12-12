@@ -139,7 +139,7 @@ pub fn start<TProfile: CompilationProfile>(
                     ChangedFileKind::File => {
                         (SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_some()
                     }
-                    _ => None,
+                    ChangedFileKind::Config | ChangedFileKind::Folder => None,
                 }
             })
         })
