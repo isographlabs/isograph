@@ -131,12 +131,10 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .iter()
         .copied()
         .map(|path| {
-            file_reports(
-                input.db,
-                input.client,
-                path,
-                compiler_errors_in_file(input.db, input.client, path).as_ref(),
-            )
+            let errors = compiler_errors_in_file(input.db, input.client, path)
+                .as_ref()
+                .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
+            file_reports(input.db, input.client, path, errors)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut reports: Vec<CompilerErrorReport> = per_file.into_iter().flatten().collect();
@@ -148,14 +146,13 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
     reports.wrap_ok()
 }
 
-/// The reports of `errors`, the errors of `path`; `None` when the path has no text.
+/// The reports of `errors`, the errors of `path`.
 fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: Option<&Vec<WithSpan<TError>>>,
+    errors: &[WithSpan<TError>],
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
-    let errors = errors.ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
     if errors.is_empty() {
         return Vec::new().wrap_ok();
     }

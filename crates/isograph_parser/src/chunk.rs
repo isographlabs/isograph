@@ -160,10 +160,6 @@ impl Chunk {
 }
 
 impl ChunkedLevel {
-    pub(crate) fn len(&self) -> usize {
-        self.0.len()
-    }
-
     pub(crate) fn parse_each_chunk<P>(
         &self,
         parent: &mut ItemCursor<'_>,

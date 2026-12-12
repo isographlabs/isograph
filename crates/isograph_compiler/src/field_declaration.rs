@@ -5,7 +5,7 @@ use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::schema::{LiteralContextOf, source_iso_literal_items};
+use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The one `field` declaration of a client field or pointer, with its source file and its
@@ -28,7 +28,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
         parent_entity_name,
         selectable_name,
     } = field;
-    let mut declarations =
+    let declarations =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
                 == parent_entity_name
@@ -40,19 +40,17 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
-    let Some(declaration) = declarations.next() else {
-        return Diagnostic::new(
+    match Definitions::count(declarations) {
+        Definitions::Unique(declaration) => declaration.wrap_ok(),
+        Definitions::Undefined => Diagnostic::new(
             format!("Field `{parent_entity_name}.{selectable_name}` is not defined."),
             None,
         )
-        .wrap_err();
-    };
-    if declarations.next().is_some() {
-        return Diagnostic::new(
+        .wrap_err(),
+        Definitions::Duplicated => Diagnostic::new(
             format!("Field `{parent_entity_name}.{selectable_name}` is defined more than once."),
             None,
         )
-        .wrap_err();
+        .wrap_err(),
     }
-    declaration.wrap_ok()
 }
