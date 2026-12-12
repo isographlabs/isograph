@@ -153,13 +153,9 @@ impl<'a> ChunkStream<'a> {
     /// Unread content items. `None` when the cursor is at end.
     pub(crate) fn remaining_contents(&mut self) -> Option<NonEmpty<WithSpan<ChunkContentItem>>> {
         let first = self.0.items.next()?;
-        let mut tail = Vec::new();
-        for item in self.0.items.by_ref() {
-            tail.push(item.clone());
-        }
         NonEmpty {
             head: first.clone(),
-            tail,
+            tail: self.0.items.by_ref().cloned().collect(),
         }
         .wrap_some()
     }

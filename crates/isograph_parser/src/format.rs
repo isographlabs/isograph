@@ -1,22 +1,51 @@
-use prelude::Postfix;
 use span::WithOptionalSpan;
 
 use crate::IsographSemanticToken;
 
 pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticToken>]) -> String {
-    let mut out = String::new();
-    let mut indent = 0_usize;
-    let mut last: Option<IsographSemanticToken> = None;
-    // Brace is `{` and `}`. Role cannot mean "last was an opener". After an
-    // opener, the next gap is Line at current indent.
-    let mut last_list = ListIndent::Neither;
-    for token in tokens {
+    let formatted = tokens.iter().fold(
+        Formatted {
+            out: String::new(),
+            indent: 0,
+            previous: Previous::Nothing,
+        },
+        |formatted, token| formatted.with_token(text, token),
+    );
+    wrap_iso_literal(&formatted.out)
+}
+
+/// The text of the tokens formatted so far, and what the next token's gap and indent depend on.
+struct Formatted {
+    out: String,
+    indent: usize,
+    previous: Previous,
+}
+
+/// What was written last.
+#[derive(Copy, Clone)]
+enum Previous {
+    Nothing,
+    Comma,
+    Token(PreviousToken),
+}
+
+/// Brace is `{` and `}`, so the role alone cannot mean "the previous token was an opener".
+/// `list` records that.
+#[derive(Copy, Clone)]
+struct PreviousToken {
+    role: IsographSemanticToken,
+    list: ListIndent,
+}
+
+impl Formatted {
+    fn with_token(self, text: &str, token: &WithOptionalSpan<IsographSemanticToken>) -> Self {
         // Always recorded with location None, even when a source comma exists. No lexeme to slice.
         if token.item == IsographSemanticToken::Comma {
-            out.push(',');
-            last = IsographSemanticToken::Comma.wrap_some();
-            last_list = ListIndent::Neither;
-            continue;
+            return Formatted {
+                out: self.out + ",",
+                indent: self.indent,
+                previous: Previous::Comma,
+            };
         }
         let span = token
             .location
@@ -25,20 +54,21 @@ pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticTo
         let role = token.item;
         // Type-list `[` is GraphQLTypeName, Neither.
         let list = list_indent(role, lexeme);
-        // Before the gap: a closer uses the opener's indent (`foo: {\n}` not `foo: {\n  }`).
-        if let ListIndent::Close = list {
-            indent -= 1;
+        // A closer uses the opener's indent (`foo: {\n}` not `foo: {\n  }`).
+        let indent = match list {
+            ListIndent::Close => self.indent - 1,
+            ListIndent::Open | ListIndent::Neither => self.indent,
+        };
+        Formatted {
+            out: self.out + gap_text(gap(self.previous, role, lexeme), indent).as_str() + lexeme,
+            // An opener indents what follows. It does not break; the next token's gap does.
+            indent: match list {
+                ListIndent::Open => indent + 1,
+                ListIndent::Close | ListIndent::Neither => indent,
+            },
+            previous: Previous::Token(PreviousToken { role, list }),
         }
-        apply_gap(&mut out, gap(last, last_list, role, lexeme), indent);
-        out.push_str(lexeme);
-        // After the lexeme: indent what follows. Do not break; the next token's gap does.
-        if let ListIndent::Open = list {
-            indent += 1;
-        }
-        last = role.wrap_some();
-        last_list = list;
     }
-    wrap_iso_literal(&out)
 }
 
 fn wrap_iso_literal(body: &str) -> String {
@@ -72,17 +102,18 @@ fn list_indent(role: IsographSemanticToken, lexeme: &str) -> ListIndent {
     }
 }
 
-fn gap(
-    last: Option<IsographSemanticToken>,
-    last_list: ListIndent,
-    role: IsographSemanticToken,
-    lexeme: &str,
-) -> Gap {
-    match last {
-        None => Gap::None,
-        Some(IsographSemanticToken::Comma) => Gap::Line,
-        Some(_) if matches!(last_list, ListIndent::Open) => Gap::Line,
-        Some(prev) => {
+fn gap(previous: Previous, role: IsographSemanticToken, lexeme: &str) -> Gap {
+    match previous {
+        Previous::Nothing => Gap::None,
+        Previous::Comma => Gap::Line,
+        Previous::Token(PreviousToken {
+            list: ListIndent::Open,
+            ..
+        }) => Gap::Line,
+        Previous::Token(PreviousToken {
+            role: prev,
+            list: ListIndent::Close | ListIndent::Neither,
+        }) => {
             if role == IsographSemanticToken::Description
                 || prev == IsographSemanticToken::Description
             {
@@ -112,16 +143,11 @@ fn space_before(role: IsographSemanticToken, lexeme: &str) -> bool {
     ) || lexeme == "{"
 }
 
-fn apply_gap(out: &mut String, gap: Gap, indent: usize) {
+fn gap_text(gap: Gap, indent: usize) -> String {
     match gap {
-        Gap::None => {}
-        Gap::Space => out.push(' '),
-        Gap::Line => {
-            out.push('\n');
-            for _ in 0..indent {
-                out.push_str("  ");
-            }
-        }
+        Gap::None => String::new(),
+        Gap::Space => " ".to_owned(),
+        Gap::Line => format!("\n{}", "  ".repeat(indent)),
     }
 }
 

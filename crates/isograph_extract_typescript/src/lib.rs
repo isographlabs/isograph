@@ -11,7 +11,7 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 use regex::Regex;
-use span::WithSpanPostfix;
+use span::{Span, WithSpanPostfix};
 use thiserror::Error;
 pub use typescript_artifacts::ArtifactFormatError;
 
@@ -114,37 +114,51 @@ impl HostLanguage for TypeScriptHostLanguage {
         parsed: &ParsedIsoLiteral,
     ) -> Vec<span::WithSpan<TypeScriptHostError>> {
         let span = extraction.span();
-        let mut errors = Vec::new();
-        if let IsoCall::TaggedTemplate = extraction.context.call {
-            errors.push(TypeScriptHostError::MissingParentheses.with_span(span));
-        }
-        match parsed.item.as_ref().and_then(item_of) {
-            Some(IsoLiteralItem::Selectable(selectable)) => {
-                if extraction.context.const_export_name.is_none() {
-                    errors.push(
+        let missing_parentheses = match extraction.context.call {
+            IsoCall::TaggedTemplate => TypeScriptHostError::MissingParentheses
+                .with_span(span)
+                .wrap_some(),
+            IsoCall::FunctionCall => None,
+        };
+        let unless_exported =
+            |error: TypeScriptHostError, name: Span| match extraction.context.const_export_name {
+                None => error.with_span(name.with_offset(span.start)).wrap_some(),
+                Some(_) => None,
+            };
+        let (missing_export, missing_associated_function) =
+            match parsed.item.as_ref().and_then(item_of) {
+                Some(IsoLiteralItem::Selectable(selectable)) => (
+                    unless_exported(
                         TypeScriptHostError::MissingExport {
                             suggested_name: selectable.name.item,
+                        },
+                        selectable.name.location,
+                    ),
+                    match extraction.context.associated_js_function {
+                        AssociatedJsFunction::Absent => {
+                            TypeScriptHostError::MissingAssociatedFunction
+                                .with_span(span)
+                                .wrap_some()
                         }
-                        .with_span(selectable.name.location.with_offset(span.start)),
-                    );
-                }
-                if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
-                    errors.push(TypeScriptHostError::MissingAssociatedFunction.with_span(span));
-                }
-            }
-            Some(IsoLiteralItem::Entity(entity)) => {
-                if extraction.context.const_export_name.is_none() {
-                    errors.push(
+                        AssociatedJsFunction::Present => None,
+                    },
+                ),
+                Some(IsoLiteralItem::Entity(entity)) => (
+                    unless_exported(
                         TypeScriptHostError::MissingEntityExport {
                             suggested_name: entity.name.item,
-                        }
-                        .with_span(entity.name.location.with_offset(span.start)),
-                    );
-                }
-            }
-            Some(IsoLiteralItem::Entrypoint(_)) | None => {}
-        }
-        errors
+                        },
+                        entity.name.location,
+                    ),
+                    None,
+                ),
+                Some(IsoLiteralItem::Entrypoint(_)) | None => (None, None),
+            };
+        missing_parentheses
+            .into_iter()
+            .chain(missing_export)
+            .chain(missing_associated_function)
+            .collect()
     }
 }
 

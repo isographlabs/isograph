@@ -77,39 +77,38 @@ struct HighlightedLines {
 }
 
 fn locate(file_text: &str, span: &Range<usize>) -> LocatedSpan {
-    let mut row_col = None;
-    let mut highlighted_lines = None;
-    for (index, (line, line_range)) in lines_with_ranges(file_text).enumerate() {
-        if line_range.start > span.end {
-            break;
-        }
-        if row_col.is_none() && line_range.end > span.start {
-            let col = span.start - line_range.start;
-            row_col = (
-                OneIndexedRowNumber(one_indexed(index)),
-                OneIndexedColNumber(one_indexed(col)),
-            )
-                .wrap_some();
-        }
-        if !highlight_on_line(span, line_range.reference(), line.len()).is_empty() {
-            highlighted_lines = match highlighted_lines {
-                None => (index, index).wrap_some(),
-                Some((first_line, _)) => (first_line, index).wrap_some(),
-            };
-        }
-    }
-    match (row_col, highlighted_lines) {
-        // A line with a non-empty highlight always sets row_col at or before
-        // itself, so highlighted lines without a position cannot occur.
-        (None, _) => LocatedSpan::OutsideText,
-        (Some(row_col), None) => LocatedSpan::OnLineBreaksOnly(row_col),
-        (Some(row_col), Some((first_line, last_line))) => {
-            LocatedSpan::Highlighting(HighlightedLines {
-                row_col,
-                first_line,
-                last_line,
-            })
-        }
+    let lines_up_to_span_end = || {
+        lines_with_ranges(file_text)
+            .enumerate()
+            .take_while(|(_, (_, line_range))| line_range.start <= span.end)
+    };
+    let Some((start_line, (_, start_line_range))) =
+        lines_up_to_span_end().find(|(_, (_, line_range))| line_range.end > span.start)
+    else {
+        return LocatedSpan::OutsideText;
+    };
+    let row_col = (
+        OneIndexedRowNumber(one_indexed(start_line)),
+        OneIndexedColNumber(one_indexed(span.start - start_line_range.start)),
+    );
+    let first_and_last_highlighted_line = lines_up_to_span_end()
+        .filter(|(_, (line, line_range))| {
+            !highlight_on_line(span, line_range, line.len()).is_empty()
+        })
+        .fold(None, |first_and_last, (index, _)| {
+            match first_and_last {
+                None => (index, index),
+                Some((first_line, _)) => (first_line, index),
+            }
+            .wrap_some()
+        });
+    match first_and_last_highlighted_line {
+        None => LocatedSpan::OnLineBreaksOnly(row_col),
+        Some((first_line, last_line)) => LocatedSpan::Highlighting(HighlightedLines {
+            row_col,
+            first_line,
+            last_line,
+        }),
     }
 }
 
@@ -118,11 +117,10 @@ fn locate(file_text: &str, span: &Range<usize>) -> LocatedSpan {
 /// tile the file; the final line's range ends one past the end of the text,
 /// where its break would sit.
 fn lines_with_ranges(file_text: &str) -> impl Iterator<Item = (&str, Range<usize>)> {
-    let mut start = 0;
-    file_text.split('\n').map(move |line| {
-        let range = start..start + line.len() + 1;
-        start = range.end;
-        (line, range)
+    file_text.split('\n').scan(0, |start, line| {
+        let range = *start..*start + line.len() + 1;
+        *start = range.end;
+        (line, range).wrap_some()
     })
 }
 
@@ -148,30 +146,31 @@ fn render_window(
     let first_printed = highlighted.first_line.saturating_sub(line_count_buffer);
     let last_printed = highlighted.last_line + line_count_buffer;
 
-    let mut output_lines = Vec::new();
-    for (line, line_range) in lines_with_ranges(file_text)
+    lines_with_ranges(file_text)
         .skip(first_printed)
         .take(last_printed - first_printed + 1)
-    {
-        let highlight = highlight_on_line(span, line_range.reference(), line.len());
-        if highlight.is_empty() {
-            output_lines.push(line.to_string());
-            continue;
-        }
-        output_lines.push(format!(
-            "{}{}{}",
-            &line[..highlight.start],
-            colorize(&line[highlight.clone()], color),
-            &line[highlight.end..],
-        ));
-        output_lines.push(format!(
-            "{}{}{}",
-            " ".repeat(highlight.start),
-            colorize("^".repeat(highlight.len()).reference(), color),
-            " ".repeat(line.len() - highlight.end),
-        ));
-    }
-    output_lines.join("\n")
+        .flat_map(|(line, line_range)| {
+            let highlight = highlight_on_line(span, line_range.reference(), line.len());
+            if highlight.is_empty() {
+                return line.to_string().wrap_vec();
+            }
+            vec![
+                format!(
+                    "{}{}{}",
+                    &line[..highlight.start],
+                    colorize(&line[highlight.clone()], color),
+                    &line[highlight.end..],
+                ),
+                format!(
+                    "{}{}{}",
+                    " ".repeat(highlight.start),
+                    colorize("^".repeat(highlight.len()).reference(), color),
+                    " ".repeat(line.len() - highlight.end),
+                ),
+            ]
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn colorize(text: &str, color: CaratColor) -> String {
