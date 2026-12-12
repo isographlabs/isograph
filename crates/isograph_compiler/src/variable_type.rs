@@ -1,5 +1,5 @@
 use common_lang_types::EntityName;
-use isograph_parser::{TypeAnnotation, UnionVariant};
+use isograph_parser::{ListTypeAnnotation, NamedTypeAnnotation, TypeAnnotation, UnionVariant};
 use prelude::Postfix;
 use span::WithSpan;
 
@@ -29,23 +29,40 @@ pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<Var
         ))
         .wrap_some(),
         TypeAnnotation::Union(union) => {
-            let (nulls, non_nulls): (Vec<_>, Vec<_>) = union
+            let null_count = union
                 .0
                 .iter()
-                .partition(|variant| matches!(variant.item, UnionVariant::Null(_)));
-            match (nulls.as_slice(), non_nulls.as_slice()) {
-                ([_], [variant]) => VariableType::Nullable(match variant.item.reference() {
-                    UnionVariant::Named(named) => NonNullVariableType::Named(named.name.item.0),
-                    UnionVariant::List(list) => {
+                .filter(|variant| matches!(variant.item, UnionVariant::Null(_)))
+                .count();
+            let non_nulls: Vec<NonNullUnionVariant<'_>> = union
+                .0
+                .iter()
+                .filter_map(|variant| match variant.item.reference() {
+                    UnionVariant::Named(named) => NonNullUnionVariant::Named(named).wrap_some(),
+                    UnionVariant::List(list) => NonNullUnionVariant::List(list).wrap_some(),
+                    UnionVariant::Null(_) => None,
+                })
+                .collect();
+            match (null_count, non_nulls.as_slice()) {
+                (1, [variant]) => VariableType::Nullable(match variant {
+                    NonNullUnionVariant::Named(named) => {
+                        NonNullVariableType::Named(named.name.item.0)
+                    }
+                    NonNullUnionVariant::List(list) => {
                         NonNullVariableType::List(variable_type(list.inner.as_ref()?)?.boxed())
                     }
-                    UnionVariant::Null(_) => return None,
                 })
                 .wrap_some(),
                 _ => None,
             }
         }
     }
+}
+
+/// A variant of a union that is not `null`.
+enum NonNullUnionVariant<'a> {
+    Named(&'a NamedTypeAnnotation),
+    List(&'a ListTypeAnnotation),
 }
 
 pub(crate) fn print_variable_type(variable_type: &VariableType) -> String {

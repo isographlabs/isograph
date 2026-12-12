@@ -134,14 +134,9 @@ fn dispatch_lsp<TProfile: CompilationProfile>(
             dispatch_lsp_notification(state, notification)
         }
         crate::event::LspEvent::Response(crate::event::LspResponse {
-            client,
+            client: _client,
             response: _response,
-        }) => {
-            if !state.live_sessions.0.contains_key(&client) {
-                return no_effects();
-            }
-            no_effects()
-        }
+        }) => no_effects(),
     }
 }
 
