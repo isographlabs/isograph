@@ -59,8 +59,11 @@ impl Formatted {
             ListIndent::Close => self.indent - 1,
             ListIndent::Open | ListIndent::Neither => self.indent,
         };
+        let mut out = self.out;
+        apply_gap(&mut out, gap(self.previous, role, lexeme), indent);
+        out.push_str(lexeme);
         Formatted {
-            out: self.out + gap_text(gap(self.previous, role, lexeme), indent).as_str() + lexeme,
+            out,
             // An opener indents what follows. It does not break; the next token's gap does.
             indent: match list {
                 ListIndent::Open => indent + 1,
@@ -143,11 +146,16 @@ fn space_before(role: IsographSemanticToken, lexeme: &str) -> bool {
     ) || lexeme == "{"
 }
 
-fn gap_text(gap: Gap, indent: usize) -> String {
+fn apply_gap(out: &mut String, gap: Gap, indent: usize) {
     match gap {
-        Gap::None => String::new(),
-        Gap::Space => " ".to_owned(),
-        Gap::Line => format!("\n{}", "  ".repeat(indent)),
+        Gap::None => {}
+        Gap::Space => out.push(' '),
+        Gap::Line => {
+            out.push('\n');
+            for _ in 0..indent {
+                out.push_str("  ");
+            }
+        }
     }
 }
 
