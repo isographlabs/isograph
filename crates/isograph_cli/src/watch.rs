@@ -123,27 +123,21 @@ pub fn start<TProfile: CompilationProfile>(
                 source,
             })
         })?;
-    let mut paths = Vec::new();
-    visit_dirs_skipping_isograph(
-        config_directory.reference(),
-        globs.reference(),
-        &mut |entry| {
-            paths.push(entry.path());
-        },
-    );
-    let boot: Vec<SourceFileEvent> = paths
-        .into_iter()
-        .filter_map(|path| {
-            categorize_file(path.reference(), globs.reference(), config_path).and_then(|kind| {
-                match kind {
-                    ChangedFileKind::File => {
-                        (SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_some()
+    let boot: Vec<SourceFileEvent> =
+        visit_dirs_skipping_isograph(config_directory.reference(), globs.reference())
+            .into_iter()
+            .filter_map(|path| {
+                categorize_file(path.reference(), globs.reference(), config_path).and_then(|kind| {
+                    match kind {
+                        ChangedFileKind::File => {
+                            (SourceEventKind::CreateOrModify(path), ChangedFileKind::File)
+                                .wrap_some()
+                        }
+                        ChangedFileKind::Config | ChangedFileKind::Folder => None,
                     }
-                    _ => None,
-                }
+                })
             })
-        })
-        .collect();
+            .collect();
     info!(n = boot.len(), "scan finished");
     StartedWatcher {
         watcher: Watcher {
@@ -487,46 +481,43 @@ fn categorize_folder(
     }
 }
 
-fn visit_dirs_skipping_isograph(
-    dir: &Path,
-    globs: &ProjectGlobs,
-    cb: &mut dyn FnMut(&std::fs::DirEntry),
-) {
+/// Every file at any depth under `dir`, the config directory, outside the artifact folder.
+fn visit_dirs_skipping_isograph(dir: &Path, globs: &ProjectGlobs) -> Vec<PathBuf> {
     let config_directory = dir;
-    visit_dirs_skipping_isograph_from(dir, config_directory, globs, cb);
+    visit_dirs_skipping_isograph_from(dir, config_directory, globs)
 }
 
+/// Every file at any depth under `dir` outside the artifact folder. A directory or an entry
+/// that cannot be read is logged and has no files.
 fn visit_dirs_skipping_isograph_from(
     dir: &Path,
     config_directory: &Path,
     globs: &ProjectGlobs,
-    cb: &mut dyn FnMut(&std::fs::DirEntry),
-) {
+) -> Vec<PathBuf> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) => {
             warn!(error = %e, path = %dir.display(), "walk");
-            return;
+            return Vec::new();
         }
     };
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(e) => {
-                warn!(error = %e, path = %dir.display(), "walk");
-                continue;
+    entries
+        .filter_map(|entry| {
+            entry
+                .map_err(|e| warn!(error = %e, path = %dir.display(), "walk"))
+                .ok()
+        })
+        .flat_map(|entry| {
+            let path = entry.path();
+            if !path.is_dir() {
+                return path.wrap_vec();
             }
-        };
-        let path = entry.path();
-        if path.is_dir() {
             if globs.is_in_artifact_folder(path.reference(), config_directory) {
-                continue;
+                return Vec::new();
             }
-            visit_dirs_skipping_isograph_from(path.reference(), config_directory, globs, cb);
-        } else {
-            cb(&entry);
-        }
-    }
+            visit_dirs_skipping_isograph_from(path.reference(), config_directory, globs)
+        })
+        .collect()
 }
 
 fn scan_folder<TProfile: CompilationProfile>(
@@ -535,11 +526,7 @@ fn scan_folder<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     folder: &Path,
 ) {
-    let mut paths = Vec::new();
-    visit_dirs_skipping_isograph_from(folder, config_directory, globs, &mut |entry| {
-        paths.push(entry.path());
-    });
-    for path in paths {
+    for path in visit_dirs_skipping_isograph_from(folder, config_directory, globs) {
         post_file::<TProfile>(event_tx, config_directory, globs, path.reference());
     }
 }

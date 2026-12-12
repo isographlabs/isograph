@@ -62,17 +62,16 @@ type TokenStream = SafePeekable<std::vec::IntoIter<WithSpan<IsographLangTokenKin
 /// dropped as insignificant whitespace, like the spaces the tokenizer skips. A group's
 /// opening leads them once the group closes; an unclosed group yields nothing, so no
 /// other case exists.
-fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
-    let captured = items
-        .iter()
-        .position(|item| {
-            !matches!(
+fn strip_captured_line_breaks(items: Vec<WithSpan<BracketItem>>) -> Vec<WithSpan<BracketItem>> {
+    items
+        .into_iter()
+        .skip_while(|item| {
+            matches!(
                 item.item,
                 BracketItem::Raw(NonBracketToken(NonBracketTokenKind::LineBreak))
             )
         })
-        .unwrap_or(items.len());
-    items.drain(..captured);
+        .collect()
 }
 
 /// The root's span is the whole literal, leading and trailing whitespace included, which
@@ -171,7 +170,7 @@ fn parse_bracketed(
     emit: &mut impl FnMut(BracketError),
     opening: WithSpan<OpenBracket>,
 ) -> ParsedGroup {
-    let mut children = enclosing_stack.with_pushed(opening.item.0, |enclosing_stack| {
+    let children = enclosing_stack.with_pushed(opening.item.0, |enclosing_stack| {
         parse_bracket_items(tokens, enclosing_stack, emit)
     });
     match tokens.peek() {
@@ -182,10 +181,9 @@ fn parse_bracketed(
             let token = peek.commit();
             let closing = CloseBracket(opening.item.0).with_span(token.location);
             let interior = Span::between(opening.location, closing.location);
-            strip_captured_line_breaks(&mut children);
             ParsedGroup::Closed(Bracketed {
                 opening,
-                children: MatchedBrackets(children).with_span(interior),
+                children: MatchedBrackets(strip_captured_line_breaks(children)).with_span(interior),
                 closing,
             })
         }

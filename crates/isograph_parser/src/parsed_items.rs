@@ -22,15 +22,14 @@ pub(crate) fn parsed_items<P>(
 ) -> ParsedItems<P> {
     let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
     assert!(bracket_errors.is_empty(), "for literal {text:?}");
-    let mut comma_errors = Vec::new();
-    let tree = chunk_level(brackets.item.reference(), &mut comma_errors);
+    let (tree, comma_errors) = chunk_level(brackets.item.reference());
     let mut errors = Vec::new();
     let mut tokens = Vec::new();
     let dummy = {
         let (brackets, bracket_errors) = match_brackets(tokenize("x"), 1);
         assert!(bracket_errors.is_empty());
-        let mut dummy_commas = Vec::new();
-        chunk_level(brackets.item.reference(), &mut dummy_commas)
+        let (dummy, _) = chunk_level(brackets.item.reference());
+        dummy
     };
     let mut parent = dummy.0[0].item.stream(text, &mut tokens, &mut errors);
     let items = tree.parse_each_chunk(parent.cursor(), leftover, parse_item);

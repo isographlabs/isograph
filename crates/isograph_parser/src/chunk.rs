@@ -437,29 +437,36 @@ pub(crate) fn parse_one_chunk<'a, P>(
 pub(crate) fn chunk(
     tree: &WithSpan<MatchedBrackets>,
 ) -> (WithSpan<ChunkedRoot>, Vec<CommaWithoutItem>) {
-    let mut errors = Vec::new();
-    let contents = tree
-        .item
-        .0
-        .iter()
-        .map(|item| to_content(item, &mut errors).with_span(item.location))
-        .collect();
+    let (contents, errors) = tree.item.0.iter().fold(
+        (Vec::new(), Vec::new()),
+        |(mut contents, mut errors), item| {
+            let (content, item_errors) = to_content(item);
+            contents.push(content.with_span(item.location));
+            errors.extend(item_errors);
+            (contents, errors)
+        },
+    );
     (ChunkedRoot(contents).with_span(tree.location), errors)
 }
 
-pub(crate) fn chunk_level(
-    level: &MatchedBrackets,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> ChunkedLevel {
+/// The level's chunks, and the commas no item precedes of the level and of every group
+/// in it, in source order.
+pub(crate) fn chunk_level(level: &MatchedBrackets) -> (ChunkedLevel, Vec<CommaWithoutItem>) {
     let mut items = level.0.iter().safe_peekable();
-    let mut out = Vec::new();
-    while let Some(absorbed) = absorb_chunk(&mut items, errors) {
-        match absorbed {
-            Absorbed::Chunk(chunk) => out.push(chunk),
-            Absorbed::CommaWithoutItem(comma) => errors.push(CommaWithoutItem(comma)),
-        }
-    }
-    ChunkedLevel(out)
+    let (chunks, errors) = std::iter::from_fn(|| absorb_chunk(&mut items)).fold(
+        (Vec::new(), Vec::new()),
+        |(mut chunks, mut errors), absorbed| {
+            match absorbed {
+                Absorbed::Chunk((chunk, chunk_errors)) => {
+                    chunks.push(chunk);
+                    errors.extend(chunk_errors);
+                }
+                Absorbed::CommaWithoutItem(comma) => errors.push(CommaWithoutItem(comma)),
+            }
+            (chunks, errors)
+        },
+    );
+    (ChunkedLevel(chunks), errors)
 }
 
 fn separator_token(kind: NonBracketTokenKind) -> Option<SeparatorToken> {
@@ -477,10 +484,10 @@ fn separator_of(item: &WithSpan<BracketItem>) -> Option<SeparatorToken> {
     }
 }
 
-/// One absorption: a chunk, or a comma no item precedes, whose boundary is consumed
-/// and dropped.
+/// One absorption: a chunk and the commas no item precedes in its groups, or a comma no
+/// item precedes, whose boundary is consumed and dropped.
 enum Absorbed {
-    Chunk(WithSpan<Chunk>),
+    Chunk((WithSpan<Chunk>, Vec<CommaWithoutItem>)),
     CommaWithoutItem(Span),
 }
 
@@ -491,10 +498,7 @@ enum Absorbed {
 /// `CommaWithoutItem`); otherwise the content phase runs from that item, then the
 /// boundary phase, which stops before a second comma. Group interiors recurse in the
 /// content phase's `Bracketed` arm.
-fn absorb_chunk(
-    items: &mut LevelItems<'_>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> Option<Absorbed> {
+fn absorb_chunk(items: &mut LevelItems<'_>) -> Option<Absorbed> {
     let peek = loop {
         let peek = items.peek()?;
         match separator_of(peek.view()) {
@@ -509,18 +513,26 @@ fn absorb_chunk(
             None => break peek,
         }
     };
-    let first = to_content(peek.view(), errors);
+    let (first, first_errors) = to_content(peek.view());
     let first_location = peek.commit().location;
-    let mut span = first_location;
-    let mut contents = NonEmpty::new(first.with_span(first_location));
-    while let Some(peek) = items.peek() {
-        let Some(content_item) = as_content(peek.view(), errors) else {
-            break;
-        };
-        let item = peek.commit();
-        span = Span::join(span, item.location);
-        contents.push(content_item.with_span(item.location));
-    }
+    let (later_contents, errors) = std::iter::from_fn(|| {
+        let peek = items.peek()?;
+        let (content_item, errors) = as_content(peek.view())?;
+        (content_item.with_span(peek.commit().location), errors).wrap_some()
+    })
+    .fold(
+        (Vec::new(), first_errors),
+        |(mut contents, mut errors), (content_item, item_errors)| {
+            contents.push(content_item);
+            errors.extend(item_errors);
+            (contents, errors)
+        },
+    );
+    let contents = NonEmpty {
+        head: first.with_span(first_location),
+        tail: later_contents,
+    };
+    let span = Span::join(first_location, contents.last().location);
 
     let mut separators: Option<NonEmpty<WithSpan<SeparatorToken>>> = None;
     while let Some(peek) = items.peek() {
@@ -552,33 +564,32 @@ fn absorb_chunk(
         Some(separator) => Span::join(span, separator.location),
         None => span,
     };
-    Absorbed::Chunk(
+    Absorbed::Chunk((
         Chunk {
             contents,
             trailing_separator,
         }
         .with_span(span),
-    )
+        errors,
+    ))
     .wrap_some()
 }
 
-fn to_content(
-    item: &WithSpan<BracketItem>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> ChunkContentItem {
+/// The item as chunk content, and the commas no item precedes in the item's group.
+fn to_content(item: &WithSpan<BracketItem>) -> (ChunkContentItem, Vec<CommaWithoutItem>) {
     match item.item.reference() {
-        BracketItem::Raw(token) => ChunkContentItem::NonBracket(*token),
-        BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group, errors)),
+        BracketItem::Raw(token) => (ChunkContentItem::NonBracket(*token), Vec::new()),
+        BracketItem::Bracketed(group) => {
+            let (group, errors) = chunk_group(group);
+            (ChunkContentItem::Group(group), errors)
+        }
     }
 }
 
-fn as_content(
-    item: &WithSpan<BracketItem>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> Option<ChunkContentItem> {
+fn as_content(item: &WithSpan<BracketItem>) -> Option<(ChunkContentItem, Vec<CommaWithoutItem>)> {
     match separator_of(item) {
         Some(_) => None,
-        None => to_content(item, errors).wrap_some(),
+        None => to_content(item).wrap_some(),
     }
 }
 
@@ -593,13 +604,16 @@ fn drain_dropped_boundary(items: &mut LevelItems<'_>) {
     }
 }
 
-fn chunk_group(group: &Bracketed, errors: &mut Vec<CommaWithoutItem>) -> ChunkedGroup {
-    ChunkedGroup {
-        opening: group.opening,
-        children: chunk_level(group.children.item.reference(), errors)
-            .with_span(group.children.location),
-        closing: group.closing,
-    }
+fn chunk_group(group: &Bracketed) -> (ChunkedGroup, Vec<CommaWithoutItem>) {
+    let (children, errors) = chunk_level(group.children.item.reference());
+    (
+        ChunkedGroup {
+            opening: group.opening,
+            children: children.with_span(group.children.location),
+            closing: group.closing,
+        },
+        errors,
+    )
 }
 
 #[cfg(test)]
