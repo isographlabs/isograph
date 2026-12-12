@@ -137,29 +137,26 @@ pub struct ParsedIsoLiteral {
 pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
     let (tree, comma_errors) = chunk(brackets.reference());
-    let mut errors: Vec<WithSpan<ParseError>> = bracket_errors
-        .into_iter()
-        .map(|error| {
-            let location = match error.reference() {
-                BracketError::UnmatchedOpen(open) => open.location,
-                BracketError::UnmatchedClose(close) => close.location,
-            };
-            error.to::<ParseError>().with_span(location)
-        })
-        .collect();
-    errors.extend(
-        comma_errors
-            .into_iter()
-            .map(|error| error.to::<ParseError>().with_span(error.0)),
-    );
     let mut ast_errors = Vec::new();
     let mut tokens = Vec::new();
     let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
-    errors.extend(
-        ast_errors
-            .into_iter()
-            .map(|error| error.item.to::<ParseError>().with_span(error.location)),
-    );
+    let bracket_errors = bracket_errors.into_iter().map(|error| {
+        let location = match error.reference() {
+            BracketError::UnmatchedOpen(open) => open.location,
+            BracketError::UnmatchedClose(close) => close.location,
+        };
+        error.to::<ParseError>().with_span(location)
+    });
+    let comma_errors = comma_errors
+        .into_iter()
+        .map(|error| error.to::<ParseError>().with_span(error.0));
+    let ast_errors = ast_errors
+        .into_iter()
+        .map(|error| error.item.to::<ParseError>().with_span(error.location));
+    let errors = bracket_errors
+        .chain(comma_errors)
+        .chain(ast_errors)
+        .collect();
     ParsedIsoLiteral {
         item,
         errors,

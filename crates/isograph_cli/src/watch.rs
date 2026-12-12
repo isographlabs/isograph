@@ -279,17 +279,17 @@ impl Globs {
         Globs { patterns }.wrap_ok()
     }
 
+    /// The last pattern that matches decides.
     pub(crate) fn contains(&self, relative: &Path) -> bool {
-        self.patterns.iter().fold(false, |allowed, pattern| {
-            if pattern.matcher.is_match(relative) {
-                match pattern.exclude {
-                    ExcludeGlob::Include => true,
-                    ExcludeGlob::Exclude => false,
-                }
-            } else {
-                allowed
-            }
-        })
+        let last_match = self
+            .patterns
+            .iter()
+            .rev()
+            .find(|pattern| pattern.matcher.is_match(relative));
+        match last_match.map(|pattern| pattern.exclude.reference()) {
+            Some(ExcludeGlob::Include) => true,
+            Some(ExcludeGlob::Exclude) | None => false,
+        }
     }
 }
 
@@ -472,7 +472,6 @@ fn categorize_folder(
     globs: &ProjectGlobs,
     config_path: &Path,
 ) -> Option<ChangedFileKind> {
-    let _ = globs;
     if path == config_path {
         return ChangedFileKind::Config.wrap_some();
     }
