@@ -1,0 +1,4 @@
+{
+  "source_files": ["src/**/*.ts", "src/**/*.tsx"],
+  "output_directory": "src"
+}

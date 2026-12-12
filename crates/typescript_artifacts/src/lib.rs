@@ -1,16 +1,19 @@
 //! TypeScript artifacts: the modules the compiler writes, and their printing as TypeScript.
 
+mod entrypoint;
 mod execution_plan;
 mod format;
 mod iso;
 mod module;
 mod names;
+mod output_type;
+mod param_type;
 mod project;
 mod swc;
 
 use std::path::Path;
 
-use common_lang_types::ConstExportName;
+use common_lang_types::{ConstExportName, EntityName};
 use dprint_plugin_typescript::configuration::Configuration;
 use isograph_compiler::{ArtifactPath, SelectableKey, SourceDeclarations};
 use prelude::Postfix;
@@ -27,35 +30,64 @@ const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLo
 pub enum ArtifactError {
     #[error("{0}")]
     Format(Box<ArtifactFormatError>),
+    #[error(
+        "`{0}` is the parent of a field or is named in a `to` clause, and no `entity` literal declares it."
+    )]
+    #[from(skip)]
+    EntityNotDeclared(EntityName),
     #[error("`{0}` is selected, and no `field` literal declares it.")]
     #[from(skip)]
     FieldNotDeclared(SelectableKey),
 }
 
-/// The path and text of every artifact: `iso.ts`, `tsconfig.json`, then the execution plan of
-/// each entrypoint. `declarations` carries each literal's exported const name.
+/// The path and text of every artifact: `iso.ts`, `tsconfig.json`, then two files per field
+/// in `declarations.fields` order, then two files per entrypoint. `declarations` carries each
+/// literal's exported const name.
 pub fn generate_artifacts(
     artifact_folder: &Path,
     declarations: &SourceDeclarations<ConstExportName>,
 ) -> Result<Vec<(ArtifactPath, String)>, ArtifactError> {
     let configuration = format::configuration();
     let project = Project::new(artifact_folder, declarations);
-    let iso = printed(configuration.reference(), iso::iso_module())?;
+    let iso = printed(
+        configuration.reference(),
+        iso::iso_module(project.reference())?,
+    )?;
     let tsconfig = (
         ArtifactPath("tsconfig.json".to_owned()),
         TSCONFIG_JSON.to_owned(),
     );
-    let execution_plans = declarations
+    let fields = declarations
+        .fields
+        .iter()
+        .map(|field| {
+            [
+                param_type::param_type_module(project.reference(), field)?,
+                output_type::output_type_module(project.reference(), field),
+            ]
+            .wrap_ok()
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+    let entrypoints = declarations
         .entrypoints
         .iter()
-        .map(|entrypoint| execution_plan::execution_plan_module(project.reference(), entrypoint))
-        .collect::<Result<Vec<_>, ArtifactError>>()?
+        .map(|entrypoint| {
+            [
+                execution_plan::execution_plan_module(project.reference(), entrypoint)?,
+                entrypoint::entrypoint_module(project.reference(), entrypoint)?,
+            ]
+            .wrap_ok()
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+    let modules = fields
         .into_iter()
+        .chain(entrypoints)
+        .flatten()
         .map(|module| printed(configuration.reference(), module))
         .collect::<Result<Vec<_>, _>>()?;
     [iso, tsconfig]
         .into_iter()
-        .chain(execution_plans)
+        .chain(modules)
         .collect::<Vec<_>>()
         .wrap_ok()
 }
@@ -91,7 +123,7 @@ mod tests {
     };
     use prelude::Postfix;
 
-    use super::generate_artifacts;
+    use super::{ArtifactError, generate_artifacts};
 
     const HOME_PAGE: &str = "src/HomePage.tsx";
 
@@ -268,8 +300,106 @@ mod tests {
     }
 
     #[test]
-    fn target_and_disposability_decide_the_step_kind() {
+    fn an_empty_project_prints_iso_ts_without_imports_or_overloads() {
+        let artifacts = generated(empty().reference());
+        assert_eq!(
+            artifacts
+                .iter()
+                .map(|(path, _)| path.0.as_str())
+                .collect::<Vec<_>>(),
+            ["iso.ts", "tsconfig.json"]
+        );
+        let iso = text_at(artifacts.as_slice(), "iso.ts");
+        assert!(!iso.contains("import"), "{iso}");
+        assert!(!iso.contains("iso<T>"), "{iso}");
+        assert!(
+            iso.contains("export function iso(_literal: string): never"),
+            "{iso}"
+        );
+    }
+
+    #[test]
+    fn a_longer_literal_text_is_tried_before_its_prefix() {
+        let declarations = SourceDeclarations {
+            entities: vec![entity("User"), entity("UserProfile")],
+            fields: vec![
+                field(key("User", "bestFriend"), None, NO_DIRECTIVE, None),
+                field(key("User", "bestFriendId"), None, NO_DIRECTIVE, None),
+            ],
+            entrypoints: Vec::new(),
+        };
+        let artifacts = generated(declarations.reference());
+        let iso = text_at(artifacts.as_slice(), "iso.ts");
+        assert!(
+            position(iso, "'field User.bestFriendId'") < position(iso, "'field User.bestFriend'")
+        );
+        assert!(position(iso, "'entity UserProfile'") < position(iso, "'entity User'"));
+    }
+
+    #[test]
+    fn a_source_file_is_imported_relative_to_each_artifact() {
+        let pet = key("Pet", "owner");
+        let declarations = SourceDeclarations {
+            entities: vec![entity_at("Pet", "src/pages/Home.tsx")],
+            fields: field(pet, Some("Pet"), NO_DIRECTIVE, None).wrap_vec(),
+            entrypoints: Vec::new(),
+        };
+        let artifacts = generated(declarations.reference());
+        assert!(text_at(artifacts.as_slice(), "iso.ts").contains("from '../pages/Home'"));
+        assert!(
+            text_at(artifacts.as_slice(), "Pet/owner/param_type.ts")
+                .contains("from '../../../pages/Home'")
+        );
+    }
+
+    #[test]
+    fn an_entrypoint_returns_what_a_selection_of_its_field_without_braces_reads() {
+        let user = key("Query", "user");
+        let declarations = SourceDeclarations {
+            entities: vec![entity("Query"), entity("User")],
+            fields: field(user, Some("User"), NO_DIRECTIVE, None).wrap_vec(),
+            entrypoints: DeclaredEntrypoint {
+                field: user,
+                plan: ExecutionPlan(
+                    step(user, NO_DIRECTIVE, selected_without_braces(), None).wrap_vec(),
+                ),
+            }
+            .wrap_vec(),
+        };
+        let artifacts = generated(declarations.reference());
+        let entrypoint = text_at(artifacts.as_slice(), "Query/user/entrypoint.ts");
+        for expected in [
+            "import type { Query__user__constructed_field } from './output_type';",
+            "as ItemCleanupPair<\n    ReturnType<typeof Query__user__constructed_field.noSelectionSet>\n  >;",
+        ] {
+            assert!(entrypoint.contains(expected), "{expected}\n{entrypoint}");
+        }
+        let plan = text_at(artifacts.as_slice(), "Query/user/execution_plan.ts");
+        assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
+
+        let page = text_at(
+            generated(four_kinds().reference()).as_slice(),
+            "Query/Page/entrypoint.ts",
+        )
+        .to_owned();
+        assert!(
+            page.contains("as ItemCleanupPair<\n    Query__Page__output_type\n  >;"),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn target_and_disposability_decide_the_return_type_the_step_kind_and_the_output_type() {
         let artifacts = generated(four_kinds().reference());
+        let iso = text_at(artifacts.as_slice(), "iso.ts");
+        for return_type in [
+            "): IdentityWithInput<Query__a__param>;",
+            "): DisposableIdentityWithInput<Query__b__param>;",
+            "): IdentityWithInputTo<Query__c__param, typeof User__entity>;",
+            "): DisposableIdentityWithInputTo<Query__d__param, typeof User__entity>;",
+        ] {
+            assert!(iso.contains(return_type), "{return_type}\n{iso}");
+        }
         let plan = text_at(artifacts.as_slice(), "Query/Page/execution_plan.ts");
         for kind in [
             "'ConstructOpaqueField'",
@@ -279,6 +409,46 @@ mod tests {
         ] {
             assert!(plan.contains(kind), "{kind}\n{plan}");
         }
+        for (name, indexed) in [("a", false), ("b", true), ("c", false), ("d", true)] {
+            let output_type = text_at(
+                artifacts.as_slice(),
+                format!("Query/{name}/output_type.ts").as_str(),
+            );
+            assert_eq!(output_type.contains("[0]"), indexed, "{output_type}");
+        }
+    }
+
+    #[test]
+    fn data_is_null_without_braces_and_an_empty_record_with_empty_braces() {
+        let declarations = SourceDeclarations {
+            entities: entity("Query").wrap_vec(),
+            fields: vec![
+                field(key("Query", "a"), None, NO_DIRECTIVE, None),
+                field(
+                    key("Query", "b"),
+                    None,
+                    NO_DIRECTIVE,
+                    ReaderSelectionSet(Vec::new()).wrap_some(),
+                ),
+            ],
+            entrypoints: Vec::new(),
+        };
+        let artifacts = generated(declarations.reference());
+        assert!(
+            text_at(artifacts.as_slice(), "Query/a/param_type.ts").contains("readonly data: null;")
+        );
+        assert!(
+            text_at(artifacts.as_slice(), "Query/b/param_type.ts")
+                .contains("readonly data: Record<PropertyKey, never>;")
+        );
+    }
+
+    #[test]
+    fn an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts() {
+        let artifacts = generated(four_kinds().reference());
+        let iso = text_at(artifacts.as_slice(), "iso.ts");
+        assert!(iso.contains("User as User__entity"), "{iso}");
+        assert!(!iso.contains("Query__entity"), "{iso}");
     }
 
     #[test]
@@ -421,5 +591,18 @@ mod tests {
                 < position(plan, "bestFriend as User__bestFriend__resolver"),
             "{plan}"
         );
+    }
+
+    #[test]
+    fn a_field_whose_parent_has_no_entity_literal_is_entity_not_declared() {
+        let declarations = SourceDeclarations {
+            entities: Vec::new(),
+            fields: field(key("Query", "a"), None, NO_DIRECTIVE, None).wrap_vec(),
+            entrypoints: Vec::new(),
+        };
+        assert!(matches!(
+            generate_artifacts(Path::new("src/__isograph"), declarations.reference()),
+            Err(ArtifactError::EntityNotDeclared(name)) if name == "Query".intern().to::<EntityName>()
+        ));
     }
 }
