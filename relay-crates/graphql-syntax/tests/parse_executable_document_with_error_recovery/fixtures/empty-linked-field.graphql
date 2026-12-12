@@ -1,4 +1,0 @@
-fragment Test on User {
-    user {
-    }
-}

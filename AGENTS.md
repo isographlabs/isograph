@@ -1,6 +1,6 @@
 # i2
 
-From upstream isograph we keep pico and pico_macros (unchanged except that the `#[tracked]` counter has no `Default`, and `Counter::next(previous: Option<&Self>)` replaces `Counter::increment`), the swc plugin and its dependency chain (isograph_config, common_lang_types, string_key_newtype, prelude), resolve_position, the relay crates, the docs website, and the build process. The new work is `crates/isograph_parser`, `crates/graphql_schema_parser` (SDL parse, unit tests in that crate; no crate depends on it), `crates/tests`, `crates/isograph_cli` (freddie_cli's lifecycle verbs around the daemon), and `crates/ts_graphql_react_isograph_cli` (the `isograph` binary).
+From upstream isograph we keep pico and pico_macros (unchanged except that the `#[tracked]` counter has no `Default`, and `Counter::next(previous: Option<&Self>)` replaces `Counter::increment`), the swc plugin and its dependency chain (isograph_config, common_lang_types, string_key_newtype, prelude), resolve_position, the relay `intern` crate (`relay-crates/intern`), the docs website, and the build process. The new work is `crates/isograph_parser`, `crates/graphql_schema_parser` (SDL parse, unit tests in that crate; no crate depends on it), `crates/isograph_cli` (freddie_cli's lifecycle verbs around the daemon), and `crates/ts_graphql_react_isograph_cli` (the `isograph` binary).
 
 The parser does not use pico. Parser functions are plain functions over `&str`. Memoization applies above the parser (which files changed, which literals were extracted). The iso parser is tokenize, match brackets, chunk, grammar consume. The GraphQL schema parser is tokenize, then grammar consume. We do not add tree-sitter, a tree-sitter grammar, or a tree-sitter crate.
 
@@ -97,7 +97,7 @@ Fixtures are inputs only. Expected results are assertions in the test, never che
 
 `expect` is allowed with a reason that names an invariant the test itself established (a fixture it built, an env the harness sets). Production code is not a test fixture.
 
-An API only tests call should not exist. A helper tests need lives in the tests crate or under `#[cfg(test)]`.
+An API only tests call should not exist. A helper tests need lives under `#[cfg(test)]`.
 
 Do not test another crate. pico, intern, serde, std. Re-invoke counts, intern identity, and `ptr::eq` of interned values are pico or intern. Assert `Eq` of the values those memos return.
 
@@ -241,7 +241,7 @@ An audit fixes the whole class, not the quoted instance. Sweep every file the st
 - Selection, Selectable, and SelectionSet are defined in `docs-website/docs/design-docs/mental-model.md`. Do not name a selection node `Selectable*`. Checking that a selection refers to a selectable that exists is a later pass.
 - Prefer `map.entry(k).or_insert(...)`, `or_default`, `and_modify`, or a match on `Entry` over `contains_key` / `get` / `get_mut` plus `insert` when both reading and writing a slot.
 - Try not to mix match levels in one function. If each variant calls a function, do not inline other arms. If each arm matches one level, do not match two levels on some arms. `Result<Option<T>, E>` and `Option<Result<T, E>>` break this regularly and correctly. Guidance, not a hard rule.
-- Never `#[allow(lint)]`. Use `#[expect(lint)]`. An item whose only callers are tests is `#[cfg_attr(not(test), expect(dead_code))]`. Clippy `allow_attributes` is deny in workspace lints and covers outer `#[allow]` only; do not use inner `#![allow]` in our crates either. Relay crates keep crate-level `#![allow(clippy::all)]`.
+- Never `#[allow(lint)]`. Use `#[expect(lint)]`. An item whose only callers are tests is `#[cfg_attr(not(test), expect(dead_code))]`. Clippy `allow_attributes` is deny in workspace lints and covers outer `#[allow]` only; do not use inner `#![allow]` in our crates either. `relay-crates/intern` keeps crate-level `#![allow(clippy::all)]`.
 
 ## TypeScript
 
