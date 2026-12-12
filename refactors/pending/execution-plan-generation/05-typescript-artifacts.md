@@ -1,10 +1,10 @@
 # Step 5: the TypeScript host prints the artifacts
 
-Overview: [overview.md](overview.md), decisions 3, 4, 9, 13 and 14, and "The generated files".
+[overview.md](overview.md) is the overview. Its decisions 3, 4, 9, 13 and 14 and its section "The generated files" apply to this step. [10-artifact-memos.md](10-artifact-memos.md) states the memos of this step and the rules they follow. This document links to the sections of that document by name and does not repeat them.
 
-After this step the compiler writes, for a supported project (step 4, "What is supported"):
+After this step the compiler writes these files.
 
-```
+```text
 <artifact folder>/iso.ts
 <artifact folder>/tsconfig.json
 <artifact folder>/<Entity>/<field>/param_type.ts      one per field literal
@@ -13,256 +13,140 @@ After this step the compiler writes, for a supported project (step 4, "What is s
 <artifact folder>/<Entity>/<field>/entrypoint.ts      one per entrypoint
 ```
 
-For a project that is not supported it writes nothing and logs the error, as it does today for an artifact that cannot be printed (`crates/isograph_cli/src/compile.rs:78-97`). Files written by an earlier compile stay on disk.
+[Step 4](04-execution-plan-model.md) writes `execution_plan.ts`. This step writes `param_type.ts`, `output_type.ts` and `entrypoint.ts`, and gives `iso.ts` one overload per literal. This step does not change `tsconfig.json`.
+
+When any artifact memo returns an error, the compiler logs the message, writes no file and deletes no file. Files written by an earlier compile stay on disk.
 
 The file names `param_type.ts`, `output_type.ts` and `entrypoint.ts`, the type names `<Entity>__<field>__param` and `<Entity>__<field>__output_type`, the import alias `resolver`, the entrypoint import `entrypoint_<Entity>__<field>` and the overload text `field <Entity>.<field>` are upstream's (`../isograph/crates/artifact_content/src/generate_artifacts.rs:47-72`, `eager_reader_artifact.rs:95-98`, `:335-342`, `:520-570`, `iso_overload_file.rs:22-138`). Upstream builds each file with `format!`. i2 builds a module model, prints it with swc and formats it with dprint (`crates/typescript_artifacts`), and this step keeps that.
 
 ## Existing properties this step alters
 
-- `HostLanguage::generate_artifacts` takes the artifact folder and the project's `SourceDeclarations`. Today it takes nothing.
-- `HostLanguage::GenerationError` for TypeScript becomes an enum. Today it is `Box<ArtifactFormatError>`.
-- `iso.ts` no longer has the signature `iso(_isographLiteralText: string): IdentityWithParam<any>` or the type `IdentityWithParam`. A literal with no overload does not typecheck.
-- `crates/typescript_artifacts/src/module.rs` is rewritten. `TypeScriptItem::TypeAlias`, `TypeParam` on an alias and `TypeScriptType::Function` have no reader after this step and are removed. `crates/typescript_artifacts/src/iso.rs` is rewritten.
-- The compiler writes nothing for a project that selects a GraphQL field or has an entrypoint on a GraphQL type (overview, decision 14).
+- `typescript_artifacts::generate_artifacts` also returns two files per field and `entrypoint.ts` per entrypoint. In step 4 it returns `iso.ts`, the execution plan of each entrypoint, and `tsconfig.json`.
+- `iso_artifact` takes the client and has the bound on `LiteralContext`. In step 4 it takes only the database, because `iso.ts` is a constant module there.
+- `iso.ts` has one overload of `iso` per literal. It does not have the signature `iso(_isographLiteralText: string): IdentityWithParam<any>` or the type `IdentityWithParam`, which step 4's `iso.ts` has. A literal with no overload does not typecheck.
+- In `crates/typescript_artifacts/src/module.rs`, `Import.specifiers` becomes `Import.clause`, `TypeAlias` loses `type_params`, and `FunctionSignature` gains `type_params`. `TypeScriptItem::TypeAlias`, `TypeScriptType::Function`, `FunctionType` and `TypeScriptKeyword::Any` have no reader after this step and are removed.
+- A field whose parent entity, or whose `to` target, has no `entity` literal makes the compiler write nothing. The message is "Entity `X` is not defined.".
+- Removing an `entrypoint` literal rewrites `iso.ts`, because `iso.ts` has an overload for the entrypoint.
+- The construction demo runs on generated files ("The demo" below).
 
 ## The seam
 
-```rust
-// from crates/isograph_compiler/src/host_language.rs, HostLanguage, before
-    /// The path and text of every artifact.
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
-```
+`HostLanguage::generate_artifacts` and `compile` do not change in this step. [Step 4, "The compile path"](04-execution-plan-model.md#the-compile-path) describes them.
 
-```rust
-// from crates/isograph_compiler/src/host_language.rs, HostLanguage, after
-    /// The path and text of every artifact of `declarations`. `artifact_folder` is the folder
-    /// the artifacts are written to, relative to the directory source file paths are relative
-    /// to.
-    fn generate_artifacts(
-        artifact_folder: &Path,
-        declarations: &SourceDeclarations<Self::LiteralContext>,
-    ) -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
-```
+`typescript_artifacts::generate_artifacts` returns `iso.ts`, then `param_type.ts` and `output_type.ts` of each field in key order, then `execution_plan.ts` and `entrypoint.ts` of each entrypoint in key order, then `tsconfig.json`. It returns the first error when any artifact memo fails. ["`generate_artifacts`"](10-artifact-memos.md#generate_artifacts) has the function as this step leaves it.
 
-Every test profile's `HostLanguage` implements the new signature. One that returns no artifact today returns none.
+Each generated file is the result of one memo, keyed by the client and by the entity and field that the file is for. This step adds three artifact memos, `param_type_artifact`, `output_type_artifact` and `entrypoint_artifact`, and gives `iso_artifact` the client. ["The memos"](10-artifact-memos.md#the-memos) states what each memo reads, and ["Each memo against the rule on failure"](10-artifact-memos.md#each-memo-against-the-rule-on-failure) states when each fails.
 
-```rust
-// from crates/isograph_cli/src/compile.rs, generate_artifacts, before
-    let Some(files) = TProfile::HostLanguage::generate_artifacts()
-        .map_err(|error| tracing::error!(%error, "artifacts not written"))
-        .ok()
-    else {
-        return no_effects();
-    };
-```
+This step adds four lookups for those memos.
 
-```rust
-// from crates/isograph_cli/src/compile.rs, generate_artifacts, after
-    let input = state.compile_input();
-    let Some(declarations) = source_declarations(input.db, input.client)
-        .map_err(|error| tracing::error!(%error, "artifacts not written"))
-        .ok()
-    else {
-        return no_effects();
-    };
-    let Some(files) = TProfile::HostLanguage::generate_artifacts(
-        state.globs.artifact_folder(),
-        declarations.reference(),
-    )
-    .map_err(|error| tracing::error!(%error, "artifacts not written"))
-    .ok()
-    else {
-        return no_effects();
-    };
-```
+- `declared_field_keys` is a memo in `crates/isograph_compiler/src/schema.rs` that returns the key of every `field` literal, each once, in key order.
+- `declared_entity_names` is a memo in `schema.rs` that returns the name of every `entity` literal, each once, in name order. ["The three lists of keys"](10-artifact-memos.md#the-three-lists-of-keys) has it and `declared_field_keys`.
+- `entity_literal_context` is a memo in `schema.rs` that returns the host-language context of one `entity` literal. ["The literal context of an entity"](10-artifact-memos.md#the-literal-context-of-an-entity) has it.
+- `entity_export` is a memo in `crates/typescript_artifacts/src/project.rs` that returns the exported const name and the source file of one `entity` literal. ["`project.rs`"](10-artifact-memos.md#projectrs) has it.
 
-```rust
-// hypothetical crates/isograph_cli/src/watch.rs, impl ProjectGlobs
-    /// The artifact folder, relative to the config's directory.
-    pub(crate) fn artifact_folder(&self) -> &Path {
-        self.artifact_folder.as_path()
-    }
-```
+`crates/isograph_compiler/src/lib.rs` also exports `selectable_kind` and `selection_set_target`, which `param_type.rs` and `entrypoint.rs` call.
 
-Before writing this, the implementer confirms two facts in the code and stops if either is false: a `RelativePathToSourceFile` is relative to the config's directory, and `ProjectGlobs::artifact_folder` is `<output_directory>/__isograph` relative to that same directory whenever `IsographState::artifact_folder` is `Some`.
-
-The TypeScript host resolves each literal's export name and hands the rest to `typescript_artifacts`, which cannot name `TypeScriptLiteralContext` because `isograph_extract_typescript` depends on it:
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs, before
-    type GenerationError = Box<ArtifactFormatError>;
-
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
-        typescript_artifacts::generate_artifacts()
-    }
-```
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs, after
-    type GenerationError = TypeScriptGenerationError;
-
-    fn generate_artifacts(
-        artifact_folder: &Path,
-        declarations: &SourceDeclarations<TypeScriptLiteralContext>,
-    ) -> Result<Vec<(ArtifactPath, String)>, TypeScriptGenerationError> {
-        let entities = declarations
-            .entities
-            .iter()
-            .map(|entity| {
-                DeclaredEntity {
-                    name: entity.name,
-                    path: entity.path,
-                    context: entity
-                        .context
-                        .const_export_name
-                        .ok_or(TypeScriptGenerationError::EntityNotExported(entity.name))?,
-                }
-                .wrap_ok()
-            })
-            .collect::<Result<Vec<_>, TypeScriptGenerationError>>()?;
-        let fields = declarations
-            .fields
-            .iter()
-            .map(|field| {
-                DeclaredField {
-                    key: field.key,
-                    path: field.path,
-                    context: field
-                        .context
-                        .const_export_name
-                        .ok_or(TypeScriptGenerationError::FieldNotExported(field.key))?,
-                    target: field.target,
-                    directive_set: field.directive_set,
-                    data: field.data.clone(),
-                }
-                .wrap_ok()
-            })
-            .collect::<Result<Vec<_>, TypeScriptGenerationError>>()?;
-        typescript_artifacts::generate_artifacts(
-            artifact_folder,
-            SourceDeclarations {
-                entities,
-                fields,
-                entrypoints: declarations.entrypoints.clone(),
-            }
-            .reference(),
-        )
-        .map_err(TypeScriptGenerationError::Artifacts)
-    }
-```
-
-```rust
-// hypothetical crates/isograph_extract_typescript/src/lib.rs
-/// Why the TypeScript host wrote no artifact.
-#[derive(Debug, Error)]
-pub enum TypeScriptGenerationError {
-    #[error("The `entity {0}` literal is not assigned to an exported const.")]
-    EntityNotExported(EntityName),
-    #[error("The `field {0}` literal is not assigned to an exported const.")]
-    FieldNotExported(SelectableKey),
-    #[error("{0}")]
-    Artifacts(ArtifactError),
-}
-```
-
-`MissingExport` and `MissingEntityExport` (step 3) are host errors, and the compiler generates only when a project has none, so the two `NotExported` variants do not occur in a compile. They exist because `const_export_name` is an `Option`.
-
-```rust
-// from crates/typescript_artifacts/src/lib.rs, before
-pub fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>>
-```
-
-```rust
-// from crates/typescript_artifacts/src/lib.rs, after
-/// The path and text of every artifact: `iso.ts`, `tsconfig.json`, then two files per field
-/// in `declarations.fields` order, then two files per entrypoint. `declarations` carries each
-/// literal's exported const name.
-pub fn generate_artifacts(
-    artifact_folder: &Path,
-    declarations: &SourceDeclarations<ConstExportName>,
-) -> Result<Vec<(ArtifactPath, String)>, ArtifactError>
-
-/// Why an artifact could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum ArtifactError {
-    #[error("{0}")]
-    Format(Box<ArtifactFormatError>),
-    #[error("`{0}` is the parent of a field or is named in a `to` clause, and no `entity` literal declares it.")]
-    EntityNotDeclared(EntityName),
-    #[error("`{0}` is selected, and no `field` literal declares it.")]
-    FieldNotDeclared(SelectableKey),
-}
-```
-
-`Format` converts with `derive_more::From` (`#[from]` on that variant). `typescript_artifacts` gains the dependencies `common_lang_types`, `derive_more`, `intern` and `pathdiff`, at the versions the workspace already uses.
+A field that no entrypoint reaches, and that declares variables or passes arguments to a selection, does not fail. No plan contains it, and its `param_type.ts` and `output_type.ts` do not depend on variables or arguments.
 
 ## Names and import paths
 
-One module, `crates/typescript_artifacts/src/names.rs`, holds every name, so that two files that refer to one thing cannot disagree.
+`crates/typescript_artifacts/src/names.rs` holds every name, so that two files that refer to one thing cannot disagree. Step 4 adds the file. Every constant of the file and the functions that this step adds are below. Step 4 adds `EXECUTION_PLAN`, `RUNTIME` and `EXECUTION_PLAN_FILE`, and this step adds the other constants.
 
-| Function | Result for `User.bestFriend` or `User` |
-| --- | --- |
-| `param_type_name(key)` | `User__bestFriend__param` |
-| `output_type_name(key)` | `User__bestFriend__output_type` |
-| `constructed_field_name(key)` | `User__bestFriend__constructed_field` |
-| `resolver_alias(key)` | `User__bestFriend__resolver` |
-| `entrypoint_import_name(key)` | `entrypoint_User__bestFriend` |
-| `entity_alias(name)` | `User__entity` |
-| `field_folder(key)` | `User/bestFriend` |
+```rust
+// from crates/typescript_artifacts/src/names.rs
+pub(crate) const RESOLVER: &str = "resolver";
+pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
+pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
+pub(crate) const RUNTIME: &str = "@isograph/runtime";
+pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
-The constants: `RESOLVER = "resolver"`, `CONSTRUCTED_FIELD = "constructedField"`, `EXECUTION_PLAN = "executionPlan"`, `RUNTIME = "@isograph/runtime"`, `DISPOSABLE_TYPES = "@isograph/disposable-types"`, and the file stems `PARAM_TYPE = "param_type"`, `OUTPUT_TYPE = "output_type"`, `EXECUTION_PLAN_FILE = "execution_plan"`, `ENTRYPOINT = "entrypoint"`.
+pub(crate) const PARAM_TYPE: &str = "param_type";
+pub(crate) const OUTPUT_TYPE: &str = "output_type";
+pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
+pub(crate) const ENTRYPOINT: &str = "entrypoint";
+
+/// `User__bestFriend__param`
+pub(crate) fn param_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__param", key.entity, key.selectable)
+}
+
+/// `User__bestFriend__output_type`
+pub(crate) fn output_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__output_type", key.entity, key.selectable)
+}
+
+/// `User__bestFriend__constructed_field`
+pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
+    format!("{}__{}__constructed_field", key.entity, key.selectable)
+}
+
+/// `entrypoint_User__bestFriend`
+pub(crate) fn entrypoint_import_name(key: SelectableKey) -> String {
+    format!("entrypoint_{}__{}", key.entity, key.selectable)
+}
+
+/// `User__entity`
+pub(crate) fn entity_alias(name: EntityName) -> String {
+    format!("{name}__entity")
+}
+
+/// The specifier of the artifact `stem` of `key`, from `iso.ts`.
+pub(crate) fn artifact_from_artifact_folder(key: SelectableKey, stem: &str) -> String {
+    format!("./{}/{stem}", field_folder(key))
+}
+
+/// The specifier of the artifact `stem` of `key`, from a file in another field's folder.
+pub(crate) fn artifact_from_field_folder(key: SelectableKey, stem: &str) -> String {
+    format!("../../{}/{stem}", field_folder(key))
+}
+
+/// The specifier of the artifact `stem` in the same folder.
+pub(crate) fn same_folder(stem: &str) -> String {
+    format!("./{stem}")
+}
+```
 
 Import specifiers have no file extension.
 
-- A source file, from `iso.ts`: `pathdiff::diff_paths(<source path without its extension>, artifact_folder)`, with `\` replaced by `/`, and with `./` in front when it does not start with `../`. For `src/HomePage.tsx` and `src/__isograph` it is `../HomePage`.
-- A source file, from a file in `<Entity>/<field>/`: `../../` followed by the specifier from `iso.ts`. For the same file it is `../../../HomePage`.
-- Another field's artifact, from a file in `<Entity>/<field>/`: `../../<OtherEntity>/<otherField>/<stem>`.
-- A field's artifact, from `iso.ts`: `./<Entity>/<field>/<stem>`.
-- A file in the same folder: `./<stem>`.
-
-`pathdiff::diff_paths` returns `None` only for paths it cannot relate, which two relative paths with the same base are not. If it returns `None`, the specifier is the source path itself with `/` in front replaced by nothing. The implementer does not add a panic for this.
+- The specifier of a source file from `iso.ts` is the result of `source_from_artifact_folder`. For `src/HomePage.tsx` and the artifact folder `src/__isograph` it is `../HomePage`.
+- The specifier of a source file from a file in `<Entity>/<field>/` is `../../` followed by the specifier from `iso.ts`. For the same file it is `../../../HomePage`.
+- The specifier of another field's artifact from a file in `<Entity>/<field>/` is `../../<OtherEntity>/<otherField>/<stem>`.
+- The specifier of a field's artifact from `iso.ts` is `./<Entity>/<field>/<stem>`.
+- The specifier of a file in the same folder is `./<stem>`.
 
 Every list of imports and every list of import specifiers is sorted by byte order: import declarations by specifier within their group, specifiers by local name. A name is imported once. A file imports only what it uses, because the demo's `tsconfig.json` has `noUnusedLocals`.
 
-In byte order `I` comes before `_`, so `User__bestFriendId__resolver` comes before `User__bestFriend__resolver`.
+In byte order `/` comes before `I`, so in `iso.ts` the import from `./User/bestFriend/param_type` comes before the import from `./User/bestFriendId/param_type`.
 
-The formatter keeps the order of the specifiers. dprint sorts named imports case-insensitively by imported name unless told otherwise, so `configuration()` sets it to keep the order it is given, as it already does for import declarations.
-
-```rust
-// from crates/typescript_artifacts/src/format.rs, before
-        .module_sort_import_declarations(SortOrder::Maintain)
-        .module_blank_lines_after_imports(1)
-```
-
-```rust
-// from crates/typescript_artifacts/src/format.rs, after
-        .module_sort_import_declarations(SortOrder::Maintain)
-        .import_declaration_sort_named_imports(SortOrder::Maintain)
-        .module_blank_lines_after_imports(1)
-```
+The formatter keeps the order it is given, for import declarations and for specifiers ([step 4, "Names and import paths"](04-execution-plan-model.md#names-and-import-paths)).
 
 The builders match on `SelectableDeclarationDirectiveSet::Disposable(_)` and `SelectableDeclarationDirectiveSet::None(_)` where a file depends on `@disposable`. `typescript_artifacts` names the type through `isograph_compiler`, which exports it, and does not depend on `isograph_parser` for it.
 
 ## The files
 
-`E` and `f` are the field's entity and name. `export(x)` is the exported const name of the literal of `x`. Each block is the exact output for the construction demo, before dprint wraps long lines.
+`E` and `f` are the field's entity and name. Each block is the text of a file in `demos/construction/src/__isograph/`.
 
 ### `<E>/<f>/output_type.ts`
 
-A field declared without `to`. `[0]` is present when the field is `@disposable`:
+`Query/Header/output_type.ts` is the file of a field declared without `to`. `[0]` is present when the field is `@disposable`.
 
 ```ts
 // generated by crates/typescript_artifacts/src/output_type.rs
 import type { Header as resolver } from '../../../HomePage';
+
 export type Query__Header__output_type = ReturnType<typeof resolver>[0];
 ```
 
-A field declared with `to`. `[0]` is present when the field is `@disposable`:
+`Query/user/output_type.ts` is the file of a field declared with `to`. `[0]` is present when the field is `@disposable`.
 
 ```ts
 // generated by crates/typescript_artifacts/src/output_type.rs
-import type { CheckedConstructedField, ConstructedOnRecord } from '@isograph/runtime';
+import type {
+  CheckedConstructedField,
+  ConstructedOnRecord,
+} from '@isograph/runtime';
 import type { user as resolver } from '../../../HomePage';
+
 declare const constructedField: ReturnType<typeof resolver>[0];
 export declare const Query__user__constructed_field: CheckedConstructedField<
   typeof constructedField,
@@ -273,13 +157,18 @@ export declare const Query__user__constructed_field: CheckedConstructedField<
 
 ### `<E>/<f>/param_type.ts`
 
+`User/bestFriend/param_type.ts` is the file of a field whose braces select one field.
+
 ```ts
 // generated by crates/typescript_artifacts/src/param_type.rs
 import type { User as User__entity } from '../../../HomePage';
 import type { User__bestFriendId__constructed_field } from '../../User/bestFriendId/output_type';
+
 export type User__bestFriend__param = {
   readonly data: {
-    readonly bestFriendId: ReturnType<typeof User__bestFriendId__constructed_field.noSelectionSet>;
+    readonly bestFriendId: ReturnType<
+      typeof User__bestFriendId__constructed_field.noSelectionSet
+    >;
   };
   readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof User__entity;
@@ -288,97 +177,24 @@ export type User__bestFriend__param = {
 
 The import of the entity comes first, then the imports from other fields' `output_type.ts`, sorted.
 
-The type of `data`:
+The type of `data` depends on the field's braces, which `selectable_reader_selection_set` returns.
 
-- The field has no braces: `null`.
-- The field has braces: the object type of its `ReaderSelectionSet`.
+- A field without braces has `data: null`.
+- A field with braces has the object type of its `ReaderSelectionSet`.
 
-The object type of a `ReaderSelectionSet` has one `readonly <alias>: <type>` per selection, in written order. An empty selection set is `Record<PropertyKey, never>`. The type of a selection of `X.y`:
+The object type of a `ReaderSelectionSet` has one `readonly <alias>: <type>` per selection, in written order. An empty selection set is `Record<PropertyKey, never>`. The type of a selection of `X.y` depends on the selection's braces and on the kind of `X.y`.
 
-- `Opaque`: `X__y__output_type`.
-- `WithoutSelectionSet`: `ReturnType<typeof X__y__constructed_field.noSelectionSet>`.
-- `WithSelectionSet(s)`: `ReturnType<typeof X__y__constructed_field.readerSelectionSet<unknown, T>>`, where `T` is the object type of `s`.
+- A selection without braces of a field declared without `to` has the type `X__y__output_type`.
+- A selection without braces of a field declared with `to` has the type `ReturnType<typeof X__y__constructed_field.noSelectionSet>`.
+- A selection with braces has the type `ReturnType<typeof X__y__constructed_field.readerSelectionSet<unknown, T>>`, where `T` is the object type of the braces.
 
-`demos/construction/src/__isograph/Query/HomePage/param_type.ts` and `Query/Header/param_type.ts` at i2 `343106432` show three levels of this.
+The builder looks up each selection where it reads it. It calls `selectable_kind` for a selection without braces, and `selection_set_target` for the entity that braces select on. It does not read the directive set, the variables or the braces of a selected field. ["How the printers resolve a selection"](10-artifact-memos.md#how-the-printers-resolve-a-selection) has the functions.
+
+`demos/construction/src/__isograph/Query/HomePage/param_type.ts` and `Query/Header/param_type.ts` have selections with braces inside braces.
 
 ### `<E>/<f>/execution_plan.ts`
 
-```ts
-// generated by crates/typescript_artifacts/src/execution_plan.rs
-import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
-import {
-  asString as Name__asString__resolver,
-  Header as Query__Header__resolver,
-  HomePage as Query__HomePage__resolver,
-  user as Query__user__resolver,
-  uppercase as String__uppercase__resolver,
-  bestFriendId as User__bestFriendId__resolver,
-  bestFriend as User__bestFriend__resolver,
-  email as User__email__resolver,
-  friends as User__friends__resolver,
-  name as User__name__resolver,
-} from '../../../HomePage';
-let executionPlan: ExecutionPlan | null = null;
-export default (): ExecutionPlan =>
-  (executionPlan ??= [
-    {
-      kind: 'ConstructDisposableField',
-      field: Query__user__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: false,
-      nested: {
-        steps: [
-          {
-            kind: 'ConstructField',
-            field: User__email__resolver,
-            args: [],
-            data: null,
-            selectedWithoutSelectionSet: true,
-            nested: null,
-          },
-          // User.name, User.bestFriendId, User.bestFriend and User.friends follow, as step 4 lists them
-        ],
-        selectionSets: [
-          [
-            { alias: 'email' as SelectionName, valueIndex: 0 },
-            { alias: 'name' as SelectionName, valueIndex: 2 },
-          ],
-          [
-            { alias: 'name' as SelectionName, valueIndex: 1 },
-            { alias: 'bestFriend' as SelectionName, valueIndex: 4 },
-            { alias: 'friends' as SelectionName, valueIndex: 5 },
-          ],
-        ],
-      },
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: Query__Header__resolver,
-      args: [],
-      data: [{ alias: 'user' as SelectionName, valueIndex: 0 }],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Query__HomePage__resolver,
-      args: [],
-      data: [
-        { alias: 'Header' as SelectionName, valueIndex: 2 },
-        { alias: 'user' as SelectionName, valueIndex: 1 },
-      ],
-    },
-  ]);
-```
-
-The comment in the block above stands for four steps and is not generated. A generated file has no comment.
-
-- One value import per source module, with one specifier per field the plan has a step for, at any depth.
-- `SelectionName` is imported only when the plan has at least one selection.
-- A step is an object with the properties in this order: `kind`, `field`, `args`, `data`, and for a `To` step `selectedWithoutSelectionSet` and `nested`.
-- `kind` is `ConstructOpaqueField`, `ConstructDisposableOpaqueField`, `ConstructField` or `ConstructDisposableField`, from the step's `kind` and `directive_set`.
-- `args` is `[]`.
-- `data` is `null` or the array of `{ alias: '<alias>' as SelectionName, valueIndex: <n> }`.
-- `nested` is `null` or `{ steps: [...], selectionSets: [[...], ...] }`.
+Step 4 writes this file. [Step 4, "`execution_plan.ts`"](04-execution-plan-model.md#execution_plants) has its shape and its comments.
 
 ### `<E>/<f>/entrypoint.ts`
 
@@ -389,13 +205,18 @@ import { executeEntrypoint } from '@isograph/runtime';
 import type { Query as Query__entity } from '../../../HomePage';
 import executionPlan from './execution_plan';
 import type { Query__HomePage__output_type } from './output_type';
+
 export default (record: typeof Query__entity) =>
-  executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<Query__HomePage__output_type>;
+  executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<
+    Query__HomePage__output_type
+  >;
 ```
 
-The entrypoint takes the root record (overview, decision 9). An entrypoint's field is declared without `to` (step 3), so its `output_type.ts` exports `<E>__<f>__output_type`.
+The default export takes the record of the entrypoint's entity (overview, decision 9) and calls `executeEntrypoint` with the execution plan. Its result is what a selection of the entrypoint's field without braces reads. For a field declared without `to` that is `ItemCleanupPair<<E>__<f>__output_type>`. For a field declared with `to` it is `ItemCleanupPair<ReturnType<typeof <E>__<f>__constructed_field.noSelectionSet>>`, and the module imports `<E>__<f>__constructed_field` from `./output_type`.
 
 ### `iso.ts`
+
+`demos/construction/src/__isograph/iso.ts` is the whole file. The block below has its imports, five of its fifteen overloads, and the implementation.
 
 ```ts
 // generated by crates/typescript_artifacts/src/iso.rs
@@ -407,24 +228,35 @@ import type {
   IdentityWithInputTo,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
-import type { Name as Name__entity, StringEntity as String__entity, User as User__entity } from '../HomePage';
+import type {
+  Name as Name__entity,
+  StringEntity as String__entity,
+  User as User__entity,
+} from '../HomePage';
 import type entrypoint_Query__HomePage from './Query/HomePage/entrypoint';
 import type { Name__asString__param } from './Name/asString/param_type';
-// one param_type import per field follows
-export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Name', T>): Entity;
+import type { Query__Header__param } from './Query/Header/param_type';
+// eight more param_type imports
+
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entity Name', T>,
+): Entity;
+// overloads left out
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entrypoint Query.HomePage', T>,
 ): typeof entrypoint_Query__HomePage;
+// overloads left out
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.user', T>,
 ): DisposableIdentityWithInputTo<Query__user__param, typeof User__entity>;
+// overloads left out
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriendId', T>,
 ): IdentityWithInputTo<User__bestFriendId__param, typeof String__entity>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field User.bestFriend', T>,
 ): DisposableIdentityWithInputTo<User__bestFriend__param, typeof User__entity>;
-// the other overloads
+// overloads left out
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',
@@ -432,43 +264,33 @@ export function iso(_literal: string): never {
 }
 ```
 
-The two comments in the block above stand for lines left out here and are not generated.
+Each comment in the block above stands for lines that are left out here. The generated `iso.ts` has no comment.
 
-- Import groups, in this order: the runtime's types, one import per source module of the entities used as a `to` target, one default type import per entrypoint, one `param_type` import per field. An entity that no `to` clause names is not imported.
-- One overload per `entity` literal, per `field` literal and per `entrypoint`. Its literal text is `entity <E>`, `field <E>.<f>` or `entrypoint <E>.<f>`.
+- The import groups are in this order: the runtime's types, one import per source file of the entities that a `to` clause names, one default type import per entrypoint, one `param_type` import per field. An entity that no `to` clause names is not imported. A runtime type that no overload uses is not imported, and an empty project has no import.
+- The file has one overload per `entity` literal, per `field` literal and per `entrypoint`. Its literal text is `entity <E>`, `field <E>.<f>` or `entrypoint <E>.<f>`.
 - All overloads are sorted by literal text with this comparison, which is upstream's `sort_field_name` (`iso_overload_file.rs:446`) applied to the whole text: when one text starts with the other, the longer is first; otherwise byte order. `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts a literal that starts with `field User.bestFriend`, so `field User.bestFriendId` has to be tried first.
-- The return type of an entity's overload is `Entity`. Of an entrypoint's, `typeof entrypoint_<E>__<f>`. Of a field's, by `target` and `directive_set`: `IdentityWithInput<P>`, `DisposableIdentityWithInput<P>`, `IdentityWithInputTo<P, typeof <Target>__entity>` or `DisposableIdentityWithInputTo<P, typeof <Target>__entity>`, where `P` is the field's param type.
-- The implementation has the message `UNEXPECTED_INVOCATION` that `iso.rs` has today and the return type `never`.
+- The return type of an entity's overload is `Entity`. The return type of an entrypoint's overload is `typeof entrypoint_<E>__<f>`, the type of the entrypoint module's default export. The return type of a field's overload follows from the field's target and directive set: `IdentityWithInput<P>`, `DisposableIdentityWithInput<P>`, `IdentityWithInputTo<P, typeof <Target>__entity>` or `DisposableIdentityWithInputTo<P, typeof <Target>__entity>`, where `P` is the field's param type.
+- The implementation throws the message `UNEXPECTED_INVOCATION` of `iso.rs` and has the return type `never`.
 
 ### `tsconfig.json`
 
-Unchanged.
+This step does not change `tsconfig.json`.
 
 ## The module model
 
-`crates/typescript_artifacts/src/module.rs`, in full. Everything is `pub(crate)` and derives `Clone, Debug, PartialEq`.
+`crates/typescript_artifacts/src/module.rs` gains what these modules need: default imports, exported type aliases, `declare const`, function overloads, string literal types, intersections, object types, `typeof` queries, indexed access and call expressions. The types that this step adds or changes are below. The other types of the file do not change, and [step 4, "The module model"](04-execution-plan-model.md#the-module-model) has those that step 4 adds.
 
 ```rust
-// from crates/typescript_artifacts/src/module.rs, after
-/// A TypeScript module: its path, its imports, and its items, in order.
-pub(crate) struct TypeScriptModule {
-    pub path: ArtifactPath,
-    pub imports: Vec<Import>,
-    pub items: Vec<TypeScriptItem>,
-}
-
+// from crates/typescript_artifacts/src/module.rs
 /// `import <clause> from '<from>';`, with `type` after `import` for `ImportKind::Type`.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Import {
     pub kind: ImportKind,
     pub clause: ImportClause,
     pub from: String,
 }
 
-pub(crate) enum ImportKind {
-    Type,
-    Value,
-}
-
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ImportClause {
     /// `<local>`
     Default(String),
@@ -476,12 +298,7 @@ pub(crate) enum ImportClause {
     Named(Vec<ImportSpecifier>),
 }
 
-/// `<imported> as <local>`, or `<imported>` when `local` is `None`.
-pub(crate) struct ImportSpecifier {
-    pub imported: String,
-    pub local: Option<String>,
-}
-
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
@@ -496,28 +313,26 @@ pub(crate) enum TypeScriptItem {
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
     /// `export default <expression>;`
-    ExportDefault(Expression),
+    ExportDefault(ExportDefault),
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
     pub name: String,
     pub aliased: TypeScriptType,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DeclaredConst {
     pub name: String,
     pub type_: TypeScriptType,
 }
 
-/// A name and its type: a function parameter, or a `let`.
-pub(crate) struct TypedName {
-    pub name: String,
-    pub type_: TypeScriptType,
-}
-
 /// A type parameter's name.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeParam(pub String);
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
     pub name: String,
     pub type_params: Vec<TypeParam>,
@@ -525,11 +340,7 @@ pub(crate) struct FunctionSignature {
     pub return_type: TypeScriptType,
 }
 
-pub(crate) struct ThrowingFunction {
-    pub signature: FunctionSignature,
-    pub message: String,
-}
-
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
     /// `Name<Args>`, or `Name` with no arguments.
@@ -548,6 +359,7 @@ pub(crate) enum TypeScriptType {
     IndexedAccess(Box<IndexedAccess>),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
     String,
     Null,
@@ -556,35 +368,40 @@ pub(crate) enum TypeScriptKeyword {
     Object,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeReference {
     pub name: String,
     pub args: Vec<TypeScriptType>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ReadonlyProperty {
     pub name: String,
     pub type_: TypeScriptType,
 }
 
 /// `typeof <first>.<rest...><args>`
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeofQuery {
     pub first: String,
     pub rest: Vec<String>,
     pub args: Vec<TypeScriptType>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct IndexedAccess {
     pub object: TypeScriptType,
     pub index: usize,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expression {
     Identifier(String),
     String(String),
     Number(usize),
     Boolean(BooleanLiteral),
     Null,
-    Array(Vec<Expression>),
+    Array(Vec<ArrayElement>),
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
@@ -596,122 +413,132 @@ pub(crate) enum Expression {
     NullishAssign(Box<NullishAssign>),
 }
 
-pub(crate) enum BooleanLiteral {
-    True,
-    False,
-}
-
-pub(crate) struct ObjectProperty {
-    pub name: String,
-    pub value: Expression,
-}
-
-pub(crate) struct AsExpression {
-    pub expression: Expression,
-    pub type_: TypeScriptType,
-}
-
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CallExpression {
     pub callee: Expression,
     pub args: Vec<Expression>,
 }
-
-pub(crate) struct ArrowFunction {
-    pub params: Vec<TypedName>,
-    pub return_type: Option<TypeScriptType>,
-    pub body: Expression,
-}
-
-pub(crate) struct NullishAssign {
-    pub target: String,
-    pub value: Expression,
-}
 ```
 
-`BooleanLiteral` is an enum of the two literals `true` and `false` of TypeScript's syntax. `FunctionParam` becomes `TypedName` because a `let` has the same two parts. A property name that is not an identifier (an alias is always an identifier) does not occur.
+Two constructors are new.
 
-`crates/typescript_artifacts/src/swc.rs` stays the one module that names swc. It converts each model type to the `swc_ecma_ast` node of the same syntax:
+```rust
+// from crates/typescript_artifacts/src/module.rs
+    /// `typeof <first>.<rest...><args>`
+    pub(crate) fn typeof_query(first: &str, rest: &[&str], args: Vec<TypeScriptType>) -> Self
 
-| Model | swc node |
-| --- | --- |
-| `Import` | `ImportDecl` with `type_only`; `ImportDefaultSpecifier` or `ImportNamedSpecifier` with `imported` set when `local` is `Some` |
-| `ExportedTypeAlias` | `ExportDecl` of `TsTypeAliasDecl` |
-| `DeclaredConst`, `ExportedDeclaredConst` | `VarDecl` with `declare: true`, `kind: Const`, a `BindingIdent` with a type annotation and no initializer |
-| `ExportedFunctionOverload` | `ExportDecl` of `FnDecl` whose `Function::body` is `None` |
-| `NullInitializedLet` | `VarDecl` with `kind: Let` and a `Lit::Null` initializer |
-| `ExportDefault` | `ExportDefaultExpr` |
-| `StringLiteral` | `TsLitType` of `TsLit::Str` |
-| `Intersection`, `Union` | `TsIntersectionType`, `TsUnionType` |
-| `Object` | `TsTypeLit` of `TsPropertySignature` with `readonly: true` |
-| `TypeofQuery` | `TsTypeQuery` whose `expr_name` is a `TsEntityName` (`TsQualifiedName` when `rest` is not empty), with `type_args` |
-| `IndexedAccess` | `TsIndexedAccessType` with a `TsLit::Number` index |
-| `As` | `TsAsExpr` |
-| `Arrow` | `ArrowExpr` with an expression body |
-| `NullishAssign` | `ParenExpr` of `AssignExpr` with `AssignOp::NullishAssign` |
+    /// `import <kind> <local> from '<from>';`
+    pub(crate) fn default_binding(kind: ImportKind, local: String, from: String) -> Self
+```
 
-If `swc_ecma_codegen` at the pinned version cannot print a node in this table (the type arguments of a `typeof` query are the one at risk), the step stops and goes to the main chat. It does not print text by hand.
+`typeof_query` is an associated function of `TypeScriptType`, and `default_binding` is an associated function of `Import`.
+
+`crates/typescript_artifacts/src/swc.rs` converts each new model type to the `swc_ecma_ast` node of the same syntax.
+
+- An `Import` whose clause is `ImportClause::Default` becomes an `ImportDecl` with one `ImportDefaultSpecifier`.
+- `ExportedTypeAlias` becomes an `ExportDecl` of a `TsTypeAliasDecl`.
+- `DeclaredConst` becomes a `VarDecl` with `declare: true`, `kind: Const`, and a `BindingIdent` that has a type annotation and no initializer. `ExportedDeclaredConst` is the same `VarDecl` in an `ExportDecl`.
+- `ExportedFunctionOverload` becomes an `ExportDecl` of a `FnDecl` whose `Function::body` is `None`.
+- `StringLiteral` becomes a `TsLitType` of `TsLit::Str`.
+- `Intersection` becomes a `TsIntersectionType`.
+- `Object` becomes a `TsTypeLit` of `TsPropertySignature` with `readonly: true`.
+- `TypeofQuery` becomes a `TsTypeQuery` whose `expr_name` is a `TsEntityName`, which is a `TsQualifiedName` when `rest` is not empty, with `type_args`.
+- `IndexedAccess` becomes a `TsIndexedAccessType` with a `TsLit::Number` index.
+- `Call` becomes a `CallExpr`.
 
 ## The builders
 
-One file per artifact kind in `crates/typescript_artifacts/src/`, each with one function that returns a `TypeScriptModule` or an `ArtifactError`:
+`crates/typescript_artifacts/src/` has one file per artifact kind. Each file has the memo, which returns `DiagnosticResult<(ArtifactPath, String)>`, and the memo's builder, which returns `DiagnosticResult<TypeScriptModule>`. The memo is the builder followed by `printed`. ["The artifact memos"](10-artifact-memos.md#the-artifact-memos) has `execution_plan_artifact` in full, states that the other memos have the same signature, bound and body, and has the signature of each builder.
+
+`param_type_module` in `param_type.rs` builds `<E>/<f>/param_type.ts`, the type of the object that the field's function receives: `data`, `parameters` and `self`. It reads `entity_export` of the field's entity for the `self` import, and `selectable_reader_selection_set` of the field for `data`. ["How the printers resolve a selection"](10-artifact-memos.md#how-the-printers-resolve-a-selection) has `selected_output_type_name`, `type_without_selection_set`, `selected_type`, and the signatures of `object_type` and `push_output_type_imports`.
+
+`output_type_module` in `output_type.rs` builds `<E>/<f>/output_type.ts`, the type of what the field's function returns. It reads `field_export` and `declared_field` of its own field, and nothing of any other field. Two helpers build its types.
 
 ```rust
-// hypothetical crates/typescript_artifacts/src/
-// iso.rs
-pub(crate) fn iso_module(project: &Project<'_>) -> Result<TypeScriptModule, ArtifactError>;
-// param_type.rs
-pub(crate) fn param_type_module(project: &Project<'_>, field: &DeclaredField<ConstExportName>) -> Result<TypeScriptModule, ArtifactError>;
-// output_type.rs
-pub(crate) fn output_type_module(project: &Project<'_>, field: &DeclaredField<ConstExportName>) -> TypeScriptModule;
-// execution_plan.rs
-pub(crate) fn execution_plan_module(project: &Project<'_>, entrypoint: &DeclaredEntrypoint) -> Result<TypeScriptModule, ArtifactError>;
-// entrypoint.rs
-pub(crate) fn entrypoint_module(project: &Project<'_>, entrypoint: &DeclaredEntrypoint) -> Result<TypeScriptModule, ArtifactError>;
+// from crates/typescript_artifacts/src/output_type.rs
+/// `ReturnType<typeof resolver>`, and `[0]` of it for a field declared `@disposable`.
+fn resolver_return_type(directive_set: SelectableDeclarationDirectiveSet) -> TypeScriptType
 
-// project.rs
-/// The declarations of a project, indexed for the builders.
-pub(crate) struct Project<'a> {
-    pub artifact_folder: &'a Path,
-    pub declarations: &'a SourceDeclarations<ConstExportName>,
-    entities: BTreeMap<EntityName, &'a DeclaredEntity<ConstExportName>>,
-    fields: BTreeMap<SelectableKey, &'a DeclaredField<ConstExportName>>,
+/// `CheckedConstructedField<typeof constructedField, typeof
+/// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
+/// constructedField.readerSelectionSet<ConstructedOnRecord, object>>`
+fn checked_constructed_field() -> TypeScriptType
+```
+
+`entrypoint_module` in `entrypoint.rs` builds `<E>/<f>/entrypoint.ts`. It reads `entity_export` of the entrypoint's entity and `selectable_kind` of the entrypoint's field. It calls `selected_output_type_name(entrypoint, kind)` for the name it imports from `./output_type`, and `type_without_selection_set(entrypoint, kind)` for the argument of `ItemCleanupPair`.
+
+`iso_module` in `iso.rs` builds `iso.ts`. It reads `declared_field_keys`, `declared_entity_names` and `entrypoint_keys`, `declared_field` of each field, and `entity_export` and `source_from_artifact_folder` of each `to` target.
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs
+/// One overload of `iso`: the literal it accepts and what it returns.
+struct Overload {
+    literal: String,
+    returns: TypeScriptType,
 }
 
-impl<'a> Project<'a> {
-    pub(crate) fn new(artifact_folder: &'a Path, declarations: &'a SourceDeclarations<ConstExportName>) -> Self;
-    /// `EntityNotDeclared` when no `entity` literal declares `name`.
-    pub(crate) fn entity(&self, name: EntityName) -> Result<&'a DeclaredEntity<ConstExportName>, ArtifactError>;
-    /// `FieldNotDeclared` when no `field` literal declares `key`.
-    pub(crate) fn field(&self, key: SelectableKey) -> Result<&'a DeclaredField<ConstExportName>, ArtifactError>;
-    /// The specifier of the source file at `path` from `iso.ts`.
-    pub(crate) fn source_from_artifact_folder(&self, path: RelativePathToSourceFile) -> String;
+    /// `iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>): <returns>`
+    fn signature(self) -> FunctionSignature
+
+/// The runtime type the overload of the field `key` returns, and the return type itself.
+fn field_return_type(
+    key: SelectableKey,
+    declared: &DeclaredField,
+) -> (&'static str, TypeScriptType)
+
+/// Upstream's `sort_field_name` on the whole literal text: when one text starts with the other,
+/// the longer is first; otherwise byte order. `MatchesWhitespaceAndString<'field User.bestFriend',
+/// T>` accepts a literal that starts with `field User.bestFriend`, so `field User.bestFriendId` is
+/// tried first.
+fn overload_order(a: &str, b: &str) -> Ordering {
+    if a.starts_with(b) || b.starts_with(a) {
+        b.len().cmp(&a.len())
+    } else {
+        a.cmp(b)
+    }
 }
 ```
 
-`generate_artifacts` builds the `Project`, builds every module, and prints each with the existing `printed` function. `swc::print` prints `module.imports` before `module.items`.
+`signature` is a method of `Overload`. `field_return_type` returns the name of the runtime type as well as the type, because `iso_module` imports each runtime type that an overload names.
+
+## The demo
+
+This step includes the demo changes that [06-construction-demo.md](06-construction-demo.md) describes.
+
+- `demos/construction/isograph.config.json` is new, so `isograph start --config demos/construction/isograph.config.json` compiles the demo.
+- `demos/construction/package.json` gains the dev dependency `@isograph/babel-plugin`, and `demos/construction/vite.config.ts` passes the plugin to `@vitejs/plugin-react`.
+- `demos/construction/src/App.tsx` writes ``iso(`entrypoint Query.HomePage`)`` and passes `null` as the Query record. The Babel plugin replaces the call with an import of `__isograph/Query/HomePage/entrypoint.ts`.
+- Every file in `demos/construction/src/__isograph/` is the compiler's output. The folder has 24 files: `iso.ts`, `tsconfig.json`, two files for each of the ten fields, and two files for the entrypoint.
+
+The demo typechecks and builds, and regenerating it changes no file.
 
 ## Tests
 
-Changed, because the behaviour they assert changes:
+["Tests"](10-artifact-memos.md#tests) states the layout of the tests: where each test lives, and the helpers of `crates/typescript_artifacts/tests/generate_artifacts.rs`. Each test of that file states its project as source text and asserts with `contains`, or with the position of one substring before another in the generated text.
 
-- `crates/isograph_cli/src/compile.rs`, module `generation_tests`: the fixture `HOME_ROUTE` selects the GraphQL field `id`, which is no longer supported. It becomes `export const Query = iso(\`entity Query\`)<null>();\nexport const HomeRoute = iso(\`field Query.HomeRoute\`)(() => null);\niso(\`entrypoint Query.HomeRoute\`)\n`, the schema file the helper `state()` writes is removed if nothing else in the module needs it, and `ARTIFACT_FILES` becomes the six paths `iso.ts`, `tsconfig.json`, `Query/HomeRoute/param_type.ts`, `Query/HomeRoute/output_type.ts`, `Query/HomeRoute/execution_plan.ts`, `Query/HomeRoute/entrypoint.ts`, in the order `written_paths` returns them. Each test in the module keeps what it asserts about writes, deletes and unchanged files.
-- `crates/typescript_artifacts/src/lib.rs`, `tsconfig_json_is_upstreams_text_with_a_trailing_newline`: it calls the new signature with an empty `SourceDeclarations`.
+This step adds these tests to `tests/generate_artifacts.rs`.
 
-Added:
+- An empty project generates `iso.ts` and `tsconfig.json`. Its `iso.ts` has no import and no overload, and has the implementation.
+- The overload of `field User.bestFriendId` is before the overload of `field User.bestFriend`, and `entity UserProfile` is before `entity User`.
+- A source file at `src/pages/Home.tsx` with the artifact folder `src/__isograph` is imported from `../pages/Home` in `iso.ts` and from `../../../pages/Home` in `param_type.ts`.
+- The entrypoint of a field declared with `to` imports `<E>__<f>__constructed_field` and returns `ItemCleanupPair<ReturnType<typeof <E>__<f>__constructed_field.noSelectionSet>>`. The entrypoint of a field declared without `to` returns `ItemCleanupPair<<E>__<f>__output_type>`.
+- The four combinations of a target and `@disposable` print the four return types in `iso.ts`, the four `kind` strings in `execution_plan.ts`, and `[0]` in `output_type.ts` exactly for the two disposable ones.
+- A field without braces has `readonly data: null`, and a field with empty braces has `readonly data: Record<PropertyKey, never>`.
+- An entity that no `to` clause names is not imported in `iso.ts`.
+- A field whose parent entity has no `entity` literal returns "Entity `Query` is not defined.".
+- An `entity` literal that is not exported returns "The `entity Query` literal is not assigned to an exported const.".
 
-- `compile.rs`, `generation_tests`: a project whose field selects a GraphQL field writes nothing.
-- `compile.rs`, `generation_tests`: removing the `entrypoint` literal deletes `execution_plan.ts` and `entrypoint.ts` and nothing else.
-- `typescript_artifacts`, with a `SourceDeclarations<ConstExportName>` the test builds. Each asserts with `contains` or with the position of one substring before another in the printed text:
-  - an empty project prints `iso.ts` with no import and no overload, and prints `tsconfig.json`;
-  - the overload of `field User.bestFriendId` is before the overload of `field User.bestFriend`, and `entity UserProfile` is before `entity User`;
-  - a source file at `src/pages/Home.tsx` with the artifact folder `src/__isograph` is imported from `../pages/Home` in `iso.ts` and from `../../../pages/Home` in `param_type.ts`;
-  - the four combinations of `target` and `directive_set` print the four return types in `iso.ts`, the four `kind` strings in `execution_plan.ts`, and `[0]` in `output_type.ts` exactly for the two disposable ones;
-  - a field without braces has `readonly data: null`, and a field with empty braces has `readonly data: Record<PropertyKey, never>`;
-  - an entity that no `to` clause names is not imported in `iso.ts`;
-  - a plan with no selection does not import `SelectionName`;
-  - a field whose parent entity has no `entity` literal is `EntityNotDeclared`.
+The `tests` module of `crates/isograph_compiler/src/schema.rs` gains these assertions.
 
-The whole of the output is checked by step 6, which typechecks and runs the demo on generated files.
+- On the demo's literals, `declared_entity_names` has 4 names and `declared_field_keys` has 10 keys.
+- An empty project has three empty lists.
+
+The module `generation_tests` of `crates/isograph_cli/src/compile.rs` changes as follows.
+
+- `ARTIFACT_FILES` is the six paths `Query/HomeRoute/entrypoint.ts`, `Query/HomeRoute/execution_plan.ts`, `Query/HomeRoute/output_type.ts`, `Query/HomeRoute/param_type.ts`, `iso.ts` and `tsconfig.json`, in path order.
+- Removing the `entrypoint` literal deletes `Query/HomeRoute/entrypoint.ts` and `Query/HomeRoute/execution_plan.ts`, and writes `iso.ts`.
+- A new test compiles the demo's two source files, `HomePage.tsx` and `App.tsx`, and expects no project errors and 24 written artifacts.
+- The other tests of the module keep what they assert about writes, deletes and unchanged files.
 
 ## Checks
 
@@ -721,6 +548,4 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 ```
 
-`demos/pet-demo/src/__isograph/iso.ts` is committed and is not regenerated by any check, so the pet demo's typecheck in CI is unaffected until step 7 deletes the demo.
-
-As a PR this step is one commit: `Generate iso.ts, param and output types, execution plans and entrypoints`.
+As a PR this step is one commit: ``Generate `iso.ts`, the param and output types and the entrypoints, and run the construction demo on them``.

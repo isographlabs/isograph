@@ -50,7 +50,7 @@ The user set these rules for this step.
 - `generate_artifacts` returns the two files of each field in key order, and each entity and field once. In PR 1040 the order is source order. `compile` collects the result into a `BTreeMap` keyed by path (`crates/isograph_cli/src/compile.rs:101`), and `iso.ts` sorts its overloads with `overload_order`, so no file changes.
 - `Project` in `crates/typescript_artifacts/src/project.rs` is deleted. Its three methods become memos in that file.
 - `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction` move from `isograph_extract_typescript` to `typescript_artifacts`. `isograph_extract_typescript` re-exports them, so no path that another crate writes changes.
-- `typescript_artifacts` gains the dependencies `pico`, `pico_macros` and `tracing`, and loses `derive_more` and `thiserror`.
+- `typescript_artifacts` gains the dependencies `pico`, `pico_macros` and `tracing`, and loses `derive_more` and `thiserror`. The code that `#[memo]` expands to names `::tracing`, so a crate that has a memo depends on `tracing`.
 - `SelectableKind` gains the method `target_entity`. `Selectable::target_entity` calls it.
 - `selectable_target` builds its message from `SelectionSetOnFieldWithoutTargetError`. The text is unchanged.
 
@@ -154,10 +154,10 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     /// The path and text of every artifact of the source files `client` reads, each borrowed
     /// from the result of the memo that made it. `Err` when any one artifact cannot be made.
-    fn generate_artifacts<'db, TProfile: CompilationProfile<HostLanguage = Self>>(
-        db: &'db IsographDb<TProfile>,
+    fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
         client: ClientId,
-    ) -> DiagnosticResult<Vec<&'db (ArtifactPath, String)>>;
+    ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 }
 ```
 
@@ -173,10 +173,10 @@ impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
 
-    fn generate_artifacts<'db, TProfile: CompilationProfile<HostLanguage = Self>>(
-        db: &'db IsographDb<TProfile>,
+    fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
         client: ClientId,
-    ) -> DiagnosticResult<Vec<&'db (ArtifactPath, String)>> {
+    ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
         typescript_artifacts::generate_artifacts(db, client)
     }
 }
@@ -234,8 +234,8 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     let Some(folder) = state.artifact_folder.clone() else {
         return no_effects();
     };
-    let input = state.compile_input();
-    let Some(files) = TProfile::HostLanguage::generate_artifacts(input.db, input.client)
+    let client = state.compile_input().client;
+    let Some(files) = TProfile::HostLanguage::generate_artifacts(state.db.reference(), client)
         .map_err(|error| tracing::error!(error = %error.0.message, "artifacts not written"))
         .ok()
     else {
@@ -252,7 +252,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 }
 ```
 
-`files` borrows `state.db` and `replace` writes `state.artifact_files`. They are two fields of `IsographState`, so `generate_artifacts` reads `state.db` and `state.live_sessions` directly where `compile_input` would borrow the whole state. If the borrow checker rejects that, `generate_artifacts` takes the fields it needs as separate parameters.
+`files` borrows `state.db` and `replace` writes `state.artifact_files`. They are two fields of `IsographState`, so `generate_artifacts` copies the client out of `compile_input`, which borrows the whole state, and then borrows `state.db` alone.
 
 `ArtifactFiles::replace` takes the borrowed artifacts and copies only a text that differs from the text it holds.
 
@@ -291,15 +291,16 @@ After:
 ```rust
 // from crates/isograph_cli/src/compile.rs
 impl ArtifactFiles {
-    /// Records `next` as the artifact folder's files and returns how the folder must change.
-    /// `None` when nothing changes. A text is copied only when it differs from the text
-    /// `self` holds for its path.
+    /// Records `next` as the artifact folder's files and returns how the folder must change,
+    /// with the writes and the deletes in path order. `None` when nothing changes. A text is
+    /// copied only when it differs from the text `self` holds for its path.
     pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let writes: Vec<(ArtifactPath, String)> = next
+        let mut writes: Vec<(ArtifactPath, String)> = next
             .iter()
             .filter(|(path, text)| self.0.get(path) != text.wrap_some())
             .map(|artifact| artifact.dereference().clone())
             .collect();
+        writes.sort_by(|(a, _), (b, _)| a.cmp(b));
         let next_paths: BTreeSet<&ArtifactPath> = next.iter().map(|(path, _)| path).collect();
         let deletes: Vec<ArtifactPath> = self
             .0
@@ -310,9 +311,7 @@ impl ArtifactFiles {
         if writes.is_empty() && deletes.is_empty() {
             return None;
         }
-        deletes.iter().for_each(|path| {
-            self.0.remove(path);
-        });
+        self.0.retain(|path, _| next_paths.contains(path));
         self.0.extend(writes.iter().cloned());
         ArtifactChanges { writes, deletes }.wrap_some()
     }
@@ -360,7 +359,7 @@ The daemon sets the singleton. The config is read once, when the daemon starts (
 ```rust
 // from crates/isograph_cli/src/state.rs
 /// Sets `artifact_folder`, the artifact folder relative to the config's directory, as the
-/// database's `RelativePathToArtifactFolder`. Callers: `run_daemon`, and the tests' `state_of`.
+/// database's `RelativePathToArtifactFolder`. Callers: `serve`, and the tests' `state_of`.
 pub(crate) fn intern_artifact_folder(
     db: &mut IsographDb<impl CompilationProfile>,
     artifact_folder: &str,
@@ -2044,14 +2043,14 @@ After:
 
 ```rust
 // from crates/typescript_artifacts/src/lib.rs
-/// The path and text of every artifact: `iso.ts`, `tsconfig.json`, then two files per field,
-/// then two files per entrypoint, each borrowed from the result of the memo that made it.
-/// `Err` when any one artifact cannot be made. Caller:
+/// The path and text of every artifact: `iso.ts`, then two files per field, then two files
+/// per entrypoint, then `tsconfig.json`, each borrowed from the result of the memo that made
+/// it. `Err` when any one artifact cannot be made. Caller:
 /// `TypeScriptHostLanguage::generate_artifacts`.
-pub fn generate_artifacts<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+pub fn generate_artifacts<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
-) -> DiagnosticResult<Vec<&'db (ArtifactPath, String)>>
+) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
@@ -2079,7 +2078,7 @@ where
 /// every other artifact.
 #[memo]
 fn tsconfig_artifact<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+    _db: &IsographDb<TProfile>,
 ) -> (ArtifactPath, String) {
     (
         ArtifactPath("tsconfig.json".to_owned()),
@@ -2146,7 +2145,8 @@ Tests assert the message of a `Diagnostic`. No test matches an error variant.
 
 - The helpers `entity`, `entity_at`, `field`, `reader`, `step`, `select`, `selected_without_braces` and `empty` are deleted. `four_kinds` becomes a source text. `generated` takes `&[(&str, &str)]`, pairs of path and contents, inserts each with `insert_disk_file`, sets `RelativePathToArtifactFolder` to `src/__isograph`, and returns the artifacts. `text_at` and `position` stay.
 - Every existing test keeps its assertions on the generated text and states its project as source text. `a_source_file_is_imported_relative_to_each_artifact` puts the `Pet` literals in `src/pages/Home.tsx`.
-- Three tests are new. A project whose `entity` literal is not exported returns the "not assigned to an exported const" message. A database without `RelativePathToArtifactFolder` returns "The config has no `output_directory`.". A field that selects a field that is not defined returns "Field `X.y` is not defined.".
+- Five tests are new, and each asserts the message that `generate_artifacts` returns. A field whose parent has no `entity` literal returns "Entity `Query` is not defined.". An `entity` literal that is not exported returns "The `entity Query` literal is not assigned to an exported const.". A `field` literal that is not exported returns "The `field Query.Only` literal is not assigned to an exported const.". A database without `RelativePathToArtifactFolder` returns "The config has no `output_directory`.". A field that selects a field that is not defined returns "Field `X.y` is not defined.".
+- The helpers `sources`, `project` and `error_message` build a database from pairs of path and contents, set the artifact folder, and return the message of the error.
 
 `crates/isograph_cli/src/compile.rs`. `state_of` calls `intern_artifact_folder(&mut state.db, "src/__isograph")` when it is given a folder. Every generation test keeps its assertions. `a_project_whose_field_selects_itself_has_no_errors_and_writes_nothing` still passes: `execution_plan_artifact` returns the cycle diagnostic.
 
