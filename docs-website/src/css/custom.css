@@ -197,3 +197,55 @@ h4 {
     padding-left: 0 !important;
   }
 }
+
+/* Navbar logo layers, back to front: background (the wrapper's background),
+ * hover glow (::before), shadow (::after), letter (the logo image). */
+.navbar__logo {
+  position: relative;
+  width: 2rem;
+  background: url('/img/logo/background-light.svg') center / contain no-repeat;
+}
+[data-theme='dark'] .navbar__logo {
+  background-image: url('/img/logo/background-dark.svg');
+}
+.navbar__logo::before,
+.navbar__logo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: center / contain no-repeat;
+}
+.navbar__logo::before {
+  background-image: url('/img/logo/glow-light.svg');
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+[data-theme='dark'] .navbar__logo::before {
+  background-image: url('/img/logo/glow-dark.svg');
+}
+.navbar__logo::after {
+  background-image: url('/img/logo/shadow-light.svg');
+}
+[data-theme='dark'] .navbar__logo::after {
+  background-image: url('/img/logo/shadow-dark.svg');
+}
+.navbar__logo img {
+  position: relative;
+  z-index: 1;
+  transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.navbar__brand:hover .navbar__logo::before {
+  opacity: 1;
+}
+.navbar__brand:hover .navbar__logo img {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .navbar__logo::before,
+  .navbar__logo img {
+    transition: none;
+  }
+  .navbar__brand:hover .navbar__logo img {
+    transform: none;
+  }
+}

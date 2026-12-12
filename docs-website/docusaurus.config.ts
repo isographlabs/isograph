@@ -95,7 +95,8 @@ const config: Config = {
       title: 'Isograph',
       logo: {
         alt: 'Isograph Logo',
-        src: 'img/isograph_logo.png',
+        src: 'img/logo/letter-light.svg',
+        srcDark: 'img/logo/letter-dark.svg',
       },
       items: [
         {
