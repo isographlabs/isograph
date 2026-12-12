@@ -1,13 +1,16 @@
-use common_lang_types::DeserializationError;
+use common_lang_types::{DeserializationError, Diagnostic, EntityNameAndSelectableName};
 use intern::Lookup;
 use isograph_parser::{
     Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
 };
+use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::MapDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
+
+use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
 /// The directives a `field` declaration accepts: `@disposable`, or none.
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +40,37 @@ pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
 ) -> Result<T, DeserializationError> {
     from_directives(directives.0.iter())
+}
+
+/// The directive set of a node whose directive list is `directives`. A node without a list
+/// has the set that no directive deserializes to.
+pub fn directive_set_opt<'de, T: Deserialize<'de>>(
+    directives: Option<&'de WithSpan<IsographFieldDirectiveList>>,
+) -> Result<T, DeserializationError> {
+    from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
+}
+
+/// Why a field has no directive set.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum FieldDirectiveSetError {
+    #[error("{}", .0.0.message)]
+    Lookup(Diagnostic),
+    #[error("{0}")]
+    Deserialization(DeserializationError),
+}
+
+/// The directive set of the `field` declaration of `field`. Caller: `declared_field`.
+#[memo]
+pub fn field_directive_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: EntityNameAndSelectableName,
+) -> Result<SelectableDeclarationDirectiveSet, FieldDirectiveSetError> {
+    let declaration = field_declaration(db, client, field)
+        .as_ref()
+        .map_err(|diagnostic| FieldDirectiveSetError::Lookup(diagnostic.clone()))?;
+    directive_set_opt(declaration.declaration.directive_set.as_ref())
+        .map_err(FieldDirectiveSetError::Deserialization)
 }
 
 fn from_directives<'de, T: Deserialize<'de>>(
@@ -158,7 +192,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet, directive_set,
+        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
+        directive_set, directive_set_opt,
     };
 
     /// The `field` declaration that `text` parses to, without a parse error.
@@ -259,5 +294,30 @@ mod tests {
         })
         .collect();
         assert_eq!(accepted, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_node_without_a_directive_list_has_the_set_without_a_directive() {
+        let declaration = field_declaration("field Query.Foo { bar }");
+        assert_eq!(
+            directive_set_opt::<SelectableDeclarationDirectiveSet>(
+                declaration.directive_set.as_ref()
+            ),
+            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
+        );
+        let selection = declaration
+            .selection_set
+            .expect("the fixture writes a selection set")
+            .item
+            .0
+            .into_iter()
+            .next()
+            .and_then(|slot| slot.item.item)
+            .expect("the fixture selects bar")
+            .item;
+        assert_eq!(
+            directive_set_opt::<EmptyDirectiveSet>(selection.directive_set.as_ref()),
+            EmptyDirectiveSet {}.wrap_ok()
+        );
     }
 }

@@ -2,8 +2,8 @@ use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
 
 use crate::module::{
-    FunctionParam, FunctionSignature, FunctionType, ThrowingFunction, TypeAlias, TypeParam,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    FunctionSignature, FunctionType, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 
 const ISO_TS: &str = "iso.ts";
@@ -18,6 +18,7 @@ const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Eith
 pub(crate) fn iso_module() -> TypeScriptModule {
     TypeScriptModule {
         path: ArtifactPath(ISO_TS.to_owned()),
+        imports: Vec::new(),
         items: vec![
             TypeScriptItem::TypeAlias(identity_with_param()),
             TypeScriptItem::ExportedThrowingFunction(ThrowingFunction {
@@ -66,8 +67,8 @@ fn identity_with_param() -> TypeAlias {
     }
 }
 
-fn param(name: &str, type_: TypeScriptType) -> FunctionParam {
-    FunctionParam {
+fn param(name: &str, type_: TypeScriptType) -> TypedName {
+    TypedName {
         name: name.to_owned(),
         type_,
     }
