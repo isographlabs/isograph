@@ -2,6 +2,7 @@ mod artifacts;
 mod compiler_errors;
 mod database;
 mod directive_set;
+mod execution_plan;
 mod field_declaration;
 mod host_language;
 mod iso_literals;
@@ -23,6 +24,13 @@ pub use database::{
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, directive_set,
+};
+pub use execution_plan::{
+    DeclaredEntity, DeclaredEntrypoint, DeclaredField, DeclaredFieldError, DeclaredFieldTarget,
+    ExecutionPlan, ExecutionPlanError, ExecutionPlanStep, ExecutionPlanStepKind, NestedPlan,
+    PlanSelection, PlanSelectionSet, ReaderSelection, ReaderSelectionKind, ReaderSelectionSet,
+    SourceDeclarations, ToStep, WithoutSelectionSet, declared_field, entrypoint_execution_plan,
+    source_declarations,
 };
 pub use field_declaration::{FieldDeclaration, field_declaration};
 pub use host_language::*;

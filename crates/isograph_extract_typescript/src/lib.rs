@@ -1,10 +1,11 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
-use common_lang_types::ConstExportName;
+use common_lang_types::{ConstExportName, EntityName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
+    ArtifactPath, DeclaredEntity, DeclaredField, HostLanguage, IncludeFile, IsoLiteralExtraction,
+    IsoLiteralStartIndex, SelectableKey, SourceDeclarations,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
@@ -13,10 +14,21 @@ use prelude::Postfix;
 use regex::Regex;
 use span::{Span, WithSpanPostfix};
 use thiserror::Error;
-pub use typescript_artifacts::ArtifactFormatError;
+pub use typescript_artifacts::{ArtifactError, ArtifactFormatError};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
+
+/// Why the TypeScript host wrote no artifact.
+#[derive(Debug, Error)]
+pub enum TypeScriptGenerationError {
+    #[error("The `entity {0}` literal is not assigned to an exported const.")]
+    EntityNotExported(EntityName),
+    #[error("The `field {0}` literal is not assigned to an exported const.")]
+    FieldNotExported(SelectableKey),
+    #[error("{0}")]
+    Artifacts(ArtifactError),
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptLiteralContext {
@@ -64,7 +76,7 @@ static EXTRACT_ISO_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
-    type GenerationError = Box<ArtifactFormatError>;
+    type GenerationError = TypeScriptGenerationError;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
         EXTRACT_ISO_LITERAL
@@ -96,8 +108,53 @@ impl HostLanguage for TypeScriptHostLanguage {
             .collect()
     }
 
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
-        typescript_artifacts::generate_artifacts()
+    fn generate_artifacts(
+        artifact_folder: &Path,
+        declarations: &SourceDeclarations<TypeScriptLiteralContext>,
+    ) -> Result<Vec<(ArtifactPath, String)>, TypeScriptGenerationError> {
+        let entities = declarations
+            .entities
+            .iter()
+            .map(|entity| {
+                DeclaredEntity {
+                    name: entity.name,
+                    path: entity.path,
+                    context: entity
+                        .context
+                        .const_export_name
+                        .ok_or(TypeScriptGenerationError::EntityNotExported(entity.name))?,
+                }
+                .wrap_ok()
+            })
+            .collect::<Result<Vec<_>, TypeScriptGenerationError>>()?;
+        let fields = declarations
+            .fields
+            .iter()
+            .map(|field| {
+                DeclaredField {
+                    key: field.key,
+                    path: field.path,
+                    context: field
+                        .context
+                        .const_export_name
+                        .ok_or(TypeScriptGenerationError::FieldNotExported(field.key))?,
+                    target: field.target,
+                    directive_set: field.directive_set,
+                    data: field.data.clone(),
+                }
+                .wrap_ok()
+            })
+            .collect::<Result<Vec<_>, TypeScriptGenerationError>>()?;
+        typescript_artifacts::generate_artifacts(
+            artifact_folder,
+            SourceDeclarations {
+                entities,
+                fields,
+                entrypoints: declarations.entrypoints.clone(),
+            }
+            .reference(),
+        )
+        .map_err(TypeScriptGenerationError::Artifacts)
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {

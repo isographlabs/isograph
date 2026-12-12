@@ -4,7 +4,7 @@ use std::path::Path;
 use isograph_parser::ParsedIsoLiteral;
 use span::WithSpan;
 
-use crate::ArtifactPath;
+use crate::{ArtifactPath, SourceDeclarations};
 
 /// Byte offset of the iso literal text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -77,8 +77,13 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithSpan<Self::Error>>;
 
-    /// The path and text of every artifact.
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
+    /// The path and text of every artifact of `declarations`. `artifact_folder` is the folder
+    /// the artifacts are written to, relative to the directory source file paths are relative
+    /// to.
+    fn generate_artifacts(
+        artifact_folder: &Path,
+        declarations: &SourceDeclarations<Self::LiteralContext>,
+    ) -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
 }
 
 /// One choice of host language. A binary names one.
