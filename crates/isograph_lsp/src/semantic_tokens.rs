@@ -18,15 +18,19 @@ pub fn lsp_semantic_tokens<'a>(
     >,
 ) -> Vec<lsp_types::SemanticToken> {
     let index = LineIndex::new(page_content);
-    let cursor = LineCursor::new(page_content, index.reference());
+    let cursor = LineCursor::new(index.reference());
     if page_content.is_ascii() {
-        lsp_semantic_tokens_with(cursor, literals, |text| text.len() as u32)
+        lsp_semantic_tokens_with(page_content, cursor, literals, |span| span.len())
     } else {
-        lsp_semantic_tokens_with(cursor, literals, |text| text.encode_utf16().count() as u32)
+        lsp_semantic_tokens_with(page_content, cursor, literals, |span| {
+            page_content[span.as_usize_range()].encode_utf16().count() as u32
+        })
     }
 }
 
+/// `utf16_len` is the number of UTF-16 code units of `text` in a span.
 fn lsp_semantic_tokens_with<'a>(
+    text: &str,
     mut cursor: LineCursor<'_>,
     literals: impl IntoIterator<
         Item = (
@@ -34,102 +38,106 @@ fn lsp_semantic_tokens_with<'a>(
             &'a [WithOptionalSpan<IsographSemanticToken>],
         ),
     >,
-    utf16_len: impl Fn(&str) -> u32,
+    utf16_len: impl Fn(Span) -> u32,
 ) -> Vec<lsp_types::SemanticToken> {
     let mut previous_token_end = 0u32;
     let mut last_start = LastStart { line: 0, offset: 0 };
     let mut encoded = Vec::new();
     for (offset, tokens) in literals {
-        let offset = offset.0 as u32;
-        for token in tokens {
-            if token.item == IsographSemanticToken::Comma {
-                continue;
-            }
-            let Some(location) = token.location else {
-                continue;
-            };
-            let token = token.item.with_span(location.with_offset(offset));
-            cursor.check_span(token.location, previous_token_end);
-            previous_token_end = token.location.end;
-            emit_pieces(token, &mut cursor, &mut last_start, &utf16_len, |t| {
-                encoded.push(t)
+        // An estimate. A comma has no LSP token, and a token on several lines has several.
+        encoded.reserve(tokens.len());
+        for token in file_tokens(offset, tokens) {
+            let span = token.location;
+            cursor = cursor.check_span(text, span, previous_token_end);
+            previous_token_end = span.end;
+            token_pieces(cursor, span, |piece| {
+                encoded.push(lsp_semantic_token(
+                    token.item, piece, last_start, &utf16_len,
+                ));
+                last_start = LastStart {
+                    line: piece.line,
+                    offset: piece.span.start,
+                };
             });
         }
     }
     encoded
 }
 
-fn emit_pieces(
-    token: WithSpan<IsographSemanticToken>,
-    cursor: &mut LineCursor,
-    last_start: &mut LastStart,
-    utf16_len: impl Fn(&str) -> u32,
-    mut emit: impl FnMut(lsp_types::SemanticToken),
-) {
-    let span = token.location;
-    let mut piece_start = span.start;
-    while piece_start < span.end {
-        cursor.advance_to(piece_start);
-        match cursor.current_line_break() {
-            Some(line_break) if line_break.start == piece_start => {
-                piece_start = line_break.after;
-            }
-            Some(line_break) if line_break.start < span.end => {
-                emit(lsp_semantic_token(
-                    token.item,
-                    piece_start,
-                    line_break.start,
-                    cursor,
-                    last_start,
-                    &utf16_len,
-                ));
-                piece_start = line_break.after;
-            }
-            _ => {
-                emit(lsp_semantic_token(
-                    token.item,
-                    piece_start,
-                    span.end,
-                    cursor,
-                    last_start,
-                    &utf16_len,
-                ));
-                break;
-            }
-        }
-    }
+/// The tokens of one literal that have a location, with spans relative to the file.
+fn file_tokens(
+    offset: IsoLiteralStartIndex,
+    tokens: &[WithOptionalSpan<IsographSemanticToken>],
+) -> impl Iterator<Item = WithSpan<IsographSemanticToken>> {
+    let offset = offset.0 as u32;
+    tokens
+        .iter()
+        .filter(|token| token.item != IsographSemanticToken::Comma)
+        .filter_map(move |token| {
+            token
+                .item
+                .with_span(token.location?.with_offset(offset))
+                .wrap_some()
+        })
 }
 
-/// One LSP token for `piece_start..piece_end` on the current line.
+/// The part of a token on one line, without the line break.
+#[derive(Copy, Clone)]
+struct Piece {
+    /// The 0-based number of the line.
+    line: u32,
+    line_start: u32,
+    span: Span,
+}
+
+/// Calls `emit` with each piece of the token at `span`, first line first. `cursor` is the
+/// line of `span.start`. A line on which the span covers only the line break has no piece.
+/// Panics if the token has no piece.
+fn token_pieces(cursor: LineCursor<'_>, span: Span, mut emit: impl FnMut(Piece)) {
+    let piece_count = match cursor.current_line_break() {
+        Some(line_break) if line_break.start < span.end => {
+            std::iter::successors(cursor.wrap_some(), LineCursor::next_line)
+                .take_while(|line| line.line_start < span.end)
+                .filter_map(|line| line.piece(span))
+                .inspect(|piece| emit(piece.dereference()))
+                .count()
+        }
+        // The token ends on its first line, as almost every token does. This arm reaches the
+        // one piece without the walk over the lines.
+        _ => cursor
+            .piece(span)
+            .into_iter()
+            .inspect(|piece| emit(piece.dereference()))
+            .count(),
+    };
+    assert!(
+        piece_count > 0,
+        "semantic token span {}..{} contains no text to highlight",
+        span.start,
+        span.end,
+    );
+}
+
+/// One LSP token for `piece`.
 ///
-/// `delta_line` is this line minus `last_start.line`. If that is 0, `delta_start`
-/// is UTF-16 of `last_start.offset..piece_start`. Otherwise `delta_start` is
-/// UTF-16 from column 0 of this line. `length` is UTF-16 of the piece.
+/// `delta_line` is the piece's line minus `last_start.line`. If that is 0, `delta_start`
+/// is UTF-16 of `last_start.offset..piece.span.start`. Otherwise `delta_start` is
+/// UTF-16 from column 0 of the piece's line. `length` is UTF-16 of the piece.
 fn lsp_semantic_token(
     token: IsographSemanticToken,
-    piece_start: u32,
-    piece_end: u32,
-    cursor: &LineCursor,
-    last_start: &mut LastStart,
-    utf16_len: impl Fn(&str) -> u32,
+    piece: Piece,
+    last_start: LastStart,
+    utf16_len: impl Fn(Span) -> u32,
 ) -> lsp_types::SemanticToken {
-    let line = cursor.break_index as u32;
-    let length = utf16_len(&cursor.text[(piece_start as usize)..(piece_end as usize)]);
-    let (delta_line, delta_start) = match line - last_start.line {
-        0 => (
-            0,
-            utf16_len(&cursor.text[(last_start.offset as usize)..(piece_start as usize)]),
-        ),
-        delta_line => (delta_line, cursor.column(piece_start, &utf16_len)),
-    };
-    *last_start = LastStart {
-        line,
-        offset: piece_start,
+    let delta_line = piece.line - last_start.line;
+    let delta_start_origin = match delta_line {
+        0 => last_start.offset,
+        _ => piece.line_start,
     };
     lsp_types::SemanticToken {
         delta_line,
-        delta_start,
-        length,
+        delta_start: utf16_len(Span::new(delta_start_origin, piece.span.start)),
+        length: utf16_len(piece.span),
         token_type: lsp_type_index(token),
         token_modifiers_bitset: 0,
     }
@@ -142,25 +150,73 @@ struct LastStart {
     offset: u32,
 }
 
-/// `break_index` is the current line. Offsets must not go backward.
+/// One line of a text, and the line breaks from the end of that line to the end of the text.
+#[derive(Copy, Clone)]
 struct LineCursor<'a> {
-    text: &'a str,
-    index: &'a LineIndex,
-    break_index: usize,
+    /// The 0-based number of the line.
+    line: u32,
+    line_start: u32,
+    /// The line break that ends the line, then every later line break.
+    breaks: &'a [LineBreak],
 }
 
+// `lsp_semantic_tokens` is generic, so the crate that calls it compiles the loop over the
+// tokens. The `#[inline]` attributes let that crate inline these methods into the loop.
 impl<'a> LineCursor<'a> {
-    fn new(text: &'a str, index: &'a LineIndex) -> Self {
+    fn new(index: &'a LineIndex) -> Self {
         Self {
-            text,
-            index,
-            break_index: 0,
+            line: 0,
+            line_start: 0,
+            breaks: index.breaks.as_slice(),
         }
     }
-}
 
-impl LineCursor<'_> {
-    fn check_span(&mut self, span: Span, previous_token_end: u32) {
+    fn next_line(&self) -> Option<Self> {
+        let (line_break, breaks) = self.breaks.split_first()?;
+        Self {
+            line: self.line + 1,
+            line_start: line_break.after,
+            breaks,
+        }
+        .wrap_some()
+    }
+
+    /// The line that holds `offset`. An `offset` before this line gives this line.
+    #[inline]
+    fn advance_to(self, offset: u32) -> Self {
+        let mut line = self;
+        while let Some(next) = line.next_line()
+            && next.line_start <= offset
+        {
+            line = next;
+        }
+        line
+    }
+
+    fn current_line_break(&self) -> Option<LineBreak> {
+        self.breaks.first().copied()
+    }
+
+    /// The part of `span` on this line, without the line break. `None` if `span` has no
+    /// text on this line.
+    #[inline]
+    fn piece(&self, span: Span) -> Option<Piece> {
+        let start = span.start.max(self.line_start);
+        let end = self
+            .current_line_break()
+            .map_or(span.end, |line_break| span.end.min(line_break.start));
+        (start < end).then(|| Piece {
+            line: self.line,
+            line_start: self.line_start,
+            span: Span::new(start, end),
+        })
+    }
+
+    /// The line of `span.start`. Panics unless `span` can be the span of a token that follows
+    /// a token that ends at `previous_token_end`.
+    // With `#[inline]`, LLVM keeps this method as a call that returns the line through memory.
+    #[inline(always)]
+    fn check_span(self, text: &str, span: Span, previous_token_end: u32) -> Self {
         assert!(
             span.end >= span.start,
             "semantic token span {}..{} is inverted",
@@ -174,21 +230,15 @@ impl LineCursor<'_> {
             span.end,
             previous_token_end,
         );
-        self.check_offset(span.start);
-        let start_index = self.break_index;
-        self.check_offset(span.end);
-        self.break_index = start_index;
-        assert!(
-            span.start < span.end,
-            "semantic token span {}..{} contains no text to highlight",
-            span.start,
-            span.end,
-        );
-        self.assert_has_text(span);
+        let at_start = self.check_offset(text, span.start);
+        at_start.check_offset(text, span.end);
+        at_start
     }
 
-    fn check_offset(&mut self, offset: u32) {
-        let len = self.text.len() as u32;
+    /// The line that holds `offset`. Panics unless a token can start or end at `offset`.
+    #[inline]
+    fn check_offset(self, text: &str, offset: u32) -> Self {
+        let len = text.len() as u32;
         assert!(
             offset <= len,
             "byte {} is out of range for a document of length {}",
@@ -196,12 +246,12 @@ impl LineCursor<'_> {
             len,
         );
         assert!(
-            self.text.is_char_boundary(offset as usize),
+            text.is_char_boundary(offset as usize),
             "byte {} is not a char boundary",
             offset,
         );
-        self.advance_to(offset);
-        if let Some(line_break) = self.current_line_break() {
+        let at_offset = self.advance_to(offset);
+        if let Some(line_break) = at_offset.current_line_break() {
             assert!(
                 !(line_break.start < offset && offset < line_break.after),
                 "byte {} is strictly inside a line break {}..{}",
@@ -210,47 +260,7 @@ impl LineCursor<'_> {
                 line_break.after,
             );
         }
-    }
-
-    fn assert_has_text(&mut self, span: Span) {
-        let start_index = self.break_index;
-        let mut offset = span.start;
-        while offset < span.end {
-            self.advance_to(offset);
-            match self.current_line_break() {
-                Some(line_break) if line_break.start == offset => {
-                    offset = line_break.after;
-                }
-                _ => {
-                    self.break_index = start_index;
-                    return;
-                }
-            }
-        }
-        panic!(
-            "semantic token span {}..{} contains no text to highlight",
-            span.start, span.end,
-        );
-    }
-
-    fn advance_to(&mut self, offset: u32) {
-        while self.break_index < self.index.breaks.len()
-            && self.index.breaks[self.break_index].after <= offset
-        {
-            self.break_index += 1;
-        }
-    }
-
-    fn column(&self, offset: u32, utf16_len: impl Fn(&str) -> u32) -> u32 {
-        let line_start = match self.break_index {
-            0 => 0,
-            n => self.index.breaks[n - 1].after,
-        };
-        utf16_len(&self.text[(line_start as usize)..(offset as usize)])
-    }
-
-    fn current_line_break(&self) -> Option<LineBreak> {
-        self.index.breaks.get(self.break_index).copied()
+        at_offset
     }
 }
 
