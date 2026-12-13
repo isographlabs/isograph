@@ -12,13 +12,13 @@ use crate::state::{ArtifactFiles, ArtifactFolder};
 /// it.
 pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     ArtifactFiles(
-        files_under(folder.0.reference())
-            .filter_map(|file| {
-                let relative = file.strip_prefix(folder.0.reference()).ok()?;
-                let segments: Vec<&str> = relative
+        files_under(folder.0.reference(), PathBuf::new())
+            .filter_map(|relative| {
+                let segments = relative
                     .components()
                     .map(|component| component.as_os_str().to_str())
-                    .collect::<Option<_>>()?;
+                    .collect::<Option<Vec<&str>>>()?;
+                let file = folder.0.join(relative.reference());
                 let bytes = std::fs::read(file.reference())
                     .map_err(|error| {
                         tracing::warn!(%error, path = %file.display(), "could not read an artifact")
@@ -34,18 +34,35 @@ pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     )
 }
 
-/// Every file at any depth under `directory`. A missing directory has none.
-fn files_under(directory: &Path) -> Box<dyn Iterator<Item = PathBuf>> {
-    std::fs::read_dir(directory)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .flat_map(|entry| {
-            let path = entry.path();
-            if path.is_dir() {
-                files_under(path.reference())
+/// The path relative to `root` of every file at any depth under `root.join(relative)`. A
+/// missing folder has none. Any other error reading a folder or one of its entries is logged,
+/// and that folder or entry contributes nothing.
+fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBuf> + '_> {
+    let directory = root.join(relative.reference());
+    let entries = match std::fs::read_dir(directory.reference()) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return std::iter::empty().boxed();
+        }
+        Err(error) => {
+            tracing::warn!(%error, path = %directory.display(), "could not read a folder");
+            return std::iter::empty().boxed();
+        }
+    };
+    entries
+        .filter_map(move |entry| {
+            entry
+                .map_err(|error| {
+                    tracing::warn!(%error, path = %directory.display(), "could not read a folder entry")
+                })
+                .ok()
+        })
+        .flat_map(move |entry| {
+            let file = relative.join(entry.file_name());
+            if entry.path().is_dir() {
+                files_under(root, file)
             } else {
-                std::iter::once(path).boxed()
+                std::iter::once(file).boxed()
             }
         })
         .boxed()
