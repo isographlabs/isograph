@@ -2622,13 +2622,18 @@ dependencies = [
 name = "typescript_artifacts"
 version = "0.5.3"
 dependencies = [
+ "common_lang_types",
  "dprint-plugin-typescript",
+ "intern",
  "isograph_compiler",
+ "isograph_extract_typescript",
+ "pico",
+ "pico_macros",
  "prelude",
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_codegen",
- "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]

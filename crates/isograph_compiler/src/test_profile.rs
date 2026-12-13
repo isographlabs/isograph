@@ -1,12 +1,13 @@
 use std::path::Path;
 
+use common_lang_types::DiagnosticResult;
 use prelude::Postfix;
 use thiserror::Error;
 
-use crate::ArtifactPath;
 use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
+use crate::{ArtifactPath, ClientId, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -17,7 +18,6 @@ pub(crate) struct TestHostLanguage;
 impl HostLanguage for TestHostLanguage {
     type Error = TestHostError;
     type LiteralContext = ();
-    type GenerationError = TestHostError;
 
     /// The text between `` iso(` `` and the next `` ` ``, for each `` iso(` ``.
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
@@ -48,7 +48,10 @@ impl HostLanguage for TestHostLanguage {
         Vec::new()
     }
 
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, TestHostError> {
+    fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+        _db: &IsographDb<TProfile>,
+        _client: ClientId,
+    ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
         Vec::new().wrap_ok()
     }
 }

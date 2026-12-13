@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use dprint_plugin_typescript::configuration::{
     Configuration, ConfigurationBuilder, OperatorPosition, QuoteProps, QuoteStyle, Semicolons,
     SortOrder, TrailingCommas, UseParentheses,
 };
-use dprint_plugin_typescript::{FormatError, FormatTextOptions, format_text};
+use dprint_plugin_typescript::{FormatTextOptions, format_text};
 use isograph_compiler::ArtifactPath;
-use prelude::Postfix;
 
 /// The repo's `.prettierrc.json` as dprint settings.
 pub(crate) fn configuration() -> Configuration {
@@ -27,20 +27,12 @@ pub(crate) fn configuration() -> Configuration {
         .build()
 }
 
-/// dprint could not format the text swc printed for the artifact at `path`.
-#[derive(Debug, thiserror::Error)]
-#[error("The generated artifact `{}` could not be formatted: {error}", .path.0)]
-pub struct ArtifactFormatError {
-    pub path: ArtifactPath,
-    pub error: FormatError,
-}
-
 /// `text`, the module at `path`, formatted with `configuration`.
 pub(crate) fn formatted(
     configuration: &Configuration,
     path: &ArtifactPath,
     text: String,
-) -> Result<String, Box<ArtifactFormatError>> {
+) -> DiagnosticResult<String> {
     format_text(FormatTextOptions {
         path: Path::new(path.0.as_str()),
         extension: None,
@@ -50,11 +42,13 @@ pub(crate) fn formatted(
         arena_pool: None,
     })
     .map_err(|error| {
-        ArtifactFormatError {
-            path: path.clone(),
-            error,
-        }
-        .boxed()
+        Diagnostic::new(
+            format!(
+                "The generated artifact `{}` could not be formatted: {error}",
+                path.0
+            ),
+            None,
+        )
     })
     .map(|formatted| formatted.unwrap_or(text))
 }

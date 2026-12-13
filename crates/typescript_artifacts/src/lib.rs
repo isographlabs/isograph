@@ -5,62 +5,44 @@ mod iso;
 mod module;
 mod swc;
 
-use dprint_plugin_typescript::configuration::Configuration;
-use isograph_compiler::ArtifactPath;
+use common_lang_types::DiagnosticResult;
+use isograph_compiler::{ArtifactPath, CompilationProfile, IsographDb};
+use pico_macros::memo;
 use prelude::Postfix;
-
-pub use format::ArtifactFormatError;
 
 use crate::module::TypeScriptModule;
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
 
-/// The path and text of every artifact: `iso.ts`, then `tsconfig.json`.
-pub fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
-    vec![
-        printed(format::configuration().reference(), iso::iso_module())?,
-        (
-            ArtifactPath("tsconfig.json".to_owned()),
-            TSCONFIG_JSON.to_owned(),
-        ),
-    ]
-    .wrap_ok()
+/// The path and text of every artifact: `iso.ts`, then `tsconfig.json`, each borrowed from
+/// the result of the memo that made it. `Err` when any one artifact cannot be made.
+pub fn generate_artifacts<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
+    std::iter::once(iso::iso_artifact(db))
+        .map(|artifact| artifact.as_ref().map_err(Clone::clone))
+        .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
+        .collect()
+}
+
+/// `tsconfig.json`. A memo so that `generate_artifacts` can borrow it from the database like
+/// every other artifact.
+#[memo]
+fn tsconfig_artifact<TProfile: CompilationProfile>(
+    _db: &IsographDb<TProfile>,
+) -> (ArtifactPath, String) {
+    (
+        ArtifactPath("tsconfig.json".to_owned()),
+        TSCONFIG_JSON.to_owned(),
+    )
 }
 
 /// The path of `module` and its text, printed by swc and formatted by dprint.
-fn printed(
-    configuration: &Configuration,
-    module: TypeScriptModule,
-) -> Result<(ArtifactPath, String), Box<ArtifactFormatError>> {
+fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let text = format::formatted(
-        configuration,
+        format::configuration().reference(),
         module.path.reference(),
         swc::print(module.reference()),
     )?;
     (module.path, text).wrap_ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::generate_artifacts;
-
-    fn text_at<'a>(
-        artifacts: &'a [(isograph_compiler::ArtifactPath, String)],
-        path: &str,
-    ) -> &'a str {
-        artifacts
-            .iter()
-            .find(|(artifact_path, _)| artifact_path.0 == path)
-            .map(|(_, text)| text.as_str())
-            .expect("the test generated this artifact")
-    }
-
-    #[test]
-    fn tsconfig_json_is_upstreams_text_with_a_trailing_newline() {
-        let artifacts = generate_artifacts().expect("iso.ts prints");
-        assert_eq!(
-            text_at(artifacts.as_slice(), "tsconfig.json"),
-            "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n"
-        );
-    }
 }

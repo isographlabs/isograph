@@ -679,7 +679,6 @@ mod tests {
     impl HostLanguage for InHost {
         type Error = InHostError;
         type LiteralContext = ();
-        type GenerationError = InHostError;
 
         fn extract_iso_literals_from_text(_contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
             Vec::new()
@@ -692,8 +691,11 @@ mod tests {
             Vec::new()
         }
 
-        fn generate_artifacts()
-        -> Result<Vec<(isograph_compiler::ArtifactPath, String)>, InHostError> {
+        fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+            _db: &isograph_compiler::IsographDb<TProfile>,
+            _client: isograph_compiler::ClientId,
+        ) -> common_lang_types::DiagnosticResult<Vec<&(isograph_compiler::ArtifactPath, String)>>
+        {
             Vec::new().wrap_ok()
         }
 
