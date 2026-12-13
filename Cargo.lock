@@ -2617,6 +2617,7 @@ dependencies = [
  "intern",
  "isograph_compiler",
  "isograph_extract_typescript",
+ "pathdiff",
  "pico",
  "pico_macros",
  "prelude",

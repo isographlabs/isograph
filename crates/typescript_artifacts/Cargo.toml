@@ -7,7 +7,9 @@ license = { workspace = true }
 [dependencies]
 common_lang_types = { path = "../common_lang_types" }
 dprint-plugin-typescript = { version = "=0.101.0", default-features = false }
+intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }
+pathdiff = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
@@ -17,7 +19,6 @@ swc_ecma_codegen = { version = "=33.0.2", default-features = false }
 tracing = { workspace = true }
 
 [dev-dependencies]
-intern = { path = "../../relay-crates/intern" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 
 [lints]

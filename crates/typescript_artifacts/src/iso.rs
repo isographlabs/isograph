@@ -29,6 +29,7 @@ pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
 fn iso_module() -> TypeScriptModule {
     TypeScriptModule {
         path: ArtifactPath(ISO_TS.to_owned()),
+        imports: Vec::new(),
         items: vec![
             TypeScriptItem::TypeAlias(identity_with_param()),
             TypeScriptItem::ExportedThrowingFunction(ThrowingFunction {
