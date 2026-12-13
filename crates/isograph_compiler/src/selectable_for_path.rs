@@ -5,6 +5,7 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
+use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{ClientId, CompilationProfile, IsographDb, Selectable, entity_named, selectable_named};
 
 /// The selectable `selection_path` selects, as `client` reads the schema.
@@ -56,10 +57,11 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
     selectable.target_entity().ok_or_else(|| {
         Diagnostic::new(
-            format!(
-                "Field `{}.{}` has no target to select into.",
-                selectable.parent_entity, selectable.name
-            ),
+            SelectionSetOnFieldWithoutTargetError(SelectableKey {
+                entity: selectable.parent_entity,
+                selectable: selectable.name,
+            })
+            .to_string(),
             None,
         )
     })

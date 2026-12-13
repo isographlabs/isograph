@@ -1,7 +1,8 @@
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityNameAndSelectableName, RelativePathToSourceFile,
+    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    RelativePathToSourceFile, SelectableName, SelectionName,
 };
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 
@@ -52,5 +53,161 @@ pub fn field_declaration<TProfile: CompilationProfile>(
             None,
         )
         .wrap_err(),
+    }
+}
+
+/// A selection set as one reader wrote it, in written order, without spans. No selection in
+/// it has been looked up. Two readers wrote the same selection set when these are equal.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReaderSelectionSet(pub Vec<ReaderSelection>);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReaderSelection {
+    /// The name the reader reads the value under.
+    pub alias: SelectionName,
+    /// The name of the selected selectable on the entity the selection set selects on.
+    pub name: SelectableName,
+    pub arguments: SelectionArguments,
+    /// `None`: the selection has no braces.
+    pub selection_set: Option<ReaderSelectionSet>,
+}
+
+/// Whether a selection passes arguments. Reader: the planner, which has no support for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SelectionArguments {
+    NotPassed,
+    Passed,
+}
+
+/// The braces of `field entity.selectable` as written. `None`: the declaration has no
+/// braces. `Err` only when the field is not defined exactly once.
+#[memo]
+pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<Option<ReaderSelectionSet>> {
+    field_declaration(
+        db,
+        client,
+        EntityNameAndSelectableName {
+            parent_entity_name: entity,
+            selectable_name: selectable,
+        },
+    )
+    .as_ref()
+    .map_err(Clone::clone)?
+    .declaration
+    .selection_set
+    .as_ref()
+    .map(|selection_set| reader_selection_set(selection_set.item.reference()))
+    .wrap_ok()
+}
+
+fn reader_selection_set(selection_set: &SelectionSet) -> ReaderSelectionSet {
+    ReaderSelectionSet(
+        selection_set
+            .0
+            .iter()
+            .filter_map(|slot| slot.item.item.as_ref())
+            .map(|selection| reader_selection(selection.item.reference()))
+            .collect(),
+    )
+}
+
+fn reader_selection(selection: &Selection) -> ReaderSelection {
+    ReaderSelection {
+        alias: selection
+            .reader_alias
+            .as_ref()
+            .map_or(selection.name.item.0, |alias| alias.item.0),
+        name: selection.name.item.0.unchecked_conversion(),
+        arguments: match selection.arguments.as_ref() {
+            None => SelectionArguments::NotPassed,
+            Some(_) => SelectionArguments::Passed,
+        },
+        selection_set: selection
+            .selection_set
+            .as_ref()
+            .map(|nested| reader_selection_set(nested.item.reference())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+    use intern::string_key::Intern;
+    use prelude::Postfix;
+
+    use super::{ReaderSelectionSet, selectable_reader_selection_set};
+    use crate::test_profile::{DEMO, TestProfile};
+    use crate::validation::SelectableKey;
+    use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
+
+    const CLIENT: ClientId = ClientId(1);
+
+    const SOURCE_FILE: FileMembership = FileMembership {
+        source_file: IncludeFile::Include,
+    };
+
+    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+        let mut db = IsographDb::<TestProfile>::default();
+        for (path, contents) in files {
+            db.insert_disk_file(
+                path.intern().to(),
+                SOURCE_FILE,
+                contents.dereference().to_owned(),
+            );
+        }
+        db
+    }
+
+    fn key(entity: &str, selectable: &str) -> SelectableKey {
+        SelectableKey {
+            entity: entity.intern().to::<EntityName>(),
+            selectable: selectable.intern().to::<SelectableName>(),
+        }
+    }
+
+    /// The braces of `field`, as `selectable_reader_selection_set` returns them.
+    fn braces_of(
+        db: &IsographDb<TestProfile>,
+        field: SelectableKey,
+    ) -> DiagnosticResult<Option<ReaderSelectionSet>> {
+        selectable_reader_selection_set(db, CLIENT, field.entity, field.selectable).clone()
+    }
+
+    #[test]
+    fn a_field_without_braces_has_no_selection_set() {
+        let db = db_with(&[("src/HomePage.tsx", DEMO)]);
+        assert_eq!(braces_of(db.reference(), key("User", "name")), Ok(None));
+    }
+
+    #[test]
+    fn a_field_with_empty_braces_has_an_empty_selection_set() {
+        let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`entrypoint Query.Page`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            braces_of(db.reference(), key("Query", "Page")),
+            ReaderSelectionSet(Vec::new()).wrap_some().wrap_ok()
+        );
+    }
+
+    #[test]
+    fn equal_braces_at_two_positions_are_equal_selection_sets() {
+        let db = db_with(&[
+            (
+                "src/a.ts",
+                "iso(`entity Query`) iso(`field Query.A { user { name }, other }`)",
+            ),
+            (
+                "src/b.ts",
+                "\n\n   iso(`field   Query.B   {\n  user { name },\n  other\n}`)",
+            ),
+        ]);
+        let a = braces_of(db.reference(), key("Query", "A"));
+        assert_eq!(a.as_ref().map(|braces| braces.is_some()), Ok(true));
+        assert_eq!(a, braces_of(db.reference(), key("Query", "B")));
     }
 }
