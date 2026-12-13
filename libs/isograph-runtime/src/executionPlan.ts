@@ -1,8 +1,8 @@
 import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 
 /**
- * The steps that run, in order, on one record. Running them produces the plan's values, an array that each step
- * appends to.
+ * Steps that run in order on one record. Each step appends its results to one array of values, which
+ * `Selection.valueIndex` indexes.
  */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
@@ -13,17 +13,12 @@ type ExecutionPlanStep =
   | ConstructDisposableOpaqueFieldStep;
 
 /**
- * Calls the function of a field declared with `to` and without `@disposable`. The function returns three functions.
+ * Calls the function of a field declared with `to` and without `@disposable`. The function returns a
+ * `ConstructedField`.
  *
- * `data` is the field's own braces, which read the plan's values, or null when the field has none.
- *
- * When `selectedWithoutSelectionSet` is true, some reader wrote no braces under the field, and the step appends what
- * the field's `noSelectionSet` function returns.
- *
- * `nested` is null when no reader wrote braces under the field. Otherwise the step calls the field's
- * `mergedSelectionSet` function once, which runs `nested.steps` on each record the field leads to. It then calls the
- * field's `readerSelectionSet` function once for each entry of `nested.selectionSets` and appends each result, in
- * order.
+ * When `selectedWithoutSelectionSet` is true, the step appends the result of `noSelectionSet`. When `nested` is not
+ * null, the step calls `mergedSelectionSet` once, with a `constructRecord` that runs `nested.steps` on one record. The
+ * step then calls `readerSelectionSet` once for each entry of `nested.selectionSets` and appends each result in order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -35,8 +30,8 @@ type ConstructFieldStep = {
 };
 
 /**
- * A `ConstructField` step for a field declared `@disposable`. The function returns the three functions in a pair with
- * a cleanup.
+ * A `ConstructField` step for a field declared with `@disposable`. The field's function returns the `ConstructedField`
+ * in a pair with a cleanup.
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
@@ -48,9 +43,8 @@ type ConstructDisposableFieldStep = {
 };
 
 /**
- * Calls the function of a field declared without `to` and without `@disposable`, and appends the value the function
- * returns. No reader writes braces under such a field. `data` is the field's own braces, which read the plan's values,
- * or null when the field has none.
+ * Calls the function of a field declared without `to` and without `@disposable`, and appends the value that the
+ * function returns.
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
@@ -60,8 +54,8 @@ type ConstructOpaqueFieldStep = {
 };
 
 /**
- * A `ConstructOpaqueField` step for a field declared `@disposable`. The function returns the value in a pair with a
- * cleanup.
+ * A `ConstructOpaqueField` step for a field declared with `@disposable`. The field's function returns the value in a
+ * pair with a cleanup.
  */
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
@@ -71,9 +65,8 @@ type ConstructDisposableOpaqueFieldStep = {
 };
 
 /**
- * What readers wrote in braces under a field declared with `to`. `steps` is the plan for each record the field leads
- * to. `selectionSets` has one entry per distinct braces written under the field, and each reads the values of that
- * plan.
+ * `steps` runs on each record that a field declared with `to` points to. `selectionSets` has one entry for each
+ * distinct selection set that readers wrote under the field, and each entry reads the values of `steps`.
  */
 type NestedPlan = {
   readonly steps: ExecutionPlan;
@@ -93,7 +86,7 @@ type Args = ReadonlyArray<{
 
 type SelectionSet = ReadonlyArray<Selection>;
 
-/** One alias of a selection-set object. It gets the value at `valueIndex` of the values of the plan it reads. */
+/** The property `alias` of a selection set's object holds the value at `valueIndex` in the plan's values. */
 type Selection = {
   readonly alias: SelectionName;
   readonly valueIndex: number;
@@ -131,21 +124,23 @@ type FieldInput = {
 };
 
 /**
- * What a field declared with `to` constructs. `R` is the type of the records the field leads to.
+ * What the function of a field declared with `to` returns. `R` is the type of the records that the field points to.
  *
- * `noSelectionSet` returns what the field gives a reader that wrote no braces under it. It is called at most once.
+ * `noSelectionSet` returns the value for a reader that wrote no selection set under the field. It is called at most
+ * once.
  *
- * `mergedSelectionSet` is called at most once, when some reader wrote braces under the field. It calls
- * `constructRecord` once on each record the field leads to. `constructRecord` constructs the fields selected on that
- * record and returns them in a pair with their cleanup. `mergedSelectionSet` returns the results in the field's own
- * structure, in a pair with a cleanup for them. Whoever calls `constructRecord` owns the cleanup it returns.
+ * `mergedSelectionSet` is called at most once, when a reader wrote a selection set under the field. It calls
+ * `constructRecord` once on each record that the field points to. `constructRecord` constructs the fields selected on
+ * that record and returns them in a pair with their cleanup, which the caller of `constructRecord` owns.
+ * `mergedSelectionSet` returns the results in the field's own structure, in a pair with a cleanup for them.
  *
- * `readerSelectionSet` is called once for each reader that wrote braces under the field, with what `mergedSelectionSet`
- * returned as `constructed`. `read` returns that reader's object for the fields constructed on one record, which is
- * never null. The result has each record's constructed fields replaced by `read` of them.
+ * `readerSelectionSet` is called once for each reader that wrote a selection set under the field, with the result of
+ * `mergedSelectionSet` as `constructed`. `read` returns the reader's object for the fields constructed on one record,
+ * and that object is never null. `readerSelectionSet` returns `constructed` with the constructed fields of each record
+ * replaced by the result of `read`.
  *
- * `TConstructed` is the type of what `mergedSelectionSet` returns. It is `never` where a field's function is checked
- * against this type, so that a `readerSelectionSet` with any first parameter is accepted.
+ * `TConstructed` is the return type of `mergedSelectionSet`. When a field's function is checked against this type,
+ * `TConstructed` is `never`, so a `readerSelectionSet` with any type of first parameter is accepted.
  */
 export type ConstructedField<R, TConstructed = never> = {
   readonly noSelectionSet: () => unknown;
@@ -159,8 +154,8 @@ export type ConstructedField<R, TConstructed = never> = {
 };
 
 /**
- * What a field declared with `to` constructs when its record is there at construction: a reader that wrote no braces
- * gets `value`, and a reader that wrote braces gets its object for `record`.
+ * The `ConstructedField` of a field whose record exists when the field is constructed. A reader without a selection set
+ * receives `value`, and a reader with a selection set receives its object for `record`.
  */
 export const applyDirectly = <V, R>(
   value: V,
@@ -180,10 +175,10 @@ export const applyDirectly = <V, R>(
   readerSelectionSet: (constructed, read) => read(constructed),
 });
 
-// The type of a step's field is each of these with `never` as its input, which every field's function is assignable to.
-// The executor calls a field through the same type with `FieldInput` as its input. For a field declared with `to`,
-// `TConstructed` is `never` on a step and `unknown` at the call, where the executor hands what `mergedSelectionSet`
-// returned back to `readerSelectionSet`.
+// A step stores its field as one of these types with `never` as the input type, because every field's function is
+// assignable to that type. The executor calls the field through the same type with `FieldInput` as the input type. For
+// a field declared with `to`, `TConstructed` is `never` on the step and `unknown` at the call, where the executor passes
+// the result of `mergedSelectionSet` to `readerSelectionSet`.
 
 type FieldFn<TInput, TConstructed> = (
   input: TInput,
@@ -288,9 +283,8 @@ function runPlan(
 }
 
 /**
- * Has a field declared with `to` construct the fields that readers selected under it, once on each record it leads to,
- * and appends to `mutableValues` one result per selection set. Returns the cleanup for the constructed fields. The
- * caller runs it before the field's own cleanup.
+ * Calls `mergedSelectionSet`, which constructs the selected fields on each record that the field points to, and appends
+ * one result per selection set to `mutableValues`. Returns the cleanup of the constructed fields.
  */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
