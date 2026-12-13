@@ -41,7 +41,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: target/${{ inputs.target }}/release/${{ inputs.build-name }}
-          key: isograph-cli-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
+          key: isograph-cli-${{ inputs.target }}-cross-${{ inputs.cross }}-musl-${{ inputs.musl }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', '.github/workflows/build-cli.yml') }}
       - name: Install Rust
         if: steps.binary-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -49,6 +49,12 @@ jobs:
           toolchain: stable
           override: true
           target: ${{ inputs.target }}
+          # Both macOS targets build on the same arm64 runner, and the default
+          # dependency-cache key names only the runner's OS and architecture.
+          cache-key: ${{ inputs.target }}
+          # Only main saves, so branch runs do not push main's caches out of
+          # the repository's 10 GB cache budget.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cross
         if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.cross
         uses: taiki-e/install-action@v2
