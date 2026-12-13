@@ -6,6 +6,8 @@ This step adds, in `crates/isograph_compiler`, the lookups and the planner that 
 
 Upstream has no execution plan. Upstream's nearest equivalent is the reader AST plus the merged selection map of an entrypoint (`../isograph/crates/isograph_schema/src/create_merged_selection_set.rs`), which this step does not use.
 
+This step is implemented by the commits `4e5be7b24`, `1fffc6697`, `d7a3405e3` and `4a51e24b1` of the stack whose top is `792a5c647`. The snippets are the code at `4a51e24b1`. Step 5 extends `imports.rs`, `module.rs`, `names.rs`, `iso.rs` and `generate_artifacts` in `typescript_artifacts`, and leaves every other snippet of this document as it is.
+
 Every function of this step is a memo, or it is a plain function for a reason that doc 10 states next to the function. ["The memos"](10-artifact-memos.md#the-memos) lists each memo with its arguments, its result and what it reads. ["Rules this design follows"](10-artifact-memos.md#rules-this-design-follows) and ["pico facts this design relies on"](10-artifact-memos.md#pico-facts-this-design-relies-on) state the rules and the pico behaviour that the memos depend on.
 
 ## What is supported
@@ -19,10 +21,15 @@ The plan of an entrypoint is an error when the plan reaches one of these constru
 - A selection that passes arguments returns "A selection of `X.y` passes arguments, which execution plans do not support yet.".
 - Braces under a selection of a field that is declared without `to` return "Field `X.y` has no target to select into.", which is the message of `SelectionSetOnFieldWithoutTargetError`.
 - A field whose type after `to` did not parse (`to [!]`) returns "The `to` type of `X.y` did not parse.".
-- A field whose directive list is not a `SelectableDeclarationDirectiveSet` returns the message of the `DeserializationError`.
+- A field whose directive list is not a `SelectableDeclarationDirectiveSet` returns the message of the `DirectiveSetError`: the serde message, or "An argument of the directive `@d` did not parse.".
+- A field with a selection in its braces that did not parse, at any depth, returns "A selection in the selection set of `X.y` did not parse.", which is the message of `UnparsedSelectionError`.
 - A field whose own braces reach the field itself, through any chain of braces, returns "`X.y` selects itself, directly or through other fields.".
 
-The `execution_plan.ts` of an entrypoint is also an error in two cases. A field that has a step and whose literal is not assigned to an exported const returns "The `field X.y` literal is not assigned to an exported const.". A config without `output_directory` returns "The config has no `output_directory`.".
+The `execution_plan.ts` of an entrypoint is also an error in these cases.
+
+- A field that has a step and whose literal is not assigned to an exported const returns "The `field X.y` literal is not assigned to an exported const.".
+- A database without a config returns "The database has no config.", and a config without `output_directory` returns "The config has no `output_directory`.".
+- A source file that exports the function of a field with a step, and that no relative path leads to from the artifact folder, returns "The source file `<path>` has no relative path from the artifact folder `<folder>`.".
 
 When any artifact memo returns an error, the compiler logs the message, writes no file and deletes no file. Every error of this step is a `Diagnostic` without a location, and none is a diagnostic in the editor. That is later work (overview, "Later").
 
@@ -337,16 +344,74 @@ The file ends with these lines. They are the two selection sets under `user`, th
 
 ### The printer
 
-`plan_expression`, `step_expression`, `to_properties` and `nested_expression` turn the plan into `Expression`s. They are plain functions of the plan. They take no database and return no `Result`. A generated `execution_plan.ts` has no comments.
+`plan_expression`, `step_expression`, `to_properties`, `nested_expression` and `selection_set_expression` turn the plan into `Expression`s. They are plain functions of the plan. They take no database and return no `Result`. A generated `execution_plan.ts` has no comments. Each of them takes the module's `ModuleImports` and adds the name that it writes and another file exports: `step_expression` adds the field's function, and `selection_set_expression` adds `SelectionName` for each selection it writes. A plan without a selection therefore does not import `SelectionName`, and no second walk of the plan decides it. "Names and import paths" has `ModuleImports`.
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+/// `<E>/<f>/execution_plan.ts`: the plan of the entrypoint, built on the first call and kept.
+pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: SelectableKey,
+) -> DiagnosticResult<TypeScriptModule>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    let plan = entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)
+        .clone_err()?;
+    let mut imports = ModuleImports::default();
+    let items = vec![
+        TypeScriptItem::NullInitializedLet(TypedName {
+            name: EXECUTION_PLAN.to_owned(),
+            type_: TypeScriptType::Union(vec![
+                plan_type(&mut imports),
+                TypeScriptType::Keyword(TypeScriptKeyword::Null),
+            ]),
+        }),
+        TypeScriptItem::ExportDefault(Expression::Arrow(
+            ArrowFunction {
+                params: Vec::new(),
+                return_type: plan_type(&mut imports).wrap_some(),
+                body: Expression::NullishAssign(
+                    NullishAssign {
+                        target: EXECUTION_PLAN.to_owned(),
+                        value: plan_expression(plan, &mut imports),
+                    }
+                    .boxed(),
+                ),
+            }
+            .boxed(),
+        )),
+    ];
+    let path = ArtifactPath(artifact_path(entrypoint, EXECUTION_PLAN_FILE));
+    TypeScriptModule {
+        imports: import_statements(db, client, path.reference(), imports)?,
+        path,
+        items,
+    }
+    .wrap_ok()
+}
+
+/// `ExecutionPlan`
+fn plan_type(imports: &mut ModuleImports) -> TypeScriptType {
+    imports.add(ImportedName::RuntimeType(RuntimeTypeName::ExecutionPlan));
+    TypeScriptType::reference(RuntimeTypeName::ExecutionPlan.as_str())
+}
+```
 
 ```rust
 // from crates/typescript_artifacts/src/execution_plan.rs
 /// The steps of `plan`.
-fn plan_expression(plan: &ExecutionPlan) -> Expression {
-    Expression::Array(plan.0.iter().map(step_expression).collect())
+fn plan_expression(plan: &ExecutionPlan, imports: &mut ModuleImports) -> Expression {
+    Expression::Array(
+        plan.0
+            .iter()
+            .map(|step| step_expression(step, imports))
+            .collect(),
+    )
 }
 
-fn step_expression(step: &ExecutionPlanStep) -> Expression {
+fn step_expression(step: &ExecutionPlanStep, imports: &mut ModuleImports) -> Expression {
     let kind = match (step.target.reference(), step.directive_set) {
         (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
             "ConstructOpaqueField"
@@ -361,31 +426,38 @@ fn step_expression(step: &ExecutionPlanStep) -> Expression {
             "ConstructDisposableField"
         }
     };
+    imports.add(ImportedName::Resolver(step.field));
+    let field = Expression::Identifier(resolver_alias(step.field));
     let common = [
         property("kind", Expression::String(kind.to_owned())),
-        property("field", Expression::Identifier(resolver_alias(step.field))),
+        property("field", field),
         property("args", Expression::Array(Vec::new())),
         property(
             "data",
-            step.data
-                .as_ref()
-                .map_or(Expression::Null, selection_set_expression),
+            step.data.as_ref().map_or(Expression::Null, |data| {
+                selection_set_expression(data, imports)
+            }),
         ),
     ];
     let to = match step.target.reference() {
         ExecutionPlanStepTarget::Opaque => None,
-        ExecutionPlanStepTarget::To(to) => to_properties(to).wrap_some(),
+        ExecutionPlanStepTarget::To(to) => to_properties(to, imports).wrap_some(),
     };
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
 }
 
 /// `selectedWithoutSelectionSet` and `nested` of the step of a field declared with `to`.
-fn to_properties(to: &ToStep) -> impl Iterator<Item = ObjectProperty> {
+fn to_properties(
+    to: &ToStep,
+    imports: &mut ModuleImports,
+) -> impl Iterator<Item = ObjectProperty> + use<> {
     let (selected_without_selection_set, nested) = match to {
         ToStep::WithoutSelectionSet => (BooleanLiteral::True, Expression::Null),
-        ToStep::WithSelectionSets(nested) => (BooleanLiteral::False, nested_expression(nested)),
+        ToStep::WithSelectionSets(nested) => {
+            (BooleanLiteral::False, nested_expression(nested, imports))
+        }
         ToStep::WithAndWithoutSelectionSets(nested) => {
-            (BooleanLiteral::True, nested_expression(nested))
+            (BooleanLiteral::True, nested_expression(nested, imports))
         }
     };
     [
@@ -399,16 +471,16 @@ fn to_properties(to: &ToStep) -> impl Iterator<Item = ObjectProperty> {
 }
 
 /// `{ steps, selectionSets }` of `nested`.
-fn nested_expression(nested: &NestedPlan) -> Expression {
+fn nested_expression(nested: &NestedPlan, imports: &mut ModuleImports) -> Expression {
     Expression::Object(vec![
-        property("steps", plan_expression(nested.steps.reference())),
+        property("steps", plan_expression(nested.steps.reference(), imports)),
         property(
             "selectionSets",
             Expression::Array(
                 nested
                     .selection_sets
                     .iter()
-                    .map(selection_set_expression)
+                    .map(|selection_set| selection_set_expression(selection_set, imports))
                     .collect(),
             ),
         ),
@@ -416,19 +488,25 @@ fn nested_expression(nested: &NestedPlan) -> Expression {
 }
 
 /// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> }, ...]`
-fn selection_set_expression(selection_set: &PlanSelectionSet) -> Expression {
+fn selection_set_expression(
+    selection_set: &PlanSelectionSet,
+    imports: &mut ModuleImports,
+) -> Expression {
     Expression::Array(
         selection_set
             .0
             .iter()
             .map(|selection| {
+                imports.add(ImportedName::RuntimeType(RuntimeTypeName::SelectionName));
+                let selection_name =
+                    TypeScriptType::reference(RuntimeTypeName::SelectionName.as_str());
                 Expression::Object(vec![
                     property(
                         "alias",
                         Expression::As(
                             AsExpression {
                                 expression: Expression::String(selection.alias.lookup().to_owned()),
-                                type_: TypeScriptType::reference(SELECTION_NAME),
+                                type_: selection_name,
                             }
                             .boxed(),
                         ),
@@ -438,58 +516,6 @@ fn selection_set_expression(selection_set: &PlanSelectionSet) -> Expression {
             })
             .collect(),
     )
-}
-```
-
-`execution_plan_module` reads `field_export` and `source_from_artifact_folder` for the import of each field's function. It imports `SelectionName` only when a step of the plan, at any depth, has a selection.
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-/// Each step of `plan`, at any depth.
-fn steps_at_any_depth(plan: &ExecutionPlan) -> Box<dyn Iterator<Item = &ExecutionPlanStep> + '_> {
-    plan.0
-        .iter()
-        .flat_map(|step| {
-            std::iter::once(step).chain(
-                nested_of(step)
-                    .into_iter()
-                    .flat_map(|nested| steps_at_any_depth(nested.steps.reference())),
-            )
-        })
-        .boxed()
-}
-
-/// The plan under `step`. `None`: no braces are written under the step's field.
-fn nested_of(step: &ExecutionPlanStep) -> Option<&NestedPlan> {
-    match step.target.reference() {
-        ExecutionPlanStepTarget::Opaque => None,
-        ExecutionPlanStepTarget::To(to) => nested_of_to(to),
-    }
-}
-
-fn nested_of_to(to: &ToStep) -> Option<&NestedPlan> {
-    match to {
-        ToStep::WithoutSelectionSet => None,
-        ToStep::WithSelectionSets(nested) | ToStep::WithAndWithoutSelectionSets(nested) => {
-            nested.wrap_some()
-        }
-    }
-}
-
-/// Whether `step`'s own braces or the selection sets under it have a selection.
-fn selection_in_step(step: &ExecutionPlanStep) -> HasSelection {
-    let in_data = step.data.iter().any(|data| !data.0.is_empty());
-    let in_nested = nested_of(step).is_some_and(|nested| {
-        nested
-            .selection_sets
-            .iter()
-            .any(|selection_set| !selection_set.0.is_empty())
-    });
-    if in_data || in_nested {
-        HasSelection::Yes
-    } else {
-        HasSelection::No
-    }
 }
 ```
 
@@ -516,7 +542,7 @@ pub(crate) struct Import {
     pub from: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ImportKind {
     Type,
     Value,
@@ -617,29 +643,35 @@ pub(crate) struct NullishAssign {
 
 `BooleanLiteral` is an enum of the two literals `true` and `false` of TypeScript's syntax. A property name is always an identifier, because an alias is an identifier.
 
-The constructors of an import sort what they are given.
+An `Import` holds its specifiers in the order it is given. `import_statements` orders them. `ImportKind` is ordered so that `import_statements` can key a map by module and kind, and `Type` is before `Value`.
 
 ```rust
 // from crates/typescript_artifacts/src/module.rs
-    /// One `import <kind> { <specifiers> } from '<from>';` for each distinct `from` of
-    /// `specifiers`, which are pairs of a `from` and a specifier.
-    pub(crate) fn named_by_module(
-        kind: ImportKind,
-        specifiers: impl IntoIterator<Item = (String, ImportSpecifier)>,
-    ) -> Vec<Import>
+impl ImportSpecifier {
+    /// `<imported>`
+    pub(crate) fn plain(imported: &str) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: None,
+        }
+    }
 
-    /// `import <kind> { <specifiers> } from '<from>';`, with `specifiers` sorted by local name.
-    pub(crate) fn named(
-        kind: ImportKind,
-        mut specifiers: Vec<ImportSpecifier>,
-        from: String,
-    ) -> Self
+    /// `<imported> as <local>`
+    pub(crate) fn renamed(imported: &str, local: String) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: local.wrap_some(),
+        }
+    }
 
-/// `imports`, one group of a module's imports, sorted by specifier.
-pub(crate) fn sorted_group(mut imports: Vec<Import>) -> Vec<Import>
+    /// The name the specifier binds in the importing module.
+    pub(crate) fn local_name(&self) -> &str {
+        self.local.as_deref().unwrap_or(self.imported.as_str())
+    }
+}
 ```
 
-`named_by_module` and `named` are associated functions of `Import`. `ImportSpecifier::plain(imported)` makes `<imported>`, and `ImportSpecifier::renamed(imported, local)` makes `<imported> as <local>`.
+Step 5 extends this model with default imports (`ImportClause`) and the items and types of the other artifacts ([05-typescript-artifacts.md](05-typescript-artifacts.md), "The module model").
 
 `crates/typescript_artifacts/src/swc.rs` stays the one module that names swc. It converts each model type to the `swc_ecma_ast` node of the same syntax, and `swc::print` prints `module.imports` before `module.items`.
 
@@ -677,21 +709,71 @@ pub(crate) fn field_folder(key: SelectableKey) -> String {
 pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
     format!("{}/{stem}.ts", field_folder(key))
 }
+```
 
-/// The specifier, from a file in a field's folder, of the source file whose specifier from
-/// `iso.ts` is `from_artifact_folder`.
-pub(crate) fn source_from_field_folder(from_artifact_folder: &str) -> String {
-    format!("../../{from_artifact_folder}")
+`crates/typescript_artifacts/src/imports.rs` is new. A module's imports are collected in one accumulator, `ModuleImports`, while the module's items are built, and one function, `import_statements`, turns them into the module's import statements. Upstream does the same with `ReaderImports` (`../isograph/crates/artifact_content/src/import_statements.rs:23`). In this step the accumulator knows two names. Step 5 adds the names its artifacts import, and ["Imports"](10-artifact-memos.md#imports) has the accumulator as it is after step 5.
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs
+/// What the items of one module refer to in other files, accumulated while the items are built.
+#[derive(Default)]
+pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
+
+/// One thing a module refers to that another file exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ImportedName {
+    /// `import type { <name> } from '@isograph/runtime'`
+    RuntimeType(RuntimeTypeName),
+    /// The function of a field, from the source file that exports it.
+    Resolver(SelectableKey),
 }
+
+/// A type that `@isograph/runtime` exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum RuntimeTypeName {
+    ExecutionPlan,
+    SelectionName,
+}
+
+impl RuntimeTypeName {
+    /// The name as `@isograph/runtime` exports it.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            RuntimeTypeName::ExecutionPlan => "ExecutionPlan",
+            RuntimeTypeName::SelectionName => "SelectionName",
+        }
+    }
+}
+
+impl ModuleImports {
+    pub(crate) fn add(&mut self, name: ImportedName) {
+        self.0.insert(name);
+    }
+}
+
+/// The import statements of the module at `importer` for `imports`: one statement for each
+/// module and kind, packages first and then relative modules, each in byte order of the
+/// specifier, with the names of a statement in byte order of their local names. `Err` when an
+/// imported field has no exported const, or when a source file has no path from the artifact
+/// folder.
+pub(crate) fn import_statements<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: &ArtifactPath,
+    imports: ModuleImports,
+) -> DiagnosticResult<Vec<Import>>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 ```
 
 Import specifiers have no file extension.
 
-- `source_from_artifact_folder` is a memo in `crates/typescript_artifacts/src/project.rs` that returns the specifier of a source file from `iso.ts`. ["The config is a source"](10-artifact-memos.md#the-config-is-a-source) has it. For `src/HomePage.tsx` and the artifact folder `src/__isograph` the specifier is `../HomePage`.
-- `source_from_field_folder` returns the specifier of the same file from a file in `<Entity>/<field>/`. For the same file it is `../../../HomePage`.
+- `source_from_artifact_folder` is a memo in `crates/typescript_artifacts/src/project.rs` that returns the path of a source file from the artifact folder, without its extension and without a `./` prefix. ["The config is a source"](10-artifact-memos.md#the-config-is-a-source) has it. For `src/HomePage.tsx` and the artifact folder `src/__isograph` it is `../HomePage`.
+- `relative_module` in `imports.rs` turns a path from the artifact folder into the specifier from the importing module: one `..` for each folder between the artifact folder and the importing module, then the path. From `Query/HomePage/execution_plan.ts` the same file is `../../../HomePage`.
 - `field_export` is a memo in `project.rs` that returns the exported const name and the source file of one `field` literal, as a `SourceExport`. ["`project.rs`"](10-artifact-memos.md#projectrs) has `SourceExport` and `field_export`. The plan module imports each field as `<export name> as <Entity>__<field>__resolver`.
+- `import_statements` is the one function that looks up an export, computes a specifier, groups the names by module and kind, and orders the statements. It is plain, because the builder calls it once, with the set that only the builder filled.
 
-The type import from the runtime comes first. The value imports follow, one per source file, sorted by specifier. The specifiers of one import are sorted by local name, in byte order. In byte order `I` comes before `_`, so `User__bestFriendId__resolver` comes before `User__bestFriend__resolver`.
+The type import from the runtime comes first, because a package is before a relative module. The value imports follow, one per source file, in byte order of the specifier. The specifiers of one import are in byte order of their local names. In byte order `I` comes before `_`, so `User__bestFriendId__resolver` comes before `User__bestFriend__resolver`.
 
 The formatter keeps the order of the specifiers. dprint sorts named imports case-insensitively by imported name unless told otherwise, so `configuration()` sets it to keep the order it is given, as it already does for import declarations.
 
@@ -737,7 +819,7 @@ where
 }
 ```
 
-`iso.ts` is a constant module in this step, so its memo takes only the database.
+`iso.ts` is a constant module in this step, so its memo takes only the database. Step 5 adds the two files of each field and `entrypoint.ts` to `generate_artifacts`, and `iso_artifact` takes the client ([05-typescript-artifacts.md](05-typescript-artifacts.md), "The seam"; ["`generate_artifacts`"](10-artifact-memos.md#generate_artifacts) has the function after step 5).
 
 ```rust
 // from crates/typescript_artifacts/src/iso.rs
@@ -788,7 +870,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 
 ["`compile`"](10-artifact-memos.md#compile) has `ArtifactFiles::replace`, which copies a text only when it differs from the text it holds for that path.
 
-`typescript_artifacts` gains the dependencies `common_lang_types`, `intern`, `pathdiff`, `pico`, `pico_macros` and `tracing`, and the dev-dependency `isograph_extract_typescript`. It loses `thiserror`. `isograph_compiler` gains `indexmap`.
+`typescript_artifacts` gains the dependency `pathdiff`, and `intern` moves from its dev-dependencies to its dependencies. `isograph_compiler` gains `indexmap` and `nonempty`.
 
 ## The demo
 
