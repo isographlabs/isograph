@@ -9,6 +9,7 @@ use isograph_parser::{
     ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
     IsographFieldDirectiveList, ListTypeAnnotation, NonConstantValue, SelectableDeclaration,
     Selection, SelectionSet, TypeAnnotation, UnionVariant, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -336,12 +337,7 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
     parent: EntityName,
     selection_set: &'a SelectionSet,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let selections = || {
-        selection_set
-            .0
-            .iter()
-            .filter_map(|slot| slot.item.item.as_ref())
-    };
+    let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
         .scan(BTreeSet::new(), |seen, selection| {
             let name = selection
@@ -450,15 +446,13 @@ fn field_argument_errors<'a, TProfile: CompilationProfile>(
         let field_variables = declaration.declaration.variable_definitions.as_ref();
         let declared = field_variables
             .iter()
-            .flat_map(|list| list.item.0.iter())
-            .filter_map(|slot| slot.item.item.as_ref())
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
             .map(|variable| variable.item.name.item.0.item.0.lookup())
             .collect::<Vec<&str>>();
         let unknown = selection
             .arguments
             .iter()
-            .flat_map(|arguments| arguments.item.0.iter())
-            .filter_map(|slot| slot.item.item.as_ref())
+            .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
             .filter(move |argument| !declared.contains(&argument.item.name.item.0.lookup()))
             .map(move |argument| {
                 ValidationError::UnknownFieldArgument(UnknownFieldArgument {
@@ -488,8 +482,7 @@ impl Scope {
         Scope(
             variables
                 .iter()
-                .flat_map(|list| list.item.0.iter())
-                .filter_map(|slot| slot.item.item.as_ref())
+                .flat_map(|list| items_that_parsed(list.item.0.reference()))
                 .map(|variable| {
                     (
                         variable.item.name.item.0.item.0,
@@ -512,8 +505,7 @@ fn argument_value_errors(
     let scope = Scope::of(variables);
     arguments
         .into_iter()
-        .flat_map(|arguments| arguments.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
+        .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
         .flat_map(|argument| {
             let expected = declared.0.iter().find_map(|(name, type_)| {
                 (name.lookup() == argument.item.name.item.0.lookup())
@@ -595,12 +587,13 @@ fn value_errors<'a>(
         },
         NonConstantValue::List(list) => match expected {
             VariableType::NonNull(NonNullVariableType::List(item_type))
-            | VariableType::Nullable(NonNullVariableType::List(item_type)) => list
-                .0
-                .iter()
-                .filter_map(|slot| slot.item.item.as_ref())
-                .flat_map(move |item| value_errors(scope, item.item.value.reference(), item_type))
-                .boxed(),
+            | VariableType::Nullable(NonNullVariableType::List(item_type)) => {
+                items_that_parsed(list.0.reference())
+                    .flat_map(move |item| {
+                        value_errors(scope, item.item.value.reference(), item_type)
+                    })
+                    .boxed()
+            }
             VariableType::NonNull(NonNullVariableType::Named(_))
             | VariableType::Nullable(NonNullVariableType::Named(_)) => std::iter::empty().boxed(),
         },
@@ -634,16 +627,14 @@ fn missing_field_arguments<'a, TProfile: CompilationProfile>(
         let passed = selection
             .arguments
             .iter()
-            .flat_map(|arguments| arguments.item.0.iter())
-            .filter_map(|slot| slot.item.item.as_ref())
+            .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
             .map(|argument| argument.item.name.item.0.lookup())
             .collect::<Vec<&str>>();
         declaration
             .declaration
             .variable_definitions
             .iter()
-            .flat_map(|list| list.item.0.iter())
-            .filter_map(|slot| slot.item.item.as_ref())
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
             .filter(|variable| variable.item.default_value.is_none())
             .map(|variable| variable.item.name.item.0.item.0)
             .filter(move |name| !passed.contains(&name.lookup()))

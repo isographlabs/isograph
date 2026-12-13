@@ -6,7 +6,7 @@ use isograph_compiler::{
     entity_for_selection_set_path, extract_iso_literals, parsed_iso_literal_by_id,
     selectables_for_entity,
 };
-use isograph_parser::{IsographResolutionNode, resolve_offset};
+use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
 use span::Span;
 
@@ -122,11 +122,7 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::ListLiteralValueSlot(_) => return None,
     };
     let entity = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
-    let selected = selection_set_path
-        .inner
-        .0
-        .iter()
-        .filter_map(|slot| slot.item.item.as_ref())
+    let selected = items_that_parsed(selection_set_path.inner.0.reference())
         .filter(|selection| {
             under_caret
                 .is_none_or(|under_caret| selection.item.name.location != under_caret.name.location)

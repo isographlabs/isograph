@@ -2,7 +2,9 @@ use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName, SelectionName,
 };
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet};
+use isograph_parser::{
+    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
+};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -108,10 +110,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 
 fn reader_selection_set(selection_set: &SelectionSet) -> ReaderSelectionSet {
     ReaderSelectionSet(
-        selection_set
-            .0
-            .iter()
-            .filter_map(|slot| slot.item.item.as_ref())
+        items_that_parsed(selection_set.0.reference())
             .map(|selection| reader_selection(selection.item.reference()))
             .collect(),
     )
