@@ -1,0 +1,39 @@
+Err(
+    Diagnostic(
+        DiagnosticData {
+            message: "This integer does not fit in 64 bits",
+            location: Some(
+                Embedded(
+                    EmbeddedLocation {
+                        text_source: TextSource {
+                            relative_path_to_source_file: RelativePathToSourceFile(
+                                "crates/isograph_lang_parser/fixtures/field-args-number-too-large.input.js",
+                            ),
+                            span: Some(
+                                Span {
+                                    start: 30,
+                                    end: 92,
+                                },
+                            ),
+                        },
+                        span: Span {
+                            start: 36,
+                            end: 56,
+                        },
+                    },
+                ),
+            ),
+            code_actions: [],
+        },
+    ),
+)
+
+This integer does not fit in 64 bits
+crates/isograph_lang_parser/fixtures/field-args-number-too-large.input.js:3:16
+export const ValidArgs = iso(`
+  field Type.Name {
+    args(arg1: 99999999999999999999)
+               ^^^^^^^^^^^^^^^^^^^^ 
+  }
+`)();
+---
