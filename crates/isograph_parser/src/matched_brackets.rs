@@ -221,6 +221,11 @@ mod tests {
         }
     }
 
+    /// The kind of each item of `items`, each a raw token.
+    fn raw_kinds(items: &[WithSpan<BracketItem>]) -> Vec<NonBracketTokenKind> {
+        (0..items.len()).map(|index| raw(items, index).0).collect()
+    }
+
     fn group(items: &[WithSpan<BracketItem>], index: usize) -> &Bracketed {
         match items[index].item.reference() {
             BracketItem::Bracketed(group) => group,
@@ -252,10 +257,9 @@ mod tests {
         }
     }
 
-    /// The `ParseError::Bracket` errors `parse_iso_literal` reports for `text`, in order, as
-    /// each one's message and span. Each error's own bracket span must equal the span the
-    /// `ParseError` carries.
-    fn bracket_diagnostics(text: &str) -> Vec<(String, Span)> {
+    /// The `ParseError::Bracket` errors `parse_iso_literal` reports for `text`, in order. Each
+    /// error's own bracket span must equal the span the `ParseError` carries.
+    fn bracket_diagnostics(text: &str) -> Vec<BracketError> {
         parse_iso_literal(text)
             .errors
             .into_iter()
@@ -266,7 +270,7 @@ mod tests {
                         BracketError::UnmatchedClose(close) => close.location,
                     };
                     assert_eq!(own, error.location, "for literal {text:?}");
-                    (error.item.to_string(), error.location).wrap_some()
+                    bracket.clone().wrap_some()
                 }
                 ParseError::Ast(_) | ParseError::Comma(_) => None,
             })
@@ -278,12 +282,22 @@ mod tests {
         Span::new(offset, offset + 1)
     }
 
-    fn unexpected(close: char) -> String {
-        format!("Unexpected '{close}'")
+    /// The kind of the bracket character `bracket`.
+    fn kind(bracket: char) -> BracketKind {
+        match bracket {
+            '(' | ')' => Parenthesis,
+            '{' | '}' => Brace,
+            '[' | ']' => BracketKind::Bracket,
+            _ => panic!("the test passes a bracket character, got {bracket:?}"),
+        }
     }
 
-    fn unclosed(open: char) -> String {
-        format!("Unclosed '{open}'")
+    fn unexpected(close: char, location: Span) -> BracketError {
+        BracketError::UnmatchedClose(CloseBracket(kind(close)).with_span(location))
+    }
+
+    fn unclosed(open: char, location: Span) -> BracketError {
+        BracketError::UnmatchedOpen(OpenBracket(kind(open)).with_span(location))
     }
 
     const CLOSERS: [char; 3] = [')', '}', ']'];
@@ -294,7 +308,7 @@ mod tests {
             let text = format!("field Pet.x {{ id {close} }}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unexpected(close), at(17)).wrap_vec(),
+                unexpected(close, at(17)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -306,7 +320,7 @@ mod tests {
             let text = format!("field Pet.x {{ id }} {close}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unexpected(close), at(19)).wrap_vec(),
+                unexpected(close, at(19)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -324,7 +338,7 @@ mod tests {
         ] {
             assert_eq!(
                 bracket_diagnostics(text),
-                (unexpected(close), at(2)).wrap_vec(),
+                unexpected(close, at(2)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -335,7 +349,7 @@ mod tests {
         for (text, close) in [("( ) )", ')'), ("{ } }", '}'), ("[ ] ]", ']')] {
             assert_eq!(
                 bracket_diagnostics(text),
-                (unexpected(close), at(4)).wrap_vec(),
+                unexpected(close, at(4)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -346,14 +360,14 @@ mod tests {
         assert_eq!(
             bracket_diagnostics("field Pet.x { id } ) ] }"),
             vec![
-                (unexpected(')'), at(19)),
-                (unexpected(']'), at(21)),
-                (unexpected('}'), at(23)),
+                unexpected(')', at(19)),
+                unexpected(']', at(21)),
+                unexpected('}', at(23)),
             ]
         );
         assert_eq!(
             bracket_diagnostics("{ ] ) }"),
-            vec![(unexpected(']'), at(2)), (unexpected(')'), at(4))]
+            vec![unexpected(']', at(2)), unexpected(')', at(4))]
         );
     }
 
@@ -363,7 +377,7 @@ mod tests {
             let text = format!("{close}field Pet.x {{ id }}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unexpected(close), at(0)).wrap_vec(),
+                unexpected(close, at(0)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -375,7 +389,7 @@ mod tests {
             let text = format!("field Pet.x {{ id }}{close}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unexpected(close), at(18)).wrap_vec(),
+                unexpected(close, at(18)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -385,11 +399,11 @@ mod tests {
     fn a_stray_closer_inside_nested_groups_names_the_closer() {
         assert_eq!(
             bracket_diagnostics("{ a( b ] ) }"),
-            (unexpected(']'), at(7)).wrap_vec()
+            unexpected(']', at(7)).wrap_vec()
         );
         assert_eq!(
             bracket_diagnostics("[ { ( ) } } ]"),
-            (unexpected('}'), at(10)).wrap_vec()
+            unexpected('}', at(10)).wrap_vec()
         );
     }
 
@@ -399,13 +413,13 @@ mod tests {
             let text = open.to_string();
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unclosed(open), at(0)).wrap_vec(),
+                unclosed(open, at(0)).wrap_vec(),
                 "for literal {text:?}"
             );
             let text = format!("field Pet.x {open} id");
             assert_eq!(
                 bracket_diagnostics(&text),
-                (unclosed(open), at(12)).wrap_vec(),
+                unclosed(open, at(12)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -423,7 +437,7 @@ mod tests {
         ] {
             assert_eq!(
                 bracket_diagnostics(text),
-                vec![(unclosed(open), at(0)), (unexpected(close), at(2))],
+                vec![unclosed(open, at(0)), unexpected(close, at(2))],
                 "for literal {text:?}"
             );
         }
@@ -433,11 +447,11 @@ mod tests {
     fn an_unclosed_opener_and_a_stray_closer_in_one_literal_name_their_own_characters() {
         assert_eq!(
             bracket_diagnostics("foo { ( } )"),
-            vec![(unclosed('('), at(6)), (unexpected(')'), at(10))]
+            vec![unclosed('(', at(6)), unexpected(')', at(10))]
         );
         assert_eq!(
             bracket_diagnostics("field Pet.x { a[ } ]"),
-            vec![(unclosed('['), at(15)), (unexpected(']'), at(19))]
+            vec![unclosed('[', at(15)), unexpected(']', at(19))]
         );
     }
 
@@ -642,7 +656,14 @@ mod tests {
     fn brackets_inside_strings_are_not_structural() {
         let tree = well_formed("{ name: \"a}\" }");
         let brace = group(tree.item.0.reference(), 0);
-        assert_eq!(brace.children.item.0.len(), 3);
+        assert_eq!(
+            raw_kinds(brace.children.item.0.reference()),
+            vec![
+                NonBracketTokenKind::Identifier,
+                NonBracketTokenKind::Colon,
+                NonBracketTokenKind::StringLiteral,
+            ]
+        );
     }
 
     #[test]
