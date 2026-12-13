@@ -5,7 +5,7 @@ use isograph_compiler::{
     selectable_for_selection_path,
 };
 use isograph_parser::IsographResolutionNode;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
 /// The schema item a resolved position names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +46,8 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     match node {
         IsographResolutionNode::EntityNameWrapper(entity_name_path) => {
             entity_named(db, client, entity_name_path.inner.0)
-                .clone()
+                .clone_err()
+                .copied()
                 .map(EntityOrSelectable::Entity)
                 .wrap_some()
         }

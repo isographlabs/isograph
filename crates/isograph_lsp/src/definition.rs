@@ -28,7 +28,7 @@ mod tests {
         UnparsedTargetTypeError, entity_named, selectable_named, selectable_target,
     };
     use lsp_types::Position;
-    use prelude::Postfix;
+    use prelude::{ErrClone, Postfix};
     use span::Span;
 
     use super::definition_at_lsp_position;
@@ -169,7 +169,7 @@ mod tests {
     fn owner_target(contents: &str) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         let db = db_with(&[("src/owner.ts", contents)]);
         selectable_named(&db, client(), entity("Pet"), selectable("owner"))
-            .clone()
+            .clone_err()
             .expect("the fixture declares Pet.owner once")
             .target_entity()
     }
@@ -212,7 +212,7 @@ mod tests {
         )]);
         assert_eq!(
             selectable_named(&db, client(), entity("Pet"), selectable("owner"))
-                .clone()
+                .clone_err()
                 .map(|owner| owner.description),
             "The owner"
                 .intern()
@@ -239,10 +239,10 @@ mod tests {
             "field **Pet.plain**".to_owned().wrap_some()
         );
         let plain_selectable = selectable_named(&db, client(), entity("Pet"), selectable("plain"))
-            .clone()
+            .clone_err()
             .expect("the fixture declares Pet.plain once");
         assert_eq!(
-            selectable_target(&plain_selectable),
+            selectable_target(plain_selectable),
             error("Field `Pet.plain` has no target to select into.").wrap_err()
         );
     }
@@ -260,10 +260,10 @@ mod tests {
         assert_eq!(hover_text(&db, "src/x.ts", id), None);
         assert_eq!(definition(&db, "src/x.ts", id), None);
         let owner_selectable = selectable_named(&db, client(), entity("Pet"), selectable("owner"))
-            .clone()
+            .clone_err()
             .expect("the fixture declares Pet.owner once");
         assert_eq!(
-            selectable_target(&owner_selectable),
+            selectable_target(owner_selectable),
             error("The `to` type of `Pet.owner` did not parse.").wrap_err()
         );
     }
@@ -287,7 +287,7 @@ mod tests {
             assert_eq!(hover_text(&db, "src/x.ts", pet), None, "{files:?}");
             assert_eq!(definition(&db, "src/x.ts", pet), None, "{files:?}");
             assert_eq!(
-                entity_named(&db, client(), entity("Pet")).clone(),
+                entity_named(&db, client(), entity("Pet")).clone_err(),
                 error("Entity `Pet` is defined more than once.").wrap_err()
             );
         }
@@ -297,7 +297,7 @@ mod tests {
     fn a_duplicated_field_does_not_resolve() {
         let db = db_with(&[("src/a.ts", FULL_NAME), ("src/b.ts", FULL_NAME)]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName")).clone(),
+            selectable_named(&db, client(), entity("Pet"), selectable("fullName")).clone_err(),
             error("Field `Pet.fullName` is defined more than once.").wrap_err()
         );
     }
@@ -306,11 +306,11 @@ mod tests {
     fn missing_declarations_are_not_defined_errors() {
         let db = db_with(&[]);
         assert_eq!(
-            entity_named(&db, client(), entity("Pet")).clone(),
+            entity_named(&db, client(), entity("Pet")).clone_err(),
             error("Entity `Pet` is not defined.").wrap_err()
         );
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("x")).clone(),
+            selectable_named(&db, client(), entity("Pet"), selectable("x")).clone_err(),
             error("Field `Pet.x` is not defined.").wrap_err()
         );
     }
@@ -351,7 +351,7 @@ mod tests {
         let db = db_with(&[("src/fullName.ts", broken)]);
         assert_eq!(
             selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
-                .clone()
+                .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", broken, "fullName").wrap_ok()
         );
@@ -368,12 +368,12 @@ mod tests {
         );
         assert_eq!(
             selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
-                .clone()
+                .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", FULL_NAME, "fullName").wrap_ok()
         );
         assert_eq!(
-            selectable_named(&db, ClientId(2), entity("Pet"), selectable("fullName")).clone(),
+            selectable_named(&db, ClientId(2), entity("Pet"), selectable("fullName")).clone_err(),
             error("Field `Pet.fullName` is not defined.").wrap_err()
         );
     }
@@ -389,7 +389,7 @@ mod tests {
             PET.to_owned(),
         );
         assert_eq!(
-            entity_named(&db, client(), entity("Pet")).clone(),
+            entity_named(&db, client(), entity("Pet")).clone_err(),
             error("Entity `Pet` is not defined.").wrap_err()
         );
     }
