@@ -200,6 +200,8 @@ A function may deliver its results by pushing to a `&mut` parameter (`errors: &m
 
 Prefer iterator combinators over `for`, `while`, and `loop`. Do not `.collect()` into a `Vec` unless a later step needs the owned list (random access, stored length, ownership past the walk, or an API that takes a collection). A once-consumed walk stays an iterator.
 
+Give the target type to the call, not to the binding: `let names = iter.collect::<Vec<_>>();`, not `let names: Vec<_> = iter.collect();`. The same holds for `sum`, `parse`, and `.to()`.
+
 A loop is for a state machine the iterator traits do not express: a parser cursor, a worklist, a walk whose next step depends on mutation that is not the iterator's item. Pushing to a vec, setting a flag, or returning the first match is not that case.
 
 ## Errors
