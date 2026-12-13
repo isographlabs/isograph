@@ -5,7 +5,7 @@ mod iso;
 mod module;
 mod swc;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{ArtifactPath, CompilationProfile, IsographDb};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -13,6 +13,26 @@ use prelude::Postfix;
 use crate::module::TypeScriptModule;
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
+
+/// What the TypeScript host records about the call around one iso literal.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct TypeScriptLiteralContext {
+    pub const_export_name: Option<ConstExportName>,
+    pub call: IsoCall,
+    pub associated_js_function: AssociatedJsFunction,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum IsoCall {
+    FunctionCall,
+    TaggedTemplate,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AssociatedJsFunction {
+    Present,
+    Absent,
+}
 
 /// The path and text of every artifact: `iso.ts`, then `tsconfig.json`, each borrowed from
 /// the result of the memo that made it. `Err` when any one artifact cannot be made.
