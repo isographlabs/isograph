@@ -129,6 +129,32 @@ impl<T: ResolvePosition> ResolvePosition for Box<T> {
     }
 }
 
+/// A `Result` resolves as the side it holds. `Ok` receives the parent unchanged. `Err`
+/// receives the parent converted with `From`.
+impl<T, E> ResolvePosition for Result<T, E>
+where
+    T: ResolvePosition + 'static,
+    E: ResolvePosition + 'static,
+    for<'a> E: ResolvePosition<ResolvedNode<'a> = T::ResolvedNode<'a>>,
+    for<'a> E::Parent<'a>: From<T::Parent<'a>>,
+{
+    type Parent<'a>
+        = T::Parent<'a>
+    where
+        Self: 'a;
+    type ResolvedNode<'a>
+        = T::ResolvedNode<'a>
+    where
+        Self: 'a;
+
+    fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a> {
+        match self {
+            Ok(item) => item.resolve(parent, position),
+            Err(error) => error.resolve(parent.to(), position),
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     #![expect(unused)]
