@@ -27,7 +27,7 @@ pub use directive_set::{
 };
 pub use execution_plan::{DeclaredField, DeclaredFieldTarget, FieldVariables, declared_field};
 pub use field_declaration::{
-    FieldDeclaration, ReaderSelection, ReaderSelectionSet, SelectionArguments, field_declaration,
+    FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
     selectable_reader_selection_set,
 };
 pub use host_language::*;
