@@ -24,7 +24,10 @@ pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, directive_set,
 };
-pub use field_declaration::{FieldDeclaration, field_declaration};
+pub use field_declaration::{
+    FieldDeclaration, ReaderSelection, ReaderSelectionSet, SelectionArguments, field_declaration,
+    selectable_reader_selection_set,
+};
 pub use host_language::*;
 pub use iso_literals::{
     LiteralId, extract_iso_literals, iso_literal_extraction, iso_literal_host_errors_in_file,
@@ -34,7 +37,7 @@ pub use iso_literals::{
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, Entity, LiteralContextOf, Selectable, SelectableKind, entity_named,
-    selectable_named, selectables_for_entity,
+    entrypoint_keys, selectable_named, selectables_for_entity,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,

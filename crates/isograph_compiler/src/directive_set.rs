@@ -1,13 +1,18 @@
-use common_lang_types::DeserializationError;
+use common_lang_types::{
+    DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
+};
 use intern::Lookup;
 use isograph_parser::{
     Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
 };
+use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::MapDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
+
+use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
 /// The directives a `field` declaration accepts: `@disposable`, or none.
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +42,27 @@ pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
 ) -> Result<T, DeserializationError> {
     from_directives(directives.0.iter())
+}
+
+/// The directive set of the `field` declaration of `field`. A declaration without a directive
+/// list has the set that no directive deserializes to.
+#[memo]
+pub fn field_directive_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: EntityNameAndSelectableName,
+) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
+    let declaration = field_declaration(db, client, field)
+        .as_ref()
+        .map_err(Clone::clone)?;
+    from_directives(
+        declaration
+            .declaration
+            .directive_set
+            .iter()
+            .flat_map(|list| list.item.0.iter()),
+    )
+    .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
 fn from_directives<'de, T: Deserialize<'de>>(
@@ -152,14 +178,19 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 
 #[cfg(test)]
 mod tests {
+    use common_lang_types::{Diagnostic, EntityNameAndSelectableName};
+    use intern::string_key::Intern;
     use isograph_parser::{
         IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, parse_iso_literal,
     };
     use prelude::Postfix;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet, directive_set,
+        DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
+        directive_set, field_directive_set,
     };
+    use crate::test_profile::TestProfile;
+    use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
     /// The `field` declaration that `text` parses to, without a parse error.
     fn field_declaration(text: &str) -> SelectableDeclaration {
@@ -259,5 +290,49 @@ mod tests {
         })
         .collect();
         assert_eq!(accepted, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn field_directive_set_reads_the_field_declaration() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file(
+            "src/a.ts".intern().to(),
+            FileMembership {
+                source_file: IncludeFile::Include,
+            },
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.disposable to User @disposable`) iso(`field Query.plain to User`) iso(`field Query.updatable to User @updatable`)".to_owned(),
+        );
+        let set_of = |selectable: &str| {
+            field_directive_set(
+                db.reference(),
+                ClientId(1),
+                EntityNameAndSelectableName {
+                    parent_entity_name: "Query".intern().to(),
+                    selectable_name: selectable.intern().to(),
+                },
+            )
+            .clone()
+        };
+        assert_eq!(
+            set_of("disposable"),
+            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
+                .wrap_ok()
+        );
+        assert_eq!(
+            set_of("plain"),
+            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
+        );
+        let updatable = set_of("updatable");
+        assert!(
+            matches!(
+                updatable.as_ref(),
+                Err(error) if error.0.message.starts_with("Error when deserializing.")
+            ),
+            "{updatable:?}"
+        );
+        assert_eq!(
+            set_of("missing"),
+            Diagnostic::new("Field `Query.missing` is not defined.".to_owned(), None).wrap_err()
+        );
     }
 }

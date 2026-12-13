@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
@@ -9,6 +9,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
+use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::wrapper::wrapper_of_type_annotation;
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, parsed_iso_literals_in_file,
@@ -45,13 +46,20 @@ pub enum SelectableKind {
     Unparsed,
 }
 
-impl Selectable {
-    /// The entity selections under a selection of this selectable select on.
-    pub fn target_entity(&self) -> Option<EntityName> {
-        match self.kind {
+impl SelectableKind {
+    /// The entity selections under a selection of a selectable of this kind select on.
+    pub fn target_entity(self) -> Option<EntityName> {
+        match self {
             SelectableKind::Opaque | SelectableKind::Unparsed => None,
             SelectableKind::To(entity) => entity.wrap_some(),
         }
+    }
+}
+
+impl Selectable {
+    /// The entity selections under a selection of this selectable select on.
+    pub fn target_entity(&self) -> Option<EntityName> {
+        self.kind.target_entity()
     }
 }
 
@@ -153,6 +161,65 @@ pub fn selectable_named<TProfile: CompilationProfile>(
         )
         .wrap_err(),
     }
+}
+
+/// What the selectable named `selectable_name` on the entity named `entity_name` points at.
+#[memo]
+pub fn selectable_kind<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+    selectable_name: SelectableName,
+) -> DiagnosticResult<SelectableKind> {
+    selectable_named(db, client, entity_name, selectable_name)
+        .as_ref()
+        .map(|selectable| selectable.kind)
+        .map_err(Clone::clone)
+}
+
+/// The entity that a selection set under a selection of `entity_name.selectable_name` selects
+/// on.
+#[memo]
+pub fn selection_set_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+    selectable_name: SelectableName,
+) -> DiagnosticResult<EntityName> {
+    selectable_kind(db, client, entity_name, selectable_name)
+        .clone()?
+        .target_entity()
+        .ok_or_else(|| {
+            Diagnostic::new(
+                SelectionSetOnFieldWithoutTargetError(SelectableKey {
+                    entity: entity_name,
+                    selectable: selectable_name,
+                })
+                .to_string(),
+                None,
+            )
+        })
+}
+
+/// The key of every `entrypoint` literal in the source files `client` reads, each once, in
+/// key order.
+#[memo]
+pub fn entrypoint_keys<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<SelectableKey> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
+                entity: declaration.parent_type.item.0,
+                selectable: declaration.name.item.0,
+            }
+            .wrap_some(),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// Every selectable on the entity named `entity_name` that exactly one source file
@@ -302,5 +369,70 @@ pub(crate) fn selectable_of_declaration(
             path,
             span: declaration.name.location.with_offset(literal_start),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use common_lang_types::{EntityName, SelectableName};
+    use intern::string_key::Intern;
+    use prelude::Postfix;
+
+    use super::entrypoint_keys;
+    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
+    use crate::validation::SelectableKey;
+    use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
+
+    const CLIENT: ClientId = ClientId(1);
+
+    const SOURCE_FILE: FileMembership = FileMembership {
+        source_file: IncludeFile::Include,
+    };
+
+    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+        let mut db = IsographDb::<TestProfile>::default();
+        for (path, contents) in files {
+            db.insert_disk_file(
+                path.intern().to(),
+                SOURCE_FILE,
+                contents.dereference().to_owned(),
+            );
+        }
+        db
+    }
+
+    fn key(entity: &str, selectable: &str) -> SelectableKey {
+        SelectableKey {
+            entity: entity.intern().to::<EntityName>(),
+            selectable: selectable.intern().to::<SelectableName>(),
+        }
+    }
+
+    #[test]
+    fn the_keys_of_the_demo() {
+        let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
+        assert_eq!(
+            entrypoint_keys(db.reference(), CLIENT),
+            &vec![key("Query", "HomePage")]
+        );
+    }
+
+    #[test]
+    fn an_entrypoint_written_in_two_files_is_one_key() {
+        let db = db_with(&[
+            ("src/HomePage.tsx", DEMO),
+            ("src/App.tsx", DEMO_ENTRYPOINT),
+            ("src/Other.tsx", DEMO_ENTRYPOINT),
+        ]);
+        assert_eq!(
+            entrypoint_keys(db.reference(), CLIENT),
+            &vec![key("Query", "HomePage")]
+        );
+    }
+
+    #[test]
+    fn an_empty_project_has_no_keys() {
+        let db = db_with(&[]);
+        assert_eq!(entrypoint_keys(db.reference(), CLIENT), &Vec::new());
     }
 }
