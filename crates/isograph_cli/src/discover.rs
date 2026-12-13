@@ -46,8 +46,9 @@ pub enum DiscoverError {
     Load(LoadError),
 }
 
-/// The canonical path of the config `flag` names, or of the nearest isograph config
-/// at or above the current directory. Canonical, so two paths to one file name one daemon.
+/// Returns the canonical path of the config that `flag` names, or of the nearest isograph
+/// config at or above the current directory. The path is canonical so that two paths to one
+/// file select the same daemon.
 pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     let named = match flag {
         Some(path) => path.to_owned(),
@@ -161,7 +162,6 @@ pub fn config_and_instance(
     (config_path, instance, config).wrap_ok()
 }
 
-/// A filename: `Instance::named` keys the lock to this and the log to `{slug}.log`.
 fn slug(config: &Path) -> String {
     let mut hasher = DefaultHasher::new();
     config.hash(&mut hasher);
@@ -319,7 +319,8 @@ fn first_executor(config: &Path) -> Option<Executor> {
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
 const DENO_EXPORT_TO_JSON: &str = include_str!("deno_export_to_json.js");
 
-/// The config file as JSON text.
+/// Returns the config file as JSON text. A `.js` or `.ts` config is evaluated with a JavaScript
+/// runtime.
 pub fn config_json(path: &Path) -> Result<String, LoadError> {
     match syntax(path) {
         Some(ConfigSyntax::Json) => std::fs::read_to_string(path).map_err(|source| {

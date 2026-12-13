@@ -8,7 +8,6 @@ use prelude::{ErrClone, Postfix};
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{ClientId, CompilationProfile, IsographDb, Selectable, entity_named, selectable_named};
 
-/// The selectable `selection_path` selects, as `client` reads the schema.
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -22,8 +21,6 @@ pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     )
 }
 
-/// The selectable named `selectable_name` on the entity the selection set at
-/// `selection_set_path` selects on.
 pub fn selectable_for_selection_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -34,7 +31,6 @@ pub fn selectable_for_selection_parent<TProfile: CompilationProfile>(
     selectable_named(db, client, entity_name, selectable_name).clone()
 }
 
-/// The entity the selection set at `selection_set_path` selects on.
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -53,7 +49,6 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
         .map(|entity| entity.name)
 }
 
-/// The entity selections under a selection of `selectable` select on.
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
     selectable
         .target_entity()
@@ -70,8 +65,6 @@ pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName
         .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
-/// The selectable that the entrypoint or selectable declaration at the parent of
-/// `selectable_name_path` names.
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -102,8 +95,6 @@ mod tests {
 
     const CLIENT: ClientId = ClientId(1);
 
-    /// The walk's result for the selection whose name holds the first char of the `nth`
-    /// (0-based) `needle` in `text`.
     fn walk_at(
         db: &IsographDb<TestProfile>,
         text: &str,
@@ -125,7 +116,6 @@ mod tests {
         selectable_for_selection_path(db, CLIENT, selection_name_path.parent.reference())
     }
 
-    /// The lookup for the declaration whose name holds the first char of `needle` in `text`.
     fn declaration_name_at(
         db: &IsographDb<TestProfile>,
         text: &str,

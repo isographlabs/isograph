@@ -13,15 +13,14 @@ use crate::{
     parsed_iso_literals_in_file, selectable_named, selectable_target,
 };
 
-/// The entity or selectable a name in an iso literal refers to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReferenceTarget {
     Entity(EntityName),
     Selectable(SelectableKey),
 }
 
-/// Every reference to an entity or selectable in the iso literals of `path` as `client`
-/// reads it, as file-absolute spans. A declaration's own name is not a reference.
+/// The spans are relative to the file. The name in a declaration is not a reference to the
+/// declared item.
 #[memo]
 pub fn references_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -50,7 +49,7 @@ pub fn references_in_file<TProfile: CompilationProfile>(
 
 type ReferenceIter<'a> = Box<dyn Iterator<Item = WithSpan<ReferenceTarget>> + 'a>;
 
-/// The references in one iso literal item, in literal-relative spans.
+/// The spans are relative to the literal.
 fn item_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -65,7 +64,7 @@ fn item_references<'a, TProfile: CompilationProfile>(
     }
 }
 
-/// `entrypoint E.x`: `E`, then `E.x`.
+/// In `entrypoint E.x`, returns `E` and then `E.x`.
 fn entrypoint_references(
     declaration: &EntrypointDeclaration,
 ) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
@@ -84,8 +83,8 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// `field E.x($v: T) to U { .. }`: `E`, every entity in `T` and `U`, then the selections.
-/// The selections are walked only when `E` resolves.
+/// In `field E.x($v: T) to U { .. }`, returns `E`, every entity in `T` and `U`, and then the
+/// references in the selections. The selections are walked only when `E` resolves.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -118,7 +117,6 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// Every entity `annotation` names.
 fn type_annotation_references(annotation: &TypeAnnotation) -> ReferenceIter<'_> {
     match annotation {
         TypeAnnotation::Named(named) => std::iter::once(entity_reference(named.name)).boxed(),
@@ -142,7 +140,6 @@ fn list_type_annotation_references(list: &ListTypeAnnotation) -> ReferenceIter<'
         .boxed()
 }
 
-/// The references in `selection_set`, a selection set on `parent`.
 fn selection_set_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -156,8 +153,8 @@ fn selection_set_references<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// `P.f` at the name of `selection`, then the references in its selection set when that set
-/// selects on a resolved entity.
+/// Returns `P.f` at the name of `selection`, and then the references in its selection set
+/// when the entity of that selection set resolves.
 fn selection_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -186,7 +183,6 @@ fn selection_references<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// The entity a selection set under a selection of `key` selects on.
 fn nested_selection_set_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -224,7 +220,6 @@ mod tests {
         s.intern().to()
     }
 
-    /// A database with each `(path, contents)` on disk as a source file.
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (file, contents) in files {
@@ -244,8 +239,8 @@ mod tests {
         })
     }
 
-    /// The references in `src/x.ts`, whose text is `contents`, each with the text its span
-    /// covers.
+    /// Returns each reference in `src/x.ts`, whose text is `contents`, and the text that its
+    /// span covers.
     fn references_in_x<'a>(
         db: &'a IsographDb<TestProfile>,
         contents: &'a str,
@@ -262,7 +257,8 @@ mod tests {
             })
     }
 
-    /// The references in `contents` as `src/x.ts` next to `files`.
+    /// Returns the references in `contents`, stored as `src/x.ts` in a database that also holds
+    /// `files`.
     fn references_beside(files: &[(&str, &str)], contents: &str) -> Vec<(ReferenceTarget, String)> {
         let db = db_with(&[files, &[("src/x.ts", contents)]].concat());
         references_in_x(db.reference(), contents)

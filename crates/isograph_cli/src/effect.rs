@@ -24,7 +24,6 @@ impl std::fmt::Debug for SendLspResponseEffect {
     }
 }
 
-/// The `ClientId` `handle` minted for one connection, and the channel its session waits on.
 #[derive(Debug)]
 pub struct AssignClientIdEffect {
     pub assign: crossbeam::channel::Sender<isograph_compiler::ClientId>,
@@ -42,7 +41,6 @@ pub enum IsographEffect {
     WriteArtifacts(Box<WriteArtifactsEffect>),
 }
 
-/// The files of the artifact folder to write and to delete.
 #[derive(Debug)]
 pub struct WriteArtifactsEffect {
     pub folder: crate::state::ArtifactFolder,
@@ -55,7 +53,6 @@ pub struct ArtifactChanges {
     pub deletes: Vec<isograph_compiler::ArtifactPath>,
 }
 
-/// `textDocument/publishDiagnostics` notifications for one client.
 #[derive(Debug)]
 pub struct PublishDiagnosticsEffect {
     pub sender: crossbeam::channel::Sender<lsp_server::Message>,

@@ -1,8 +1,6 @@
 use prelude::Postfix;
 
-/// A stack whose only mutation is a scoped push: [`pushed`](Stack::pushed)
-/// returns a guard that pops on drop, and [`with_pushed`](Stack::with_pushed) scopes
-/// the push to a closure. Everything pushed is popped when its scope ends.
+/// A stack that changes only through scoped pushes. Each pushed item is popped when its scope ends.
 #[derive(Debug)]
 pub struct Stack<T>(Vec<T>);
 
@@ -11,22 +9,16 @@ impl<T> Stack<T> {
         Stack(Vec::new())
     }
 
-    /// Every item on the stack, the callers' items included, innermost last.
+    /// The items on the stack, with the most recently pushed item last.
     pub fn all(&self) -> &[T] {
         self.0.reference()
     }
 
-    /// The item stays until the returned guard drops. The guard borrows the stack, so
-    /// it is the only usable handle while it lives; [`stack`](Pushed::stack) hands the
-    /// stack back, so a callee still takes `&mut Stack<T>` whether or not its caller
-    /// holds a guard.
     pub fn pushed(&mut self, item: T) -> Pushed<'_, T> {
         self.0.push(item);
         Pushed { stack: self }
     }
 
-    /// The `with_` bracketing pattern from iso1's peekable lexer: the item is on the
-    /// stack exactly for the duration of the closure.
     pub fn with_pushed<R>(&mut self, item: T, do_stuff: impl FnOnce(&mut Stack<T>) -> R) -> R {
         let mut pushed = self.pushed(item);
         do_stuff(pushed.stack())
@@ -39,8 +31,6 @@ impl<T> Default for Stack<T> {
     }
 }
 
-/// The guard for one pushed item. Drop pops that item, however the scope exits, a
-/// panic included.
 #[derive(Debug)]
 pub struct Pushed<'a, T> {
     stack: &'a mut Stack<T>,
@@ -51,7 +41,6 @@ impl<T> Pushed<'_, T> {
         self.stack.all()
     }
 
-    /// The stack, with this guard's item on it.
     pub fn stack(&mut self) -> &mut Stack<T> {
         self.stack
     }

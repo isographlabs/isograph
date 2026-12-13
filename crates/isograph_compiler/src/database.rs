@@ -11,7 +11,6 @@ use prelude::Postfix;
 
 use crate::{CompilationProfile, IncludeFile};
 
-/// A reader of file text.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ClientId(pub u64);
 
@@ -50,20 +49,17 @@ pub struct DiskFile {
     pub contents: String,
 }
 
-/// Every source file path on disk, and every editor buffer of a source file path.
 #[derive(Debug, Default)]
 pub struct SourcePathMap {
     pub disk: BTreeSet<RelativePathToSourceFile>,
     pub editor_buffers: BTreeSet<EditorBufferKey>,
 }
 
-/// Which of the config's file lists a path belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileMembership {
     pub source_file: IncludeFile,
 }
 
-/// Every client's editor buffers.
 #[derive(Debug, Default)]
 pub struct EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>);
 
@@ -73,7 +69,6 @@ pub struct EditorBufferKey {
     pub path: RelativePathToSourceFile,
 }
 
-/// One client's buffer of one path.
 #[derive(Debug, Clone, PartialEq, Eq, Source)]
 pub struct EditorBuffer {
     #[key]
@@ -81,7 +76,7 @@ pub struct EditorBuffer {
     pub contents: String,
 }
 
-/// The text of `path` as `client` reads it: that client's editor buffer, otherwise disk.
+/// Returns `client`'s editor buffer of `path` when there is one, and otherwise the file on disk.
 #[memo]
 pub fn file_contents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -96,18 +91,15 @@ pub fn file_contents<TProfile: CompilationProfile>(
     }
 }
 
-/// The config file's values, as the database holds them.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
 pub struct CompilerConfig {
-    /// The glob patterns of the source files, relative to the config file's directory.
+    /// The patterns are relative to the config file's directory.
     pub source_files: Vec<String>,
-    /// The folder the artifacts are written to, relative to the config file's directory.
-    /// `None`: the config has no `output_directory`.
+    /// The folder is relative to the config file's directory. It is `None` when the config has
+    /// no `output_directory`.
     pub artifact_folder: Option<RelativePathToArtifactFolder>,
 }
 
-/// The folder the artifacts are written to, relative to the config file's directory. `Err`
-/// when the database has no config, or when the config has no `output_directory`.
 #[memo]
 pub fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -118,7 +110,7 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
         .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
 }
 
-/// Every source file path `client` reads: disk paths and `client`'s editor buffer paths, sorted.
+/// Returns the source file paths on disk and the paths of `client`'s editor buffers, sorted.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -237,7 +229,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         }
     }
 
-    /// Every source file path `client` has an editor buffer of.
     pub fn editor_buffer_paths_of_client(&self, client: ClientId) -> Vec<RelativePathToSourceFile> {
         self.get_source_path_map()
             .tracked()

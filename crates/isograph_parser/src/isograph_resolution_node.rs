@@ -14,9 +14,8 @@ use crate::{
     VariableNameWrapperPath, VariableUsePath,
 };
 
-/// What a position resolves to: the leaves of the newest tree. Each parsing stage
-/// modifies these variants in place; today they are the grammar tree's, with the chunk
-/// tree's still surfacing inside unparsed regions.
+/// The node that a position resolves to. A position inside an unparsed region resolves to a
+/// node of the chunk tree.
 #[derive(Debug, derive_more::From, strum::Display)]
 pub enum IsographResolutionNode<'a> {
     #[from]
@@ -31,9 +30,9 @@ pub enum IsographResolutionNode<'a> {
     SelectableNameWrapper(SelectableNameWrapperPath<'a>),
     UnparsedChunkItems(UnparsedChunkItemsPath<'a>),
     ChunkedLevel(ChunkedLevelPath<'a>),
-    /// This will be resolved for spans that contain one of the opening/closing brackets
-    /// and part of the inside, e.g. "{ ba" in "foo { bar }". Single-character spans
-    /// will never resolve to this.
+    /// A span resolves to the group when it contains a bracket of the group and part of the
+    /// interior, such as `{ ba` in `foo { bar }`. A one-character span never resolves to the
+    /// group.
     ChunkedGroup(ChunkedGroupPath<'a>),
     Chunk(ChunkPath<'a>),
     ChunkSeparator(ChunkSeparatorPath<'a>),

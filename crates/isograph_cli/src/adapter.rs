@@ -71,8 +71,6 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
         .transpose()
 }
 
-/// The LSP location of `definition`, in the line index of the defining file as `client`
-/// reads it.
 fn definition_lsp_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -118,7 +116,7 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
         .transpose()
 }
 
-/// `declaration`, then every reference, as LSP locations.
+/// Returns the location of `declaration` first, then the location of every reference.
 fn reference_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -301,7 +299,7 @@ pub(crate) enum PathUriError {
 #[error("CurrentWorkingDirectory is not interned")]
 pub(crate) struct MissingWorkingDirectory;
 
-/// `path` joined onto the config directory, with `.` and `..` resolved lexically.
+/// Joins `path` onto the config directory and resolves `.` and `..` lexically.
 pub(crate) fn absolute_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
@@ -313,7 +311,6 @@ pub(crate) fn absolute_path<TProfile: CompilationProfile>(
     normalize_lexically(Path::new(cwd.lookup()).join(path.lookup()).as_path()).wrap_ok()
 }
 
-/// The `file:` URI of `path` under the config directory.
 pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
@@ -327,7 +324,6 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
         .map_err(PathUriError::InvalidUri)
 }
 
-/// `path` with each `.` dropped and each `..` removing the component before it, without reading the filesystem.
 fn normalize_lexically(path: &Path) -> PathBuf {
     path.components()
         .fold(PathBuf::new(), |mut normalized, component| {
@@ -464,7 +460,6 @@ pub(crate) mod tests {
         )
     }
 
-    /// Byte ranges of each line's content, excluding its `\n`, `\r\n`, or `\r` terminator.
     fn line_contents(source: &str) -> Vec<std::ops::Range<usize>> {
         let bytes = source.as_bytes();
         let mut lines = Vec::new();
@@ -489,7 +484,7 @@ pub(crate) mod tests {
         lines
     }
 
-    /// The byte offset of a UTF-16 `position` in `source`, clamped to the end of its line.
+    /// Clamps a column past the end of its line to the end of the line.
     fn byte_offset(source: &str, position: lsp_types::Position) -> usize {
         let lines = line_contents(source);
         let Some(line) = lines.get(position.line as usize) else {
@@ -506,8 +501,8 @@ pub(crate) mod tests {
             .unwrap_or(line.end)
     }
 
-    /// Applies `edits` as LSP specifies: every range is resolved against `source`, and the
-    /// edits are applied from the last start to the first.
+    /// Resolves every range against the original `source`, as LSP specifies, and applies the
+    /// edits from the last start to the first.
     pub(crate) fn apply_text_edits(source: &str, edits: &[lsp_types::TextEdit]) -> String {
         let mut resolved = edits
             .iter()
@@ -528,7 +523,6 @@ pub(crate) mod tests {
             })
     }
 
-    /// Asserts the edits are pairwise disjoint and each replaces exactly one iso literal interior.
     pub(crate) fn assert_edits_replace_disjoint_interiors(
         source: &str,
         edits: &[lsp_types::TextEdit],
@@ -636,7 +630,7 @@ pub(crate) mod tests {
         apply_text_edits(buffer, &edits)
     }
 
-    /// `buffer` formats to `expected`, and `expected` formats to itself.
+    /// Asserts that `buffer` formats to `expected` and that `expected` formats to itself.
     fn assert_formats_to(buffer: &str, expected: &str) {
         let mut db = db_with(String::new());
         assert_eq!(formatted_buffer(&mut db, buffer), expected);
@@ -824,7 +818,7 @@ pub(crate) mod tests {
 
     const PET: &str = "const Pet = {\n  owner: null,\n};\n";
 
-    /// The definition of `owner` in `src/Pet.ts` as `PET` holds it on disk.
+    /// The definition of `owner` in `src/Pet.ts`, whose text on disk is `PET`.
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
         let start = PET.find("owner").expect("the fixture names owner") as u32;
         isograph_compiler::DefinitionLocation {

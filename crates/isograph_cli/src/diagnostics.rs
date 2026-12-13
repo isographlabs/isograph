@@ -13,7 +13,8 @@ use crate::timer::TimerPayload;
 
 pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 
-/// What one client was last sent: every path whose last notification had a non-empty list.
+/// The diagnostics last sent to one client. The map holds only the paths whose last
+/// notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PublishedDiagnostics(pub HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
 
@@ -37,7 +38,8 @@ pub(crate) fn arm_diagnostics_debounce<TProfile: CompilationProfile>(
     IsographEffect::Timer(effect).wrap_vec()
 }
 
-/// Changed diagnostics for every live client that accepts them, one effect per client.
+/// Returns one effect for each live client that accepts diagnostics, with the diagnostics that
+/// changed for that client.
 pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -93,7 +95,8 @@ fn publish_to_client<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Non-empty diagnostics of every source file `client` has open.
+/// Returns the diagnostics of each source file that `client` has open, leaving out the files
+/// that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -113,7 +116,8 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Paths whose `current` list differs from `published`, and `vec![]` for published paths absent from `current`.
+/// Returns each path whose `current` list differs from `published`, and an empty list for each
+/// published path that is absent from `current`.
 fn changed_diagnostics<'a>(
     published: &'a PublishedDiagnostics,
     current: &'a HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,

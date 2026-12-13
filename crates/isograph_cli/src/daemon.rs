@@ -135,7 +135,8 @@ async fn serve<TProfile: CompilationProfile>(
         Some(crate::watch::StartedWatcher { watcher, boot }) => (watcher.wrap_some(), boot),
         None => (None, Vec::new()),
     };
-    // accept_loop is first polled inside select!, so every session's events queue behind these.
+    // `accept_loop` is first polled inside `select!`, so the events of every session queue
+    // behind these events.
     crate::watch::apply::<TProfile>(
         event_tx.reference(),
         config_directory.reference(),
@@ -151,12 +152,13 @@ async fn serve<TProfile: CompilationProfile>(
         );
     }
 
-    // `isograph stop` without `--force` is SIGTERM on unix, App::ask_to_quit on Windows
-    // (InternalEvent::Quit on the socket). Route SIGTERM into the event channel as Quit,
-    // so the model turns it into Kill, the effect loop breaks, and serve returns.
+    // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows it calls
+    // `App::ask_to_quit`, which sends `InternalEvent::Quit` on the socket. This task sends
+    // SIGTERM into the event channel as `Quit`, so `handle` turns it into `Kill`, the effect
+    // loop breaks, and `serve` returns.
     //
-    // A spawned task rather than a third `select!` arm, because an arm that completed
-    // would drop the other two futures and skip the graceful path this exists to run.
+    // This is a spawned task and not a third `select!` arm, because an arm that completes
+    // drops the other two futures and skips the graceful shutdown that this task runs.
     #[cfg(unix)]
     match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
         Ok(mut term) => {
@@ -176,8 +178,8 @@ async fn serve<TProfile: CompilationProfile>(
         }
     }
 
-    // `select!` rather than `join!`: the effect loop ends on `Kill`, and the event
-    // loop never does, because `_hold_events` holds a sender for as long as serve runs.
+    // This uses `select!` and not `join!` because the effect loop ends on `Kill` and the event
+    // loop never ends, since `_hold_events` holds a sender for as long as `serve` runs.
     let _hold_events = event_tx.clone();
     tokio::select! {
         () = run_event_loop(state, event_rx, effect_tx) => {}
@@ -283,7 +285,8 @@ pub fn perform(
     }
 }
 
-/// Sends each notification in order; a disconnected session drops the rest.
+/// Sends each notification in order. When the session has disconnected, the remaining
+/// notifications are dropped.
 fn send_notifications(publish: PublishDiagnosticsEffect) {
     let PublishDiagnosticsEffect {
         sender,
@@ -296,7 +299,8 @@ fn send_notifications(publish: PublishDiagnosticsEffect) {
         .unwrap_or_else(|()| tracing::debug!("publishDiagnostics to a closed session"));
 }
 
-/// Fire-and-forget on the runtime, so a pending sleep runs off the effect loop.
+/// Spawns the timer on the runtime without awaiting it, so a pending sleep does not block the
+/// effect loop.
 fn schedule_timer(timer: TimerEffect<TimerPayload>, event_tx: &UnboundedSender<IsographEvent>) {
     let TimerEffect {
         delay,

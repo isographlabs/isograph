@@ -9,13 +9,11 @@ pub struct TokenKindExtras {
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, derive_more::Display)]
 #[logos(extras = TokenKindExtras)]
 pub enum IsographLangTokenKind {
-    // TODO don't skip comments and spaces, since we want to auto-format etc
     #[regex(r"[ \t\f\ufeff]+", logos::skip)]
     #[error]
     #[display("error")]
     Error,
 
-    /// One line break: `\r\n`, `\n`, or `\r`. A blank line is two of these.
     #[regex(r"\r\n|\n|\r")]
     #[display("line break")]
     LineBreak,
@@ -27,7 +25,6 @@ pub enum IsographLangTokenKind {
     #[display("unterminated block string")]
     ErrorUnterminatedBlockString,
 
-    // Valid tokens
     #[token("@")]
     #[display("at symbol ('@')")]
     At,
@@ -97,19 +94,6 @@ pub enum IsographLangTokenKind {
     #[token(".")]
     #[display("period ('.')")]
     Period,
-    // #[token("..")]
-    // PeriodPeriod,
-
-    // #[token("|")]
-    // Pipe,
-
-    // #[token("...")]
-    // Spread,
-
-    // Comments
-    // #[regex("#[^\n\r]*")]
-    // SingleLineComment,
-    // Whitespace
     #[token(",")]
     #[display("comma (',')")]
     Comma,

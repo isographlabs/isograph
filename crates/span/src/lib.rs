@@ -1,9 +1,7 @@
 use prelude::Postfix;
 use std::{fmt, ops::Range};
 
-/// A range of byte offsets into source text. The parser stack uses these relative to one
-/// literal (see the location model in refactors/past/parser-lang-types.md).
-/// Invariant: end >= start.
+/// A range of byte offsets into source text. Invariant: `end >= start`.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 pub struct Span {
     pub start: u32,
@@ -35,8 +33,8 @@ impl Span {
         self.start == self.end
     }
 
-    /// Rebase a literal-relative span to a file-absolute one, at the top level that
-    /// holds the literal's offset in its file.
+    /// Converts a span relative to an iso literal into a span relative to the file.
+    /// `offset` is the literal's start in the file.
     pub fn with_offset(self, offset: u32) -> Self {
         Self::new(self.start + offset, self.end + offset)
     }
@@ -49,7 +47,6 @@ impl Span {
         (self.start as usize, self.end as usize)
     }
 
-    /// Creates a new Span starting at left.start and ending at right.end
     pub fn join(left: Span, right: Span) -> Self {
         Span::new(left.start, right.end)
     }
@@ -62,8 +59,6 @@ impl Span {
         self.end - self.start
     }
 
-    /// Creates a new Span starting at left.end and ending at right.start: the gap
-    /// between the two, the counterpart of [`Span::join`].
     pub fn between(left: Span, right: Span) -> Self {
         Span::new(left.end, right.start)
     }
@@ -73,18 +68,16 @@ impl Span {
     }
 }
 
-/// One item plus whatever locates it: a `Span` here, `common_lang_types`' location family
-/// in the kept chain, `()` for nothing.
+/// An item and its location. A location of `()` means that the parse records no positions.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 pub struct WithGenericLocation<TItem, TLocation> {
     pub item: TItem,
     pub location: TLocation,
 }
 
-/// An item located by a `Span`.
 pub type WithSpan<T> = WithGenericLocation<T, Span>;
 
-/// An item that may have no source span.
+/// A location of `None` means that the item does not appear in the source text.
 pub type WithOptionalSpan<T> = WithGenericLocation<T, Option<Span>>;
 
 impl<T, TLocation> WithGenericLocation<T, TLocation> {

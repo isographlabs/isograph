@@ -10,7 +10,7 @@ use crate::{Expectation, Found, GraphQLTokenKind, ParseError};
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TokenText<'a> {
     pub location: Span,
-    // Whole file. A Span plus `cursor.text()` at the call site copies 16 fewer bytes per consume.
+    // This is the whole file, and `location` indexes into it.
     text: &'a str,
 }
 
@@ -30,7 +30,7 @@ impl<'a> TokenText<'a> {
         self.text().intern().to::<T>().with_span(self.location)
     }
 
-    /// A byte range inside `text()` as a span in the file.
+    /// Converts a byte range inside `text()` into a span in the file.
     pub(crate) fn sub_span(self, range: Range<usize>) -> Span {
         Span::new(
             self.location.start + range.start as u32,
@@ -39,16 +39,12 @@ impl<'a> TokenText<'a> {
     }
 }
 
-/// A position in the token slice a `TokenCursor` reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TokenIndex(usize);
 
-/// Sequential reader of a file's tokens. Parameter of a parse function.
 pub(crate) struct TokenCursor<'a> {
     items: &'a [WithSpan<GraphQLTokenKind>],
     position: TokenIndex,
-    /// The end of the last token this cursor advanced past (the first token's start before
-    /// any). An `Expected(_, EndOfFile)` error uses this offset.
     previous_end: u32,
     text: &'a str,
 }
@@ -82,13 +78,10 @@ impl<'a> TokenCursor<'a> {
         self.position
     }
 
-    /// The tokens from `start` up to the cursor; empty when `start` is not behind it.
     pub(crate) fn consumed_since(&self, start: TokenIndex) -> &'a [WithSpan<GraphQLTokenKind>] {
         self.items.get(start.0..self.position.0).unwrap_or_default()
     }
 
-    /// From the start of the token at `start` to the end of the last consumed token;
-    /// zero-width at `previous_end` when nothing was consumed since `start`.
     pub(crate) fn span_since(&self, start: TokenIndex) -> Span {
         match self.consumed_since(start).first() {
             Some(first) => Span::new(first.location.start, self.previous_end),
@@ -120,8 +113,6 @@ impl<'a> TokenCursor<'a> {
         self.consume_token_if(kind).ok_or(())
     }
 
-    /// The next token as `K` when it is an identifier whose text parses as `K`. Consumes
-    /// nothing.
     pub(crate) fn peek_identifier_of<K: FromStr>(&self) -> Option<WithSpan<K>> {
         let item = self
             .peek()

@@ -7,9 +7,8 @@ use prelude::Postfix;
 use crate::effect::WriteArtifactsEffect;
 use crate::state::{ArtifactFiles, ArtifactFolder};
 
-/// Every file under `folder` and its text. A missing folder has no files. A file that is not
-/// UTF-8 is listed with its lossy text, which matches no artifact, so the next write replaces
-/// it.
+/// A missing folder has no files. A file that is not UTF-8 is listed with its lossy text,
+/// which matches no artifact, so the next write replaces it.
 pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     ArtifactFiles(
         files_under(folder.0.reference(), PathBuf::new())
@@ -34,9 +33,9 @@ pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     )
 }
 
-/// The path relative to `root` of every file at any depth under `root.join(relative)`. A
-/// missing folder has none. Any other error reading a folder or one of its entries is logged,
-/// and that folder or entry contributes nothing.
+/// Returns the path relative to `root` of every file at any depth under `root.join(relative)`.
+/// A missing folder has no files. Any other error reading a folder or one of its entries is
+/// logged, and that folder or entry adds no files.
 fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBuf> + '_> {
     let directory = root.join(relative.reference());
     let entries = match std::fs::read_dir(directory.reference()) {
@@ -68,8 +67,8 @@ fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBu
         .boxed()
 }
 
-/// Applies `effect.changes` under `effect.folder`. Every path it touches is the folder joined
-/// with an `ArtifactPath`'s segments.
+/// Every path that this function writes or removes is `effect.folder` joined with the
+/// segments of an `ArtifactPath`.
 pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> io::Result<()> {
     let WriteArtifactsEffect { folder, changes } = effect;
     changes.writes.iter().try_for_each(|(path, text)| {

@@ -6,8 +6,9 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::line_index::{LineBreak, LineIndex};
 
-/// Parser tokens whose spans are relative to each iso interior.
-/// `literals` is every interior in `page_content`, left to right, with its file start.
+/// `literals` holds every iso literal interior in `page_content`, in source order, with the
+/// start of the interior in the file. The spans of a literal's tokens are relative to its
+/// interior.
 pub fn lsp_semantic_tokens<'a>(
     page_content: &str,
     literals: impl IntoIterator<
@@ -28,7 +29,7 @@ pub fn lsp_semantic_tokens<'a>(
     }
 }
 
-/// `utf16_len` is the number of UTF-16 code units of `text` in a span.
+/// `utf16_len` returns the number of UTF-16 code units of the text in a span.
 fn lsp_semantic_tokens_with<'a>(
     text: &str,
     mut cursor: LineCursor<'_>,
@@ -44,7 +45,8 @@ fn lsp_semantic_tokens_with<'a>(
     let mut last_start = LastStart { line: 0, offset: 0 };
     let mut encoded = Vec::new();
     for (offset, tokens) in literals {
-        // An estimate. A comma has no LSP token, and a token on several lines has several.
+        // The capacity is an estimate. A comma has no LSP token, and a token that spans several
+        // lines has one LSP token per line.
         encoded.reserve(tokens.len());
         for token in file_tokens(offset, tokens) {
             let span = token.location;
@@ -64,7 +66,6 @@ fn lsp_semantic_tokens_with<'a>(
     encoded
 }
 
-/// The tokens of one literal that have a location, with spans relative to the file.
 fn file_tokens(
     offset: IsoLiteralStartIndex,
     tokens: &[WithOptionalSpan<IsographSemanticToken>],
@@ -84,7 +85,7 @@ fn file_tokens(
 /// The part of a token on one line, without the line break.
 #[derive(Copy, Clone)]
 struct Piece {
-    /// The 0-based number of the line.
+    /// The line number, counted from 0.
     line: u32,
     line_start: u32,
     span: Span,
@@ -102,8 +103,8 @@ fn token_pieces(cursor: LineCursor<'_>, span: Span, mut emit: impl FnMut(Piece))
                 .inspect(|piece| emit(piece.dereference()))
                 .count()
         }
-        // The token ends on its first line, as almost every token does. This arm reaches the
-        // one piece without the walk over the lines.
+        // Almost every token ends on its first line. This arm handles that case without
+        // walking the lines.
         _ => cursor
             .piece(span)
             .into_iter()
@@ -118,11 +119,12 @@ fn token_pieces(cursor: LineCursor<'_>, span: Span, mut emit: impl FnMut(Piece))
     );
 }
 
-/// One LSP token for `piece`.
+/// Encodes `piece` as one LSP token.
 ///
-/// `delta_line` is the piece's line minus `last_start.line`. If that is 0, `delta_start`
-/// is UTF-16 of `last_start.offset..piece.span.start`. Otherwise `delta_start` is
-/// UTF-16 from column 0 of the piece's line. `length` is UTF-16 of the piece.
+/// `delta_line` is the piece's line minus `last_start.line`. When `delta_line` is 0,
+/// `delta_start` is the UTF-16 length of `last_start.offset..piece.span.start`. Otherwise
+/// `delta_start` is the UTF-16 length from column 0 of the piece's line. `length` is the UTF-16
+/// length of the piece.
 fn lsp_semantic_token(
     token: IsographSemanticToken,
     piece: Piece,
@@ -143,20 +145,18 @@ fn lsp_semantic_token(
     }
 }
 
-/// Previous emitted piece's line and byte start.
 #[derive(Copy, Clone)]
 struct LastStart {
     line: u32,
     offset: u32,
 }
 
-/// One line of a text, and the line breaks from the end of that line to the end of the text.
 #[derive(Copy, Clone)]
 struct LineCursor<'a> {
-    /// The 0-based number of the line.
+    /// The line number, counted from 0.
     line: u32,
     line_start: u32,
-    /// The line break that ends the line, then every later line break.
+    /// The line break that ends the line, followed by every later line break.
     breaks: &'a [LineBreak],
 }
 
@@ -181,7 +181,7 @@ impl<'a> LineCursor<'a> {
         .wrap_some()
     }
 
-    /// The line that holds `offset`. An `offset` before this line gives this line.
+    /// Returns the line that holds `offset`, or this line when `offset` is before this line.
     #[inline]
     fn advance_to(self, offset: u32) -> Self {
         let mut line = self;
@@ -197,8 +197,6 @@ impl<'a> LineCursor<'a> {
         self.breaks.first().copied()
     }
 
-    /// The part of `span` on this line, without the line break. `None` if `span` has no
-    /// text on this line.
     #[inline]
     fn piece(&self, span: Span) -> Option<Piece> {
         let start = span.start.max(self.line_start);
@@ -212,8 +210,8 @@ impl<'a> LineCursor<'a> {
         })
     }
 
-    /// The line of `span.start`. Panics unless `span` can be the span of a token that follows
-    /// a token that ends at `previous_token_end`.
+    /// Returns the line of `span.start`. Panics unless `span` can be the span of a token that
+    /// follows a token that ends at `previous_token_end`.
     // With `#[inline]`, LLVM keeps this method as a call that returns the line through memory.
     #[inline(always)]
     fn check_span(self, text: &str, span: Span, previous_token_end: u32) -> Self {
@@ -235,7 +233,7 @@ impl<'a> LineCursor<'a> {
         at_start
     }
 
-    /// The line that holds `offset`. Panics unless a token can start or end at `offset`.
+    /// Returns the line that holds `offset`. Panics unless a token can start or end at `offset`.
     #[inline]
     fn check_offset(self, text: &str, offset: u32) -> Self {
         let len = text.len() as u32;
@@ -264,7 +262,8 @@ impl<'a> LineCursor<'a> {
     }
 }
 
-/// Index in this slice is `token_type`. Unused slots keep the origin numbering.
+/// The index of a type in this slice is its `token_type`. Types that no token uses keep their
+/// slots, so the indexes of the other types do not change.
 const LEGEND_TOKEN_TYPES: &[SemanticTokenType] = &[
     SemanticTokenType::NAMESPACE,
     SemanticTokenType::TYPE,

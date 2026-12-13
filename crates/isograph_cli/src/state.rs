@@ -20,7 +20,7 @@ use crate::watch::ProjectGlobs;
 
 pub use isograph_compiler::IsographDb;
 
-/// Hands out each `ClientId` once.
+/// A source that returns each `ClientId` only once.
 #[derive(Debug, Default)]
 pub(crate) struct ClientIdSource(u64);
 
@@ -36,8 +36,8 @@ impl ClientIdSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder(pub std::path::PathBuf);
 
-/// Every file under the artifact folder and its text: what the daemon read there at boot,
-/// then what it last wrote.
+/// The files under the artifact folder and their text. At boot the daemon reads them from
+/// disk, and after each write they are the files that the daemon last wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
@@ -48,7 +48,8 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
-    /// The compiler's reader of file text. No `LiveSession` and no `EditorBuffer` has it.
+    /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the compiler reads only the
+    /// files on disk.
     compiler_client: ClientId,
     /// `None` when the config has no `output_directory`.
     pub(crate) artifact_folder: Option<ArtifactFolder>,
@@ -1518,7 +1519,8 @@ mod tests {
         );
     }
 
-    /// Client 1 opens `buffer` over a disk file without literals; `request` edits are applied to `buffer`.
+    /// Client 1 opens `buffer` over a disk file that has no literals. Returns `buffer` with the
+    /// edits of `request` applied.
     fn buffer_after_edits(
         buffer: &str,
         request: fn(
@@ -1670,7 +1672,6 @@ mod tests {
         })
     }
 
-    /// The hover at `line:character`, or `None` for a `null` result.
     fn hover(
         state: &mut IsographState<TestProfile>,
         client: &TestClient,
@@ -1695,7 +1696,6 @@ mod tests {
         }
     }
 
-    /// The Markdown text of the hover at `line:character`, or `None` for a `null` result.
     fn hover_text(
         state: &mut IsographState<TestProfile>,
         client: &TestClient,
@@ -1706,13 +1706,12 @@ mod tests {
         hover(state, client, uri, line, character).map(markup_value)
     }
 
-    /// The UTF-16 column of the first `needle` in the one-line `line`.
     fn column(line: &str, needle: &str) -> u32 {
         let byte = line.find(needle).expect("the fixture contains the needle");
         line[..byte].encode_utf16().count() as u32
     }
 
-    /// Client 1's hover at `line:character` of `src/x.ts` on disk as `text`.
+    /// Returns client 1's hover at `line:character` of `src/x.ts`, whose text on disk is `text`.
     fn disk_hover(text: &str, line: u32, character: u32) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
@@ -1724,7 +1723,8 @@ mod tests {
         disk_hover(text, line, character).map(markup_value)
     }
 
-    /// The range of client 1's hover at `line:character` of `src/x.ts` on disk as `text`.
+    /// Returns the range of client 1's hover at `line:character` of `src/x.ts`, whose text on
+    /// disk is `text`.
     fn hover_range_on_disk(
         text: &str,
         line: u32,
@@ -1733,7 +1733,6 @@ mod tests {
         disk_hover(text, line, character).map(|hover| hover.range)
     }
 
-    /// The range on `line` from UTF-16 column `start` to `end`, as a hover range.
     fn hover_char_range(line: u32, start: u32, end: u32) -> Option<Option<lsp_types::Range>> {
         lsp_types::Range {
             start: lsp_types::Position {
@@ -1885,8 +1884,8 @@ mod tests {
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
-    /// Each one-line fixture with the UTF-16 column of every entity, selectable, and selection
-    /// name in it that no declaration in the fixture defines.
+    /// Returns each one-line fixture with the UTF-16 column of every entity, selectable and
+    /// selection name in it that no declaration in the fixture defines.
     fn undeclared_schema_name_positions() -> impl Iterator<Item = (&'static str, u32)> {
         [
             (DECLARED, column(DECLARED, "Pet")),
@@ -1925,8 +1924,8 @@ mod tests {
         );
     }
 
-    /// Client 1's `textDocument/definition` result at `line:character` of `src/x.ts` on disk
-    /// as `text`.
+    /// Returns client 1's `textDocument/definition` result at `line:character` of `src/x.ts`,
+    /// whose text on disk is `text`.
     fn definition_on_disk(text: &str, line: u32, character: u32) -> serde_json::Value {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
@@ -1959,7 +1958,6 @@ mod tests {
     const FULL_NAME_FILE: &str = "iso(`field Pet.fullName { id }`)";
     const SELECTING_FILE: &str = "iso(`field Pet.x { owner { fullName } }`)";
 
-    /// A one-line range of `src/<file>` in a `textDocument/definition` result.
     fn definition_json(file: &str, text: &str, needle: &str) -> serde_json::Value {
         let start = column(text, needle);
         serde_json::json!({
@@ -2150,7 +2148,6 @@ mod tests {
     const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(bar: 123, baz: $qux)\n    {\n        id\n    }\n`);\n";
     const PET_ONE_LINE: &str = "export const fullName = iso(`field Pet.fullName @foo(bar: 123, baz: $qux) { id, name }`);\n";
 
-    /// The line and UTF-16 column of the `nth` (0-based) `needle` after `after` in `text`.
     fn position_of(text: &str, after: &str, needle: &str, nth: usize) -> (u32, u32) {
         let from = text.find(after).expect("the fixture contains `after`");
         let (byte, _) = text[from..]
@@ -2165,7 +2162,8 @@ mod tests {
         )
     }
 
-    /// Client 1's hover at the `nth` `needle` after `after`, through a didOpen buffer of `text`.
+    /// Returns client 1's hover at the `nth` `needle` after `after`, with `text` opened as an
+    /// editor buffer.
     fn buffer_hover(text: &str, after: &str, needle: &str, nth: usize) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         let one = live_client(&mut state);
@@ -2353,7 +2351,6 @@ mod tests {
             .expect("documentHighlight returns DocumentHighlight[] | null")
     }
 
-    /// The one text highlight over `line:start..line:end`.
     fn text_highlight(
         line: u32,
         start: u32,
@@ -2376,7 +2373,6 @@ mod tests {
         .wrap_some()
     }
 
-    /// The highlight of the token `needle` on the one-line `line_text`.
     fn highlight_of(
         line: u32,
         line_text: &str,
@@ -2386,7 +2382,8 @@ mod tests {
         text_highlight(line, start, start + needle.encode_utf16().count() as u32)
     }
 
-    /// Client 1's highlights at `line:character` of `src/x.ts` on disk as `text`.
+    /// Returns client 1's highlights at `line:character` of `src/x.ts`, whose text on disk is
+    /// `text`.
     fn highlights_on_disk(
         text: &str,
         line: u32,
@@ -3041,7 +3038,6 @@ mod tests {
         timer
     }
 
-    /// The two timers an applied `DiskChanged` returns.
     struct DiskChangedTimers {
         diagnostics: freddie_timer::TimerEffect<TimerPayload>,
         compile: freddie_timer::TimerEffect<TimerPayload>,
@@ -3069,7 +3065,7 @@ mod tests {
         handle(state, IsographEvent::Timer(only_timer(effects).event))
     }
 
-    /// Performs every effect, then every notification `rx` received, keyed by URI.
+    /// Performs every effect and returns every notification that `rx` received, keyed by URI.
     fn published(
         effects: Vec<IsographEffect>,
         rx: &crossbeam::channel::Receiver<lsp_server::Message>,
@@ -3082,12 +3078,10 @@ mod tests {
         effects.into_iter().for_each(perform_send);
     }
 
-    /// The URIs `sent` has diagnostics for.
     fn uris(sent: &HashMap<String, Vec<lsp_types::Diagnostic>>) -> HashSet<&str> {
         sent.keys().map(String::as_str).collect()
     }
 
-    /// Every notification `rx` received, keyed by URI.
     fn drained(
         rx: &crossbeam::channel::Receiver<lsp_server::Message>,
     ) -> HashMap<String, Vec<lsp_types::Diagnostic>> {
@@ -3393,7 +3387,6 @@ mod tests {
         .to()
     }
 
-    /// `timer` is the pending compile timer: firing it matches `compile_debounce`.
     fn is_the_compile_timer(
         state: &IsographState<TestProfile>,
         timer: &freddie_timer::TimerEffect<TimerPayload>,
@@ -3406,7 +3399,6 @@ mod tests {
         )
     }
 
-    /// `timer` is the pending diagnostics timer: firing it matches `diagnostics_debounce`.
     fn is_the_diagnostics_timer(
         state: &IsographState<TestProfile>,
         timer: &freddie_timer::TimerEffect<TimerPayload>,
@@ -3691,7 +3683,6 @@ mod tests {
         serde_json::json!({ "includeDeclaration": false })
     }
 
-    /// `client`'s `textDocument/references` result at `0:character` of `uri`.
     fn references_result(
         state: &mut IsographState<TestProfile>,
         client: &TestClient,
@@ -3712,7 +3703,6 @@ mod tests {
     /// A location as `(uri, start line, start character, end line, end character)`.
     type LocationKey = (String, u32, u32, u32, u32);
 
-    /// The locations of a `textDocument/references` result, sorted.
     fn sorted_locations(result: serde_json::Value) -> Vec<LocationKey> {
         sorted(
             serde_json::from_value::<Vec<lsp_types::Location>>(result)
@@ -3736,7 +3726,6 @@ mod tests {
         locations
     }
 
-    /// The column of the `nth` (0-based) `needle` in the one-line `text`.
     fn nth_column(text: &str, needle: &str, nth: usize) -> u32 {
         text.match_indices(needle)
             .nth(nth)
@@ -3744,7 +3733,6 @@ mod tests {
             .0 as u32
     }
 
-    /// The location of the `nth` (0-based) `needle` in the one-line ASCII `text` of `src/<file>`.
     fn reference_at(file: &str, text: &str, needle: &str, nth: usize) -> LocationKey {
         let start = nth_column(text, needle, nth);
         (

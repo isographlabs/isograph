@@ -2,9 +2,7 @@ use std::fmt;
 
 use crate::IsographLangTokenKind;
 
-/// `IsographLangTokenKind` with the six bracket tokens unrepresentable: what the runs between
-/// brackets hold once the bracket matcher has consumed the brackets. It has one variant per
-/// non-bracket token, under the tokenizer's names.
+/// `IsographLangTokenKind` without the six bracket tokens.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum NonBracketTokenKind {
     Error,
@@ -30,8 +28,6 @@ pub enum NonBracketTokenKind {
     BlockStringLiteral,
 }
 
-/// The bracket kinds, named as isograph names its tokens: paren `()`, brace `{}`,
-/// bracket `[]`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum BracketKind {
     Parenthesis,
@@ -57,16 +53,12 @@ impl BracketKind {
     }
 }
 
-/// One of the six bracket tokens.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum BracketToken {
     Open(BracketKind),
     Close(BracketKind),
 }
 
-/// Every token is a bracket or it is not. This enum is the one place that split is defined,
-/// so the bracket matcher and the runs it produces cannot disagree about what counts as a
-/// bracket.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum SplitToken {
     Bracket(BracketToken),

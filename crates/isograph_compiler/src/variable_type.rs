@@ -3,7 +3,6 @@ use isograph_parser::{ListTypeAnnotation, NamedTypeAnnotation, TypeAnnotation, U
 use prelude::Postfix;
 use span::WithSpan;
 
-/// A variable's type: a named type or a list, each nullable or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VariableType {
     NonNull(NonNullVariableType),
@@ -16,9 +15,8 @@ pub enum NonNullVariableType {
     List(Box<VariableType>),
 }
 
-/// `annotation` as a variable type: `T` is non-null, `T | null` is nullable. `None` when the
-/// annotation has a list whose inner type did not parse, or a union that is not one type and
-/// `null`.
+/// `T` is non-null and `T | null` is nullable. Returns `None` when a list's inner type did not
+/// parse, or when a union is not one type and `null`.
 pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<VariableType> {
     match annotation.item.reference() {
         TypeAnnotation::Named(named) => {
@@ -59,7 +57,6 @@ pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<Var
     }
 }
 
-/// A variant of a union that is not `null`.
 enum NonNullUnionVariant<'a> {
     Named(&'a NamedTypeAnnotation),
     List(&'a ListTypeAnnotation),

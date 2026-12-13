@@ -12,8 +12,7 @@ use span::Span;
 
 use crate::line_index::byte_offset_at_lsp_position;
 
-/// The completion items at `position` in `path` as `client` reads it. `None` outside every
-/// iso literal.
+/// Returns `None` when `position` is outside every iso literal.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -30,9 +29,9 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The literal whose interior contains the caret at `position` (its end included), and the
-/// span of the char before the caret relative to that interior. `None` for the span when
-/// the caret is at the start of the interior.
+/// Returns the literal whose interior contains the caret at `position`, counting the end of
+/// the interior, and the span of the char before the caret relative to that interior. The span
+/// is `None` when the caret is at the start of the interior.
 fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -62,8 +61,8 @@ fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
         })
 }
 
-/// The items for a completion request whose char before the caret resolves to `node`. `None`
-/// when `node` is not in a selection set, or the set's entity is unknown.
+/// `node` is the node that the char before the caret resolves to. Returns `None` when `node`
+/// is not in a selection set, or when the entity of the selection set is unknown.
 fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -159,8 +158,8 @@ fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
     }
 }
 
-/// The item for a selectable that more than one declaration defines. It carries the name and no
-/// detail of any one declaration.
+/// The item for a selectable that more than one declaration defines. The item has the name and
+/// no detail from any one declaration.
 fn duplicated_completion_item(name: SelectableName) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         label: name.to_string(),
@@ -197,8 +196,8 @@ mod tests {
         s.intern().to()
     }
 
-    /// The completion items at the `|` in the one-line `marked`, with `PET` in `src/Pet.ts`
-    /// and `marked` without its `|` in `src/x.ts`.
+    /// Returns the completion items at the `|` in the one-line `marked`. The database holds
+    /// `PET` in `src/Pet.ts`, and `marked` without its `|` in `src/x.ts`.
     fn items_at(marked: &str) -> Option<Vec<lsp_types::CompletionItem>> {
         let caret = marked.find('|').expect("the fixture marks the caret");
         let mut db = IsographDb::<TestProfile>::default();
@@ -212,13 +211,12 @@ mod tests {
         )
     }
 
-    /// The labels of the completion items at the `|` in `marked`, sorted. Completion
-    /// promises no order of its items.
+    /// Returns the labels of the completion items at the `|` in `marked`. The labels are sorted
+    /// because completion does not promise an order.
     fn labels_at(marked: &str) -> Option<Vec<String>> {
         items_at(marked).map(|items| sorted(items.into_iter().map(|item| item.label)))
     }
 
-    /// `names`, sorted.
     fn labels(names: &[&str]) -> Option<Vec<String>> {
         sorted(names.iter().map(|name| name.dereference().to_owned())).wrap_some()
     }

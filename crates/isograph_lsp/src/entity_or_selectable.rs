@@ -7,7 +7,6 @@ use isograph_compiler::{
 use isograph_parser::IsographResolutionNode;
 use prelude::{ErrClone, Postfix};
 
-/// The schema item a resolved position names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EntityOrSelectable {
     Entity(Entity),
@@ -22,7 +21,6 @@ impl EntityOrSelectable {
         }
     }
 
-    /// The identity references to this item carry.
     pub(crate) fn reference_target(&self) -> ReferenceTarget {
         match self {
             EntityOrSelectable::Entity(entity) => ReferenceTarget::Entity(entity.name),
@@ -36,8 +34,6 @@ impl EntityOrSelectable {
     }
 }
 
-/// The lookup of the schema item `node` names, as `client` reads the schema. `None` when
-/// `node` names no schema item.
 pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -10,7 +10,6 @@ use crate::{
     iso_literal_validation_errors_in_file,
 };
 
-/// An error the compiler reports for a source file.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompilerError<THostError: std::fmt::Display> {
     #[error("{0}")]
@@ -24,7 +23,7 @@ pub enum CompilerError<THostError: std::fmt::Display> {
 pub type ProfileCompilerError<TProfile> =
     CompilerError<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error>;
 
-/// Every compiler error of `path` as `client` reads it, as file-absolute spans.
+/// The spans of the errors are relative to the file.
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

@@ -59,14 +59,15 @@ const disposableOpaque =
     return [value(input), () => log.push(`dispose ${name}`)];
   };
 
-/** A field declared with `to` that leads directly to `record(input)`. A reader without braces gets `record(input)`. */
+/** A field declared with `to` that points to `record(input)`. A reader without a selection set gets `record(input)`. */
 const direct =
   (name: string, record: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
     return applyDirectly(record(input), record(input));
   };
 
-/** A field declared with `to` that leads to a record that arrives later. A reader without braces gets `'bare'`. */
+/** A field declared with `to` that points to a record that arrives later. A reader without a selection set gets
+ * `'bare'`. */
 const promised =
   <R>(name: string, record: Promise<R>) =>
   () => {
@@ -84,7 +85,8 @@ const promised =
     };
   };
 
-/** A field declared with `to` that leads to a list of records. A reader without braces gets the list's length. */
+/** A field declared with `to` that points to a list of records. A reader without a selection set gets the list's
+ * length. */
 const list =
   <R>(name: string, records: ReadonlyArray<R>) =>
   () => {
@@ -103,8 +105,8 @@ const list =
   };
 
 /**
- * A field declared with `to` that leads to a list of records, each of which arrives later, as the construction demo's
- * `friends` does. A reader without braces gets the list's length.
+ * A field declared with `to` that points to a list of records, each of which arrives later, as the construction demo's
+ * `friends` does. A reader without a selection set gets the list's length.
  */
 const listOfPromised =
   <R>(name: string, records: ReadonlyArray<Promise<R>>) =>

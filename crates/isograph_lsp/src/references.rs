@@ -11,31 +11,26 @@ use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_no
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::line_index;
 
-/// What a position inside an iso literal names, for find references.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
     Target(References),
-    /// The position names no entity or selectable, or names one whose lookup fails.
     NoTarget,
 }
 
-/// The declaration of an entity or selectable, and every reference to it in the source files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct References {
     pub declaration: DefinitionLocation,
     pub references: Vec<ReferencesInFile>,
 }
 
-/// The ranges of the references in one source file, in that file's line index as the client
-/// reads it. `ranges` is not empty.
+/// `ranges` is not empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReferencesInFile {
     pub path: RelativePathToSourceFile,
     pub ranges: Vec<lsp_types::Range>,
 }
 
-/// The references to the item named at `position` in `path` as `client` reads it. `None` when
-/// `position` is not inside an iso literal.
+/// Returns `None` when `position` is not inside an iso literal.
 pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -50,7 +45,6 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The schema item the char at `cursor` in `literal_id` names, when its lookup succeeds.
 fn entity_or_selectable_at<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -76,7 +70,6 @@ fn references_to<TProfile: CompilationProfile>(
     }
 }
 
-/// The references to `target` in `path`. `None` when there are none.
 fn references_in_file_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

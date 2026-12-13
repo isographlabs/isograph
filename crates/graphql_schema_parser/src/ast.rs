@@ -37,8 +37,7 @@ pub struct FieldDefinition {
     pub directives: Vec<WithSpan<Directive>>,
 }
 
-/// Spec 3.6.1 `InputValueDefinition`: a field argument, a directive argument, or an input
-/// object field (spec 3.10 `InputFieldsDefinition`).
+/// Spec 3.6.1 `InputValueDefinition`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputValueDefinition {
     pub description: Option<WithSpan<Description>>,
@@ -128,15 +127,13 @@ pub struct DirectiveDefinition {
     pub locations: Vec<WithSpan<DirectiveLocationWrapper>>,
 }
 
-/// Whether a directive definition has the `repeatable` keyword (spec 3.13).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DirectiveRepeatability {
     Repeatable,
     NotRepeatable,
 }
 
-/// Spec 3.13 `DirectiveLocation`: `ExecutableDirectiveLocation` then
-/// `TypeSystemDirectiveLocation`.
+/// Spec 3.13 `DirectiveLocation`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, strum::EnumString)]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum DirectiveLocation {
@@ -179,7 +176,7 @@ pub enum TypeSystemDefinition {
     Directive(DirectiveDefinition),
 }
 
-/// Spec 3.4 `TypeDefinition`: the definition of a named entity.
+/// Spec 3.4 `TypeDefinition`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeDefinition {
     Scalar(ScalarTypeDefinition),
@@ -197,7 +194,7 @@ pub enum TypeSystemExtension {
     Type(TypeExtension),
 }
 
-/// Spec 3.4.3 `TypeExtension`: an extension of a named entity.
+/// Spec 3.4.3 `TypeExtension`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeExtension {
     Scalar(ScalarTypeExtension),
@@ -284,30 +281,24 @@ pub struct Argument {
     pub value: WithSpan<ConstantValue>,
 }
 
-/// The name of an entity: a type's own name, an implemented interface, a union member, a
-/// root operation type, or a named type in a type annotation.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct EntityNameWrapper(pub EntityName);
 
-/// A field definition's name.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SelectableNameWrapper(pub SelectableName);
 
-/// An input value definition's name.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct InputValueNameWrapper(pub InputValueName);
 
-/// A directive argument's name.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentNameWrapper(pub ArgumentName);
 
-/// An object value field's name.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ValueKeyNameWrapper(pub ValueKeyName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveNameWrapper(pub DirectiveName);
 
-/// The decoded value of a description, quotes excluded.
+/// The decoded text of a description, without the quotes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Description(pub DescriptionValue);
