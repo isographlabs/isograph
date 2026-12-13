@@ -29,12 +29,12 @@ pub(crate) struct TypeParam(pub String);
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
     pub name: String,
-    pub params: Vec<FunctionParam>,
+    pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FunctionParam {
+pub(crate) struct TypedName {
     pub name: String,
     pub type_: TypeScriptType,
 }
@@ -70,7 +70,7 @@ pub(crate) struct TypeReference {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionType {
     pub type_params: Vec<TypeParam>,
-    pub params: Vec<FunctionParam>,
+    pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
 }
 

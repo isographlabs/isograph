@@ -4,8 +4,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::module::{
-    FunctionParam, FunctionSignature, FunctionType, ThrowingFunction, TypeAlias, TypeParam,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    FunctionSignature, FunctionType, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::printed;
 
@@ -77,8 +77,8 @@ fn identity_with_param() -> TypeAlias {
     }
 }
 
-fn param(name: &str, type_: TypeScriptType) -> FunctionParam {
-    FunctionParam {
+fn param(name: &str, type_: TypeScriptType) -> TypedName {
+    TypedName {
         name: name.to_owned(),
         type_,
     }
