@@ -6,7 +6,7 @@ After this step `demos/construction/src/__isograph/` is written by the compiler,
 
 This step needs steps 1 to 5.
 
-This step is implemented by `518a259fe`, the top of the unmerged stack of steps 4 and 5. Nothing in this document remains to be written. The checks under "Checks" that need a browser are manual.
+This step is implemented by `792a5c647`, the top of the unmerged stack of steps 4 and 5. Nothing in this document remains to be written. The checks under "Checks" that need a browser are manual.
 
 ## What the developer does
 
@@ -176,4 +176,4 @@ The log under it has `constructing email` before the first `constructing name`, 
 
 A typecheck that fails in a generated file is fixed in step 5's printer, not in the generated file.
 
-The commit is `518a259fe`, `The construction demo runs on generated artifacts and the Babel plugin`.
+The commit is `792a5c647`, `The construction demo runs on generated artifacts and the Babel plugin`.

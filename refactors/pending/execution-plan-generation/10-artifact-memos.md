@@ -2,7 +2,7 @@
 
 Overview: [overview.md](overview.md). This step reworks [04-execution-plan-model.md](04-execution-plan-model.md) and [05-typescript-artifacts.md](05-typescript-artifacts.md). The user decided that the rework is folded into those two steps.
 
-This step is implemented. Its prefactors are on `i2` (#1060 to #1065), and the rest is in the commits of steps 4 and 5, in the stack whose top is `518a259fe`. "Order of the changes" names the commits. Nothing in this document remains to be written. Each "Before" snippet, and "Existing properties this step alters", compare with PR 1039 and PR 1040 as they stood when this document was written (`df6acb567`); that code is in no branch. Each "After" snippet is the code at `518a259fe`.
+This step is implemented. Its prefactors are on `i2` (#1060 to #1065), and the rest is in the commits of steps 4 and 5, in the stack whose top is `792a5c647`. "Order of the changes" names the commits. Nothing in this document remains to be written. Each "Before" snippet, and "Existing properties this step alters", compare with PR 1039 and PR 1040 as they stood when this document was written (`df6acb567`); that code is in no branch. Each "After" snippet is the code at `792a5c647`.
 
 After this step:
 
@@ -854,7 +854,7 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
 
 `reader_selection_set` and `reader_selection` come from `resolve_selection_set` and `resolve_selection` of PR 1039. They differ from those as follows. They take no `db`, `client` or `parent`. They do not reject arguments, do not deserialize the directive list, and call no lookup. They record the name and the braces in place of the key and the kind. Their one error is a selection that did not parse, at any depth: a list element of the parser is `Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>`, and they return the `UnparsedChunkItems` of the first `Err`. A selection whose arguments did not parse, or that has leftover tokens, is a `Slot` and is kept. Both are plain, because each is called only by `selectable_reader_selection_set`, on a value inside the declaration that the memo already read.
 
-Braces with a selection that did not parse are an error, and not the braces without that selection, because a reader would otherwise receive a selection set that is not the one the field wrote (`a52298fb9`).
+Braces with a selection that did not parse are an error, and not the braces without that selection, because a reader would otherwise receive a selection set that is not the one the field wrote (`6ca705c7a`).
 
 `SelectionArguments` is an enum and not a `bool` field. Its reader is `with_selection_set`, which returns an error for `Passed`. When plans support arguments, this field holds the arguments.
 
@@ -2531,15 +2531,15 @@ The prefactors are on `i2`, each one PR of one commit:
 5. #1064 (`1fb20fa50`): `SelectableKind::To` holds `Result<EntityName, UnparsedTargetTypeError>`, and `target_entity` returns `Option<Result<..>>`.
 6. #1065 (`49dd63315`): `isograph_compiler` and `typescript_artifacts` read a memo's `Result` with `ErrClone::clone_err`, which `prelude` already has.
 
-The rest is in the stack whose top is `518a259fe`, on top of the parser-results stack (from #1079):
+The rest is in the stack whose top is `792a5c647`, on top of the parser-results stack (from #1079):
 
-1. `24b7d16b5`: `DeclaredField`, `DeclaredFieldTarget`, `FieldVariables` and `declared_field`.
-2. `3787aa923`: the plan types, `record_plan`, `entrypoint_execution_plan`, the walk, the steps, `fields_selected_by` and `field_does_not_select_itself`. `isograph_compiler` gains `nonempty`.
-3. `3cde17106`: `FunctionParam` in `typescript_artifacts/src/module.rs` is named `TypedName`.
-4. `741a47e81`: `execution_plan_artifact`, `field_export`, `source_from_artifact_folder`, `imports.rs`, the tests of `execution_plan.ts`, and the demo's generated `execution_plan.ts`.
-5. `dad0d331e`: `declared_field_keys`, `declared_entity_names` and `entity_literal_context`.
-6. `066ebb2c4`, `3b81a592f`, `8c4b0e1c7`, `2226fe85e`: `output_type.ts`, `param_type.ts` with `entity_export`, `entrypoint.ts` and `iso.ts`, each with its memo, its builder and its tests.
-7. `518a259fe`: step 6.
+1. `4e5be7b24`: `DeclaredField`, `DeclaredFieldTarget`, `FieldVariables` and `declared_field`.
+2. `1fffc6697`: the plan types, `record_plan`, `entrypoint_execution_plan`, the walk, the steps, `fields_selected_by` and `field_does_not_select_itself`. `isograph_compiler` gains `nonempty`.
+3. `d7a3405e3`: `FunctionParam` in `typescript_artifacts/src/module.rs` is named `TypedName`.
+4. `4a51e24b1`: `execution_plan_artifact`, `field_export`, `source_from_artifact_folder`, `imports.rs`, the tests of `execution_plan.ts`, and the demo's generated `execution_plan.ts`.
+5. `96abf9fb8`: `declared_field_keys`, `declared_entity_names` and `entity_literal_context`.
+6. `91129c384`, `e0de7fd78`, `1cef65c87`, `b83d4c74d`: `output_type.ts`, `param_type.ts` with `entity_export`, `entrypoint.ts` and `iso.ts`, each with its memo, its builder and its tests.
+7. `792a5c647`: step 6.
 
 The demo's generated files are the output of the compiler at each commit that writes them.
 
