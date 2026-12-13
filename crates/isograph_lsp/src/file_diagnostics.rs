@@ -371,6 +371,51 @@ mod validation_tests {
         );
     }
 
+    #[test]
+    fn a_missing_argument_is_not_reported_while_a_passed_argument_does_not_parse() {
+        let missing = |variable: &str| {
+            (
+                ValidationError::MissingFieldArgument(isograph_compiler::MissingFieldArgument {
+                    field: key("Owner", "both"),
+                    variable: variable.intern().to(),
+                }),
+                "both".to_owned(),
+            )
+        };
+        let fields = (
+            "src/Fields.ts",
+            "iso(`field Owner.both($x: Int!, $y: Int!)`)",
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { both(x: 1, y: 2) }`)", &[fields]),
+            vec![]
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { both(x: 1) }`)", &[fields]),
+            missing("y").wrap_vec()
+        );
+        for selection in ["both", "both()"] {
+            assert_eq!(
+                errors_in(
+                    format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
+                    &[fields]
+                ),
+                vec![missing("x"), missing("y")],
+                "{selection}"
+            );
+        }
+        for selection in ["both(x: 1, y 2)", "both(y 2)"] {
+            assert_eq!(
+                errors_in(
+                    format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
+                    &[fields]
+                ),
+                vec![],
+                "{selection}"
+            );
+        }
+    }
+
     const ARGUMENT_FIELDS: (&str, &str) = (
         "src/Arguments.ts",
         "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
