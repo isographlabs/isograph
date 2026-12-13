@@ -25,7 +25,11 @@ pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
 };
-pub use execution_plan::{DeclaredField, DeclaredFieldTarget, FieldVariables, declared_field};
+pub use execution_plan::{
+    DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
+    NestedPlan, PlanSelection, PlanSelectionSet, ToStep, ValueIndex, declared_field,
+    entrypoint_execution_plan,
+};
 pub use field_declaration::{
     FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
     selectable_reader_selection_set,
