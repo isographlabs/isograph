@@ -2297,11 +2297,15 @@ mod tests {
     }
 
     #[test]
-    fn hover_on_an_unknown_keyword_is_the_slot() {
+    fn hover_on_an_unknown_keyword_is_the_unparsed_tokens() {
         let text = "iso(`fieldd Query.foo`)";
         assert_eq!(
             hover_on_disk(text, 0, column(text, "fieldd")),
-            some("IsoLiteralSlot")
+            some("UnparsedChunkItems")
+        );
+        assert_eq!(
+            hover_on_disk(text, 0, column(text, "Query")),
+            some("NonBracketToken")
         );
     }
 

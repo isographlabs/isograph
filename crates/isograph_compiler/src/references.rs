@@ -35,9 +35,9 @@ pub fn references_in_file<TProfile: CompilationProfile>(
             let offset = extraction.iso_literal_start_index.0 as u32;
             parsed
                 .item
-                .iter()
-                .filter_map(|parse| parse.item.item.as_ref())
-                .flat_map(move |item| item_references(db, client, item.item.reference()))
+                .as_ref()
+                .map(|parse| item_references(db, client, parse.item.item.item.reference()))
+                .unwrap_or_else(|_| std::iter::empty().boxed())
                 .map(move |reference| {
                     reference
                         .item
@@ -371,6 +371,17 @@ mod tests {
                 named(selectable("Pet", "a"), "a"),
             ]
         );
+    }
+
+    #[test]
+    fn a_declaration_that_does_not_parse_has_no_references() {
+        for contents in ["iso(`fieldd Pet.x { id }`)", "iso(`field Pet.x to`)"] {
+            assert_eq!(
+                references_beside(&[("src/Pet.ts", PET)], contents),
+                Vec::new(),
+                "{contents:?}"
+            );
+        }
     }
 
     #[test]

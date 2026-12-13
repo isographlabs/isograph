@@ -9,10 +9,17 @@ use crate::{
 };
 
 pub(crate) type ParsedItems<P> = (
-    Vec<WithSpan<Slot<P, UnparsedChunkItems>>>,
+    Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>>,
     Vec<WithSpan<AstError>>,
     Vec<CommaWithoutItem>,
 );
+
+/// The slot of a list element that parsed.
+pub(crate) fn as_parsed<P>(
+    slot: &Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>,
+) -> &Slot<P, UnparsedChunkItems> {
+    slot.as_ref().expect("the fixture's item parses")
+}
 
 pub(crate) fn parsed_items<P>(
     text: &str,

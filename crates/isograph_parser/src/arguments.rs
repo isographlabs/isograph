@@ -12,7 +12,10 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ArgumentList(#[resolve_field] pub Vec<WithSpan<Slot<Argument, UnparsedChunkItems>>>);
+pub struct ArgumentList(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
 #[derive(Debug)]
 pub enum ArgumentListParent<'a> {
@@ -22,12 +25,16 @@ pub enum ArgumentListParent<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ObjectLiteral(#[resolve_field] pub Vec<WithSpan<Slot<ObjectEntry, UnparsedChunkItems>>>);
+pub struct ObjectLiteral(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ListLiteral(
-    #[resolve_field] pub Vec<WithSpan<Slot<ListLiteralValue, UnparsedChunkItems>>>,
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -419,12 +426,12 @@ mod tests {
         chunk,
         chunk_stream::ChunkStream,
         match_brackets,
-        parsed_items::{parsed_items, span_of},
+        parsed_items::{as_parsed, parsed_items, span_of},
         tokenize,
     };
 
     type ParsedPairs = (
-        Vec<WithSpan<Slot<Argument, UnparsedChunkItems>>>,
+        Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
@@ -457,25 +464,34 @@ mod tests {
         (list, errors)
     }
 
-    fn as_argument(slot: &Slot<Argument, UnparsedChunkItems>) -> &Argument {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected a named argument")
+    fn as_argument(
+        slot: &Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &Argument {
+        slot.as_ref()
+            .expect("the fixture's argument parses")
+            .item
+            .item
+            .reference()
     }
 
-    fn as_entry(slot: &Slot<ObjectEntry, UnparsedChunkItems>) -> &ObjectEntry {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected an object entry")
+    fn as_entry(
+        slot: &Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &ObjectEntry {
+        slot.as_ref()
+            .expect("the fixture's object entry parses")
+            .item
+            .item
+            .reference()
     }
 
-    fn as_list_value(slot: &Slot<ListLiteralValue, UnparsedChunkItems>) -> &ListLiteralValue {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected a list value")
+    fn as_list_value(
+        slot: &Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &ListLiteralValue {
+        slot.as_ref()
+            .expect("the fixture's list value parses")
+            .item
+            .item
+            .reference()
     }
 
     #[test]
@@ -650,7 +666,7 @@ mod tests {
                 (IsographSemanticToken::Integer, "1"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         as_argument(items[1].item.reference());
         assert!(errors.iter().any(|error| {
             error.item == AstError::IntegerDoesNotFitI64
@@ -671,7 +687,7 @@ mod tests {
                 (IsographSemanticToken::Integer, "2"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert_eq!(
             as_argument(items[1].item.reference()).name.location,
             span_of(text, "b")
@@ -696,7 +712,7 @@ mod tests {
                 (IsographSemanticToken::BooleanOrNull, "yes"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -718,7 +734,7 @@ mod tests {
                 (IsographSemanticToken::Integer, "1"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -747,7 +763,7 @@ mod tests {
             as_argument(items[0].item.reference()).name.location,
             span_of(text, "id")
         );
-        assert!(items[0].item.extra.is_some());
+        assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -880,13 +896,8 @@ mod tests {
         assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
-        let list = match items[0]
-            .item
-            .item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-        {
-            Some(NonConstantValue::List(list)) => list,
+        let list = match as_parsed(items[0].item.reference()).item.item.reference() {
+            NonConstantValue::List(list) => list,
             value => panic!("expected a list, got {value:?}"),
         };
         assert_eq!(list.0.len(), 2);
@@ -914,13 +925,8 @@ mod tests {
             );
             assert_eq!(comma_errors, vec![], "for literal {text:?}");
             assert_eq!(errors, vec![], "for literal {text:?}");
-            match items[0]
-                .item
-                .item
-                .as_ref()
-                .map(|wrapped| wrapped.item.reference())
-            {
-                Some(NonConstantValue::List(list)) => {
+            match as_parsed(items[0].item.reference()).item.item.reference() {
+                NonConstantValue::List(list) => {
                     assert_eq!(list.0.len(), 0, "for literal {text:?}");
                 }
                 value => panic!("expected an empty list, got {value:?}"),
@@ -960,7 +966,7 @@ mod tests {
             as_list_value(items[0].item.reference()).value.item,
             NonConstantValue::Integer(IntegerValue(1))
         ));
-        assert!(items[0].item.extra.is_some());
+        assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -1029,7 +1035,7 @@ mod tests {
                 (IsographSemanticToken::Integer, "1"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         as_argument(items[1].item.reference());
         assert!(errors.iter().any(|error| {
             error.item == AstError::IntegerDoesNotFitI64
@@ -1084,7 +1090,7 @@ mod tests {
                 (IsographSemanticToken::Error, "01"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -1106,7 +1112,7 @@ mod tests {
                 (IsographSemanticToken::Content, "1.5"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -1356,7 +1362,7 @@ mod tests {
                 (IsographSemanticToken::Colon, ":"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         let colon_end = span_of(text, ":").end;
         assert!(errors.iter().any(|error| {
             error.item == AstError::expected(Expectation::Value, Found::EndOfChunk)
@@ -1375,7 +1381,7 @@ mod tests {
                 (IsographSemanticToken::Variable, "$"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         let dollar_end = span_of(text, "$").end;
         assert!(errors.iter().any(|error| {
             error.item
@@ -1400,7 +1406,7 @@ mod tests {
                 (IsographSemanticToken::Bracket, ")"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -1441,7 +1447,7 @@ mod tests {
                     (token, pattern),
                 ],
             );
-            assert!(items[0].item.item.is_none(), "for literal {text:?}");
+            assert!(items[0].item.is_err(), "for literal {text:?}");
             assert!(
                 errors.iter().any(|error| {
                     error.item == AstError::expected(Expectation::Value, found)
@@ -1474,7 +1480,7 @@ mod tests {
             .reference()
         {
             NonConstantValue::Object(object) => {
-                assert!(object.0[0].item.item.is_none());
+                assert!(object.0[0].item.is_err());
             }
             value => panic!("expected an object, got {value:?}"),
         }
