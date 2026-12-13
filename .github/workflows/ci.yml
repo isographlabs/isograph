@@ -2,6 +2,12 @@ name: CI
 
 on: [push, pull_request]
 
+# A push to a branch cancels the runs still in progress for the previous push to that branch.
+# `main` and `i2` are exempt: the run id makes each of their runs its own group.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/i2') && github.run_id || 'latest' }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pages: write
