@@ -137,7 +137,7 @@ mod tests {
             parent_entity: "Pet".intern().to(),
             description: None,
             definition: selectable_definition,
-            kind: SelectableKind::To("User".intern().to::<EntityName>()),
+            kind: SelectableKind::To("User".intern().to::<EntityName>().wrap_ok()),
         });
         assert_eq!(entity.definition(), entity_definition);
         assert_eq!(selectable.definition(), selectable_definition);

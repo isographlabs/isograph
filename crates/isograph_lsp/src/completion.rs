@@ -146,7 +146,10 @@ fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         label: selectable.name.to_string(),
         kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
-        detail: selectable.target_entity().map(|target| target.to_string()),
+        detail: selectable
+            .target_entity()
+            .and_then(Result::ok)
+            .map(|target| target.to_string()),
         documentation: selectable
             .description
             .map(|description| lsp_types::Documentation::String(description.to_string())),
@@ -239,6 +242,17 @@ mod tests {
             .expect("Pet.name is offered");
         assert_eq!(name.detail, None);
         assert_eq!(name.documentation, None);
+    }
+
+    #[test]
+    fn an_item_whose_to_type_did_not_parse_names_no_target() {
+        let items =
+            items_at("iso(`field Pet.card to [!] { | }`)").expect("the caret is in a literal");
+        let card = items
+            .iter()
+            .find(|item| item.label == "card")
+            .expect("Pet.card is offered");
+        assert_eq!(card.detail, None);
     }
 
     #[test]

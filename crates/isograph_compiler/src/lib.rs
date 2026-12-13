@@ -46,7 +46,7 @@ pub use selectable_for_path::{
 pub use validation::{
     DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, SelectableKey,
     SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
-    UnknownSelectableError, ValidationError, VariableTypeMismatch,
+    UnknownSelectableError, UnparsedTargetTypeError, ValidationError, VariableTypeMismatch,
     iso_literal_validation_errors_in_file,
 };
 pub use variable_type::{NonNullVariableType, VariableType};

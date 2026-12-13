@@ -24,8 +24,8 @@ mod tests {
     };
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DefinitionLocation, FileMembership, IncludeFile, IsographDb, entity_named,
-        selectable_named, selectable_target,
+        ClientId, DefinitionLocation, FileMembership, IncludeFile, IsographDb, SelectableKey,
+        UnparsedTargetTypeError, entity_named, selectable_named, selectable_target,
     };
     use lsp_types::Position;
     use prelude::Postfix;
@@ -166,7 +166,7 @@ mod tests {
         );
     }
 
-    fn owner_target(contents: &str) -> Option<EntityName> {
+    fn owner_target(contents: &str) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         let db = db_with(&[("src/owner.ts", contents)]);
         selectable_named(&db, client(), entity("Pet"), selectable("owner"))
             .clone()
@@ -184,16 +184,24 @@ mod tests {
         ] {
             assert_eq!(
                 owner_target(contents),
-                entity("Pet").wrap_some(),
+                entity("Pet").wrap_ok().wrap_some(),
                 "{contents:?}"
             );
         }
     }
 
     #[test]
-    fn a_field_without_to_or_with_a_list_of_no_type_has_no_target() {
+    fn a_field_without_to_has_no_target_and_a_list_of_no_type_is_an_unparsed_target() {
         assert_eq!(owner_target("iso(`field Pet.owner { id }`)"), None);
-        assert_eq!(owner_target("iso(`field Pet.owner to [!] { id }`)"), None);
+        assert_eq!(
+            owner_target("iso(`field Pet.owner to [!] { id }`)"),
+            UnparsedTargetTypeError(SelectableKey {
+                entity: entity("Pet"),
+                selectable: selectable("owner"),
+            })
+            .wrap_err()
+            .wrap_some()
+        );
     }
 
     #[test]
@@ -236,6 +244,27 @@ mod tests {
         assert_eq!(
             selectable_target(&plain_selectable),
             error("Field `Pet.plain` has no target to select into.").wrap_err()
+        );
+    }
+
+    #[test]
+    fn a_selection_set_under_a_field_whose_to_type_did_not_parse_resolves_nothing() {
+        let owner = "iso(`field Pet.owner to [!] { id }`)";
+        let selecting = "iso(`field Pet.x { owner { id } }`)";
+        let db = db_with(&[
+            ("src/Pet.ts", PET),
+            ("src/owner.ts", owner),
+            ("src/x.ts", selecting),
+        ]);
+        let id = position_of(selecting, "id");
+        assert_eq!(hover_text(&db, "src/x.ts", id), None);
+        assert_eq!(definition(&db, "src/x.ts", id), None);
+        let owner_selectable = selectable_named(&db, client(), entity("Pet"), selectable("owner"))
+            .clone()
+            .expect("the fixture declares Pet.owner once");
+        assert_eq!(
+            selectable_target(&owner_selectable),
+            error("The `to` type of `Pet.owner` did not parse.").wrap_err()
         );
     }
 
