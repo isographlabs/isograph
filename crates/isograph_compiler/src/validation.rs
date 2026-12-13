@@ -16,6 +16,7 @@ use prelude::Postfix;
 use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::directive_set::DirectiveSetError;
 use crate::schema::{DefinitionsError, entity_definitions, selectable_definitions};
 use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
@@ -185,9 +186,12 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<WithSpan<ValidationError>> {
     let list = directives?;
-    directive_set::<T>(list.item.reference())
-        .err()
-        .map(|error| ValidationError::DirectiveSet(error).with_span(list.location))
+    match directive_set::<T>(list.item.reference()) {
+        Ok(_) | Err(DirectiveSetError::UnparsedArgument(_)) => None,
+        Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
+            .with_span(list.location)
+            .wrap_some(),
+    }
 }
 
 /// `DuplicateDefinition` on `name` when more than one source file declaration defines it.

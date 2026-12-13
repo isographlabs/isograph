@@ -21,8 +21,8 @@ pub use database::{
     SourcePathMap, artifact_folder, file_contents, source_file_paths,
 };
 pub use directive_set::{
-    DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, directive_set,
+    DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
+    SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
 };
 pub use field_declaration::{
     FieldDeclaration, ReaderSelection, ReaderSelectionSet, SelectionArguments, field_declaration,

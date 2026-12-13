@@ -1,10 +1,11 @@
 use common_lang_types::{
     DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
+    IsographDirectiveName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    items_that_parsed,
+    Argument, Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
+    every_item,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -38,10 +39,23 @@ pub struct DisposableDirectiveParameters {}
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}
 
+/// An argument of this directive did not parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("An argument of the directive `@{0}` did not parse.")]
+pub struct UnparsedDirectiveArgumentError(pub IsographDirectiveName);
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
+pub enum DirectiveSetError {
+    #[error("{0}")]
+    UnparsedArgument(UnparsedDirectiveArgumentError),
+    #[error("{0}")]
+    Deserialization(DeserializationError),
+}
+
 /// `directives` as the directive set `T`.
 pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
-) -> Result<T, DeserializationError> {
+) -> Result<T, DirectiveSetError> {
     from_directives(directives.0.iter())
 }
 
@@ -66,17 +80,28 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
 
 fn from_directives<'de, T: Deserialize<'de>>(
     directives: impl Iterator<Item = &'de WithSpan<IsographFieldDirective>>,
-) -> Result<T, DeserializationError> {
-    T::deserialize(MapDeserializer::new(directives.map(|directive| {
-        (
-            directive.item.name.item.0.lookup(),
-            DirectiveDeserializer(directive.item.reference()),
-        )
-    })))
+) -> Result<T, DirectiveSetError> {
+    let directives = directives
+        .map(|directive| {
+            let name = directive.item.name.item.0;
+            directive
+                .item
+                .arguments
+                .as_ref()
+                .map_or_else(
+                    || Vec::new().wrap_ok(),
+                    |list| every_item(list.item.0.reference()),
+                )
+                .map(|arguments| (name.lookup(), DirectiveDeserializer(arguments)))
+                .map_err(|_| UnparsedDirectiveArgumentError(name))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    T::deserialize(MapDeserializer::new(directives.into_iter()))
+        .map_err(DirectiveSetError::Deserialization)
 }
 
 /// One directive, as the map of its arguments.
-struct DirectiveDeserializer<'de>(&'de IsographFieldDirective);
+struct DirectiveDeserializer<'de>(Vec<&'de WithSpan<Argument>>);
 
 impl<'de> IntoDeserializer<'de, DeserializationError> for DirectiveDeserializer<'de> {
     type Deserializer = Self;
@@ -93,18 +118,12 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
         self,
         visitor: V,
     ) -> Result<V::Value, DeserializationError> {
-        visitor.visit_map(MapDeserializer::new(
-            self.0
-                .arguments
-                .iter()
-                .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .map(|argument| {
-                    (
-                        argument.item.name.item.0.lookup(),
-                        ValueDeserializer(argument.item.value.item.reference()),
-                    )
-                }),
-        ))
+        visitor.visit_map(MapDeserializer::new(self.0.into_iter().map(|argument| {
+            (
+                argument.item.name.item.0.lookup(),
+                ValueDeserializer(argument.item.value.item.reference()),
+            )
+        })))
     }
 
     fn deserialize_option<V: Visitor<'de>>(
@@ -333,6 +352,44 @@ mod tests {
         assert_eq!(
             set_of("missing"),
             Diagnostic::new("Field `Query.missing` is not defined.".to_owned(), None).wrap_err()
+        );
+    }
+
+    #[test]
+    fn a_directive_argument_that_did_not_parse_is_an_error_that_names_the_directive() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file(
+            "src/a.ts".intern().to(),
+            FileMembership {
+                source_file: IncludeFile::Include,
+            },
+            "iso(`entity Query`) iso(`field Query.only @disposable(b 2)`) iso(`field Query.second @disposable(a: 1, b 2)`) iso(`field Query.unknown @updatable(b 2)`) iso(`field Query.empty @disposable()`)".to_owned(),
+        );
+        let set_of = |selectable: &str| {
+            field_directive_set(
+                db.reference(),
+                ClientId(1),
+                EntityNameAndSelectableName {
+                    parent_entity_name: "Query".intern().to(),
+                    selectable_name: selectable.intern().to(),
+                },
+            )
+            .clone()
+        };
+        let unparsed = |directive: &str| {
+            Diagnostic::new(
+                format!("An argument of the directive `@{directive}` did not parse."),
+                None,
+            )
+            .wrap_err()
+        };
+        assert_eq!(set_of("only"), unparsed("disposable"));
+        assert_eq!(set_of("second"), unparsed("disposable"));
+        assert_eq!(set_of("unknown"), unparsed("updatable"));
+        assert_eq!(
+            set_of("empty"),
+            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
+                .wrap_ok()
         );
     }
 }

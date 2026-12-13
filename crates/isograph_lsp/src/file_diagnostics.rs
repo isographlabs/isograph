@@ -888,6 +888,21 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_directive_list_is_not_judged_while_an_argument_does_not_parse() {
+        for directives in [
+            "@disposable(x: 1, y 2)",
+            "@disposable(y 2)",
+            "@updatable(y 2)",
+        ] {
+            let errors = errors_in(
+                format!("iso(`field Query.Header {directives} {{ user }}`)").as_str(),
+                &[QUERY],
+            );
+            assert_eq!(errors, vec![], "{directives}");
+        }
+    }
+
+    #[test]
     fn disposable_on_an_entrypoint_is_an_error_on_the_directive_list() {
         let errors = errors_in("iso(`entrypoint Query.HomePage @disposable`)", &[QUERY]);
         assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
