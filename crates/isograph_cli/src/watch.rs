@@ -554,70 +554,103 @@ fn post_file<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     path: &Path,
 ) {
-    let path = match path.canonicalize() {
-        Ok(path) => path,
-        Err(e) => {
-            warn!(error = %e, path = %path.display(), "could not canonicalize");
-            post_file_absent(event_tx, path);
-            return;
+    match read_source_file::<TProfile>(config_directory, globs, path) {
+        Ok(Some((path, contents))) => {
+            debug!(path = %path.display(), "disk present");
+            post(
+                event_tx,
+                DiskChanged::File(DiskFileChanged {
+                    path,
+                    presence: Presence::Present(contents),
+                }),
+            );
         }
-    };
-    let metadata = match std::fs::metadata(path.reference()) {
-        Ok(metadata) => metadata,
-        Err(e) => {
-            warn!(error = %e, path = %path.display(), "could not stat");
-            post_file_absent(event_tx, path.reference());
-            return;
-        }
-    };
-    if !metadata.is_file() {
-        return;
+        Ok(None) => {}
+        Err(ReadFileError::NotFound(path)) => post_file_absent(event_tx, path.reference()),
+        Err(ReadFileError::Unreadable(error)) => warn_unreadable(error),
     }
-    if path.to_str().is_none() {
-        warn!(path = %path.display(), "skipping non-UTF8 path");
-        return;
-    }
-    if globs.is_in_artifact_folder(path.reference(), config_directory) {
-        return;
-    }
-    let relative = match pathdiff::diff_paths(path.reference(), config_directory) {
-        Some(relative) => relative,
-        None => return,
-    };
-    match globs.should_include_source_file::<TProfile>(relative.reference()) {
-        IncludeFile::Skip => return,
-        IncludeFile::Include => {}
-    }
-    let contents = match std::fs::read_to_string(path.reference()) {
-        Ok(contents) => contents,
-        Err(e) => {
-            warn!(error = %e, path = %path.display(), "could not read");
-            post_file_absent(event_tx, path.reference());
-            return;
-        }
-    };
-    debug!(path = %path.display(), "disk present");
-    post(
-        event_tx,
-        DiskChanged::File(DiskFileChanged {
-            path,
-            presence: Presence::Present(contents),
+}
+
+/// Why the text of a path could not be read.
+#[derive(Debug, thiserror::Error)]
+enum ReadFileError {
+    /// Nothing exists at the path.
+    #[error("{} does not exist", .0.display())]
+    NotFound(PathBuf),
+    #[error("{0}")]
+    Unreadable(UnreadableFileError),
+}
+
+/// An I/O error other than `NotFound` on a path, which leaves open whether a file is there.
+#[derive(Debug, thiserror::Error)]
+#[error("could not read {}: {error}", .path.display())]
+struct UnreadableFileError {
+    path: PathBuf,
+    error: std::io::Error,
+}
+
+fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => ReadFileError::NotFound(path.to_owned()),
+        _ => ReadFileError::Unreadable(UnreadableFileError {
+            path: path.to_owned(),
+            error,
         }),
+    }
+}
+
+fn warn_unreadable(error: UnreadableFileError) {
+    warn!(
+        error = %error.error,
+        path = %error.path.display(),
+        "could not read; keeping the last text read"
     );
 }
 
-fn gone_path(path: &Path) -> Option<PathBuf> {
-    match path.canonicalize() {
-        Ok(path) => path.wrap_some(),
-        Err(_) => {
-            if path.is_absolute() {
-                path.to_owned().wrap_some()
-            } else {
-                None
-            }
-        }
+/// The canonical path and the text of `path`. `None` when `path` is not a source file.
+fn read_source_file<TProfile: CompilationProfile>(
+    config_directory: &Path,
+    globs: &ProjectGlobs,
+    path: &Path,
+) -> Result<Option<(PathBuf, String)>, ReadFileError> {
+    let path = path
+        .canonicalize()
+        .map_err(|error| read_file_error(path, error))?;
+    let metadata = std::fs::metadata(path.reference())
+        .map_err(|error| read_file_error(path.reference(), error))?;
+    if !metadata.is_file() {
+        return None.wrap_ok();
     }
-    .and_then(|path| {
+    if path.to_str().is_none() {
+        warn!(path = %path.display(), "skipping non-UTF8 path");
+        return None.wrap_ok();
+    }
+    if globs.is_in_artifact_folder(path.reference(), config_directory) {
+        return None.wrap_ok();
+    }
+    let Some(relative) = pathdiff::diff_paths(path.reference(), config_directory) else {
+        return None.wrap_ok();
+    };
+    match globs.should_include_source_file::<TProfile>(relative.reference()) {
+        IncludeFile::Skip => return None.wrap_ok(),
+        IncludeFile::Include => {}
+    }
+    let contents = std::fs::read_to_string(path.reference())
+        .map_err(|error| read_file_error(path.reference(), error))?;
+    (path, contents).wrap_some().wrap_ok()
+}
+
+/// The path to post as gone for `path`: its canonical path, or `path` itself when nothing
+/// exists there and it is absolute. `None` when it is relative or not UTF-8.
+fn gone_path(path: &Path) -> Result<Option<PathBuf>, UnreadableFileError> {
+    let path = match path.canonicalize() {
+        Ok(path) => path.wrap_some(),
+        Err(error) => match read_file_error(path, error) {
+            ReadFileError::NotFound(path) => path.is_absolute().then_some(path),
+            ReadFileError::Unreadable(error) => return error.wrap_err(),
+        },
+    };
+    path.and_then(|path| {
         if path.to_str().is_none() {
             warn!(path = %path.display(), "skipping non-UTF8 path");
             None
@@ -625,26 +658,29 @@ fn gone_path(path: &Path) -> Option<PathBuf> {
             path.wrap_some()
         }
     })
+    .wrap_ok()
 }
 
 fn post_file_absent(event_tx: &UnboundedSender<IsographEvent>, path: &Path) {
-    let Some(path) = gone_path(path) else {
-        return;
-    };
-    post(
-        event_tx,
-        DiskChanged::File(DiskFileChanged {
-            path,
-            presence: Presence::Absent,
-        }),
-    );
+    match gone_path(path) {
+        Ok(Some(path)) => post(
+            event_tx,
+            DiskChanged::File(DiskFileChanged {
+                path,
+                presence: Presence::Absent,
+            }),
+        ),
+        Ok(None) => {}
+        Err(error) => warn_unreadable(error),
+    }
 }
 
 fn post_folder_removed(event_tx: &UnboundedSender<IsographEvent>, path: &Path) {
-    let Some(path) = gone_path(path) else {
-        return;
-    };
-    post(event_tx, DiskChanged::FolderRemoved(FolderRemoved { path }));
+    match gone_path(path) {
+        Ok(Some(path)) => post(event_tx, DiskChanged::FolderRemoved(FolderRemoved { path })),
+        Ok(None) => {}
+        Err(error) => warn_unreadable(error),
+    }
 }
 
 fn post(event_tx: &UnboundedSender<IsographEvent>, change: DiskChanged) {
@@ -667,7 +703,7 @@ mod tests {
         ChangedFileKind, Globs, ProjectGlobs, SourceEventKind, apply, categorize_and_filter_events,
         categorize_folder, start,
     };
-    use crate::event::IsographEvent;
+    use crate::event::{DiskChanged, DiskFileChanged, InternalEvent, IsographEvent, Presence};
     use crate::state::{IsographState, handle, intern_config_directory};
 
     #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -792,6 +828,25 @@ mod tests {
             while let Ok(event) = self.event_rx.try_recv() {
                 handle(&mut self.state, event);
             }
+        }
+
+        /// The disk changes `apply` posts for `events`, without handling them. `apply` sends on
+        /// an unbounded channel before it returns, so every change it posts is already queued.
+        fn posted(&mut self, events: Vec<super::SourceFileEvent>) -> Vec<DiskChanged> {
+            apply::<InHostProfile>(
+                self.event_tx.reference(),
+                self.config_directory.reference(),
+                events,
+                self.globs.reference(),
+            );
+            std::iter::from_fn(|| self.event_rx.try_recv().ok())
+                .map(|event| {
+                    let IsographEvent::Internal(InternalEvent::DiskChanged(change)) = event else {
+                        panic!("apply posts only disk changes, got {event:?}");
+                    };
+                    change
+                })
+                .collect()
         }
     }
 
@@ -1046,6 +1101,56 @@ mod tests {
         std::fs::remove_file(a.reference()).expect("the test deletes the file");
         h.ingest((SourceEventKind::CreateOrModify(a), ChangedFileKind::File).wrap_vec());
         assert!(contents(h.state.reference(), "src/a.in").is_none());
+    }
+
+    #[test]
+    fn a_file_that_does_not_exist_posts_file_absent() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        let a = h.abs("src/a.in");
+        assert_eq!(
+            h.posted(
+                (
+                    SourceEventKind::CreateOrModify(a.clone()),
+                    ChangedFileKind::File,
+                )
+                    .wrap_vec()
+            ),
+            DiskChanged::File(DiskFileChanged {
+                path: a,
+                presence: Presence::Absent,
+            })
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_utf8_posts_nothing_and_keeps_the_last_text() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "a");
+        let a = h.abs("src/a.in");
+        h.ingest(
+            (
+                SourceEventKind::CreateOrModify(a.clone()),
+                ChangedFileKind::File,
+            )
+                .wrap_vec(),
+        );
+        std::fs::write(a.reference(), [0xff, 0xfe]).expect("a test can write a file");
+        assert_eq!(
+            h.posted(
+                (
+                    SourceEventKind::CreateOrModify(a.clone()),
+                    ChangedFileKind::File,
+                )
+                    .wrap_vec()
+            ),
+            Vec::new()
+        );
+        h.ingest((SourceEventKind::CreateOrModify(a), ChangedFileKind::File).wrap_vec());
+        assert_eq!(
+            contents(h.state.reference(), "src/a.in").as_deref(),
+            "a".wrap_some()
+        );
     }
 
     #[test]
