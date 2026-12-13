@@ -99,6 +99,8 @@ impl Source for CurrentWorkingDirectory {
 
 string_key_newtype!(RelativePathToSourceFile);
 
+string_key_newtype!(RelativePathToArtifactFolder);
+
 string_key_newtype!(IsoLiteralText);
 
 string_key_newtype!(GeneratedFileHeader);

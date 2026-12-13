@@ -17,8 +17,8 @@ mod wrapper;
 pub use artifacts::ArtifactPath;
 pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
 pub use database::{
-    ClientId, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb, SourcePathMap,
-    file_contents, source_file_paths,
+    ClientId, CompilerConfig, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb,
+    SourcePathMap, artifact_folder, file_contents, source_file_paths,
 };
 pub use directive_set::{
     DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
