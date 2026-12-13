@@ -218,7 +218,7 @@ h4 {
 .navbar__logo::before {
   background-image: url('/img/logo/glow-light.svg');
   opacity: 0;
-  transition: opacity 300ms ease;
+  transition: opacity 300ms ease-in-out;
 }
 [data-theme='dark'] .navbar__logo::before {
   background-image: url('/img/logo/glow-dark.svg');
@@ -229,22 +229,28 @@ h4 {
 [data-theme='dark'] .navbar__logo::after {
   background-image: url('/img/logo/shadow-dark.svg');
 }
+/* The shadow turns with the letter, so no still copy shows through mid-turn. */
+.navbar__logo::after,
+.navbar__logo img {
+  transition: transform 400ms cubic-bezier(0.45, 0, 0.25, 1);
+}
 .navbar__logo img {
   position: relative;
   z-index: 1;
-  transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .navbar__brand:hover .navbar__logo::before {
   opacity: 1;
 }
+[data-theme='dark'] .navbar__brand:hover .navbar__logo::before {
+  opacity: 0.15;
+}
+.navbar__brand:hover .navbar__logo::after,
 .navbar__brand:hover .navbar__logo img {
   transform: rotate(180deg);
 }
+/* The glow still fades; only the turn is motion. */
 @media (prefers-reduced-motion: reduce) {
-  .navbar__logo::before,
-  .navbar__logo img {
-    transition: none;
-  }
+  .navbar__brand:hover .navbar__logo::after,
   .navbar__brand:hover .navbar__logo img {
     transform: none;
   }
