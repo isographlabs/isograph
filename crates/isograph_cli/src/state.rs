@@ -3117,6 +3117,16 @@ mod tests {
         isograph_parser::ParseError::Ast(isograph_parser::AstError::EmptyLiteral).to_string()
     }
 
+    fn unknown_selectable_message(entity: &str, selectable: &str) -> String {
+        isograph_compiler::ValidationError::UnknownSelectable(
+            isograph_compiler::UnknownSelectableError(isograph_compiler::SelectableKey {
+                entity: entity.intern().to(),
+                selectable: selectable.intern().to(),
+            }),
+        )
+        .to_string()
+    }
+
     #[test]
     fn did_open_of_a_broken_literal_publishes_its_errors_when_the_timer_fires() {
         let mut state = with_config();
@@ -3226,7 +3236,7 @@ mod tests {
                     ),
                     severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
                     source: "isograph".to_owned().wrap_some(),
-                    message: "Field `Query.nope` is not defined.".to_owned(),
+                    message: unknown_selectable_message("Query", "nope"),
                     ..Default::default()
                 }
                 .wrap_vec()
@@ -3248,7 +3258,8 @@ mod tests {
                 .iter()
                 .map(|diagnostic| diagnostic.message.as_str())
                 .collect::<Vec<_>>(),
-            "You must call the iso function with parentheses. \"iso`...`\" is not supported"
+            isograph_extract_typescript::TypeScriptHostError::MissingParentheses
+                .to_string()
                 .wrap_vec()
         );
     }
