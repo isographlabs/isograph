@@ -226,6 +226,74 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// Returns the key of every `field` literal in the source files of `client`, without
+/// duplicates and sorted by key.
+#[memo]
+pub fn declared_field_keys<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<SelectableKey> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Selectable(declaration) => SelectableKey {
+                entity: declaration.parent_type.item.0,
+                selectable: declaration.name.item.0,
+            }
+            .wrap_some(),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// Returns the name of every `entity` literal in the source files of `client`, without
+/// duplicates and sorted by name.
+#[memo]
+pub fn declared_entity_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<EntityName> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entity(declaration) => declaration.name.item.0.wrap_some(),
+            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+#[memo]
+pub fn entity_literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> DiagnosticResult<LiteralContextOf<TProfile>> {
+    let contexts =
+        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entity(declaration) => {
+                if declaration.name.item.0 == entity_name {
+                    source_item.context.clone().wrap_some()
+                } else {
+                    None
+                }
+            }
+            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+        });
+    unique_definition(contexts).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
+                DefinitionsError::Duplicated => {
+                    format!("Entity `{entity_name}` is defined more than once.")
+                }
+            },
+            None,
+        )
+    })
+}
+
 /// More than one source file declaration defines this selectable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{0}` is defined more than once.")]
@@ -402,8 +470,9 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DefinitionsError, SelectableKind, entity_definitions, entrypoint_keys,
-        selectable_definitions, selectable_kind, selection_set_target,
+        DefinitionsError, SelectableKind, declared_entity_names, declared_field_keys,
+        entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
+        selection_set_target,
     };
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
     use crate::validation::{SelectableKey, UnparsedTargetTypeError};
@@ -597,6 +666,14 @@ mod tests {
     #[test]
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
+        let entities = declared_entity_names(db.reference(), CLIENT);
+        for entity in ["Query", "User", "String", "Name"] {
+            assert!(entities.contains(&entity.intern().to()), "{entity}");
+        }
+        let fields = declared_field_keys(db.reference(), CLIENT);
+        for field in [key("Query", "HomePage"), key("String", "uppercase")] {
+            assert!(fields.contains(&field), "{field}");
+        }
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
             &vec![key("Query", "HomePage")]
@@ -617,8 +694,38 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_project_has_no_keys() {
+    fn a_literal_written_in_two_files_is_one_name_or_key_and_the_lists_are_in_order() {
+        let db = db_with(&[
+            (
+                "src/a.ts",
+                "iso(`entity User`) iso(`entity Query`) iso(`field User.name`) iso(`field Query.user to User`)",
+            ),
+            (
+                "src/b.ts",
+                "iso(`entity Query`) iso(`field Query.user to User`)",
+            ),
+        ]);
+        assert_eq!(
+            declared_entity_names(db.reference(), CLIENT),
+            &vec![
+                "Query".intern().to::<EntityName>(),
+                "User".intern().to::<EntityName>(),
+            ]
+        );
+        assert_eq!(
+            declared_field_keys(db.reference(), CLIENT),
+            &vec![key("Query", "user"), key("User", "name")]
+        );
+    }
+
+    #[test]
+    fn an_empty_project_has_three_empty_lists() {
         let db = db_with(&[]);
+        assert_eq!(
+            declared_entity_names(db.reference(), CLIENT),
+            &Vec::<EntityName>::new()
+        );
+        assert_eq!(declared_field_keys(db.reference(), CLIENT), &Vec::new());
         assert_eq!(entrypoint_keys(db.reference(), CLIENT), &Vec::new());
     }
 }
