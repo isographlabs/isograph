@@ -14,8 +14,8 @@ use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
 
 use crate::module::{
-    FunctionParam, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 
 /// The text of `module`, two-space indented.
@@ -181,7 +181,7 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
     .wrap_some()
 }
 
-fn binding(param: &FunctionParam) -> BindingIdent {
+fn binding(param: &TypedName) -> BindingIdent {
     BindingIdent {
         id: ident(param.name.as_str()),
         type_ann: type_annotation(param.type_.reference()).wrap_some(),
