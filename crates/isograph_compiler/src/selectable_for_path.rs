@@ -3,7 +3,7 @@ use isograph_parser::{
     SelectableNameWrapperParent, SelectableNameWrapperPath, SelectionPath, SelectionSetParent,
     SelectionSetPath,
 };
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{ClientId, CompilationProfile, IsographDb, Selectable, entity_named, selectable_named};
@@ -49,7 +49,7 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
         )?,
     };
     entity_named(db, client, entity_name)
-        .clone()
+        .clone_err()
         .map(|entity| entity.name)
 }
 

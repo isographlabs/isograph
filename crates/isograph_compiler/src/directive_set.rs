@@ -6,7 +6,7 @@ use isograph_parser::{
     Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use serde::de::value::MapDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
@@ -52,9 +52,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: EntityNameAndSelectableName,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
-        .map_err(Clone::clone)?;
+    let declaration = field_declaration(db, client, field).clone_err()?;
     from_directives(
         declaration
             .declaration

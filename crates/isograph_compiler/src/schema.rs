@@ -6,7 +6,7 @@ use common_lang_types::{
 };
 use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::Span;
 
 use crate::validation::{
@@ -175,9 +175,8 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<SelectableKind> {
     selectable_named(db, client, entity_name, selectable_name)
-        .as_ref()
+        .clone_err()
         .map(|selectable| selectable.kind)
-        .map_err(Clone::clone)
 }
 
 /// The entity that a selection set under a selection of `entity_name.selectable_name` selects
@@ -190,7 +189,7 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<EntityName> {
     selectable_kind(db, client, entity_name, selectable_name)
-        .clone()?
+        .clone_err()?
         .target_entity()
         .ok_or_else(|| {
             Diagnostic::new(
@@ -234,7 +233,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> DiagnosticResult<Vec<Selectable>> {
-    entity_named(db, client, entity_name).clone()?;
+    entity_named(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => {

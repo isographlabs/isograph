@@ -4,7 +4,7 @@ use common_lang_types::{
 };
 use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet};
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
 use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
 use crate::{ClientId, CompilationProfile, IsographDb};
@@ -96,8 +96,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
             selectable_name: selectable,
         },
     )
-    .as_ref()
-    .map_err(Clone::clone)?
+    .clone_err()?
     .declaration
     .selection_set
     .as_ref()
