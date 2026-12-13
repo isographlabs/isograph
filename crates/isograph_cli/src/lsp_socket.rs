@@ -10,7 +10,7 @@ use lsp_server::Message;
 use lsp_types::notification::{Exit, Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
-use tracing::debug;
+use tracing::{debug, warn};
 
 #[derive(Debug)]
 pub enum IsographEventNotification {}
@@ -201,21 +201,38 @@ fn session(
             return;
         }
     };
-    if let Some(client) = start_session(connection.reference(), event_tx.reference()) {
-        forward_messages(connection.reference(), event_tx.reference(), client);
-        let _ = event_tx.send(crate::event::ClientConnectionEvent::Gone(client).to());
+    match start_session(connection.reference(), event_tx.reference()) {
+        Ok(client) => {
+            forward_messages(connection.reference(), event_tx.reference(), client);
+            let _ = event_tx.send(crate::event::ClientConnectionEvent::Gone(client).to());
+        }
+        Err(error) => warn!(%error, "lsp session did not start"),
     }
     drop(connection);
     let _ = io_threads.join();
 }
 
-/// Initializes, posts `Started`, and returns the `ClientId` `handle` assigned. `None` when
-/// initialize fails or the daemon dropped the assignment.
+/// Why a session did not reach an assigned `ClientId`.
+#[derive(Debug, thiserror::Error)]
+enum StartSessionError {
+    #[error("serializing the server capabilities: {0}")]
+    SerializeCapabilities(serde_json::Error),
+    #[error("lsp initialize: {0}")]
+    Initialize(#[from] InitializeError),
+    #[error("deserializing the initialize params: {0}")]
+    DeserializeInitializeParams(serde_json::Error),
+    #[error("posting the started session: {0}")]
+    PostStarted(#[from] Box<tokio::sync::mpsc::error::SendError<crate::event::IsographEvent>>),
+    #[error("receiving the assigned client id: {0}")]
+    ReceiveClientId(#[from] crossbeam::channel::RecvError),
+}
+
+/// Initializes, posts `Started`, and returns the `ClientId` `handle` assigned.
 fn start_session(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
-) -> Option<isograph_compiler::ClientId> {
-    let capabilities = match serde_json::to_value(lsp_types::ServerCapabilities {
+) -> Result<isograph_compiler::ClientId, StartSessionError> {
+    let capabilities = serde_json::to_value(lsp_types::ServerCapabilities {
         semantic_tokens_provider:
             lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
                 lsp_types::SemanticTokensOptions {
@@ -251,27 +268,11 @@ fn start_session(
         )
         .wrap_some(),
         ..Default::default()
-    }) {
-        Ok(value) => value,
-        Err(e) => {
-            debug!(error = %e, "server capabilities");
-            return None;
-        }
-    };
-    let params = match initialize(connection, capabilities) {
-        Ok(params) => params,
-        Err(e) => {
-            debug!(error = %e, "lsp initialize");
-            return None;
-        }
-    };
-    let params = match serde_json::from_value::<lsp_types::InitializeParams>(params) {
-        Ok(params) => params,
-        Err(e) => {
-            debug!(error = %e, "initialize params");
-            return None;
-        }
-    };
+    })
+    .map_err(StartSessionError::SerializeCapabilities)?;
+    let params = initialize(connection, capabilities)?;
+    let params = serde_json::from_value::<lsp_types::InitializeParams>(params)
+        .map_err(StartSessionError::DeserializeInitializeParams)?;
     let (assign, assigned) = crossbeam::channel::bounded(1);
     event_tx
         .send(
@@ -286,8 +287,8 @@ fn start_session(
             })
             .to(),
         )
-        .ok()?;
-    assigned.recv().ok()
+        .map_err(|error| error.boxed())?;
+    assigned.recv()?.wrap_ok()
 }
 
 /// Why the initialize handshake of a session did not finish.
