@@ -29,7 +29,6 @@ pub enum IsographSemanticToken {
     Comma,
 }
 
-// Only leftover fill-in: extra, leftover chunks, the matcher's cut.
 pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> {
     match kind {
         SplitToken::NonBracket(NonBracketTokenKind::IntegerLiteral) => {
@@ -72,8 +71,6 @@ mod tests {
     use crate::assert_semantic_tokens::assert_semantic_tokens;
     use crate::{IsographLangTokenKind, IsographSemanticToken, parse_iso_literal, tokenize};
 
-    /// `text` is one token of kind `kind`, and the literal `text` records it as an `Error`
-    /// token.
     fn assert_leftover_is_error(text: &str, kind: IsographLangTokenKind) {
         assert_eq!(
             tokenize(text).map(|token| token.item).collect::<Vec<_>>(),

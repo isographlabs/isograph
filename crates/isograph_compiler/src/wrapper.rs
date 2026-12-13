@@ -2,8 +2,8 @@ use common_lang_types::EntityName;
 use isograph_parser::{ListTypeAnnotation, TypeAnnotation, UnionVariant};
 use prelude::Postfix;
 
-/// A type former over `T` (mental-model.md, Wrapper). `List` is `[W]`; `Union` is `W | ...`,
-/// and a nullable `W` is `Union([W, Null])`.
+/// A wrapper as defined in `mental-model.md`. `List` is `[W]` and `Union` is `W | ...`. A
+/// nullable `W` is `Union([W, Null])`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Wrapper<T> {
     Inner(T),
@@ -22,7 +22,6 @@ pub enum WrapperVariant<T> {
 }
 
 impl<T> Wrapper<T> {
-    /// Every `Inner`, in order.
     pub fn inner_values(&self) -> impl Iterator<Item = &T> {
         let values: Box<dyn Iterator<Item = &T> + '_> = match self {
             Wrapper::Inner(inner) => std::iter::once(inner).boxed(),
@@ -43,7 +42,7 @@ impl<T> Wrapper<T> {
     }
 }
 
-/// The wrapper `annotation` writes. `None` when a list's inner type did not parse.
+/// Returns `None` when a list's inner type did not parse.
 pub fn wrapper_of_type_annotation(annotation: &TypeAnnotation) -> Option<Wrapper<EntityName>> {
     match annotation {
         TypeAnnotation::Named(named) => Wrapper::Inner(named.name.item.0).wrap_some(),
@@ -84,7 +83,6 @@ mod tests {
         name.intern().to()
     }
 
-    /// The wrapper of the `to` clause of `field Pet.owner to <to> { id }`.
     fn wrapper_of_to(to: &str) -> Option<Wrapper<EntityName>> {
         let parsed = parse_iso_literal(&format!("field Pet.owner to {to} {{ id }}"));
         let Ok(IsoLiteralItem::Selectable(declaration)) = parsed

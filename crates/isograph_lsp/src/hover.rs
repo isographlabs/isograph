@@ -10,8 +10,7 @@ use span::Span;
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::line_index::{byte_offset_at_lsp_position, line_index};
 
-/// The hover at `position` in `path` as `client` reads it. Its range is the char under
-/// `position`.
+/// The range of the hover is the char under `position`.
 pub fn hover_for_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -34,8 +33,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The Markdown hover text of `node` as `client` reads the schema. A schema name whose
-/// lookup fails has none.
+/// Returns `None` for a schema name whose lookup fails.
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -101,7 +99,7 @@ fn ast_at_lsp_position<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The file span of `span`, a span relative to the interior of `literal_id`.
+/// `span` is relative to the interior of `literal_id`.
 pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
@@ -112,7 +110,7 @@ pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The literal whose interior contains `position`, and the span of the char under
+/// Returns the literal whose interior contains `position`, and the span of the char under
 /// `position` relative to that interior.
 pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -212,7 +210,6 @@ mod tests {
         hover_for_position(db, client(), path, position).map(|hover| hover.range)
     }
 
-    /// The range on `line` from UTF-16 column `start` to `end`, as a hover range.
     fn char_range(line: u32, start: u32, end: u32) -> Option<Option<lsp_types::Range>> {
         lsp_types::Range {
             start: at(line, start),
@@ -222,7 +219,6 @@ mod tests {
         .wrap_some()
     }
 
-    /// The UTF-16 column of the `nth` (0-based) `needle` in the one-line `contents`.
     fn utf16_column_of(contents: &str, needle: &str, nth: usize) -> u32 {
         let (byte, _) = contents
             .match_indices(needle)

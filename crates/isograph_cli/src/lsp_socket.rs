@@ -29,7 +29,6 @@ fn socket_transport(
     (writer_sender, reader_receiver, io_threads).wrap_ok()
 }
 
-/// A frame on the LSP socket that is not one JSON-RPC message.
 #[derive(Debug, thiserror::Error)]
 enum ReadMessageError {
     #[error("{0}")]
@@ -46,7 +45,7 @@ enum ReadMessageError {
     Payload(serde_json::Error),
 }
 
-/// One message from `reader`, `None` at the end of the stream.
+/// Returns `None` at the end of the stream.
 fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>, ReadMessageError> {
     let Some(size) = read_content_length(reader)? else {
         return None.wrap_ok();
@@ -62,7 +61,7 @@ fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>, ReadMessag
         .map_err(ReadMessageError::Payload)
 }
 
-/// The Content-Length of the next message's headers, `None` at the end of the stream.
+/// Returns `None` at the end of the stream.
 fn read_content_length(reader: &mut impl BufRead) -> Result<Option<u64>, ReadMessageError> {
     let mut size = None;
     let mut line = String::new();
@@ -136,7 +135,6 @@ struct IoThreads {
     writer: thread::JoinHandle<io::Result<()>>,
 }
 
-/// Why the reader or the writer thread of a session stopped.
 #[derive(Debug, thiserror::Error)]
 enum IoThreadsError {
     #[error("reading: {0}")]
@@ -212,7 +210,6 @@ fn session(
     let _ = io_threads.join();
 }
 
-/// Why a session did not reach an assigned `ClientId`.
 #[derive(Debug, thiserror::Error)]
 enum StartSessionError {
     #[error("serializing the server capabilities: {0}")]
@@ -227,7 +224,8 @@ enum StartSessionError {
     ReceiveClientId(#[from] crossbeam::channel::RecvError),
 }
 
-/// Initializes, posts `Started`, and returns the `ClientId` `handle` assigned.
+/// Runs the initialize handshake, sends `Started` to the event loop, and returns the `ClientId`
+/// that `handle` assigns.
 fn start_session(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
@@ -291,7 +289,6 @@ fn start_session(
     assigned.recv()?.wrap_ok()
 }
 
-/// Why the initialize handshake of a session did not finish.
 #[derive(Debug, thiserror::Error)]
 enum InitializeError {
     #[error("the connection closed during initialize")]
@@ -302,8 +299,8 @@ enum InitializeError {
     ExpectedInitialized(Box<Message>),
 }
 
-/// The initialize handshake: waits for `initialize`, answers it with `capabilities`, waits
-/// for `initialized`, and returns the initialize params.
+/// Waits for `initialize`, answers it with `capabilities`, waits for `initialized`, and returns
+/// the initialize params.
 fn initialize(
     connection: &lsp_server::Connection,
     capabilities: serde_json::Value,
@@ -332,8 +329,8 @@ fn initialize(
     }
 }
 
-/// The id and params of the `initialize` request. Each earlier request is answered with
-/// `ServerNotInitialized`; each earlier notification other than `exit` is skipped.
+/// Returns the id and params of the `initialize` request. Each earlier request is answered
+/// with `ServerNotInitialized`, and each earlier notification other than `exit` is skipped.
 fn initialize_request(
     connection: &lsp_server::Connection,
 ) -> Result<(lsp_server::RequestId, serde_json::Value), InitializeError> {
@@ -426,8 +423,8 @@ mod tests {
     use crate::test_profile::TestProfile;
     use isograph_compiler::ClientId;
 
-    // Tests use a multi-thread runtime: TcpStream::connect and Message::read are blocking.
-    // On current-thread they would stall accept_loop.
+    // Tests use a multi-thread runtime because `TcpStream::connect` and `Message::read` block.
+    // On a current-thread runtime they would stall `accept_loop`.
     async fn listen_for_events() -> (u16, UnboundedReceiver<IsographEvent>) {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
@@ -686,9 +683,9 @@ mod tests {
         }
     }
 
-    /// `notify`s `event` on a new connection, then awaits that connection's `Started` and its
-    /// notification on `event_rx`. The event loop receives `event` before any event that a
-    /// later connection posts.
+    /// Sends `event` with `notify` on a new connection, then awaits that connection's `Started`
+    /// and its notification on `event_rx`. The event loop receives `event` before any event
+    /// that a later connection sends.
     async fn notify_and_await(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,
@@ -994,8 +991,8 @@ mod tests {
         assert_eq!(take_gone(&mut event_rx).await, second);
     }
 
-    /// `notify` of `HelloWorld` on a new connection: assigns it `client`, then awaits its
-    /// `HelloWorld` and its `Gone`.
+    /// Sends `HelloWorld` with `notify` on a new connection, assigns the connection `client`,
+    /// and awaits its `HelloWorld` and its `Gone`.
     async fn hello_world_on_a_new_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,
@@ -1433,8 +1430,8 @@ mod tests {
         drop(reader);
     }
 
-    /// The next event after a second connection initializes: its `Started`, unless an earlier
-    /// connection posted something first.
+    /// Returns the next event after a second connection initializes. That event is the second
+    /// connection's `Started`, unless an earlier connection sent an event first.
     async fn first_event_after_a_second_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,

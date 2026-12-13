@@ -19,7 +19,7 @@ impl HostLanguage for TestHostLanguage {
     type Error = TestHostError;
     type LiteralContext = ();
 
-    /// The text between `` iso(` `` and the next `` ` ``, for each `` iso(` ``.
+    /// Extracts the text between each `` iso(` `` and the next `` ` ``.
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
         const OPEN: &str = "iso(`";
         contents

@@ -83,22 +83,19 @@ export function getPromiseState<T, E>(
   };
 }
 
-/** Where a `transpose` cleanup stands. */
 type TransposeStatus =
-  /** The cleanup has not run, and the inner pair has not arrived. */
   | { readonly kind: 'Waiting' }
-  /** The inner pair arrived, and the cleanup has not run. */
   | { readonly kind: 'Arrived'; readonly cleanup: CleanupFn }
-  /** The cleanup ran before the inner pair arrived, or after `wrapper` rejected; the inner
+  /** The cleanup ran before the inner pair arrived, or after `wrapper` rejected. The inner
    * cleanup runs if the pair arrives. */
   | { readonly kind: 'ClearedBeforeArrival' }
-  /** The cleanup ran after the inner pair arrived. */
   | { readonly kind: 'Cleared' };
 
 /**
- * A disposable item that arrives later, as an item whose value arrives later. The returned
- * wrapper settles as `wrapper` does, with the inner item or the same error; the returned
- * cleanup runs the inner cleanup once the inner pair exists.
+ * Converts a promised pair of an item and a cleanup into a pair of a promised item and a
+ * cleanup. The returned wrapper resolves with the inner item when `wrapper` resolves, and
+ * rejects with the same error when `wrapper` rejects. The returned cleanup runs the inner
+ * cleanup once the inner pair exists.
  */
 export function transpose<T>(
   wrapper: PromiseWrapper<ItemCleanupPair<T>, unknown>,

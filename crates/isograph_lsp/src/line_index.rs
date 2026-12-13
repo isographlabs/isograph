@@ -6,7 +6,6 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
-/// Byte offsets of the line breaks and the non-ASCII chars of one text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LineIndex {
     pub(crate) breaks: Vec<LineBreak>,
@@ -14,15 +13,15 @@ pub struct LineIndex {
     len: u32,
 }
 
-/// One line terminator. `start` is the first byte of `\n`, `\r`, or `\r\n`.
-/// `after` is the first byte of the next line.
+/// `start` is the offset of the first byte of the line terminator, and `after` is the offset
+/// of the first byte of the next line.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct LineBreak {
     pub(crate) start: u32,
     pub(crate) after: u32,
 }
 
-/// A non-ASCII char. Its UTF-8 length exceeds its UTF-16 length.
+/// A non-ASCII char, whose UTF-8 length is greater than its UTF-16 length.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 struct WideChar {
     start: u32,
@@ -47,7 +46,8 @@ impl LineIndex {
         }
     }
 
-    /// 0-based line, and UTF-16 code units from the line start to `offset`.
+    /// Returns the 0-based line of `offset`, and the number of UTF-16 code units from the start
+    /// of that line to `offset`.
     pub fn position(&self, offset: u32) -> lsp_types::Position {
         let line = self
             .breaks
@@ -79,9 +79,8 @@ impl LineIndex {
         }
     }
 
-    /// The byte offset of `position`. `None` when the line is past the last line, the
-    /// column is past the line's end, or the column falls between the two code units
-    /// of a surrogate pair.
+    /// Returns `None` when the line is past the last line, when the column is past the end of
+    /// the line, or when the column falls between the two code units of a surrogate pair.
     pub fn byte_offset(&self, position: lsp_types::Position) -> Option<u32> {
         let line = position.line as usize;
         let line_start = match line {
@@ -122,7 +121,6 @@ impl LineIndex {
     }
 }
 
-/// The line index of `path` as `client` reads it.
 #[memo]
 pub fn line_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -142,7 +140,8 @@ pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
     line_index(db, client, path).as_ref()?.byte_offset(position)
 }
 
-/// `\n`, `\r`, and `\r\n` (one break). Same set as `IsographLangTokenKind::LineBreak`.
+/// Counts `\n`, `\r` and `\r\n` as one line break each, as `IsographLangTokenKind::LineBreak`
+/// does.
 fn line_breaks(text: &str) -> Vec<LineBreak> {
     let bytes = text.as_bytes();
     let mut index = 0usize;

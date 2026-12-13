@@ -14,7 +14,6 @@ pub(crate) type ParsedItems<P> = (
     Vec<CommaWithoutItem>,
 );
 
-/// The slot of a list element that parsed.
 pub(crate) fn as_parsed<P>(
     slot: &Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>,
 ) -> &Slot<P, UnparsedChunkItems> {
@@ -45,8 +44,8 @@ pub(crate) fn parsed_items<P>(
     (items, errors, comma_errors)
 }
 
-/// The span of `pattern`, which must occur exactly once in `text`: an anchor an edit
-/// cannot silently shift, and one that fails loudly when it stops being unique.
+/// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs exactly once in
+/// `text`.
 pub(crate) fn span_of(text: &str, pattern: &str) -> Span {
     let mut occurrences = text.match_indices(pattern);
     let (offset, _) = occurrences

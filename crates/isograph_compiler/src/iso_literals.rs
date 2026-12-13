@@ -56,7 +56,7 @@ pub fn parsed_iso_literals_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// Parse errors of every iso literal in `path` as `client` reads it, as file-absolute spans.
+/// The spans of the errors are relative to the file.
 #[memo]
 pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -79,8 +79,7 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// Host language errors of every iso literal in `path` as `client` reads it, as file-absolute
-/// spans.
+/// The spans of the errors are relative to the file.
 #[memo]
 pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

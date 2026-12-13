@@ -25,11 +25,8 @@ impl<'a> Iterator for ContentIter<'a> {
     }
 }
 
-/// Sequential reader of one chunk. Parameter of a parse function.
 pub(crate) struct ItemCursor<'a> {
     items: SafePeekable<ContentIter<'a>>,
-    /// The end of the last item this cursor advanced past (the chunk's start before
-    /// any). An `Expected(_, EndOfChunk)` error uses this offset.
     previous_end: u32,
     text: &'a str,
     tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
@@ -45,7 +42,7 @@ pub(crate) struct CursorPeek<'c, 'a> {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TokenText<'a> {
     pub location: Span,
-    // Whole literal. A Span plus `cursor.text()` at the call site copies 16 fewer bytes per consume.
+    // This is the whole literal, and `location` indexes into it.
     text: &'a str,
 }
 
@@ -66,7 +63,8 @@ impl<'a> TokenText<'a> {
     }
 }
 
-/// Records `token` at `closing` when dropped, however the parse function exits, a panic included.
+/// Records `token` at `closing` when dropped, so that the closing bracket is recorded on every
+/// exit from the parse function.
 struct RecordGroupClose<'c, 'a> {
     cursor: &'c mut ItemCursor<'a>,
     closing: Span,
@@ -85,7 +83,6 @@ impl Drop for RecordGroupClose<'_, '_> {
     }
 }
 
-/// Sequential reader of one chunk, plus `require_end`.
 pub(crate) struct ChunkStream<'a>(ItemCursor<'a>);
 
 impl<'a> ChunkStream<'a> {
@@ -150,7 +147,6 @@ impl<'a> ChunkStream<'a> {
         self.0.items.peek().map_or(().wrap_ok(), |_| ().wrap_err())
     }
 
-    /// Unread content items. `None` when the cursor is at end.
     pub(crate) fn remaining_contents(&mut self) -> Option<NonEmpty<WithSpan<ChunkContentItem>>> {
         let first = self.0.items.next()?;
         NonEmpty {

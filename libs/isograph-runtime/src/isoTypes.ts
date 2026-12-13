@@ -1,7 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { ConstructedField } from './executionPlan';
 
-// The types the generated `iso.ts` and output types are written with.
+// The generated `iso.ts` and the generated output types use these types.
 
 type WhitespaceCharacter = ' ' | '\t' | '\n';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}`
@@ -11,8 +11,8 @@ export type MatchesWhitespaceAndString<TString extends string, T> =
   Whitespace<T> extends `${TString}${string}` ? T : never;
 
 /**
- * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity it leads to. The
- * field's function decides what its three functions return.
+ * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity that the field points
+ * to. The return types of the three functions are inferred from the field's function.
  */
 export type IdentityWithInputTo<TInput, TRecord> = <
   TConstructedField extends ConstructedField<TRecord>,
@@ -27,7 +27,7 @@ export type DisposableIdentityWithInputTo<TInput, TRecord> = <
   field: (input: TInput) => ItemCleanupPair<TConstructedField>,
 ) => (input: TInput) => ItemCleanupPair<TConstructedField>;
 
-/** The type of `iso` for a field declared without `to`. The field's function decides the type of its value. */
+/** The type of `iso` for a field declared without `to`. The type of the field's value is inferred from its function. */
 export type IdentityWithInput<TInput> = <TValue>(
   field: (input: TInput) => TValue,
 ) => (input: TInput) => TValue;
@@ -42,12 +42,12 @@ export type Entity = <TBacking>() => TBacking;
 
 declare const constructedOnRecordBrand: unique symbol;
 
-/** Stands in for the type of the fields constructed on one record. No other type is assignable to it. */
+/** A branded type for the fields constructed on one record. No other type is assignable to it. */
 export type ConstructedOnRecord = { readonly [constructedOnRecordBrand]: true };
 
 /**
- * `TConstructedField`, what a field declared with `to` constructs. Compiles only when `TReaderSelectionSet` receives,
- * as `constructed`, what `TMergedSelectionSet` returns.
+ * Resolves to `TConstructedField`. The type compiles only when the return type of `TMergedSelectionSet` is assignable
+ * to the `constructed` parameter of `TReaderSelectionSet`.
  */
 export type CheckedConstructedField<
   TConstructedField,

@@ -10,7 +10,6 @@ use isograph_compiler::ClientId;
 
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 
-/// The `result` or the `error` of a response.
 pub type ResponseBody = Result<Value, ResponseError>;
 
 pub struct LSPRequestDispatch<'state, TState> {
@@ -28,11 +27,9 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
         }
     }
 
-    /// Calls handler if the LSPRequestDispatch's request's method matches the method
-    /// of TRequest. Returns a ControlFlow which will be Break if the handler was called,
-    /// or Continue otherwise.
-    /// Thus, multiple calls to `on_request_sync(...)?` can be chained. Doing so will
-    /// cause LSPRequestDispatch to execute the first matching handler, if any.
+    /// Calls `handler` and returns `Break` when the request's method is `TRequest::METHOD`, and
+    /// returns `Continue` otherwise. A chain of `on_request_sync(...)?` calls therefore runs
+    /// the first matching handler.
     pub fn on_request_sync<TRequest: Request>(
         self,
         handler: fn(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
@@ -65,7 +62,6 @@ fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
     }
 }
 
-/// Request params that do not deserialize into the params of the request's method.
 #[derive(Debug, thiserror::Error)]
 #[error("invalid params for `{method}`: {error}")]
 struct InvalidParams {
