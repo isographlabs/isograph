@@ -165,7 +165,7 @@ mod tests {
         ClientId, FileMembership, IncludeFile, IsographDb, selectables_for_entity,
     };
     use lsp_types::Position;
-    use prelude::Postfix;
+    use prelude::{ErrClone, Postfix};
 
     use super::completion_at_lsp_position;
     use crate::test_profile::TestProfile;
@@ -332,17 +332,13 @@ mod tests {
         );
         assert_eq!(
             selectables_for_entity(&db, client(), entity("Pet"))
-                .clone()
+                .clone_err()
                 .map(|selectables| selectables
-                    .into_iter()
+                    .iter()
                     .map(|selectable| selectable.name)
                     .collect::<Vec<_>>()),
             "b".intern().to::<SelectableName>().wrap_vec().wrap_ok()
         );
-        assert!(
-            selectables_for_entity(&db, client(), entity("Other"))
-                .clone()
-                .is_err()
-        );
+        assert!(selectables_for_entity(&db, client(), entity("Other")).is_err());
     }
 }
