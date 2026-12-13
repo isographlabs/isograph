@@ -304,6 +304,8 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use common_lang_types::{Diagnostic, RelativePathToArtifactFolder, RelativePathToSourceFile};
     use intern::string_key::Intern;
     use pico::Database;
@@ -327,6 +329,15 @@ mod tests {
         s.intern().to()
     }
 
+    fn disk_file_paths(db: &IsographDb<TestProfile>) -> HashSet<RelativePathToSourceFile> {
+        db.get_disk_file_map()
+            .untracked()
+            .0
+            .keys()
+            .copied()
+            .collect()
+    }
+
     #[test]
     fn present_inserts_a_disk_file() {
         let mut state = IsographDb::<TestProfile>::default();
@@ -348,7 +359,7 @@ mod tests {
             read(state.reference(), ClientId(1), path),
             "second".to_owned().wrap_some()
         );
-        assert_eq!(state.get_disk_file_map().untracked().0.len(), 1);
+        assert_eq!(disk_file_paths(state.reference()), HashSet::from([path]));
     }
 
     #[test]
@@ -377,7 +388,7 @@ mod tests {
             read(state.reference(), ClientId(1), b),
             "b".to_owned().wrap_some()
         );
-        assert_eq!(state.get_disk_file_map().untracked().0.len(), 2);
+        assert_eq!(disk_file_paths(state.reference()), HashSet::from([a, b]));
     }
 
     #[test]
@@ -441,7 +452,7 @@ mod tests {
             read(state.reference(), ClientId(1), b),
             "b".to_owned().wrap_some()
         );
-        assert_eq!(state.get_disk_file_map().untracked().0.len(), 2);
+        assert_eq!(disk_file_paths(state.reference()), HashSet::from([a, b]));
     }
 
     #[test]
@@ -691,7 +702,18 @@ mod tests {
             read(db.reference(), ClientId(2), path),
             "two".to_owned().wrap_some()
         );
-        assert_eq!(db.get_editor_buffer_map().untracked().0.len(), 1);
+        assert_eq!(
+            db.get_editor_buffer_map()
+                .untracked()
+                .0
+                .keys()
+                .copied()
+                .collect::<HashSet<_>>(),
+            HashSet::from([EditorBufferKey {
+                client: ClientId(2),
+                path,
+            }])
+        );
     }
 
     #[test]
