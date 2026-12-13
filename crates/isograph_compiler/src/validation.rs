@@ -111,6 +111,11 @@ pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 #[error("The `to` type of `{0}` did not parse.")]
 pub struct UnparsedTargetTypeError(pub SelectableKey);
 
+/// A selection in the selection set of this field did not parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("A selection in the selection set of `{0}` did not parse.")]
+pub struct UnparsedSelectionError(pub SelectableKey);
+
 /// The identity of a selectable: its parent entity and its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{entity}.{selectable}")]
