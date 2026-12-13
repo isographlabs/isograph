@@ -325,13 +325,12 @@ pub(crate) fn record_leftover_chunk(
 
 fn record_leftover_extra(
     tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-    extra: &Option<WithSpan<UnparsedChunkItems>>,
+    extra: &UnparsedChunkItems,
 ) {
-    if let Some(extra) = extra {
-        for item in extra.item.0.iter() {
-            record_leftover_item(tokens, item);
-        }
-    }
+    extra
+        .0
+        .iter()
+        .for_each(|item| record_leftover_item(tokens, item));
 }
 
 fn record_leftover_span(
@@ -398,7 +397,9 @@ pub(crate) fn parse_stream<'a, P>(
             .with_span(location)
         }
     };
-    record_leftover_extra(stream.tokens(), &slot.item.extra);
+    if let Some(extra) = slot.item.extra.as_ref() {
+        record_leftover_extra(stream.tokens(), extra.item.reference());
+    }
     slot
 }
 
@@ -420,8 +421,8 @@ pub(crate) fn parse_one_chunk<'a, P>(
                 );
                 if let Some(extra) = slot.item.extra.as_ref() {
                     slot.location = Span::join(slot.location, extra.location);
+                    record_leftover_extra(stream.tokens(), extra.item.reference());
                 }
-                record_leftover_extra(stream.tokens(), &slot.item.extra);
                 slot
             }
         },
