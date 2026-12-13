@@ -906,7 +906,7 @@ mod tests {
             span_of(numeric, "42."),
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Content, "42."),
+                (IsographSemanticToken::Error, "42."),
                 (IsographSemanticToken::Content, "foo"),
             ],
         );

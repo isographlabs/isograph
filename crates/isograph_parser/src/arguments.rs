@@ -1081,7 +1081,7 @@ mod tests {
             &[
                 (IsographSemanticToken::Argument, "a"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Content, "01"),
+                (IsographSemanticToken::Error, "01"),
             ],
         );
         assert!(items[0].item.item.is_none());
@@ -1413,21 +1413,24 @@ mod tests {
 
     #[test]
     fn a_non_integer_number_is_not_a_value() {
-        for (text, found, pattern) in [
+        for (text, found, pattern, token) in [
             (
                 "a: .5",
                 Found::Token(NonBracketTokenKind::ErrorFloatLiteralMissingZero),
                 ".5",
+                IsographSemanticToken::Error,
             ),
             (
                 "a: 1.",
                 Found::Token(NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid),
                 "1.",
+                IsographSemanticToken::Error,
             ),
             (
                 "a: 1e2",
                 Found::Token(NonBracketTokenKind::FloatLiteral),
                 "1e2",
+                IsographSemanticToken::Content,
             ),
         ] {
             let (items, errors) = parsed_pairs(
@@ -1435,7 +1438,7 @@ mod tests {
                 &[
                     (IsographSemanticToken::Argument, "a"),
                     (IsographSemanticToken::Colon, ":"),
-                    (IsographSemanticToken::Content, pattern),
+                    (token, pattern),
                 ],
             );
             assert!(items[0].item.item.is_none(), "for literal {text:?}");
