@@ -26,11 +26,11 @@ fn count_top_level_keywords(text: &str) -> usize {
 
 fn assert_every_definition_parses(text: &str) {
     let parsed = parse_schema(text);
-    let errors: Vec<_> = parsed
+    let errors = parsed
         .definitions
         .iter()
         .filter_map(|definition| definition.as_ref().err())
-        .collect();
+        .collect::<Vec<_>>();
     assert!(errors.is_empty(), "failed definitions: {errors:?}");
     assert_eq!(parsed.definitions.len(), count_top_level_keywords(text));
 }

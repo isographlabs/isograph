@@ -27,7 +27,7 @@ mod tests {
     #[test]
     fn tokens_carry_their_spans() {
         let tokens = tokenize("field Query.Foo");
-        let kinds: Vec<_> = tokens.iter().map(|token| token.item).collect();
+        let kinds = tokens.iter().map(|token| token.item).collect::<Vec<_>>();
         assert_eq!(
             kinds,
             vec![
@@ -45,7 +45,7 @@ mod tests {
     fn spaces_produce_no_token_and_line_breaks_produce_one_each() {
         assert_eq!(tokenize("   \t "), vec![]);
         let tokens = tokenize("  \n\r\n ");
-        let kinds: Vec<_> = tokens.iter().map(|token| token.item).collect();
+        let kinds = tokens.iter().map(|token| token.item).collect::<Vec<_>>();
         assert_eq!(
             kinds,
             vec![
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn punctuation_and_sigils_are_their_kinds() {
         let tokens = tokenize("$@:=!,");
-        let kinds: Vec<_> = tokens.iter().map(|token| token.item).collect();
+        let kinds = tokens.iter().map(|token| token.item).collect::<Vec<_>>();
         assert_eq!(
             kinds,
             vec![
@@ -116,7 +116,10 @@ mod tests {
 
     #[test]
     fn brackets_are_their_kinds() {
-        let kinds: Vec<_> = tokenize("(){}[]").iter().map(|token| token.item).collect();
+        let kinds = tokenize("(){}[]")
+            .iter()
+            .map(|token| token.item)
+            .collect::<Vec<_>>();
         assert_eq!(
             kinds,
             vec![

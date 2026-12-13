@@ -62,9 +62,9 @@ fn publish_to_client<TProfile: CompilationProfile>(
         .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
     let previous = std::mem::take(&mut session.published_diagnostics);
     let mut current = client_diagnostics(db, client);
-    let outcomes: Vec<_> = changed_diagnostics(previous.reference(), current.reference())
+    let outcomes = changed_diagnostics(previous.reference(), current.reference())
         .map(|(path, diagnostics)| (path, publish_notification(db, path, diagnostics)))
-        .collect();
+        .collect::<Vec<_>>();
     let notifications: Vec<lsp_server::Notification> = outcomes
         .into_iter()
         .filter_map(|(path, outcome)| {

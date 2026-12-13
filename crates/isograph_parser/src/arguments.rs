@@ -544,10 +544,10 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let values: Vec<&NonConstantValue> = items
+        let values = items
             .iter()
             .map(|slot| as_argument(slot.item.reference()).value.item.reference())
-            .collect();
+            .collect::<Vec<&NonConstantValue>>();
         assert!(matches!(values[0], NonConstantValue::Variable(_)));
         assert!(matches!(values[1], NonConstantValue::String(_)));
         assert!(matches!(

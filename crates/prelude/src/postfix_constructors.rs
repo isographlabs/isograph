@@ -380,7 +380,7 @@ impl syn::parse::Parse for ExprList {
             if let Ok(expr) = input.parse::<Expr>() {
                 exprs.push(expr);
                 if input.peek(syn::Token![,]) {
-                    let _: syn::Token![,] = input.parse()?;
+                    input.parse::<syn::Token![,]>()?;
                 } else {
                     break;
                 }
@@ -409,12 +409,12 @@ fn is_box_new(func: &Expr) -> bool {
     let Expr::Path(path) = func else {
         return false;
     };
-    let segs: Vec<_> = path
+    let segs = path
         .path
         .segments
         .iter()
         .map(|s| s.ident.to_string())
-        .collect();
+        .collect::<Vec<_>>();
     matches!(
         segs.iter()
             .map(String::as_str)

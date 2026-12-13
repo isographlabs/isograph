@@ -454,12 +454,12 @@ fn field_argument_errors<TProfile: CompilationProfile>(
         return Vec::new();
     };
     let field_variables = declaration.declaration.variable_definitions.as_ref();
-    let declared: Vec<&str> = field_variables
+    let declared = field_variables
         .iter()
         .flat_map(|list| list.item.0.iter())
         .filter_map(|slot| slot.item.item.as_ref())
         .map(|variable| variable.item.name.item.0.item.0.lookup())
-        .collect();
+        .collect::<Vec<&str>>();
     let unknown = selection
         .arguments
         .iter()
@@ -635,13 +635,13 @@ fn missing_field_arguments<TProfile: CompilationProfile>(
     ) else {
         return Vec::new();
     };
-    let passed: Vec<&str> = selection
+    let passed = selection
         .arguments
         .iter()
         .flat_map(|arguments| arguments.item.0.iter())
         .filter_map(|slot| slot.item.item.as_ref())
         .map(|argument| argument.item.name.item.0.lookup())
-        .collect();
+        .collect::<Vec<&str>>();
     declaration
         .declaration
         .variable_definitions

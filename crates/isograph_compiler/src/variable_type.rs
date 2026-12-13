@@ -34,7 +34,7 @@ pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<Var
                 .iter()
                 .filter(|variant| matches!(variant.item, UnionVariant::Null(_)))
                 .count();
-            let non_nulls: Vec<NonNullUnionVariant<'_>> = union
+            let non_nulls = union
                 .0
                 .iter()
                 .filter_map(|variant| match variant.item.reference() {
@@ -42,7 +42,7 @@ pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<Var
                     UnionVariant::List(list) => NonNullUnionVariant::List(list).wrap_some(),
                     UnionVariant::Null(_) => None,
                 })
-                .collect();
+                .collect::<Vec<NonNullUnionVariant<'_>>>();
             match (null_count, non_nulls.as_slice()) {
                 (1, [variant]) => VariableType::Nullable(match variant {
                     NonNullUnionVariant::Named(named) => {

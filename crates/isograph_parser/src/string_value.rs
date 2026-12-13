@@ -37,7 +37,7 @@ fn clean_block_string(source: &str) -> String {
         formatted_lines.pop_back();
     }
 
-    let lines_vec: Vec<String> = formatted_lines.into_iter().collect();
+    let lines_vec = formatted_lines.into_iter().collect::<Vec<String>>();
     lines_vec.join("\n")
 }
 

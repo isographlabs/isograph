@@ -1162,11 +1162,11 @@ mod tests {
             result["capabilities"]["textDocumentSync"]["change"],
             serde_json::json!(1)
         );
-        let trigger_characters: Vec<String> = ('a'..='z')
+        let trigger_characters = ('a'..='z')
             .chain('A'..='Z')
             .chain(std::iter::once('_'))
             .map(String::from)
-            .collect();
+            .collect::<Vec<String>>();
         assert_eq!(trigger_characters.len(), 53);
         assert_eq!(
             result["capabilities"]["completionProvider"],

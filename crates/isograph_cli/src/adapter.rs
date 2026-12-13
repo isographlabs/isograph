@@ -505,7 +505,7 @@ pub(crate) mod tests {
     /// Applies `edits` as LSP specifies: every range is resolved against `source`, and the
     /// edits are applied from the last start to the first.
     pub(crate) fn apply_text_edits(source: &str, edits: &[lsp_types::TextEdit]) -> String {
-        let mut resolved: Vec<(usize, usize, &str)> = edits
+        let mut resolved = edits
             .iter()
             .map(|edit| {
                 (
@@ -514,7 +514,7 @@ pub(crate) mod tests {
                     edit.new_text.as_str(),
                 )
             })
-            .collect();
+            .collect::<Vec<(usize, usize, &str)>>();
         resolved.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
         resolved
             .into_iter()
@@ -529,7 +529,7 @@ pub(crate) mod tests {
         source: &str,
         edits: &[lsp_types::TextEdit],
     ) {
-        let mut ranges: Vec<(usize, usize)> = edits
+        let mut ranges = edits
             .iter()
             .map(|edit| {
                 (
@@ -537,7 +537,7 @@ pub(crate) mod tests {
                     byte_offset(source, edit.range.end),
                 )
             })
-            .collect();
+            .collect::<Vec<(usize, usize)>>();
         ranges.sort();
         for pair in ranges.windows(2) {
             assert!(pair[0].1 <= pair[1].0, "{pair:?} overlap in {source:?}");
@@ -829,7 +829,7 @@ pub(crate) mod tests {
     #[test]
     fn a_definition_range_comes_from_the_clients_buffer_of_the_defining_file() {
         let mut db = config_db();
-        let path: RelativePathToSourceFile = "src/Pet.ts".intern().to();
+        let path = "src/Pet.ts".intern().to::<RelativePathToSourceFile>();
         db.insert_disk_file(path, SOURCE_FILE, PET.to_owned());
         db.set_editor_buffer(client(), path, SOURCE_FILE, format!("\n{PET}"));
         let range_for = |client: ClientId| {

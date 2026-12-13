@@ -8,11 +8,11 @@ pub(crate) fn assert_semantic_tokens(
     actual: &[WithOptionalSpan<IsographSemanticToken>],
     expected: &[(IsographSemanticToken, &str)],
 ) {
-    let actual: Vec<_> = actual
+    let actual = actual
         .iter()
         .copied()
         .filter(|token| token.item != IsographSemanticToken::Comma)
-        .collect();
+        .collect::<Vec<_>>();
     let mut search_from = 0usize;
     let mut expected_tokens = Vec::with_capacity(expected.len());
     for &(role, pattern) in expected {

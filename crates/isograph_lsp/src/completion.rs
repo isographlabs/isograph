@@ -121,7 +121,7 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::ListLiteralValueSlot(_) => return None,
     };
     let entity = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
-    let selected: BTreeSet<SelectableName> = selection_set_path
+    let selected = selection_set_path
         .inner
         .0
         .iter()
@@ -131,7 +131,7 @@ fn completion_items<TProfile: CompilationProfile>(
                 .is_none_or(|under_caret| selection.item.name.location != under_caret.name.location)
         })
         .map(|selection| selection.item.name.item.0.unchecked_conversion())
-        .collect();
+        .collect::<BTreeSet<SelectableName>>();
     selectables_for_entity(db, client, entity)
         .as_ref()
         .ok()?

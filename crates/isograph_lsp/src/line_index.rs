@@ -62,10 +62,10 @@ impl LineIndex {
         let last = self
             .wide_chars
             .partition_point(|wide| wide.start + u32::from(wide.utf8_len) <= offset);
-        let narrowed: u32 = self.wide_chars[first..last]
+        let narrowed = self.wide_chars[first..last]
             .iter()
             .map(|wide| u32::from(wide.utf8_len - wide.utf16_len))
-            .sum();
+            .sum::<u32>();
         lsp_types::Position {
             line: line as u32,
             character: offset - line_start - narrowed,

@@ -131,7 +131,7 @@ pub fn start<TProfile: CompilationProfile>(
             paths.push(entry.path());
         },
     );
-    let boot: Vec<SourceFileEvent> = paths
+    let boot = paths
         .into_iter()
         .filter_map(|path| {
             categorize_file(path.reference(), globs.reference(), config_path).and_then(|kind| {
@@ -143,7 +143,7 @@ pub fn start<TProfile: CompilationProfile>(
                 }
             })
         })
-        .collect();
+        .collect::<Vec<SourceFileEvent>>();
     info!(n = boot.len(), "scan finished");
     StartedWatcher {
         watcher: Watcher {
@@ -312,7 +312,7 @@ fn categorize_and_filter_events(
             .wrap_vec()
             .wrap_some();
     }
-    let source_file_events: Vec<_> = events
+    let source_file_events = events
         .iter()
         .filter_map(|event| match event.kind {
             EventKind::Create(create_kind) => {
@@ -333,7 +333,7 @@ fn categorize_and_filter_events(
             }),
             _ => None,
         })
-        .collect();
+        .collect::<Vec<_>>();
     if source_file_events.is_empty() {
         None
     } else {

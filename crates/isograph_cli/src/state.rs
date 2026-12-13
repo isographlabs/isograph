@@ -293,11 +293,11 @@ pub(crate) fn intern_config_directory(
     let directory = config_path
         .parent()
         .expect("a config file path has a parent directory");
-    let interned: CurrentWorkingDirectory = directory
+    let interned = directory
         .to_str()
         .expect("the config directory is UTF-8")
         .intern()
-        .to();
+        .to::<CurrentWorkingDirectory>();
     state.set(interned);
 }
 

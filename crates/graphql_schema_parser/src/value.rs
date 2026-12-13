@@ -347,7 +347,7 @@ mod tests {
         let ConstantValue::List(items) = list.item else {
             panic!("the fixture is a list");
         };
-        let locations: Vec<_> = items.0.iter().map(|item| item.location).collect();
+        let locations = items.0.iter().map(|item| item.location).collect::<Vec<_>>();
         assert_eq!(locations, vec![span_of(text, "1"), span_of(text, "2")]);
         let string = "\"hi\"";
         assert_eq!(

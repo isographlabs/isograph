@@ -168,7 +168,7 @@ mod tests {
     }
 
     fn entity_named_error(db: &IsographDb<TestProfile>, name: &str) -> Option<Diagnostic> {
-        let name: EntityName = name.intern().to();
+        let name = name.intern().to::<EntityName>();
         entity_named(db, CLIENT, name).clone().err()
     }
 

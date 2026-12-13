@@ -603,13 +603,13 @@ mod validation_tests {
 
     #[test]
     fn each_message_names_the_reference() {
-        let messages: Vec<String> = errors_in(
+        let messages = errors_in(
             "iso(`field Ownr.a`) iso(`field Owner.b { nope, displayName { id } }`) iso(`entity Owner`)",
             &[],
         )
         .into_iter()
         .map(|(error, _)| error.to_string())
-        .collect();
+        .collect::<Vec<String>>();
         assert_eq!(
             messages,
             vec![
@@ -653,12 +653,12 @@ mod validation_tests {
             "src/a.ts",
             "export const x = iso(`field Ownr.x { ) }`)(() => 1)",
         )]);
-        let messages: Vec<String> = lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
+        let messages = lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
             .clone()
             .expect("the test inserted src/a.ts")
             .into_iter()
             .map(|diagnostic| diagnostic.message)
-            .collect();
+            .collect::<Vec<String>>();
         assert_eq!(
             messages,
             vec![

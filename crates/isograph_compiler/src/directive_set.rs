@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_variable_an_object_or_a_list_argument_is_an_error() {
-        let accepted: Vec<&str> = [
+        let accepted = [
             "@disposable(x: $v)",
             "@disposable(x: { a: 1 })",
             "@disposable(x: [1])",
@@ -242,7 +242,7 @@ mod tests {
             directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
                 .is_ok()
         })
-        .collect();
+        .collect::<Vec<&str>>();
         assert_eq!(accepted, Vec::<&str>::new());
     }
 
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_field_declaration_rejects_an_argument_an_unknown_or_a_repeated_directive() {
-        let accepted: Vec<&str> = [
+        let accepted = [
             "@disposable(x: 1)",
             "@disposable @disposable",
             "@updatable",
@@ -286,7 +286,7 @@ mod tests {
             directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
                 .is_ok()
         })
-        .collect();
+        .collect::<Vec<&str>>();
         assert_eq!(accepted, Vec::<&str>::new());
     }
 

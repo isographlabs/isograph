@@ -296,11 +296,11 @@ mod tests {
             let start = cursor.position();
             cursor.advance();
             cursor.advance();
-            let consumed: Vec<_> = cursor
+            let consumed = cursor
                 .consumed_since(start)
                 .iter()
                 .map(|token| token.location)
-                .collect();
+                .collect::<Vec<_>>();
             assert_eq!(consumed, vec![Span::new(0, 1), Span::new(2, 3)]);
             assert_eq!(cursor.span_since(start), Span::new(0, 3));
         });

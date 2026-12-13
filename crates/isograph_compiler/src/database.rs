@@ -225,13 +225,13 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         {
             return;
         }
-        let editor_buffer_ids: Vec<SourceId<EditorBuffer>> = self
+        let editor_buffer_ids = self
             .get_editor_buffer_map_mut()
             .tracked()
             .0
             .extract_if(|key, _| is_client(key))
             .map(|(_, editor_buffer_id)| editor_buffer_id)
-            .collect();
+            .collect::<Vec<SourceId<EditorBuffer>>>();
         for editor_buffer_id in editor_buffer_ids {
             self.remove(editor_buffer_id);
         }
@@ -277,13 +277,13 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 
     pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile) {
         let in_folder = |key: &RelativePathToSourceFile| key.as_ref().starts_with(path.as_ref());
-        let ids: Vec<_> = self
+        let ids = self
             .get_disk_file_map_mut()
             .tracked()
             .0
             .extract_if(|key, _| in_folder(key))
             .map(|(_, source_id)| source_id)
-            .collect();
+            .collect::<Vec<_>>();
         for source_id in ids {
             self.remove(source_id);
         }

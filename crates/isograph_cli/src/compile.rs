@@ -104,19 +104,22 @@ impl ArtifactFiles {
     /// with the writes and the deletes in path order. `None` when nothing changes. A text is
     /// copied only when it differs from the text `self` holds for its path.
     pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let mut writes: Vec<(ArtifactPath, String)> = next
+        let mut writes = next
             .iter()
             .filter(|(path, text)| self.0.get(path) != text.wrap_some())
             .map(|artifact| artifact.dereference().clone())
-            .collect();
+            .collect::<Vec<(ArtifactPath, String)>>();
         writes.sort_by(|(a, _), (b, _)| a.cmp(b));
-        let next_paths: BTreeSet<&ArtifactPath> = next.iter().map(|(path, _)| path).collect();
-        let deletes: Vec<ArtifactPath> = self
+        let next_paths = next
+            .iter()
+            .map(|(path, _)| path)
+            .collect::<BTreeSet<&ArtifactPath>>();
+        let deletes = self
             .0
             .keys()
             .filter(|path| !next_paths.contains(path))
             .cloned()
-            .collect();
+            .collect::<Vec<ArtifactPath>>();
         if writes.is_empty() && deletes.is_empty() {
             return None;
         }
@@ -141,7 +144,10 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             file_reports(input.db, input.client, path, errors)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut reports: Vec<CompilerErrorReport> = per_file.into_iter().flatten().collect();
+    let mut reports = per_file
+        .into_iter()
+        .flatten()
+        .collect::<Vec<CompilerErrorReport>>();
     reports.sort_by(|a, b| {
         a.path
             .cmp(b.path.reference())
@@ -326,10 +332,10 @@ mod tests {
             "/tmp/proj/src/a.ts",
             &format!("{BROKEN}\n\n{BROKEN}"),
         );
-        let mut positions: Vec<(PathBuf, u32)> = errors(state.reference())
+        let mut positions = errors(state.reference())
             .into_iter()
             .map(|report| (report.path, report.range.start.line))
-            .collect();
+            .collect::<Vec<(PathBuf, u32)>>();
         positions.dedup();
         assert_eq!(
             positions,

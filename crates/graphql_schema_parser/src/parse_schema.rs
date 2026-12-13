@@ -1238,10 +1238,10 @@ mod tests {
     #[test]
     fn an_enum_has_its_values() {
         let values = enum_values("enum Status { AVAILABLE SOLD }");
-        let names: Vec<_> = values
+        let names = values
             .iter()
             .map(|value| intern::Lookup::lookup(value.item.value.item.0))
-            .collect();
+            .collect::<Vec<_>>();
         assert_eq!(names, vec!["AVAILABLE", "SOLD"]);
         let described = enum_values("enum Status { \"on sale\" AVAILABLE @deprecated }");
         assert_eq!(described.len(), 1);

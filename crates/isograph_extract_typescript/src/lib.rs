@@ -1327,10 +1327,10 @@ iso(`entrypoint Query.HomeRoute`)";
             format!("{first}{separator}iso(` `)").as_str(),
         );
         let second_start = (first.len() + separator.len() + "iso(`".len()) as u32;
-        let expected: Vec<_> = shifted_parse_errors("entrypoint", "iso(`".len() as u32)
+        let expected = shifted_parse_errors("entrypoint", "iso(`".len() as u32)
             .into_iter()
             .chain(shifted_parse_errors(" ", second_start))
-            .collect();
+            .collect::<Vec<_>>();
         assert!(
             expected
                 .iter()
