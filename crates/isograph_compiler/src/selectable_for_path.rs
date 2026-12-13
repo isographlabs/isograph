@@ -55,16 +55,19 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
 
 /// The entity selections under a selection of `selectable` select on.
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
-    selectable.target_entity().ok_or_else(|| {
-        Diagnostic::new(
-            SelectionSetOnFieldWithoutTargetError(SelectableKey {
-                entity: selectable.parent_entity,
-                selectable: selectable.name,
-            })
-            .to_string(),
-            None,
-        )
-    })
+    selectable
+        .target_entity()
+        .ok_or_else(|| {
+            Diagnostic::new(
+                SelectionSetOnFieldWithoutTargetError(SelectableKey {
+                    entity: selectable.parent_entity,
+                    selectable: selectable.name,
+                })
+                .to_string(),
+                None,
+            )
+        })?
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
 /// The selectable that the entrypoint or selectable declaration at the parent of

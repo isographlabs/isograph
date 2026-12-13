@@ -105,6 +105,11 @@ pub enum DuplicateDefinitionError {
 #[error("Field `{}.{}` has no target to select into.", .0.entity, .0.selectable)]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 
+/// The type after `to` in the declaration of this field did not parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("The `to` type of `{0}` did not parse.")]
+pub struct UnparsedTargetTypeError(pub SelectableKey);
+
 /// The identity of a selectable: its parent entity and its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{entity}.{selectable}")]
@@ -395,7 +400,9 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             .with_span(nested.location),
                         )
                         .boxed(),
-                        (Some(nested), Some(target)) => {
+                        // The parse error of the declaration of the field reports this.
+                        (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
+                        (Some(nested), Some(Ok(target))) => {
                             selection_set_errors(db, client, variables, nested, target)
                         }
                     };

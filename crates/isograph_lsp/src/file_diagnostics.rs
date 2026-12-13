@@ -465,6 +465,22 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_selection_set_under_a_field_whose_to_type_did_not_parse_is_no_validation_error() {
+        let query = "iso(`entity Query`) iso(`field Query.a to [!]`)";
+        assert_eq!(
+            errors_in(
+                "iso(`field Query.x { a { id } }`)",
+                &[("src/Query.ts", query)]
+            ),
+            vec![]
+        );
+        assert_eq!(
+            errors_of(&db_with(&[("src/Query.ts", query)]), "src/Query.ts", query),
+            vec![]
+        );
+    }
+
+    #[test]
     fn a_selection_through_to_selects_on_the_target() {
         let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner! { id }`) iso(`field Pet.id`)";
         assert_eq!(
