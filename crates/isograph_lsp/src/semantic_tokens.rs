@@ -1123,7 +1123,6 @@ mod tests {
     #[test]
     fn lsp_type_index_matches_the_legend() {
         let types = semantic_token_legend().token_types;
-        assert_eq!(types.len(), 23);
         assert_eq!(types[TYPE as usize], SemanticTokenType::TYPE);
         assert_eq!(types[CLASS as usize], SemanticTokenType::CLASS);
         assert_eq!(

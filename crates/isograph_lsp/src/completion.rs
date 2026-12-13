@@ -216,16 +216,21 @@ mod tests {
         )
     }
 
+    /// The labels of the completion items at the `|` in `marked`, sorted. Completion
+    /// promises no order of its items.
     fn labels_at(marked: &str) -> Option<Vec<String>> {
-        items_at(marked).map(|items| items.into_iter().map(|item| item.label).collect())
+        items_at(marked).map(|items| sorted(items.into_iter().map(|item| item.label)))
     }
 
+    /// `names`, sorted.
     fn labels(names: &[&str]) -> Option<Vec<String>> {
-        names
-            .iter()
-            .map(|name| name.dereference().to_owned())
-            .collect::<Vec<_>>()
-            .wrap_some()
+        sorted(names.iter().map(|name| name.dereference().to_owned())).wrap_some()
+    }
+
+    fn sorted(labels: impl Iterator<Item = String>) -> Vec<String> {
+        let mut labels = labels.collect::<Vec<_>>();
+        labels.sort();
+        labels
     }
 
     #[test]
@@ -385,19 +390,22 @@ mod tests {
             completion_at_lsp_position(&db, client(), path("src/x.ts"), Position::new(0, caret))
                 .expect("the caret is in a literal");
         assert_eq!(
+            sorted(items.iter().map(|item| item.label.clone())).wrap_some(),
+            labels(&["a", "b", "card"])
+        );
+        let item = |label: &str| {
             items
                 .iter()
-                .map(|item| item.label.as_str())
-                .collect::<Vec<_>>(),
-            vec!["a", "b", "card"]
-        );
-        let a = &items[0];
+                .find(|item| item.label == label)
+                .expect("the label is offered")
+        };
+        let a = item("a");
         assert_eq!(a.detail, "Pet".to_owned().wrap_some());
         assert_eq!(
             a.documentation,
             lsp_types::Documentation::String("Once.".to_owned()).wrap_some()
         );
-        let b = &items[1];
+        let b = item("b");
         assert_eq!(b.kind, lsp_types::CompletionItemKind::FIELD.wrap_some());
         assert_eq!(b.detail, None);
         assert_eq!(b.documentation, None);
