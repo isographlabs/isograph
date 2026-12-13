@@ -885,8 +885,16 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         "export const HomeTest = iso(`entrypoint Query.HomeTest`)\n",
     )
     .expect("a test can write Home.test.ts");
-    std::thread::sleep(Duration::from_millis(500));
-    let log = daemon.log_text();
+    // The daemon logs Later.ts after it handles the two files written before it.
+    std::fs::write(
+        src.join("Later.ts"),
+        "export const Later = iso(`entrypoint Query.Later`)\n",
+    )
+    .expect("a test can write Later.ts");
+    let log = poll(|| {
+        let log = daemon.log_text();
+        log.contains("Later.ts").then_some(log)
+    });
     assert!(!log.contains("skip.rs"), "skip.rs should not intern: {log}");
     assert!(
         !log.contains("Home.test.ts"),
