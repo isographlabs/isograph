@@ -1,10 +1,11 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
-use common_lang_types::ConstExportName;
+use common_lang_types::{ConstExportName, DiagnosticResult};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArtifactPath, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
+    IsoLiteralStartIndex, IsographDb,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
@@ -13,7 +14,6 @@ use prelude::Postfix;
 use regex::Regex;
 use span::{Span, WithSpanPostfix};
 use thiserror::Error;
-pub use typescript_artifacts::ArtifactFormatError;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -64,7 +64,6 @@ static EXTRACT_ISO_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
     type Error = TypeScriptHostError;
-    type GenerationError = Box<ArtifactFormatError>;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>> {
         EXTRACT_ISO_LITERAL
@@ -96,8 +95,11 @@ impl HostLanguage for TypeScriptHostLanguage {
             .collect()
     }
 
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Box<ArtifactFormatError>> {
-        typescript_artifacts::generate_artifacts()
+    fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        _client: ClientId,
+    ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
+        typescript_artifacts::generate_artifacts(db)
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {

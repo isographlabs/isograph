@@ -1,10 +1,13 @@
-use isograph_compiler::ArtifactPath;
+use common_lang_types::DiagnosticResult;
+use isograph_compiler::{ArtifactPath, CompilationProfile, IsographDb};
+use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::module::{
     FunctionParam, FunctionSignature, FunctionType, ThrowingFunction, TypeAlias, TypeParam,
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
+use crate::printed;
 
 const ISO_TS: &str = "iso.ts";
 
@@ -14,8 +17,16 @@ const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Eith
     transform was not set up, or it failed to identify this call site. Make sure it is being \
     used verbatim as `iso`.";
 
+/// `iso.ts`.
+#[memo]
+pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
+    _db: &IsographDb<TProfile>,
+) -> DiagnosticResult<(ArtifactPath, String)> {
+    printed(iso_module())
+}
+
 /// `iso.ts`: `IdentityWithParam`, and one `iso` whose literal's resolver takes `any`.
-pub(crate) fn iso_module() -> TypeScriptModule {
+fn iso_module() -> TypeScriptModule {
     TypeScriptModule {
         path: ArtifactPath(ISO_TS.to_owned()),
         items: vec![

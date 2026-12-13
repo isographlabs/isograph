@@ -1,10 +1,11 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
+use common_lang_types::DiagnosticResult;
 use isograph_parser::ParsedIsoLiteral;
 use span::WithSpan;
 
-use crate::ArtifactPath;
+use crate::{ArtifactPath, ClientId, IsographDb};
 
 /// Byte offset of the iso literal text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -64,8 +65,6 @@ pub enum IncludeFile {
 pub trait HostLanguage: Send + Sync + Sized + 'static {
     type Error: std::fmt::Display + std::error::Error + Clone + PartialEq + Eq + 'static;
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
-    /// An artifact this host language cannot print.
-    type GenerationError: std::fmt::Display + std::error::Error + 'static;
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>>;
 
@@ -77,8 +76,12 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithSpan<Self::Error>>;
 
-    /// The path and text of every artifact.
-    fn generate_artifacts() -> Result<Vec<(ArtifactPath, String)>, Self::GenerationError>;
+    /// The path and text of every artifact of the source files `client` reads, each borrowed
+    /// from the result of the memo that made it. `Err` when any one artifact cannot be made.
+    fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 }
 
 /// One choice of host language. A binary names one.

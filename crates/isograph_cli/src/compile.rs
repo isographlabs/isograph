@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -73,7 +74,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
 }
 
 /// The write of every artifact whose text differs from the artifact folder's. No effects when
-/// the config has no `output_directory`, when an artifact cannot be printed, or when nothing
+/// the config has no `output_directory`, when an artifact cannot be made, or when nothing
 /// changed.
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
@@ -81,15 +82,16 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     let Some(folder) = state.artifact_folder.clone() else {
         return no_effects();
     };
-    let Some(files) = TProfile::HostLanguage::generate_artifacts()
-        .map_err(|error| tracing::error!(%error, "artifacts not written"))
+    let client = state.compile_input().client;
+    let Some(files) = TProfile::HostLanguage::generate_artifacts(state.db.reference(), client)
+        .map_err(|error| tracing::error!(error = %error.0.message, "artifacts not written"))
         .ok()
     else {
         return no_effects();
     };
     state
         .artifact_files
-        .replace(ArtifactFiles(files.into_iter().collect()))
+        .replace(files.as_slice())
         .map(|changes| {
             IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
         })
@@ -98,26 +100,28 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 }
 
 impl ArtifactFiles {
-    /// Records `next` as the artifact folder's files and returns how the folder must change.
-    /// `None` when nothing changes.
-    pub(crate) fn replace(&mut self, next: ArtifactFiles) -> Option<ArtifactChanges> {
-        let previous = std::mem::replace(self, next);
-        let writes: Vec<(ArtifactPath, String)> = self
-            .0
+    /// Records `next` as the artifact folder's files and returns how the folder must change,
+    /// with the writes and the deletes in path order. `None` when nothing changes. A text is
+    /// copied only when it differs from the text `self` holds for its path.
+    pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
+        let mut writes: Vec<(ArtifactPath, String)> = next
             .iter()
-            .filter(|(path, text)| {
-                previous.0.get(path.dereference()) != text.dereference().wrap_some()
-            })
-            .map(|(path, text)| (path.clone(), text.clone()))
+            .filter(|(path, text)| self.0.get(path) != text.wrap_some())
+            .map(|artifact| artifact.dereference().clone())
             .collect();
-        let deletes: Vec<ArtifactPath> = previous
+        writes.sort_by(|(a, _), (b, _)| a.cmp(b));
+        let next_paths: BTreeSet<&ArtifactPath> = next.iter().map(|(path, _)| path).collect();
+        let deletes: Vec<ArtifactPath> = self
             .0
-            .into_keys()
-            .filter(|path| !self.0.contains_key(path))
+            .keys()
+            .filter(|path| !next_paths.contains(path))
+            .cloned()
             .collect();
         if writes.is_empty() && deletes.is_empty() {
             return None;
         }
+        self.0.retain(|path, _| next_paths.contains(path));
+        self.0.extend(writes.iter().cloned());
         ArtifactChanges { writes, deletes }.wrap_some()
     }
 }
