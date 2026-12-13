@@ -17,6 +17,8 @@ use crate::watch::ProjectGlobs;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum UriPathError {
+    #[error("{0}")]
+    InvalidUrl(#[from] url::ParseError),
     #[error("the URI is not a file URI")]
     NotAFileUri,
     #[error("CurrentWorkingDirectory is not interned")]
@@ -343,15 +345,17 @@ fn normalize_lexically(path: &Path) -> PathBuf {
         })
 }
 
-fn file_path(uri: &lsp_types::Uri) -> Option<std::path::PathBuf> {
-    url::Url::parse(uri.as_str()).ok()?.to_file_path().ok()
+fn file_path(uri: &lsp_types::Uri) -> Result<PathBuf, UriPathError> {
+    url::Url::parse(uri.as_str())?
+        .to_file_path()
+        .map_err(|()| UriPathError::NotAFileUri)
 }
 
 pub(crate) fn relative_from_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     uri: &lsp_types::Uri,
 ) -> Result<RelativePathToSourceFile, UriPathError> {
-    let absolute = file_path(uri).ok_or(UriPathError::NotAFileUri)?;
+    let absolute = file_path(uri)?;
     let cwd = db
         .get_singleton::<CurrentWorkingDirectory>()
         .ok_or(UriPathError::MissingWorkingDirectory)?
@@ -362,7 +366,7 @@ pub(crate) fn relative_from_uri<TProfile: CompilationProfile>(
 
 fn lsp_error(error: UriPathError) -> LSPRuntimeError {
     match error {
-        UriPathError::NotAFileUri => LSPRuntimeError::ExpectedError,
+        UriPathError::InvalidUrl(_) | UriPathError::NotAFileUri => LSPRuntimeError::ExpectedError,
         UriPathError::MissingWorkingDirectory | UriPathError::Relative(_) => {
             LSPRuntimeError::UnexpectedError(error.to_string())
         }
@@ -425,7 +429,8 @@ pub(crate) mod tests {
     use prelude::Postfix;
 
     use super::{
-        PathUriError, definition_lsp_location, format_iso_literals, relative_from_uri, uri_for_path,
+        PathUriError, UriPathError, definition_lsp_location, file_path, format_iso_literals,
+        relative_from_uri, uri_for_path,
     };
     use crate::state::intern_config_directory;
 
@@ -783,6 +788,38 @@ pub(crate) mod tests {
         assert_eq!(
             uri_for_path(db.reference(), "src/a.ts".intern().to()),
             PathUriError::MissingWorkingDirectory.wrap_err()
+        );
+    }
+
+    fn file_path_of(uri: &str) -> Result<std::path::PathBuf, UriPathError> {
+        file_path(
+            uri.parse::<lsp_types::Uri>()
+                .expect("the test passes a URI reference")
+                .reference(),
+        )
+    }
+
+    #[test]
+    fn file_path_of_a_file_uri_is_its_path() {
+        assert_eq!(
+            file_path_of("file:///tmp/proj/src/a.ts"),
+            std::path::PathBuf::from("/tmp/proj/src/a.ts").wrap_ok()
+        );
+    }
+
+    #[test]
+    fn file_path_of_a_relative_reference_is_invalid_url() {
+        assert_eq!(
+            file_path_of("src/a.ts"),
+            UriPathError::InvalidUrl(url::ParseError::RelativeUrlWithoutBase).wrap_err()
+        );
+    }
+
+    #[test]
+    fn file_path_of_an_https_uri_is_not_a_file_uri() {
+        assert_eq!(
+            file_path_of("https://example.com/src/a.ts"),
+            UriPathError::NotAFileUri.wrap_err()
         );
     }
 
