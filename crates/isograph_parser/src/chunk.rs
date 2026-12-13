@@ -615,7 +615,7 @@ mod tests {
     };
     use BracketKind::Brace;
     use Expectation::Separator;
-    use NonBracketTokenKind::{Identifier, Period};
+    use NonBracketTokenKind::{Comma, Identifier, LineBreak, Period};
 
     fn tree(literal: &str) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
         match_brackets(tokenize(literal), literal.len() as u32)
@@ -654,6 +654,27 @@ mod tests {
 
     fn content_item(chunk: &Chunk, index: usize) -> &ChunkContentItem {
         chunk.contents[index].item.reference()
+    }
+
+    /// The kind of each item at the root of `chunked`, each a token outside every group.
+    fn root_kinds(chunked: &WithSpan<ChunkedRoot>) -> Vec<NonBracketTokenKind> {
+        chunked
+            .item
+            .0
+            .iter()
+            .map(|item| as_non_bracket(item.item.reference()).0)
+            .collect()
+    }
+
+    /// The text of each chunk of `group`'s interior in `literal`, separator included.
+    fn rendered_chunks<'a>(literal: &'a str, group: &ChunkedGroup) -> Vec<&'a str> {
+        group
+            .children
+            .item
+            .0
+            .iter()
+            .map(|chunk| render_chunk(literal, chunk.item.reference()))
+            .collect()
     }
 
     fn as_group(item: &ChunkContentItem) -> &ChunkedGroup {
@@ -739,7 +760,12 @@ mod tests {
     fn captured_line_breaks_make_no_chunk() {
         let text = "\n\na, b\n";
         let tree = chunked(text);
-        assert_eq!(tree.item.0.len(), 6);
+        assert_eq!(
+            root_kinds(tree.reference()),
+            vec![
+                LineBreak, LineBreak, Identifier, Comma, Identifier, LineBreak
+            ]
+        );
         assert_eq!(tree.location, Span::from_usize(0, text.len()));
 
         let interior = "foo {\n bar\n}";
@@ -774,7 +800,10 @@ mod tests {
         let text = "a,\n\n,b";
         let (chunked, errors) = chunked_with_commas(text);
         assert_eq!(errors, vec![]);
-        assert_eq!(chunked.item.0.len(), 6);
+        assert_eq!(
+            root_kinds(chunked.reference()),
+            vec![Identifier, Comma, LineBreak, LineBreak, Comma, Identifier]
+        );
     }
 
     #[test]
@@ -782,7 +811,10 @@ mod tests {
         let text = "a,,\nb";
         let (chunked, errors) = chunked_with_commas(text);
         assert_eq!(errors, vec![]);
-        assert_eq!(chunked.item.0.len(), 5);
+        assert_eq!(
+            root_kinds(chunked.reference()),
+            vec![Identifier, Comma, Comma, LineBreak, Identifier]
+        );
         match chunked.resolve((), span_of(text, "\n")) {
             IsographResolutionNode::NonBracketToken(token) => {
                 assert_eq!(token.inner.0, NonBracketTokenKind::LineBreak);
@@ -800,7 +832,10 @@ mod tests {
         let text = ",,a";
         let (chunked, errors) = chunked_with_commas(text);
         assert_eq!(errors, vec![]);
-        assert_eq!(chunked.item.0.len(), 3);
+        assert_eq!(
+            root_kinds(chunked.reference()),
+            vec![Comma, Comma, Identifier]
+        );
     }
 
     #[test]
@@ -808,7 +843,10 @@ mod tests {
         let text = "a, ,";
         let (chunked, errors) = chunked_with_commas(text);
         assert_eq!(errors, vec![]);
-        assert_eq!(chunked.item.0.len(), 3);
+        assert_eq!(
+            root_kinds(chunked.reference()),
+            vec![Identifier, Comma, Comma]
+        );
     }
 
     #[test]
@@ -846,7 +884,7 @@ mod tests {
         let text = "foo { a, }";
         let chunked = chunked(text);
         let brace = as_group(&chunked.item.0[1].item);
-        assert_eq!(brace.children.item.0.len(), 1);
+        assert_eq!(rendered_chunks(text, brace), "a,".wrap_vec());
     }
 
     #[test]
@@ -854,12 +892,12 @@ mod tests {
         let text = "{ a, b }";
         let comma = chunked(text);
         let brace = as_group(&comma.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 2);
+        assert_eq!(rendered_chunks(text, brace), vec!["a,", "b"]);
 
         let text = "{ a\nb }";
         let linebreak = chunked(text);
         let brace = as_group(&linebreak.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 2);
+        assert_eq!(rendered_chunks(text, brace), vec!["a\n", "b"]);
     }
 
     #[test]
