@@ -338,6 +338,39 @@ mod validation_tests {
         );
     }
 
+    #[test]
+    fn an_unknown_argument_is_not_reported_while_a_declared_variable_does_not_parse() {
+        let unknown = |field: &str, argument: &str| {
+            (
+                ValidationError::UnknownFieldArgument(isograph_compiler::UnknownFieldArgument {
+                    field: key("Owner", field),
+                    argument: argument.intern().to(),
+                }),
+                argument.to_owned(),
+            )
+        };
+        let fields = (
+            "src/Fields.ts",
+            "iso(`field Owner.whole($x: Int!)`) iso(`field Owner.empty()`) iso(`field Owner.partial($x: Int!, $y Int!)`) iso(`field Owner.failed($y Int!)`)",
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { whole(x: 1, y: 2) }`)", &[fields]),
+            unknown("whole", "y").wrap_vec()
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { empty(y: 2) }`)", &[fields]),
+            unknown("empty", "y").wrap_vec()
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { partial(x: 1, y: 2) }`)", &[fields]),
+            vec![]
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.a { failed(y: 2) }`)", &[fields]),
+            vec![]
+        );
+    }
+
     const ARGUMENT_FIELDS: (&str, &str) = (
         "src/Arguments.ts",
         "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
