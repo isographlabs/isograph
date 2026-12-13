@@ -103,7 +103,9 @@ fn walk_markdown(dir: &Path, hits: &mut Vec<String>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|e| e == "md") {
+        if path.is_dir() {
+            walk_markdown(path.reference(), hits);
+        } else if path.extension().is_some_and(|e| e == "md") {
             lint_markdown_file(path.reference(), hits);
         }
     }
