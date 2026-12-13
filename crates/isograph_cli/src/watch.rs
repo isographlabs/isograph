@@ -191,11 +191,11 @@ pub fn apply<TProfile: CompilationProfile>(
     }
 }
 
-/// The config's `source_files` globs, and the artifact folder the watcher skips.
 #[derive(Clone)]
 pub(crate) struct ProjectGlobs {
     source_files: Globs,
-    /// `<output_directory>/__isograph`, or `__isograph` when the config has none.
+    /// This is `<output_directory>/__isograph`, or `__isograph` when the config has no
+    /// `output_directory`.
     artifact_folder: PathBuf,
 }
 
@@ -213,17 +213,15 @@ impl ProjectGlobs {
         .wrap_ok()
     }
 
-    /// The artifact folder, relative to the config's directory.
+    /// The folder is relative to the config's directory.
     pub(crate) fn artifact_folder(&self) -> &Path {
         self.artifact_folder.as_path()
     }
 
-    /// `path` is inside the artifact folder.
     fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
         path.starts_with(config_directory.join(self.artifact_folder.reference()))
     }
 
-    /// Matches `source_files` and the host language includes it.
     pub(crate) fn should_include_source_file<TProfile: CompilationProfile>(
         &self,
         relative: &Path,
@@ -234,7 +232,6 @@ impl ProjectGlobs {
         TProfile::HostLanguage::should_include_source_file(relative)
     }
 
-    /// Which of the config's file lists `relative` belongs to.
     pub(crate) fn membership<TProfile: CompilationProfile>(
         &self,
         relative: &Path,
@@ -245,7 +242,8 @@ impl ProjectGlobs {
     }
 }
 
-/// Include and `!`-exclude globs; the last match wins.
+/// A list of include globs and `!` exclude globs, in which the last pattern that matches a path
+/// decides.
 #[derive(Clone)]
 pub(crate) struct Globs {
     patterns: Vec<GlobPattern>,
@@ -284,7 +282,6 @@ impl Globs {
         Globs { patterns }.wrap_ok()
     }
 
-    /// The last pattern that matches decides.
     pub(crate) fn contains(&self, relative: &Path) -> bool {
         let last_match = self
             .patterns
@@ -571,17 +568,16 @@ fn post_file<TProfile: CompilationProfile>(
     }
 }
 
-/// Why the text of a path could not be read.
 #[derive(Debug, thiserror::Error)]
 enum ReadFileError {
-    /// Nothing exists at the path.
     #[error("{} does not exist", .0.display())]
     NotFound(PathBuf),
     #[error("{0}")]
     Unreadable(UnreadableFileError),
 }
 
-/// An I/O error other than `NotFound` on a path, which leaves open whether a file is there.
+/// An I/O error other than `NotFound`, after which it is unknown whether a file exists at the
+/// path.
 #[derive(Debug, thiserror::Error)]
 #[error("could not read {}: {error}", .path.display())]
 struct UnreadableFileError {
@@ -607,7 +603,7 @@ fn warn_unreadable(error: UnreadableFileError) {
     );
 }
 
-/// The canonical path and the text of `path`. `None` when `path` is not a source file.
+/// Returns `None` when `path` is not a source file.
 fn read_source_file<TProfile: CompilationProfile>(
     config_directory: &Path,
     globs: &ProjectGlobs,
@@ -640,8 +636,8 @@ fn read_source_file<TProfile: CompilationProfile>(
     (path, contents).wrap_some().wrap_ok()
 }
 
-/// The path to post as gone for `path`: its canonical path, or `path` itself when nothing
-/// exists there and it is absolute. `None` when it is relative or not UTF-8.
+/// Returns the canonical path of `path`, or `path` itself when nothing exists there and `path`
+/// is absolute. Returns `None` when `path` is relative or not UTF-8.
 fn gone_path(path: &Path) -> Result<Option<PathBuf>, UnreadableFileError> {
     let path = match path.canonicalize() {
         Ok(path) => path.wrap_some(),
@@ -830,8 +826,9 @@ mod tests {
             }
         }
 
-        /// The disk changes `apply` posts for `events`, without handling them. `apply` sends on
-        /// an unbounded channel before it returns, so every change it posts is already queued.
+        /// Returns the disk changes that `apply` sends for `events`, without handling them.
+        /// `apply` sends on an unbounded channel before it returns, so every change is already
+        /// queued.
         fn posted(&mut self, events: Vec<super::SourceFileEvent>) -> Vec<DiskChanged> {
             apply::<InHostProfile>(
                 self.event_tx.reference(),

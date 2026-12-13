@@ -28,9 +28,9 @@ mod watch;
 mod write_artifacts;
 
 pub fn run<TProfile: CompilationProfile>() -> ExitCode {
-    // First, so `--help` prints and a bad flag exits before the lock is taken.
-    // The matches are kept beside the parse because `run_lifecycle_verb` reads what was written
-    // from them, to forward to the daemon it spawns.
+    // The arguments are parsed first, so `--help` prints and a bad flag exits before the lock
+    // is taken. The matches are kept next to the parsed `Cli` because `run_lifecycle_verb` reads
+    // the arguments as written from the matches and forwards them to the daemon that it spawns.
     let matches = Cli::<TProfile>::command().get_matches();
     let cli = Cli::<TProfile>::from_arg_matches(matches.reference())
         .expect("the derived type matches the command it derived");
