@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
-use common_lang_types::{ConstExportName, DiagnosticResult};
+use common_lang_types::DiagnosticResult;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
@@ -14,28 +14,10 @@ use prelude::Postfix;
 use regex::Regex;
 use span::{Span, WithSpanPostfix};
 use thiserror::Error;
+pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct TypeScriptLiteralContext {
-    pub const_export_name: Option<ConstExportName>,
-    pub call: IsoCall,
-    pub associated_js_function: AssociatedJsFunction,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum IsoCall {
-    FunctionCall,
-    TaggedTemplate,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum AssociatedJsFunction {
-    Present,
-    Absent,
-}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 pub enum TypeScriptHostError {
