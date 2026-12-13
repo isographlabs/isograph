@@ -5,7 +5,7 @@ use swc_core::{
     common::{FileName, SyntaxContext, errors::HANDLER},
     ecma::{
         ast::{EsVersion, Program},
-        parser::{EsSyntax, Syntax, parse_file_as_module},
+        parser::{EsSyntax, Syntax, TsSyntax, parse_file_as_module},
         transforms::testing::test_transform,
     },
     testing::Tester,
@@ -40,12 +40,23 @@ fn assert_transform(
     input: &str,
     expected: &str,
 ) {
+    assert_transform_with_syntax(syntax(), config, file, source_type, input, expected);
+}
+
+fn assert_transform_with_syntax(
+    syntax: Syntax,
+    config: &ProjectConfig,
+    file: &str,
+    source_type: SourceType,
+    input: &str,
+    expected: &str,
+) {
     let is_module = match source_type {
         SourceType::Module => true,
         SourceType::Script => false,
     };
     test_transform(
-        syntax(),
+        syntax,
         is_module.wrap_some(),
         |_| {
             compile_iso_literal_visitor(
@@ -297,16 +308,16 @@ const a = _Query__HomeRoute;
 }
 
 #[test]
-fn an_entity_literal_becomes_undefined() {
+fn a_called_entity_literal_becomes_undefined() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Module,
         r#"
-iso(`entity Owner`);
+iso(`entity Owner`)();
 const a = iso(`
   entity Owner
-`);
+`)();
 "#,
         r#"
 void 0;
@@ -316,22 +327,67 @@ const a = void 0;
 }
 
 #[test]
-fn an_entity_literal_in_a_script_becomes_undefined() {
+fn a_called_entity_literal_with_a_backing_type_becomes_undefined() {
+    assert_transform_with_syntax(
+        Syntax::Typescript(TsSyntax::default()),
+        no_output_directory().reference(),
+        "/project/src/components/HomeRoute.ts",
+        SourceType::Module,
+        "export const Owner = iso(`entity Owner`)<{ readonly id: string }>();",
+        "export const Owner = void 0;",
+    );
+}
+
+#[test]
+fn a_called_entity_literal_in_a_script_becomes_undefined() {
     assert_transform(
         no_output_directory().reference(),
         FILE,
         SourceType::Script,
-        "iso(`entity Owner`);",
+        "iso(`entity Owner`)();",
         "void 0;",
     );
 }
 
 #[test]
-fn a_called_entity_literal_is_an_error() {
-    let errors = transform_errors("const a = iso(`entity Owner`)(f);");
+fn an_entity_literal_that_is_not_called_with_no_arguments_is_an_error() {
+    let message = "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().";
     assert_eq!(
-        errors,
-        ["Invalid iso tag usage. An entity literal cannot be called."]
+        transform_errors("const a = iso(`entity Owner`);"),
+        [message]
+    );
+    assert_eq!(
+        transform_errors("const a = iso(`entity Owner`)(f);"),
+        [message]
+    );
+}
+
+#[test]
+fn a_called_entrypoint_in_a_module_stays_a_call_of_the_import() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "const a = iso(`entrypoint Query.HomeRoute`)(record, iso(`entrypoint Query.Other`));",
+        r#"
+import _Query__HomeRoute from "../../__isograph/Query/HomeRoute/entrypoint.ts";
+import _Query__Other from "../../__isograph/Query/Other/entrypoint.ts";
+
+const a = _Query__HomeRoute(record, _Query__Other);
+"#,
+    );
+}
+
+#[test]
+fn a_called_entrypoint_in_a_script_stays_a_call_of_the_require() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Script,
+        "const a = iso(`entrypoint Query.HomeRoute`)(record);",
+        r#"
+const a = require("../../__isograph/Query/HomeRoute/entrypoint.ts").default(record);
+"#,
     );
 }
 
