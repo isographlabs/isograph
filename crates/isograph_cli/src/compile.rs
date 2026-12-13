@@ -157,28 +157,31 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
 }
 
 /// The reports of `errors`, the errors of `path`.
-fn file_reports<TProfile: CompilationProfile, TError: std::fmt::Display>(
-    db: &IsographDb<TProfile>,
+fn file_reports<'a, TProfile: CompilationProfile, TError: std::fmt::Display>(
+    db: &'a IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &[WithSpan<TError>],
-) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
-    if errors.is_empty() {
-        return Vec::new().wrap_ok();
-    }
-    let line_index = isograph_lsp::line_index(db, client, path)
-        .as_ref()
-        .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
-    let absolute = crate::adapter::absolute_path(db, path)
-        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
-    errors
-        .iter()
-        .map(|error| CompilerErrorReport {
-            path: absolute.clone(),
-            range: line_index.range(error.location),
-            message: error.item.to_string(),
+    errors: &'a [WithSpan<TError>],
+) -> Result<impl Iterator<Item = CompilerErrorReport> + 'a, ProjectErrorsError> {
+    let located = if errors.is_empty() {
+        None
+    } else {
+        let line_index = isograph_lsp::line_index(db, client, path)
+            .as_ref()
+            .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
+        let absolute = crate::adapter::absolute_path(db, path)
+            .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+        (line_index, absolute).wrap_some()
+    };
+    located
+        .into_iter()
+        .flat_map(move |(line_index, absolute)| {
+            errors.iter().map(move |error| CompilerErrorReport {
+                path: absolute.clone(),
+                range: line_index.range(error.location),
+                message: error.item.to_string(),
+            })
         })
-        .collect::<Vec<_>>()
         .wrap_ok()
 }
 

@@ -13,7 +13,6 @@ use crate::state::{ArtifactFiles, ArtifactFolder};
 pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     ArtifactFiles(
         files_under(folder.0.reference())
-            .into_iter()
             .filter_map(|file| {
                 let relative = file.strip_prefix(folder.0.reference()).ok()?;
                 let segments: Vec<&str> = relative
@@ -36,7 +35,7 @@ pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
 }
 
 /// Every file at any depth under `directory`. A missing directory has none.
-fn files_under(directory: &Path) -> Vec<PathBuf> {
+fn files_under(directory: &Path) -> Box<dyn Iterator<Item = PathBuf>> {
     std::fs::read_dir(directory)
         .into_iter()
         .flatten()
@@ -46,10 +45,10 @@ fn files_under(directory: &Path) -> Vec<PathBuf> {
             if path.is_dir() {
                 files_under(path.reference())
             } else {
-                path.wrap_vec()
+                std::iter::once(path).boxed()
             }
         })
-        .collect()
+        .boxed()
 }
 
 /// Applies `effect.changes` under `effect.folder`. Every path it touches is the folder joined

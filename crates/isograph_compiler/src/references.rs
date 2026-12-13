@@ -250,9 +250,9 @@ mod tests {
     /// The references in `src/x.ts`, whose text is `contents`, each with the text its span
     /// covers.
     fn references_in_x<'a>(
-        db: &IsographDb<TestProfile>,
+        db: &'a IsographDb<TestProfile>,
         contents: &'a str,
-    ) -> Vec<(ReferenceTarget, &'a str)> {
+    ) -> impl Iterator<Item = (ReferenceTarget, &'a str)> {
         references_in_file(db, CLIENT, path("src/x.ts"))
             .as_ref()
             .expect("the fixture writes src/x.ts")
@@ -263,14 +263,12 @@ mod tests {
                     &contents[reference.location.as_usize_range()],
                 )
             })
-            .collect()
     }
 
     /// The references in `contents` as `src/x.ts` next to `files`.
     fn references_beside(files: &[(&str, &str)], contents: &str) -> Vec<(ReferenceTarget, String)> {
         let db = db_with(&[files, &[("src/x.ts", contents)]].concat());
         references_in_x(db.reference(), contents)
-            .into_iter()
             .map(|(target, text)| (target, text.to_owned()))
             .collect()
     }

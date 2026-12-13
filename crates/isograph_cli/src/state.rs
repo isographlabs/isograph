@@ -1887,8 +1887,8 @@ mod tests {
 
     /// Each one-line fixture with the UTF-16 column of every entity, selectable, and selection
     /// name in it that no declaration in the fixture defines.
-    fn undeclared_schema_name_positions() -> Vec<(&'static str, u32)> {
-        vec![
+    fn undeclared_schema_name_positions() -> impl Iterator<Item = (&'static str, u32)> {
+        [
             (DECLARED, column(DECLARED, "Pet")),
             (DECLARED, column(DECLARED, "ID")),
             (DECLARED, column(DECLARED, "{ id") + 2),
@@ -1899,6 +1899,7 @@ mod tests {
             (ALIASED, column(ALIASED, "b:")),
             (ALIASED, column(ALIASED, "bar")),
         ]
+        .into_iter()
     }
 
     #[test]
@@ -1945,7 +1946,7 @@ mod tests {
             (DECLARED, column(DECLARED, "{")),
             (ENTRYPOINT_QUERY_X, column(ENTRYPOINT_QUERY_X, "entrypoint")),
         ];
-        for (text, character) in undeclared_schema_name_positions().into_iter().chain(others) {
+        for (text, character) in undeclared_schema_name_positions().chain(others) {
             assert_eq!(
                 definition_on_disk(text, 0, character),
                 serde_json::Value::Null,

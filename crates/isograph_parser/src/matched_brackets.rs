@@ -56,8 +56,6 @@ pub enum BracketError {
     UnmatchedClose(WithSpan<CloseBracket>),
 }
 
-type TokenStream = SafePeekable<std::vec::IntoIter<WithSpan<IsographLangTokenKind>>>;
-
 /// Line breaks at the start of the items an opening leads are captured by that opening:
 /// dropped as insignificant whitespace, like the spaces the tokenizer skips. A group's
 /// opening leads them once the group closes; an unclosed group yields nothing, so no
@@ -78,10 +76,10 @@ fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
 /// The root's span is the whole literal, leading and trailing whitespace included, which
 /// the tokens alone do not record; hence the length parameter.
 pub(crate) fn match_brackets(
-    tokens: Vec<WithSpan<IsographLangTokenKind>>,
+    tokens: impl Iterator<Item = WithSpan<IsographLangTokenKind>>,
     literal_length: u32,
 ) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
-    let mut tokens = tokens.into_iter().safe_peekable();
+    let mut tokens = tokens.safe_peekable();
     // The kind of every group the level being parsed sits inside, innermost last. The
     // stack exists to classify a close that does not close the innermost group: in
     // `foo { bar ) }`, no enclosing group is a parenthesis, so the `)` is unmatched,
@@ -115,7 +113,7 @@ enum Emission {
 }
 
 fn parse_bracket_items(
-    tokens: &mut TokenStream,
+    tokens: &mut SafePeekable<impl Iterator<Item = WithSpan<IsographLangTokenKind>>>,
     enclosing_stack: &mut Stack<BracketKind>,
     emit: &mut impl FnMut(BracketError),
 ) -> Vec<WithSpan<BracketItem>> {
@@ -166,7 +164,7 @@ fn parse_bracket_items(
 /// close an enclosing group owns, or at the end of the tokens, it never closes, and it
 /// yields nothing but its error.
 fn parse_bracketed(
-    tokens: &mut TokenStream,
+    tokens: &mut SafePeekable<impl Iterator<Item = WithSpan<IsographLangTokenKind>>>,
     enclosing_stack: &mut Stack<BracketKind>,
     emit: &mut impl FnMut(BracketError),
     opening: WithSpan<OpenBracket>,
