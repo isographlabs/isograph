@@ -8,6 +8,8 @@ An `entity` literal gets a directive list in the grammar: `entity Foo @bar` pars
 
 Upstream has no `entity` literal. The pattern is i2's `EntrypointDeclaration`, which has the same shape (`crates/isograph_parser/src/parse_iso_literal.rs`, `parse_entrypoint`).
 
+This step is implemented on `i2` by #1046 (`a8d152026`), which was merged before steps 4 and 5. Nothing in this document remains to be written. The "after" snippets below are the code at `518a259fe`, which differs from #1046 where steps 9 and 10 and the parser-results stack changed the same functions: `Definitions` is `Result<T, DefinitionsError>`, `ValidationError` has no type parameter, and the planner does not read the directive list of a selection.
+
 ## What the user sees
 
 ```ts
@@ -119,7 +121,7 @@ Delete the `LoadableParentNotFetchable` variant of `ValidationError`, the struct
 // from crates/isograph_compiler/src/validation.rs, after
         IsoLiteralItem::Entity(declaration) => duplicate_entity_error(db, client, declaration.name)
             .into_iter()
-            .chain(directive_set_error::<EmptyDirectiveSet, TProfile>(
+            .chain(directive_set_error::<EmptyDirectiveSet>(
                 declaration.directive_set.as_ref(),
             ))
             .boxed(),
@@ -166,82 +168,51 @@ Delete the `LoadableParentNotFetchable` variant of `ValidationError`, the struct
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after
-    let errors: ValidationErrors<'a, TProfile> =
+    let errors: ValidationErrors<'a> =
         match selectable_definitions(db, client, key.entity, key.selectable) {
-            Definitions::Undefined => std::iter::once(
+            Err(DefinitionsError::Undefined) => std::iter::once(
                 ValidationError::UnknownSelectable(UnknownSelectableError(key))
                     .with_span(selection.name.location),
             )
             .boxed(),
-            Definitions::Unique(selectable) => {
-                // arguments and nested, unchanged
-                arguments.into_iter().chain(nested).boxed()
+            Ok(selectable) => {
+                // arguments and nested
+                arguments.chain(nested).boxed()
             }
-            Definitions::Duplicated | Definitions::ProtocolLookupFailed(_) => {
-                std::iter::empty().boxed()
-            }
+            Err(DefinitionsError::Duplicated) => std::iter::empty().boxed(),
         };
-    directive_set_error::<EmptyDirectiveSet, TProfile>(selection.directive_set.as_ref())
+    directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
         .chain(errors)
         .boxed()
 ```
 
-`directive_set` is no longer imported in `validation.rs` if `directive_set_error` is its only remaining user there; `directive_set_error` itself is unchanged.
+`directive_set_error` is the one function in `validation.rs` that calls `directive_set`. It reports nothing for a directive whose argument did not parse, because the parse error reports that.
 
 ## `crates/isograph_compiler/src/entrypoint.rs`
 
-Delete `entity_fetch_plan`. `loadable_parent_error` was its only caller. `protocol_entity_fetch_plan`, `EntityNotFetchableError` and `ProfileEntityNotFetchableError` stay; `entrypoint_root` and `query.rs` use them.
+Delete `entity_fetch_plan`. `loadable_parent_error` was its only caller. Step 9 deletes the rest of `entrypoint.rs` with query generation.
 
 ## `crates/isograph_compiler/src/execution_plan.rs`
 
-Delete `DeclaredFieldError::Loadable`.
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, before
-    match directive_set_opt::<SelectionDirectiveSet>(selection.directive_set.as_ref())
-        .map_err(DeclaredFieldError::DirectiveSet)?
-    {
-        SelectionDirectiveSet::Loadable(_) => return DeclaredFieldError::Loadable(key).wrap_err(),
-        SelectionDirectiveSet::None(EmptyDirectiveSet {}) => {}
-    }
-```
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
-    let EmptyDirectiveSet {} =
-        directive_set_opt::<EmptyDirectiveSet>(selection.directive_set.as_ref())
-            .map_err(DeclaredFieldError::DirectiveSet)?;
-```
+The planner does not read the directive list of a selection ([10-artifact-memos.md](10-artifact-memos.md)). Validation reports a list that does not deserialize as `EmptyDirectiveSet`, and the compiler generates artifacts only when validation reports nothing. `DeclaredFieldError` does not exist.
 
 ## Tests
 
 `crates/isograph_compiler/src/directive_set.rs`:
 
 - Deleted: `loadable_is_the_loadable_set`, `loadable_with_an_empty_argument_list_is_the_loadable_set`.
-- `an_argument_an_unknown_directive_or_a_repeated_directive_is_an_error` deserializes `SelectableDeclarationDirectiveSet` from `declaration_directives` of `@disposable(x: 1)`, `@updatable`, `@disposable @disposable`, `@disposable @updatable`. If step 2's tests already assert one of these inputs for `@disposable`, that input is not repeated.
+- `a_field_declaration_rejects_an_argument_an_unknown_or_a_repeated_directive` deserializes `SelectableDeclarationDirectiveSet` from `declaration_directives` of `@disposable(x: 1)`, `@updatable`, `@disposable @disposable`, `@disposable @updatable`.
 - `a_variable_an_object_or_a_list_argument_is_an_error` deserializes `SelectableDeclarationDirectiveSet` from `@disposable(x: $v)`, `@disposable(x: { a: 1 })`, `@disposable(x: [1])`.
 - `loadable_is_not_the_empty_set` stays.
-- New: `no_directive_list_on_a_selection_is_the_empty_set` if step 4's `directive_set_opt` test does not already assert `EmptyDirectiveSet` for `None`.
 
-`crates/isograph_compiler/src/validation.rs` and `crates/isograph_lsp/src/file_diagnostics.rs`:
+`crates/isograph_lsp/src/file_diagnostics.rs`:
 
 - `an_unknown_directive_on_a_selection_of_a_defined_field_is_one_error` stays and gains the input `@loadable` beside `@updatable`.
 - New: `a_directive_on_a_selection_of_an_undefined_field_is_reported_before_the_unknown_field`: `field Owner.x { missing @loadable }` gives two errors, `DirectiveSet` on `@loadable` then `UnknownSelectable` on `missing`.
 - Every test that asserts the old order (`UnknownSelectable` before `DirectiveSet`) asserts the new one.
 
-`crates/isograph_compiler/src/execution_plan.rs`:
-
-- The table row `field Query.Page { user @loadable }` with `DeclaredFieldError::Loadable` is deleted; `an_unknown_directive_on_a_selection_is_a_directive_set_error` covers a directive on a selection.
-
-`crates/graphql_network_protocol/src/tests.rs`:
-
-- Deleted: `a_loadable_selection_is_an_error_on_the_directive_when_its_parent_cannot_be_fetched`.
-- `a_broken_node_field_is_an_error_on_loadable_selections_under_node_entities`: deleted if another test asserts the error of a broken `node` field through an entrypoint or `protocol_entity_fetch_plan`'s other caller. If no other test asserts it, stop and ask.
-
-`crates/graphql_network_protocol/src/tests/merged_selection.rs`:
-
-- Deleted: `a_loadable_selection_merges_as_without_the_directive`.
+The tests in `crates/graphql_network_protocol` of `@loadable` (`a_loadable_selection_is_an_error_on_the_directive_when_its_parent_cannot_be_fetched`, `a_broken_node_field_is_an_error_on_loadable_selections_under_node_entities`, `a_loadable_selection_merges_as_without_the_directive`) are deleted. Step 9 deletes that crate.
 
 `crates/isograph_parser/src/parse_iso_literal.rs`:
 
@@ -249,15 +220,14 @@ Delete `DeclaredFieldError::Loadable`.
 - New: `an_entity_without_a_directive_has_no_directive_list`: `entity Pet` has `directive_set: None`.
 - New: `a_token_after_an_entity_directive_is_leftover`: `entity Pet @bar extra` reports the leftover error on `extra` and keeps the directive list.
 - New: `a_position_on_an_entity_directive_name_resolves_to_the_directive_name`: the resolved node is the directive name, and its path's directive list has the parent `IsographFieldDirectiveListParent::EntityDeclaration`.
-- New in the formatter's tests: `entity Pet   @bar` formats as `entity Pet @bar`, if the formatter's tests cover an entrypoint's directive in the same way; otherwise no formatter test.
 - Every existing test that builds or compares an `EntityDeclaration` gains `directive_set: None`. `a_token_after_an_entity_is_leftover` and the other leftover tests stay.
 - The parser's other tests do not change. They assert the parse only.
 
-`crates/isograph_compiler/src/validation.rs` or `crates/isograph_lsp/src/file_diagnostics.rs`, beside the entrypoint's directive test:
+`crates/isograph_lsp/src/file_diagnostics.rs`, beside the entrypoint's directive test:
 
 - New: `a_directive_on_an_entity_is_a_directive_set_error`: `entity Owner @bar` gives exactly one error, `DirectiveSet` on `@bar`.
 - New: `an_entity_with_an_invalid_directive_is_still_defined`: `entity Owner @bar` with `field Owner.x` in another literal gives no `UnknownEntity`, and hover on `Owner` in the `field` literal shows the entity.
 
-## Commit and PR
+## Commit
 
-One commit, `Parse a directive list on an entity, and accept no directive on an entity or a selection`, on branch `epg/08-no-selection-directives`, on top of `epg/07-retire-pet-demo`. The PR is added at the top of stack 1045.
+`a8d152026`, `Parse a directive list on an entity, and accept no directive on an entity or a selection (#1046)`, on `i2`.
