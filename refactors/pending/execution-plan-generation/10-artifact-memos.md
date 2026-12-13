@@ -41,7 +41,11 @@ The user set these rules for this step.
 - `DeclaredField` loses `key`, `path`, `context` and `data`, and gains `variables`. It is no longer generic over the literal context. `declared_field` no longer returns an error for a field that declares variables, or for anything inside the field's braces.
 - `ReaderSelection` loses `field` and `kind`, and gains `name`, `arguments` and `selection_set`. `ReaderSelectionKind` is deleted. `ReaderSelectionSet` and `ReaderSelection` move from `execution_plan.rs` to `field_declaration.rs`.
 - `field_directive_set` returns `DiagnosticResult<SelectableDeclarationDirectiveSet>`.
-- `entrypoint_execution_plan` is a plain function that returns `DiagnosticResult<&ExecutionPlan>`. In PR 1039 it is a memo whose result is an owned `ExecutionPlan`.
+- `entrypoint_execution_plan` returns `DiagnosticResult<ExecutionPlan>`. It is a memo whose result is an owned `ExecutionPlan`, as in PR 1039.
+- `ExecutionPlanStepKind` is renamed `ExecutionPlanStepTarget`, and the field `ExecutionPlanStep.kind` is renamed `target`. `ToStep` is an enum with the variants `WithoutSelectionSet`, `WithSelectionSets(NestedPlan)` and `WithAndWithoutSelectionSets(NestedPlan)`. In PR 1039 it is a struct with `without_selection_set: WithoutSelectionSet` and `nested: Option<NestedPlan>`. The enum `WithoutSelectionSet` is deleted. `NestedPlan.selection_sets` is a `NonEmpty<PlanSelectionSet>`.
+- The selection sets under one field are in the order in which the planner's walk first meets each braces. In PR 1039 the braces of every reader come before the braces that the own braces of a field write. The order of the steps does not change, and no generated file of the construction demo changes.
+- `isograph_compiler` gains the dependency `nonempty`, which is a workspace dependency.
+- A generated `execution_plan.ts` has no comments. In PR 1039 the plan printer writes a comment for each value that a selection reads, for the braces of each field, and above each plan. `ReadIndices`, `value_count`, `without_selection_set_count`, `braces` and `selection_text` are deleted. `ExportDefault`, `ArrayElement`, the `comment` field of `ObjectProperty`, and `LineComments` in `swc.rs` are deleted, because no module sets a comment. `TypeScriptItem::ExportDefault` holds an `Expression`, and `Expression::Array` holds a `Vec<Expression>`.
 - A cycle error names the first field, in step order, that selects itself. In PR 1039 it names the first field that the depth-first walk meets twice. For `A { B, C }`, `B { D }`, `D { B }`, `C { A }` the new error names `A`, and the PR 1039 error names `B`.
 - The planner no longer deserializes the directive list of a selection. Validation reports an unknown directive on a selection (`crates/isograph_compiler/src/validation.rs:406`), and `compile` generates artifacts only when validation reports nothing.
 - A field that no entrypoint reaches, and that declares variables or passes arguments to a selection, no longer makes the compiler write nothing. In PR 1040 `source_declarations` fails on it. No plan contains such a field, and its `param_type.ts` and `output_type.ts` do not depend on variables or arguments.
@@ -51,8 +55,10 @@ The user set these rules for this step.
 - `Project` in `crates/typescript_artifacts/src/project.rs` is deleted. Its three methods become memos in that file.
 - `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction` move from `isograph_extract_typescript` to `typescript_artifacts`. `isograph_extract_typescript` re-exports them, so no path that another crate writes changes.
 - `typescript_artifacts` gains the dependencies `pico`, `pico_macros` and `tracing`, and loses `derive_more` and `thiserror`. The code that `#[memo]` expands to names `::tracing`, so a crate that has a memo depends on `tracing`.
-- `SelectableKind` gains the method `target_entity`. `Selectable::target_entity` calls it.
-- `selectable_target` builds its message from `SelectionSetOnFieldWithoutTargetError`. The text is unchanged.
+- `SelectableKind` has no `Unparsed` variant. `SelectableKind::To` holds `Result<EntityName, UnparsedTargetTypeError>`, and `Err` is a `to` type that did not parse.
+- `SelectableKind` gains the method `target_entity`. `Selectable::target_entity` calls it. Both return `Option<Result<EntityName, UnparsedTargetTypeError>>`.
+- `selectable_target` builds its message from `SelectionSetOnFieldWithoutTargetError`. The text is unchanged. For a `to` type that did not parse it returns the message of `UnparsedTargetTypeError`.
+- A reader of a memo that returns a `Result` reads it with `ErrClone::clone_err` of `prelude`, which turns `&Result<T, E>` into `Result<&T, E>` and clones only the error.
 
 ## pico facts this design relies on
 
@@ -60,8 +66,8 @@ Each fact was checked by reading the source at the line given and by compiling a
 
 - A memo's stored result is `Box<dyn DynEq>` and `DynEq` requires `Any`, so a result type is `'static`. A result cannot hold `&'db T`. A result can hold a `MemoRef<T>` (`crates/pico/src/memo_ref.rs:11`), which is `Copy`, `Hash` and `Eq`.
 - `pico::intern_ref(db, &value)` (`crates/pico/src/database.rs:468`) returns a `MemoRef<T>` to a value that lives inside another memo's result. The identity of the `MemoRef` is the hash of the value. `pico::intern_value(db, value)` (`crates/pico/src/database.rs:346`) stores an owned value. `MemoRef::lookup(db)` returns `&'db T`.
-- A memo argument of type `Vec<MemoRef<T>>` works. pico interns the `Vec` as an owned param, and each `MemoRef` in it keeps its kind.
-- A memo argument of type `MemoRef<T>` whose value came from `intern_ref` panics in `lookup` with "Unexpected memoized value type". `#[memo]` rebuilds the argument with `MemoRef::new` (`crates/pico_macros/src/memo_macro.rs:131`), which sets the kind `Value`, and an `intern_ref` node stores a `RawPtr<T>`. This design passes `Vec<MemoRef<ReaderSelectionSet>>` and never a bare `MemoRef` from `intern_ref`.
+- A memo argument of type `Vec<MemoRef<T>>` or `NonEmpty<MemoRef<T>>` works. pico interns the collection as an owned param, and each `MemoRef` in it keeps its kind. The test `a_record_plan_has_one_selection_set_for_each_reader` calls `record_plan` with a `NonEmpty` of `MemoRef`s from `intern_ref`.
+- A memo argument of type `MemoRef<T>` whose value came from `intern_ref` panics in `lookup` with "Unexpected memoized value type". `#[memo]` rebuilds the argument with `MemoRef::new` (`crates/pico_macros/src/memo_macro.rs:131`), which sets the kind `Value`, and an `intern_ref` node stores a `RawPtr<T>`. This design passes `NonEmpty<MemoRef<ReaderSelectionSet>>` and never a bare `MemoRef` from `intern_ref`.
 - `#[memo]` works on a function that is generic over `TProfile` and has the bound `TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>`, in a crate other than `isograph_compiler`. The macro keeps the generics and the where clause (`crates/pico_macros/src/memo_macro.rs:80`).
 - `#[memo]` works on a method of a trait impl that is generic over `TProfile: CompilationProfile<HostLanguage = Self>`. The trait declares the return type as `&T` and the impl writes `T`. Upstream does this (`../isograph/crates/graphql_network_protocol/src/graphql_network_protocol.rs:109` and `:120`). `refactors/pending/memo-on-trait-methods.md` is not needed for it.
 - A memo that calls itself with the same arguments panics with "Cyclic dependency detected" (`crates/pico/src/dependency.rs:95`).
@@ -84,7 +90,8 @@ In `crates/isograph_compiler`:
 - `declared_field(db, client, key) -> DiagnosticResult<DeclaredField>`, in `execution_plan.rs`. It reads `selectable_kind`, `field_directive_set` and `field_declaration`.
 - `fields_selected_by(db, client, key) -> DiagnosticResult<Vec<SelectableKey>>`, in `execution_plan.rs`. It reads `selectable_reader_selection_set` and `selection_set_target`.
 - `field_does_not_select_itself(db, client, key) -> DiagnosticResult<()>`, in `execution_plan.rs`. It reads `fields_selected_by` of each field that the braces reach.
-- `record_plan(db, client, entity, readers: Vec<MemoRef<ReaderSelectionSet>>) -> DiagnosticResult<NestedPlan>`, in `execution_plan.rs`. It reads `declared_field`, `selectable_reader_selection_set` and `field_does_not_select_itself` of each field that has a step, and `record_plan` of each record below.
+- `record_plan(db, client, entity, readers: NonEmpty<MemoRef<ReaderSelectionSet>>) -> DiagnosticResult<NestedPlan>`, in `execution_plan.rs`. It reads `declared_field`, `selectable_reader_selection_set` and `field_does_not_select_itself` of each field that has a step, and `record_plan` of each record below.
+- `entrypoint_execution_plan(db, client, key) -> DiagnosticResult<ExecutionPlan>`, in `execution_plan.rs`. It reads the same three memos for each field that has a step on the record the entrypoint is on, and `record_plan` of each record below.
 
 In `crates/typescript_artifacts`, each with the bound `TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>` except `source_from_artifact_folder`:
 
@@ -94,7 +101,7 @@ In `crates/typescript_artifacts`, each with the bound `TProfile::HostLanguage: H
 - `iso_artifact(db, client) -> DiagnosticResult<(ArtifactPath, String)>`, in `iso.rs`. It reads the three lists of keys, `declared_field` of each field, and `entity_export` and `source_from_artifact_folder` of each `to` target.
 - `param_type_artifact(db, client, key) -> DiagnosticResult<(ArtifactPath, String)>`, in `param_type.rs`. It reads `entity_export` and `source_from_artifact_folder` of the field's entity, `selectable_reader_selection_set` of the field, and `selectable_kind` or `selection_set_target` of each selection at every depth.
 - `output_type_artifact(db, client, key) -> DiagnosticResult<(ArtifactPath, String)>`, in `output_type.rs`. It reads `field_export`, `source_from_artifact_folder` and `declared_field`.
-- `execution_plan_artifact(db, client, key) -> DiagnosticResult<(ArtifactPath, String)>`, in `execution_plan.rs`. It reads `record_plan` through `entrypoint_execution_plan`, and `field_export`, `source_from_artifact_folder` and `selectable_reader_selection_set` of each field that has a step.
+- `execution_plan_artifact(db, client, key) -> DiagnosticResult<(ArtifactPath, String)>`, in `execution_plan.rs`. It reads `entrypoint_execution_plan`, and `field_export` and `source_from_artifact_folder` of each field that has a step.
 - `entrypoint_artifact(db, client, key) -> DiagnosticResult<(ArtifactPath, String)>`, in `entrypoint.rs`. It reads `entity_export`, `source_from_artifact_folder` and `selectable_kind`.
 
 `tsconfig.json` is a constant and has no memo.
@@ -430,7 +437,7 @@ pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: RelativePathToSourceFile,
 ) -> DiagnosticResult<String> {
-    let artifact_folder = artifact_folder(db).clone()?;
+    let artifact_folder = artifact_folder(db).clone_err()?;
     let source = Path::new(path.lookup()).with_extension("");
     let relative = pathdiff::diff_paths(source.as_path(), Path::new(artifact_folder.lookup()))
         .map(|relative| relative.to_string_lossy().into_owned())
@@ -586,19 +593,33 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs
+/// What a selectable points at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectableKind {
+    /// `field P.f` with no `to`: its value is what its resolver returns, and a selection of
+    /// it takes no selection set.
+    Opaque,
+    /// `field P.f to T`: its resolver returns a link to a `T`. The entity is the first entity
+    /// that the type after `to` names. `Err`: the type after `to` did not parse, so it names no
+    /// entity.
+    To(Result<EntityName, UnparsedTargetTypeError>),
+}
+
 impl SelectableKind {
-    /// The entity selections under a selection of a selectable of this kind select on.
-    pub fn target_entity(self) -> Option<EntityName> {
+    /// The entity selections under a selection of a selectable of this kind select on. `None`
+    /// for a selectable with no `to`.
+    pub fn target_entity(self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         match self {
-            SelectableKind::Opaque | SelectableKind::Unparsed => None,
-            SelectableKind::To(entity) => entity.wrap_some(),
+            SelectableKind::Opaque => None,
+            SelectableKind::To(target) => target.wrap_some(),
         }
     }
 }
 
 impl Selectable {
-    /// The entity selections under a selection of this selectable select on.
-    pub fn target_entity(&self) -> Option<EntityName> {
+    /// The entity selections under a selection of this selectable select on. `None` for a
+    /// selectable with no `to`.
+    pub fn target_entity(&self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         self.kind.target_entity()
     }
 }
@@ -612,9 +633,8 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<SelectableKind> {
     selectable_named(db, client, entity_name, selectable_name)
-        .as_ref()
+        .clone_err()
         .map(|selectable| selectable.kind)
-        .map_err(Clone::clone)
 }
 
 /// The entity that a selection set under a selection of `entity_name.selectable_name` selects
@@ -627,7 +647,7 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<EntityName> {
     selectable_kind(db, client, entity_name, selectable_name)
-        .clone()?
+        .clone_err()?
         .target_entity()
         .ok_or_else(|| {
             Diagnostic::new(
@@ -638,11 +658,14 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
                 .to_string(),
                 None,
             )
-        })
+        })?
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 ```
 
-`selectable_target` in `selectable_for_path.rs` keeps its signature and its callers (`entity_for_selection_set_path`, `references.rs:201`, `isograph_lsp/src/definition.rs:237`). Its body changes so the message has one definition.
+`SelectableKind::To` holds a `Result`. `Err` is a `to` type that did not parse, and `UnparsedTargetTypeError` in `validation.rs` holds its message, "The `to` type of `X.y` did not parse.". `target_entity` returns `None` for a selectable with no `to`. `selection_set_target` returns the message of `SelectionSetOnFieldWithoutTargetError` for `None` and the message of `UnparsedTargetTypeError` for `Some(Err(..))`.
+
+`selectable_target` in `selectable_for_path.rs` keeps its signature and its callers (`entity_for_selection_set_path`, `references.rs:201`, `isograph_lsp/src/definition.rs:237`). Its body changes so each of its two messages has one definition.
 
 Before:
 
@@ -665,26 +688,30 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs
+/// The entity selections under a selection of `selectable` select on.
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
-    selectable.target_entity().ok_or_else(|| {
-        Diagnostic::new(
-            SelectionSetOnFieldWithoutTargetError(SelectableKey {
-                entity: selectable.parent_entity,
-                selectable: selectable.name,
-            })
-            .to_string(),
-            None,
-        )
-    })
+    selectable
+        .target_entity()
+        .ok_or_else(|| {
+            Diagnostic::new(
+                SelectionSetOnFieldWithoutTargetError(SelectableKey {
+                    entity: selectable.parent_entity,
+                    selectable: selectable.name,
+                })
+                .to_string(),
+                None,
+            )
+        })?
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 ```
 
 How each caller resolves a selection:
 
-- `validate_selection` does not change. It calls `selectable_definitions` and not `selectable_named`, because it reports `Undefined` with the span of the name and reports nothing for `Duplicated` (the duplicate-definition check reports that on the declarations), and a `Diagnostic` does not keep that distinction. It then calls `selectable.target_entity()` and builds `ValidationError::SelectionSetOnFieldWithoutTarget` with the span of the braces. That is the same lookup and the same classification as every other caller.
+- `validate_selection` does not change. It calls `selectable_definitions` and not `selectable_named`, because it reports `Undefined` with the span of the name and reports nothing for `Duplicated` (the duplicate-definition check reports that on the declarations), and a `Diagnostic` does not keep that distinction. It then calls `selectable.target_entity()`. For `None` with braces it builds `ValidationError::SelectionSetOnFieldWithoutTarget` with the span of the braces. For `Some(Err(..))` it reports nothing, because the parse error of the declaration of that field reports the cause. That is the same lookup and the same classification as every other caller.
 - `selectable_for_selection_parent` and `entity_for_selection_set_path` do not change. They call `selectable_named` and `selectable_target`.
 - `fields_selected_by` and the `param_type.ts` printer call `selection_set_target` in the arm that has braces. The printers call `selectable_kind` in the arm that has none.
-- The planner reads `declared_field(..)?.target`, a `DeclaredFieldTarget`, which is `SelectableKind` without `Unparsed`. `step_selections` builds `SelectionSetOnFieldWithoutTargetError` itself in the arm `DeclaredFieldTarget::Opaque` with braces. This is the one classification outside `schema.rs`. It stays there because the same match yields `StepSelections::Opaque` and reads the target out of `DeclaredFieldTarget::To`.
+- The planner reads `declared_field(..)?.target`, a `DeclaredFieldTarget`, which is `SelectableKind` with the `Result` of `To` unwrapped. `without_braces` builds `SelectionSetOnFieldWithoutTargetError` itself for a selection with braces of a field whose target is `DeclaredFieldTarget::Opaque`. This is the one classification outside `schema.rs`. It stays there because the same match yields `Selected::Opaque` and reads the target out of `DeclaredFieldTarget::To`.
 
 ## The braces of a field
 
@@ -765,8 +792,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
             selectable_name: selectable,
         },
     )
-    .as_ref()
-    .map_err(Clone::clone)?
+    .clone_err()?
     .declaration
     .selection_set
     .as_ref()
@@ -806,7 +832,7 @@ fn reader_selection(selection: &Selection) -> ReaderSelection {
 
 `reader_selection_set` and `reader_selection` come from `resolve_selection_set` and `resolve_selection` (`crates/isograph_compiler/src/execution_plan.rs:296-348`). They differ from those as follows. They take no `db`, `client` or `parent`. They return no `Result`. They do not reject arguments, do not deserialize the directive list, and call no lookup. They record the name and the braces in place of the key and the kind. Both are plain, because each is called only by `selectable_reader_selection_set`, on a value inside the declaration that the memo already read.
 
-`SelectionArguments` is an enum and not a `bool` field. Its reader is `with_fields_of`, which returns an error for `Passed`. When plans support arguments, this field holds the arguments.
+`SelectionArguments` is an enum and not a `bool` field. Its reader is `with_selection_set`, which returns an error for `Passed`. When plans support arguments, this field holds the arguments.
 
 ## `declared_field`
 
@@ -846,6 +872,15 @@ pub struct DeclaredField {
     pub variables: FieldVariables,
 }
 
+/// What a `field` literal points at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeclaredFieldTarget {
+    /// The field is declared without `to`.
+    Opaque,
+    /// The first entity that the type after `to` names.
+    To(EntityName),
+}
+
 /// Whether a `field` literal declares variables. Reader: the planner, which has no support
 /// for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -868,21 +903,20 @@ pub fn declared_field<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
-    let target = match selectable_kind(db, client, entity, selectable).clone()? {
+    let target = match selectable_kind(db, client, entity, selectable)
+        .clone_err()?
+        .dereference()
+    {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(target),
-        SelectableKind::Unparsed => {
-            return Diagnostic::new(
-                format!("The `to` type of `{entity}.{selectable}` did not parse."),
-                None,
-            )
-            .wrap_err();
-        }
+        SelectableKind::To(target) => DeclaredFieldTarget::To(
+            target.map_err(|error| Diagnostic::new(error.to_string(), None))?,
+        ),
     };
-    let directive_set = field_directive_set(db, client, field).clone()?;
+    let directive_set = field_directive_set(db, client, field)
+        .clone_err()?
+        .dereference();
     let variables = match field_declaration(db, client, field)
-        .as_ref()
-        .map_err(Clone::clone)?
+        .clone_err()?
         .declaration
         .variable_definitions
         .as_ref()
@@ -899,7 +933,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
 }
 ```
 
-`DeclaredFieldTarget` is unchanged. The three removed fields have no reader: every caller holds the key as the memo's arguments, and `field_export` reads the path and the context from `field_declaration`. `FieldVariables` is an enum and not a `bool` field. Its reader is `with_fields_of`.
+`DeclaredFieldTarget` is unchanged. `declared_field` unwraps the `Result` of `SelectableKind::To`, and its error for a `to` type that did not parse is the message of `UnparsedTargetTypeError`. The three removed fields have no reader: every caller holds the key as the memo's arguments, and `field_export` reads the path and the context from `field_declaration`. `FieldVariables` is an enum and not a `bool` field. Its reader is `with_selection`.
 
 `declared_field` reads `selectable_kind` and not `selectable_named`, so an edit above the declaration does not change anything it reads.
 
@@ -923,9 +957,7 @@ After:
 ```rust
 // from crates/isograph_compiler/src/directive_set.rs
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
-        .map_err(Clone::clone)?;
+    let declaration = field_declaration(db, client, field).clone_err()?;
     from_directives(
         declaration
             .declaration
@@ -943,7 +975,103 @@ The diagnostic has no location. `field_declaration` returns the list's span rela
 
 ## The planner
 
-The plan types do not change: `ExecutionPlan`, `ExecutionPlanStep`, `ExecutionPlanStepKind`, `ToStep`, `WithoutSelectionSet`, `NestedPlan`, `PlanSelectionSet`, `PlanSelection`.
+### The plan types
+
+`ExecutionPlan`, `PlanSelectionSet` and `PlanSelection` do not change.
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExecutionPlanStep {
+    pub field: SelectableKey,
+    pub directive_set: SelectableDeclarationDirectiveSet,
+    /// The field's own braces, as positions in this plan's values. `None`: it has none.
+    pub data: Option<PlanSelectionSet>,
+    pub kind: ExecutionPlanStepKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExecutionPlanStepKind {
+    /// The field is declared without `to`. The step fills one position.
+    Opaque,
+    To(ToStep),
+}
+
+/// A step of a field declared with `to`. It fills one position when `without_selection_set`
+/// is `Selected`, then one per entry of `nested.selection_sets`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToStep {
+    pub without_selection_set: WithoutSelectionSet,
+    /// `None`: no reader wrote braces under the field.
+    pub nested: Option<NestedPlan>,
+}
+
+/// Whether some reader selected a field declared with `to` without braces.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum WithoutSelectionSet {
+    Selected,
+    NotSelected,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NestedPlan {
+    /// The plan for each record the field leads to.
+    pub steps: ExecutionPlan,
+    /// The distinct braces readers wrote under the field, as positions in `steps`' values.
+    pub selection_sets: Vec<PlanSelectionSet>,
+}
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExecutionPlanStep {
+    pub field: SelectableKey,
+    pub directive_set: SelectableDeclarationDirectiveSet,
+    /// The field's own braces, as positions in this plan's values. `None`: it has none.
+    pub data: Option<PlanSelectionSet>,
+    pub target: ExecutionPlanStepTarget,
+}
+
+/// What the field of a step points at, as `DeclaredFieldTarget` says it, with how readers
+/// select it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExecutionPlanStepTarget {
+    /// The field is declared without `to`. The step fills one position.
+    Opaque,
+    To(ToStep),
+}
+
+/// How the selection sets read on the record select a field declared with `to`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToStep {
+    /// Only without braces. The step fills one position.
+    WithoutSelectionSet,
+    /// Only with braces. The step fills one position per selection set.
+    WithSelectionSets(NestedPlan),
+    /// Both. The step fills one position for the selection without braces, then one per
+    /// selection set.
+    WithAndWithoutSelectionSets(NestedPlan),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NestedPlan {
+    /// The plan for each record the field leads to.
+    pub steps: ExecutionPlan,
+    /// The distinct braces readers wrote under the field, as positions in `steps`' values.
+    pub selection_sets: NonEmpty<PlanSelectionSet>,
+}
+```
+
+`ExecutionPlanStepTarget` says what the field of a step points at, as `DeclaredFieldTarget` does, so the enum is named after the target and the field `kind` is named `target`.
+
+`ToStep` is an enum of the three ways in which the selection sets read on a record select a field declared with `to`. The struct of PR 1039 can also hold `NotSelected` with `nested: None`, which is a field that no selection selects. The planner makes a step only for a field that a selection selects, so that value is never made. `WithoutSelectionSet` is deleted.
+
+`NestedPlan.selection_sets` is a `nonempty::NonEmpty`, because a nested plan exists only when braces are written under the field. `nonempty` is a workspace dependency, and `isograph_compiler` gains it.
 
 ### `record_plan`
 
@@ -971,65 +1099,31 @@ fn record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-    readers: Vec<MemoRef<ReaderSelectionSet>>,
+    readers: NonEmpty<MemoRef<ReaderSelectionSet>>,
 ) -> DiagnosticResult<NestedPlan> {
-    let readers: Vec<&ReaderSelectionSet> =
-        readers.iter().map(|reader| reader.lookup(db)).collect();
-    let fields = step_fields(db, client, entity, readers.as_slice())?;
-    let selections: Vec<SelectedValue<'_>> = readers
+    let readers = readers.map(|reader| reader.lookup(db));
+    let fields = readers
         .iter()
         .copied()
-        .chain(fields.values().filter_map(|field| field.data))
-        .flat_map(|selection_set| selection_set.0.iter())
-        .map(|selection| SelectedValue::of(entity, selection))
-        .collect();
-    let steps = fields
-        .iter()
-        .map(|(key, field)| {
-            Step {
-                key: key.dereference(),
-                field,
-                selections: step_selections(
-                    key.dereference(),
-                    field.target,
-                    selections.as_slice(),
-                )?,
-            }
-            .wrap_ok()
-        })
-        .collect::<DiagnosticResult<Vec<Step<'_>>>>()?;
-    let positions = ValuePositions(steps.iter().flat_map(Step::values).zip(0..).collect());
-    let plan = steps
-        .iter()
-        .map(|step| {
-            ExecutionPlanStep {
-                field: step.key,
-                directive_set: step.field.directive_set,
-                data: step
-                    .field
-                    .data
-                    .map(|data| positions.selection_set(entity, data)),
-                kind: step_kind(db, client, step.selections.reference())?,
-            }
-            .wrap_ok()
-        })
-        .collect::<DiagnosticResult<Vec<_>>>()?;
+        .try_fold(IndexMap::new(), |fields, reader| {
+            with_selection_set(db, client, entity, fields, reader)
+        })?;
+    let positions = ValuePositions::of(fields.reference());
     NestedPlan {
-        steps: ExecutionPlan(plan),
-        selection_sets: readers
-            .iter()
-            .map(|reader| positions.selection_set(entity, reader))
-            .collect(),
+        steps: execution_plan(db, client, fields, positions.reference())?,
+        selection_sets: readers.map(|reader| positions.selection_set(entity, reader)),
     }
     .wrap_ok()
 }
 ```
 
-The result type is `NestedPlan`, which exists and has exactly the two parts the tuple had: the steps, and the readers as positions.
+The result type is `NestedPlan`: the steps, and the readers as positions.
 
-The key is `entity` and `readers`. `entity` is the record's entity. PR 1039 does not pass it, because each `ReaderSelection` holds a resolved `SelectableKey`. After this step a selection holds a name, and its key is `(entity, selection.name)`. `readers` is a `Vec` of `MemoRef`s. Two calls with equal braces in the same order on the same entity are one derived node, whichever entrypoint or field they come from. The `Vec` is an owned param. pico hashes it when the memo is called and clones it when the body runs.
+`record_plan` is called for the records under a field, with the braces written under the field. The record that an entrypoint is on has no reader with braces, and `entrypoint_execution_plan` plans it.
 
-`reader.lookup(db)` records no dependency. The identity of an `intern_ref` or `intern_value` `MemoRef` is the hash of its value, so the value behind one identity never changes, and there is nothing to depend on.
+The key is `entity` and `readers`. `entity` is the record's entity. PR 1039 does not pass it, because each `ReaderSelection` holds a resolved `SelectableKey`. After this step a selection holds a name, and its key is `(entity, selection.name)`. `readers` is a `NonEmpty` of `MemoRef`s, because the records under a field are planned only when braces are written under the field. Two calls with equal braces in the same order on the same entity are one derived node, whichever entrypoint or field they come from. The `NonEmpty` is an owned param. pico hashes it when the memo is called and clones it when the body runs.
+
+`reader.lookup(db)` records no dependency. The identity of an `intern_ref` `MemoRef` is the hash of its value, so the value behind one identity never changes, and there is nothing to depend on.
 
 ### `entrypoint_execution_plan`
 
@@ -1051,45 +1145,37 @@ After:
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
 /// The plan that constructs `entrypoint entity.selectable`. Its last step is the entrypoint's
-/// field, which the entrypoint selects without braces.
+/// field, which the entrypoint reads without braces.
+#[memo]
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     selectable: SelectableName,
-) -> DiagnosticResult<&ExecutionPlan> {
-    let entrypoint = ReaderSelectionSet(
-        ReaderSelection {
-            alias: selectable.unchecked_conversion(),
-            name: selectable,
-            arguments: SelectionArguments::NotPassed,
-            selection_set: None,
-        }
-        .wrap_vec(),
-    );
-    record_plan(
+) -> DiagnosticResult<ExecutionPlan> {
+    let fields = with_selection(
         db,
         client,
-        entity,
-        pico::intern_value(db, entrypoint).wrap_vec(),
-    )
-    .as_ref()
-    .map(|record| record.steps.reference())
-    .map_err(Clone::clone)
+        IndexMap::new(),
+        SelectableKey { entity, selectable },
+        None,
+    )?;
+    let positions = ValuePositions::of(fields.reference());
+    execution_plan(db, client, fields, positions.reference())
 }
 ```
 
-It is plain because its body is one memo call and it returns a borrow of that memo's result. As a memo it would own a second copy of the whole plan.
+It is a memo, and its result is an owned `ExecutionPlan`. It runs the walk for one selection, of the entrypoint's field and without braces, so the entrypoint's field is the last step. It makes the steps itself and does not call `record_plan` for the record the entrypoint is on. It builds no `ReaderSelectionSet` and interns no value. A reader borrows the plan from the memo's result with `clone_err`.
 
-It no longer calls `selectable_named`. The entrypoint's selection has no kind to compute. `with_fields_of` calls `declared_field` for the entrypoint's field, and an entrypoint on a field that is not defined returns that lookup's diagnostic.
+It no longer calls `selectable_named`. `with_selection` calls `declared_field` for the entrypoint's field, and an entrypoint on a field that is not defined returns that lookup's diagnostic.
 
-The entrypoint's selection set is not inside any memo's result, so it is interned with `intern_value`.
+### The walk
 
-### The helpers inside `record_plan`
+The fields of a record, and how each field is selected, are collected in one walk of the selections read on the record. `fields` is an `IndexMap` from the key of a field to its `StepField`, in step order. The entry of a field is made from the first selection of the field that the walk meets, so no entry exists without a selection.
 
-`step_fields`, `with_fields_of`, `step_selections`, `step_kind`, `nested_plan`, `Step::values` and `ValuePositions::selection_set` stay plain functions. The reason is the same for each. Each is called only from the body of `record_plan`, with values that `record_plan` holds, so as a memo it would have `record_plan`'s key and one caller. The body of each is memo reads and inserts into a map. pico checks a memo by checking each of its dependencies, which is one check per memo read, so checking such a memo costs what running it costs. Each would also need an owned result, where the plain function returns borrows of memo results.
+`with_selection_set`, `with_selection`, `execution_plan`, `step_target`, `to_step`, `ValuePositions::of` and `ValuePositions::selection_set` are plain functions. The reason is the same for each. Each is called only from the bodies of `record_plan` and `entrypoint_execution_plan`, with values that the memo holds, so as a memo it would have that memo's key. The body of each is memo reads and inserts into a map. pico checks a memo by checking each of its dependencies, which is one check per memo read, so checking such a memo costs what running it costs. Each would also need an owned result, where the plain function returns borrows of memo results.
 
-`InProgress`, `Reader` and `Selected` are deleted. A reader is a `&ReaderSelectionSet`, and a selection of a reader is a `SelectedValue`.
+`InProgress` and `Reader` are deleted. A reader is a `&ReaderSelectionSet`, and what a selection reads is a `SelectedValue`.
 
 Before:
 
@@ -1159,24 +1245,33 @@ impl<'a> SelectedValue<'a> {
 /// A field that one record's plan has a step for.
 struct StepField<'db> {
     directive_set: SelectableDeclarationDirectiveSet,
-    target: DeclaredFieldTarget,
     /// The field's own braces. `None`: the declaration has none.
     data: Option<&'db ReaderSelectionSet>,
+    selected: Selected<'db>,
 }
 
-/// How the selection sets read on one record select one field declared with `to`.
-struct ToSelections<'a> {
+/// How the selections read on one record select one field.
+enum Selected<'db> {
+    /// The field is declared without `to`.
+    Opaque,
+    To(ToSelected<'db>),
+}
+
+struct ToSelected<'db> {
     /// The entity of the records the field leads to.
     target: EntityName,
-    without_selection_set: WithoutSelectionSet,
-    /// The distinct braces readers wrote under the field, in the order they first wrote them.
-    written: IndexSet<&'a ReaderSelectionSet>,
+    braces: SelectedBraces<'db>,
+}
+
+/// The distinct braces written under a field, in the order the walk first meets them.
+enum SelectedBraces<'db> {
+    WithoutSelectionSet,
+    WithSelectionSets(NonEmpty<&'db ReaderSelectionSet>),
+    WithAndWithoutSelectionSets(NonEmpty<&'db ReaderSelectionSet>),
 }
 ```
 
-`Step` and `StepSelections` keep their definitions. `Step::values` iterates `to.written` in place of `to.written.keys()`.
-
-`step_fields` and `with_fields_of` take the entity and lose `in_progress`.
+`StepField.selected` holds what `StepField.target` held, with how the field is selected. `Selected::Opaque` and `Selected::To` are the two cases of `DeclaredFieldTarget`, and `SelectedBraces` has the three cases of `ToStep`. No value of these types is a field declared with `to` that no selection selects, and no value is an empty list of braces.
 
 Before:
 
@@ -1221,62 +1316,63 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
-/// The fields `readers`, selection sets on `entity`, select and the fields the own braces of
-/// those fields select, in step order: a field is after every field its own braces select.
-fn step_fields<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    readers: &[&'db ReaderSelectionSet],
-) -> DiagnosticResult<IndexMap<SelectableKey, StepField<'db>>> {
-    readers.iter().try_fold(IndexMap::new(), |fields, reader| {
-        with_fields_of(db, client, entity, fields, reader)
-    })
-}
-
-/// `fields`, then the fields `reader`, a selection set on `entity`, selects that `fields`
-/// does not have, each after the fields its own braces select.
-fn with_fields_of<'db, TProfile: CompilationProfile>(
+/// `fields` after the selections of `selection_set`, a selection set on `entity`, in
+/// order.
+fn with_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     fields: IndexMap<SelectableKey, StepField<'db>>,
-    reader: &ReaderSelectionSet,
+    selection_set: &'db ReaderSelectionSet,
 ) -> DiagnosticResult<IndexMap<SelectableKey, StepField<'db>>> {
-    reader.0.iter().try_fold(fields, |fields, selection| {
-        let key = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
-        without_arguments(key, selection.arguments)?;
-        if fields.contains_key(key.reference()) {
-            return fields.wrap_ok();
+    selection_set
+        .0
+        .iter()
+        .try_fold(fields, |fields, selection| {
+            let key = SelectableKey {
+                entity,
+                selectable: selection.name,
+            };
+            without_arguments(key, selection.arguments)?;
+            with_selection(db, client, fields, key, selection.selection_set.as_ref())
+        })
+}
+
+/// `fields` after one selection of `key` with `braces`. When `fields` has `key`, the
+/// selection is added to how `key` is selected. Otherwise `key` is added after the fields
+/// that its own braces select.
+fn with_selection<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    mut fields: IndexMap<SelectableKey, StepField<'db>>,
+    key: SelectableKey,
+    braces: Option<&'db ReaderSelectionSet>,
+) -> DiagnosticResult<IndexMap<SelectableKey, StepField<'db>>> {
+    if let Some(field) = fields.get_mut(key.reference()) {
+        field.selected.select(key, braces)?;
+        return fields.wrap_ok();
+    }
+    let declared = declared_field(db, client, key.entity, key.selectable).clone_err()?;
+    without_variables(key, declared.variables)?;
+    let data = selectable_reader_selection_set(db, client, key.entity, key.selectable)
+        .clone_err()?
+        .as_ref();
+    let mut fields = match data {
+        Some(data) => {
+            field_does_not_select_itself(db, client, key.entity, key.selectable).clone_err()?;
+            with_selection_set(db, client, key.entity, fields, data)?
         }
-        let declared = declared_field(db, client, key.entity, key.selectable)
-            .as_ref()
-            .map_err(Clone::clone)?;
-        without_variables(key, declared.variables)?;
-        let data = selectable_reader_selection_set(db, client, key.entity, key.selectable)
-            .as_ref()
-            .map_err(Clone::clone)?
-            .as_ref();
-        let mut fields = match data {
-            Some(data) => {
-                field_does_not_select_itself(db, client, key.entity, key.selectable).clone()?;
-                with_fields_of(db, client, entity, fields, data)?
-            }
-            None => fields,
-        };
-        fields.insert(
-            key,
-            StepField {
-                directive_set: declared.directive_set,
-                target: declared.target,
-                data,
-            },
-        );
-        fields.wrap_ok()
-    })
+        None => fields,
+    };
+    fields.insert(
+        key,
+        StepField {
+            directive_set: declared.directive_set,
+            data,
+            selected: Selected::by_one_selection(key, declared.target, braces)?,
+        },
+    );
+    fields.wrap_ok()
 }
 
 /// `Err` when a selection of `field` passes arguments.
@@ -1306,9 +1402,14 @@ fn without_variables(field: SelectableKey, variables: FieldVariables) -> Diagnos
 }
 ```
 
+`with_selection` takes one selection of `key`. `braces` are the braces of the selection, and `None` is a selection without braces.
+
+- When `fields` has `key`, `Selected::select` adds the selection to how the field is selected.
+- Otherwise `with_selection` reads `declared_field`, rejects declared variables, and reads `selectable_reader_selection_set`. When the field has its own braces, it runs `field_does_not_select_itself` and then walks those braces, which adds the fields they select before `key`. It then inserts `key`, selected as `Selected::by_one_selection` returns for this one selection.
+
 The two messages are the texts of `DeclaredFieldError::Arguments` and `DeclaredFieldError::Variables`. The check for arguments runs before the check for a field that already has a step, so a second selection of one field that passes arguments is still an error.
 
-`step_selections` is where braces under a field without `to` become an error. In PR 1039 `resolve_selection` rejects them before the planner runs.
+`Selected` is where braces under a field without `to` become an error. In PR 1039 `resolve_selection` rejects them before the planner runs.
 
 Before:
 
@@ -1325,42 +1426,140 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
-/// How `selections`, every selection read on one record, select the field `key`. `Err` when
-/// a selection of a field declared without `to` has braces.
-fn step_selections<'a>(
-    key: SelectableKey,
-    target: DeclaredFieldTarget,
-    selections: &[SelectedValue<'a>],
-) -> DiagnosticResult<StepSelections<'a>> {
-    let of_field = || selections.iter().filter(move |selected| selected.field == key);
-    let written: IndexSet<&'a ReaderSelectionSet> = of_field()
-        .filter_map(|selected| selected.selection_set)
-        .collect();
-    match target {
-        DeclaredFieldTarget::Opaque => match written.first() {
-            None => StepSelections::Opaque.wrap_ok(),
-            Some(_) => Diagnostic::new(
-                SelectionSetOnFieldWithoutTargetError(key).to_string(),
-                None,
-            )
-            .wrap_err(),
-        },
-        DeclaredFieldTarget::To(target) => StepSelections::To(ToSelections {
-            target,
-            without_selection_set: if of_field().any(|selected| selected.selection_set.is_none())
-            {
-                WithoutSelectionSet::Selected
-            } else {
-                WithoutSelectionSet::NotSelected
-            },
-            written,
-        })
-        .wrap_ok(),
+impl<'db> Selected<'db> {
+    /// How one selection with `braces` selects `key`, a field that points at `target`.
+    /// `Err` when the field is declared without `to` and the selection has braces.
+    fn by_one_selection(
+        key: SelectableKey,
+        target: DeclaredFieldTarget,
+        braces: Option<&'db ReaderSelectionSet>,
+    ) -> DiagnosticResult<Self> {
+        match target {
+            DeclaredFieldTarget::Opaque => without_braces(key, braces).map(|()| Selected::Opaque),
+            DeclaredFieldTarget::To(target) => Selected::To(ToSelected {
+                target,
+                braces: SelectedBraces::by_one_selection(braces),
+            })
+            .wrap_ok(),
+        }
+    }
+
+    /// Adds one selection with `braces` of `key`, the field that `self` is of. `Err` when
+    /// the field is declared without `to` and the selection has braces.
+    fn select(
+        &mut self,
+        key: SelectableKey,
+        braces: Option<&'db ReaderSelectionSet>,
+    ) -> DiagnosticResult<()> {
+        match self {
+            Selected::Opaque => without_braces(key, braces),
+            Selected::To(to) => {
+                to.braces.select(braces);
+                ().wrap_ok()
+            }
+        }
+    }
+
+    /// The values that the field's step fills, in the order of their positions. `None`: the
+    /// value as the step constructs it. `Some`: that value read through those braces.
+    fn values(&self) -> impl Iterator<Item = Option<&'db ReaderSelectionSet>> + '_ {
+        let (without_braces, written) = match self {
+            Selected::Opaque => (None.wrap_some(), None),
+            Selected::To(to) => (to.braces.value_without_braces(), to.braces.written()),
+        };
+        without_braces.into_iter().chain(
+            written
+                .into_iter()
+                .flatten()
+                .map(|braces| braces.dereference().wrap_some()),
+        )
+    }
+}
+
+impl<'db> SelectedBraces<'db> {
+    fn by_one_selection(braces: Option<&'db ReaderSelectionSet>) -> Self {
+        match braces {
+            None => SelectedBraces::WithoutSelectionSet,
+            Some(braces) => SelectedBraces::WithSelectionSets(NonEmpty::new(braces)),
+        }
+    }
+
+    /// Adds one selection with `braces`.
+    fn select(&mut self, braces: Option<&'db ReaderSelectionSet>) {
+        match braces {
+            None => self.select_without_braces(),
+            Some(braces) => self.select_with_braces(braces),
+        }
+    }
+
+    fn select_without_braces(&mut self) {
+        *self = match std::mem::replace(self, SelectedBraces::WithoutSelectionSet) {
+            SelectedBraces::WithoutSelectionSet => SelectedBraces::WithoutSelectionSet,
+            SelectedBraces::WithSelectionSets(written)
+            | SelectedBraces::WithAndWithoutSelectionSets(written) => {
+                SelectedBraces::WithAndWithoutSelectionSets(written)
+            }
+        };
+    }
+
+    fn select_with_braces(&mut self, braces: &'db ReaderSelectionSet) {
+        match self {
+            SelectedBraces::WithoutSelectionSet => {
+                *self = SelectedBraces::WithAndWithoutSelectionSets(NonEmpty::new(braces));
+            }
+            SelectedBraces::WithSelectionSets(written)
+            | SelectedBraces::WithAndWithoutSelectionSets(written) => {
+                if !written.contains(&braces) {
+                    written.push(braces);
+                }
+            }
+        }
+    }
+
+    /// `Some` when a selection without braces selects the field. The value in it is the
+    /// field's value as the step constructs it, which is `None`.
+    fn value_without_braces(&self) -> Option<Option<&'db ReaderSelectionSet>> {
+        match self {
+            SelectedBraces::WithoutSelectionSet
+            | SelectedBraces::WithAndWithoutSelectionSets(_) => None.wrap_some(),
+            SelectedBraces::WithSelectionSets(_) => None,
+        }
+    }
+
+    /// The braces written under the field. `None`: no selection of the field has braces.
+    fn written(&self) -> Option<&NonEmpty<&'db ReaderSelectionSet>> {
+        match self {
+            SelectedBraces::WithoutSelectionSet => None,
+            SelectedBraces::WithSelectionSets(written)
+            | SelectedBraces::WithAndWithoutSelectionSets(written) => written.wrap_some(),
+        }
+    }
+}
+
+/// `Err` when `braces`, the braces of a selection of `field`, which is declared without
+/// `to`, are `Some`.
+fn without_braces(
+    field: SelectableKey,
+    braces: Option<&ReaderSelectionSet>,
+) -> DiagnosticResult<()> {
+    match braces {
+        None => ().wrap_ok(),
+        Some(_) => Diagnostic::new(
+            SelectionSetOnFieldWithoutTargetError(field).to_string(),
+            None,
+        )
+        .wrap_err(),
     }
 }
 ```
 
-`step_kind` is unchanged apart from its error type and the argument it passes to `nested_plan`.
+The braces under one field are in the order in which the walk first meets each of them, and braces that are already recorded are not recorded twice. In PR 1039 the braces of every reader come before the braces that the own braces of a field write. For the reader `{ Card, bestFriend { name } }` on a `User` record, where `Card` is `field User.Card { bestFriend { email } }`, the walk enters the braces of `Card` before it meets the reader's second selection, so the selection sets under `bestFriend` are `{ email }` and then `{ name }`. The order of the steps does not change.
+
+`select_without_braces` moves the braces out of `WithSelectionSets` and into `WithAndWithoutSelectionSets`. `std::mem::replace` puts `WithoutSelectionSet` in `self` while that match runs.
+
+`Selected::values` returns an iterator and allocates nothing. It is one chain: the value of a selection without braces, when the step fills one, and then one value for each braces written under the field. `value_without_braces` returns `Option<Option<&ReaderSelectionSet>>`. The outer `Option` says whether the step fills that value, and the value itself is `None`, the field's value as the step constructs it.
+
+### The steps
 
 Before:
 
@@ -1395,30 +1594,75 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
-/// The plan for the records a field leads to, with one selection set for each of
-/// `to.written`. `None`: `to.written` is empty.
-fn nested_plan<TProfile: CompilationProfile>(
+/// One step for each of `fields`, the fields of one record's plan in step order.
+/// `positions` are the positions of that plan's values.
+fn execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    to: &ToSelections<'_>,
-) -> DiagnosticResult<Option<NestedPlan>> {
-    if to.written.is_empty() {
-        return None.wrap_ok();
+    fields: IndexMap<SelectableKey, StepField<'_>>,
+    positions: &ValuePositions<'_>,
+) -> DiagnosticResult<ExecutionPlan> {
+    fields
+        .into_iter()
+        .map(|(key, field)| {
+            ExecutionPlanStep {
+                field: key,
+                directive_set: field.directive_set,
+                data: field
+                    .data
+                    .map(|data| positions.selection_set(key.entity, data)),
+                target: step_target(db, client, field.selected)?,
+            }
+            .wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()
+        .map(ExecutionPlan)
+}
+
+fn step_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selected: Selected<'_>,
+) -> DiagnosticResult<ExecutionPlanStepTarget> {
+    match selected {
+        Selected::Opaque => ExecutionPlanStepTarget::Opaque.wrap_ok(),
+        Selected::To(to) => to_step(db, client, to).map(ExecutionPlanStepTarget::To),
     }
-    let readers = to
-        .written
-        .iter()
-        .map(|selection_set| pico::intern_ref(db, selection_set.dereference()))
-        .collect();
-    record_plan(db, client, to.target, readers)
+}
+
+/// `to` as a step says it, with the plan for the records the field leads to when braces are
+/// written under the field.
+fn to_step<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    to: ToSelected<'_>,
+) -> DiagnosticResult<ToStep> {
+    let nested = |written: NonEmpty<&ReaderSelectionSet>| {
+        record_plan(
+            db,
+            client,
+            to.target,
+            written.map(|braces| pico::intern_ref(db, braces)),
+        )
         .clone()
-        .map(|record| record.wrap_some())
+    };
+    match to.braces {
+        SelectedBraces::WithoutSelectionSet => ToStep::WithoutSelectionSet.wrap_ok(),
+        SelectedBraces::WithSelectionSets(written) => {
+            nested(written).map(ToStep::WithSelectionSets)
+        }
+        SelectedBraces::WithAndWithoutSelectionSets(written) => {
+            nested(written).map(ToStep::WithAndWithoutSelectionSets)
+        }
+    }
 }
 ```
 
-Each of `to.written` is a value inside the result of `selectable_reader_selection_set` of some field, so `intern_ref` applies. The memo that takes the reference is the memo that read that result in the same invocation, or received the value from the memo above it.
+`execution_plan` makes one step for each entry of `fields`. `step_target` makes the step's target from the entry's `Selected`, and `Selected::values` returns the values the step fills from the same `Selected`, so a step's target and its number of positions cannot disagree. `to_step` checks for no empty list. `WithSelectionSets` and `WithAndWithoutSelectionSets` hold a `NonEmpty`, and `to_step` interns each of its braces to make the key of `record_plan`.
 
-`ValuePositions::selection_set` takes the entity, because `SelectedValue::of` does.
+Each of those braces is a value inside the result of `selectable_reader_selection_set` of some field, so `intern_ref` applies. The memo that takes the reference is the memo that read that result in the same invocation, or received the value from the memo above it.
+
+`ValuePositions::of` numbers the values of every step, in step order, from zero. `ValuePositions::selection_set` takes the entity, because `SelectedValue::of` does.
 
 Before:
 
@@ -1442,9 +1686,38 @@ After:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
+/// The position of each value of one record's plan in the plan's values.
+struct ValuePositions<'db>(HashMap<SelectedValue<'db>, usize>);
+
+impl<'db> ValuePositions<'db> {
+    /// The positions of the values that the steps of `fields`, in order, fill.
+    fn of(fields: &IndexMap<SelectableKey, StepField<'db>>) -> Self {
+        ValuePositions(
+            fields
+                .iter()
+                .flat_map(|(key, field)| {
+                    let field_key = key.dereference();
+                    field
+                        .selected
+                        .values()
+                        .map(move |selection_set| SelectedValue {
+                            field: field_key,
+                            selection_set,
+                        })
+                })
+                .enumerate()
+                .map(|(position, value)| (value, position))
+                .collect(),
+        )
+    }
+
     /// `selection_set`, one of the selection sets on `entity` the plan was made for, as
     /// positions.
-    fn selection_set(&self, entity: EntityName, selection_set: &ReaderSelectionSet) -> PlanSelectionSet {
+    fn selection_set(
+        &self,
+        entity: EntityName,
+        selection_set: &ReaderSelectionSet,
+    ) -> PlanSelectionSet {
         PlanSelectionSet(
             selection_set
                 .0
@@ -1456,9 +1729,10 @@ After:
                 .collect(),
         )
     }
+}
 ```
 
-The index on the `HashMap` stays, and it can panic. The user approved this panic. The invariant is that every selection `selection_set` is asked about has a position. `record_plan` builds the map from `Step::values` of every step, and calls `selection_set` only with its readers and with the own braces of its step fields. Each selection of those has a step, because `step_fields` walked it. Each selection without braces has a position, because its step is `Opaque` or is `To` with `WithoutSelectionSet::Selected`. Each selection with braces has a position, because `step_selections` put its braces in `written` or returned an error. The type system does not express this because the map is keyed by a value computed from the selection.
+The index on the `HashMap` stays, and it can panic. The user approved this panic. The invariant is that every selection `selection_set` is asked about has a position. `ValuePositions::of` builds the map from the values of every entry of `fields`. `selection_set` is called only with the readers of the record and with the own braces of the entries of `fields`, and the walk met each selection of those, so the selected field has an entry. A selection without braces has a position, because `Selected::Opaque`, `WithoutSelectionSet` and `WithAndWithoutSelectionSets` each have the value without braces, and the walk made the entry one of those three when it met the selection. A selection with braces has a position, because the walk recorded its braces or returned an error. The type system does not express this because the map is keyed by a value computed from the selection.
 
 ### The cycle check
 
@@ -1466,7 +1740,7 @@ A field can select itself through its own braces: `field User.Card { bestFriend 
 
 PR 1039 passes, with each reader, the list of fields whose own braces the reader is inside (`InProgress`), and returns `ExecutionPlanError::Cycle` when a field is selected inside its own braces. With `record_plan` a memo, that list would have to be part of the key. The same braces on the same entity, reached from two entrypoints or through two fields, would then be two derived nodes, and the memo would share nothing across them. Without the list, a cycle makes `record_plan` call itself with the same key, and pico panics.
 
-The check is therefore its own pair of memos, and `with_fields_of` runs it before it enters a field's own braces.
+The check is therefore its own pair of memos, and `with_selection` runs it before it enters a field's own braces.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
@@ -1481,8 +1755,7 @@ fn fields_selected_by<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<SelectableKey>> {
     let mut selected = IndexSet::new();
     selectable_reader_selection_set(db, client, entity, selectable)
-        .as_ref()
-        .map_err(Clone::clone)?
+        .clone_err()?
         .iter()
         .try_for_each(|selection_set| {
             push_selected_fields(db, client, entity, selection_set, &mut selected)
@@ -1509,7 +1782,9 @@ fn push_selected_fields<TProfile: CompilationProfile>(
             Some(nested) => push_selected_fields(
                 db,
                 client,
-                selection_set_target(db, client, parent, selection.name).clone()?,
+                selection_set_target(db, client, parent, selection.name)
+                    .clone_err()?
+                    .dereference(),
                 nested,
                 selected,
             ),
@@ -1527,12 +1802,11 @@ fn field_does_not_select_itself<TProfile: CompilationProfile>(
     selectable: SelectableName,
 ) -> DiagnosticResult<()> {
     let field = SelectableKey { entity, selectable };
-    let mut reached: IndexSet<SelectableKey> = fields_selected_by(db, client, entity, selectable)
-        .as_ref()
-        .map_err(Clone::clone)?
+    let mut reached = fields_selected_by(db, client, entity, selectable)
+        .clone_err()?
         .iter()
         .copied()
-        .collect();
+        .collect::<IndexSet<_>>();
     let mut visited = 0;
     while let Some(next) = reached.get_index(visited).copied() {
         if next == field {
@@ -1544,8 +1818,7 @@ fn field_does_not_select_itself<TProfile: CompilationProfile>(
         }
         reached.extend(
             fields_selected_by(db, client, next.entity, next.selectable)
-                .as_ref()
-                .map_err(Clone::clone)?
+                .clone_err()?
                 .iter()
                 .copied(),
         );
@@ -1559,7 +1832,7 @@ The message is the text of `ExecutionPlanError::Cycle`. The `while` loop is a wo
 
 `field_does_not_select_itself` does not call itself, so a cycle in the user's fields cannot make these memos cycle.
 
-Why this prevents the pico panic. `record_plan` for a record calls `record_plan` only for braces written under a field of that record. Those braces are text nested inside one of its readers, or inside the own braces of one of its step fields. If `record_plan` reached its own key again, the calls would repeat without end, and because nesting of text inside one declaration is finite, some field with own braces would be a step field at two depths of one chain, with the second reached through the braces of the first. `fields_selected_by` contains every field that the braces of a field select at any depth, so that field reaches itself, and `with_fields_of` returned the error at the first of the two depths, before `record_plan` made any call below it.
+Why this prevents the pico panic. `record_plan` for a record calls `record_plan` only for braces written under a field of that record. Those braces are text nested inside one of its readers, or inside the own braces of one of its step fields. If `record_plan` reached its own key again, the calls would repeat without end, and because nesting of text inside one declaration is finite, some field with own braces would be a step field at two depths of one chain, with the second reached through the braces of the first. `fields_selected_by` contains every field that the braces of a field select at any depth, so that field reaches itself, and `with_selection` returned the error at the first of the two depths, before `record_plan` made any call below it.
 
 What the check needs is what the plan needs. Every field that `field_does_not_select_itself` reads is a field that the plan of the checked field has a step for, so the check returns no error for a field that the plan does not reach.
 
@@ -1633,13 +1906,11 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let path = entity_named(db, client, entity)
-        .as_ref()
-        .map_err(Clone::clone)?
+        .clone_err()?
         .definition
         .path;
     let name = entity_literal_context(db, client, entity)
-        .as_ref()
-        .map_err(Clone::clone)?
+        .clone_err()?
         .const_export_name
         .ok_or_else(|| {
             Diagnostic::new(
@@ -1670,8 +1941,7 @@ where
             selectable_name: selectable,
         },
     )
-    .as_ref()
-    .map_err(Clone::clone)?;
+    .clone_err()?;
     let name = declaration.context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
             format!(
@@ -1806,7 +2076,7 @@ pub(crate) fn execution_plan_module(db: &IsographDb<TProfile>, client: ClientId,
 pub(crate) fn entrypoint_module(db: &IsographDb<TProfile>, client: ClientId, entrypoint: SelectableKey) -> DiagnosticResult<TypeScriptModule>
 ```
 
-What each builder reads, in place of what it reads from `project` today. Every expression below ends in `.as_ref().map_err(Clone::clone)?` or, for a `Copy` result, `.clone()?`.
+What each builder reads, in place of what it reads from `project` today. Every expression below ends in `.clone_err()?`, and a `Copy` result is then copied out of the reference with `.dereference()`.
 
 `iso_module`:
 
@@ -1825,9 +2095,9 @@ What each builder reads, in place of what it reads from `project` today. Every e
 
 `execution_plan_module`:
 
-- `entrypoint.plan` becomes `entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)?`, a `&ExecutionPlan`.
+- `entrypoint.plan` becomes `entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable).clone_err()?`, a `&ExecutionPlan`.
 - `project.field(key)` for the resolver import of each step becomes `field_export(db, client, key.entity, key.selectable)`.
-- `plan_expression`, `step_expression` and `to_properties` take `db` and `client` in place of `project` and return `DiagnosticResult`.
+- `plan_expression`, `step_expression`, `to_properties` and `nested_expression` take the plan and nothing else. They do no lookup and return no `Result`, because the generated plan has no comments and so nothing in them reads a field's braces. `selection_in_step`, `steps_at_any_depth`, `nested_of` and `selection_set_expression` also read only the plan. ["The printer"](04-execution-plan-model.md#the-printer) has them.
 
 `entrypoint_module`:
 
@@ -1872,7 +2142,7 @@ After:
 pub(crate) fn selected_output_type_name(field: SelectableKey, kind: SelectableKind) -> String {
     match kind {
         SelectableKind::Opaque => output_type_name(field),
-        SelectableKind::To(_) | SelectableKind::Unparsed => constructed_field_name(field),
+        SelectableKind::To(_) => constructed_field_name(field),
     }
 }
 
@@ -1884,13 +2154,11 @@ pub(crate) fn type_without_selection_set(
 ) -> TypeScriptType {
     match kind {
         SelectableKind::Opaque => TypeScriptType::reference(output_type_name(field).as_str()),
-        SelectableKind::To(_) | SelectableKind::Unparsed => {
-            return_type(TypeScriptType::typeof_query(
-                constructed_field_name(field).as_str(),
-                &["noSelectionSet"],
-                Vec::new(),
-            ))
-        }
+        SelectableKind::To(_) => return_type(TypeScriptType::typeof_query(
+            constructed_field_name(field).as_str(),
+            &["noSelectionSet"],
+            Vec::new(),
+        )),
     }
 }
 
@@ -1908,7 +2176,9 @@ fn selected_type<TProfile: CompilationProfile>(
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
-            selectable_kind(db, client, parent, selection.name).clone()?,
+            selectable_kind(db, client, parent, selection.name)
+                .clone_err()?
+                .dereference(),
         )
         .wrap_ok(),
         Some(nested) => return_type(TypeScriptType::typeof_query(
@@ -1919,7 +2189,9 @@ fn selected_type<TProfile: CompilationProfile>(
                 object_type(
                     db,
                     client,
-                    selection_set_target(db, client, parent, selection.name).clone()?,
+                    selection_set_target(db, client, parent, selection.name)
+                        .clone_err()?
+                        .dereference(),
                     nested,
                 )?,
             ],
@@ -1951,78 +2223,11 @@ fn push_output_type_imports<TProfile: CompilationProfile>(
 
 `object_type` maps each selection with `selected_type` and collects into a `DiagnosticResult<Vec<_>>`. `push_output_type_imports` replaces `selections_at_any_depth`, because the walk needs the parent entity of each nested selection set, which it gets from `selection_set_target`, and that lookup can fail. For a selection without braces it inserts `selected_output_type_name(field, selectable_kind(..)?)`. For a selection with braces it inserts `constructed_field_name(field)` and walks the braces on the target. The check `project.field(selection.field)?` is removed, because `selectable_kind` returns the lookup error for a selected field that is not defined.
 
-The `Unparsed` arm exists because `selectable_kind` returns a `SelectableKind`. A selection without braces of a field whose `to` type did not parse reads the constructed field's type, as `resolve_selection` classified it in PR 1039. That field's own `output_type.ts` fails in `declared_field`, so the compile writes nothing.
+The `To(_)` arm does not read the `Result` that `SelectableKind::To` holds. A selection without braces of a field whose `to` type did not parse reads the constructed field's type, as `resolve_selection` classified it in PR 1039. That field's own `output_type.ts` fails in `declared_field`, so the compile writes nothing.
 
 `param_type_module` reads `entity_export(db, client, field.entity)` for the `self` import, and `selectable_reader_selection_set(db, client, field.entity, field.selectable)` for `data`. It calls `push_output_type_imports` and `object_type` with `field.entity` as the parent.
 
 `entrypoint_module` calls `selected_output_type_name(entrypoint, kind)` and `type_without_selection_set(entrypoint, kind)`, with `kind` from `selectable_kind`.
-
-### Plan comments
-
-`ReadIndices`, `value_count`, `without_selection_set_count`, `selection_in_step`, `steps_at_any_depth`, `nested_of` and `selection_set_expression` read only the plan and do not change.
-
-The comment on `data` prints the field's own braces as written. It reads them from the memo.
-
-Before:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-        ObjectProperty {
-            comment: project
-                .field(step.field)?
-                .data
-                .as_ref()
-                .map(|data| format!("{name}'s braces: {}", braces(data))),
-```
-
-After:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-        ObjectProperty {
-            comment: selectable_reader_selection_set(
-                db,
-                client,
-                step.field.entity,
-                step.field.selectable,
-            )
-            .as_ref()
-            .map_err(Clone::clone)?
-            .as_ref()
-            .map(|data| format!("{name}'s braces: {}", braces(data))),
-```
-
-Before:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-fn selection_text(selection: &ReaderSelection) -> String {
-    match selection.kind.reference() {
-        ReaderSelectionKind::Opaque | ReaderSelectionKind::WithoutSelectionSet => {
-            selection.alias.lookup().to_owned()
-        }
-        ReaderSelectionKind::WithSelectionSet(selection_set) => {
-            format!("{} {}", selection.alias.lookup(), braces(selection_set))
-        }
-    }
-}
-```
-
-After:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-fn selection_text(selection: &ReaderSelection) -> String {
-    match selection.selection_set.as_ref() {
-        None => selection.alias.lookup().to_owned(),
-        Some(selection_set) => {
-            format!("{} {}", selection.alias.lookup(), braces(selection_set))
-        }
-    }
-}
-```
-
-`braces` does not change. The comment needs no lookup of any selected field. No static explanation of the plan format is added to the generated file.
 
 ### `generate_artifacts`
 
@@ -2065,7 +2270,7 @@ where
     std::iter::once(iso::iso_artifact(db, client))
         .chain(fields)
         .chain(entrypoints)
-        .map(|artifact| artifact.as_ref().map_err(Clone::clone))
+        .map(|artifact| artifact.clone_err())
         .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
         .collect()
 }
@@ -2092,10 +2297,10 @@ It is plain for the reason given under "`HostLanguage::generate_artifacts`": its
 Every one is a `Diagnostic` with `location: None`. None of the functions below holds a file-absolute span.
 
 - `DeclaredFieldError::Lookup` and `ExecutionPlanError::Lookup`: the diagnostic of the lookup that failed, returned by the memo that called it.
-- `DeclaredFieldError::Variables`: `without_variables`, called by `with_fields_of`. A plan error.
-- `DeclaredFieldError::Arguments`: `without_arguments`, called by `with_fields_of`. A plan error.
-- `DeclaredFieldError::SelectionSetOnFieldWithoutTarget`: `step_selections` in the planner, and `selection_set_target` for `fields_selected_by` and the `param_type.ts` printer. The text is `SelectionSetOnFieldWithoutTargetError`'s.
-- `DeclaredFieldError::UnparsedTarget`: `declared_field`.
+- `DeclaredFieldError::Variables`: `without_variables`, called by `with_selection`. A plan error.
+- `DeclaredFieldError::Arguments`: `without_arguments`, called by `with_selection_set`. A plan error.
+- `DeclaredFieldError::SelectionSetOnFieldWithoutTarget`: `without_braces` in the planner, and `selection_set_target` for `fields_selected_by` and the `param_type.ts` printer. The text is `SelectionSetOnFieldWithoutTargetError`'s.
+- `DeclaredFieldError::UnparsedTarget`: `declared_field`, and `selection_set_target` for braces under a selection of the field. The text is `UnparsedTargetTypeError`'s.
 - `DeclaredFieldError::DirectiveSet` for a field's own directives: `field_directive_set`. For a selection's directives: validation only.
 - `ExecutionPlanError::Cycle`: `field_does_not_select_itself`.
 - `TypeScriptGenerationError::EntityNotExported`, `FieldNotExported`: `entity_export`, `field_export`.
@@ -2112,7 +2317,7 @@ The cost is that a reader that needs to branch on the kind of one of these error
 - `selectable_kind` and `selection_set_target` fail for the one selectable they are asked about.
 - `fields_selected_by` fails when a selection with braces has no target. It needs the target to name the fields under the braces.
 - `field_does_not_select_itself` fails for a field the braces reach, and the plan has a step for each such field.
-- `record_plan` fails for the fields that have a step on the record and for the records below it. It does not read a field that no reader on the record selects.
+- `record_plan` and `entrypoint_execution_plan` fail for the fields that have a step on the record and for the records below it. Neither reads a field that no selection on the record selects.
 - `entity_export` and `field_export` fail for the one literal.
 - `iso_artifact` fails when any field's `declared_field` fails. `iso.ts` has an overload for every field, and the overload's return type needs the target and the directive set.
 - `param_type_artifact` fails for the kind of a field its braces select. It does not fail for that field's directive set, variables or braces.
@@ -2126,8 +2331,11 @@ Tests assert the message of a `Diagnostic`. No test matches an error variant.
 
 `crates/isograph_compiler/src/execution_plan.rs`:
 
-- `plan_of` and `page_plan` return `DiagnosticResult<ExecutionPlan>`: they call `entrypoint_execution_plan` and clone the borrowed plan.
-- `the_construction_demo_plan`, the six shape tests, the alias test and the two entrypoint tests keep their assertions. The plans do not change.
+- `plan_of` and `page_plan` return `DiagnosticResult<ExecutionPlan>`: they call `entrypoint_execution_plan` and clone the memo's result.
+- `the_construction_demo_plan`, the six shape tests, the alias test and the two entrypoint tests keep their assertions, stated with `ExecutionPlanStepTarget` and the three variants of `ToStep`. The plans do not change.
+- New tests cover the three variants of `ToStep`. A field declared with `to` that is selected only with braces is `WithSelectionSets`. One that is selected with and without braces is `WithAndWithoutSelectionSets`, and the position of the selection without braces is first, whichever selection is written first.
+- A new test covers the order of the selection sets under one field. A reader and the own braces of a field that the reader selects write different braces under one field, and the two selection sets are in the order in which the walk meets them, for both orders of the reader's selections.
+- `a_record_plan_has_one_selection_set_for_each_reader` calls `record_plan` with a `NonEmpty` of two `MemoRef`s from `intern_ref`, and asserts the steps and one selection set for each reader.
 - `a_field_that_reaches_itself_is_a_cycle` asserts the message "`User.Card` selects itself, directly or through other fields.".
 - `unsupported_constructs_are_field_errors` asserts the two messages of `without_variables` and `without_arguments`, with the keys `Query.Page` and `Query.user`.
 - `an_unknown_directive_on_a_selection_is_a_directive_set_error` is deleted. The plan no longer reads a selection's directives. Validation's tests cover the directive.
@@ -2151,10 +2359,10 @@ Tests assert the message of a `Diagnostic`. No test matches an error variant.
 ## Costs
 
 - pico keeps every past result of every memo. Each time an artifact's text changes, the old text stays allocated. Each time a record's plan changes, the old plan stays allocated. This is true of every memo in i2 and is the cost of having no garbage collection.
-- `record_plan` returns an owned `NestedPlan` that contains a clone of the plan of each record below it. A plan at depth `d` is stored `d` times. The plan types are unchanged, so the printer and the tests read one nested value.
+- `record_plan` returns an owned `NestedPlan`, and `entrypoint_execution_plan` an owned `ExecutionPlan`, that contains a clone of the plan of each record below it. The plan of a record under a field is stored once in the result of its own `record_plan`, and once in the result of each memo above it. The printer and the tests read one nested value.
 - `fields_selected_by` and `field_does_not_select_itself` are two more memos per field that has braces and a step. They walk the braces a second time.
 - A memo call costs a hash of its arguments and a map lookup. `param_type_module` calls `selectable_kind` or `selection_set_target` once per selection in each of its two walks.
-- The `Vec<MemoRef<ReaderSelectionSet>>` key of `record_plan` is hashed on each call and cloned on each run of the body.
+- The `NonEmpty<MemoRef<ReaderSelectionSet>>` key of `record_plan` is hashed on each call and cloned on each run of the body.
 
 ## Order of the changes
 
@@ -2165,7 +2373,7 @@ Into PR 1039 (`epg/04-execution-plan-model`):
 1. `schema.rs`: `SelectableKind::target_entity`, `selectable_kind`, `selection_set_target`, `entrypoint_keys`. `selectable_for_path.rs`: the body of `selectable_target`.
 2. `field_declaration.rs`: `ReaderSelectionSet`, `ReaderSelection`, `SelectionArguments`, `selectable_reader_selection_set`. They are written here from the start, and never in `execution_plan.rs`.
 3. `directive_set.rs`: `field_directive_set` returns `DiagnosticResult`. `FieldDirectiveSetError` is not added.
-4. `execution_plan.rs`: `DeclaredField`, `FieldVariables`, `declared_field`, `fields_selected_by`, `field_does_not_select_itself`, `record_plan`, `entrypoint_execution_plan` and the helpers, as in this doc. `DeclaredFieldError`, `ExecutionPlanError`, `SourceDeclarations`, `DeclaredEntity`, `DeclaredEntrypoint`, `source_declarations`, `resolve_selection`, `resolve_selection_set`, `ReaderSelectionKind`, `InProgress`, `Reader` and `Selected` are not added. `lib.rs` exports what remains.
+4. `execution_plan.rs`: `DeclaredField`, `FieldVariables`, `declared_field`, `fields_selected_by`, `field_does_not_select_itself`, `record_plan`, `entrypoint_execution_plan` and the helpers, as in this doc. `DeclaredFieldError`, `ExecutionPlanError`, `SourceDeclarations`, `DeclaredEntity`, `DeclaredEntrypoint`, `source_declarations`, `resolve_selection`, `resolve_selection_set`, `ReaderSelectionKind`, `InProgress` and `Reader` are not added. `lib.rs` exports what remains. `Cargo.toml` gains `nonempty`.
 5. `common_lang_types`: `RelativePathToArtifactFolder`. `isograph_compiler`: `CompilerConfig` and `artifact_folder`. `isograph_cli`: the `db.set` in `daemon.rs` and in the tests' `state_of`.
 6. `host_language.rs`: the new `generate_artifacts`, without `GenerationError`. `test_profile.rs` and the `InHost` of `watch.rs`.
 7. `typescript_artifacts`: the three context types move in. `Cargo.toml` gains `pico`, `pico_macros` and `tracing`. `project.rs` has `SourceExport`, `field_export` and `source_from_artifact_folder`. `format.rs` and `printed` return `DiagnosticResult`. `execution_plan.rs` has `execution_plan_artifact`. `iso_artifact(db)` takes no client in this PR, because `iso.ts` is a constant module here. `generate_artifacts(db, client)` returns `iso.ts`, `tsconfig.json` and one `execution_plan.ts` per entrypoint. `tests/generate_artifacts.rs`, with the dev-dependency on `isograph_extract_typescript`.
@@ -2194,9 +2402,10 @@ PR 1041 and PR 1042 are rebased. The demo's generated files are regenerated, and
 - The braces of a field are the result of `selectable_reader_selection_set` and not the field `DeclaredField.data`, because `iso_artifact` and `output_type_artifact` read `declared_field`.
 - No function returns an enum of the three cases of a selection, and `validate_selection` and `selectable_for_selection_parent` are unchanged, because they already share `selectable_definitions` and `target_entity` with every other caller.
 - The cycle check is the two memos `fields_selected_by` and `field_does_not_select_itself` and not a list of fields in the key of `record_plan`, and this changes which field a cycle error names.
-- `entrypoint_execution_plan` changes from a memo to a plain function that borrows the result of `record_plan`.
+- `entrypoint_execution_plan` is a memo that plans the record the entrypoint is on, and `record_plan` plans only the records under a field.
+- The selection sets under one field are in the order in which the walk first meets each braces.
 - `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction` move into `typescript_artifacts`, where the alternative is to merge that crate with `isograph_extract_typescript`.
 - The artifact folder is set when the daemon starts and not in `handle`, because no event carries the config.
 - `SelectionArguments` and `FieldVariables` are new two-variant enums whose only reader is the planner's rejection.
-- A memo argument of type `MemoRef<T>` made by `intern_ref` panics on `lookup`, this design avoids it with `Vec<MemoRef<T>>`, and whether to fix `#[memo]` in pico is undecided.
+- A memo argument of type `MemoRef<T>` made by `intern_ref` panics on `lookup`, this design avoids it with `NonEmpty<MemoRef<T>>`, and whether to fix `#[memo]` in pico is undecided.
 - `declared_field` returns an error for a `to` type that did not parse, so `iso.ts` fails for such a field, which validation also reports.

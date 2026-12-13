@@ -194,7 +194,7 @@ The builder looks up each selection where it reads it. It calls `selectable_kind
 
 ### `<E>/<f>/execution_plan.ts`
 
-Step 4 writes this file. [Step 4, "`execution_plan.ts`"](04-execution-plan-model.md#execution_plants) has its shape and its comments.
+Step 4 writes this file. [Step 4, "`execution_plan.ts`"](04-execution-plan-model.md#execution_plants) has its shape.
 
 ### `<E>/<f>/entrypoint.ts`
 
@@ -313,7 +313,7 @@ pub(crate) enum TypeScriptItem {
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
     /// `export default <expression>;`
-    ExportDefault(ExportDefault),
+    ExportDefault(Expression),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -401,7 +401,7 @@ pub(crate) enum Expression {
     Number(usize),
     Boolean(BooleanLiteral),
     Null,
-    Array(Vec<ArrayElement>),
+    Array(Vec<Expression>),
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
@@ -535,7 +535,7 @@ The `tests` module of `crates/isograph_compiler/src/schema.rs` gains these asser
 
 The module `generation_tests` of `crates/isograph_cli/src/compile.rs` changes as follows.
 
-- `ARTIFACT_FILES` is the six paths `Query/HomeRoute/entrypoint.ts`, `Query/HomeRoute/execution_plan.ts`, `Query/HomeRoute/output_type.ts`, `Query/HomeRoute/param_type.ts`, `iso.ts` and `tsconfig.json`, in path order.
+- `ARTIFACT_FILES` is the eight paths `Query/HomeRoute/entrypoint.ts`, `Query/HomeRoute/execution_plan.ts`, `Query/HomeRoute/output_type.ts`, `Query/HomeRoute/param_type.ts`, `Query/id/output_type.ts`, `Query/id/param_type.ts`, `iso.ts` and `tsconfig.json`, in path order.
 - Removing the `entrypoint` literal deletes `Query/HomeRoute/entrypoint.ts` and `Query/HomeRoute/execution_plan.ts`, and writes `iso.ts`.
 - A new test compiles the demo's two source files, `HomePage.tsx` and `App.tsx`, and expects no project errors and 24 written artifacts.
 - The other tests of the module keep what they assert about writes, deletes and unchanged files.

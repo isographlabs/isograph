@@ -42,9 +42,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: EntityNameAndSelectableName,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
-        .map_err(Clone::clone)?;
+    let declaration = field_declaration(db, client, field).clone_err()?;
     from_directives(
         declaration
             .declaration
@@ -79,30 +77,28 @@ pub struct ExecutionPlanStep {
     pub directive_set: SelectableDeclarationDirectiveSet,
     /// The field's own braces, as positions in this plan's values. `None`: it has none.
     pub data: Option<PlanSelectionSet>,
-    pub kind: ExecutionPlanStepKind,
+    pub target: ExecutionPlanStepTarget,
 }
 
+/// What the field of a step points at, as `DeclaredFieldTarget` says it, with how readers
+/// select it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ExecutionPlanStepKind {
+pub enum ExecutionPlanStepTarget {
     /// The field is declared without `to`. The step fills one position.
     Opaque,
     To(ToStep),
 }
 
-/// A step of a field declared with `to`. It fills one position when `without_selection_set`
-/// is `Selected`, then one per entry of `nested.selection_sets`.
+/// How the selection sets read on the record select a field declared with `to`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToStep {
-    pub without_selection_set: WithoutSelectionSet,
-    /// `None`: no reader wrote braces under the field.
-    pub nested: Option<NestedPlan>,
-}
-
-/// Whether some reader selected a field declared with `to` without braces.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum WithoutSelectionSet {
-    Selected,
-    NotSelected,
+pub enum ToStep {
+    /// Only without braces. The step fills one position.
+    WithoutSelectionSet,
+    /// Only with braces. The step fills one position per selection set.
+    WithSelectionSets(NestedPlan),
+    /// Both. The step fills one position for the selection without braces, then one per
+    /// selection set.
+    WithAndWithoutSelectionSets(NestedPlan),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,7 +106,7 @@ pub struct NestedPlan {
     /// The plan for each record the field leads to.
     pub steps: ExecutionPlan,
     /// The distinct braces readers wrote under the field, as positions in `steps`' values.
-    pub selection_sets: Vec<PlanSelectionSet>,
+    pub selection_sets: NonEmpty<PlanSelectionSet>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,11 +119,13 @@ pub struct PlanSelection {
 }
 ```
 
-`WithoutSelectionSet` is an enum where the runtime has `selectedWithoutSelectionSet: boolean`. The runtime has four step kinds. Each is one combination of `directive_set` (`Disposable` or `None`) and `kind` here.
+`ToStep` is an enum where the runtime has the two properties `selectedWithoutSelectionSet: boolean` and `nested: NestedPlan | null`. `WithoutSelectionSet` is `true` and `null`. `WithSelectionSets` is `false` and the nested plan. `WithAndWithoutSelectionSets` is `true` and the nested plan. The runtime's types also admit `false` and `null`, which is a field declared with `to` that no selection selects, and the planner makes a step only for a field that a selection selects. `NestedPlan.selection_sets` is a `nonempty::NonEmpty`, because a nested plan exists only when braces are written under the field.
+
+The runtime has four step kinds. Each is one combination of `directive_set` (`Disposable` or `None`) and `target` here.
 
 The facts of a field and the braces of a field are two values.
 
-- `DeclaredField` holds the target, the directive set and the variables of a `field` literal. ["`declared_field`"](10-artifact-memos.md#declared_field) defines `DeclaredField` and `FieldVariables`. `DeclaredFieldTarget`, below, is `SelectableKind` without `Unparsed`.
+- `DeclaredField` holds the target, the directive set and the variables of a `field` literal. ["`declared_field`"](10-artifact-memos.md#declared_field) defines `DeclaredField` and `FieldVariables`. `DeclaredFieldTarget`, below, is `SelectableKind` with the `Result` of `To` unwrapped: `declared_field` returns the error of a `to` type that did not parse.
 - `ReaderSelectionSet` holds the braces of a field as written, without spans, and no selection in it has been looked up. ["The braces of a field"](10-artifact-memos.md#the-braces-of-a-field) defines `ReaderSelectionSet`, `ReaderSelection` and `SelectionArguments`, which are in `crates/isograph_compiler/src/field_declaration.rs`.
 
 ```rust
@@ -161,89 +159,68 @@ This step has no error type. `SelectionSetOnFieldWithoutTargetError` in `crates/
 `crates/isograph_compiler/src/execution_plan.rs` is new.
 
 - `declared_field` is a memo that returns the `DeclaredField` of one `field` literal. It does not read the field's braces. ["`declared_field`"](10-artifact-memos.md#declared_field) has it.
-- `entrypoint_execution_plan` is a plain function that returns the plan of one entrypoint, borrowed from the result of `record_plan`. It plans a selection set that has one selection, the entrypoint's field without braces, so the entrypoint's field is the last step. ["`entrypoint_execution_plan`"](10-artifact-memos.md#entrypoint_execution_plan) has it.
-- `record_plan` is a memo that returns the plan for one record. Its key is the record's entity and the selection sets read on the record. ["`record_plan`"](10-artifact-memos.md#record_plan) has it.
+- `entrypoint_execution_plan` is a memo that returns the plan of one entrypoint, as an owned `ExecutionPlan`. It plans one selection, of the entrypoint's field and without braces, so the entrypoint's field is the last step. It does not call `record_plan` for the record the entrypoint is on. ["`entrypoint_execution_plan`"](10-artifact-memos.md#entrypoint_execution_plan) has it.
+- `record_plan` is a memo that returns the plan for one record that a field leads to. Its key is the record's entity and the selection sets read on the record, as a `NonEmpty<MemoRef<ReaderSelectionSet>>`. ["`record_plan`"](10-artifact-memos.md#record_plan) has it.
 - `fields_selected_by` and `field_does_not_select_itself` are the two memos of the cycle check. ["The cycle check"](10-artifact-memos.md#the-cycle-check) has them, and states why they keep `record_plan` from calling itself with its own key.
 
 ### The derivation
 
-The derivation is decision 7 of the overview. The plan of a record is a function of the record's entity and of the selection sets read on that record. `record_plan` is that function. The plan of the records under a field is another call of `record_plan`, with the braces that readers wrote under the field. No value holds an index into another value.
+The derivation is decision 7 of the overview. The plan of a record is a function of the record's entity and of the selections read on that record. `entrypoint_execution_plan` is that function for the record an entrypoint is on, where the one selection is the entrypoint's field without braces. `record_plan` is that function for a record under a field, where the selections are those of the braces written under the field. No value holds an index into another value.
 
-- `step_fields` returns the fields that those selection sets select, in step order. A field comes after every field that its own braces select. `with_fields_of` looks up a selection where it reads it: it calls `declared_field` for the selected field's target, directive set and variables, and `selectable_reader_selection_set` for the selected field's own braces. It runs the cycle check before it enters those braces.
-- `step_selections` groups the selections of one field. `ToSelections.written` is an `IndexSet`, which holds each distinct selection set once, in the order in which readers first wrote them.
-- `Step::values` lists the values that a step constructs, in order. The values of every step, in step order, numbered from zero, are the positions. `step_kind` makes the `ExecutionPlanStepKind` from the same `StepSelections`, so a step's kind and its number of positions cannot disagree.
+- One walk of the selections collects the record's fields in step order, and how each field is selected. `with_selection_set` walks the selections of one selection set, and `with_selection` takes one selection.
+- The first selection of a field that the walk meets adds the field. `with_selection` looks up the selection there: it calls `declared_field` for the selected field's target, directive set and variables, and `selectable_reader_selection_set` for the selected field's own braces. It runs the cycle check before it enters those braces, and it adds the field after the fields that those braces select.
+- Each later selection of the field is added to how the field is selected. `SelectedBraces` holds each distinct braces once, in the order in which the walk first meets them.
+- `Selected::values` returns the values that a step fills, in order, as an iterator. `ValuePositions::of` numbers the values of every step, in step order, from zero, and those numbers are the positions. `step_target` makes the `ExecutionPlanStepTarget` from the same `Selected`, so a step's target and its number of positions cannot disagree.
 - `ValuePositions::selection_set` turns a selection set into positions.
 
-["The helpers inside `record_plan`"](10-artifact-memos.md#the-helpers-inside-record_plan) has `SelectedValue`, `StepField`, `ToSelections`, `step_fields`, `with_fields_of`, `without_arguments`, `without_variables`, `step_selections`, `nested_plan` and `ValuePositions::selection_set` in full, and states why each helper is a plain function. The other helpers are below.
+["The walk"](10-artifact-memos.md#the-walk) and ["The steps"](10-artifact-memos.md#the-steps) have every function of the planner in full, and state why each of them is a plain function. The types that the walk fills are below.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
-/// One step of a record's plan, before the plans nested under it are made.
-struct Step<'a> {
-    key: SelectableKey,
-    field: &'a StepField<'a>,
-    selections: StepSelections<'a>,
+/// A field that one record's plan has a step for.
+struct StepField<'db> {
+    directive_set: SelectableDeclarationDirectiveSet,
+    /// The field's own braces. `None`: the declaration has none.
+    data: Option<&'db ReaderSelectionSet>,
+    selected: Selected<'db>,
 }
 
-impl<'a> Step<'a> {
-    /// The values the step constructs, in the order of their positions.
-    fn values(&self) -> Vec<SelectedValue<'a>> {
-        let without_braces = SelectedValue {
-            field: self.key,
-            selection_set: None,
-        };
-        match self.selections.reference() {
-            StepSelections::Opaque => without_braces.wrap_vec(),
-            StepSelections::To(to) => match to.without_selection_set {
-                WithoutSelectionSet::Selected => without_braces.wrap_some(),
-                WithoutSelectionSet::NotSelected => None,
-            }
-            .into_iter()
-            .chain(to.written.iter().map(|selection_set| SelectedValue {
-                field: self.key,
-                selection_set: selection_set.dereference().wrap_some(),
-            }))
-            .collect(),
-        }
-    }
-}
-
-/// How the selection sets read on one record select one field.
-enum StepSelections<'a> {
+/// How the selections read on one record select one field.
+enum Selected<'db> {
     /// The field is declared without `to`.
     Opaque,
-    To(ToSelections<'a>),
+    To(ToSelected<'db>),
 }
 
-fn step_kind<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    selections: &StepSelections<'_>,
-) -> DiagnosticResult<ExecutionPlanStepKind> {
-    match selections {
-        StepSelections::Opaque => ExecutionPlanStepKind::Opaque.wrap_ok(),
-        StepSelections::To(to) => ExecutionPlanStepKind::To(ToStep {
-            without_selection_set: to.without_selection_set,
-            nested: nested_plan(db, client, to)?,
-        })
-        .wrap_ok(),
-    }
+struct ToSelected<'db> {
+    /// The entity of the records the field leads to.
+    target: EntityName,
+    braces: SelectedBraces<'db>,
+}
+
+/// The distinct braces written under a field, in the order the walk first meets them.
+enum SelectedBraces<'db> {
+    WithoutSelectionSet,
+    WithSelectionSets(NonEmpty<&'db ReaderSelectionSet>),
+    WithAndWithoutSelectionSets(NonEmpty<&'db ReaderSelectionSet>),
 }
 
 /// The position of each value of one record's plan in the plan's values.
-struct ValuePositions<'a>(HashMap<SelectedValue<'a>, usize>);
+struct ValuePositions<'db>(HashMap<SelectedValue<'db>, usize>);
 ```
 
-`ValuePositions::selection_set` indexes the `HashMap`, and that index is the one place in this module that can panic. ["The helpers inside `record_plan`"](10-artifact-memos.md#the-helpers-inside-record_plan) states the invariant.
+An entry of the walk's map is made from the first selection of its field, so no `StepField` exists without a selection. `SelectedBraces` has the three cases of `ToStep`, and its two cases with braces hold a `NonEmpty`.
+
+`ValuePositions::selection_set` indexes the `HashMap`, and that index is the one place in this module that can panic. ["The steps"](10-artifact-memos.md#the-steps) states the invariant.
 
 ### The result on the construction demo
 
 The literals of `demos/construction/src/HomePage.tsx` and `entrypoint Query.HomePage` give this plan.
 
-- The root plan has three steps: `Query.user` (positions 0 and 1, `NotSelected`, two selection sets), `Query.Header` (position 2, `data` is `user` at 0), `Query.HomePage` (position 3, `data` is `Header` at 2 and `user` at 1).
-- `Query.user`'s nested plan has five steps, in this order: `User.email` (position 0), `User.name` (positions 1 and 2, `Selected`, one selection set), `User.bestFriendId` (position 3), `User.bestFriend` (position 4, `data` is `bestFriendId` at 3), `User.friends` (position 5).
+- The root plan has three steps: `Query.user` (positions 0 and 1, `WithSelectionSets`, two selection sets), `Query.Header` (position 2, `data` is `user` at 0), `Query.HomePage` (position 3, `data` is `Header` at 2 and `user` at 1).
+- `Query.user`'s nested plan has five steps, in this order: `User.email` (position 0), `User.name` (positions 1 and 2, `WithAndWithoutSelectionSets`, one selection set), `User.bestFriendId` (position 3), `User.bestFriend` (position 4, `data` is `bestFriendId` at 3), `User.friends` (position 5).
 - `Query.user`'s selection sets are Header's `[email at 0, name at 2]` and HomePage's `[name at 1, bestFriend at 4, friends at 5]`.
-- `User.name`'s nested plan is `Name.asString` with a nested `String.uppercase`. The nested plans of `User.bestFriend` and `User.friends` are one `User.name` step each, `Selected`, with no nested plan.
+- `User.name`'s nested plan is `Name.asString` with a nested `String.uppercase`. The nested plans of `User.bestFriend` and `User.friends` are one `User.name` step each, `WithoutSelectionSet`.
 
 Under `user`, the `email` step comes before the `name` step. The steps of a record follow the order in which its selections are first read, and `Header`, the first reader of the user's record, selects `email` first.
 
@@ -270,7 +247,6 @@ import {
 } from '../../../HomePage';
 
 let executionPlan: ExecutionPlan | null = null;
-// on the Query record
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
@@ -279,14 +255,12 @@ export default (): ExecutionPlan => (executionPlan ??= [
     data: null,
     selectedWithoutSelectionSet: false,
     nested: {
-      // on each record that `user` leads to
       steps: [
         {
           kind: 'ConstructField',
           field: User__email__resolver,
           args: [],
           data: null,
-          // valueIndex 0. `email` without braces
           selectedWithoutSelectionSet: true,
           nested: null,
         },
@@ -297,7 +271,6 @@ The file ends with these lines. They are the two selection sets under `user`, th
 ```ts
 // generated by crates/typescript_artifacts/src/execution_plan.rs
       selectionSets: [
-        // valueIndex 0. Braces under `user`
         [
           {
             alias: 'email' as SelectionName,
@@ -308,7 +281,6 @@ The file ends with these lines. They are the two selection sets under `user`, th
             valueIndex: 2,
           },
         ],
-        // valueIndex 1. Braces under `user`
         [
           {
             alias: 'name' as SelectionName,
@@ -326,12 +298,10 @@ The file ends with these lines. They are the two selection sets under `user`, th
       ],
     },
   },
-  // valueIndex 2
   {
     kind: 'ConstructDisposableOpaqueField',
     field: Query__Header__resolver,
     args: [],
-    // Header's braces: { user { email name { asString { uppercase } } } }
     data: [
       {
         alias: 'user' as SelectionName,
@@ -343,7 +313,6 @@ The file ends with these lines. They are the two selection sets under `user`, th
     kind: 'ConstructOpaqueField',
     field: Query__HomePage__resolver,
     args: [],
-    // HomePage's braces: { Header user { name bestFriend { name } friends { name } } }
     data: [
       {
         alias: 'Header' as SelectionName,
@@ -361,132 +330,168 @@ The file ends with these lines. They are the two selection sets under `user`, th
 - The module has one value import per source file, with one specifier per field that the plan has a step for, at any depth.
 - The module imports `SelectionName` only when the plan has at least one selection.
 - A step is an object with the properties in this order: `kind`, `field`, `args`, `data`, and for a `To` step `selectedWithoutSelectionSet` and `nested`.
-- `kind` is `ConstructOpaqueField`, `ConstructDisposableOpaqueField`, `ConstructField` or `ConstructDisposableField`, from the step's `kind` and `directive_set`.
+- `kind` is `ConstructOpaqueField`, `ConstructDisposableOpaqueField`, `ConstructField` or `ConstructDisposableField`, from the step's `target` and `directive_set`.
 - `args` is `[]`.
 - `data` is `null` or the array of `{ alias: '<alias>' as SelectionName, valueIndex: <n> }`.
-- `nested` is `null` or `{ steps: [...], selectionSets: [[...], ...] }`.
+- `selectedWithoutSelectionSet` and `nested` are `true` and `null` for `ToStep::WithoutSelectionSet`, `false` and the nested object for `WithSelectionSets`, and `true` and the nested object for `WithAndWithoutSelectionSets`. The nested object is `{ steps: [...], selectionSets: [[...], ...] }`.
 
-### The comments in the plan
+### The printer
 
-The index of a value in a plan's values is not written anywhere in the plan itself, so the module has comments that state it.
-
-- `on the <Entity> record` is above the export. `<Entity>` is the entrypoint's entity.
-- ``on each record that `<field>` leads to`` is above the `steps` of a nested plan.
-- `valueIndex <n>` is above the step of a field declared without `to`. `<n>` is the index of the step's value in the plan's values.
-- ``valueIndex <n>. `<field>` without braces`` is above `selectedWithoutSelectionSet` in the step of a field declared with `to` that some reader selects without braces.
-- ``valueIndex <n>. Braces under `<field>` `` is above each selection set in `selectionSets`.
-- `<field>'s braces: { ... }` is above `data` when the step's field has braces. The text in the braces is the field's own braces as `selectable_reader_selection_set` returns them: the alias of each selection, separated by spaces, with the braces under a selection after its alias.
-
-A `valueIndex` comment is printed only for a value that a selection reads. A selection that reads a value of a plan is a selection in the own braces of a field of that plan, or a selection in one of the selection sets that readers wrote on the plan's record. No selection reads the value of the entrypoint's field, so the last step of the root plan has no `valueIndex` comment.
+`plan_expression`, `step_expression`, `to_properties` and `nested_expression` turn the plan into `Expression`s. They are plain functions of the plan. They take no database and return no `Result`. A generated `execution_plan.ts` has no comments.
 
 ```rust
 // from crates/typescript_artifacts/src/execution_plan.rs
-/// The indices of a plan's values that a selection reads.
-struct ReadIndices(BTreeSet<usize>);
+/// The steps of `plan`.
+fn plan_expression(plan: &ExecutionPlan) -> Expression {
+    Expression::Array(plan.0.iter().map(step_expression).collect())
+}
 
-impl ReadIndices {
-    /// The indices that the own braces of `plan`'s fields and `selection_sets` read.
-    fn of(plan: &ExecutionPlan, selection_sets: &[PlanSelectionSet]) -> Self {
-        ReadIndices(
-            plan.0
-                .iter()
-                .filter_map(|step| step.data.as_ref())
-                .chain(selection_sets)
-                .flat_map(|selection_set| selection_set.0.iter())
-                .map(|selection| selection.value_index)
-                .collect(),
-        )
-    }
+fn step_expression(step: &ExecutionPlanStep) -> Expression {
+    let kind = match (step.target.reference(), step.directive_set) {
+        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
+            "ConstructOpaqueField"
+        }
+        (ExecutionPlanStepTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+            "ConstructDisposableOpaqueField"
+        }
+        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
+            "ConstructField"
+        }
+        (ExecutionPlanStepTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
+            "ConstructDisposableField"
+        }
+    };
+    let common = [
+        property("kind", Expression::String(kind.to_owned())),
+        property("field", Expression::Identifier(resolver_alias(step.field))),
+        property("args", Expression::Array(Vec::new())),
+        property(
+            "data",
+            step.data
+                .as_ref()
+                .map_or(Expression::Null, selection_set_expression),
+        ),
+    ];
+    let to = match step.target.reference() {
+        ExecutionPlanStepTarget::Opaque => None,
+        ExecutionPlanStepTarget::To(to) => to_properties(to).wrap_some(),
+    };
+    Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
+}
 
-    /// `valueIndex <index><description>` when a selection reads `index`.
-    fn comment(&self, index: usize, description: &str) -> Option<String> {
-        self.0
-            .contains(index.reference())
-            .then(|| format!("valueIndex {index}{description}"))
+/// `selectedWithoutSelectionSet` and `nested` of the step of a field declared with `to`.
+fn to_properties(to: &ToStep) -> impl Iterator<Item = ObjectProperty> {
+    let (selected_without_selection_set, nested) = match to {
+        ToStep::WithoutSelectionSet => (BooleanLiteral::True, Expression::Null),
+        ToStep::WithSelectionSets(nested) => (BooleanLiteral::False, nested_expression(nested)),
+        ToStep::WithAndWithoutSelectionSets(nested) => {
+            (BooleanLiteral::True, nested_expression(nested))
+        }
+    };
+    [
+        property(
+            "selectedWithoutSelectionSet",
+            Expression::Boolean(selected_without_selection_set),
+        ),
+        property("nested", nested),
+    ]
+    .into_iter()
+}
+
+/// `{ steps, selectionSets }` of `nested`.
+fn nested_expression(nested: &NestedPlan) -> Expression {
+    Expression::Object(vec![
+        property("steps", plan_expression(nested.steps.reference())),
+        property(
+            "selectionSets",
+            Expression::Array(
+                nested
+                    .selection_sets
+                    .iter()
+                    .map(selection_set_expression)
+                    .collect(),
+            ),
+        ),
+    ])
+}
+
+/// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> }, ...]`
+fn selection_set_expression(selection_set: &PlanSelectionSet) -> Expression {
+    Expression::Array(
+        selection_set
+            .0
+            .iter()
+            .map(|selection| {
+                Expression::Object(vec![
+                    property(
+                        "alias",
+                        Expression::As(
+                            AsExpression {
+                                expression: Expression::String(selection.alias.lookup().to_owned()),
+                                type_: TypeScriptType::reference(SELECTION_NAME),
+                            }
+                            .boxed(),
+                        ),
+                    ),
+                    property("valueIndex", Expression::Number(selection.value_index)),
+                ])
+            })
+            .collect(),
+    )
+}
+```
+
+`execution_plan_module` reads `field_export` and `source_from_artifact_folder` for the import of each field's function. It imports `SelectionName` only when a step of the plan, at any depth, has a selection.
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+/// Each step of `plan`, at any depth.
+fn steps_at_any_depth(plan: &ExecutionPlan) -> Box<dyn Iterator<Item = &ExecutionPlanStep> + '_> {
+    plan.0
+        .iter()
+        .flat_map(|step| {
+            std::iter::once(step).chain(
+                nested_of(step)
+                    .into_iter()
+                    .flat_map(|nested| steps_at_any_depth(nested.steps.reference())),
+            )
+        })
+        .boxed()
+}
+
+/// The plan under `step`. `None`: no braces are written under the step's field.
+fn nested_of(step: &ExecutionPlanStep) -> Option<&NestedPlan> {
+    match step.target.reference() {
+        ExecutionPlanStepTarget::Opaque => None,
+        ExecutionPlanStepTarget::To(to) => nested_of_to(to),
     }
 }
 
-/// How many values `step` appends to its plan's values. A field without `to` appends one. A
-/// field with `to` appends one when it is selected without braces, then one for each selection
-/// set under it.
-fn value_count(step: &ExecutionPlanStep) -> usize {
-    match step.kind.reference() {
-        ExecutionPlanStepKind::Opaque => 1,
-        ExecutionPlanStepKind::To(to) => {
-            without_selection_set_count(to.without_selection_set)
-                + nested_of(step).map_or(0, |nested| nested.selection_sets.len())
+fn nested_of_to(to: &ToStep) -> Option<&NestedPlan> {
+    match to {
+        ToStep::WithoutSelectionSet => None,
+        ToStep::WithSelectionSets(nested) | ToStep::WithAndWithoutSelectionSets(nested) => {
+            nested.wrap_some()
         }
     }
 }
 
-fn without_selection_set_count(without_selection_set: WithoutSelectionSet) -> usize {
-    match without_selection_set {
-        WithoutSelectionSet::Selected => 1,
-        WithoutSelectionSet::NotSelected => 0,
+/// Whether `step`'s own braces or the selection sets under it have a selection.
+fn selection_in_step(step: &ExecutionPlanStep) -> HasSelection {
+    let in_data = step.data.iter().any(|data| !data.0.is_empty());
+    let in_nested = nested_of(step).is_some_and(|nested| {
+        nested
+            .selection_sets
+            .iter()
+            .any(|selection_set| !selection_set.0.is_empty())
+    });
+    if in_data || in_nested {
+        HasSelection::Yes
+    } else {
+        HasSelection::No
     }
 }
 ```
-
-`plan_expression` gives each step the index of its first value, which is the sum of `value_count` of the steps before it, and asks `ReadIndices::comment` for each comment. `step_expression` and `to_properties` receive that index. Each of the three takes `db` and `client` because `step_expression` reads `selectable_reader_selection_set` for the comment above `data`. ["Plan comments"](10-artifact-memos.md#plan-comments) has that read, and `selection_text`, which prints one selection of the braces.
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-/// The steps of `plan`. `selection_sets` are the braces readers wrote on the plan's record. A
-/// comment gives the index of each of the plan's values that a selection reads: above the step
-/// of a field without `to`, and inside the step of a field with `to`.
-fn plan_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    plan: &ExecutionPlan,
-    selection_sets: &[PlanSelectionSet],
-) -> DiagnosticResult<Expression>
-
-/// `step`, which fills the positions from `first_value` on.
-fn step_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    step: &ExecutionPlanStep,
-    first_value: usize,
-    read: &ReadIndices,
-) -> DiagnosticResult<Expression>
-
-/// `selectedWithoutSelectionSet` and `nested` of the step `step`, whose kind is `to`. A comment
-/// gives the index of each value the step appends that a selection reads.
-fn to_properties<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    step: &ExecutionPlanStep,
-    to: &ToStep,
-    first_value: usize,
-    read: &ReadIndices,
-) -> DiagnosticResult<Vec<ObjectProperty>>
-```
-
-A comment is a field of the node that it is printed above: `ExportDefault.comment`, `ObjectProperty.comment` and `ArrayElement.comment`. swc prints a comment above the node whose span starts at the comment's position, so `crates/typescript_artifacts/src/swc.rs` gives each commented node a span that no other node has.
-
-```rust
-// from crates/typescript_artifacts/src/swc.rs
-/// The line comments of a module, in the order the conversion reaches them. swc prints a
-/// comment above the node whose span starts at the comment's position, so the comment at index
-/// `i` is at position `i + 1`, and position 0 is the span of every node without a comment.
-struct LineComments(Vec<String>);
-
-impl LineComments {
-    /// A span that no other node has, above which swc prints `// <comment>`.
-    fn span_below(&mut self, comment: &str) -> Span {
-        self.0.push(comment.to_owned());
-        let position = BytePos(self.0.len() as u32);
-        Span::new(position, position)
-    }
-
-    /// `span_below`, or the span of a node without a comment.
-    fn span_below_opt(&mut self, comment: Option<&str>) -> Span {
-        comment.map_or(DUMMY_SP, |comment| self.span_below(comment))
-    }
-}
-```
-
-`swc::print` adds the comment at index `i` as a leading line comment at position `i + 1`, and passes the comments to the emitter.
 
 ## The module model
 
@@ -533,14 +538,7 @@ pub(crate) enum TypeScriptItem {
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
     /// `export default <expression>;`
-    ExportDefault(ExportDefault),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ExportDefault {
-    /// `// <comment>` on the line above the export.
-    pub comment: Option<String>,
-    pub expression: Expression,
+    ExportDefault(Expression),
 }
 
 /// A name and its type: a function parameter, or a `let`.
@@ -575,7 +573,7 @@ pub(crate) enum Expression {
     Number(usize),
     Boolean(BooleanLiteral),
     Null,
-    Array(Vec<ArrayElement>),
+    Array(Vec<Expression>),
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
@@ -593,16 +591,7 @@ pub(crate) enum BooleanLiteral {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ObjectProperty {
-    /// `// <comment>` on the line above the property.
-    pub comment: Option<String>,
     pub name: String,
-    pub value: Expression,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ArrayElement {
-    /// `// <comment>` on the line above the element.
-    pub comment: Option<String>,
     pub value: Expression,
 }
 
@@ -742,7 +731,7 @@ where
         .map(|key| execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable));
     std::iter::once(iso::iso_artifact(db))
         .chain(entrypoints)
-        .map(|artifact| artifact.as_ref().map_err(Clone::clone))
+        .map(|artifact| artifact.clone_err())
         .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
         .collect()
 }
@@ -825,9 +814,11 @@ The `tests` module of `crates/isograph_compiler/src/execution_plan.rs` asserts t
 - A field with empty braces `{}` has an empty selection set, and its plan has one step whose `data` is an empty selection set.
 - Two fields whose braces have the same text at different positions return equal `ReaderSelectionSet` values.
 - `declared_field` of a field whose braces select a field that is not defined is `Ok`.
-- A field declared with `to` that is selected only without braces has `nested: None` and fills one position.
+- A field declared with `to` that is selected only without braces is `ToStep::WithoutSelectionSet` and fills one position. One that is selected only with braces is `WithSelectionSets` and fills one position per selection set. One that is selected both ways is `WithAndWithoutSelectionSets`, and the position of the selection without braces is first, whichever selection is written first.
 - Two readers that wrote equal braces under one field share one selection set, and both readers have the same `value_index`.
 - Two readers that wrote the same selections in a different order get two selection sets.
+- A reader and the own braces of a field that the reader selects write different braces under one field, and the two selection sets are in the order in which the walk meets them.
+- `record_plan`, called with a `NonEmpty` of two `MemoRef`s from `intern_ref`, returns the steps and one selection set for each reader.
 - A selection with an alias has the alias in its `PlanSelection`.
 - `field User.Card { bestFriend { Card } }` with an entrypoint that reaches it returns the cycle message for `User.Card`.
 - A cycle that the entrypoint reaches through other fields names the first field in step order that selects itself.
@@ -835,7 +826,7 @@ The `tests` module of `crates/isograph_compiler/src/execution_plan.rs` asserts t
 - The plan of an entrypoint is `Ok` when another field, which the entrypoint does not reach, has an unknown directive, declares variables, or selects a field that is not defined.
 - Braces under a field declared without `to` return "Field `Query.name` has no target to select into.".
 - `field_directive_set` is `Disposable` for a field declared with `@disposable` and `None` without. For `@updatable` its message starts with "Error when deserializing.". For a field that no literal declares its message is "Field `Query.missing` is not defined.".
-- `entrypoint Query.user`, where `user` is declared with `to`, has one step, `Selected`, with no nested plan. An entrypoint on a field declared without `to` has one `Opaque` step. An entrypoint on a field that is not defined returns "Field `Query.nope` is not defined.".
+- `entrypoint Query.user`, where `user` is declared with `to`, has one step, `ToStep::WithoutSelectionSet`. An entrypoint on a field declared without `to` has one `Opaque` step. An entrypoint on a field that is not defined returns "Field `Query.nope` is not defined.".
 
 The `tests` module of `crates/isograph_compiler/src/schema.rs` asserts these facts.
 
@@ -850,16 +841,17 @@ The tests of `crates/typescript_artifacts/tests/generate_artifacts.rs` assert wi
 
 - `tsconfig.json` has upstream's text with a trailing newline.
 - The four combinations of a target and `@disposable` print the four `kind` strings in `execution_plan.ts`.
-- The comments of "The comments in the plan" are present for a value that a selection reads, and absent for a value that no selection reads.
+- The step of a field declared with `to` prints `selectedWithoutSelectionSet` and `nested` as the field is selected: `true` and `null` when it is selected only without braces, and `true` and a nested object with `selectionSets` when it is selected both ways.
+- A plan has no comment.
 - A plan with no selection does not import `SelectionName`.
 - The specifier of `User.bestFriendId` is before the specifier of `User.bestFriend`.
 - A `field` literal that is not exported, a database without a `CompilerConfig`, a config without an artifact folder, and a field that selects a field that is not defined return their messages.
 
 The module `generation_tests` of `crates/isograph_cli/src/compile.rs` changes as follows.
 
-- The fixture `HOME_ROUTE` is an exported `entity Query`, an exported `field Query.HomeRoute` and `entrypoint Query.HomeRoute`. `ARTIFACT_FILES` is `Query/HomeRoute/execution_plan.ts`, `iso.ts` and `tsconfig.json`, in path order.
+- `ARTIFACT_FILES` is `Query/HomeRoute/execution_plan.ts`, `iso.ts` and `tsconfig.json`, in path order. The fixtures `HOME_ROUTE` and `INLINED` do not change.
 - The helper `state_of` sets a `CompilerConfig` whose artifact folder is `src/__isograph` when the state has an artifact folder, and `None` otherwise.
-- A project whose field selects itself has no project errors and writes nothing.
+- A project whose field selects itself has no project errors and writes nothing. The test writes its own literals and does not use `HOME_ROUTE`.
 - Removing the `entrypoint` literal deletes `Query/HomeRoute/execution_plan.ts` and writes nothing.
 - The other tests of the module keep what they assert about writes, deletes and unchanged files.
 
