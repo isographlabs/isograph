@@ -405,7 +405,6 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::net::{Ipv4Addr, TcpStream};
     use std::path::PathBuf;
-    use std::time::Duration;
 
     use lsp_server::{ErrorCode, Message, Request, RequestId};
     use lsp_types::notification::{Initialized, Notification};
@@ -427,8 +426,6 @@ mod tests {
     use crate::test_profile::TestProfile;
     use isograph_compiler::ClientId;
 
-    const SETTLE: Duration = Duration::from_millis(250);
-
     // Tests use a multi-thread runtime: TcpStream::connect and Message::read are blocking.
     // On current-thread they would stall accept_loop.
     async fn listen_for_events() -> (u16, UnboundedReceiver<IsographEvent>) {
@@ -441,7 +438,6 @@ mod tests {
             .port();
         let (event_tx, event_rx) = unbounded_channel();
         tokio::spawn(accept_loop(listener, event_tx));
-        tokio::time::sleep(SETTLE).await;
         (port, event_rx)
     }
 
@@ -491,7 +487,6 @@ mod tests {
                 }
             });
         });
-        tokio::time::sleep(SETTLE).await;
         (port, test_rx)
     }
 
@@ -617,16 +612,16 @@ mod tests {
         })
     }
 
-    async fn intern_iso_field(port: u16) {
-        notify(
-            connect(port),
+    async fn intern_iso_field(port: u16, event_rx: &mut UnboundedReceiver<IsographEvent>) {
+        notify_and_await(
+            port,
+            event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/x.ts"),
                 presence: Presence::Present("iso(`field Query.x{id}`)".to_owned()),
             })),
         )
-        .expect("notify DiskChanged");
-        tokio::time::sleep(SETTLE).await;
+        .await;
     }
 
     fn hello_world() -> lsp_server::Notification {
@@ -691,11 +686,23 @@ mod tests {
         }
     }
 
+    /// `notify`s `event` on a new connection, then awaits that connection's `Started` and its
+    /// notification on `event_rx`. The event loop receives `event` before any event that a
+    /// later connection posts.
+    async fn notify_and_await(
+        port: u16,
+        event_rx: &mut UnboundedReceiver<IsographEvent>,
+        event: InternalEvent,
+    ) {
+        notify(connect(port), event).expect("notify returns");
+        take_started(event_rx).await;
+        posted_internal(event_rx.recv().await.expect("the notification arrived"));
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn notify_hello_world_arrives_as_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
         notify(connect(port), InternalEvent::HelloWorld).expect("notify returns");
-        tokio::time::sleep(SETTLE).await;
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
@@ -715,7 +722,6 @@ mod tests {
             })),
         )
         .expect("notify present returns");
-        tokio::time::sleep(SETTLE).await;
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         let InternalEvent::DiskChanged(present) =
             posted_internal(event_rx.recv().await.expect("present arrived"))
@@ -738,7 +744,6 @@ mod tests {
             })),
         )
         .expect("notify absent returns");
-        tokio::time::sleep(SETTLE).await;
         let started = take_started_and_assign(&mut event_rx, ClientId(2)).await;
         let InternalEvent::DiskChanged(absent) =
             posted_internal(event_rx.recv().await.expect("absent arrived"))
@@ -761,16 +766,30 @@ mod tests {
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
-        assert!(event_rx.try_recv().is_err(), "nothing was dispatched");
         initialize(&mut writer, &mut reader);
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
+        write_message(
+            &mut writer,
+            Message::Notification(lsp_server::Notification {
+                method: "window/logMessage".to_owned(),
+                params: serde_json::json!({}),
+            }),
+        );
         let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("the later HelloWorld arrived")),
             InternalEvent::HelloWorld
         ));
+        let IsographEvent::Lsp(crate::event::LspEvent::Notification(
+            crate::event::LspNotification {
+                notification: marker,
+                ..
+            },
+        )) = event_rx.recv().await.expect("logMessage arrived")
+        else {
+            panic!("session posts Lsp::Notification");
+        };
+        assert_eq!(marker.method, "window/logMessage");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -818,7 +837,6 @@ mod tests {
             ErrorCode::MethodNotFound as i32
         );
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
         let _started = take_started(&mut event_rx).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
@@ -848,7 +866,6 @@ mod tests {
             ErrorCode::MethodNotFound as i32
         );
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
         let _started = take_started(&mut event_rx).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
@@ -909,7 +926,6 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        tokio::time::sleep(SETTLE).await;
         let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(
             crate::event::LspNotification {
@@ -922,7 +938,6 @@ mod tests {
         };
         assert_eq!(unknown.method, "window/logMessage");
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
             InternalEvent::HelloWorld
@@ -942,7 +957,6 @@ mod tests {
                 params: serde_json::json!({"kind":"Nope"}),
             }),
         );
-        tokio::time::sleep(SETTLE).await;
         let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(
             crate::event::LspNotification {
@@ -955,7 +969,6 @@ mod tests {
         assert_eq!(bad.method, IsographEventNotification::METHOD);
         assert_eq!(bad.params, serde_json::json!({"kind":"Nope"}));
         write_message(&mut writer, Message::Notification(hello_world()));
-        tokio::time::sleep(SETTLE).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
             InternalEvent::HelloWorld
@@ -966,7 +979,6 @@ mod tests {
     async fn a_second_connection_can_hello_world() {
         let (port, mut event_rx) = listen_for_events().await;
         notify(connect(port), InternalEvent::HelloWorld).expect("first notify");
-        tokio::time::sleep(SETTLE).await;
         let first = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("first HelloWorld")),
@@ -974,7 +986,6 @@ mod tests {
         ));
         assert_eq!(take_gone(&mut event_rx).await, first);
         notify(connect(port), InternalEvent::HelloWorld).expect("second notify");
-        tokio::time::sleep(SETTLE).await;
         let second = take_started_and_assign(&mut event_rx, ClientId(2)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("second HelloWorld")),
@@ -1028,9 +1039,10 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_full_of_an_interned_file_starts_with_entrypoint() {
-        let (port, _event_rx) = listen_and_reply().await;
-        notify(
-            connect(port),
+        let (port, mut event_rx) = listen_and_reply().await;
+        notify_and_await(
+            port,
+            &mut event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/Home.ts"),
                 presence: Presence::Present(
@@ -1038,8 +1050,7 @@ mod tests {
                 ),
             })),
         )
-        .expect("notify DiskChanged");
-        tokio::time::sleep(SETTLE).await;
+        .await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1181,8 +1192,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_of_an_interned_iso_literal_edits_the_interior() {
-        let (port, _event_rx) = listen_and_reply().await;
-        intern_iso_field(port).await;
+        let (port, mut event_rx) = listen_and_reply().await;
+        intern_iso_field(port, &mut event_rx).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1201,9 +1212,10 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_skips_a_failed_literal_and_edits_the_good_one() {
-        let (port, _event_rx) = listen_and_reply().await;
-        notify(
-            connect(port),
+        let (port, mut event_rx) = listen_and_reply().await;
+        notify_and_await(
+            port,
+            &mut event_rx,
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/x.ts"),
                 presence: Presence::Present(
@@ -1211,8 +1223,7 @@ mod tests {
                 ),
             })),
         )
-        .expect("notify DiskChanged");
-        tokio::time::sleep(SETTLE).await;
+        .await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1251,8 +1262,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn will_save_wait_until_matches_formatting() {
-        let (port, _event_rx) = listen_and_reply().await;
-        intern_iso_field(port).await;
+        let (port, mut event_rx) = listen_and_reply().await;
+        intern_iso_field(port, &mut event_rx).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1273,8 +1284,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_of_an_interned_field_literal_encodes_field_as_keyword() {
-        let (port, _event_rx) = listen_and_reply().await;
-        intern_iso_field(port).await;
+        let (port, mut event_rx) = listen_and_reply().await;
+        intern_iso_field(port, &mut event_rx).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1550,7 +1561,6 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        tokio::time::sleep(SETTLE).await;
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         let incoming = take_request(&mut event_rx).await;
         assert_eq!(incoming.client, started);
@@ -1571,7 +1581,6 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        tokio::time::sleep(SETTLE).await;
         let started1 = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         let incoming1 = take_request(&mut event_rx).await;
         assert_eq!(incoming1.client, started1);
@@ -1587,7 +1596,6 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        tokio::time::sleep(SETTLE).await;
         let started2 = take_started_and_assign(&mut event_rx, ClientId(2)).await;
         let incoming2 = take_request(&mut event_rx).await;
         assert_eq!(incoming2.client, started2);
@@ -1601,7 +1609,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn dropping_one_connection_leaves_the_other_answered() {
-        let (port, _event_rx) = listen_and_reply().await;
+        let (port, mut event_rx) = listen_and_reply().await;
         let stream1 = connect(port);
         let (mut writer1, mut reader1) = split(stream1);
         initialize(&mut writer1, &mut reader1);
@@ -1610,7 +1618,13 @@ mod tests {
         initialize(&mut writer2, &mut reader2);
         drop(writer1);
         drop(reader1);
-        tokio::time::sleep(SETTLE).await;
+        while !matches!(
+            event_rx
+                .recv()
+                .await
+                .expect("the first connection's Gone arrived"),
+            IsographEvent::ClientConnection(ClientConnectionEvent::Gone(_))
+        ) {}
         write_message(
             &mut writer2,
             Message::Request(Request {
