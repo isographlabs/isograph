@@ -7,7 +7,7 @@ use span::WithSpan;
 
 use crate::{ArtifactPath, ClientId, IsographDb};
 
-/// Byte offset of the iso literal text in its file.
+/// The byte offset of the iso literal's text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralStartIndex(pub usize);
 
@@ -70,21 +70,18 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
-    /// The errors the host language reports for one literal, in file-absolute spans.
+    /// The spans of the returned errors are relative to the file.
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
     ) -> Vec<WithSpan<Self::Error>>;
 
-    /// The path and text of every artifact of the source files `client` reads, each borrowed
-    /// from the result of the memo that made it. `Err` when any one artifact cannot be made.
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 }
 
-/// One choice of host language. A binary names one.
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
 }
