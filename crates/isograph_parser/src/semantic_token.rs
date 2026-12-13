@@ -76,10 +76,7 @@ mod tests {
     /// token.
     fn assert_leftover_is_error(text: &str, kind: IsographLangTokenKind) {
         assert_eq!(
-            tokenize(text)
-                .iter()
-                .map(|token| token.item)
-                .collect::<Vec<_>>(),
+            tokenize(text).map(|token| token.item).collect::<Vec<_>>(),
             kind.wrap_vec(),
             "for literal {text:?}"
         );

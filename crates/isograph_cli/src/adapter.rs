@@ -142,16 +142,15 @@ fn reference_lsp_locations<TProfile: CompilationProfile>(
 fn file_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     file: isograph_lsp::ReferencesInFile,
-) -> LSPRuntimeResult<Vec<lsp_types::Location>> {
+) -> LSPRuntimeResult<impl Iterator<Item = lsp_types::Location>> {
     let uri = uri_for_path(db, file.path)
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
     file.ranges
         .into_iter()
-        .map(|range| lsp_types::Location {
+        .map(move |range| lsp_types::Location {
             uri: uri.clone(),
             range,
         })
-        .collect::<Vec<_>>()
         .wrap_ok()
 }
 
