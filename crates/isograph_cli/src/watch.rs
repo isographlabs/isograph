@@ -213,6 +213,11 @@ impl ProjectGlobs {
         .wrap_ok()
     }
 
+    /// The artifact folder, relative to the config's directory.
+    pub(crate) fn artifact_folder(&self) -> &Path {
+        self.artifact_folder.as_path()
+    }
+
     /// `path` is inside the artifact folder.
     fn is_in_artifact_folder(&self, path: &Path, config_directory: &Path) -> bool {
         path.starts_with(config_directory.join(self.artifact_folder.reference()))

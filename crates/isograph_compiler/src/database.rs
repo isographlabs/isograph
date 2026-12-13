@@ -2,9 +2,11 @@ use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{
+    Diagnostic, DiagnosticResult, RelativePathToArtifactFolder, RelativePathToSourceFile,
+};
 use pico::{Database, SourceId, Storage};
-use pico_macros::{Db, Source, memo};
+use pico_macros::{Db, Singleton, Source, memo};
 use prelude::Postfix;
 
 use crate::{CompilationProfile, IncludeFile};
@@ -92,6 +94,28 @@ pub fn file_contents<TProfile: CompilationProfile>(
             .try_get(DiskFile::id_for_key(&path))
             .map(|disk_file| disk_file.contents.clone()),
     }
+}
+
+/// The config file's values, as the database holds them.
+#[derive(Clone, Debug, PartialEq, Eq, Singleton)]
+pub struct CompilerConfig {
+    /// The glob patterns of the source files, relative to the config file's directory.
+    pub source_files: Vec<String>,
+    /// The folder the artifacts are written to, relative to the config file's directory.
+    /// `None`: the config has no `output_directory`.
+    pub artifact_folder: Option<RelativePathToArtifactFolder>,
+}
+
+/// The folder the artifacts are written to, relative to the config file's directory. `Err`
+/// when the database has no config, or when the config has no `output_directory`.
+#[memo]
+pub fn artifact_folder<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> DiagnosticResult<RelativePathToArtifactFolder> {
+    db.get_singleton::<CompilerConfig>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.".to_owned(), None))?
+        .artifact_folder
+        .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
 }
 
 /// Every source file path `client` reads: disk paths and `client`'s editor buffer paths, sorted.
@@ -280,11 +304,15 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{Diagnostic, RelativePathToArtifactFolder, RelativePathToSourceFile};
     use intern::string_key::Intern;
+    use pico::Database;
     use prelude::Postfix;
 
-    use super::{ClientId, EditorBufferKey, FileMembership, IsographDb, file_contents};
+    use super::{
+        ClientId, CompilerConfig, EditorBufferKey, FileMembership, IsographDb, artifact_folder,
+        file_contents,
+    };
     use crate::IncludeFile;
     use crate::test_profile::TestProfile;
 
@@ -1049,5 +1077,48 @@ mod tests {
         db.set_editor_buffer(ClientId(2), b, SOURCE_FILE, "two".to_owned());
         assert_eq!(db.editor_buffer_paths_of_client(ClientId(1)), a.wrap_vec());
         assert_eq!(db.editor_buffer_paths_of_client(ClientId(2)), b.wrap_vec());
+    }
+
+    fn config(artifact_folder: Option<RelativePathToArtifactFolder>) -> CompilerConfig {
+        CompilerConfig {
+            source_files: "src/**".to_owned().wrap_vec(),
+            artifact_folder,
+        }
+    }
+
+    #[test]
+    fn artifact_folder_of_a_database_without_a_config_is_an_error() {
+        let db = IsographDb::<TestProfile>::default();
+        assert_eq!(
+            artifact_folder(db.reference()),
+            Diagnostic::new("The database has no config.".to_owned(), None)
+                .wrap_err()
+                .reference()
+        );
+    }
+
+    #[test]
+    fn artifact_folder_of_a_config_without_an_artifact_folder_is_an_error() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.set(config(None));
+        assert_eq!(
+            artifact_folder(db.reference()),
+            Diagnostic::new("The config has no `output_directory`.".to_owned(), None)
+                .wrap_err()
+                .reference()
+        );
+    }
+
+    #[test]
+    fn artifact_folder_returns_the_artifact_folder_of_the_config() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let folder = "src/__isograph"
+            .intern()
+            .to::<RelativePathToArtifactFolder>();
+        db.set(config(folder.wrap_some()));
+        assert_eq!(
+            artifact_folder(db.reference()),
+            folder.wrap_ok().reference()
+        );
     }
 }

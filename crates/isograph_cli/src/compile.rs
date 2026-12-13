@@ -445,7 +445,9 @@ mod generation_tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
-    use isograph_compiler::{ArtifactPath, CompilationProfile};
+    use intern::string_key::Intern;
+    use isograph_compiler::{ArtifactPath, CompilationProfile, CompilerConfig};
+    use pico::Database;
     use prelude::Postfix;
 
     use crate::effect::{ArtifactChanges, IsographEffect};
@@ -474,6 +476,14 @@ mod generation_tests {
             artifact_folder,
         );
         intern_config_directory(&mut state.db, Path::new("/tmp/proj/isograph.config.json"));
+        let artifact_folder = state
+            .artifact_folder
+            .as_ref()
+            .map(|_| "src/__isograph".intern().to());
+        state.db.set(CompilerConfig {
+            source_files: "src/**".to_owned().wrap_vec(),
+            artifact_folder,
+        });
         state
     }
 

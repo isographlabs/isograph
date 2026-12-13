@@ -1,9 +1,12 @@
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
+use common_lang_types::RelativePathToArtifactFolder;
 use freddie_timer::TimerEffect;
-use isograph_compiler::CompilationProfile;
+use intern::string_key::Intern;
+use isograph_compiler::{CompilationProfile, CompilerConfig};
 use isograph_config::IsographProjectConfig;
+use pico::Database;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
@@ -98,6 +101,23 @@ async fn serve<TProfile: CompilationProfile>(
     });
     let mut state = IsographState::<TProfile>::new(globs.clone(), artifact_folder.clone());
     intern_config_directory(&mut state.db, config_path.reference());
+    let relative_artifact_folder = match config.output_directory {
+        Some(_) => {
+            let Some(relative) = globs.artifact_folder().to_str() else {
+                tracing::error!("the artifact folder's path is not UTF-8");
+                return;
+            };
+            relative
+                .intern()
+                .to::<RelativePathToArtifactFolder>()
+                .wrap_some()
+        }
+        None => None,
+    };
+    state.db.set(CompilerConfig {
+        source_files: config.source_files,
+        artifact_folder: relative_artifact_folder,
+    });
     let _hold_watch = watch_tx.clone();
     let started = match crate::watch::start_if_watching::<TProfile>(
         filesystem,
