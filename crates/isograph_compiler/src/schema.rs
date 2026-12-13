@@ -77,45 +77,46 @@ pub struct DefinitionLocation {
     pub span: Span,
 }
 
-/// What the source files define under one name.
-pub(crate) enum Definitions<T> {
+/// Why the source files do not define exactly one thing under a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DefinitionsError {
     Undefined,
-    Unique(T),
     Duplicated,
 }
 
-impl<T> Definitions<T> {
-    pub(crate) fn count(mut definitions: impl Iterator<Item = T>) -> Self {
-        match (definitions.next(), definitions.next()) {
-            (None, _) => Definitions::Undefined,
-            (Some(definition), None) => Definitions::Unique(definition),
-            (Some(_), Some(_)) => Definitions::Duplicated,
-        }
+/// The one definition in `definitions`.
+pub(crate) fn unique_definition<T>(
+    mut definitions: impl Iterator<Item = T>,
+) -> Result<T, DefinitionsError> {
+    match (definitions.next(), definitions.next()) {
+        (None, _) => DefinitionsError::Undefined.wrap_err(),
+        (Some(definition), None) => definition.wrap_ok(),
+        (Some(_), Some(_)) => DefinitionsError::Duplicated.wrap_err(),
     }
 }
 
-/// The definitions of the entity named `entity_name`.
+/// The one definition of the entity named `entity_name`.
 pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Definitions<Entity> {
-    Definitions::count(
+) -> Result<Entity, DefinitionsError> {
+    unique_definition(
         source_entity_definitions(db, client, entity_name)
             .iter()
             .copied(),
     )
 }
 
-/// The definitions of the selectable named `selectable_name` on the entity named
+/// The one definition of the selectable named `selectable_name` on the entity named
 /// `entity_name`.
 pub(crate) fn selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> Definitions<Selectable> {
-    Definitions::count(
+) -> Result<Selectable, DefinitionsError> {
+    unique_definition(
         source_selectable_definitions(db, client, entity_name, selectable_name)
             .iter()
             .cloned(),
@@ -129,17 +130,17 @@ pub fn entity_named<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> DiagnosticResult<Entity> {
-    match entity_definitions(db, client, entity_name) {
-        Definitions::Unique(entity) => entity.wrap_ok(),
-        Definitions::Undefined => {
-            Diagnostic::new(format!("Entity `{entity_name}` is not defined."), None).wrap_err()
-        }
-        Definitions::Duplicated => Diagnostic::new(
-            format!("Entity `{entity_name}` is defined more than once."),
+    entity_definitions(db, client, entity_name).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
+                DefinitionsError::Duplicated => {
+                    format!("Entity `{entity_name}` is defined more than once.")
+                }
+            },
             None,
         )
-        .wrap_err(),
-    }
+    })
 }
 
 /// The selectable named `selectable_name` on the entity named `entity_name` in the schema as
@@ -151,19 +152,19 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     entity_name: EntityName,
     selectable_name: SelectableName,
 ) -> DiagnosticResult<Selectable> {
-    match selectable_definitions(db, client, entity_name, selectable_name) {
-        Definitions::Unique(selectable) => selectable.wrap_ok(),
-        Definitions::Undefined => Diagnostic::new(
-            format!("Field `{entity_name}.{selectable_name}` is not defined."),
+    selectable_definitions(db, client, entity_name, selectable_name).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => {
+                    format!("Field `{entity_name}.{selectable_name}` is not defined.")
+                }
+                DefinitionsError::Duplicated => {
+                    format!("Field `{entity_name}.{selectable_name}` is defined more than once.")
+                }
+            },
             None,
         )
-        .wrap_err(),
-        Definitions::Duplicated => Diagnostic::new(
-            format!("Field `{entity_name}.{selectable_name}` is defined more than once."),
-            None,
-        )
-        .wrap_err(),
-    }
+    })
 }
 
 /// What the selectable named `selectable_name` on the entity named `entity_name` points at.
@@ -388,7 +389,10 @@ mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use super::{SelectableKind, entrypoint_keys, selectable_kind, selection_set_target};
+    use super::{
+        DefinitionsError, SelectableKind, entity_definitions, entrypoint_keys,
+        selectable_definitions, selectable_kind, selection_set_target,
+    };
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
     use crate::validation::{SelectableKey, UnparsedTargetTypeError};
     use crate::{
@@ -490,6 +494,78 @@ mod tests {
             selection_set_target_of("missing"),
             error("Field `Query.missing` is not defined.").wrap_err()
         );
+    }
+
+    #[test]
+    fn an_entity_that_no_source_file_defines_is_undefined() {
+        for files in [vec![], vec![("src/a.ts", KINDS)]] {
+            let db = db_with(&files);
+            assert_eq!(
+                entity_definitions(db.reference(), CLIENT, "Missing".intern().to()),
+                DefinitionsError::Undefined.wrap_err(),
+                "{files:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_entity_that_more_than_one_declaration_defines_is_duplicated() {
+        for files in [
+            vec![("src/a.ts", "iso(`entity Query`) iso(`entity Query`)")],
+            vec![("src/a.ts", KINDS), ("src/b.ts", "iso(`entity Query`)")],
+            vec![
+                ("src/a.ts", KINDS),
+                ("src/b.ts", KINDS),
+                ("src/c.ts", KINDS),
+            ],
+        ] {
+            let db = db_with(&files);
+            assert_eq!(
+                entity_definitions(db.reference(), CLIENT, "Query".intern().to()),
+                DefinitionsError::Duplicated.wrap_err(),
+                "{files:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_selectable_that_no_source_file_defines_is_undefined() {
+        for files in [vec![], vec![("src/a.ts", KINDS)]] {
+            let db = db_with(&files);
+            let key = key("Query", "missing");
+            assert_eq!(
+                selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
+                DefinitionsError::Undefined.wrap_err(),
+                "{files:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_selectable_that_more_than_one_declaration_defines_is_duplicated() {
+        for files in [
+            vec![(
+                "src/a.ts",
+                "iso(`field Query.plain`) iso(`field Query.plain`)",
+            )],
+            vec![
+                ("src/a.ts", KINDS),
+                ("src/b.ts", "iso(`field Query.plain`)"),
+            ],
+            vec![
+                ("src/a.ts", KINDS),
+                ("src/b.ts", KINDS),
+                ("src/c.ts", KINDS),
+            ],
+        ] {
+            let db = db_with(&files);
+            let key = key("Query", "plain");
+            assert_eq!(
+                selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
+                DefinitionsError::Duplicated.wrap_err(),
+                "{files:?}"
+            );
+        }
     }
 
     #[test]
