@@ -9,15 +9,13 @@ use span::{Span, WithOptionalSpan};
 use crate::hover::{file_span_of_literal_span, iso_literal_at_lsp_position};
 use crate::line_index::line_index;
 
-/// What lies under a position inside an iso literal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenUnderCursor<TLocation> {
     Token(TLocation),
     BetweenTokens,
 }
 
-/// The file range of the semantic token under `position` in `path` as `client` reads it.
-/// `None` when `position` is not inside an iso literal.
+/// Returns `None` when `position` is not inside an iso literal.
 pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -33,7 +31,6 @@ pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The file span of the semantic token under `position`.
 fn token_span_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -50,7 +47,6 @@ fn token_span_at_lsp_position<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The literal under `position`, and what lies under it within that literal.
 fn literal_token_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -64,8 +60,7 @@ fn literal_token_at_lsp_position<TProfile: CompilationProfile>(
     (literal_id, token).wrap_some()
 }
 
-/// The span of the token that contains `cursor`. Tokens without a span and commas are
-/// not candidates; semantic tokens do not emit them.
+/// Skips commas and tokens without a span, because the semantic tokens do not include them.
 fn semantic_token_span_at(
     tokens: &[WithOptionalSpan<IsographSemanticToken>],
     cursor: Span,

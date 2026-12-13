@@ -8,7 +8,6 @@ use crate::{LineIndex, line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
-/// `lsp_types::Diagnostic`s of `path` as `client` reads it.
 #[memo]
 pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -27,7 +26,6 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// An error diagnostic from isograph at `location`.
 fn diagnostic(line_index: &LineIndex, location: Span, message: String) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
         range: line_index.range(location),
@@ -223,7 +221,6 @@ mod validation_tests {
         }
     }
 
-    /// A database with each `(path, contents)` on disk as a source file.
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (file, contents) in files {
@@ -232,8 +229,9 @@ mod validation_tests {
         db
     }
 
-    /// Each validation error of `src/a.ts` (with `OWNER` in `src/Owner.ts` and `others`
-    /// beside it) and the text its span covers.
+    /// Returns each validation error of `src/a.ts`, whose text is `contents`, and the text that
+    /// the error's span covers. The database also holds `OWNER` in `src/Owner.ts` and the files
+    /// in `others`.
     fn errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(ValidationError, String)> {
         let db = db_with(
             &[
@@ -245,7 +243,8 @@ mod validation_tests {
         errors_of(&db, "src/a.ts", contents)
     }
 
-    /// Each validation error of `file`, whose text is `contents`, and the text its span covers.
+    /// Returns each validation error of `file`, whose text is `contents`, and the text that the
+    /// error's span covers.
     fn errors_of(
         db: &IsographDb<TestProfile>,
         file: &str,
@@ -272,7 +271,6 @@ mod validation_tests {
         ValidationError::UnknownSelectable(UnknownSelectableError(key(entity_name, selectable)))
     }
 
-    /// The text under each `DirectiveSet` error of `errors`.
     fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
         errors
             .iter()
@@ -421,8 +419,8 @@ mod validation_tests {
         "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
     );
 
-    /// The validation errors of `field Owner.x($n: Int!, $maybe: Int, $s: String!)`
-    /// whose selection set is `body`, beside `ARGUMENT_FIELDS`.
+    /// Returns the validation errors of `field Owner.x($n: Int!, $maybe: Int, $s: String!)`
+    /// with the selection set `body`, in a database that also holds `ARGUMENT_FIELDS`.
     fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
         errors_in(
             format!("iso(`field Owner.x($n: Int!, $maybe: Int, $s: String!) {{ {body} }}`)")

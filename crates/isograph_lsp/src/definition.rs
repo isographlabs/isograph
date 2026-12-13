@@ -5,7 +5,6 @@ use prelude::Postfix;
 use crate::entity_or_selectable::entity_or_selectable_of_node;
 use crate::hover::resolved_position_at_lsp_position;
 
-/// Where the schema item named at `position` in `path` is defined, as `client` reads it.
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -62,7 +61,6 @@ mod tests {
         s.intern().to()
     }
 
-    /// A database with each `(path, contents)` on disk as a source file.
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
         for (file, contents) in files {
@@ -71,7 +69,6 @@ mod tests {
         db
     }
 
-    /// The position of the first char of the first `needle` in the one-line `contents`.
     fn position_of(contents: &str, needle: &str) -> Position {
         Position::new(
             0,
@@ -96,7 +93,6 @@ mod tests {
         definition_at_lsp_position(db, client(), path(file), position)
     }
 
-    /// The location of the first `needle` in `contents`, the text of `file`.
     fn located(file: &str, contents: &str, needle: &str) -> DefinitionLocation {
         let start = contents
             .find(needle)
