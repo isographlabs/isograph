@@ -484,8 +484,10 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 3] = [
+    const ARTIFACT_FILES: [&str; 5] = [
         "Query/fields/HomeRoute/execution_plan.ts",
+        "Query/fields/HomeRoute/output_type.ts",
+        "Query/fields/id/output_type.ts",
         "iso.ts",
         "tsconfig.json",
     ];

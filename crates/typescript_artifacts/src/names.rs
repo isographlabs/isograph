@@ -9,11 +9,22 @@ use isograph_compiler::{
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
+pub(crate) const RESOLVER: &str = "resolver";
+pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 
+pub(crate) const OUTPUT_TYPE: &str = "output_type";
 pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
+
+pub(crate) fn output_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__output_type", key.entity, key.selectable)
+}
+
+pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
+    format!("{}__{}__constructed_field", key.entity, key.selectable)
+}
 
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     format!("{}__{}__resolver", key.entity, key.selectable)
