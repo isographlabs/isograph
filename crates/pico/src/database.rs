@@ -125,13 +125,12 @@ impl<Db: Database> Storage<Db> {
 
     pub fn get<T: 'static>(&self, id: SourceId<T>) -> &T {
         self.try_get(id).expect(
-            "Source node not found in database. SourceId should not be used \
-            after the corresponding source node is removed.",
+            "Source node not found in database. SourceId should not be used after the corresponding source node is removed.",
         )
     }
 
     pub fn get_singleton<T: 'static + Singleton>(&self) -> Option<&T> {
-        self.try_get(T::get_singleton_key().into())
+        self.try_get(T::get_singleton_key().to())
     }
 
     pub fn try_get<T: 'static>(&self, id: SourceId<T>) -> Option<&T> {
@@ -220,10 +219,9 @@ impl<Db: Database> InternalStorage<Db> {
         &self,
         revision: &DerivedNodeRevision,
     ) -> &DerivedNode<Db> {
-        self.derived_nodes.get(revision.node_index.idx).expect(
-            "Indexes should always be valid. \
-            This is indicative of a bug in Pico.",
-        )
+        self.derived_nodes
+            .get(revision.node_index.idx)
+            .expect("Indexes should always be valid. This is indicative of a bug in Pico.")
     }
 
     pub(crate) fn get_derived_node_and_revision(
