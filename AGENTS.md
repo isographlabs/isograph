@@ -200,7 +200,7 @@ A function may deliver its results by pushing to a `&mut` parameter (`errors: &m
 
 Prefer iterator combinators over `for`, `while`, and `loop`. Do not `.collect()` into a `Vec` unless a later step needs the owned list (random access, stored length, ownership past the walk, or an API that takes a collection). A once-consumed walk stays an iterator.
 
-A function whose callers only walk its result returns `impl Iterator<Item = T>`, not a `Vec<T>`. Two `match` arms with different iterator types are not a reason to collect: build one chain (an `Option` chained with the rest), or return the boxed iterator type the module already has (`ValidationErrors`). A memo returns an owned value, and a `Vec` that is stored in a field, indexed or measured stays a `Vec`.
+A function whose callers only walk its result returns `impl Iterator<Item = T>`, not a `Vec<T>`. Two `match` arms with different iterator types are not by themselves a reason to collect: first try one chain (an `Option` chained with the rest). When no single iterator type exists (recursion, or branches that one chain cannot express), the function takes an `impl FnMut(T)` and calls it for each item, which is the preferred form, or it pushes to a `&mut Vec<T>`, returns a boxed iterator, or collects. Do not use `either::Either`. A memo returns an owned value, and a `Vec` that is stored in a field, indexed or measured stays a `Vec`.
 
 Give the target type to the call, not to the binding: `let names = iter.collect::<Vec<_>>();`, not `let names: Vec<_> = iter.collect();`. The same holds for `sum`, `parse`, and `.to()`.
 
