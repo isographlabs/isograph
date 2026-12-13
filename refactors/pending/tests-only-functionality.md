@@ -99,7 +99,7 @@ pub fn text_through_last_iso_literal<THostLanguage: HostLanguage>(
 
 `isograph send` is a hidden CLI verb. Tests and CI are the users. It stays.
 
-`common_lang_types` (`text_with_carats`, diagnostic constructors, `Location::as_embedded_location`, `LocationFreeDiagnostic::from_error`, `EntityNameAndSelectableName::{underscore_separated, relative_path}`) and prelude (`clone_err`, `drop_err`, `note_todo`) are the upstream keep. Not this file.
+`common_lang_types` (diagnostic constructors, `Location::as_embedded_location`, `LocationFreeDiagnostic::from_error`, `EntityNameAndSelectableName::{underscore_separated, relative_path}`) and prelude (`clone_err`, `drop_err`, `note_todo`) are the upstream keep. Not this file.
 
 AST fields, token kinds, and semantic-token variants that parse records and resolve or LSP encoding read stay. Tests asserting them is not the reader that justifies them.
 
