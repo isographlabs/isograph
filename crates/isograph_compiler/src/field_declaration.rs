@@ -3,7 +3,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, SelectionName,
 };
 use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
+    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, UnparsedChunkItems,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -11,6 +11,7 @@ use prelude::{ErrClone, Postfix};
 use crate::schema::{
     DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
 };
+use crate::validation::{SelectableKey, UnparsedSelectionError};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The one `field` declaration of a client field or pointer, with its source file and its
@@ -84,7 +85,8 @@ pub enum SelectionArguments {
 }
 
 /// The braces of `field entity.selectable` as written. `None`: the declaration has no
-/// braces. `Err` only when the field is not defined exactly once.
+/// braces. `Err` when the field is not defined exactly once, and when a selection inside
+/// the braces did not parse.
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -105,18 +107,27 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     .selection_set
     .as_ref()
     .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-    .wrap_ok()
+    .transpose()
+    .map_err(|_| {
+        Diagnostic::new(
+            UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
+            None,
+        )
+    })
 }
 
-fn reader_selection_set(selection_set: &SelectionSet) -> ReaderSelectionSet {
-    ReaderSelectionSet(
-        items_that_parsed(selection_set.0.reference())
-            .map(|selection| reader_selection(selection.item.reference()))
-            .collect(),
-    )
+fn reader_selection_set(
+    selection_set: &SelectionSet,
+) -> Result<ReaderSelectionSet, &UnparsedChunkItems> {
+    selection_set
+        .0
+        .iter()
+        .map(|slot| reader_selection(slot.item.as_ref()?.item.item.reference()))
+        .collect::<Result<Vec<_>, _>>()
+        .map(ReaderSelectionSet)
 }
 
-fn reader_selection(selection: &Selection) -> ReaderSelection {
+fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedChunkItems> {
     ReaderSelection {
         alias: selection
             .reader_alias
@@ -130,17 +141,21 @@ fn reader_selection(selection: &Selection) -> ReaderSelection {
         selection_set: selection
             .selection_set
             .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference())),
+            .map(|nested| reader_selection_set(nested.item.reference()))
+            .transpose()?,
     }
+    .wrap_ok()
 }
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
     use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use super::{ReaderSelectionSet, selectable_reader_selection_set};
+    use super::{
+        ReaderSelection, ReaderSelectionSet, SelectionArguments, selectable_reader_selection_set,
+    };
     use crate::test_profile::{DEMO, TestProfile};
     use crate::validation::SelectableKey;
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
@@ -209,5 +224,52 @@ mod tests {
         let a = braces_of(db.reference(), key("Query", "A"));
         assert_eq!(a.as_ref().map(|braces| braces.is_some()), Ok(true));
         assert_eq!(a, braces_of(db.reference(), key("Query", "B")));
+    }
+
+    #[test]
+    fn a_selection_that_did_not_parse_at_any_depth_is_an_error() {
+        for braces in [
+            "{ 42 }",
+            "{ user, 42 }",
+            "{ user { 42 } }",
+            "{ user { name { first, 42 } }, other }",
+        ] {
+            let sources = format!("iso(`entity Query`) iso(`field Query.A {braces}`)");
+            let db = db_with(&[("src/a.ts", sources.as_str())]);
+            assert_eq!(
+                braces_of(db.reference(), key("Query", "A")),
+                Diagnostic::new(
+                    "A selection in the selection set of `Query.A` did not parse.".to_owned(),
+                    None
+                )
+                .wrap_err(),
+                "{braces}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_argument_that_did_not_parse_and_leftover_keep_the_selection() {
+        let sources = "iso(`entity Query`) iso(`field Query.A { user(id 1), other extra }`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            braces_of(db.reference(), key("Query", "A")),
+            ReaderSelectionSet(vec![
+                ReaderSelection {
+                    alias: "user".intern().to(),
+                    name: "user".intern().to(),
+                    arguments: SelectionArguments::Passed,
+                    selection_set: None,
+                },
+                ReaderSelection {
+                    alias: "other".intern().to(),
+                    name: "other".intern().to(),
+                    arguments: SelectionArguments::NotPassed,
+                    selection_set: None,
+                },
+            ])
+            .wrap_some()
+            .wrap_ok()
+        );
     }
 }
