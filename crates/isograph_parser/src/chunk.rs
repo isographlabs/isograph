@@ -244,6 +244,14 @@ pub struct Slot<T, E> {
     pub extra: Option<WithSpan<E>>,
 }
 
+/// The item of each slot that parsed, in source order. A slot that did not parse
+/// contributes nothing.
+pub fn items_that_parsed<T, E>(
+    slots: &[WithSpan<Slot<T, E>>],
+) -> impl Iterator<Item = &WithSpan<T>> {
+    slots.iter().filter_map(|slot| slot.item.item.as_ref())
+}
+
 fn separator_as_content(token: WithSpan<SeparatorToken>) -> WithSpan<ChunkContentItem> {
     let kind = match token.item {
         SeparatorToken::Comma => NonBracketTokenKind::Comma,
@@ -1435,6 +1443,40 @@ mod tests {
         assert_eq!(
             items[0].item.item.as_ref().map(|item| item.item),
             span_of(text, "foo").wrap_some(),
+        );
+    }
+
+    #[test]
+    fn items_that_parsed_of_an_empty_list_is_empty() {
+        let (items, _, _) = parsed_each("", &[]);
+        assert_eq!(items_that_parsed(items.reference()).count(), 0);
+    }
+
+    #[test]
+    fn items_that_parsed_of_a_list_whose_only_slot_failed_is_empty() {
+        let (items, _, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items_that_parsed(items.reference()).count(), 0);
+    }
+
+    #[test]
+    fn items_that_parsed_skips_a_failed_slot_and_keeps_source_order() {
+        let text = "foo\n.\nbar baz";
+        let (items, _, _) = parsed_each(
+            text,
+            &[
+                (IsographSemanticToken::FieldName, "foo"),
+                (IsographSemanticToken::Content, "."),
+                (IsographSemanticToken::FieldName, "bar"),
+                (IsographSemanticToken::Content, "baz"),
+            ],
+        );
+        assert_eq!(items.len(), 3);
+        assert_eq!(
+            items_that_parsed(items.reference())
+                .map(|item| item.item)
+                .collect::<Vec<_>>(),
+            vec![span_of(text, "foo"), span_of(text, "bar")],
         );
     }
 }

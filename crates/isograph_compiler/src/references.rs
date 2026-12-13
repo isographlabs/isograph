@@ -2,6 +2,7 @@ use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
     EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, ListTypeAnnotation,
     SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, UnionVariant,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -93,8 +94,7 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     let variables = declaration
         .variable_definitions
         .iter()
-        .flat_map(|list| list.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .flat_map(|variable| type_annotation_references(variable.item.type_.item.reference()));
     let target = declaration
         .target_type
@@ -149,10 +149,7 @@ fn selection_set_references<'a, TProfile: CompilationProfile>(
     parent: EntityName,
     selection_set: &'a SelectionSet,
 ) -> ReferenceIter<'a> {
-    selection_set
-        .0
-        .iter()
-        .filter_map(|slot| slot.item.item.as_ref())
+    items_that_parsed(selection_set.0.reference())
         .flat_map(move |selection| {
             selection_references(db, client, parent, selection.item.reference())
         })

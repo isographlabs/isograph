@@ -4,6 +4,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_parser::{
     Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -96,8 +97,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
             self.0
                 .arguments
                 .iter()
-                .flat_map(|list| list.item.0.iter())
-                .filter_map(|slot| slot.item.item.as_ref())
+                .flat_map(|list| items_that_parsed(list.item.0.reference()))
                 .map(|argument| {
                     (
                         argument.item.name.item.0.lookup(),
