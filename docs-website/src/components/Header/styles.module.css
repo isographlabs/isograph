@@ -8,14 +8,18 @@
   position: relative;
   overflow: hidden;
 
-  background: rgb(2, 0, 36);
-  background: linear-gradient(
-    75deg,
-    var(--ifm-black) 0%,
-    var(--ifm-color-primary) 50%,
-    var(--ifm-color-primary) 100%
-  );
+  background: var(--ifm-color-primary);
+  color: #ffffff;
   text-align: center;
+}
+
+[data-theme='dark'] .heroBanner {
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #16365a 0%,
+    #0a1d33 45%,
+    #000000 100%
+  );
 }
 
 .heroTitle {

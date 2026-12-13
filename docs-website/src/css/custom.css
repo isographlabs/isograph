@@ -41,9 +41,11 @@
   --ifm-black: #0e3544;
   /* --ifm-black: black; */
   --ifm-kicker: rgba(255, 255, 255, 0.6);
-  --ifm-alt-background: #2f2f32;
-  --ifm-alt-background-border: #424248;
-  --ifm-alt-background-2: #010304;
+  /* Sections alternate between black and the navy of the logo's disc. */
+  --ifm-alt-background: #000000;
+  --ifm-alt-background-border: #16243a;
+  --ifm-alt-background-2: #0a1424;
+  --ifm-navbar-background-color: #000000;
 
   /* --ifm-color-primary-dark: #21af90;
   --ifm-color-primary-darker: #1fa588;
@@ -254,4 +256,16 @@ h4 {
   .navbar__brand:hover .navbar__logo img {
     transform: none;
   }
+}
+
+/* Infima sets these with selectors more specific than [data-theme='dark']. */
+html[data-theme='dark'] {
+  --ifm-background-color: #0a1424;
+}
+[data-theme='dark'] .footer--dark {
+  --ifm-footer-background-color: #0a1424;
+  border-top: 1px solid var(--ifm-alt-background-border);
+}
+[data-theme='dark'] .navbar {
+  border-bottom: 1px solid var(--ifm-alt-background-border);
 }
