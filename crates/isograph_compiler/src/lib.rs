@@ -2,6 +2,7 @@ mod artifacts;
 mod compiler_errors;
 mod database;
 mod directive_set;
+mod execution_plan;
 mod field_declaration;
 mod host_language;
 mod iso_literals;
@@ -24,6 +25,7 @@ pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
 };
+pub use execution_plan::{DeclaredField, DeclaredFieldTarget, FieldVariables, declared_field};
 pub use field_declaration::{
     FieldDeclaration, ReaderSelection, ReaderSelectionSet, SelectionArguments, field_declaration,
     selectable_reader_selection_set,
