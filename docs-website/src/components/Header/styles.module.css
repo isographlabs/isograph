@@ -8,7 +8,7 @@
   position: relative;
   overflow: hidden;
 
-  background: var(--ifm-color-primary);
+  background: linear-gradient(180deg, #4f9ebb 0%, #4592b0 60%, #3c87a4 100%);
   color: #ffffff;
   text-align: center;
 }
