@@ -226,14 +226,19 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Every selectable on the entity named `entity_name` that exactly one source file
-/// declaration defines, by name.
+/// More than one source file declaration defines this selectable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("Field `{0}` is defined more than once.")]
+pub struct DuplicateSelectableError(pub SelectableKey);
+
+/// Every selectable name that a source file declaration defines on the entity named
+/// `entity_name`, by name: its selectable when exactly one declaration defines it.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> DiagnosticResult<Vec<Selectable>> {
+) -> DiagnosticResult<Vec<Result<Selectable, DuplicateSelectableError>>> {
     entity_named(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
@@ -256,11 +261,16 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                 by_name
             },
         )
-        .into_values()
-        .filter_map(|definitions| {
+        .into_iter()
+        .map(|(selectable_name, definitions)| {
             <[Selectable; 1]>::try_from(definitions)
-                .ok()
                 .map(|[selectable]| selectable)
+                .map_err(|_definitions| {
+                    DuplicateSelectableError(SelectableKey {
+                        entity: entity_name,
+                        selectable: selectable_name,
+                    })
+                })
         })
         .collect::<Vec<_>>()
         .wrap_ok()

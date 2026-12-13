@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, LiteralId, Selectable, entity_for_selection_set_path,
-    extract_iso_literals, parsed_iso_literal_by_id, selectables_for_entity,
+    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralId, Selectable,
+    entity_for_selection_set_path, extract_iso_literals, parsed_iso_literal_by_id,
+    selectables_for_entity,
 };
 use isograph_parser::{IsographResolutionNode, resolve_offset};
 use prelude::Postfix;
@@ -136,8 +137,13 @@ fn completion_items<TProfile: CompilationProfile>(
         .as_ref()
         .ok()?
         .iter()
-        .filter(|selectable| !selected.contains(&selectable.name))
-        .map(completion_item)
+        .filter_map(|selectable| match selectable {
+            Ok(selectable) => {
+                (!selected.contains(&selectable.name)).then(|| completion_item(selectable))
+            }
+            Err(DuplicateSelectableError(key)) => (!selected.contains(&key.selectable))
+                .then(|| duplicated_completion_item(key.selectable)),
+        })
         .collect::<Vec<_>>()
         .wrap_some()
 }
@@ -157,12 +163,23 @@ fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
     }
 }
 
+/// The item for a selectable that more than one declaration defines. It carries the name and no
+/// detail of any one declaration.
+fn duplicated_completion_item(name: SelectableName) -> lsp_types::CompletionItem {
+    lsp_types::CompletionItem {
+        label: name.to_string(),
+        kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, FileMembership, IncludeFile, IsographDb, selectables_for_entity,
+        ClientId, DuplicateSelectableError, FileMembership, IncludeFile, IsographDb, SelectableKey,
+        selectables_for_entity,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -323,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn selectables_for_entity_leaves_out_a_duplicated_field() {
+    fn selectables_for_entity_marks_a_duplicated_field() {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path("src/Pet.ts"),
@@ -335,10 +352,54 @@ mod tests {
                 .clone_err()
                 .map(|selectables| selectables
                     .iter()
-                    .map(|selectable| selectable.name)
+                    .map(|selectable| selectable
+                        .as_ref()
+                        .map(|selectable| selectable.name)
+                        .map_err(|error| error.dereference()))
                     .collect::<Vec<_>>()),
-            "b".intern().to::<SelectableName>().wrap_vec().wrap_ok()
+            vec![
+                DuplicateSelectableError(SelectableKey {
+                    entity: entity("Pet"),
+                    selectable: "a".intern().to(),
+                })
+                .wrap_err(),
+                "b".intern().to::<SelectableName>().wrap_ok(),
+            ]
+            .wrap_ok()
         );
         assert!(selectables_for_entity(&db, client(), entity("Other")).is_err());
+    }
+
+    #[test]
+    fn a_field_defined_once_and_a_field_defined_twice_are_each_offered_once() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file(
+            path("src/Pet.ts"),
+            SOURCE_FILE,
+            "iso(`entity Pet \"A pet.\"`) iso(`field Pet.a to Pet \"Once.\"`) iso(`field Pet.b to Pet \"First.\"`) iso(`field Pet.b \"Second.\"`)".to_owned(),
+        );
+        let marked = "iso(`field Pet.card { | }`)";
+        db.insert_disk_file(path("src/x.ts"), SOURCE_FILE, marked.replacen('|', "", 1));
+        let caret = marked.find('|').expect("the fixture marks the caret") as u32;
+        let items =
+            completion_at_lsp_position(&db, client(), path("src/x.ts"), Position::new(0, caret))
+                .expect("the caret is in a literal");
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a", "b", "card"]
+        );
+        let a = &items[0];
+        assert_eq!(a.detail, "Pet".to_owned().wrap_some());
+        assert_eq!(
+            a.documentation,
+            lsp_types::Documentation::String("Once.".to_owned()).wrap_some()
+        );
+        let b = &items[1];
+        assert_eq!(b.kind, lsp_types::CompletionItemKind::FIELD.wrap_some());
+        assert_eq!(b.detail, None);
+        assert_eq!(b.documentation, None);
     }
 }
