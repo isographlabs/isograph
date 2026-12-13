@@ -1179,7 +1179,6 @@ mod tests {
             .chain(std::iter::once('_'))
             .map(String::from)
             .collect::<Vec<String>>();
-        assert_eq!(trigger_characters.len(), 53);
         assert_eq!(
             result["capabilities"]["completionProvider"],
             serde_json::json!({ "triggerCharacters": trigger_characters })

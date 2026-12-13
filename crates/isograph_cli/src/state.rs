@@ -388,7 +388,7 @@ mod tests {
     };
     use crate::timer::TimerPayload;
     use isograph_compiler::ClientId;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -2815,7 +2815,15 @@ mod tests {
         let one = started(&mut state);
         let two = started(&mut state);
         assert_ne!(one, two);
-        assert_eq!(state.live_sessions.0.len(), 2);
+        assert_eq!(
+            state
+                .live_sessions
+                .0
+                .keys()
+                .copied()
+                .collect::<HashSet<_>>(),
+            HashSet::from([one, two])
+        );
     }
 
     #[test]
@@ -3070,6 +3078,11 @@ mod tests {
         effects.into_iter().for_each(perform_send);
     }
 
+    /// The URIs `sent` has diagnostics for.
+    fn uris(sent: &HashMap<String, Vec<lsp_types::Diagnostic>>) -> HashSet<&str> {
+        sent.keys().map(String::as_str).collect()
+    }
+
     /// Every notification `rx` received, keyed by URI.
     fn drained(
         rx: &crossbeam::channel::Receiver<lsp_server::Message>,
@@ -3115,7 +3128,7 @@ mod tests {
             [IsographEffect::PublishDiagnostics(_)]
         ));
         let sent = published(effects, rx.reference());
-        assert_eq!(sent.len(), 1);
+        assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
         let diagnostics = sent.get(X_URI).expect("the open file is published");
         assert!(!diagnostics.is_empty());
         assert!(diagnostics.iter().all(|diagnostic| {
@@ -3274,7 +3287,10 @@ mod tests {
         let (client_1, rx) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
-        assert_eq!(published(effects, rx.reference()).len(), 1);
+        assert_eq!(
+            uris(published(effects, rx.reference()).reference()),
+            HashSet::from([X_URI])
+        );
         let armed = handle(&mut state, change(client_1, X_URI, BROKEN));
         assert!(fire(&mut state, armed).is_empty());
     }
@@ -3321,7 +3337,11 @@ mod tests {
             let (client_1, rx) = diagnostics_client(&mut state);
             let armed = handle(&mut state, did_open(client_1, X_URI, EMPTY_LITERAL));
             let effects = fire(&mut state, armed);
-            assert_eq!(published(effects, rx.reference()).len(), 1, "{disk:?}");
+            assert_eq!(
+                uris(published(effects, rx.reference()).reference()),
+                HashSet::from([X_URI]),
+                "{disk:?}"
+            );
             let armed = handle(&mut state, did_close(client_1, X_URI));
             let effects = fire(&mut state, armed);
             assert_eq!(
@@ -3578,7 +3598,10 @@ mod tests {
         let effects = fire(&mut state, armed);
         assert_eq!(effects.len(), 1);
         perform_all(effects);
-        assert_eq!(drained(rx_1.reference()).len(), 1);
+        assert_eq!(
+            uris(drained(rx_1.reference()).reference()),
+            HashSet::from([X_URI])
+        );
         assert!(matches!(
             rx_2.try_recv(),
             Err(crossbeam::channel::TryRecvError::Empty)
@@ -3595,7 +3618,10 @@ mod tests {
         handle(&mut state, ClientConnectionEvent::Gone(client_1).to());
         let effects = fire(&mut state, armed);
         assert_eq!(effects.len(), 1);
-        assert_eq!(published(effects, rx_2.reference()).len(), 1);
+        assert_eq!(
+            uris(published(effects, rx_2.reference()).reference()),
+            HashSet::from([X_URI])
+        );
     }
 
     #[test]
