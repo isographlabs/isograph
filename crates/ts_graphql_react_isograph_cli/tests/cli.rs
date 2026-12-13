@@ -1,4 +1,4 @@
-//! Drive the built `isograph` binary. Every daemon's lock and log live under a private HOME.
+//! These tests run the built `isograph` binary with `HOME` set to a temporary directory, so each daemon's lock and log are private to one test.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -141,7 +141,6 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(output.stderr.reference()).into_owned()
 }
 
-/// The path as it appears in the daemon's JSON log, where `\` is escaped.
 fn path_in_json_log(path: &str) -> String {
     path.replace('\\', "\\\\")
 }

@@ -1,5 +1,3 @@
-//! The isograph binary: TypeScript host, React artifacts.
-
 use std::process::ExitCode;
 
 use isograph_compiler::CompilationProfile;
