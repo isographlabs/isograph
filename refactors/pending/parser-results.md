@@ -2089,15 +2089,3 @@ Upstream has no slot.
 - Option B makes `Slot` the name of the `Result`: `pub type Slot<T, E> = Result<ParsedSlot<T, E>, E>`, and the struct is renamed (`ParsedSlot` is a placeholder). The list types keep `Vec<WithSpan<Slot<T, UnparsedChunkItems>>>` unchanged. The six `*SlotPath` aliases and six `IsographResolutionNode::*Slot` leaves then name a path to a struct that is no longer called `Slot`, or they are renamed as well.
 
 Option A is held because a rename needs the owner's request, and because Option B changes what every existing use of the word `Slot` refers to.
-
-### A literal that did not parse, and "is not defined"
-
-Upstream skips an unparsed literal when it collects declarations (`crates/isograph_schema/src/memoized/client_declaration_access.rs:77`) and still reports undefined entities and selectables in the other literals. Its comment says the declaration's parent and name should be recovered in the future.
-
-`UnknownEntity` and `UnknownSelectable` are conclusions from an absence in the set of all declarations, and `source_iso_literal_items` computes that set. Under the rule of this doc, that set is `Err` when any literal in any file is `Err`. A literal is `Err` only when its declaration form failed (`fieldd Query.foo`, or a missing name). A declaration whose selection set has a failed selection is `Ok` and is in the set.
-
-- Option A is held. `source_iso_literal_items` skips `Err`, as upstream does and as it does today. A selection of a field whose literal is `Err` is reported as unknown, next to the parse error in the declaring file. No code changes beyond the subsection above.
-- In Option B `source_iso_literal_items` yields `Result`s, `entity_definitions` and `selectable_definitions` return an error when any literal is `Err`, and `UnknownEntity`, `UnknownSelectable` and go-to-definition decline in that case. The cost is that one `Err` literal, anywhere in the project, removes every "is not defined" diagnostic in every file until it is fixed, and the definition memos gain a dependency on whether every literal parsed.
-- In Option C the parser recovers the name of a failed declaration (`field Query.foo` followed by text that did not parse), `UnparsedIsoLiteral::Tokens` gains that name, and the set marks the name as declared with an unparsed body. This is the restructuring upstream's comment asks for. It needs a partial-declaration type and is a separate doc.
-
-Option A is held because it is upstream's behavior and because Option B's cost is paid whenever any literal in the project is `Err`. Option C removes the false "is not defined" report without that cost, and it is larger than this doc.
