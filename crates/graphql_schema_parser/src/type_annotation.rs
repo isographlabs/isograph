@@ -12,12 +12,10 @@ pub enum TypeAnnotation {
     NonNull(NonNullTypeAnnotation),
 }
 
-/// Spec 2.12 `NonNullType`: a named or list type followed by `!`. The span of the inner
-/// type excludes the `!`.
+/// Spec 2.12 `NonNullType`. The span of the inner type excludes the `!`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NonNullTypeAnnotation(pub WithSpan<NullableTypeAnnotation>);
 
-/// The type a `NonNullType` wraps: spec 2.12 `NamedType` or `ListType`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NullableTypeAnnotation {
     Named(NamedTypeAnnotation),

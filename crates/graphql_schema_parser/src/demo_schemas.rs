@@ -12,7 +12,6 @@ const TOP_LEVEL_KEYWORDS: [&str; 9] = [
     "extend",
 ];
 
-/// The lines of `text` that start, unindented, with a definition keyword or `extend`.
 fn count_top_level_keywords(text: &str) -> usize {
     text.lines()
         .filter(|line| {

@@ -6,8 +6,6 @@ use crate::GraphQLTokenKind;
 use crate::keyword::DefinitionKeyword;
 use crate::token_cursor::{TokenCursor, TokenIndex};
 
-/// How many brackets of any kind are open. Never below zero: a close with no open leaves
-/// the depth at the top level.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 struct BracketDepth(u32);
 
@@ -48,8 +46,6 @@ pub(crate) fn skip_failed_definition(cursor: &mut TokenCursor<'_>, start: TokenI
     }
 }
 
-/// Whether the next tokens are a definition keyword or `extend`, or a description followed
-/// by one.
 fn starts_definition(cursor: &TokenCursor<'_>) -> bool {
     match cursor.peek().map(|token| token.item) {
         Some(GraphQLTokenKind::StringLiteral | GraphQLTokenKind::BlockStringLiteral) => cursor

@@ -41,7 +41,7 @@ pub struct ObjectField {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IntegerValue(pub i64);
 
-/// Spec 2.10.2 `FloatValue`, stored as its bits so the tree is `Eq`.
+/// Spec 2.10.2 `FloatValue`. The value is stored as its bits so that the tree can be `Eq`.
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub struct FloatValue(u64);
 
@@ -75,12 +75,11 @@ pub enum Boolean {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct NullValue;
 
-/// Spec 2.10.4 `StringValue`, decoded.
+/// Spec 2.10.4 `StringValue`. The wrapped value is the decoded string.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct StringLiteralValueWrapper(pub StringLiteralValue);
 
-/// Spec 2.10.6 `EnumValue`: a constant enum value, or the value an enum value definition
-/// defines.
+/// Spec 2.10.6 `EnumValue`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct EnumLiteralValueWrapper(pub EnumLiteralValue);
 

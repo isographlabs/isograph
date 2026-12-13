@@ -23,8 +23,8 @@ use crate::{
     UnionTypeDefinition, UnionTypeExtension,
 };
 
-/// One schema file: every top-level definition and extension, in source order, each parsed
-/// or failed on its own.
+/// The top-level definitions and extensions of one schema file, in source order. Each one
+/// parses or fails independently of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedSchema {
     pub definitions:
@@ -42,22 +42,18 @@ pub fn parse_schema(text: &str) -> ParsedSchema {
     }
 }
 
-/// A top-level definition or extension whose parse failed. The wrapping span is the text the
-/// definition occupied, from its first token to the last token recovery skipped.
+/// The span that wraps a `DefinitionError` runs from the first token of the definition to
+/// the last token that recovery skipped.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DefinitionError {
-    /// The name the failed definition declared; `None` when the parse failed before the
-    /// name.
     pub name: Option<DefinitionName>,
     pub error: WithSpan<ParseError>,
 }
 
-/// The name a top-level definition or extension declares.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DefinitionName {
     Entity(EntityName),
     Directive(DirectiveName),
-    /// `schema` or `extend schema`, which declare the one schema.
     Schema,
 }
 
@@ -732,7 +728,7 @@ fn parse_argument(
     })
 }
 
-/// `open item+ close`, or no items when `open` is absent.
+/// Parses `open item+ close`, or returns no items when the next token is not `open`.
 fn parse_optional_nonempty_group<T>(
     cursor: &mut TokenCursor<'_>,
     open: GraphQLTokenKind,
@@ -745,7 +741,7 @@ fn parse_optional_nonempty_group<T>(
     }
 }
 
-/// `item+ close`, the open already consumed.
+/// Parses `item+ close` after `open` has been consumed.
 fn parse_nonempty_group_after_open<T>(
     cursor: &mut TokenCursor<'_>,
     close: GraphQLTokenKind,
@@ -756,7 +752,7 @@ fn parse_nonempty_group_after_open<T>(
     items.wrap_ok()
 }
 
-/// `item* close`, the open already consumed.
+/// Parses `item* close` after `open` has been consumed.
 pub(crate) fn parse_group_after_open<T>(
     cursor: &mut TokenCursor<'_>,
     close: GraphQLTokenKind,
@@ -799,7 +795,7 @@ mod tests {
         TypeSystemDefinitionOrExtension, TypeSystemExtension, UnionTypeDefinition,
     };
 
-    /// Runs `parse` on `text` after its description, when it has one, and its keyword.
+    /// Skips the description, if `text` has one, and the keyword, then runs `parse`.
     fn after_keyword<T>(
         text: &str,
         parse: impl FnOnce(
@@ -999,7 +995,7 @@ mod tests {
             .collect()
     }
 
-    /// The annotation written back as SDL.
+    /// Prints the annotation as SDL.
     fn shape(annotation: &TypeAnnotation) -> String {
         match annotation {
             TypeAnnotation::Named(named) => named.0.item.0.to_string(),
@@ -1590,7 +1586,7 @@ mod tests {
         assert_eq!(definition.name.location, span_of(text, "type"));
     }
 
-    /// Runs `parse_type_system_extension` on `text` after its `extend`.
+    /// Skips the `extend` keyword, then runs `parse_type_system_extension` on the rest of `text`.
     fn after_extend(text: &str) -> Result<TypeSystemExtension, DefinitionError> {
         with_cursor(text, |cursor| {
             cursor.advance();
@@ -1790,7 +1786,6 @@ mod tests {
         entries.remove(0)
     }
 
-    /// The name the definition or extension declares, or the name a failed one declared.
     fn entry_name(entry: &Entry) -> Option<DefinitionName> {
         match entry {
             Ok(definition) => match definition.item.reference() {
@@ -1828,7 +1823,8 @@ mod tests {
         }
     }
 
-    /// `Ok` or `Err` with the declared name, for each entry.
+    /// Returns the declared name of each entry, inside `Ok` when the entry parsed and inside
+    /// `Err` when it failed.
     fn outline(text: &str) -> Vec<Result<Option<DefinitionName>, Option<DefinitionName>>> {
         entries(text)
             .iter()
