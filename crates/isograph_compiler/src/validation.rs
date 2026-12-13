@@ -229,7 +229,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             };
             let targets = declaration.target_type.iter().flat_map(move |target_type| {
                 named_types(target_type.item.reference())
-                    .into_iter()
                     .filter_map(move |name| pointer_target_error(db, client, name))
             });
             duplicate
@@ -270,28 +269,32 @@ fn pointer_target_error<TProfile: CompilationProfile>(
     }
 }
 
+type NamedTypes<'a> = Box<dyn Iterator<Item = WithSpan<EntityNameWrapper>> + 'a>;
+
 /// Every named type in `annotation`, in source order.
-fn named_types(annotation: &TypeAnnotation) -> Vec<WithSpan<EntityNameWrapper>> {
+fn named_types(annotation: &TypeAnnotation) -> NamedTypes<'_> {
     match annotation {
-        TypeAnnotation::Named(named) => named.name.wrap_vec(),
+        TypeAnnotation::Named(named) => std::iter::once(named.name).boxed(),
         TypeAnnotation::List(list) => list_named_types(list),
         TypeAnnotation::Union(union) => union
             .0
             .iter()
-            .flat_map(|variant| match variant.item.reference() {
-                UnionVariant::Named(named) => named.name.wrap_vec(),
-                UnionVariant::List(list) => list_named_types(list),
-                UnionVariant::Null(_) => Vec::new(),
+            .flat_map(|variant| -> NamedTypes<'_> {
+                match variant.item.reference() {
+                    UnionVariant::Named(named) => std::iter::once(named.name).boxed(),
+                    UnionVariant::List(list) => list_named_types(list),
+                    UnionVariant::Null(_) => std::iter::empty().boxed(),
+                }
             })
-            .collect(),
+            .boxed(),
     }
 }
 
-fn list_named_types(list: &ListTypeAnnotation) -> Vec<WithSpan<EntityNameWrapper>> {
+fn list_named_types(list: &ListTypeAnnotation) -> NamedTypes<'_> {
     list.inner
         .iter()
         .flat_map(|inner| named_types(inner.item.reference()))
-        .collect()
+        .boxed()
 }
 
 /// `entrypoint E.f`: `E` and `E.f` are defined.
@@ -395,7 +398,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             selection_set_errors(db, client, variables, nested, target)
                         }
                     };
-                arguments.into_iter().chain(nested).boxed()
+                arguments.chain(nested).boxed()
             }
             Err(DefinitionsError::Duplicated) => std::iter::empty().boxed(),
         };
@@ -425,55 +428,56 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
 /// The errors of the arguments `selection` passes to the `field` declaration `field`, inside a
 /// declaration whose variables are `variables`: each variable with no default it does not pass,
 /// each argument the field does not declare, and the errors of the values.
-fn field_argument_errors<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+fn field_argument_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
     client: ClientId,
-    variables: Option<&WithSpan<VariableDeclarationList>>,
+    variables: Option<&'a WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
-    selection: &Selection,
-) -> Vec<WithSpan<ValidationError>> {
-    let Ok(declaration) = field_declaration(
+    selection: &'a Selection,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    field_declaration(
         db,
         client,
         EntityNameAndSelectableName {
             parent_entity_name: field.entity,
             selectable_name: field.selectable,
         },
-    ) else {
-        return Vec::new();
-    };
-    let field_variables = declaration.declaration.variable_definitions.as_ref();
-    let declared = field_variables
-        .iter()
-        .flat_map(|list| list.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
-        .map(|variable| variable.item.name.item.0.item.0.lookup())
-        .collect::<Vec<&str>>();
-    let unknown = selection
-        .arguments
-        .iter()
-        .flat_map(|arguments| arguments.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
-        .filter(|argument| !declared.contains(&argument.item.name.item.0.lookup()))
-        .map(|argument| {
-            ValidationError::UnknownFieldArgument(UnknownFieldArgument {
-                field,
-                argument: argument.item.name.item.0,
+    )
+    .as_ref()
+    .ok()
+    .into_iter()
+    .flat_map(move |declaration| {
+        let field_variables = declaration.declaration.variable_definitions.as_ref();
+        let declared = field_variables
+            .iter()
+            .flat_map(|list| list.item.0.iter())
+            .filter_map(|slot| slot.item.item.as_ref())
+            .map(|variable| variable.item.name.item.0.item.0.lookup())
+            .collect::<Vec<&str>>();
+        let unknown = selection
+            .arguments
+            .iter()
+            .flat_map(|arguments| arguments.item.0.iter())
+            .filter_map(|slot| slot.item.item.as_ref())
+            .filter(move |argument| !declared.contains(&argument.item.name.item.0.lookup()))
+            .map(move |argument| {
+                ValidationError::UnknownFieldArgument(UnknownFieldArgument {
+                    field,
+                    argument: argument.item.name.item.0,
+                })
+                .with_span(argument.item.name.location)
+            });
+        missing_field_arguments(db, client, field, selection)
+            .map(move |missing| {
+                ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
             })
-            .with_span(argument.item.name.location)
-        });
-    missing_field_arguments(db, client, field, selection)
-        .into_iter()
-        .map(|missing| {
-            ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
-        })
-        .chain(unknown)
-        .chain(argument_value_errors(
-            field_variables,
-            selection.arguments.as_ref(),
-            variables,
-        ))
-        .collect()
+            .chain(unknown)
+            .chain(argument_value_errors(
+                field_variables,
+                selection.arguments.as_ref(),
+                variables,
+            ))
+    })
 }
 
 /// The variables of a `field` declaration, with their types when they converted.
@@ -516,12 +520,9 @@ fn argument_value_errors(
                     .then_some(type_.as_ref())
                     .flatten()
             });
-            match expected {
-                None => Vec::new(),
-                Some(expected) => {
-                    value_errors(scope.reference(), argument.item.value.reference(), expected)
-                }
-            }
+            expected.into_iter().flat_map(|expected| {
+                value_errors(scope.reference(), argument.item.value.reference(), expected)
+            })
         })
         .collect()
 }
@@ -551,42 +552,46 @@ fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> 
 /// a variable whose type the position does not accept, and `null` in a non-null position. A
 /// list literal in a list position is checked item by item. No rule says which entity a string,
 /// integer, boolean or object literal belongs to, so those literals have no errors.
-fn value_errors(
-    scope: &Scope,
-    value: &WithSpan<NonConstantValue>,
-    expected: &VariableType,
-) -> Vec<WithSpan<ValidationError>> {
+fn value_errors<'a>(
+    scope: &'a Scope,
+    value: &'a WithSpan<NonConstantValue>,
+    expected: &'a VariableType,
+) -> ValidationErrors<'a> {
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
             let name = variable.0.item.0.item.0;
             match scope.0.iter().find(|(declared, _)| *declared == name) {
-                None => ValidationError::UndefinedVariable(name)
-                    .with_span(value.location)
-                    .wrap_vec(),
-                Some((_, None)) => Vec::new(),
+                None => std::iter::once(
+                    ValidationError::UndefinedVariable(name).with_span(value.location),
+                )
+                .boxed(),
+                Some((_, None)) => std::iter::empty().boxed(),
                 Some((_, Some(variable_type))) => {
                     if variable_type_satisfies(variable_type, expected) {
-                        Vec::new()
+                        std::iter::empty().boxed()
                     } else {
-                        ValidationError::VariableTypeMismatch(
-                            VariableTypeMismatch {
-                                variable: name,
-                                variable_type: variable_type.clone(),
-                                expected: expected.clone(),
-                            }
-                            .boxed(),
+                        std::iter::once(
+                            ValidationError::VariableTypeMismatch(
+                                VariableTypeMismatch {
+                                    variable: name,
+                                    variable_type: variable_type.clone(),
+                                    expected: expected.clone(),
+                                }
+                                .boxed(),
+                            )
+                            .with_span(value.location),
                         )
-                        .with_span(value.location)
-                        .wrap_vec()
+                        .boxed()
                     }
                 }
             }
         }
         NonConstantValue::Null(_) => match expected {
-            VariableType::Nullable(_) => Vec::new(),
-            VariableType::NonNull(_) => ValidationError::NullForNonNull(expected.clone().boxed())
-                .with_span(value.location)
-                .wrap_vec(),
+            VariableType::Nullable(_) => std::iter::empty().boxed(),
+            VariableType::NonNull(_) => std::iter::once(
+                ValidationError::NullForNonNull(expected.clone().boxed()).with_span(value.location),
+            )
+            .boxed(),
         },
         NonConstantValue::List(list) => match expected {
             VariableType::NonNull(NonNullVariableType::List(item_type))
@@ -594,52 +599,54 @@ fn value_errors(
                 .0
                 .iter()
                 .filter_map(|slot| slot.item.item.as_ref())
-                .flat_map(|item| value_errors(scope, item.item.value.reference(), item_type))
-                .collect(),
+                .flat_map(move |item| value_errors(scope, item.item.value.reference(), item_type))
+                .boxed(),
             VariableType::NonNull(NonNullVariableType::Named(_))
-            | VariableType::Nullable(NonNullVariableType::Named(_)) => Vec::new(),
+            | VariableType::Nullable(NonNullVariableType::Named(_)) => std::iter::empty().boxed(),
         },
         NonConstantValue::String(_)
         | NonConstantValue::Integer(_)
         | NonConstantValue::Boolean(_)
-        | NonConstantValue::Object(_) => Vec::new(),
+        | NonConstantValue::Object(_) => std::iter::empty().boxed(),
     }
 }
 
 /// The variables of the `field` declaration `field` that have no default and that `selection`
 /// does not pass, in declaration order. Empty when the declaration cannot be read.
-fn missing_field_arguments<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+fn missing_field_arguments<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-    selection: &Selection,
-) -> Vec<MissingFieldArgument> {
-    let Ok(declaration) = field_declaration(
+    selection: &'a Selection,
+) -> impl Iterator<Item = MissingFieldArgument> + 'a {
+    field_declaration(
         db,
         client,
         EntityNameAndSelectableName {
             parent_entity_name: field.entity,
             selectable_name: field.selectable,
         },
-    ) else {
-        return Vec::new();
-    };
-    let passed = selection
-        .arguments
-        .iter()
-        .flat_map(|arguments| arguments.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
-        .map(|argument| argument.item.name.item.0.lookup())
-        .collect::<Vec<&str>>();
-    declaration
-        .declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| list.item.0.iter())
-        .filter_map(|slot| slot.item.item.as_ref())
-        .filter(|variable| variable.item.default_value.is_none())
-        .map(|variable| variable.item.name.item.0.item.0)
-        .filter(|name| !passed.contains(&name.lookup()))
-        .map(|variable| MissingFieldArgument { field, variable })
-        .collect()
+    )
+    .as_ref()
+    .ok()
+    .into_iter()
+    .flat_map(move |declaration| {
+        let passed = selection
+            .arguments
+            .iter()
+            .flat_map(|arguments| arguments.item.0.iter())
+            .filter_map(|slot| slot.item.item.as_ref())
+            .map(|argument| argument.item.name.item.0.lookup())
+            .collect::<Vec<&str>>();
+        declaration
+            .declaration
+            .variable_definitions
+            .iter()
+            .flat_map(|list| list.item.0.iter())
+            .filter_map(|slot| slot.item.item.as_ref())
+            .filter(|variable| variable.item.default_value.is_none())
+            .map(|variable| variable.item.name.item.0.item.0)
+            .filter(move |name| !passed.contains(&name.lookup()))
+            .map(move |variable| MissingFieldArgument { field, variable })
+    })
 }
