@@ -1,6 +1,8 @@
 # Step 10: every artifact is a memo, and a selection is resolved where it is read
 
-Overview: [overview.md](overview.md). This step reworks [04-execution-plan-model.md](04-execution-plan-model.md) (PR 1039, `epg/04-execution-plan-model`) and [05-typescript-artifacts.md](05-typescript-artifacts.md) (PR 1040, `epg/05-typescript-artifacts`). The user decided that the rework is folded into those two PRs. "Order of the changes" says which change goes into which PR.
+Overview: [overview.md](overview.md). This step reworks [04-execution-plan-model.md](04-execution-plan-model.md) and [05-typescript-artifacts.md](05-typescript-artifacts.md). The user decided that the rework is folded into those two steps.
+
+This step is implemented. Its prefactors are on `i2` (#1060 to #1065), and the rest is in the commits of steps 4 and 5, in the stack whose top is `518a259fe`. "Order of the changes" names the commits. Nothing in this document remains to be written. Each "Before" snippet, and "Existing properties this step alters", compare with PR 1039 and PR 1040 as they stood when this document was written (`df6acb567`); that code is in no branch. Each "After" snippet is the code at `518a259fe`.
 
 After this step:
 
@@ -14,7 +16,7 @@ After this step:
 
 ## What the user does and sees
 
-The user runs the compiler as before. The files it writes for a supported project are byte for byte the files PR 1040 writes.
+The user runs the compiler as before. The files it writes are the files that the overview lists under "The generated files".
 
 When `project_errors` is not empty, or any artifact memo returns an error, the compiler writes no file and deletes no file in the artifact folder, and logs the error. This is unchanged.
 
@@ -59,6 +61,9 @@ The user set these rules for this step.
 - `SelectableKind` gains the method `target_entity`. `Selectable::target_entity` calls it. Both return `Option<Result<EntityName, UnparsedTargetTypeError>>`.
 - `selectable_target` builds its message from `SelectionSetOnFieldWithoutTargetError`. The text is unchanged. For a `to` type that did not parse it returns the message of `UnparsedTargetTypeError`.
 - A reader of a memo that returns a `Result` reads it with `ErrClone::clone_err` of `prelude`, which turns `&Result<T, E>` into `Result<&T, E>` and clones only the error.
+- `selectable_reader_selection_set` returns `Err` when a selection inside the braces did not parse, at any depth, with the message of `UnparsedSelectionError` ("A selection in the selection set of `X.y` did not parse."). A list element of the parser is `Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>` (`crates/isograph_parser/src/chunk.rs`).
+- The imports of a generated module are collected in one accumulator. Each builder adds an `ImportedName` to a `ModuleImports` where it writes the name, and `import_statements` in `crates/typescript_artifacts/src/imports.rs` turns the set into the import statements of the importing module. `HasSelection`, `steps_at_any_depth`, `selection_in_step`, `nested_of`, `selections_at_any_depth`, `selected_output_type_name`, `push_output_type_imports`, `Import::named_by_module` and each builder's own list of imports are deleted. Upstream does the same with `ReaderImports` (`../isograph/crates/artifact_content/src/import_statements.rs:23`), which `reader_ast.rs` fills through a `&mut` parameter.
+- `source_from_artifact_folder` returns the path of a source file from the artifact folder, without a `./` prefix, and `Err` when no relative path leads from the folder to the file. `relative_module` in `imports.rs` makes the specifier for the importing module.
 
 ## pico facts this design relies on
 
@@ -95,7 +100,7 @@ In `crates/isograph_compiler`:
 
 In `crates/typescript_artifacts`, each with the bound `TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>` except `source_from_artifact_folder`:
 
-- `source_from_artifact_folder(db, path: RelativePathToSourceFile) -> DiagnosticResult<String>`, in `project.rs`. It reads `artifact_folder`.
+- `source_from_artifact_folder(db, path: RelativePathToSourceFile) -> DiagnosticResult<String>`, in `project.rs`. It reads `artifact_folder`. The plain function `import_statements` in `imports.rs` reads it, and `entity_export` and `field_export`, for each source file that a module imports.
 - `entity_export(db, client, entity) -> DiagnosticResult<SourceExport>`, in `project.rs`. It reads `entity_named` and `entity_literal_context`.
 - `field_export(db, client, key) -> DiagnosticResult<SourceExport>`, in `project.rs`. It reads `field_declaration`.
 - `iso_artifact(db, client) -> DiagnosticResult<(ArtifactPath, String)>`, in `iso.rs`. It reads the three lists of keys, `declared_field` of each field, and `entity_export` and `source_from_artifact_folder` of each `to` target.
@@ -236,6 +241,9 @@ After:
 
 ```rust
 // from crates/isograph_cli/src/compile.rs
+/// The write of every artifact whose text differs from the artifact folder's. No effects when
+/// the config has no `output_directory`, when an artifact cannot be made, or when nothing
+/// changed.
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -303,19 +311,22 @@ impl ArtifactFiles {
     /// with the writes and the deletes in path order. `None` when nothing changes. A text is
     /// copied only when it differs from the text `self` holds for its path.
     pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let mut writes: Vec<(ArtifactPath, String)> = next
+        let mut writes = next
             .iter()
             .filter(|(path, text)| self.0.get(path) != text.wrap_some())
             .map(|artifact| artifact.dereference().clone())
-            .collect();
+            .collect::<Vec<(ArtifactPath, String)>>();
         writes.sort_by(|(a, _), (b, _)| a.cmp(b));
-        let next_paths: BTreeSet<&ArtifactPath> = next.iter().map(|(path, _)| path).collect();
-        let deletes: Vec<ArtifactPath> = self
+        let next_paths = next
+            .iter()
+            .map(|(path, _)| path)
+            .collect::<BTreeSet<&ArtifactPath>>();
+        let deletes = self
             .0
             .keys()
             .filter(|path| !next_paths.contains(path))
             .cloned()
-            .collect();
+            .collect::<Vec<ArtifactPath>>();
         if writes.is_empty() && deletes.is_empty() {
             return None;
         }
@@ -431,7 +442,9 @@ After:
 
 ```rust
 // from crates/typescript_artifacts/src/project.rs
-/// The specifier of the source file at `path` from `iso.ts`. `Err` when `artifact_folder` is.
+/// The path of the source file at `path` from the artifact folder, without its extension and
+/// with `/` between its parts. `Err` when `artifact_folder` is, or when no relative path leads
+/// from the artifact folder to the file.
 #[memo]
 pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -439,20 +452,20 @@ pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<String> {
     let artifact_folder = artifact_folder(db).clone_err()?;
     let source = Path::new(path.lookup()).with_extension("");
-    let relative = pathdiff::diff_paths(source.as_path(), Path::new(artifact_folder.lookup()))
-        .map(|relative| relative.to_string_lossy().into_owned())
-        .unwrap_or_else(|| source.to_string_lossy().trim_start_matches('/').to_owned())
-        .replace('\\', "/");
-    let specifier = if relative.starts_with("../") {
-        relative
-    } else {
-        format!("./{relative}")
-    };
-    specifier.wrap_ok()
+    pathdiff::diff_paths(source.as_path(), Path::new(artifact_folder.lookup()))
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        .ok_or_else(|| {
+            Diagnostic::new(
+                format!(
+                    "The source file `{path}` has no relative path from the artifact folder `{artifact_folder}`."
+                ),
+                None,
+            )
+        })
 }
 ```
 
-The body from `let source` on is the body of `Project::source_from_artifact_folder`. It differs in where the folder comes from and in the `wrap_ok` at the end. The memo compares two relative path strings and opens no file.
+It differs from `Project::source_from_artifact_folder` in three ways. The folder comes from `artifact_folder`. The result has no `./` prefix, because `relative_module` in `imports.rs` makes the specifier relative to the importing module, which is not always `iso.ts`. A file with no relative path from the folder is an error, where the method fell back to the file's own path. The memo compares two relative path strings and opens no file.
 
 ## The three lists of keys
 
@@ -544,17 +557,17 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
             }
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         });
-    match Definitions::count(contexts) {
-        Definitions::Unique(context) => context.wrap_ok(),
-        Definitions::Undefined => {
-            Diagnostic::new(format!("Entity `{entity_name}` is not defined."), None).wrap_err()
-        }
-        Definitions::Duplicated => Diagnostic::new(
-            format!("Entity `{entity_name}` is defined more than once."),
+    unique_definition(contexts).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
+                DefinitionsError::Duplicated => {
+                    format!("Entity `{entity_name}` is defined more than once.")
+                }
+            },
             None,
         )
-        .wrap_err(),
-    }
+    })
 }
 ```
 
@@ -776,7 +789,8 @@ pub enum SelectionArguments {
 }
 
 /// The braces of `field entity.selectable` as written. `None`: the declaration has no
-/// braces. `Err` only when the field is not defined exactly once.
+/// braces. `Err` when the field is not defined exactly once, and when a selection inside
+/// the braces did not parse.
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -797,21 +811,27 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     .selection_set
     .as_ref()
     .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-    .wrap_ok()
+    .transpose()
+    .map_err(|_| {
+        Diagnostic::new(
+            UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
+            None,
+        )
+    })
 }
 
-fn reader_selection_set(selection_set: &SelectionSet) -> ReaderSelectionSet {
-    ReaderSelectionSet(
-        selection_set
-            .0
-            .iter()
-            .filter_map(|slot| slot.item.item.as_ref())
-            .map(|selection| reader_selection(selection.item.reference()))
-            .collect(),
-    )
+fn reader_selection_set(
+    selection_set: &SelectionSet,
+) -> Result<ReaderSelectionSet, &UnparsedChunkItems> {
+    selection_set
+        .0
+        .iter()
+        .map(|slot| reader_selection(slot.item.as_ref()?.item.item.reference()))
+        .collect::<Result<Vec<_>, _>>()
+        .map(ReaderSelectionSet)
 }
 
-fn reader_selection(selection: &Selection) -> ReaderSelection {
+fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedChunkItems> {
     ReaderSelection {
         alias: selection
             .reader_alias
@@ -825,12 +845,16 @@ fn reader_selection(selection: &Selection) -> ReaderSelection {
         selection_set: selection
             .selection_set
             .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference())),
+            .map(|nested| reader_selection_set(nested.item.reference()))
+            .transpose()?,
     }
+    .wrap_ok()
 }
 ```
 
-`reader_selection_set` and `reader_selection` come from `resolve_selection_set` and `resolve_selection` (`crates/isograph_compiler/src/execution_plan.rs:296-348`). They differ from those as follows. They take no `db`, `client` or `parent`. They return no `Result`. They do not reject arguments, do not deserialize the directive list, and call no lookup. They record the name and the braces in place of the key and the kind. Both are plain, because each is called only by `selectable_reader_selection_set`, on a value inside the declaration that the memo already read.
+`reader_selection_set` and `reader_selection` come from `resolve_selection_set` and `resolve_selection` of PR 1039. They differ from those as follows. They take no `db`, `client` or `parent`. They do not reject arguments, do not deserialize the directive list, and call no lookup. They record the name and the braces in place of the key and the kind. Their one error is a selection that did not parse, at any depth: a list element of the parser is `Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>`, and they return the `UnparsedChunkItems` of the first `Err`. A selection whose arguments did not parse, or that has leftover tokens, is a `Slot` and is kept. Both are plain, because each is called only by `selectable_reader_selection_set`, on a value inside the declaration that the memo already read.
+
+Braces with a selection that did not parse are an error, and not the braces without that selection, because a reader would otherwise receive a selection set that is not the one the field wrote (`a52298fb9`).
 
 `SelectionArguments` is an enum and not a `bool` field. Its reader is `with_selection_set`, which returns an error for `Passed`. When plans support arguments, this field holds the arguments.
 
@@ -881,8 +905,7 @@ pub enum DeclaredFieldTarget {
     To(EntityName),
 }
 
-/// Whether a `field` literal declares variables. Reader: the planner, which has no support
-/// for them.
+/// Whether a `field` literal declares variables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldVariables {
     NotDeclared,
@@ -971,7 +994,7 @@ After:
 
 The diagnostic has no location. `field_declaration` returns the list's span relative to its literal and does not return where the literal starts in the file.
 
-`DeserializationError` stays. serde requires the error type of a `Deserializer` to implement `serde::de::Error`, which `Diagnostic` does not, and `ValidationError::DirectiveSet` holds it.
+`DeserializationError` stays. serde requires the error type of a `Deserializer` to implement `serde::de::Error`, which `Diagnostic` does not, and `ValidationError::DirectiveSet` holds it. `from_directives` returns `DirectiveSetError`, whose variants are `UnparsedArgument(UnparsedDirectiveArgumentError)`, for a directive with an argument that did not parse, and `Deserialization(DeserializationError)`. `field_directive_set` turns either into a `Diagnostic` with its message. Validation matches on the variants: it reports `Deserialization` as `ValidationError::DirectiveSet` and nothing for `UnparsedArgument`, which the parse error reports.
 
 ## The planner
 
@@ -1644,7 +1667,8 @@ fn to_step<TProfile: CompilationProfile>(
             to.target,
             written.map(|braces| pico::intern_ref(db, braces)),
         )
-        .clone()
+        .clone_err()
+        .cloned()
     };
     match to.braces {
         SelectedBraces::WithoutSelectionSet => ToStep::WithoutSelectionSet.wrap_ok(),
@@ -2076,32 +2100,30 @@ pub(crate) fn execution_plan_module(db: &IsographDb<TProfile>, client: ClientId,
 pub(crate) fn entrypoint_module(db: &IsographDb<TProfile>, client: ClientId, entrypoint: SelectableKey) -> DiagnosticResult<TypeScriptModule>
 ```
 
-What each builder reads, in place of what it reads from `project` today. Every expression below ends in `.clone_err()?`, and a `Copy` result is then copied out of the reference with `.dereference()`.
+What each builder reads, in place of what it read from `project`. Every memo read below ends in `.clone_err()?`, and a `Copy` result is then copied out of the reference with `.dereference()`. Each builder makes one `ModuleImports`, passes it as `&mut` to each function that writes a name that another file exports, and calls `import_statements` once with the module's path. "Imports" below has the accumulator.
 
 `iso_module`:
 
 - `declarations.fields` becomes `declared_field_keys(db, client)`, and each field's `target` and `directive_set` come from `declared_field(db, client, key.entity, key.selectable)`.
 - `declarations.entities` becomes `declared_entity_names(db, client)`.
 - `declarations.entrypoints` becomes `entrypoint_keys(db, client)`.
-- `project.entity(target)` becomes `entity_export(db, client, target)`. `entity.context.lookup()` becomes `export.name.lookup()`, and `entity.name` is `target`.
-- `project.source_from_artifact_folder(entity.path)` becomes `source_from_artifact_folder(db, export.path)`.
-- `field_return_type(project, field)` becomes `field_return_type(key, declared)`, with `key: SelectableKey` and `declared: &DeclaredField`. It no longer returns a `Result`, because it wrote `entity_alias(project.entity(target)?.name)`, and that name is `target`. The import of the target's entity still fails when the entity is not declared or not exported.
+- `field_return_type(project, field)` becomes `field_overload(key, declared, imports)`, with `key: SelectableKey` and `declared: &DeclaredField`. It returns no `Result`. For a field declared with `to` it adds `ImportedName::EntityType(target)`, which `import_statements` resolves with `entity_export` and `source_from_artifact_folder`. The import of the target's entity still fails when the entity is not declared or not exported.
 
 `output_type_module`:
 
-- `field.context` and `field.path` become `field_export(db, client, field.entity, field.selectable)`.
+- `field.context` and `field.path` become `ImportedName::ResolverType(field)`, which `import_statements` resolves with `field_export`.
 - `field.directive_set` and `field.target` become `declared_field(db, client, field.entity, field.selectable)`.
 - `field.key` is the argument `field`.
 
 `execution_plan_module`:
 
 - `entrypoint.plan` becomes `entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable).clone_err()?`, a `&ExecutionPlan`.
-- `project.field(key)` for the resolver import of each step becomes `field_export(db, client, key.entity, key.selectable)`.
-- `plan_expression`, `step_expression`, `to_properties` and `nested_expression` take the plan and nothing else. They do no lookup and return no `Result`, because the generated plan has no comments and so nothing in them reads a field's braces. `selection_in_step`, `steps_at_any_depth`, `nested_of` and `selection_set_expression` also read only the plan. ["The printer"](04-execution-plan-model.md#the-printer) has them.
+- `project.field(key)` for the resolver import of each step becomes `ImportedName::Resolver(step.field)`, which `step_expression` adds and `import_statements` resolves with `field_export`.
+- `plan_expression`, `step_expression`, `to_properties`, `nested_expression` and `selection_set_expression` take the plan and the `ModuleImports`. They do no lookup and return no `Result`, because the generated plan has no comments and so nothing in them reads a field's braces. `selection_set_expression` adds `RuntimeTypeName::SelectionName` where it writes `as SelectionName`, so a plan without a selection does not import it.
 
 `entrypoint_module`:
 
-- `project.entity(entrypoint.field.entity)` becomes `entity_export`.
+- `project.entity(entrypoint.field.entity)` becomes `ImportedName::EntityType(entrypoint.entity)`.
 - `project.field(entrypoint.field)?.target` becomes `selectable_kind(db, client, entrypoint.entity, entrypoint.selectable)`.
 
 `param_type_module` is in the next section.
@@ -2137,29 +2159,36 @@ After:
 
 ```rust
 // from crates/typescript_artifacts/src/param_type.rs
-/// The name that `<E>/<f>/output_type.ts` exports and a selection of `field`, a selectable
-/// of this `kind`, reads its type from.
-pub(crate) fn selected_output_type_name(field: SelectableKey, kind: SelectableKind) -> String {
-    match kind {
-        SelectableKind::Opaque => output_type_name(field),
-        SelectableKind::To(_) => constructed_field_name(field),
-    }
-}
-
 /// The type a reader gets for a selection without braces of `field`, a selectable of this
 /// `kind`.
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,
+    imports: &mut ModuleImports,
 ) -> TypeScriptType {
     match kind {
-        SelectableKind::Opaque => TypeScriptType::reference(output_type_name(field).as_str()),
-        SelectableKind::To(_) => return_type(TypeScriptType::typeof_query(
-            constructed_field_name(field).as_str(),
-            &["noSelectionSet"],
+        SelectableKind::Opaque => {
+            imports.add(ImportedName::OutputType(field));
+            TypeScriptType::reference(output_type_name(field).as_str())
+        }
+        SelectableKind::To(_) => return_type(constructed_field_function(
+            field,
+            "noSelectionSet",
             Vec::new(),
+            imports,
         )),
     }
+}
+
+/// `typeof <E>__<f>__constructed_field.<function><args>`
+fn constructed_field_function(
+    field: SelectableKey,
+    function: &str,
+    args: Vec<TypeScriptType>,
+    imports: &mut ModuleImports,
+) -> TypeScriptType {
+    imports.add(ImportedName::ConstructedField(field));
+    TypeScriptType::typeof_query(constructed_field_name(field).as_str(), &[function], args)
 }
 
 /// The type a reader gets for `selection`, in a selection set on `parent`.
@@ -2168,6 +2197,7 @@ fn selected_type<TProfile: CompilationProfile>(
     client: ClientId,
     parent: EntityName,
     selection: &ReaderSelection,
+    imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     let field = SelectableKey {
         entity: parent,
@@ -2179,27 +2209,36 @@ fn selected_type<TProfile: CompilationProfile>(
             selectable_kind(db, client, parent, selection.name)
                 .clone_err()?
                 .dereference(),
+            imports,
         )
         .wrap_ok(),
-        Some(nested) => return_type(TypeScriptType::typeof_query(
-            constructed_field_name(field).as_str(),
-            &["readerSelectionSet"],
-            vec![
-                TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                object_type(
-                    db,
-                    client,
-                    selection_set_target(db, client, parent, selection.name)
-                        .clone_err()?
-                        .dereference(),
-                    nested,
-                )?,
-            ],
-        ))
-        .wrap_ok(),
+        Some(nested) => {
+            let nested_type = object_type(
+                db,
+                client,
+                selection_set_target(db, client, parent, selection.name)
+                    .clone_err()?
+                    .dereference(),
+                nested,
+                imports,
+            )?;
+            return_type(constructed_field_function(
+                field,
+                "readerSelectionSet",
+                vec![
+                    TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+                    nested_type,
+                ],
+                imports,
+            ))
+            .wrap_ok()
+        }
     }
 }
+```
 
+```rust
+// from crates/typescript_artifacts/src/param_type.rs
 /// One `readonly <alias>: <type>` per selection of `selection_set`, a selection set on
 /// `parent`, in written order, or `Record<PropertyKey, never>` for an empty selection set.
 fn object_type<TProfile: CompilationProfile>(
@@ -2207,27 +2246,140 @@ fn object_type<TProfile: CompilationProfile>(
     client: ClientId,
     parent: EntityName,
     selection_set: &ReaderSelectionSet,
-) -> DiagnosticResult<TypeScriptType>
-
-/// Pushes to `imports`, for each selection of `selection_set`, a selection set on `parent`,
-/// at any depth, the specifier of the selected field's `output_type.ts` and the name the
-/// selection reads from it.
-fn push_output_type_imports<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-    selection_set: &ReaderSelectionSet,
-    imports: &mut BTreeMap<String, String>,
-) -> DiagnosticResult<()>
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    if selection_set.0.is_empty() {
+        return empty_object().wrap_ok();
+    }
+    TypeScriptType::Object(
+        selection_set
+            .0
+            .iter()
+            .map(|selection| {
+                property(
+                    selection.alias.lookup(),
+                    selected_type(db, client, parent, selection, imports)?,
+                )
+                .wrap_ok()
+            })
+            .collect::<DiagnosticResult<Vec<_>>>()?,
+    )
+    .wrap_ok()
+}
 ```
 
-`object_type` maps each selection with `selected_type` and collects into a `DiagnosticResult<Vec<_>>`. `push_output_type_imports` replaces `selections_at_any_depth`, because the walk needs the parent entity of each nested selection set, which it gets from `selection_set_target`, and that lookup can fail. For a selection without braces it inserts `selected_output_type_name(field, selectable_kind(..)?)`. For a selection with braces it inserts `constructed_field_name(field)` and walks the braces on the target. The check `project.field(selection.field)?` is removed, because `selectable_kind` returns the lookup error for a selected field that is not defined.
+`object_type` maps each selection with `selected_type` and collects into a `DiagnosticResult<Vec<_>>`. `type_without_selection_set` and `constructed_field_function` add the import of the name they write, so `param_type_module` walks the braces once, and `selections_at_any_depth` and `selected_output_type_name` are deleted. The walk needs the parent entity of each nested selection set, which it gets from `selection_set_target`, and that lookup can fail. The check `project.field(selection.field)?` is removed, because `selectable_kind` returns the lookup error for a selected field that is not defined.
 
 The `To(_)` arm does not read the `Result` that `SelectableKind::To` holds. A selection without braces of a field whose `to` type did not parse reads the constructed field's type, as `resolve_selection` classified it in PR 1039. That field's own `output_type.ts` fails in `declared_field`, so the compile writes nothing.
 
-`param_type_module` reads `entity_export(db, client, field.entity)` for the `self` import, and `selectable_reader_selection_set(db, client, field.entity, field.selectable)` for `data`. It calls `push_output_type_imports` and `object_type` with `field.entity` as the parent.
+`param_type_module` reads `selectable_reader_selection_set(db, client, field.entity, field.selectable)` for `data`, adds `ImportedName::EntityType(field.entity)` for `self`, and calls `object_type` with `field.entity` as the parent.
 
-`entrypoint_module` calls `selected_output_type_name(entrypoint, kind)` and `type_without_selection_set(entrypoint, kind)`, with `kind` from `selectable_kind`.
+`entrypoint_module` calls `type_without_selection_set(entrypoint, kind, imports)`, with `kind` from `selectable_kind`.
+
+### Imports
+
+Upstream collects what a reader artifact imports in `ReaderImports`, a `BTreeSet<(EntityNameAndSelectableName, ImportedFileCategory)>` that the functions building the artifact fill through a `&mut` parameter (`../isograph/crates/artifact_content/src/import_statements.rs:23`, `../isograph/crates/artifact_content/src/reader_ast.rs:36`), and turns it into import statements at the end. i2 does the same for every generated module.
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs
+/// What the items of one module refer to in other files, accumulated while the items are built.
+#[derive(Default)]
+pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
+
+/// One thing a module refers to that another file exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ImportedName {
+    /// `import type { <name> } from '@isograph/runtime'`
+    RuntimeType(RuntimeTypeName),
+    /// `import { executeEntrypoint } from '@isograph/runtime'`
+    ExecuteEntrypoint,
+    /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
+    ItemCleanupPair,
+    /// The function of a field, from the source file that exports it.
+    Resolver(SelectableKey),
+    /// The function of a field as a type, under the local name `resolver`, from the source file
+    /// that exports it.
+    ResolverType(SelectableKey),
+    /// The backing type of an entity, from the source file that exports it.
+    EntityType(EntityName),
+    /// The output type of a field declared without `to`, from the field's `output_type.ts`.
+    OutputType(SelectableKey),
+    /// The three functions of a field declared with `to`, from the field's `output_type.ts`.
+    ConstructedField(SelectableKey),
+    /// The param type of a field, from the field's `param_type.ts`.
+    ParamType(SelectableKey),
+    /// The default export of an entrypoint's `execution_plan.ts`.
+    ExecutionPlan(SelectableKey),
+    /// The default export of an entrypoint's `entrypoint.ts`, as a type.
+    Entrypoint(SelectableKey),
+}
+
+/// A type that `@isograph/runtime` exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum RuntimeTypeName {
+    CheckedConstructedField,
+    ConstructedOnRecord,
+    DisposableIdentityWithInput,
+    DisposableIdentityWithInputTo,
+    Entity,
+    ExecutionPlan,
+    IdentityWithInput,
+    IdentityWithInputTo,
+    MatchesWhitespaceAndString,
+    SelectionName,
+}
+
+impl ModuleImports {
+    pub(crate) fn add(&mut self, name: ImportedName) {
+        self.0.insert(name);
+    }
+}
+
+/// The import statements of the module at `importer` for `imports`. The statements of packages
+/// are first, then the statements of relative modules, each in byte order of the specifier.
+/// The statements of one module are in the order `import type` then `import`, and a default
+/// import is before the named imports, whose names are in byte order of their local names.
+/// `Err` when an imported entity or field has no exported const, or when a source file has no
+/// path from the artifact folder.
+pub(crate) fn import_statements<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: &ArtifactPath,
+    imports: ModuleImports,
+) -> DiagnosticResult<Vec<Import>>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+```
+
+`RuntimeTypeName` is an enum, so a module cannot import a name that `@isograph/runtime` does not export. `RuntimeTypeName::as_str` returns the exported name.
+
+A function that writes a name that another file exports adds the `ImportedName` on the adjacent line, and nothing else records imports. `import_statements` is the one function that looks up an export (`entity_export`, `field_export`), computes a relative specifier (`source_from_artifact_folder` and `relative_module`), groups the names by module and orders the statements. It is plain, because each builder calls it once, with the set that only that builder filled.
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs
+/// The module at `target`, a path from the artifact folder without an extension, as the module
+/// at `importer` names it. A module in the folder of `importer` is `./<file>`. Any other module
+/// is one `..` for each folder between the artifact folder and `importer`, then `target`.
+fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
+    let importer_folder = importer.0.rsplit_once('/').map(|(folder, _)| folder);
+    let from_importer = match target.rsplit_once('/') {
+        Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
+        Some(_) | None => importer_folder
+            .into_iter()
+            .flat_map(|folder| folder.split('/'))
+            .map(|_| "..")
+            .chain(std::iter::once(target))
+            .collect::<Vec<_>>()
+            .join("/"),
+    };
+    ImportedModule::Relative(if from_importer.starts_with("../") {
+        from_importer
+    } else {
+        format!("./{from_importer}")
+    })
+}
+```
+
 
 ### `generate_artifacts`
 
@@ -2305,6 +2457,8 @@ Every one is a `Diagnostic` with `location: None`. None of the functions below h
 - `ExecutionPlanError::Cycle`: `field_does_not_select_itself`.
 - `TypeScriptGenerationError::EntityNotExported`, `FieldNotExported`: `entity_export`, `field_export`.
 - `ArtifactError::Format`: `formatted`.
+- A selection inside a field's braces that did not parse: `selectable_reader_selection_set`. The text is `UnparsedSelectionError`'s.
+- A source file with no relative path from the artifact folder: `source_from_artifact_folder`.
 
 `ValidationError` and the structs it holds stay. `TypeScriptHostError` stays. Both are reported with spans by `compiler_errors_in_file`.
 
@@ -2312,13 +2466,15 @@ The cost is that a reader that needs to branch on the kind of one of these error
 
 ## Each memo against the rule on failure
 
-- `selectable_reader_selection_set` fails only when the field is not defined exactly once.
+- `selectable_reader_selection_set` fails when the field is not defined exactly once, and when a selection inside its braces did not parse.
 - `declared_field` fails for the field's own target and own directive list. It does not read the braces.
 - `selectable_kind` and `selection_set_target` fail for the one selectable they are asked about.
 - `fields_selected_by` fails when a selection with braces has no target. It needs the target to name the fields under the braces.
 - `field_does_not_select_itself` fails for a field the braces reach, and the plan has a step for each such field.
 - `record_plan` and `entrypoint_execution_plan` fail for the fields that have a step on the record and for the records below it. Neither reads a field that no selection on the record selects.
 - `entity_export` and `field_export` fail for the one literal.
+- `source_from_artifact_folder` fails when the config has no artifact folder, or when no relative path leads from the folder to the one file.
+- `import_statements`, a plain function, fails for the first imported name whose export or path fails.
 - `iso_artifact` fails when any field's `declared_field` fails. `iso.ts` has an overload for every field, and the overload's return type needs the target and the directive set.
 - `param_type_artifact` fails for the kind of a field its braces select. It does not fail for that field's directive set, variables or braces.
 - `output_type_artifact` fails for its own field only.
@@ -2329,30 +2485,30 @@ The cost is that a reader that needs to branch on the kind of one of these error
 
 Tests assert the message of a `Diagnostic`. No test matches an error variant.
 
-`crates/isograph_compiler/src/execution_plan.rs`:
+`crates/isograph_compiler/src/execution_plan.rs`. `plan_of` and `page_plan` return `DiagnosticResult<ExecutionPlan>`: they call `entrypoint_execution_plan` and clone the memo's result. `demo_plan` is the plan of `entrypoint Query.HomePage` on the demo.
 
-- `plan_of` and `page_plan` return `DiagnosticResult<ExecutionPlan>`: they call `entrypoint_execution_plan` and clone the memo's result.
-- `the_construction_demo_plan`, the six shape tests, the alias test and the two entrypoint tests keep their assertions, stated with `ExecutionPlanStepTarget` and the three variants of `ToStep`. The plans do not change.
-- New tests cover the three variants of `ToStep`. A field declared with `to` that is selected only with braces is `WithSelectionSets`. One that is selected with and without braces is `WithAndWithoutSelectionSets`, and the position of the selection without braces is first, whichever selection is written first.
-- A new test covers the order of the selection sets under one field. A reader and the own braces of a field that the reader selects write different braces under one field, and the two selection sets are in the order in which the walk meets them, for both orders of the reader's selections.
+- The demo and the shapes of a plan: `the_steps_of_a_record_are_in_the_order_in_which_its_fields_are_first_read`, `a_selection_reads_the_position_that_its_fields_step_fills`, `braces_inside_braces_have_a_nested_plan_at_each_depth`, `a_step_has_the_directive_set_of_its_field`, `one_field_selected_on_two_records_has_a_step_in_each_nested_plan`, `a_field_with_empty_braces_has_an_empty_selection_set`, `a_selection_with_an_alias_reads_under_the_alias`.
+- The three variants of `ToStep`: `a_field_with_to_selected_only_without_braces_fills_one_position`, `a_field_with_to_selected_only_with_braces_fills_one_position_per_selection_set`, `a_field_with_to_selected_with_and_without_braces_fills_the_position_without_braces_first`.
+- The selection sets under one field: `braces_of_a_reader_and_of_a_field_under_one_field_are_in_the_order_the_walk_meets_them`, `two_readers_with_equal_braces_share_one_selection_set`, `two_readers_with_the_same_selections_in_another_order_get_two_selection_sets`.
 - `a_record_plan_has_one_selection_set_for_each_reader` calls `record_plan` with a `NonEmpty` of two `MemoRef`s from `intern_ref`, and asserts the steps and one selection set for each reader.
-- `a_field_that_reaches_itself_is_a_cycle` asserts the message "`User.Card` selects itself, directly or through other fields.".
-- `unsupported_constructs_are_field_errors` asserts the two messages of `without_variables` and `without_arguments`, with the keys `Query.Page` and `Query.user`.
-- `an_unknown_directive_on_a_selection_is_a_directive_set_error` is deleted. The plan no longer reads a selection's directives. Validation's tests cover the directive.
-- `field_directive_set_reads_the_field_declaration` asserts `Ok` values as today, and for the two errors asserts that the message starts with "Error when deserializing." and equals "Field `Query.missing` is not defined.".
-- `an_entrypoint_on_a_field_that_is_not_defined_is_a_lookup_error` asserts the message "Field `Query.nope` is not defined.".
-- `source_declarations_of_the_demo` and `an_entrypoint_written_in_two_files_is_one_entrypoint` are deleted with `source_declarations`. Three tests in `schema.rs` replace them: on the demo, `declared_entity_names` has 4 names, `declared_field_keys` has 10 keys, and `entrypoint_keys` is `[Query.HomePage]`; an entrypoint written in two files is one key.
-- New tests cover the rule on failure. `declared_field` of a field whose braces select a field that is not defined is `Ok`. The plan of an entrypoint is `Ok` when another field, which the entrypoint does not reach, has an unknown directive, declares variables, or selects a field that is not defined. The plan of an entrypoint whose field has braces under a field without `to` is the `SelectionSetOnFieldWithoutTargetError` message. A cycle that the entrypoint reaches only through a second field names the first field in step order that selects itself. An empty project has three empty lists.
-- New tests cover `selectable_reader_selection_set`. A field without braces is `Ok(None)`. Empty braces are an empty selection set. Two fields whose braces have the same text at different positions return equal values.
+- The cycle check: `a_field_that_reaches_itself_is_a_cycle` asserts "`User.Card` selects itself, directly or through other fields.", and `a_cycle_names_the_first_field_in_step_order_that_selects_itself`.
+- The rule on failure: `a_field_whose_braces_select_a_field_that_is_not_defined_is_declared`, `a_broken_field_the_entrypoint_does_not_reach_does_not_fail_the_plan`, `braces_under_a_field_without_to_are_an_error`.
+- Variables and arguments: `unsupported_constructs_are_field_errors` asserts the messages of `without_variables` and `without_arguments`, and `a_second_selection_of_a_field_that_passes_arguments_is_an_error`.
+- Entrypoints: `an_entrypoint_on_a_field_declared_with_to_selects_it_without_a_selection_set`, `an_entrypoint_on_a_field_declared_without_to_has_an_opaque_last_step`, `an_entrypoint_on_a_field_that_is_not_defined_is_a_lookup_error` ("Field `Query.nope` is not defined.").
 
-`crates/typescript_artifacts/tests/generate_artifacts.rs`. The tests of `crates/typescript_artifacts/src/lib.rs` move to this integration test file. They build a database from source text and call `TypeScriptHostLanguage::generate_artifacts(db, CLIENT)`, so they run the real extraction. `typescript_artifacts` gains the dev-dependency `isograph_extract_typescript`. `isograph_extract_typescript` depends on `typescript_artifacts`, and Cargo allows that cycle through a dev-dependency. The tests must be an integration test for it to work: an integration test links the same build of `typescript_artifacts` that `isograph_extract_typescript` links, and a unit test inside `src/` would link a second build whose types do not unify with the first. The file defines `struct TestProfile;` with `impl CompilationProfile for TestProfile { type HostLanguage = TypeScriptHostLanguage; }`. No test host and no second extractor exist. A test that needs a private function of `typescript_artifacts` stays in `src/` under `#[cfg(test)]` and calls that function with plain values.
+`crates/isograph_compiler/src/schema.rs`: `the_kind_of_a_field_is_what_follows_its_name`, `the_selection_set_target_is_the_entity_or_why_there_is_none`, `a_to_type_that_does_not_parse_is_a_parse_error`, and for the three lists `the_keys_of_the_demo` (4 entity names, 10 field keys, `[Query.HomePage]`), `an_entrypoint_written_in_two_files_is_one_key`, `a_literal_written_in_two_files_is_one_name_or_key_and_the_lists_are_in_order`, `an_empty_project_has_three_empty_lists`.
 
-- The helpers `entity`, `entity_at`, `field`, `reader`, `step`, `select`, `selected_without_braces` and `empty` are deleted. `four_kinds` becomes a source text. `generated` takes `&[(&str, &str)]`, pairs of path and contents, inserts each with `insert_disk_file`, sets a `CompilerConfig` whose artifact folder is `src/__isograph`, and returns the artifacts. `text_at` and `position` stay.
-- Every existing test keeps its assertions on the generated text and states its project as source text. `a_source_file_is_imported_relative_to_each_artifact` puts the `Pet` literals in `src/pages/Home.tsx`.
-- Five tests are new, and each asserts the message that `generate_artifacts` returns. A field whose parent has no `entity` literal returns "Entity `Query` is not defined.". An `entity` literal that is not exported returns "The `entity Query` literal is not assigned to an exported const.". A `field` literal that is not exported returns "The `field Query.Only` literal is not assigned to an exported const.". A database without a `CompilerConfig` returns "The database has no config.", and one whose config has no artifact folder returns "The config has no `output_directory`.". A field that selects a field that is not defined returns "Field `X.y` is not defined.".
-- The helpers `sources`, `project` and `error_message` build a database from pairs of path and contents, set the artifact folder, and return the message of the error.
+`crates/isograph_compiler/src/field_declaration.rs`: `a_field_without_braces_has_no_selection_set` (`Ok(None)`), `a_field_with_empty_braces_has_an_empty_selection_set`, `equal_braces_at_two_positions_are_equal_selection_sets`, `a_selection_that_did_not_parse_at_any_depth_is_an_error`, `an_argument_that_did_not_parse_and_leftover_keep_the_selection`.
 
-`crates/isograph_cli/src/compile.rs`. `state_of` sets a `CompilerConfig` whose artifact folder is `src/__isograph` when it is given a folder, and `None` otherwise. Every generation test keeps its assertions. `a_project_whose_field_selects_itself_has_no_errors_and_writes_nothing` still passes: `execution_plan_artifact` returns the cycle diagnostic.
+`crates/isograph_compiler/src/directive_set.rs`: `field_directive_set_reads_the_field_declaration` asserts `Ok` values, and for the two errors that the message starts with "Error when deserializing." and equals "Field `Query.missing` is not defined.". `a_directive_argument_that_did_not_parse_is_an_error_that_names_the_directive`.
+
+`crates/typescript_artifacts/tests/generate_artifacts.rs`. The tests of `typescript_artifacts` are an integration test. They build a database from source text and call `TypeScriptHostLanguage::generate_artifacts(db, CLIENT)`, so they run the real extraction. `typescript_artifacts` has the dev-dependency `isograph_extract_typescript`. `isograph_extract_typescript` depends on `typescript_artifacts`, and Cargo allows that cycle through a dev-dependency. The tests must be an integration test for it to work: an integration test links the same build of `typescript_artifacts` that `isograph_extract_typescript` links, and a unit test inside `src/` would link a second build whose types do not unify with the first. The file defines `struct TestProfile;` with `impl CompilationProfile for TestProfile { type HostLanguage = TypeScriptHostLanguage; }`. No test host and no second extractor exist.
+
+- The helpers `sources`, `project` and `generated` build a database from pairs of path and contents, insert each with `insert_disk_file`, and set a `CompilerConfig` whose artifact folder is `src/__isograph`. `generated` returns the artifacts, and `error_message` returns the message of the error. `text_at`, `without_whitespace` and `position` read the result.
+- The generated text: `tsconfig_json_is_upstreams_text_with_a_trailing_newline`, `an_empty_project_prints_iso_ts_without_imports_or_overloads`, `a_longer_literal_text_is_tried_before_its_prefix`, `a_source_file_is_imported_relative_to_each_artifact` (the `Pet` literals are in `src/pages/Home.tsx`), `an_entrypoint_returns_what_a_selection_of_its_field_without_braces_reads`, `target_and_disposability_decide_what_the_overload_of_a_field_returns`, `target_and_disposability_decide_the_step_kind`, `the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_function_returns`, `data_is_null_without_braces_and_an_empty_record_with_empty_braces`, `an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts`, `a_step_of_a_field_with_to_says_how_the_field_is_selected`, `a_plan_has_no_comments`, `a_plan_without_a_selection_does_not_import_selection_name`, `specifiers_keep_byte_order_by_local_name`.
+- The errors, each asserting the message that `generate_artifacts` returns: `a_field_whose_parent_has_no_entity_literal_is_an_error` ("Entity `Query` is not defined."), `an_entity_literal_that_is_not_exported_is_an_error`, `a_field_literal_that_is_not_exported_is_an_error`, `a_database_without_a_config_or_without_an_artifact_folder_is_an_error` ("The database has no config." and "The config has no `output_directory`."), `a_source_file_with_no_path_from_the_artifact_folder_is_an_error`, `a_field_that_selects_a_field_that_is_not_defined_is_an_error`.
+
+`crates/isograph_cli/src/compile.rs`. `state_of` sets a `CompilerConfig` whose artifact folder is `src/__isograph` when it is given a folder, and `None` otherwise. Every generation test keeps its assertions. `a_failing_query_writes_nothing_until_it_is_fixed` asserts that a selection of a field that is not defined writes nothing until it is fixed, and `editing_only_a_resolver_body_rewrites_no_artifact` asserts that an edit to a resolver body writes no file.
 
 `crates/isograph_compiler/src/selectable_for_path.rs` and `validation.rs` tests do not change.
 
@@ -2366,38 +2522,34 @@ Tests assert the message of a `Diagnostic`. No test matches an error variant.
 
 ## Order of the changes
 
-Each numbered item is one commit while the work is local. Each PR is squashed to one commit before it is pushed.
+The prefactors are on `i2`, each one PR of one commit:
 
-Into PR 1039 (`epg/04-execution-plan-model`):
+1. #1060 (`ecc103b1c`): `CompilerConfig` is a singleton source, `artifact_folder` is a memo, and `RelativePathToArtifactFolder` is in `common_lang_types`.
+2. #1061 (`645ebb580`): `HostLanguage::generate_artifacts(db, client)` returns borrowed artifacts, without `GenerationError`. `compile.rs` and `ArtifactFiles::replace` are as in this doc. `printed` and `formatted` return `DiagnosticResult`. `tests/generate_artifacts.rs` and the dev-dependency on `isograph_extract_typescript` are added.
+3. #1062 (`d3f250ee2`): `selectable_kind`, `selection_set_target`, `entrypoint_keys`, `selectable_reader_selection_set` with `ReaderSelectionSet`, `ReaderSelection` and `SelectionArguments`, and `field_directive_set` returning `DiagnosticResult`.
+4. #1063 (`9f5d8b7ac`): `TypeScriptLiteralContext`, `IsoCall` and `AssociatedJsFunction` move to `typescript_artifacts`.
+5. #1064 (`1fb20fa50`): `SelectableKind::To` holds `Result<EntityName, UnparsedTargetTypeError>`, and `target_entity` returns `Option<Result<..>>`.
+6. #1065 (`49dd63315`): `isograph_compiler` and `typescript_artifacts` read a memo's `Result` with `ErrClone::clone_err`, which `prelude` already has.
 
-1. `schema.rs`: `SelectableKind::target_entity`, `selectable_kind`, `selection_set_target`, `entrypoint_keys`. `selectable_for_path.rs`: the body of `selectable_target`.
-2. `field_declaration.rs`: `ReaderSelectionSet`, `ReaderSelection`, `SelectionArguments`, `selectable_reader_selection_set`. They are written here from the start, and never in `execution_plan.rs`.
-3. `directive_set.rs`: `field_directive_set` returns `DiagnosticResult`. `FieldDirectiveSetError` is not added.
-4. `execution_plan.rs`: `DeclaredField`, `FieldVariables`, `declared_field`, `fields_selected_by`, `field_does_not_select_itself`, `record_plan`, `entrypoint_execution_plan` and the helpers, as in this doc. `DeclaredFieldError`, `ExecutionPlanError`, `SourceDeclarations`, `DeclaredEntity`, `DeclaredEntrypoint`, `source_declarations`, `resolve_selection`, `resolve_selection_set`, `ReaderSelectionKind`, `InProgress` and `Reader` are not added. `lib.rs` exports what remains. `Cargo.toml` gains `nonempty`.
-5. `common_lang_types`: `RelativePathToArtifactFolder`. `isograph_compiler`: `CompilerConfig` and `artifact_folder`. `isograph_cli`: the `db.set` in `daemon.rs` and in the tests' `state_of`.
-6. `host_language.rs`: the new `generate_artifacts`, without `GenerationError`. `test_profile.rs` and the `InHost` of `watch.rs`.
-7. `typescript_artifacts`: the three context types move in. `Cargo.toml` gains `pico`, `pico_macros` and `tracing`. `project.rs` has `SourceExport`, `field_export` and `source_from_artifact_folder`. `format.rs` and `printed` return `DiagnosticResult`. `execution_plan.rs` has `execution_plan_artifact`. `iso_artifact(db)` takes no client in this PR, because `iso.ts` is a constant module here. `generate_artifacts(db, client)` returns `iso.ts`, `tsconfig.json` and one `execution_plan.ts` per entrypoint. `tests/generate_artifacts.rs`, with the dev-dependency on `isograph_extract_typescript`.
-8. `isograph_extract_typescript`: the re-export, the one-line `generate_artifacts`. `TypeScriptGenerationError` is not added.
-9. `compile.rs`: `generate_artifacts` and `ArtifactFiles::replace` as in this doc.
-10. `04-execution-plan-model.md` is brought in line with this doc.
+The rest is in the stack whose top is `518a259fe`, on top of the parser-results stack (from #1079):
 
-Into PR 1040 (`epg/05-typescript-artifacts`):
+1. `24b7d16b5`: `DeclaredField`, `DeclaredFieldTarget`, `FieldVariables` and `declared_field`.
+2. `3787aa923`: the plan types, `record_plan`, `entrypoint_execution_plan`, the walk, the steps, `fields_selected_by` and `field_does_not_select_itself`. `isograph_compiler` gains `nonempty`.
+3. `3cde17106`: `FunctionParam` in `typescript_artifacts/src/module.rs` is named `TypedName`.
+4. `741a47e81`: `execution_plan_artifact`, `field_export`, `source_from_artifact_folder`, `imports.rs`, the tests of `execution_plan.ts`, and the demo's generated `execution_plan.ts`.
+5. `dad0d331e`: `declared_field_keys`, `declared_entity_names` and `entity_literal_context`.
+6. `066ebb2c4`, `3b81a592f`, `8c4b0e1c7`, `2226fe85e`: `output_type.ts`, `param_type.ts` with `entity_export`, `entrypoint.ts` and `iso.ts`, each with its memo, its builder and its tests.
+7. `518a259fe`: step 6.
 
-1. `schema.rs`: `declared_field_keys`, `declared_entity_names`, `entity_literal_context`. Their first readers are in this PR.
-2. `project.rs`: `entity_export`.
-3. `param_type.rs`, `output_type.rs`, `entrypoint.rs`: the builders and their memos.
-4. `iso.rs`: `iso_module(db, client)` and `iso_artifact(db, client)`.
-5. `generate_artifacts` adds the two files per field and `entrypoint.ts`.
-6. The tests of `typescript_artifacts` and of `compile.rs` for those files.
-7. `05-typescript-artifacts.md` is brought in line with this doc.
-
-PR 1041 and PR 1042 are rebased. The demo's generated files are regenerated, and the expected diff is empty.
+The demo's generated files are the output of the compiler at each commit that writes them.
 
 ## Checks
 
 `cargo clippy --workspace --all-targets` and `cargo test --workspace` pass at each PR. The generated files of `demos/construction` do not change.
 
 ## Open decisions
+
+The code follows each of these. They were reported to the user on 2026-12-12 as choices, with the reasons this document states. Whether to fix `#[memo]` in pico (the last but one) is undecided, and nothing in this step waits on it.
 
 - The braces of a field are the result of `selectable_reader_selection_set` and not the field `DeclaredField.data`, because `iso_artifact` and `output_type_artifact` read `declared_field`.
 - No function returns an enum of the three cases of a selection, and `validate_selection` and `selectable_for_selection_parent` are unchanged, because they already share `selectable_definitions` and `target_entity` with every other caller.
