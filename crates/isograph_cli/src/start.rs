@@ -36,8 +36,12 @@ pub fn run<TProfile: CompilationProfile>(
     let port_path = discover::port_file(instance.lock_file());
     let code = freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches);
     match freddie_single_instance::holder_at(instance.lock_file()) {
-        Ok(freddie_single_instance::Held::By(_)) | Ok(freddie_single_instance::Held::Unnamed) => {}
-        Ok(freddie_single_instance::Held::Free) | Err(_) => return ExitCode::FAILURE,
+        Ok(freddie_single_instance::Held::By(_) | freddie_single_instance::Held::Unnamed) => {}
+        Ok(freddie_single_instance::Held::Free) => return ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
     }
     match wait_until_listening(port_path.reference(), instance.lock_file()) {
         Ok(()) => code,
@@ -52,16 +56,18 @@ pub fn run<TProfile: CompilationProfile>(
 enum WaitError {
     #[error("the daemon did not open the lsp port")]
     NotListening,
+    #[error("{0}")]
+    Lock(#[from] freddie_single_instance::LockError),
 }
 
 fn wait_until_listening(port_path: &Path, lock: &Path) -> Result<(), WaitError> {
     let deadline = Instant::now() + DEADLINE;
     loop {
-        match freddie_single_instance::holder_at(lock) {
-            Ok(freddie_single_instance::Held::Free) | Err(_) => {
+        match freddie_single_instance::holder_at(lock)? {
+            freddie_single_instance::Held::Free => {
                 return WaitError::NotListening.wrap_err();
             }
-            Ok(_) => {}
+            freddie_single_instance::Held::By(_) | freddie_single_instance::Held::Unnamed => {}
         }
         if let Ok(text) = fs::read_to_string(port_path)
             && let Some(port) = discover::parse_port(text.reference())
