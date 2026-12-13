@@ -300,6 +300,7 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt
+          cache: false
       - name: Run cargo fmt
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo fmt
@@ -329,6 +330,7 @@ jobs:
         with:
           toolchain: stable
           components: clippy
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run cargo clippy
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo clippy
@@ -355,6 +357,7 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run cargo test
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test
@@ -389,6 +392,7 @@ jobs:
           target: wasm32-wasip1
           toolchain: stable
           components: rustfmt
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: awalsh128/cache-apt-pkgs-action@v1
         if: steps.swc-cache.outputs.cache-hit != 'true'
         with:

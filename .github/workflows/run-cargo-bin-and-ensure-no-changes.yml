@@ -30,6 +30,7 @@ jobs:
           toolchain: stable
           override: true
           target: x86_64-unknown-linux-musl
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build ${{ inputs.binary }} with cargo
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo build --bin ${{ inputs.binary }} --target x86_64-unknown-linux-musl --release
