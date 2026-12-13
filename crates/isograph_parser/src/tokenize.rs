@@ -4,10 +4,9 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::IsographLangTokenKind;
 use prelude::Postfix;
 
-/// Tokenize one literal: every token with its span, in order, ending at the end of the input
-/// rather than with an `EndOfFile` token. The tokenizer skips spaces (line breaks are
-/// tokens; the bracket matcher captures the ones at the literal's start and at a closed
-/// group's interior's start), so consecutive tokens' spans need not touch.
+/// Returns the tokens of one literal in source order. The iterator ends at the end of the input
+/// and yields no `EndOfFile` token. Spaces are skipped, so the spans of consecutive tokens need
+/// not touch.
 pub(crate) fn tokenize(literal: &str) -> impl Iterator<Item = WithSpan<IsographLangTokenKind>> {
     let mut lexer = IsographLangTokenKind::lexer(literal);
     std::iter::from_fn(move || {

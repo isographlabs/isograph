@@ -14,14 +14,12 @@ pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticTo
     wrap_iso_literal(&formatted.out)
 }
 
-/// The text of the tokens formatted so far, and what the next token's gap and indent depend on.
 struct Formatted {
     out: String,
     indent: usize,
     previous: Previous,
 }
 
-/// What was written last.
 #[derive(Copy, Clone)]
 enum Previous {
     Nothing,
@@ -29,8 +27,8 @@ enum Previous {
     Token(PreviousToken),
 }
 
-/// Brace is `{` and `}`, so the role alone cannot mean "the previous token was an opener".
-/// `list` records that.
+/// `role` does not distinguish an opening bracket from a closing bracket, so `list` records
+/// which one the token was.
 #[derive(Copy, Clone)]
 struct PreviousToken {
     role: IsographSemanticToken,
@@ -39,7 +37,8 @@ struct PreviousToken {
 
 impl Formatted {
     fn with_token(self, text: &str, token: &WithOptionalSpan<IsographSemanticToken>) -> Self {
-        // Always recorded with location None, even when a source comma exists. No lexeme to slice.
+        // A comma is always recorded with location `None`, even when the source has a comma,
+        // so there is no text to slice.
         if token.item == IsographSemanticToken::Comma {
             return Formatted {
                 out: self.out + ",",
@@ -52,9 +51,11 @@ impl Formatted {
             .expect("only Comma is recorded with location None");
         let lexeme = &text[span.as_usize_range()];
         let role = token.item;
-        // Type-list `[` is GraphQLTypeName, Neither.
+        // The `[` of a list type has the role `GraphQLTypeName`, so `list_indent` returns
+        // `Neither` for it.
         let list = list_indent(role, lexeme);
-        // A closer uses the opener's indent (`foo: {\n}` not `foo: {\n  }`).
+        // A closing bracket gets the indent of the line that holds its opening bracket, as in
+        // `foo: {\n}`.
         let indent = match list {
             ListIndent::Close => self.indent - 1,
             ListIndent::Open | ListIndent::Neither => self.indent,
@@ -64,7 +65,8 @@ impl Formatted {
         out.push_str(lexeme);
         Formatted {
             out,
-            // An opener indents what follows. It does not break; the next token's gap does.
+            // An opening bracket increases the indent of the lines after it. The line break
+            // after it comes from the gap before the next token.
             indent: match list {
                 ListIndent::Open => indent + 1,
                 ListIndent::Close | ListIndent::Neither => indent,

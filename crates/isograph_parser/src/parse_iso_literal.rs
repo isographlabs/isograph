@@ -27,7 +27,6 @@ pub enum IsoLiteralItem {
     Selectable(SelectableDeclaration),
 }
 
-/// `entity Pet`, the declaration of the named entity `Pet`.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct EntityDeclaration {
@@ -77,12 +76,10 @@ pub struct SelectableDeclaration {
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
-/// The name of an entity, `Query` in `entrypoint Query.foo` and `Pet` in `entity Pet`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
 #[resolve_position(parent_type = EntityNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 
-/// The name of an entrypoint or selectable, `foo` in `entrypoint Query.foo`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
 #[resolve_position(
     parent_type = SelectableNameWrapperParent<'a>,
@@ -90,7 +87,6 @@ pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 )]
 pub struct SelectableNameWrapper(pub common_lang_types::SelectableName);
 
-/// The interned interior of a description, quotes excluded.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Description(pub common_lang_types::DescriptionValue);
@@ -134,13 +130,12 @@ pub struct ParsedIsoLiteral {
     pub tokens: Vec<WithOptionalSpan<IsographSemanticToken>>,
 }
 
-/// A literal that has no declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnparsedIsoLiteral {
     /// The literal has no token other than line breaks.
     Empty,
-    /// The declaration did not parse. The tokens are the ones the failed form did not read,
-    /// or every token of the literal when the form read them all.
+    /// The tokens that the failed parse did not read, or every token of the literal when the
+    /// parse read them all.
     Tokens(UnparsedChunkItems),
 }
 
@@ -174,8 +169,8 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     }
 }
 
-/// The resolution leaf of `span`, a range within the literal text. `None` for an empty
-/// or whitespace-only literal.
+/// `span` is relative to the start of the literal. Returns `None` for an empty or
+/// whitespace-only literal.
 pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographResolutionNode<'_>> {
     match parsed.item.reference() {
         Ok(parse) => parse.resolve((), span).wrap_some(),
@@ -407,7 +402,6 @@ mod tests {
         (parsed.item, errors)
     }
 
-    /// The declaration that `text` parses to, with the errors of the parse.
     fn parsed(
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
@@ -416,8 +410,6 @@ mod tests {
         (item.expect("the fixture's declaration parses"), errors)
     }
 
-    /// The tokens of the declaration of `text`, which does not parse, with the errors of
-    /// the parse.
     fn unparsed_declaration(
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
@@ -432,7 +424,6 @@ mod tests {
         Span::join(unparsed.0.first().location, unparsed.0.last().location)
     }
 
-    /// The tokens of the declaration of `parsed`, which did not parse.
     fn unparsed_tokens(parsed: &ParsedIsoLiteral) -> &UnparsedChunkItems {
         match parsed.item.reference() {
             Err(UnparsedIsoLiteral::Tokens(unparsed)) => unparsed,
@@ -440,7 +431,6 @@ mod tests {
         }
     }
 
-    /// The leaf of `span` in `parsed`, which is not an empty literal.
     fn resolved(parsed: &ParsedIsoLiteral, span: Span) -> IsographResolutionNode<'_> {
         resolve_offset(parsed, span).expect("the fixture is not an empty literal")
     }

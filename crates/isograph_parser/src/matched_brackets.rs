@@ -10,7 +10,7 @@ use crate::{
     IsographResolutionNode, NonBracketTokenKind, SplitToken,
 };
 
-/// One level: the whole literal at the root, a group's interior below.
+/// The items of one level, which is the whole literal or the interior of a group.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 
@@ -23,7 +23,7 @@ pub enum BracketItem {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Bracketed {
     pub opening: WithSpan<OpenBracket>,
-    /// The wrapping `WithSpan`'s span runs from the opening's end to the closing's start.
+    /// The span runs from the end of `opening` to the start of `closing`.
     pub children: WithSpan<MatchedBrackets>,
     pub closing: WithSpan<CloseBracket>,
 }
@@ -32,34 +32,26 @@ pub struct Bracketed {
 #[resolve_position(parent_type = ChunkContentItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct NonBracketToken(pub NonBracketTokenKind);
 
-/// An opening bracket: a group's own opening.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition, derive_more::Display)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 #[display("{}", _0.opening())]
 pub struct OpenBracket(pub BracketKind);
 
-/// A closing bracket: a group's own closing.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition, derive_more::Display)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 #[display("{}", _0.closing())]
 pub struct CloseBracket(pub BracketKind);
 
-/// The matcher's errors, returned beside the tree, in source order. The tree cannot
-/// represent them: each cut its level at its position.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum BracketError {
-    /// An open bracket whose close never came.
     #[error("Unclosed {}", .0.item)]
     UnmatchedOpen(WithSpan<OpenBracket>),
-    /// A close bracket no enclosing group owns.
     #[error("Unexpected {}", .0.item)]
     UnmatchedClose(WithSpan<CloseBracket>),
 }
 
-/// Line breaks at the start of the items an opening leads are captured by that opening:
-/// dropped as insignificant whitespace, like the spaces the tokenizer skips. A group's
-/// opening leads them once the group closes; an unclosed group yields nothing, so no
-/// other case exists.
+/// Drops the line breaks at the start of a closed group's interior. They are insignificant
+/// whitespace, like the spaces that the tokenizer skips.
 fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
     let captured = items
         .iter()
@@ -73,17 +65,17 @@ fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
     items.drain(..captured);
 }
 
-/// The root's span is the whole literal, leading and trailing whitespace included, which
-/// the tokens alone do not record; hence the length parameter.
+/// The root's span covers the whole literal, including leading and trailing whitespace. The
+/// tokens do not record that whitespace, so the length is a parameter.
 pub(crate) fn match_brackets(
     tokens: impl Iterator<Item = WithSpan<IsographLangTokenKind>>,
     literal_length: u32,
 ) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
     let mut tokens = tokens.safe_peekable();
-    // The kind of every group the level being parsed sits inside, innermost last. The
-    // stack exists to classify a close that does not close the innermost group: in
-    // `foo { bar ) }`, no enclosing group is a parenthesis, so the `)` is unmatched,
-    // while a brace is on the stack, so the `}` closes the group.
+    // The kinds of the groups that enclose the current level, innermost last. A close
+    // bracket that does not match the innermost group is unmatched only when no enclosing
+    // group has its kind. In `foo { bar ) }`, the `)` is unmatched and the `}` closes the
+    // brace group.
     let mut enclosing_stack = Stack::new();
     let mut errors = Vec::new();
     let items = parse_bracket_items(&mut tokens, &mut enclosing_stack, &mut |e| errors.push(e));
@@ -97,16 +89,14 @@ pub(crate) fn match_brackets(
     )
 }
 
-/// What parsing a group produced. An unclosed group records its error inside
-/// `parse_bracketed` and yields nothing: its opening and everything it would have
-/// contained are the cut of the caller's level.
 enum ParsedGroup {
     Closed(Bracketed),
     Unclosed,
 }
 
-/// Whether a level is still emitting items, or was cut at its first unmatched bracket:
-/// from `Cut` on, tokens are consumed and diagnosed but produce nothing.
+/// After the first unmatched bracket in a level, the level is `Cut`. The matcher still
+/// consumes the rest of the level's tokens and reports their errors, but they produce no
+/// items.
 enum Emission {
     Emitting,
     Cut,
@@ -144,9 +134,9 @@ fn parse_bracket_items(
             }
             SplitToken::Bracket(BracketToken::Close(kind)) => {
                 if enclosing_stack.all().contains(kind.reference()) {
-                    // Some enclosing group owns this close. Dropping the peek leaves it
-                    // unconsumed for its owner; every group between here and the owner
-                    // reports unclosed.
+                    // An enclosing group has this close bracket's kind. Dropping the peek
+                    // leaves the close bracket for that group, and every group in between
+                    // reports that it is unclosed.
                     break;
                 }
                 let token = peek.commit();
@@ -160,9 +150,9 @@ fn parse_bracket_items(
     items
 }
 
-/// One group, whose opening the caller already consumed. Its own close closes it; at a
-/// close an enclosing group owns, or at the end of the tokens, it never closes, and it
-/// yields nothing but its error.
+/// Parses a group after its opening bracket has been consumed. At a close bracket of an
+/// enclosing group's kind, or at the end of the tokens, the group is unclosed. It reports an
+/// error and produces no items.
 fn parse_bracketed(
     tokens: &mut SafePeekable<impl Iterator<Item = WithSpan<IsographLangTokenKind>>>,
     enclosing_stack: &mut Stack<BracketKind>,
@@ -206,8 +196,6 @@ mod tests {
         match_brackets(tokenize(literal), literal.len() as u32)
     }
 
-    /// The tree of a fixture that must produce no bracket errors; failing loudly here
-    /// keeps a well-formed test from silently exercising a cut tree.
     fn well_formed(literal: &str) -> WithSpan<MatchedBrackets> {
         let (tree, errors) = tree(literal);
         assert_eq!(errors, vec![]);
@@ -221,7 +209,6 @@ mod tests {
         }
     }
 
-    /// The kind of each item of `items`, each a raw token.
     fn raw_kinds(items: &[WithSpan<BracketItem>]) -> Vec<NonBracketTokenKind> {
         (0..items.len()).map(|index| raw(items, index).0).collect()
     }
@@ -257,8 +244,6 @@ mod tests {
         }
     }
 
-    /// The `ParseError::Bracket` errors `parse_iso_literal` reports for `text`, in order. Each
-    /// error's own bracket span must equal the span the `ParseError` carries.
     fn bracket_diagnostics(text: &str) -> Vec<BracketError> {
         parse_iso_literal(text)
             .errors
@@ -277,12 +262,10 @@ mod tests {
             .collect()
     }
 
-    /// The one-character span at byte `offset`.
     fn at(offset: u32) -> Span {
         Span::new(offset, offset + 1)
     }
 
-    /// The kind of the bracket character `bracket`.
     fn kind(bracket: char) -> BracketKind {
         match bracket {
             '(' | ')' => Parenthesis,
