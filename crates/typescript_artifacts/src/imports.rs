@@ -12,6 +12,7 @@ use crate::module::{
     Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
 };
 use crate::names::{
+    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE, ITEM_CLEANUP_PAIR,
     OUTPUT_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
     entity_alias, output_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
@@ -24,11 +25,16 @@ pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
 enum ImportedName {
     /// `import type { <name> } from '@isograph/runtime'`
     RuntimeType(RuntimeTypeName),
+    /// `import { executeEntrypoint } from '@isograph/runtime'`
+    ExecuteEntrypoint,
+    /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
+    ItemCleanupPair,
     Resolver(SelectableKey),
     ResolverType(SelectableKey),
     EntityType(EntityName),
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
+    ExecutionPlan(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -81,6 +87,24 @@ impl ModuleImports {
     ) -> TypeScriptType {
         self.0.insert(ImportedName::RuntimeType(name));
         TypeScriptType::generic(name.as_str(), args)
+    }
+
+    /// The identifier of the default export of the `execution_plan.ts` of `entrypoint`.
+    pub(crate) fn execution_plan(&mut self, entrypoint: SelectableKey) -> Expression {
+        self.0.insert(ImportedName::ExecutionPlan(entrypoint));
+        Expression::Identifier(EXECUTION_PLAN.to_owned())
+    }
+
+    /// The identifier of `executeEntrypoint` from `@isograph/runtime`.
+    pub(crate) fn execute_entrypoint(&mut self) -> Expression {
+        self.0.insert(ImportedName::ExecuteEntrypoint);
+        Expression::Identifier(EXECUTE_ENTRYPOINT.to_owned())
+    }
+
+    /// `ItemCleanupPair<item>`
+    pub(crate) fn item_cleanup_pair(&mut self, item: TypeScriptType) -> TypeScriptType {
+        self.0.insert(ImportedName::ItemCleanupPair);
+        TypeScriptType::generic(ITEM_CLEANUP_PAIR, item.wrap_vec())
     }
 
     /// `typeof <E>__entity`, where `<E>__entity` is the exported const of `entity`, imported as
@@ -227,6 +251,15 @@ where
             ImportedModule::Package(RUNTIME),
             ImportSpecifier::plain(name.as_str()),
         ),
+        ImportedName::ExecuteEntrypoint => ImportedBinding {
+            from: ImportedModule::Package(RUNTIME),
+            kind: ImportKind::Value,
+            binding: Binding::Named(ImportSpecifier::plain(EXECUTE_ENTRYPOINT)),
+        },
+        ImportedName::ItemCleanupPair => named_type(
+            ImportedModule::Package(DISPOSABLE_TYPES),
+            ImportSpecifier::plain(ITEM_CLEANUP_PAIR),
+        ),
         ImportedName::Resolver(key) => {
             let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
             ImportedBinding {
@@ -260,6 +293,11 @@ where
             artifact(key, OUTPUT_TYPE),
             ImportSpecifier::plain(constructed_field_name(key).as_str()),
         ),
+        ImportedName::ExecutionPlan(key) => ImportedBinding {
+            from: artifact(key, EXECUTION_PLAN_FILE),
+            kind: ImportKind::Value,
+            binding: Binding::Default(EXECUTION_PLAN.to_owned()),
+        },
         ImportedName::RecordPlan(file) => ImportedBinding {
             from: relative_module(importer, record_plan_module_path(file).as_str()),
             kind: ImportKind::Value,
