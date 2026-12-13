@@ -11,9 +11,10 @@ use swc_ecma_ast::{
     Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread,
     SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName, TsFnOrConstructorType,
     TsFnParam, TsFnType, TsIndexedAccessType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsQualifiedName, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, VarDecl, VarDeclKind, VarDeclarator,
+    TsPropertySignature, TsQualifiedName, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement,
+    TsTypeLit, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -235,6 +236,8 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
                 TypeScriptKeyword::Any => TsKeywordTypeKind::TsAnyKeyword,
                 TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
+                TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
+                TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
                 TypeScriptKeyword::Object => TsKeywordTypeKind::TsObjectKeyword,
             },
         }),
@@ -261,6 +264,22 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 types: types.iter().map(ts_type).collect(),
             }))
         }
+        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+            span: DUMMY_SP,
+            members: properties
+                .iter()
+                .map(|property| {
+                    TsTypeElement::TsPropertySignature(TsPropertySignature {
+                        span: DUMMY_SP,
+                        readonly: true,
+                        key: Expr::Ident(ident(property.name.as_str())).boxed(),
+                        computed: false,
+                        optional: false,
+                        type_ann: type_annotation(property.type_.reference()).wrap_some(),
+                    })
+                })
+                .collect(),
+        }),
         TypeScriptType::TypeofQuery(query) => TsType::TsTypeQuery(TsTypeQuery {
             span: DUMMY_SP,
             expr_name: TsTypeQueryExpr::TsEntityName(query.rest.iter().fold(

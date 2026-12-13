@@ -247,6 +247,36 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
+#[memo]
+pub fn entity_literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> DiagnosticResult<LiteralContextOf<TProfile>> {
+    let contexts =
+        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entity(declaration) => {
+                if declaration.name.item.0 == entity_name {
+                    source_item.context.clone().wrap_some()
+                } else {
+                    None
+                }
+            }
+            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+        });
+    unique_definition(contexts).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
+                DefinitionsError::Duplicated => {
+                    format!("Entity `{entity_name}` is defined more than once.")
+                }
+            },
+            None,
+        )
+    })
+}
+
 /// More than one source file declaration defines this selectable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{0}` is defined more than once.")]

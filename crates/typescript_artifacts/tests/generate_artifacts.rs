@@ -149,10 +149,38 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
             export const owner = iso(`field Pet.owner to Pet`)(() => null);
         ",
     )]);
-    let output_type = text_at(artifacts.as_slice(), "Pet/fields/owner/output_type.ts");
+    for (path, specifier) in [
+        (
+            "Pet/fields/owner/output_type.ts",
+            "from '../../../../pages/Home'",
+        ),
+        (
+            "Pet/fields/owner/param_type.ts",
+            "from '../../../../pages/Home'",
+        ),
+    ] {
+        let text = text_at(artifacts.as_slice(), path);
+        assert!(text.contains(specifier), "{path}\n{text}");
+    }
+}
+
+#[test]
+fn data_is_null_without_braces_and_an_empty_record_with_empty_braces() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+            export const b = iso(`field Query.b {}`)(() => null);
+        ",
+    )]);
     assert!(
-        output_type.contains("from '../../../../pages/Home'"),
-        "{output_type}"
+        text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts")
+            .contains("readonly data: null;")
+    );
+    assert!(
+        text_at(artifacts.as_slice(), "Query/fields/b/param_type.ts")
+            .contains("readonly data: Record<PropertyKey, never>;")
     );
 }
 
@@ -271,6 +299,33 @@ fn specifiers_keep_byte_order_by_local_name() {
         position(plan, "bestFriendId as User__bestFriendId__resolver")
             < position(plan, "bestFriend as User__bestFriend__resolver"),
         "{plan}"
+    );
+}
+
+#[test]
+fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "export const a = iso(`field Query.a`)(() => null);",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "Entity `Query` is not defined."
+    );
+}
+
+#[test]
+fn an_entity_literal_that_is_not_exported_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "
+            iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+        ",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "The `entity Query` literal is not assigned to an exported const."
     );
 }
 

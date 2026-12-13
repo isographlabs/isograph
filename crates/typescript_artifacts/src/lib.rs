@@ -7,6 +7,7 @@ mod iso;
 mod module;
 mod names;
 mod output_type;
+mod param_type;
 mod project;
 mod swc;
 
@@ -42,8 +43,8 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// Returns the path and text of every artifact, in this order: `iso.ts`, the output type of
-/// each field, the execution plan of each entrypoint, each record plan, and `tsconfig.json`. Each
+/// Returns the path and text of every artifact, in this order: `iso.ts`, two files for each
+/// field, the execution plan of each entrypoint, each record plan, and `tsconfig.json`. Each
 /// entry is a reference into the result of the memo that made the artifact. Returns `Err` when
 /// any artifact cannot be made.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
@@ -56,9 +57,12 @@ where
     let entrypoints = entrypoint_keys(db, client)
         .iter()
         .map(|key| execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable));
-    let fields = declared_field_keys(db, client)
-        .iter()
-        .map(|key| output_type::output_type_artifact(db, client, key.entity, key.selectable));
+    let fields = declared_field_keys(db, client).iter().flat_map(|key| {
+        [
+            param_type::param_type_artifact(db, client, key.entity, key.selectable),
+            output_type::output_type_artifact(db, client, key.entity, key.selectable),
+        ]
+    });
     let record_plans = record_plan_keys(db, client)
         .clone_err()?
         .iter()
