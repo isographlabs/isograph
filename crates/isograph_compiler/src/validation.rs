@@ -8,8 +8,8 @@ use intern::Lookup;
 use isograph_parser::{
     ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
     IsographFieldDirectiveList, ListTypeAnnotation, NonConstantValue, SelectableDeclaration,
-    Selection, SelectionSet, TypeAnnotation, UnionVariant, VariableDeclarationList,
-    items_that_parsed,
+    Selection, SelectionSet, TypeAnnotation, UnionVariant, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -444,22 +444,27 @@ fn field_argument_errors<'a, TProfile: CompilationProfile>(
     .into_iter()
     .flat_map(move |declaration| {
         let field_variables = declaration.declaration.variable_definitions.as_ref();
-        let declared = field_variables
-            .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .map(|variable| variable.item.name.item.0.item.0.lookup())
-            .collect::<Vec<&str>>();
-        let unknown = selection
-            .arguments
-            .iter()
-            .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
-            .filter(move |argument| !declared.contains(&argument.item.name.item.0.lookup()))
-            .map(move |argument| {
-                ValidationError::UnknownFieldArgument(UnknownFieldArgument {
-                    field,
-                    argument: argument.item.name.item.0,
-                })
-                .with_span(argument.item.name.location)
+        let unknown = declared_variables(field_variables)
+            .ok()
+            .into_iter()
+            .flat_map(move |declared| {
+                selection
+                    .arguments
+                    .iter()
+                    .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
+                    .filter(move |argument| {
+                        declared.iter().all(|variable| {
+                            variable.item.name.item.0.item.0.lookup()
+                                != argument.item.name.item.0.lookup()
+                        })
+                    })
+                    .map(move |argument| {
+                        ValidationError::UnknownFieldArgument(UnknownFieldArgument {
+                            field,
+                            argument: argument.item.name.item.0,
+                        })
+                        .with_span(argument.item.name.location)
+                    })
             });
         missing_field_arguments(db, client, field, selection)
             .map(move |missing| {
@@ -472,6 +477,17 @@ fn field_argument_errors<'a, TProfile: CompilationProfile>(
                 variables,
             ))
     })
+}
+
+/// The variables that `variables` declares, in source order. `Err` holds the tokens of the
+/// first declaration that did not parse.
+fn declared_variables(
+    variables: Option<&WithSpan<VariableDeclarationList>>,
+) -> Result<Vec<&WithSpan<VariableDeclaration>>, &UnparsedChunkItems> {
+    variables.map_or_else(
+        || Vec::new().wrap_ok(),
+        |list| every_item(list.item.0.reference()),
+    )
 }
 
 /// The variables of a `field` declaration, with their types when they converted.
