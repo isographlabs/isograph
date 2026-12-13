@@ -690,7 +690,7 @@ fn post(event_tx: &UnboundedSender<IsographEvent>, change: DiskChanged) {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use intern::string_key::Intern;
     use isograph_compiler::{CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction};
@@ -1217,14 +1217,9 @@ mod tests {
         let _started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         h.write("src/a.in", "a");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let events = loop {
-            if let Ok(events) = watch_rx.try_recv() {
-                break events;
-            }
-            assert!(Instant::now() < deadline, "notify did not deliver src/a.in");
-            std::thread::sleep(Duration::from_millis(50));
-        };
+        let events = watch_rx
+            .blocking_recv()
+            .expect("the watcher holds the sender while it runs");
         h.ingest(events);
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
