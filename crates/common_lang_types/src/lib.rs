@@ -9,7 +9,6 @@ mod path_and_content;
 mod selectable_name;
 mod string_key_types;
 mod string_types;
-mod text_with_carats;
 
 pub use absolute_and_relative_path::*;
 pub use deserialization_error::*;
@@ -22,4 +21,3 @@ pub use path_and_content::*;
 pub use selectable_name::*;
 pub use string_key_types::*;
 pub use string_types::*;
-pub use text_with_carats::*;
