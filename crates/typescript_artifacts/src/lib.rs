@@ -8,7 +8,7 @@ mod swc;
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{ArtifactPath, CompilationProfile, IsographDb};
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
 use crate::module::TypeScriptModule;
 
@@ -40,7 +40,7 @@ pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
     std::iter::once(iso::iso_artifact(db))
-        .map(|artifact| artifact.as_ref().map_err(Clone::clone))
+        .map(|artifact| artifact.clone_err())
         .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
         .collect()
 }
