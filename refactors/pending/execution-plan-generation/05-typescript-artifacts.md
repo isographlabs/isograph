@@ -2,6 +2,8 @@
 
 [overview.md](overview.md) is the overview. Its decisions 3, 4, 9, 13 and 14 and its section "The generated files" apply to this step. [10-artifact-memos.md](10-artifact-memos.md) states the memos of this step and the rules they follow. This document links to the sections of that document by name and does not repeat them.
 
+This step is implemented by the commits `96abf9fb8`, `91129c384`, `e0de7fd78`, `1cef65c87` and `b83d4c74d` of the stack whose top is `792a5c647`. The snippets are the code at `792a5c647`.
+
 After this step the compiler writes these files.
 
 ```text
@@ -27,7 +29,7 @@ The file names `param_type.ts`, `output_type.ts` and `entrypoint.ts`, the type n
 - In `crates/typescript_artifacts/src/module.rs`, `Import.specifiers` becomes `Import.clause`, `TypeAlias` loses `type_params`, and `FunctionSignature` gains `type_params`. `TypeScriptItem::TypeAlias`, `TypeScriptType::Function`, `FunctionType` and `TypeScriptKeyword::Any` have no reader after this step and are removed.
 - A field whose parent entity, or whose `to` target, has no `entity` literal makes the compiler write nothing. The message is "Entity `X` is not defined.".
 - Removing an `entrypoint` literal rewrites `iso.ts`, because `iso.ts` has an overload for the entrypoint.
-- The construction demo runs on generated files ("The demo" below).
+- The demo's `param_type.ts` and `output_type.ts` files are the compiler's output ("The demo" below).
 
 ## The seam
 
@@ -50,13 +52,15 @@ A field that no entrypoint reaches, and that declares variables or passes argume
 
 ## Names and import paths
 
-`crates/typescript_artifacts/src/names.rs` holds every name, so that two files that refer to one thing cannot disagree. Step 4 adds the file. Every constant of the file and the functions that this step adds are below. Step 4 adds `EXECUTION_PLAN`, `RUNTIME` and `EXECUTION_PLAN_FILE`, and this step adds the other constants.
+`crates/typescript_artifacts/src/names.rs` holds every name, so that two files that refer to one thing cannot disagree. Step 4 adds the file with `EXECUTION_PLAN`, `RUNTIME`, `EXECUTION_PLAN_FILE`, `resolver_alias`, `field_folder` and `artifact_path`. This step adds the rest.
 
 ```rust
 // from crates/typescript_artifacts/src/names.rs
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
+pub(crate) const EXECUTE_ENTRYPOINT: &str = "executeEntrypoint";
+pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
@@ -80,6 +84,11 @@ pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
     format!("{}__{}__constructed_field", key.entity, key.selectable)
 }
 
+/// `User__bestFriend__resolver`
+pub(crate) fn resolver_alias(key: SelectableKey) -> String {
+    format!("{}__{}__resolver", key.entity, key.selectable)
+}
+
 /// `entrypoint_User__bestFriend`
 pub(crate) fn entrypoint_import_name(key: SelectableKey) -> String {
     format!("entrypoint_{}__{}", key.entity, key.selectable)
@@ -90,31 +99,34 @@ pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
 }
 
-/// The specifier of the artifact `stem` of `key`, from `iso.ts`.
-pub(crate) fn artifact_from_artifact_folder(key: SelectableKey, stem: &str) -> String {
-    format!("./{}/{stem}", field_folder(key))
+/// `User/bestFriend`
+pub(crate) fn field_folder(key: SelectableKey) -> String {
+    format!("{}/{}", key.entity, key.selectable)
 }
 
-/// The specifier of the artifact `stem` of `key`, from a file in another field's folder.
-pub(crate) fn artifact_from_field_folder(key: SelectableKey, stem: &str) -> String {
-    format!("../../{}/{stem}", field_folder(key))
+/// The path of the artifact `<stem>.ts` of `key`, relative to the artifact folder.
+pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
+    format!("{}/{stem}.ts", field_folder(key))
 }
 
-/// The specifier of the artifact `stem` in the same folder.
-pub(crate) fn same_folder(stem: &str) -> String {
-    format!("./{stem}")
+/// The path of the artifact `stem` of `key`, relative to the artifact folder and without its
+/// extension.
+pub(crate) fn artifact_module(key: SelectableKey, stem: &str) -> String {
+    format!("{}/{stem}", field_folder(key))
 }
 ```
 
-Import specifiers have no file extension.
+Each builder collects what its module imports in one `ModuleImports`, and `import_statements` turns the set into the module's import statements. ["Imports"](10-artifact-memos.md#imports) has `ModuleImports`, `ImportedName`, `RuntimeTypeName`, `import_statements` and `relative_module` as they are after this step. Step 4 adds the accumulator with the names `RuntimeType` and `Resolver`. This step adds the names `ExecuteEntrypoint`, `ItemCleanupPair`, `ResolverType`, `EntityType`, `OutputType`, `ConstructedField`, `ParamType`, `ExecutionPlan` and `Entrypoint`, the runtime types its files name, and default imports: `ExecutionPlan(key)` is `import executionPlan from`, and `Entrypoint(key)` is `import type entrypoint_<E>__<f> from`.
 
-- The specifier of a source file from `iso.ts` is the result of `source_from_artifact_folder`. For `src/HomePage.tsx` and the artifact folder `src/__isograph` it is `../HomePage`.
-- The specifier of a source file from a file in `<Entity>/<field>/` is `../../` followed by the specifier from `iso.ts`. For the same file it is `../../../HomePage`.
-- The specifier of another field's artifact from a file in `<Entity>/<field>/` is `../../<OtherEntity>/<otherField>/<stem>`.
-- The specifier of a field's artifact from `iso.ts` is `./<Entity>/<field>/<stem>`.
-- The specifier of a file in the same folder is `./<stem>`.
+Import specifiers have no file extension. `import_statements` computes every specifier with `relative_module`, from the path of the target relative to the artifact folder.
 
-Every list of imports and every list of import specifiers is sorted by byte order: import declarations by specifier within their group, specifiers by local name. A name is imported once. A file imports only what it uses, because the demo's `tsconfig.json` has `noUnusedLocals`.
+- A source file's path from the artifact folder is the result of `source_from_artifact_folder`. For `src/HomePage.tsx` and the artifact folder `src/__isograph` it is `../HomePage`, and that is its specifier from `iso.ts`.
+- From a file in `<Entity>/<field>/`, the same source file is `../../../HomePage`: one `..` for each folder of the importing file, then the path.
+- From a file in `<Entity>/<field>/`, another field's artifact is `../../<OtherEntity>/<otherField>/<stem>`.
+- From `iso.ts`, a field's artifact is `./<Entity>/<field>/<stem>`.
+- A file in the folder of the importing file is `./<stem>`.
+
+The order of the import statements and of the names in one statement is the order that `import_statements` sets: packages first, then relative modules, each in byte order of the specifier; for one module `import type` before `import`, and a default import before the named imports; the names in byte order of their local names. A name is imported once. A file imports only what it uses, because each import is added by the function that writes the name, and the demo's `tsconfig.json` has `noUnusedLocals`.
 
 In byte order `/` comes before `I`, so in `iso.ts` the import from `./User/bestFriend/param_type` comes before the import from `./User/bestFriendId/param_type`.
 
@@ -175,7 +187,7 @@ export type User__bestFriend__param = {
 };
 ```
 
-The import of the entity comes first, then the imports from other fields' `output_type.ts`, sorted.
+The imports are in the order that `import_statements` sets. `../../../HomePage` is before `../../User/bestFriendId/output_type` in byte order.
 
 The type of `data` depends on the field's braces, which `selectable_reader_selection_set` returns.
 
@@ -233,9 +245,9 @@ import type {
   StringEntity as String__entity,
   User as User__entity,
 } from '../HomePage';
-import type entrypoint_Query__HomePage from './Query/HomePage/entrypoint';
 import type { Name__asString__param } from './Name/asString/param_type';
 import type { Query__Header__param } from './Query/Header/param_type';
+import type entrypoint_Query__HomePage from './Query/HomePage/entrypoint';
 // eight more param_type imports
 
 export function iso<T>(
@@ -266,7 +278,7 @@ export function iso(_literal: string): never {
 
 Each comment in the block above stands for lines that are left out here. The generated `iso.ts` has no comment.
 
-- The import groups are in this order: the runtime's types, one import per source file of the entities that a `to` clause names, one default type import per entrypoint, one `param_type` import per field. An entity that no `to` clause names is not imported. A runtime type that no overload uses is not imported, and an empty project has no import.
+- The imports are in the order that `import_statements` sets: the runtime's types, then one import per source file of the entities that a `to` clause names, then the `param_type` import of each field and the default type import of each entrypoint, in byte order of the specifier. An entity that no `to` clause names is not imported. A runtime type that no overload uses is not imported, and an empty project has no import.
 - The file has one overload per `entity` literal, per `field` literal and per `entrypoint`. Its literal text is `entity <E>`, `field <E>.<f>` or `entrypoint <E>.<f>`.
 - All overloads are sorted by literal text with this comparison, which is upstream's `sort_field_name` (`iso_overload_file.rs:446`) applied to the whole text: when one text starts with the other, the longer is first; otherwise byte order. `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts a literal that starts with `field User.bestFriend`, so `field User.bestFriendId` has to be tried first.
 - The return type of an entity's overload is `Entity`. The return type of an entrypoint's overload is `typeof entrypoint_<E>__<f>`, the type of the entrypoint module's default export. The return type of a field's overload follows from the field's target and directive set: `IdentityWithInput<P>`, `DisposableIdentityWithInput<P>`, `IdentityWithInputTo<P, typeof <Target>__entity>` or `DisposableIdentityWithInputTo<P, typeof <Target>__entity>`, where `P` is the field's param type.
@@ -420,18 +432,13 @@ pub(crate) struct CallExpression {
 }
 ```
 
-Two constructors are new.
+One constructor is new. `typeof_query` is an associated function of `TypeScriptType`. `import_statements` builds each `Import` itself.
 
 ```rust
 // from crates/typescript_artifacts/src/module.rs
     /// `typeof <first>.<rest...><args>`
     pub(crate) fn typeof_query(first: &str, rest: &[&str], args: Vec<TypeScriptType>) -> Self
-
-    /// `import <kind> <local> from '<from>';`
-    pub(crate) fn default_binding(kind: ImportKind, local: String, from: String) -> Self
 ```
-
-`typeof_query` is an associated function of `TypeScriptType`, and `default_binding` is an associated function of `Import`.
 
 `crates/typescript_artifacts/src/swc.rs` converts each new model type to the `swc_ecma_ast` node of the same syntax.
 
@@ -450,24 +457,71 @@ Two constructors are new.
 
 `crates/typescript_artifacts/src/` has one file per artifact kind. Each file has the memo, which returns `DiagnosticResult<(ArtifactPath, String)>`, and the memo's builder, which returns `DiagnosticResult<TypeScriptModule>`. The memo is the builder followed by `printed`. ["The artifact memos"](10-artifact-memos.md#the-artifact-memos) has `execution_plan_artifact` in full, states that the other memos have the same signature, bound and body, and has the signature of each builder.
 
-`param_type_module` in `param_type.rs` builds `<E>/<f>/param_type.ts`, the type of the object that the field's function receives: `data`, `parameters` and `self`. It reads `entity_export` of the field's entity for the `self` import, and `selectable_reader_selection_set` of the field for `data`. ["How the printers resolve a selection"](10-artifact-memos.md#how-the-printers-resolve-a-selection) has `selected_output_type_name`, `type_without_selection_set`, `selected_type`, and the signatures of `object_type` and `push_output_type_imports`.
+`param_type_module` in `param_type.rs` builds `<E>/<f>/param_type.ts`, the type of the object that the field's function receives: `data`, `parameters` and `self`. It reads `selectable_reader_selection_set` of the field for `data`, and adds `ImportedName::EntityType` of the field's entity for `self`. ["How the printers resolve a selection"](10-artifact-memos.md#how-the-printers-resolve-a-selection) has `type_without_selection_set`, `constructed_field_function`, `selected_type` and `object_type`.
 
-`output_type_module` in `output_type.rs` builds `<E>/<f>/output_type.ts`, the type of what the field's function returns. It reads `field_export` and `declared_field` of its own field, and nothing of any other field. Two helpers build its types.
+`output_type_module` in `output_type.rs` builds `<E>/<f>/output_type.ts`, the type of what the field's function returns. It reads `declared_field` of its own field, and nothing of any other field. `import_statements` reads `field_export` of the field for the `resolver` import. Two helpers build its types.
 
 ```rust
 // from crates/typescript_artifacts/src/output_type.rs
-/// `ReturnType<typeof resolver>`, and `[0]` of it for a field declared `@disposable`.
-fn resolver_return_type(directive_set: SelectableDeclarationDirectiveSet) -> TypeScriptType
+/// `ReturnType<typeof resolver>` of `field`, and `[0]` of it for a field declared `@disposable`.
+fn resolver_return_type(
+    field: SelectableKey,
+    directive_set: SelectableDeclarationDirectiveSet,
+    imports: &mut ModuleImports,
+) -> TypeScriptType {
+    imports.add(ImportedName::ResolverType(field));
+    let returned = TypeScriptType::generic(
+        "ReturnType",
+        TypeScriptType::typeof_query(RESOLVER, &[], Vec::new()).wrap_vec(),
+    );
+    match directive_set {
+        SelectableDeclarationDirectiveSet::None(_) => returned,
+        SelectableDeclarationDirectiveSet::Disposable(_) => TypeScriptType::IndexedAccess(
+            IndexedAccess {
+                object: returned,
+                index: 0,
+            }
+            .boxed(),
+        ),
+    }
+}
 
 /// `CheckedConstructedField<typeof constructedField, typeof
 /// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
 /// constructedField.readerSelectionSet<ConstructedOnRecord, object>>`
-fn checked_constructed_field() -> TypeScriptType
+fn checked_constructed_field(imports: &mut ModuleImports) -> TypeScriptType {
+    imports.add(ImportedName::RuntimeType(
+        RuntimeTypeName::ConstructedOnRecord,
+    ));
+    let on_record = || TypeScriptType::reference(RuntimeTypeName::ConstructedOnRecord.as_str());
+    imports.add(ImportedName::RuntimeType(
+        RuntimeTypeName::CheckedConstructedField,
+    ));
+    TypeScriptType::generic(
+        RuntimeTypeName::CheckedConstructedField.as_str(),
+        vec![
+            TypeScriptType::typeof_query(CONSTRUCTED_FIELD, &[], Vec::new()),
+            TypeScriptType::typeof_query(
+                CONSTRUCTED_FIELD,
+                &["mergedSelectionSet"],
+                on_record().wrap_vec(),
+            ),
+            TypeScriptType::typeof_query(
+                CONSTRUCTED_FIELD,
+                &["readerSelectionSet"],
+                vec![
+                    on_record(),
+                    TypeScriptType::Keyword(TypeScriptKeyword::Object),
+                ],
+            ),
+        ],
+    )
+}
 ```
 
-`entrypoint_module` in `entrypoint.rs` builds `<E>/<f>/entrypoint.ts`. It reads `entity_export` of the entrypoint's entity and `selectable_kind` of the entrypoint's field. It calls `selected_output_type_name(entrypoint, kind)` for the name it imports from `./output_type`, and `type_without_selection_set(entrypoint, kind)` for the argument of `ItemCleanupPair`.
+`entrypoint_module` in `entrypoint.rs` builds `<E>/<f>/entrypoint.ts`. It reads `selectable_kind` of the entrypoint's field, adds `ImportedName::EntityType` of the entrypoint's entity for the record parameter, and calls `type_without_selection_set(entrypoint, kind, imports)` for the argument of `ItemCleanupPair`. `type_without_selection_set` adds the import of `<E>__<f>__output_type` or of `<E>__<f>__constructed_field` from `./output_type`.
 
-`iso_module` in `iso.rs` builds `iso.ts`. It reads `declared_field_keys`, `declared_entity_names` and `entrypoint_keys`, `declared_field` of each field, and `entity_export` and `source_from_artifact_folder` of each `to` target.
+`iso_module` in `iso.rs` builds `iso.ts`. It reads `declared_field_keys`, `declared_entity_names` and `entrypoint_keys`, and `declared_field` of each field. `import_statements` reads `entity_export` and `source_from_artifact_folder` of each `to` target.
 
 ```rust
 // from crates/typescript_artifacts/src/iso.rs
@@ -477,14 +531,96 @@ struct Overload {
     returns: TypeScriptType,
 }
 
+impl Overload {
     /// `iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>): <returns>`
-    fn signature(self) -> FunctionSignature
+    fn signature(self, imports: &mut ModuleImports) -> FunctionSignature {
+        let literal_type = || TypeScriptType::reference(LITERAL_TYPE_PARAM);
+        imports.add(ImportedName::RuntimeType(
+            RuntimeTypeName::MatchesWhitespaceAndString,
+        ));
+        let matches = RuntimeTypeName::MatchesWhitespaceAndString.as_str();
+        FunctionSignature {
+            name: ISO.to_owned(),
+            type_params: TypeParam(LITERAL_TYPE_PARAM.to_owned()).wrap_vec(),
+            params: TypedName {
+                name: "literal".to_owned(),
+                type_: TypeScriptType::Intersection(vec![
+                    literal_type(),
+                    TypeScriptType::generic(
+                        matches,
+                        vec![TypeScriptType::StringLiteral(self.literal), literal_type()],
+                    ),
+                ]),
+            }
+            .wrap_vec(),
+            return_type: self.returns,
+        }
+    }
+}
 
-/// The runtime type the overload of the field `key` returns, and the return type itself.
-fn field_return_type(
+/// The overload for `entity <entity>`, which returns `Entity`.
+fn entity_overload(entity: EntityName, imports: &mut ModuleImports) -> Overload {
+    imports.add(ImportedName::RuntimeType(RuntimeTypeName::Entity));
+    Overload {
+        literal: format!("entity {entity}"),
+        returns: TypeScriptType::reference(RuntimeTypeName::Entity.as_str()),
+    }
+}
+
+/// The overload for `entrypoint <E>.<f>`, which returns the type of the default export of the
+/// entrypoint's module.
+fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -> Overload {
+    imports.add(ImportedName::Entrypoint(entrypoint));
+    Overload {
+        literal: format!("entrypoint {}.{}", entrypoint.entity, entrypoint.selectable),
+        returns: TypeScriptType::typeof_query(
+            entrypoint_import_name(entrypoint).as_str(),
+            &[],
+            Vec::new(),
+        ),
+    }
+}
+
+/// The overload for `field <E>.<f>`, which returns the runtime type that the field's target
+/// and directive set select, applied to the field's param type and, for a field declared with
+/// `to`, to the backing type of the target entity.
+fn field_overload(
     key: SelectableKey,
     declared: &DeclaredField,
-) -> (&'static str, TypeScriptType)
+    imports: &mut ModuleImports,
+) -> Overload {
+    let identity = match (declared.target, declared.directive_set) {
+        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
+            RuntimeTypeName::IdentityWithInput
+        }
+        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+            RuntimeTypeName::DisposableIdentityWithInput
+        }
+        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
+            RuntimeTypeName::IdentityWithInputTo
+        }
+        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
+            RuntimeTypeName::DisposableIdentityWithInputTo
+        }
+    };
+    imports.add(ImportedName::ParamType(key));
+    let param = TypeScriptType::reference(param_type_name(key).as_str());
+    let args = match declared.target {
+        DeclaredFieldTarget::Opaque => param.wrap_vec(),
+        DeclaredFieldTarget::To(target) => {
+            imports.add(ImportedName::EntityType(target));
+            vec![
+                param,
+                TypeScriptType::typeof_query(entity_alias(target).as_str(), &[], Vec::new()),
+            ]
+        }
+    };
+    imports.add(ImportedName::RuntimeType(identity));
+    Overload {
+        literal: format!("field {}.{}", key.entity, key.selectable),
+        returns: TypeScriptType::generic(identity.as_str(), args),
+    }
+}
 
 /// Upstream's `sort_field_name` on the whole literal text: when one text starts with the other,
 /// the longer is first; otherwise byte order. `MatchesWhitespaceAndString<'field User.bestFriend',
@@ -499,18 +635,11 @@ fn overload_order(a: &str, b: &str) -> Ordering {
 }
 ```
 
-`signature` is a method of `Overload`. `field_return_type` returns the name of the runtime type as well as the type, because `iso_module` imports each runtime type that an overload names.
+`signature` is a method of `Overload`. It adds `MatchesWhitespaceAndString`, and each `*_overload` function adds the names its return type writes.
 
 ## The demo
 
-This step includes the demo changes that [06-construction-demo.md](06-construction-demo.md) describes.
-
-- `demos/construction/isograph.config.json` is new, so `isograph start --config demos/construction/isograph.config.json` compiles the demo.
-- `demos/construction/package.json` gains the dev dependency `@isograph/babel-plugin`, and `demos/construction/vite.config.ts` passes the plugin to `@vitejs/plugin-react`.
-- `demos/construction/src/App.tsx` writes ``iso(`entrypoint Query.HomePage`)`` and passes `null` as the Query record. The Babel plugin replaces the call with an import of `__isograph/Query/HomePage/entrypoint.ts`.
-- Every file in `demos/construction/src/__isograph/` is the compiler's output. The folder has 24 files: `iso.ts`, `tsconfig.json`, two files for each of the ten fields, and two files for the entrypoint.
-
-The demo typechecks and builds, and regenerating it changes no file.
+Each commit of this step that writes a kind of file replaces the demo's hand-written files of that kind with the compiler's output: `output_type.ts` in `91129c384` and `param_type.ts` in `e0de7fd78`. The demo's `iso.ts` and `entrypoint.ts` stay written by hand in this step, because the demo has no `isograph.config.json` and no Babel plugin yet. [06-construction-demo.md](06-construction-demo.md) adds both and generates the remaining files.
 
 ## Tests
 
@@ -537,7 +666,6 @@ The module `generation_tests` of `crates/isograph_cli/src/compile.rs` changes as
 
 - `ARTIFACT_FILES` is the eight paths `Query/HomeRoute/entrypoint.ts`, `Query/HomeRoute/execution_plan.ts`, `Query/HomeRoute/output_type.ts`, `Query/HomeRoute/param_type.ts`, `Query/id/output_type.ts`, `Query/id/param_type.ts`, `iso.ts` and `tsconfig.json`, in path order.
 - Removing the `entrypoint` literal deletes `Query/HomeRoute/entrypoint.ts` and `Query/HomeRoute/execution_plan.ts`, and writes `iso.ts`.
-- A new test compiles the demo's two source files, `HomePage.tsx` and `App.tsx`, and expects no project errors and 24 written artifacts.
 - The other tests of the module keep what they assert about writes, deletes and unchanged files.
 
 ## Checks
@@ -548,4 +676,4 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 ```
 
-As a PR this step is one commit: ``Generate `iso.ts`, the param and output types and the entrypoints, and run the construction demo on them``.
+The step is five commits: `96abf9fb8` (the lists of declared fields and entities, and `entity_literal_context`), `91129c384` (`output_type.ts`), `e0de7fd78` (`param_type.ts` and `entity_export`), `1cef65c87` (`entrypoint.ts`) and `b83d4c74d` (`iso.ts`).
