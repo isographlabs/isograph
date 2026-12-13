@@ -978,6 +978,13 @@ mod tests {
             .expect_err("the fixture is an invalid object type")
     }
 
+    fn directive_names(directives: &[WithSpan<Directive>]) -> Vec<&'static str> {
+        directives
+            .iter()
+            .map(|directive| intern::Lookup::lookup(directive.item.name.item.0))
+            .collect()
+    }
+
     fn names(names: &[WithSpan<EntityNameWrapper>]) -> Vec<&'static str> {
         names
             .iter()
@@ -1207,7 +1214,10 @@ mod tests {
         );
         assert!(union("union Search").member_types.is_empty());
         let directed = union("union Search @a");
-        assert_eq!(directed.directives.len(), 1);
+        assert_eq!(
+            directive_names(directed.directives.as_slice()),
+            "a".wrap_vec()
+        );
         assert!(directed.member_types.is_empty());
     }
 
@@ -1252,7 +1262,10 @@ mod tests {
                 .map(|description| description.item.0),
             DescriptionValue::from("on sale".intern()).wrap_some()
         );
-        assert_eq!(described[0].item.directives.len(), 1);
+        assert_eq!(
+            directive_names(described[0].item.directives.as_slice()),
+            "deprecated".wrap_vec()
+        );
         assert!(enum_values("enum Status").is_empty());
         assert_eq!(
             after_keyword("enum Status {}", parse_enum_type_definition)
@@ -1280,7 +1293,13 @@ mod tests {
                 "for word {word:?}"
             );
         }
-        assert_eq!(enum_values("enum Status { nullable }").len(), 1);
+        assert_eq!(
+            enum_values("enum Status { nullable }")
+                .iter()
+                .map(|value| intern::Lookup::lookup(value.item.value.item.0))
+                .collect::<Vec<_>>(),
+            "nullable".wrap_vec()
+        );
     }
 
     fn input_object(text: &str) -> InputObjectTypeDefinition {
@@ -1303,7 +1322,7 @@ mod tests {
         assert_eq!(default.0, "x");
         let tags = pet.fields[1].item.reference();
         assert_eq!(tags.name.item.0, "tags");
-        assert_eq!(tags.directives.len(), 1);
+        assert_eq!(directive_names(tags.directives.as_slice()), "a".wrap_vec());
         assert!(input_object("input PetInput").fields.is_empty());
         assert_eq!(
             after_keyword("input PetInput {}", parse_input_object_type_definition)
@@ -1379,7 +1398,10 @@ mod tests {
             described.description.map(|description| description.item.0),
             DescriptionValue::from("the schema".intern()).wrap_some()
         );
-        assert_eq!(described.directives.len(), 1);
+        assert_eq!(
+            directive_names(described.directives.as_slice()),
+            "a".wrap_vec()
+        );
         assert_eq!(
             root_operation_types(schema("schema { query: Query query: Other }").reference()),
             vec![
@@ -1467,7 +1489,14 @@ mod tests {
             );
         }
         let repeatable = directive_definition("directive @a(x: Int = 1) repeatable on FIELD");
-        assert_eq!(repeatable.arguments.len(), 1);
+        assert_eq!(
+            repeatable
+                .arguments
+                .iter()
+                .map(|argument| intern::Lookup::lookup(argument.item.name.item.0))
+                .collect::<Vec<_>>(),
+            "x".wrap_vec()
+        );
         assert_eq!(repeatable.repeatable, DirectiveRepeatability::Repeatable);
     }
 
@@ -1717,7 +1746,10 @@ mod tests {
         let TypeSystemExtension::Schema(directed) = extension("extend schema @a") else {
             panic!("the fixture extends the schema");
         };
-        assert_eq!(directed.directives.len(), 1);
+        assert_eq!(
+            directive_names(directed.directives.as_slice()),
+            "a".wrap_vec()
+        );
         let error = extension_error("extend schema");
         assert_eq!(error.name, DefinitionName::Schema.wrap_some());
         assert_eq!(

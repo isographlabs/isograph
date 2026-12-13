@@ -277,11 +277,25 @@ mod tests {
         let ConstantValue::List(list) = value("[1, \"a\", [true]]") else {
             panic!("the fixture is a list");
         };
-        assert_eq!(list.0.len(), 3);
-        let ConstantValue::List(inner) = list.0[2].item.reference() else {
+        let [one, a, inner] = list.0.as_slice() else {
+            panic!("the fixture lists three values, got {list:?}");
+        };
+        assert_eq!(one.item, ConstantValue::Int(IntegerValue(1)));
+        let ConstantValue::String(a) = a.item.reference() else {
+            panic!("the second item is a string");
+        };
+        assert_eq!(a.0, "a");
+        let ConstantValue::List(inner) = inner.item.reference() else {
             panic!("the third item is a list");
         };
-        assert_eq!(inner.0.len(), 1);
+        assert_eq!(
+            inner
+                .0
+                .iter()
+                .map(|item| item.item.clone())
+                .collect::<Vec<_>>(),
+            ConstantValue::Boolean(BooleanValue(Boolean::True)).wrap_vec()
+        );
         assert_eq!(
             error("[1"),
             ParseError::expected(
