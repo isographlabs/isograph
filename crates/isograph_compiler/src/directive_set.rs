@@ -196,8 +196,9 @@ mod tests {
         assert_eq!(parsed.errors, vec![], "{text}");
         let item = parsed
             .item
-            .and_then(|parse| parse.item.item)
             .expect("the fixture parses a declaration")
+            .item
+            .item
             .item;
         let IsoLiteralItem::Selectable(declaration) = item else {
             panic!("the fixture is a field declaration, got {item:?}");
@@ -222,8 +223,9 @@ mod tests {
             .0
             .into_iter()
             .next()
-            .and_then(|slot| slot.item.item)
+            .and_then(|slot| slot.item.ok())
             .expect("the fixture selects bar")
+            .item
             .item
             .directive_set
             .expect("the fixture writes a directive list")

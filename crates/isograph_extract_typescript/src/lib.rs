@@ -109,35 +109,34 @@ impl HostLanguage for TypeScriptHostLanguage {
                 None => error.with_span(name.with_offset(span.start)).wrap_some(),
                 Some(_) => None,
             };
-        let (missing_export, missing_associated_function) =
-            match parsed.item.as_ref().and_then(item_of) {
-                Some(IsoLiteralItem::Selectable(selectable)) => (
-                    unless_exported(
-                        TypeScriptHostError::MissingExport {
-                            suggested_name: selectable.name.item,
-                        },
-                        selectable.name.location,
-                    ),
-                    match extraction.context.associated_js_function {
-                        AssociatedJsFunction::Absent => {
-                            TypeScriptHostError::MissingAssociatedFunction
-                                .with_span(span)
-                                .wrap_some()
-                        }
-                        AssociatedJsFunction::Present => None,
+        let (missing_export, missing_associated_function) = match parsed.item.as_ref().map(item_of)
+        {
+            Ok(IsoLiteralItem::Selectable(selectable)) => (
+                unless_exported(
+                    TypeScriptHostError::MissingExport {
+                        suggested_name: selectable.name.item,
                     },
+                    selectable.name.location,
                 ),
-                Some(IsoLiteralItem::Entity(entity)) => (
-                    unless_exported(
-                        TypeScriptHostError::MissingEntityExport {
-                            suggested_name: entity.name.item,
-                        },
-                        entity.name.location,
-                    ),
-                    None,
+                match extraction.context.associated_js_function {
+                    AssociatedJsFunction::Absent => TypeScriptHostError::MissingAssociatedFunction
+                        .with_span(span)
+                        .wrap_some(),
+                    AssociatedJsFunction::Present => None,
+                },
+            ),
+            Ok(IsoLiteralItem::Entity(entity)) => (
+                unless_exported(
+                    TypeScriptHostError::MissingEntityExport {
+                        suggested_name: entity.name.item,
+                    },
+                    entity.name.location,
                 ),
-                Some(IsoLiteralItem::Entrypoint(_)) | None => (None, None),
-            };
+                None,
+            ),
+            Ok(IsoLiteralItem::Entrypoint(_)) => (None, None),
+            Err(_) => (None, None),
+        };
         missing_parentheses
             .into_iter()
             .chain(missing_export)
@@ -146,8 +145,8 @@ impl HostLanguage for TypeScriptHostLanguage {
     }
 }
 
-fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> Option<&IsoLiteralItem> {
-    parse.item.item.as_ref().map(|item| item.item.reference())
+fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
+    parse.item.item.item.reference()
 }
 
 #[cfg(test)]
@@ -416,7 +415,7 @@ mod memo_tests {
     };
     use isograph_parser::{
         AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
-        ParsedIsoLiteral, SelectableNameWrapper, parse_iso_literal,
+        ParsedIsoLiteral, SelectableNameWrapper, UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::{Span, WithSpanPostfix};
@@ -436,14 +435,11 @@ mod memo_tests {
         type HostLanguage = TypeScriptHostLanguage;
     }
 
-    fn iso_literal_item(parsed: &ParsedIsoLiteral) -> Option<&IsoLiteralItem> {
+    fn iso_literal_item(parsed: &ParsedIsoLiteral) -> Result<&IsoLiteralItem, &UnparsedIsoLiteral> {
         parsed
             .item
-            .as_ref()?
-            .item
-            .item
             .as_ref()
-            .map(|item| item.item.reference())
+            .map(|parse| parse.item.item.item.reference())
     }
 
     fn client() -> ClientId {
@@ -627,7 +623,7 @@ iso(`entrypoint Query.HomeRoute`)";
         assert!(parsed.errors.is_empty());
         assert!(matches!(
             iso_literal_item(parsed),
-            Some(IsoLiteralItem::Entrypoint(_))
+            Ok(IsoLiteralItem::Entrypoint(_))
         ));
     }
 
@@ -635,8 +631,10 @@ iso(`entrypoint Query.HomeRoute`)";
     fn incomplete_entrypoint_has_a_parse_error() {
         let db = IsographDb::<TestProfile>::default();
         let parsed = parsed_iso_literal(&db, "entrypoint".to_owned());
-        assert!(parsed.item.is_some());
-        assert!(iso_literal_item(parsed).is_none());
+        assert!(matches!(
+            iso_literal_item(parsed),
+            Err(UnparsedIsoLiteral::Tokens(_))
+        ));
         assert!(!parsed.errors.is_empty());
     }
 
@@ -644,7 +642,7 @@ iso(`entrypoint Query.HomeRoute`)";
     fn empty_literal_is_empty_literal_error() {
         let db = IsographDb::<TestProfile>::default();
         let parsed = parsed_iso_literal(&db, String::new());
-        assert!(parsed.item.is_none());
+        assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
         assert!(
             parsed
                 .errors
@@ -852,6 +850,13 @@ iso(`entrypoint Query.HomeRoute`)";
     }
 
     #[test]
+    fn a_whitespace_only_literal_is_not_missing_export() {
+        let (_db, _path, extraction, parsed) = one_literal("iso(`  `)");
+        assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
+        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+    }
+
+    #[test]
     fn tagged_template_incomplete_entrypoint_is_parentheses_only() {
         let (db, path, extraction, parsed) = one_literal("iso`entrypoint`");
         assert_eq!(
@@ -902,7 +907,7 @@ iso(`entrypoint Query.HomeRoute`)";
         assert!(literals[0].1.errors.is_empty());
         assert!(matches!(
             iso_literal_item(&literals[0].1),
-            Some(IsoLiteralItem::Entrypoint(_))
+            Ok(IsoLiteralItem::Entrypoint(_))
         ));
         assert_eq!(literals[0].1.tokens[0].item, IsographSemanticToken::Keyword);
         assert_eq!(

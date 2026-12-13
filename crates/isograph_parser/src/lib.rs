@@ -35,7 +35,8 @@ pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
     CloseBracketPath, CommaWithoutItem, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot,
-    UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath, items_that_parsed,
+    UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath, every_item,
+    items_that_parsed,
 };
 pub use directives::{
     IsographDirectiveNameWrapper, IsographDirectiveNameWrapperPath, IsographFieldDirective,
@@ -52,7 +53,8 @@ pub use parse_iso_literal::{
     EntityNameWrapperParent, EntityNameWrapperPath, EntrypointDeclaration,
     EntrypointDeclarationPath, IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath,
     ParsedIsoLiteral, SelectableDeclaration, SelectableDeclarationPath, SelectableNameWrapper,
-    SelectableNameWrapperParent, SelectableNameWrapperPath, parse_iso_literal, resolve_offset,
+    SelectableNameWrapperParent, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
+    resolve_offset,
 };
 pub use selections::{
     Selection, SelectionNameWrapper, SelectionNameWrapperPath, SelectionPath, SelectionSet,

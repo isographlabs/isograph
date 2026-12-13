@@ -133,9 +133,9 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
             let offset = extraction.iso_literal_start_index.0 as u32;
             parsed
                 .item
-                .iter()
-                .filter_map(|parse| parse.item.item.as_ref())
-                .flat_map(move |item| item_validation_errors(db, client, item.item.reference()))
+                .as_ref()
+                .map(|parse| item_validation_errors(db, client, parse.item.item.item.reference()))
+                .unwrap_or_else(|_| std::iter::empty().boxed())
                 .map(move |error| error.item.with_span(error.location.with_offset(offset)))
         })
         .collect::<Vec<_>>()

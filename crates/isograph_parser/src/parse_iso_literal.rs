@@ -10,9 +10,9 @@ use crate::{
     AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD, Expectation, Found,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
     NamedTypeAnnotationPath, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, chunk, consume_directives,
-    consume_selection_set, consume_variable_declaration_list, intern_block_string_value,
-    match_brackets, parse_stream, parse_type_annotation, tokenize,
+    TypeAnnotation, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, chunk,
+    consume_directives, consume_selection_set, consume_variable_declaration_list,
+    intern_block_string_value, match_brackets, parse_stream, parse_type_annotation, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -129,9 +129,19 @@ pub type SelectableNameWrapperPath<'a> =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
-    pub item: Option<WithSpan<IsoLiteralParse>>,
+    pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
     pub errors: Vec<WithSpan<ParseError>>,
     pub tokens: Vec<WithOptionalSpan<IsographSemanticToken>>,
+}
+
+/// A literal that has no declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnparsedIsoLiteral {
+    /// The literal has no token other than line breaks.
+    Empty,
+    /// The declaration did not parse. The tokens are the ones the failed form did not read,
+    /// or every token of the literal when the form read them all.
+    Tokens(UnparsedChunkItems),
 }
 
 pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
@@ -167,7 +177,13 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
 /// The resolution leaf of `span`, a range within the literal text. `None` for an empty
 /// or whitespace-only literal.
 pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographResolutionNode<'_>> {
-    parsed.item.as_ref().map(|item| item.resolve((), span))
+    match parsed.item.reference() {
+        Ok(parse) => parse.resolve((), span).wrap_some(),
+        Err(UnparsedIsoLiteral::Empty) => None,
+        Err(UnparsedIsoLiteral::Tokens(tokens)) => tokens
+            .resolve(UnparsedChunkItemsParent::IsoLiteral, span)
+            .wrap_some(),
+    }
 }
 
 pub(crate) fn parse_chunked_iso_literal(
@@ -175,11 +191,11 @@ pub(crate) fn parse_chunked_iso_literal(
     root: WithSpan<ChunkedRoot>,
     errors: &mut Vec<WithSpan<AstError>>,
     tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-) -> Option<WithSpan<IsoLiteralParse>> {
+) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {
     let location = root.location;
     let Some((head, tail)) = root.item.0.split_first() else {
         errors.push(AstError::EmptyLiteral.with_span(location));
-        return None;
+        return UnparsedIsoLiteral::Empty.wrap_err();
     };
     let failed_extra = NonEmpty {
         head: head.clone(),
@@ -189,15 +205,17 @@ pub(crate) fn parse_chunked_iso_literal(
     stream.cursor().consume_line_breaks();
     if stream.require_end().is_ok() {
         errors.push(AstError::EmptyLiteral.with_span(location));
-        return None;
+        return UnparsedIsoLiteral::Empty.wrap_err();
     }
-    let slot = parse_stream(
+    parse_stream(
         &mut stream,
         Expectation::EndOfDeclaration,
         parse_iso_literal_item,
         || failed_extra,
-    );
-    slot.item.with_span(location).wrap_some()
+    )
+    .item
+    .map(|parse| parse.with_span(location))
+    .map_err(UnparsedIsoLiteral::Tokens)
 }
 
 fn parse_iso_literal_item(
@@ -367,10 +385,13 @@ mod tests {
         At, Comma, Dollar, ErrorNumberLiteralTrailingInvalid, Identifier, LineBreak, Period,
     };
 
-    fn parsed(
+    fn parsed_root(
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
-    ) -> (WithSpan<IsoLiteralParse>, Vec<WithSpan<AstError>>) {
+    ) -> (
+        Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
+        Vec<WithSpan<AstError>>,
+    ) {
         let parsed = parse_iso_literal(text);
         assert_semantic_tokens(text, &parsed.tokens, expected_tokens);
         let errors = parsed
@@ -383,10 +404,45 @@ mod tests {
                 }
             })
             .collect();
-        (
-            parsed.item.expect("the fixture is not an empty literal"),
-            errors,
-        )
+        (parsed.item, errors)
+    }
+
+    /// The declaration that `text` parses to, with the errors of the parse.
+    fn parsed(
+        text: &str,
+        expected_tokens: &[(IsographSemanticToken, &str)],
+    ) -> (WithSpan<IsoLiteralParse>, Vec<WithSpan<AstError>>) {
+        let (item, errors) = parsed_root(text, expected_tokens);
+        (item.expect("the fixture's declaration parses"), errors)
+    }
+
+    /// The tokens of the declaration of `text`, which does not parse, with the errors of
+    /// the parse.
+    fn unparsed_declaration(
+        text: &str,
+        expected_tokens: &[(IsographSemanticToken, &str)],
+    ) -> (UnparsedChunkItems, Vec<WithSpan<AstError>>) {
+        match parsed_root(text, expected_tokens) {
+            (Err(UnparsedIsoLiteral::Tokens(unparsed)), errors) => (unparsed, errors),
+            (item, _) => panic!("the fixture's declaration does not parse, got {item:?}"),
+        }
+    }
+
+    fn tokens_span(unparsed: &UnparsedChunkItems) -> Span {
+        Span::join(unparsed.0.first().location, unparsed.0.last().location)
+    }
+
+    /// The tokens of the declaration of `parsed`, which did not parse.
+    fn unparsed_tokens(parsed: &ParsedIsoLiteral) -> &UnparsedChunkItems {
+        match parsed.item.reference() {
+            Err(UnparsedIsoLiteral::Tokens(unparsed)) => unparsed,
+            item => panic!("the fixture's declaration does not parse, got {item:?}"),
+        }
+    }
+
+    /// The leaf of `span` in `parsed`, which is not an empty literal.
+    fn resolved(parsed: &ParsedIsoLiteral, span: Span) -> IsographResolutionNode<'_> {
+        resolve_offset(parsed, span).expect("the fixture is not an empty literal")
     }
 
     fn parsed_with_errors(
@@ -427,23 +483,19 @@ mod tests {
         parse.item.reference()
     }
 
-    fn parsed_item(parse: &WithSpan<IsoLiteralParse>) -> Option<&IsoLiteralItem> {
-        first_slot(parse)
-            .item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
+    fn parsed_item(parse: &WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
+        first_slot(parse).item.item.reference()
     }
 
     fn as_entrypoint(parse: &WithSpan<IsoLiteralParse>) -> &EntrypointDeclaration {
-        let item = parsed_item(parse).expect("the fixture's literal parsed an item");
-        match item {
+        match parsed_item(parse) {
             IsoLiteralItem::Entrypoint(declaration) => declaration,
             item => panic!("expected an entrypoint declaration, got {item:?}"),
         }
     }
 
     fn as_selectable(parse: &WithSpan<IsoLiteralParse>) -> &SelectableDeclaration {
-        match parsed_item(parse).expect("the fixture's literal parsed an item") {
+        match parsed_item(parse) {
             IsoLiteralItem::Selectable(declaration) => declaration,
             item => panic!("expected a selectable declaration, got {item:?}"),
         }
@@ -456,23 +508,29 @@ mod tests {
             .expect("the fixture's declaration carries variable definitions")
     }
 
-    fn as_declared(slot: &Slot<VariableDeclaration, UnparsedChunkItems>) -> &VariableDeclaration {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected a declared variable")
+    fn as_declared(
+        slot: &Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &VariableDeclaration {
+        slot.as_ref()
+            .expect("the fixture's variable declaration parses")
+            .item
+            .item
+            .reference()
     }
 
-    fn as_entry(slot: &Slot<ObjectEntry, UnparsedChunkItems>) -> &ObjectEntry {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected an object entry")
+    fn as_entry(
+        slot: &Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &ObjectEntry {
+        slot.as_ref()
+            .expect("the fixture's object entry parses")
+            .item
+            .item
+            .reference()
     }
 
     fn selections(
         selection_set: &WithSpan<SelectionSet>,
-    ) -> &[WithSpan<Slot<Selection, UnparsedChunkItems>>] {
+    ) -> &[WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>] {
         selection_set.item.0.reference()
     }
 
@@ -483,11 +541,14 @@ mod tests {
             .expect("the fixture writes a selection set")
     }
 
-    fn as_selection(slot: &Slot<Selection, UnparsedChunkItems>) -> &Selection {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected a selection")
+    fn as_selection(
+        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &Selection {
+        slot.as_ref()
+            .expect("the fixture's selection parses")
+            .item
+            .item
+            .reference()
     }
 
     fn assert_no_declaration(
@@ -496,11 +557,7 @@ mod tests {
         reason_span: Span,
         expected_tokens: &[(IsographSemanticToken, &str)],
     ) {
-        let (parse, errors) = parsed(text, expected_tokens);
-        assert!(
-            parsed_item(parse.reference()).is_none(),
-            "for literal {text:?}",
-        );
+        let (_, errors) = unparsed_declaration(text, expected_tokens);
         assert!(
             errors
                 .iter()
@@ -568,9 +625,9 @@ mod tests {
     }
 
     #[test]
-    fn empty_literal_is_none_with_empty_literal_error() {
+    fn empty_literal_is_empty_with_empty_literal_error() {
         let parsed = parsed_with_errors("", &[]);
-        assert!(parsed.item.is_none());
+        assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
         assert!(
             parsed
                 .errors
@@ -583,7 +640,11 @@ mod tests {
     fn empty_and_whitespace_only_literals_are_empty_literal_errors() {
         for text in ["", "   ", "\n\n"] {
             let parsed = parsed_with_errors(text, &[]);
-            assert!(parsed.item.is_none(), "for literal {text:?}");
+            assert_eq!(
+                parsed.item,
+                UnparsedIsoLiteral::Empty.wrap_err(),
+                "for literal {text:?}"
+            );
             assert_eq!(
                 parsed.errors,
                 ParseError::Ast(AstError::EmptyLiteral)
@@ -597,7 +658,7 @@ mod tests {
     #[test]
     fn a_comma_before_entrypoint_is_not_skipped() {
         let text = ",entrypoint Query.foo";
-        let (parse, errors) = parsed(
+        let (_, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Content, ","),
@@ -607,7 +668,6 @@ mod tests {
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
             errors,
             expected(DECLARATION_KEYWORD, Found::Token(Comma))
@@ -619,7 +679,7 @@ mod tests {
     #[test]
     fn two_leading_commas_fail_at_the_first() {
         let text = ",,entrypoint Query.foo";
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Content, ","),
@@ -630,7 +690,6 @@ mod tests {
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
             errors,
             expected(DECLARATION_KEYWORD, Found::Token(Comma))
@@ -638,11 +697,7 @@ mod tests {
                 .wrap_vec(),
         );
         assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("both commas and the rest")
-                .location,
+            tokens_span(unparsed.reference()),
             Span::from_usize(0, text.len()),
         );
     }
@@ -650,8 +705,7 @@ mod tests {
     #[test]
     fn a_lone_comma_is_a_failed_declaration() {
         let text = ",";
-        let (parse, errors) = parsed(text, &[(IsographSemanticToken::Content, ",")]);
-        assert!(parsed_item(parse.reference()).is_none());
+        let (_, errors) = unparsed_declaration(text, &[(IsographSemanticToken::Content, ",")]);
         assert_eq!(
             errors,
             expected(DECLARATION_KEYWORD, Found::Token(Comma))
@@ -702,7 +756,7 @@ mod tests {
                 (IsographSemanticToken::FieldName, "foo"),
             ],
         );
-        assert!(parsed.item.is_some());
+        assert!(parsed.item.is_ok());
         assert!(parsed.errors.iter().any(|error| {
             matches!(
                 error.item.reference(),
@@ -801,7 +855,7 @@ mod tests {
     fn entrypoint_name_on_the_next_line_fails_at_the_line_break() {
         let text = "entrypoint\nQuery.foo";
         let keyword_end = span_of(text, "entrypoint").end;
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
@@ -810,7 +864,6 @@ mod tests {
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
             errors,
             expected(token(Identifier), Found::Token(LineBreak),)
@@ -818,11 +871,7 @@ mod tests {
                 .wrap_vec(),
         );
         assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("newline and Query.foo")
-                .location,
+            tokens_span(unparsed.reference()),
             Span::new(keyword_end, text.len() as u32),
         );
     }
@@ -967,7 +1016,7 @@ mod tests {
     #[test]
     fn leftover_dollars_after_entrypoint_are_extra() {
         let text = "entrypoint $ $";
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
@@ -975,12 +1024,7 @@ mod tests {
                 (IsographSemanticToken::Content, "$"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("$ $ is extra");
-        assert_eq!(extra.location, span_of(text, "$ $"));
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ $"));
         assert!(
             errors
                 .iter()
@@ -1017,7 +1061,7 @@ mod tests {
     #[test]
     fn a_failed_form_that_consumed_every_item_still_has_extra() {
         let text = "entrypoint Query.";
-        let (parse, _) = parsed(
+        let (unparsed, _) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
@@ -1025,18 +1069,16 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("the whole contents are extra");
-        assert_eq!(extra.location, span_of(text, "entrypoint Query."));
+        assert_eq!(
+            tokens_span(unparsed.reference()),
+            span_of(text, "entrypoint Query.")
+        );
     }
 
     #[test]
     fn a_failed_form_puts_unread_remainder_in_extra() {
         let text = "entrypoint Foo.$ asdf";
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
@@ -1046,12 +1088,7 @@ mod tests {
                 (IsographSemanticToken::Content, "asdf"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("$ asdf is extra");
-        assert_eq!(extra.location, span_of(text, "$ asdf"));
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ asdf"));
         assert!(errors.iter().any(|error| {
             error.item == expected(token(Identifier), Found::Token(Dollar))
                 && error.location == span_of(text, "$")
@@ -1091,7 +1128,6 @@ mod tests {
             ],
         );
         as_entrypoint(parse.reference());
-        assert!(parsed_item(parse.reference()).is_some());
         assert!(first_slot(parse.reference()).extra.as_ref().is_some());
         assert_eq!(
             errors,
@@ -1214,7 +1250,7 @@ mod tests {
         let items = selections(selection_set_of(as_selectable(parse.reference())));
         assert_eq!(items.len(), 2);
         as_selection(items[0].item.reference());
-        assert!(items[1].item.item.is_none());
+        assert!(items[1].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == expected(
@@ -1495,7 +1531,6 @@ mod tests {
         let gap = Span::new(span_of(text, "foo").end, span_of(text, "bar").start);
         match parse.resolve((), gap) {
             IsographResolutionNode::IsoLiteralSlot(path) => {
-                assert!(path.inner.item.is_some());
                 assert!(path.inner.extra.is_some());
             }
             node => panic!("expected IsoLiteralSlot, got {node:?}"),
@@ -1546,7 +1581,7 @@ mod tests {
     #[test]
     fn positions_inside_a_failed_first_chunk_resolve_through_the_cloned_chunk() {
         let text = "fieldd Query.foo { bar }";
-        let (parse, _) = parsed(
+        let parsed = parsed_with_errors(
             text,
             &[
                 (IsographSemanticToken::Keyword, "fieldd"),
@@ -1558,7 +1593,7 @@ mod tests {
                 (IsographSemanticToken::Bracket, "}"),
             ],
         );
-        match parse.resolve((), span_of(text, "bar")) {
+        match resolved(parsed.reference(), span_of(text, "bar")) {
             IsographResolutionNode::NonBracketToken(token) => {
                 assert_eq!(token.inner.0, NonBracketTokenKind::Identifier);
             }
@@ -1567,9 +1602,9 @@ mod tests {
     }
 
     #[test]
-    fn the_unrecognized_keyword_resolves_as_a_token_in_the_failed_chunk() {
+    fn the_unrecognized_keyword_resolves_to_the_unparsed_tokens_of_the_literal() {
         let text = "fieldd Query.foo { bar }";
-        let (parse, _) = parsed(
+        let parsed = parsed_with_errors(
             text,
             &[
                 (IsographSemanticToken::Keyword, "fieldd"),
@@ -1581,18 +1616,15 @@ mod tests {
                 (IsographSemanticToken::Bracket, "}"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("Query.foo { bar }")
-                .location,
+            tokens_span(unparsed_tokens(parsed.reference())),
             span_of(text, "Query.foo { bar }"),
         );
-        match parse.resolve((), span_of(text, "fieldd")) {
-            IsographResolutionNode::IsoLiteralSlot(_) => {}
-            node => panic!("expected IsoLiteralSlot, got {node:?}"),
+        match resolved(parsed.reference(), span_of(text, "fieldd")) {
+            IsographResolutionNode::UnparsedChunkItems(path) => {
+                assert!(matches!(path.parent, UnparsedChunkItemsParent::IsoLiteral));
+            }
+            node => panic!("expected UnparsedChunkItems, got {node:?}"),
         }
     }
 
@@ -1832,14 +1864,12 @@ mod tests {
     #[test]
     fn a_failed_keyword_that_consumed_every_item_is_extra() {
         let text = "fieldd";
-        let (parse, _) = parsed(text, &[(IsographSemanticToken::Keyword, "fieldd")]);
-        assert!(parsed_item(parse.reference()).is_none());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("fieldd is extra");
-        assert_eq!(extra.location, span_of(text, "fieldd"));
-        match parse.resolve((), span_of(text, "fieldd")) {
+        let parsed = parsed_with_errors(text, &[(IsographSemanticToken::Keyword, "fieldd")]);
+        assert_eq!(
+            tokens_span(unparsed_tokens(parsed.reference())),
+            span_of(text, "fieldd")
+        );
+        match resolved(parsed.reference(), span_of(text, "fieldd")) {
             IsographResolutionNode::NonBracketToken(_) => {}
             node => panic!("expected the leftover token, got {node:?}"),
         }
@@ -1848,14 +1878,12 @@ mod tests {
     #[test]
     fn a_failed_keyword_after_a_consumed_line_break_puts_the_line_break_in_extra() {
         let text = "\nfieldd";
-        let (parse, _) = parsed(text, &[(IsographSemanticToken::Keyword, "fieldd")]);
-        assert!(parsed_item(parse.reference()).is_none());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("newline and fieldd");
-        assert_eq!(extra.location, Span::from_usize(0, text.len()));
-        match parse.resolve((), Span::new(0, 1)) {
+        let parsed = parsed_with_errors(text, &[(IsographSemanticToken::Keyword, "fieldd")]);
+        assert_eq!(
+            tokens_span(unparsed_tokens(parsed.reference())),
+            Span::from_usize(0, text.len())
+        );
+        match resolved(parsed.reference(), Span::new(0, 1)) {
             IsographResolutionNode::NonBracketToken(token) => {
                 assert_eq!(token.inner.0, NonBracketTokenKind::LineBreak);
             }
@@ -3163,8 +3191,8 @@ mod tests {
         match parse.resolve((), span_of(text, "42")) {
             IsographResolutionNode::NonBracketToken(token) => match token.parent {
                 ChunkContentItemParent::Unparsed(unparsed) => match unparsed.parent {
-                    UnparsedChunkItemsParent::SelectionSlot(_) => {}
-                    parent => panic!("expected a selection-slot parent, got {parent:?}"),
+                    UnparsedChunkItemsParent::SelectionSet(_) => {}
+                    parent => panic!("expected a selection-set parent, got {parent:?}"),
                 },
                 parent => panic!("expected an unparsed parent, got {parent:?}"),
             },
@@ -3752,9 +3780,9 @@ mod tests {
                 assert!(matches!(
                     list.0[0]
                         .item
-                        .item
                         .as_ref()
                         .expect("the fixture's first element parsed")
+                        .item
                         .item
                         .value
                         .item,
@@ -3763,9 +3791,9 @@ mod tests {
                 assert!(matches!(
                     list.0[1]
                         .item
-                        .item
                         .as_ref()
                         .expect("the fixture's second element parsed")
+                        .item
                         .item
                         .value
                         .item,
@@ -3952,9 +3980,9 @@ mod tests {
         );
         let variables = variables_of(parse.reference());
         assert_eq!(variables.item.0.len(), 4);
-        assert!(variables.item.0[0].item.item.is_none());
-        assert!(variables.item.0[1].item.item.is_none());
-        assert!(variables.item.0[2].item.item.is_none());
+        assert!(variables.item.0[0].item.is_err());
+        assert!(variables.item.0[1].item.is_err());
+        assert!(variables.item.0[2].item.is_err());
         as_declared(variables.item.0[3].item.reference());
         assert_eq!(errors.len(), 3);
         assert_eq!(errors[0].location, span_of(text, "Int"));
@@ -4407,7 +4435,7 @@ mod tests {
         );
         as_selectable(parse.reference());
         let variables = variables_of(parse.reference());
-        assert!(variables.item.0[0].item.item.is_none());
+        assert!(variables.item.0[0].item.is_err());
         let dollar_end = span_of(text, "$").end;
         assert!(errors.iter().any(|error| {
             error.item == expected(token(Identifier), Found::EndOfChunk)
@@ -4439,7 +4467,7 @@ mod tests {
         );
         as_selectable(parse.reference());
         let variables = variables_of(parse.reference());
-        assert!(variables.item.0[0].item.item.is_none());
+        assert!(variables.item.0[0].item.is_err());
         let eq_end = span_of(text, "=").end;
         assert!(errors.iter().any(|error| {
             error.item == expected(Expectation::Value, Found::EndOfChunk)
@@ -4464,7 +4492,7 @@ mod tests {
             ],
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         let colon_end = span_of(text, ":").end;
         assert!(errors.iter().any(|error| {
             error.item == expected(token(Identifier), Found::EndOfChunk)
@@ -4793,7 +4821,7 @@ mod tests {
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
         assert_eq!(items.len(), 1);
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         let at_end = span_of(text, "@").end;
         assert!(errors.iter().any(|error| {
             error.item == expected(token(Identifier), Found::EndOfChunk)
@@ -4909,16 +4937,20 @@ mod tests {
     }
 
     #[test]
-    fn resolve_offset_of_an_unknown_keyword_is_the_slot() {
+    fn resolve_offset_of_an_unknown_keyword_is_the_unparsed_tokens() {
         let text = "fieldd Query.foo";
         assert_eq!(
             resolved_name(text, span_of(text, "fieldd")),
-            "IsoLiteralSlot".to_owned().wrap_some()
+            "UnparsedChunkItems".to_owned().wrap_some()
+        );
+        assert_eq!(
+            resolved_name(text, span_of(text, "Query")),
+            "NonBracketToken".to_owned().wrap_some()
         );
     }
 
     fn as_entity(parse: &WithSpan<IsoLiteralParse>) -> &EntityDeclaration {
-        match parsed_item(parse).expect("the fixture's literal parsed an item") {
+        match parsed_item(parse) {
             IsoLiteralItem::Entity(declaration) => declaration,
             item => panic!("expected an entity declaration, got {item:?}"),
         }
@@ -4996,29 +5028,22 @@ mod tests {
             Span::new(keyword_end, keyword_end),
             &[(IsographSemanticToken::Keyword, "entity")],
         );
-        let (parse, _) = parsed(text, &[(IsographSemanticToken::Keyword, "entity")]);
-        assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("the keyword is extra")
-                .location,
-            span_of(text, "entity"),
-        );
+        let (unparsed, _) =
+            unparsed_declaration(text, &[(IsographSemanticToken::Keyword, "entity")]);
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "entity"));
     }
 
     #[test]
     fn entity_name_on_the_next_line_fails_at_the_line_break() {
         let text = "entity\nPet";
         let keyword_end = span_of(text, "entity").end;
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
                 (IsographSemanticToken::Content, "Pet"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
             errors,
             expected(token(Identifier), Found::Token(LineBreak))
@@ -5026,11 +5051,7 @@ mod tests {
                 .wrap_vec(),
         );
         assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("the line break and Pet")
-                .location,
+            tokens_span(unparsed.reference()),
             Span::new(keyword_end, text.len() as u32),
         );
     }
@@ -5038,7 +5059,7 @@ mod tests {
     #[test]
     fn a_non_identifier_entity_name_fails_at_that_token() {
         let text = "entity $Pet";
-        let (parse, errors) = parsed(
+        let (unparsed, errors) = unparsed_declaration(
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
@@ -5046,21 +5067,13 @@ mod tests {
                 (IsographSemanticToken::Content, "Pet"),
             ],
         );
-        assert!(parsed_item(parse.reference()).is_none());
         assert_eq!(
             errors,
             expected(token(Identifier), Found::Token(Dollar))
                 .with_span(span_of(text, "$"))
                 .wrap_vec(),
         );
-        assert_eq!(
-            first_slot(parse.reference())
-                .extra
-                .as_ref()
-                .expect("$Pet is extra")
-                .location,
-            span_of(text, "$Pet"),
-        );
+        assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$Pet"),);
     }
 
     #[test]
@@ -5368,9 +5381,7 @@ mod tests {
         let (parse, _) = parsed(text, ENTITY_PET_TOKENS);
         for span in [Span::new(0, 1), Span::new(1, 2)] {
             match parse.resolve((), span) {
-                IsographResolutionNode::IsoLiteralSlot(path) => {
-                    assert!(path.inner.item.is_some());
-                }
+                IsographResolutionNode::IsoLiteralSlot(_) => {}
                 node => panic!("expected IsoLiteralSlot at {span}, got {node:?}"),
             }
         }
@@ -5414,7 +5425,6 @@ mod tests {
         let gap = Span::new(span_of(text, "Pet").end, span_of(text, "extra").start);
         match parse.resolve((), gap) {
             IsographResolutionNode::IsoLiteralSlot(path) => {
-                assert!(path.inner.item.is_some());
                 assert!(path.inner.extra.is_some());
             }
             node => panic!("expected IsoLiteralSlot, got {node:?}"),

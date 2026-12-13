@@ -14,7 +14,8 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariableDeclarationList(
-    #[resolve_field] pub Vec<WithSpan<Slot<VariableDeclaration, UnparsedChunkItems>>>,
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -271,9 +272,15 @@ fn parse_bracket_interior_type(
             cursor.record_leftover_chunk(chunk.item.reference());
         }
     }
-    BracketInteriorType {
-        item: slot.item.item.map(|wrapped| wrapped.item),
-        extra: slot.item.extra,
+    match slot.item {
+        Ok(parsed) => BracketInteriorType {
+            item: parsed.item.item.wrap_some(),
+            extra: parsed.extra,
+        },
+        Err(unparsed) => BracketInteriorType {
+            item: None,
+            extra: unparsed.with_span(slot.location).wrap_some(),
+        },
     }
     .wrap_ok()
 }

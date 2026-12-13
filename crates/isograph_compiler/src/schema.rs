@@ -348,15 +348,15 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
         parsed_iso_literals_in_file(db, client, path.dereference())
             .iter()
             .flatten()
-            .filter_map(move |(extraction, parsed)| {
-                let item = parsed.item.as_ref()?.item.item.as_ref()?;
-                SourceIsoLiteralItem {
+            .filter_map(move |(extraction, parsed)| match parsed.item.reference() {
+                Ok(parse) => SourceIsoLiteralItem {
                     path: path.dereference(),
                     literal_start: extraction.iso_literal_start_index.0 as u32,
-                    item: item.item.reference(),
+                    item: parse.item.item.item.reference(),
                     context: extraction.context.reference(),
                 }
-                .wrap_some()
+                .wrap_some(),
+                Err(_) => None,
             })
     })
 }
@@ -549,6 +549,20 @@ mod tests {
                 "{files:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_declaration_that_does_not_parse_defines_nothing() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`entity Query`) iso(`field Query.a to`) iso(`entity`) iso(`  `)",
+        )]);
+        let key = key("Query", "a");
+        assert!(entity_definitions(db.reference(), CLIENT, key.entity).is_ok());
+        assert_eq!(
+            selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
+            DefinitionsError::Undefined.wrap_err()
+        );
     }
 
     #[test]

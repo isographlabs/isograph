@@ -165,7 +165,7 @@ impl ChunkedLevel {
         parent: &mut ItemCursor<'_>,
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
-    ) -> Vec<WithSpan<Slot<P, UnparsedChunkItems>>> {
+    ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.0
             .iter()
             .map(|chunk| {
@@ -175,7 +175,7 @@ impl ChunkedLevel {
                     leftover,
                     &parse_item,
                 );
-                if slot.item.item.is_some() {
+                if slot.item.is_ok() {
                     parent
                         .tokens()
                         .push(WithGenericLocation::new(IsographSemanticToken::Comma, None));
@@ -195,32 +195,31 @@ pub struct UnparsedChunkItems(
     pub NonEmpty<WithSpan<ChunkContentItem>>,
 );
 
+/// Where unparsed tokens sit. A `*Slot` variant is the leftover of a parsed item. Every
+/// other variant but `ListTypeAnnotation` is the container of a chunk that did not parse.
+/// `ListTypeAnnotation` is a list type whose interior has leftover or did not parse.
 #[derive(Debug, derive_more::From)]
 pub enum UnparsedChunkItemsParent<'a> {
+    #[from(skip)]
+    IsoLiteral,
     IsoLiteralSlot(IsoLiteralParsePath<'a>),
+    ArgumentList(ArgumentListPath<'a>),
     ArgumentSlot(ArgumentSlotPath<'a>),
+    ObjectLiteral(ObjectLiteralPath<'a>),
     ObjectEntrySlot(ObjectEntrySlotPath<'a>),
+    SelectionSet(SelectionSetPath<'a>),
     SelectionSlot(SelectionSlotPath<'a>),
+    VariableDeclarationList(VariableDeclarationListPath<'a>),
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
-    ListTypeAnnotation(ListTypeAnnotationPath<'a>),
+    ListLiteral(ListLiteralPath<'a>),
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    ListTypeAnnotation(ListTypeAnnotationPath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
     PositionResolutionPath<&'a UnparsedChunkItems, UnparsedChunkItemsParent<'a>>;
 
-/// One parse attempt: an item plus leftover tokens in the same chunk.
-///
-/// `resolve` receives the list parent (`()` at the root, later
-/// `SelectionSetPath` from a second pin).
-/// Walk, given that parent:
-/// - Position in `item`: bare `#[resolve_field]` passes `self.path(parent)`, a path
-///   to this `Slot`. `T::Parent` is that path. `Slot` is a path segment.
-/// - Position in `extra`: `#[parent_from]` converts the slot path
-///   into leftover's parent enum.
-/// - Position in the slot span but in neither field: `on_unmatched_span = from_path`
-///   returns `self.path(parent).to()`. Each pin’s `From` builds that pin’s
-///   `ResolvedNode` variant (`IsoLiteralSlot`, `ArgumentSlot`, `ObjectEntrySlot`).
+/// A parsed item and the tokens of the same chunk that the item did not read.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(
     resolved_node = IsographResolutionNode<'a>,
@@ -235,21 +234,35 @@ pub type UnparsedChunkItemsPath<'a> =
     ]
 )]
 pub struct Slot<T, E> {
-    /// `Some` when the form parsed.
     #[resolve_field]
-    pub item: Option<WithSpan<T>>,
-    /// Unread or failed tokens after the item. Span is tight to those tokens.
+    #[parent_from]
+    pub item: WithSpan<T>,
+    /// Unread tokens after the item. Span is tight to those tokens.
     #[resolve_field]
     #[parent_from]
     pub extra: Option<WithSpan<E>>,
 }
 
+/// The item of every slot, in source order. `Err` holds the tokens of the first slot that
+/// did not parse.
+pub fn every_item<T, E>(
+    slots: &[WithSpan<Result<Slot<T, E>, E>>],
+) -> Result<Vec<&WithSpan<T>>, &E> {
+    slots
+        .iter()
+        .map(|slot| slot.item.as_ref().map(|parsed| parsed.item.reference()))
+        .collect()
+}
+
 /// The item of each slot that parsed, in source order. A slot that did not parse
 /// contributes nothing.
 pub fn items_that_parsed<T, E>(
-    slots: &[WithSpan<Slot<T, E>>],
+    slots: &[WithSpan<Result<Slot<T, E>, E>>],
 ) -> impl Iterator<Item = &WithSpan<T>> {
-    slots.iter().filter_map(|slot| slot.item.item.as_ref())
+    slots
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .map(|parsed| parsed.item.reference())
 }
 
 fn separator_as_content(token: WithSpan<SeparatorToken>) -> WithSpan<ChunkContentItem> {
@@ -360,9 +373,8 @@ pub(crate) fn parse_stream<'a, P>(
     leftover: Expectation,
     parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,
-) -> WithSpan<Slot<P, UnparsedChunkItems>> {
-    let result = stream.cursor().spanning(parse);
-    let slot = match result {
+) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
+    match stream.cursor().spanning(parse) {
         Ok(item) => {
             let extra = match stream.remaining_contents() {
                 None => None,
@@ -376,39 +388,28 @@ pub(crate) fn parse_stream<'a, P>(
                     );
                     let leftover_span =
                         Span::join(remaining.first().location, remaining.last().location);
-                    UnparsedChunkItems(remaining)
-                        .with_span(leftover_span)
-                        .wrap_some()
+                    let extra = UnparsedChunkItems(remaining);
+                    record_leftover_extra(stream.tokens(), extra.reference());
+                    extra.with_span(leftover_span).wrap_some()
                 }
             };
             let location = match extra.as_ref() {
                 None => item.location,
                 Some(extra) => Span::join(item.location, extra.location),
             };
-            Slot {
-                item: item.wrap_some(),
-                extra,
-            }
-            .with_span(location)
+            Slot { item, extra }.wrap_ok().with_span(location)
         }
         Err(reason) => {
             stream.cursor().report_error(reason);
-            let extra = match stream.remaining_contents() {
+            let unparsed = UnparsedChunkItems(match stream.remaining_contents() {
                 Some(remaining) => remaining,
                 None => failed_extra(),
-            };
-            let location = Span::join(extra.first().location, extra.last().location);
-            Slot {
-                item: None,
-                extra: UnparsedChunkItems(extra).with_span(location).wrap_some(),
-            }
-            .with_span(location)
+            });
+            let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
+            record_leftover_extra(stream.tokens(), unparsed.reference());
+            unparsed.wrap_err().with_span(location)
         }
-    };
-    if let Some(extra) = slot.item.extra.as_ref() {
-        record_leftover_extra(stream.tokens(), extra.item.reference());
     }
-    slot
 }
 
 pub(crate) fn parse_one_chunk<'a, P>(
@@ -416,22 +417,30 @@ pub(crate) fn parse_one_chunk<'a, P>(
     mut stream: ChunkStream<'a>,
     leftover: Expectation,
     parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
-) -> WithSpan<Slot<P, UnparsedChunkItems>> {
-    let mut slot = parse_stream(&mut stream, leftover, parse, || chunk.item.contents.clone());
+) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
+    let slot = parse_stream(&mut stream, leftover, parse, || chunk.item.contents.clone());
     match leftover {
         Expectation::Separator(_) => slot,
-        _ => match slot.item.item.as_ref() {
-            None => slot,
-            Some(_) => {
-                slot.item.extra = extra_plus_trailing_separator(
-                    slot.item.extra,
+        _ => match slot.item {
+            Err(unparsed) => unparsed.wrap_err().with_span(slot.location),
+            Ok(parsed) => {
+                let extra = extra_plus_trailing_separator(
+                    parsed.extra,
                     chunk.item.trailing_separator.as_ref(),
                 );
-                if let Some(extra) = slot.item.extra.as_ref() {
-                    slot.location = Span::join(slot.location, extra.location);
-                    record_leftover_extra(stream.tokens(), extra.item.reference());
+                let location = match extra.as_ref() {
+                    None => slot.location,
+                    Some(extra) => {
+                        record_leftover_extra(stream.tokens(), extra.item.reference());
+                        Span::join(slot.location, extra.location)
+                    }
+                };
+                Slot {
+                    item: parsed.item,
+                    extra,
                 }
-                slot
+                .wrap_ok()
+                .with_span(location)
             }
         },
     }
@@ -618,7 +627,7 @@ mod tests {
         NonBracketTokenKind,
         chunk_stream::ItemCursor,
         match_brackets,
-        parsed_items::{ParsedItems, parsed_items, span_of},
+        parsed_items::{ParsedItems, as_parsed, parsed_items, span_of},
         tokenize,
     };
     use BracketKind::Brace;
@@ -1369,15 +1378,15 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 2);
         assert_eq!(
-            items[0].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
         assert_eq!(
-            items[1].item.item.as_ref().map(|item| item.item),
-            span_of(text, "bar").wrap_some(),
+            items[1].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "bar").wrap_ok(),
         );
-        assert!(items[0].item.extra.is_none());
-        assert!(items[1].item.extra.is_none());
+        assert!(as_parsed(items[0].item.reference()).extra.is_none());
+        assert!(as_parsed(items[1].item.reference()).extra.is_none());
     }
 
     #[test]
@@ -1389,10 +1398,10 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
-            items[0].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
-        assert!(items[0].item.extra.is_none());
+        assert!(as_parsed(items[0].item.reference()).extra.is_none());
     }
 
     #[test]
@@ -1408,10 +1417,10 @@ mod tests {
         assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
-            items[0].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
-        assert!(items[0].item.extra.as_ref().is_some());
+        assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert_eq!(
             errors,
             expected(
@@ -1424,7 +1433,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_list_chunk_is_none_and_the_next_chunk_still_parses() {
+    fn a_failed_list_chunk_is_err_and_the_next_chunk_still_parses() {
         let text = ".\nfoo";
         let (items, errors, comma_errors) = parsed_each(
             text,
@@ -1435,11 +1444,10 @@ mod tests {
         );
         assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 2);
-        assert!(items[0].item.item.is_none());
-        assert!(items[0].item.extra.as_ref().is_some());
+        assert!(items[0].item.is_err());
         assert_eq!(
-            items[1].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[1].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
         assert!(errors.iter().any(|error| {
             error.item == expected(Expectation::Token(Identifier), Found::Token(Period))
@@ -1461,12 +1469,12 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 2);
         assert_eq!(
-            items[0].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
         assert_eq!(
-            items[1].item.item.as_ref().map(|item| item.item),
-            span_of(text, "bar").wrap_some(),
+            items[1].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "bar").wrap_ok(),
         );
     }
 
@@ -1479,8 +1487,8 @@ mod tests {
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
-            items[0].item.item.as_ref().map(|item| item.item),
-            span_of(text, "foo").wrap_some(),
+            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            span_of(text, "foo").wrap_ok(),
         );
     }
 
@@ -1516,5 +1524,55 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![span_of(text, "foo"), span_of(text, "bar")],
         );
+    }
+
+    #[test]
+    fn every_item_of_an_empty_list_is_an_empty_list() {
+        let (items, _, _) = parsed_each("", &[]);
+        assert_eq!(every_item(items.reference()), vec![].wrap_ok());
+    }
+
+    #[test]
+    fn every_item_of_a_list_whose_only_slot_failed_is_the_tokens_of_that_slot() {
+        let text = ".";
+        let (items, _, _) = parsed_each(text, &[(IsographSemanticToken::Content, ".")]);
+        let unparsed = every_item(items.reference()).expect_err("the fixture's one slot fails");
+        assert_eq!(unparsed.0.len(), 1);
+        assert_eq!(unparsed.0.first().location, span_of(text, "."));
+    }
+
+    #[test]
+    fn every_item_of_a_list_that_parsed_is_every_item_in_source_order() {
+        let text = "foo\nbar baz";
+        let (items, _, _) = parsed_each(
+            text,
+            &[
+                (IsographSemanticToken::FieldName, "foo"),
+                (IsographSemanticToken::FieldName, "bar"),
+                (IsographSemanticToken::Content, "baz"),
+            ],
+        );
+        assert_eq!(
+            every_item(items.reference())
+                .map(|items| items.into_iter().map(|item| item.item).collect::<Vec<_>>()),
+            vec![span_of(text, "foo"), span_of(text, "bar")].wrap_ok(),
+        );
+    }
+
+    #[test]
+    fn every_item_of_a_list_with_failed_slots_is_the_tokens_of_the_first() {
+        let text = "foo\n.\nbar\n$";
+        let (items, _, _) = parsed_each(
+            text,
+            &[
+                (IsographSemanticToken::FieldName, "foo"),
+                (IsographSemanticToken::Content, "."),
+                (IsographSemanticToken::FieldName, "bar"),
+                (IsographSemanticToken::Content, "$"),
+            ],
+        );
+        assert_eq!(items.len(), 4);
+        let unparsed = every_item(items.reference()).expect_err("two of the fixture's slots fail");
+        assert_eq!(unparsed.0.first().location, span_of(text, "."));
     }
 }

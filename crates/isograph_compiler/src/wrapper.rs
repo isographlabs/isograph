@@ -87,11 +87,10 @@ mod tests {
     /// The wrapper of the `to` clause of `field Pet.owner to <to> { id }`.
     fn wrapper_of_to(to: &str) -> Option<Wrapper<EntityName>> {
         let parsed = parse_iso_literal(&format!("field Pet.owner to {to} {{ id }}"));
-        let Some(IsoLiteralItem::Selectable(declaration)) = parsed
+        let Ok(IsoLiteralItem::Selectable(declaration)) = parsed
             .item
             .as_ref()
-            .and_then(|item| item.item.item.as_ref())
-            .map(|item| item.item.reference())
+            .map(|parse| parse.item.item.item.reference())
         else {
             panic!("the fixture parses to a field declaration");
         };

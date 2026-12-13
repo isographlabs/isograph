@@ -669,6 +669,29 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_declaration_that_does_not_parse_has_no_validation_errors() {
+        for contents in [
+            "iso(`field Ownr.x to`)",
+            "iso(`entrypoint Ownr.`)",
+            "iso(`  `)",
+        ] {
+            assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
+            let db = db_with(&[("src/a.ts", contents)]);
+            assert!(
+                !isograph_compiler::iso_literal_parse_errors_in_file(
+                    &db,
+                    client(),
+                    path("src/a.ts")
+                )
+                .as_ref()
+                .expect("the test inserted src/a.ts")
+                .is_empty(),
+                "{contents:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_directive_on_an_entrypoint_is_an_error_on_the_directive_list() {
         let errors = errors_in("iso(`entrypoint Query.Page @loadable`)", &[]);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());

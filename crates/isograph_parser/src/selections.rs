@@ -12,7 +12,10 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct SelectionSet(#[resolve_field] pub Vec<WithSpan<Slot<Selection, UnparsedChunkItems>>>);
+pub struct SelectionSet(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -113,11 +116,11 @@ mod tests {
     use super::*;
     use crate::{
         AstError, Found, IsographSemanticToken, NonBracketTokenKind, OpenBracket,
-        parsed_items::{parsed_items, span_of},
+        parsed_items::{as_parsed, parsed_items, span_of},
     };
 
     type ParsedSelections = (
-        Vec<WithSpan<Slot<Selection, UnparsedChunkItems>>>,
+        Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
@@ -135,11 +138,14 @@ mod tests {
         (items, errors)
     }
 
-    fn as_selection(slot: &Slot<Selection, UnparsedChunkItems>) -> &Selection {
-        slot.item
-            .as_ref()
-            .map(|wrapped| wrapped.item.reference())
-            .expect("expected a selection")
+    fn as_selection(
+        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &Selection {
+        slot.as_ref()
+            .expect("the fixture's selection parses")
+            .item
+            .item
+            .reference()
     }
 
     #[test]
@@ -347,8 +353,7 @@ mod tests {
             as_selection(items[0].item.reference()).name.location,
             span_of(text, "bar")
         );
-        assert!(items[1].item.item.is_none());
-        assert!(items[1].item.extra.is_some());
+        assert!(items[1].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -400,7 +405,7 @@ mod tests {
             as_selection(items[0].item.reference()).name.location,
             span_of(text, "bar")
         );
-        assert!(items[0].item.extra.is_some());
+        assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
@@ -427,7 +432,7 @@ mod tests {
                 (IsographSemanticToken::Content, "UserAvatar"),
             ],
         );
-        assert!(items[0].item.item.is_none());
+        assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(
