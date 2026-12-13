@@ -1,18 +1,12 @@
 use prelude::Postfix;
 
-/// An iterator wrapper whose peek is scoped: [`peek`](SafePeekable::peek) returns a
-/// guard holding the next item, [`view`](Peek::view) lends that item,
-/// [`commit`](Peek::commit) consumes and returns it, and dropping the guard leaves the
-/// iterator where `peek` found it. The guard's lifetime is `peek`'s borrow of the
-/// wrapper, so it is the only handle that can advance the iterator while it lives.
+/// An iterator whose `peek` returns a guard. [`Peek::commit`] consumes the peeked item.
+/// Dropping the guard leaves the peeked item as the next item.
 pub struct SafePeekable<I: Iterator> {
     iter: I,
-    /// The item `peek` pulled out of `iter` and no guard has committed: the next item,
-    /// ahead of everything still in `iter`.
     peeked: Option<I::Item>,
 }
 
-/// The adapter that builds a [`SafePeekable`], in `std`'s `.peekable()` spelling.
 pub trait IntoSafePeekable: Iterator + Sized {
     fn safe_peekable(self) -> SafePeekable<Self>;
 }
@@ -27,8 +21,6 @@ impl<I: Iterator> IntoSafePeekable for I {
 }
 
 impl<I: Iterator> SafePeekable<I> {
-    /// The next item, in a guard. Dropping the guard leaves the item as the next item;
-    /// [`commit`](Peek::commit) consumes it.
     pub fn peek(&mut self) -> Option<Peek<'_, I::Item>> {
         if self.peeked.is_none() {
             self.peeked = self.iter.next();
@@ -57,7 +49,6 @@ impl<I: Iterator> Iterator for SafePeekable<I> {
     }
 }
 
-/// The guard for one peeked item.
 pub struct Peek<'a, T>(&'a mut Option<T>);
 
 impl<T> Peek<'_, T> {
