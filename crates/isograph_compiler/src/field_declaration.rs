@@ -6,7 +6,9 @@ use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, Selectio
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
+use crate::schema::{
+    DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
+};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The one `field` declaration of a client field or pointer, with its source file and its
@@ -41,19 +43,19 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
-    match Definitions::count(declarations) {
-        Definitions::Unique(declaration) => declaration.wrap_ok(),
-        Definitions::Undefined => Diagnostic::new(
-            format!("Field `{parent_entity_name}.{selectable_name}` is not defined."),
+    unique_definition(declarations).map_err(|error| {
+        Diagnostic::new(
+            match error {
+                DefinitionsError::Undefined => {
+                    format!("Field `{parent_entity_name}.{selectable_name}` is not defined.")
+                }
+                DefinitionsError::Duplicated => format!(
+                    "Field `{parent_entity_name}.{selectable_name}` is defined more than once."
+                ),
+            },
             None,
         )
-        .wrap_err(),
-        Definitions::Duplicated => Diagnostic::new(
-            format!("Field `{parent_entity_name}.{selectable_name}` is defined more than once."),
-            None,
-        )
-        .wrap_err(),
-    }
+    })
 }
 
 /// A selection set as one reader wrote it, in written order, without spans. No selection in
