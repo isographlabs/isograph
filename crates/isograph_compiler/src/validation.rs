@@ -621,7 +621,8 @@ fn value_errors<'a>(
 }
 
 /// The variables of the `field` declaration `field` that have no default and that `selection`
-/// does not pass, in declaration order. Empty when the declaration cannot be read.
+/// does not pass, in declaration order. Empty when the declaration cannot be read, and when an
+/// argument of `selection` did not parse.
 fn missing_field_arguments<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -640,20 +641,29 @@ fn missing_field_arguments<'a, TProfile: CompilationProfile>(
     .ok()
     .into_iter()
     .flat_map(move |declaration| {
-        let passed = selection
+        selection
             .arguments
-            .iter()
-            .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
-            .map(|argument| argument.item.name.item.0.lookup())
-            .collect::<Vec<&str>>();
-        declaration
-            .declaration
-            .variable_definitions
-            .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .filter(|variable| variable.item.default_value.is_none())
-            .map(|variable| variable.item.name.item.0.item.0)
-            .filter(move |name| !passed.contains(&name.lookup()))
-            .map(move |variable| MissingFieldArgument { field, variable })
+            .as_ref()
+            .map_or_else(
+                || Vec::new().wrap_ok(),
+                |arguments| every_item(arguments.item.0.reference()),
+            )
+            .ok()
+            .into_iter()
+            .flat_map(move |passed| {
+                declaration
+                    .declaration
+                    .variable_definitions
+                    .iter()
+                    .flat_map(|list| items_that_parsed(list.item.0.reference()))
+                    .filter(|variable| variable.item.default_value.is_none())
+                    .map(|variable| variable.item.name.item.0.item.0)
+                    .filter(move |name| {
+                        passed
+                            .iter()
+                            .all(|argument| argument.item.name.item.0.lookup() != name.lookup())
+                    })
+                    .map(move |variable| MissingFieldArgument { field, variable })
+            })
     })
 }
