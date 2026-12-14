@@ -345,7 +345,7 @@ fn the_log_contains_the_config_path() {
         (log.contains("isograph daemon up")
             && log.contains(path_in_log.reference())
             && log.contains("\"port\":"))
-        .then_some(())
+        .to_option()
     });
     let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
@@ -355,7 +355,7 @@ fn the_log_contains_the_config_path() {
         stdout(sent.reference()),
         stderr(sent.reference())
     );
-    poll(|| daemon.log_text().contains("hello world").then_some(()));
+    poll(|| daemon.log_text().contains("hello world").to_option());
     assert!(!frame.exists(), "send deletes --file");
 }
 
@@ -413,12 +413,7 @@ fn send_with_the_daemon_stopped_fails() {
 #[test]
 fn send_of_not_json_fails() {
     let daemon = Daemon::start();
-    poll(|| {
-        daemon
-            .log_text()
-            .contains("isograph daemon up")
-            .then_some(())
-    });
+    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     let frame = write_frame(daemon.dir.path(), "not json\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(!sent.status.success());
@@ -430,12 +425,7 @@ fn send_of_not_json_fails() {
 #[test]
 fn send_of_unknown_kind_fails() {
     let daemon = Daemon::start();
-    poll(|| {
-        daemon
-            .log_text()
-            .contains("isograph daemon up")
-            .then_some(())
-    });
+    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     let frame = write_frame(daemon.dir.path(), "{\"kind\":\"Nope\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(!sent.status.success());
@@ -648,12 +638,7 @@ fn lsp_stdio_flag_is_ignored() {
 #[test]
 fn stop_after_send_exits_without_force() {
     let daemon = Daemon::start();
-    poll(|| {
-        daemon
-            .log_text()
-            .contains("isograph daemon up")
-            .then_some(())
-    });
+    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
@@ -662,7 +647,7 @@ fn stop_after_send_exits_without_force() {
         stdout(sent.reference()),
         stderr(sent.reference())
     );
-    poll(|| daemon.log_text().contains("hello world").then_some(()));
+    poll(|| daemon.log_text().contains("hello world").to_option());
     let stopped = daemon.isograph(STOP);
     assert!(
         stopped.status.success(),
@@ -670,8 +655,8 @@ fn stop_after_send_exits_without_force() {
         stdout(stopped.reference()),
         stderr(stopped.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
-    poll(|| daemon.log_text().contains("kill: exiting").then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    poll(|| daemon.log_text().contains("kill: exiting").to_option());
     #[cfg(windows)]
     assert!(!daemon.log_text().contains("SIGTERM: quitting"));
     #[cfg(not(windows))]
@@ -681,12 +666,7 @@ fn stop_after_send_exits_without_force() {
 #[test]
 fn two_sends_then_stop_exits_without_force() {
     let daemon = Daemon::start();
-    poll(|| {
-        daemon
-            .log_text()
-            .contains("isograph daemon up")
-            .then_some(())
-    });
+    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     for _ in 0..2 {
         let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
         let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
@@ -697,7 +677,7 @@ fn two_sends_then_stop_exits_without_force() {
             stderr(sent.reference())
         );
     }
-    poll(|| daemon.log_text().contains("hello world").then_some(()));
+    poll(|| daemon.log_text().contains("hello world").to_option());
     let stopped = daemon.isograph(STOP);
     assert!(
         stopped.status.success(),
@@ -705,8 +685,8 @@ fn two_sends_then_stop_exits_without_force() {
         stdout(stopped.reference()),
         stderr(stopped.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
-    poll(|| daemon.log_text().contains("kill: exiting").then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    poll(|| daemon.log_text().contains("kill: exiting").to_option());
     #[cfg(windows)]
     assert!(!daemon.log_text().contains("SIGTERM: quitting"));
     #[cfg(not(windows))]
@@ -718,12 +698,7 @@ fn truncated_body_does_not_kill_the_daemon() {
     use std::io::Write;
 
     let daemon = Daemon::start();
-    poll(|| {
-        daemon
-            .log_text()
-            .contains("isograph daemon up")
-            .then_some(())
-    });
+    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     let port = daemon_port(daemon.reference());
     {
         let mut stream = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
@@ -740,7 +715,7 @@ fn truncated_body_does_not_kill_the_daemon() {
         stdout(sent.reference()),
         stderr(sent.reference())
     );
-    poll(|| daemon.log_text().contains("hello world").then_some(()));
+    poll(|| daemon.log_text().contains("hello world").to_option());
 }
 
 #[test]
@@ -754,8 +729,8 @@ fn stop_then_status_reports_not_running() {
         stdout(stopped.reference()),
         stderr(stopped.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
-    poll(|| daemon.log_text().contains("kill: exiting").then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    poll(|| daemon.log_text().contains("kill: exiting").to_option());
     #[cfg(windows)]
     assert!(!daemon.log_text().contains("SIGTERM: quitting"));
     #[cfg(not(windows))]
@@ -773,8 +748,8 @@ fn send_of_quit_then_status_reports_not_running() {
         stdout(sent.reference()),
         stderr(sent.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
-    poll(|| daemon.log_text().contains("kill: exiting").then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    poll(|| daemon.log_text().contains("kill: exiting").to_option());
     assert!(!daemon.log_text().contains("SIGTERM: quitting"));
 }
 
@@ -782,7 +757,7 @@ fn send_of_quit_then_status_reports_not_running() {
 fn stop_when_not_running_exits_0() {
     let daemon = Daemon::start();
     assert!(daemon.isograph(STOP).status.success());
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
     let again = daemon.isograph(STOP);
     assert!(
         again.status.success(),
@@ -818,7 +793,7 @@ fn stop_with_no_port_exits_1_and_force_destroys() {
         stdout(forced.reference()),
         stderr(forced.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).then_some(()));
+    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
 }
 
 #[test]
@@ -837,7 +812,7 @@ fn watch_of_empty_source_files_logs_scan_finished() {
     let daemon = Daemon::start_watch("{\"source_files\":[]}\n");
     poll(|| {
         let log = daemon.log_text();
-        (log.contains("scan finished") && log.contains("isograph daemon up")).then_some(())
+        (log.contains("scan finished") && log.contains("isograph daemon up")).to_option()
     });
 }
 
@@ -869,7 +844,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
     };
     poll(|| {
         let log = daemon.log_text();
-        (log.contains("disk present") && log.contains("Home.ts")).then_some(())
+        (log.contains("disk present") && log.contains("Home.ts")).to_option()
     });
     let src = daemon.dir.path().join("src");
     std::fs::write(
@@ -877,7 +852,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         "export const Other = iso(`entrypoint Query.Other`)\n",
     )
     .expect("a test can write Other.ts");
-    poll(|| daemon.log_text().contains("Other.ts").then_some(()));
+    poll(|| daemon.log_text().contains("Other.ts").to_option());
     std::fs::write(src.join("skip.rs"), "fn skip() {}\n").expect("a test can write skip.rs");
     std::fs::write(
         src.join("Home.test.ts"),
@@ -892,7 +867,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
     .expect("a test can write Later.ts");
     let log = poll(|| {
         let log = daemon.log_text();
-        log.contains("Later.ts").then_some(log)
+        log.contains("Later.ts").to_option().map(|()| log)
     });
     assert!(!log.contains("skip.rs"), "skip.rs should not intern: {log}");
     assert!(

@@ -3,4 +3,6 @@ disallowed-methods = [
   { path = "prelude::Postfix::dbg" },
   { path = "prelude::Postfix::dbg_with_note" },
   { path = "prelude::Postfix::note_do_not_commit" },
+  { path = "bool::then", reason = "write an `if`, or `.to_option().map(|()| ..)`" },
+  { path = "bool::then_some", reason = "write an `if`, or `.to_option().map(|()| ..)`" },
 ]

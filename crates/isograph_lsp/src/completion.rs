@@ -133,11 +133,12 @@ fn completion_items<TProfile: CompilationProfile>(
         .ok()?
         .iter()
         .filter_map(|selectable| match selectable {
-            Ok(selectable) => {
-                (!selected.contains(&selectable.name)).then(|| completion_item(selectable))
-            }
+            Ok(selectable) => (!selected.contains(&selectable.name))
+                .to_option()
+                .map(|()| completion_item(selectable)),
             Err(DuplicateSelectableError(key)) => (!selected.contains(&key.selectable))
-                .then(|| duplicated_completion_item(key.selectable)),
+                .to_option()
+                .map(|()| duplicated_completion_item(key.selectable)),
         })
         .collect::<Vec<_>>()
         .wrap_some()

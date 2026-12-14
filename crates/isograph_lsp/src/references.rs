@@ -83,5 +83,7 @@ fn references_in_file_to<TProfile: CompilationProfile>(
         .filter(|reference| reference.item == target)
         .map(|reference| line_index.range(reference.location))
         .collect::<Vec<_>>();
-    (!ranges.is_empty()).then_some(ReferencesInFile { path, ranges })
+    (!ranges.is_empty())
+        .to_option()
+        .map(|()| ReferencesInFile { path, ranges })
 }

@@ -642,7 +642,7 @@ fn gone_path(path: &Path) -> Result<Option<PathBuf>, UnreadableFileError> {
     let path = match path.canonicalize() {
         Ok(path) => path.wrap_some(),
         Err(error) => match read_file_error(path, error) {
-            ReadFileError::NotFound(path) => path.is_absolute().then_some(path),
+            ReadFileError::NotFound(path) => path.is_absolute().to_option().map(|()| path),
             ReadFileError::Unreadable(error) => return error.wrap_err(),
         },
     };

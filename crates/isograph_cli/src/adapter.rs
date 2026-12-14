@@ -108,7 +108,8 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
                 params
                     .context
                     .include_declaration
-                    .then_some(references.declaration),
+                    .to_option()
+                    .map(|()| references.declaration),
                 references.references,
             ),
             isograph_lsp::ReferencesUnderCursor::NoTarget => Vec::new().wrap_ok(),
@@ -496,7 +497,9 @@ pub(crate) mod tests {
             .find_map(|(index, ch)| {
                 let here = utf16;
                 utf16 += ch.len_utf16() as u32;
-                (here >= position.character).then_some(line.start + index)
+                (here >= position.character)
+                    .to_option()
+                    .map(|()| line.start + index)
             })
             .unwrap_or(line.end)
     }

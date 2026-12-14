@@ -275,7 +275,7 @@ impl Collector<'_> {
     fn enter_fn(&mut self, name: &str) -> CtorCheck {
         let next = if matches!(
             name,
-            "wrap_ok" | "wrap_err" | "wrap_some" | "boxed" | "wrap_vec" | "to"
+            "wrap_ok" | "wrap_err" | "wrap_some" | "boxed" | "wrap_vec" | "to" | "to_option"
         ) {
             CtorCheck::InWrapImpl
         } else {

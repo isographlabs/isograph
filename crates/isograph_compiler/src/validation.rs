@@ -355,7 +355,8 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
                 .as_ref()
                 .unwrap_or(selection.item.name.reference());
             (!seen.insert(name.item.0))
-                .then(|| {
+                .to_option()
+                .map(|()| {
                     ValidationError::DuplicateResponseName(DuplicateResponseName(name.item.0))
                         .with_span(name.location)
                 })
@@ -533,9 +534,11 @@ fn argument_value_errors(
         .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
         .flat_map(|argument| {
             let expected = declared.0.iter().find_map(|(name, type_)| {
-                (name.lookup() == argument.item.name.item.0.lookup())
-                    .then_some(type_.as_ref())
-                    .flatten()
+                if name.lookup() == argument.item.name.item.0.lookup() {
+                    type_.as_ref()
+                } else {
+                    None
+                }
             });
             expected.into_iter().flat_map(|expected| {
                 value_errors(scope.reference(), argument.item.value.reference(), expected)

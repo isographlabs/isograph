@@ -242,15 +242,16 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     entity_named(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => {
-                (declaration.parent_type.item.0 == entity_name).then(|| {
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+                == entity_name)
+                .to_option()
+                .map(|()| {
                     selectable_of_declaration(
                         source_item.path,
                         source_item.literal_start,
                         declaration,
                     )
-                })
-            }
+                }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
     source
@@ -286,8 +287,9 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
 ) -> Vec<Entity> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entity(declaration) => {
-                (declaration.name.item.0 == entity_name).then(|| Entity {
+            IsoLiteralItem::Entity(declaration) => (declaration.name.item.0 == entity_name)
+                .to_option()
+                .map(|()| Entity {
                     name: entity_name,
                     definition: DefinitionLocation {
                         path: source_item.path,
@@ -296,8 +298,7 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
                             .location
                             .with_offset(source_item.literal_start),
                     },
-                })
-            }
+                }),
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         })
         .collect()
@@ -317,7 +318,8 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
                 == entity_name
                 && declaration.name.item.0 == selectable_name)
-                .then(|| {
+                .to_option()
+                .map(|()| {
                     selectable_of_declaration(
                         source_item.path,
                         source_item.literal_start,

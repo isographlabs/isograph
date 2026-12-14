@@ -114,9 +114,9 @@ impl LineIndex {
         );
         match walked {
             ControlFlow::Break(offset) => offset,
-            ControlFlow::Continue((offset, remaining)) => {
-                (remaining <= line_end - offset).then(|| offset + remaining)
-            }
+            ControlFlow::Continue((offset, remaining)) => (remaining <= line_end - offset)
+                .to_option()
+                .map(|()| offset + remaining),
         }
     }
 }

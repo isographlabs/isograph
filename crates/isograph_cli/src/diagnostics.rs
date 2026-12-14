@@ -111,7 +111,9 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         })
         .filter_map(|(path, diagnostics)| {
             let diagnostics = diagnostics.as_ref()?;
-            (!diagnostics.is_empty()).then(|| (path, diagnostics.clone()))
+            (!diagnostics.is_empty())
+                .to_option()
+                .map(|()| (path, diagnostics.clone()))
         })
         .collect()
 }

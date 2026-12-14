@@ -27,6 +27,15 @@ where
         Box::new(self)
     }
 
+    /// `Some(())` when `self` is `true`, and `None` when it is `false`.
+    #[inline(always)]
+    fn to_option(self) -> Option<()>
+    where
+        Self: Into<bool>,
+    {
+        if self.into() { Some(()) } else { None }
+    }
+
     #[inline(always)]
     fn to<T>(self) -> T
     where

@@ -203,7 +203,7 @@ impl<'a> LineCursor<'a> {
         let end = self
             .current_line_break()
             .map_or(span.end, |line_break| span.end.min(line_break.start));
-        (start < end).then(|| Piece {
+        (start < end).to_option().map(|()| Piece {
             line: self.line,
             line_start: self.line_start,
             span: Span::new(start, end),
