@@ -1,5 +1,3 @@
-//! Formats the text `swc::print` writes with dprint.
-
 use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
@@ -10,7 +8,7 @@ use dprint_plugin_typescript::configuration::{
 use dprint_plugin_typescript::{FormatTextOptions, format_text};
 use isograph_compiler::ArtifactPath;
 
-/// The repo's `.prettierrc.json` as dprint settings.
+/// These settings mirror the repo's `.prettierrc.json`.
 pub(crate) fn configuration() -> Configuration {
     ConfigurationBuilder::new()
         .line_width(80)
@@ -28,7 +26,6 @@ pub(crate) fn configuration() -> Configuration {
         .build()
 }
 
-/// `text`, the module at `path`, formatted with `configuration`.
 pub(crate) fn formatted(
     configuration: &Configuration,
     path: &ArtifactPath,

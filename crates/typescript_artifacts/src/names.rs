@@ -51,7 +51,7 @@ pub(crate) fn field_folder(key: SelectableKey) -> String {
     format!("{}/fields/{}", key.entity, key.selectable)
 }
 
-/// Returns the path of the artifact `<stem>.ts` of `key`, relative to the artifact folder.
+/// The path is relative to the artifact folder.
 pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
     format!("{}/{stem}.ts", field_folder(key))
 }
@@ -141,8 +141,7 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
     format!("{}__record_plan__{:016x}", file.entity, file.hash)
 }
 
-/// Returns the path of the artifact `<stem>.ts` of `key`, relative to the artifact folder and
-/// without the `.ts` extension.
+/// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn artifact_module(key: SelectableKey, stem: &str) -> String {
     format!("{}/{stem}", field_folder(key))
 }

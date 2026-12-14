@@ -26,7 +26,6 @@ use crate::{
     directive_set, field_declaration, parsed_iso_literals_in_file,
 };
 
-/// A reference in an iso literal that the source declarations do not satisfy.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
     #[error("{0}")]
@@ -54,18 +53,14 @@ pub enum ValidationError {
     VariableTypeMismatch(Box<VariableTypeMismatch>),
     #[error("Expected non null input of type {}, found null", print_variable_type(.0))]
     NullForNonNull(Box<VariableType>),
-    /// A directive list that is not one of the sets its position accepts.
     #[error("{0}")]
     DirectiveSet(DeserializationError),
 }
 
-/// A selection whose response name, its alias or else its name, an earlier selection in the
-/// same selection set has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A field with name or alias `{0}` has already been defined")]
 pub struct DuplicateResponseName(pub SelectionName);
 
-/// A selection of `field` that passes no value for `variable`, which has no default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` declares `${variable}` with no default, and this selection does not pass it.")]
 pub struct MissingFieldArgument {
@@ -73,7 +68,6 @@ pub struct MissingFieldArgument {
     pub variable: VariableName,
 }
 
-/// A variable a selection passes in a position whose type does not accept the variable's type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VariableTypeMismatch {
     pub variable: VariableName,
@@ -81,7 +75,6 @@ pub struct VariableTypeMismatch {
     pub expected: VariableType,
 }
 
-/// An argument a selection passes to a `field` declaration that does not declare it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` declares no variable `${argument}`.")]
 pub struct UnknownFieldArgument {
@@ -109,17 +102,14 @@ pub enum DuplicateDefinitionError {
 #[error("Field `{}.{}` has no target to select into.", .0.entity, .0.selectable)]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 
-/// The type after `to` in the declaration of this field did not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("The `to` type of `{0}` did not parse.")]
 pub struct UnparsedTargetTypeError(pub SelectableKey);
 
-/// A selection in the selection set of this field did not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
 
-/// The identity of a selectable: its parent entity and its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{entity}.{selectable}")]
 pub struct SelectableKey {
@@ -127,7 +117,7 @@ pub struct SelectableKey {
     pub selectable: SelectableName,
 }
 
-/// Validation errors of every iso literal in `path` as `client` reads it, as file-absolute spans.
+/// The error spans are byte offsets in the file.
 #[memo]
 pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -152,7 +142,7 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
 
 type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
 
-/// The validation errors of one iso literal item, in literal-relative spans.
+/// The error spans are byte offsets in the literal.
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -183,7 +173,6 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     }
 }
 
-/// `DirectiveSet` on `directives` when the list is not a `T`.
 fn directive_set_error<'a, T: Deserialize<'a>>(
     directives: Option<&'a WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<WithSpan<ValidationError>> {
@@ -196,7 +185,6 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
     }
 }
 
-/// `DuplicateDefinition` on `name` when more than one source file declaration defines it.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -212,8 +200,6 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     }
 }
 
-/// `field E.x { .. }`: `E` is defined, `E.x` is not duplicated, and the selection set
-/// selects on `E`. Nothing under an undefined `E` is checked.
 fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -265,7 +251,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     }
 }
 
-/// `UnknownEntity` on `name`, a type a `to` clause names, when it is not defined.
 fn pointer_target_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -283,7 +268,7 @@ fn pointer_target_error<TProfile: CompilationProfile>(
 
 type NamedTypes<'a> = Box<dyn Iterator<Item = WithSpan<EntityNameWrapper>> + 'a>;
 
-/// Every named type in `annotation`, in source order.
+/// The named types are in source order.
 fn named_types(annotation: &TypeAnnotation) -> NamedTypes<'_> {
     match annotation {
         TypeAnnotation::Named(named) => std::iter::once(named.name).boxed(),
@@ -309,7 +294,6 @@ fn list_named_types(list: &ListTypeAnnotation) -> NamedTypes<'_> {
         .boxed()
 }
 
-/// `entrypoint E.f`: `E` and `E.f` are defined.
 fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -339,8 +323,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     }
 }
 
-/// The validation errors of `selection_set`, a selection set on `parent`, in literal-relative
-/// spans. Each branch stops at its first error; sibling selections are still checked.
+/// The error spans are byte offsets in the literal.
 fn validate_selection_set<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -423,8 +406,8 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// The errors of `nested`, a selection set on the entity named `target`. Nothing when `target`
-/// is not defined: the declaration that names it reports that.
+/// The result is empty when `target` is not defined, because the declaration that names
+/// `target` reports that error.
 fn selection_set_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -440,11 +423,7 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     }
 }
 
-/// Returns the errors of the arguments that `selection` passes to `declaration`, the
-/// declaration of `field`. `variables` are the variables of the declaration that contains
-/// `selection`. The function reports each variable of `field` that has no default and that
-/// `selection` does not pass, each argument that `field` does not declare, and the errors in the
-/// argument values.
+/// `variables` are the variables of the declaration that contains `selection`.
 fn field_argument_errors<'a>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
@@ -486,8 +465,6 @@ fn field_argument_errors<'a>(
         ))
 }
 
-/// The variables that `variables` declares, in source order. `Err` holds the tokens of the
-/// first declaration that did not parse.
 fn declared_variables(
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Result<Vec<&WithSpan<VariableDeclaration>>, &UnparsedChunkItems> {
@@ -497,7 +474,6 @@ fn declared_variables(
     )
 }
 
-/// The variables of a `field` declaration, with their types when they converted.
 struct Scope(Vec<(VariableName, Option<VariableType>)>);
 
 impl Scope {
@@ -517,8 +493,8 @@ impl Scope {
     }
 }
 
-/// The errors of the values of `arguments`, passed to a `field` declaration whose variables are
-/// `field_variables`, inside a `field` declaration whose variables are `variables`.
+/// `field_variables` are the variables of the field that receives `arguments`, and `variables`
+/// are the variables of the declaration that contains the selection.
 fn argument_value_errors(
     field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
@@ -544,8 +520,7 @@ fn argument_value_errors(
         .collect()
 }
 
-/// Whether a variable of `supplied` type is accepted in a position of `expected` type
-/// (upstream's `variable_type_satisfies_argument_type`).
+/// This function follows upstream's `variable_type_satisfies_argument_type`.
 fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> bool {
     match (supplied, expected) {
         (VariableType::Nullable(_), VariableType::NonNull(_)) => false,
@@ -565,10 +540,8 @@ fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> 
     }
 }
 
-/// The errors of `value` in a position of `expected` type: a variable `scope` does not declare,
-/// a variable whose type the position does not accept, and `null` in a non-null position. A
-/// list literal in a list position is checked item by item. No rule says which entity a string,
-/// integer, boolean or object literal belongs to, so those literals have no errors.
+/// String, integer, boolean and object literals have no errors, because no rule says which
+/// entity such a literal belongs to.
 fn value_errors<'a>(
     scope: &'a Scope,
     value: &'a WithSpan<NonConstantValue>,
@@ -629,8 +602,8 @@ fn value_errors<'a>(
     }
 }
 
-/// Returns the variables of `declaration` that have no default and that `selection` does not
-/// pass, in declaration order. Returns nothing when an argument of `selection` did not parse.
+/// The variables are in declaration order. The result is empty when an argument of `selection`
+/// did not parse.
 fn missing_field_arguments<'a>(
     field: SelectableKey,
     declaration: &'a SelectableDeclaration,

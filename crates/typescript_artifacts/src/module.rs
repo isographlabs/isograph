@@ -8,8 +8,8 @@ pub(crate) struct TypeScriptModule {
     pub items: Vec<TypeScriptItem>,
 }
 
-/// `import <clause> from '<from>';`, or `import type <clause> from '<from>';` for
-/// `ImportKind::Type`.
+/// An import prints as `import <clause> from '<from>';`, or as `import type <clause> from
+/// '<from>';` when `kind` is `ImportKind::Type`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Import {
     pub kind: ImportKind,
@@ -31,7 +31,7 @@ pub(crate) enum ImportClause {
     Named(Vec<ImportSpecifier>),
 }
 
-/// `<imported> as <local>`, or `<imported>` when `local` is `None`.
+/// A specifier prints as `<imported> as <local>`, or as `<imported>` when `local` is `None`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ImportSpecifier {
     pub imported: String,
@@ -74,7 +74,6 @@ pub(crate) struct TypedName {
     pub type_: TypeScriptType,
 }
 
-/// A type parameter's name.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeParam(pub String);
 
@@ -95,7 +94,7 @@ pub(crate) struct ThrowingFunction {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
-    /// `Name<Args>`, or `Name` with no arguments.
+    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),

@@ -20,9 +20,6 @@ pub(crate) struct SourceExport {
     pub path: RelativePathToSourceFile,
 }
 
-/// Returns the exported const to which the `entity <entity>` literal is assigned. Returns `Err`
-/// when the entity is not defined exactly once, or when its literal is not assigned to an
-/// exported const.
 #[memo]
 pub(crate) fn entity_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -48,9 +45,6 @@ where
     SourceExport { name, path }.wrap_ok()
 }
 
-/// Returns the exported const to which the `field entity.selectable` literal is assigned.
-/// Returns `Err` when the field is not defined exactly once, or when its literal is not assigned
-/// to an exported const.
 #[memo]
 pub(crate) fn field_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -83,9 +77,7 @@ where
     .wrap_ok()
 }
 
-/// Returns the path from the artifact folder to the source file at `path`, without the
-/// extension and with `/` as the separator. Returns `Err` when `artifact_folder` returns `Err`,
-/// or when no relative path leads from the artifact folder to the file.
+/// The path has no extension and uses `/` as the separator.
 #[memo]
 pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

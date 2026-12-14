@@ -18,14 +18,12 @@ use crate::{
     source_file_paths,
 };
 
-/// A node of the schema graph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entity {
     pub name: EntityName,
     pub definition: DefinitionLocation,
 }
 
-/// A named pointer from an entity to a wrapper of an entity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selectable {
     pub name: SelectableName,
@@ -35,21 +33,14 @@ pub struct Selectable {
     pub kind: SelectableKind,
 }
 
-/// What a selectable points at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
-    /// `field P.f` with no `to`: its value is what its resolver returns, and a selection of
-    /// it takes no selection set.
     Opaque,
-    /// `field P.f to T`: its resolver returns a link to a `T`. The entity is the first entity
-    /// that the type after `to` names. `Err`: the type after `to` did not parse, so it names no
-    /// entity.
+    /// The entity is the first entity that the type after `to` names.
     To(Result<EntityName, UnparsedTargetTypeError>),
 }
 
 impl SelectableKind {
-    /// The entity selections under a selection of a selectable of this kind select on. `None`
-    /// for a selectable with no `to`.
     pub fn target_entity(self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         match self {
             SelectableKind::Opaque => None,
@@ -59,32 +50,27 @@ impl SelectableKind {
 }
 
 impl Selectable {
-    /// The entity selections under a selection of this selectable select on. `None` for a
-    /// selectable with no `to`.
     pub fn target_entity(&self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
         self.kind.target_entity()
     }
 }
 
-/// The host-language context of a profile's iso literals.
 pub type LiteralContextOf<TProfile> =
     <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::LiteralContext;
 
-/// Where an entity or selectable is defined: a span of a file, in that file's byte offsets.
+/// `span` holds byte offsets from the start of the file at `path`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefinitionLocation {
     pub path: RelativePathToSourceFile,
     pub span: Span,
 }
 
-/// Why the source files do not define exactly one thing under a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DefinitionsError {
     Undefined,
     Duplicated,
 }
 
-/// The one definition in `definitions`.
 pub(crate) fn unique_definition<T>(
     mut definitions: impl Iterator<Item = T>,
 ) -> Result<T, DefinitionsError> {
@@ -95,7 +81,6 @@ pub(crate) fn unique_definition<T>(
     }
 }
 
-/// The one definition of the entity named `entity_name`.
 pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -108,8 +93,6 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     )
 }
 
-/// The one definition of the selectable named `selectable_name` on the entity named
-/// `entity_name`.
 pub(crate) fn selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -123,7 +106,6 @@ pub(crate) fn selectable_definitions<TProfile: CompilationProfile>(
     )
 }
 
-/// The entity named `entity_name` in the schema as `client` reads it.
 #[memo]
 pub fn entity_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -143,8 +125,6 @@ pub fn entity_named<TProfile: CompilationProfile>(
     })
 }
 
-/// The selectable named `selectable_name` on the entity named `entity_name` in the schema as
-/// `client` reads it.
 #[memo]
 pub fn selectable_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -167,7 +147,6 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     })
 }
 
-/// What the selectable named `selectable_name` on the entity named `entity_name` points at.
 #[memo]
 pub fn selectable_kind<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -180,8 +159,6 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
         .map(|selectable| selectable.kind)
 }
 
-/// The entity that a selection set under a selection of `entity_name.selectable_name` selects
-/// on.
 #[memo]
 pub fn selection_set_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -205,8 +182,7 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
         .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
-/// The key of every `entrypoint` literal in the source files `client` reads, each once, in
-/// key order.
+/// The keys have no duplicates and are sorted.
 #[memo]
 pub fn entrypoint_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -226,8 +202,7 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Returns the key of every `field` literal in the source files of `client`, without
-/// duplicates and sorted by key.
+/// The keys have no duplicates and are sorted.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -247,8 +222,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Returns the name of every `entity` literal in the source files of `client`, without
-/// duplicates and sorted by name.
+/// The names have no duplicates and are sorted.
 #[memo]
 pub fn declared_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -294,13 +268,11 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     })
 }
 
-/// More than one source file declaration defines this selectable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{0}` is defined more than once.")]
 pub struct DuplicateSelectableError(pub SelectableKey);
 
-/// Every selectable name that a source file declaration defines on the entity named
-/// `entity_name`, by name: its selectable when exactly one declaration defines it.
+/// The result has one entry for each selectable name, in name order.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -345,8 +317,6 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The entity each `entity <entity_name>` declaration in the source files `client` reads
-/// defines.
 #[memo]
 pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -372,8 +342,6 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The selectable each `field <entity_name>.<selectable_name>` declaration in the source files
-/// `client` reads defines.
 #[memo]
 pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -399,8 +367,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// An iso literal item parsed in a source file, with the byte offset of its literal in that file
-/// and its literal's host-language context.
+/// `literal_start` is the byte offset of the literal in the file at `path`.
 pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext> {
     pub path: RelativePathToSourceFile,
     pub literal_start: u32,
@@ -408,8 +375,7 @@ pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext> {
     pub context: &'db TLiteralContext,
 }
 
-/// Every iso literal item parsed in a source file `client` reads. A literal with parse errors
-/// contributes the item it parsed.
+/// A literal with parse errors still contributes the item that it parsed.
 pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -431,7 +397,6 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     })
 }
 
-/// The selectable `declaration`, in the literal at byte `literal_start` of `path`, defines.
 pub(crate) fn selectable_of_declaration(
     path: RelativePathToSourceFile,
     literal_start: u32,
@@ -511,8 +476,6 @@ mod tests {
         }
     }
 
-    /// `Query.plain` has no `to`, `Query.user` has a `to` that parses, and the `to` of
-    /// `Query.a` does not parse.
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
         iso(`field Query.plain`)

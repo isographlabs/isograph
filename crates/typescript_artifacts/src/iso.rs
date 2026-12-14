@@ -24,7 +24,6 @@ const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Eith
     transform was not set up, or it failed to identify this call site. Make sure it is being \
     used verbatim as `iso`.";
 
-/// `iso.ts`.
 #[memo]
 pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -36,8 +35,8 @@ where
     printed(iso_module(db, client)?)
 }
 
-/// Builds the module `iso.ts`. The module declares one overload of `iso` for each `entity`
-/// literal, `field` literal and entrypoint, followed by an implementation that throws.
+/// The module `iso.ts` declares one overload of `iso` for each `entity` literal, `field`
+/// literal and entrypoint, followed by an implementation that throws.
 pub(crate) fn iso_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -164,8 +163,7 @@ fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -
     }
 }
 
-/// Orders literal texts as upstream's `sort_field_name` does. When one text starts with the
-/// other, the longer text comes first. Otherwise the texts are in byte order.
+/// This order matches upstream's `sort_field_name`.
 /// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal that starts with
 /// `field User.bestFriend`, so the overload for `field User.bestFriendId` must come first.
 fn overload_order(a: &str, b: &str) -> Ordering {

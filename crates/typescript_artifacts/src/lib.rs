@@ -1,5 +1,3 @@
-//! TypeScript artifacts: the modules the compiler writes, and their printing as TypeScript.
-
 mod entrypoint;
 mod execution_plan;
 mod format;
@@ -24,7 +22,6 @@ use crate::module::TypeScriptModule;
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
 
-/// What the TypeScript host records about the call around one iso literal.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptLiteralContext {
     pub const_export_name: Option<ConstExportName>,
@@ -44,10 +41,8 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// Returns the path and text of every artifact, in this order: `iso.ts`, two files for each
-/// field, two files for each entrypoint, each record plan, and `tsconfig.json`. Each entry is a
-/// reference into the result of the memo that made the artifact. Returns `Err` when any artifact
-/// cannot be made.
+/// The artifacts are in this order: `iso.ts`, two files for each field, two files for each
+/// entrypoint, each record plan, and `tsconfig.json`.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -80,8 +75,8 @@ where
         .collect()
 }
 
-/// `tsconfig.json`. A memo so that `generate_artifacts` can borrow it from the database like
-/// every other artifact.
+/// This function is a memo so that its result can be borrowed from the database like every
+/// other artifact.
 #[memo]
 fn tsconfig_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
@@ -92,7 +87,6 @@ fn tsconfig_artifact<TProfile: CompilationProfile>(
     )
 }
 
-/// The path of `module` and its text, printed by swc and formatted by dprint.
 fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let text = format::formatted(
         format::configuration().reference(),

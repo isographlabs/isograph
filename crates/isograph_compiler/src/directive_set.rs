@@ -17,7 +17,6 @@ use span::WithSpan;
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
-/// The directives a `field` declaration accepts: `@disposable`, or none.
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", untagged)]
 pub enum SelectableDeclarationDirectiveSet {
@@ -35,12 +34,10 @@ pub struct DisposableDirectiveSet {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct DisposableDirectiveParameters {}
 
-/// No directive. What an `entity`, an `entrypoint` and a selection accept.
 #[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EmptyDirectiveSet {}
 
-/// An argument of this directive did not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("An argument of the directive `@{0}` did not parse.")]
 pub struct UnparsedDirectiveArgumentError(pub IsographDirectiveName);
@@ -53,15 +50,12 @@ pub enum DirectiveSetError {
     Deserialization(DeserializationError),
 }
 
-/// `directives` as the directive set `T`.
 pub fn directive_set<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
 ) -> Result<T, DirectiveSetError> {
     from_directives(directives.0.iter())
 }
 
-/// The directive set of the `field` declaration of `field`. A declaration without a directive
-/// list has the set that no directive deserializes to.
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -103,7 +97,6 @@ fn from_directives<'de, T: Deserialize<'de>>(
         .map_err(DirectiveSetError::Deserialization)
 }
 
-/// One directive, as the map of its arguments.
 struct DirectiveDeserializer<'de>(Vec<&'de WithSpan<Argument>>);
 
 impl<'de> IntoDeserializer<'de, DeserializationError> for DirectiveDeserializer<'de> {
@@ -143,7 +136,6 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
     }
 }
 
-/// The value of one argument of a directive.
 struct ValueDeserializer<'de>(&'de NonConstantValue);
 
 impl<'de> IntoDeserializer<'de, DeserializationError> for ValueDeserializer<'de> {
@@ -212,7 +204,6 @@ mod tests {
     use crate::test_profile::TestProfile;
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
-    /// The `field` declaration that `text` parses to, without a parse error.
     fn field_declaration(text: &str) -> SelectableDeclaration {
         let parsed = parse_iso_literal(text);
         assert_eq!(parsed.errors, vec![], "{text}");
@@ -228,7 +219,6 @@ mod tests {
         declaration
     }
 
-    /// The directive list of `field Query.user to User <directives>`.
     fn declaration_directives(directives: &str) -> IsographFieldDirectiveList {
         field_declaration(&format!("field Query.user to User {directives}"))
             .directive_set
@@ -236,7 +226,6 @@ mod tests {
             .item
     }
 
-    /// The directive list of the one selection of `field Query.Foo { bar <directives> }`.
     fn selection_directives(directives: &str) -> IsographFieldDirectiveList {
         field_declaration(&format!("field Query.Foo {{ bar {directives} }}"))
             .selection_set

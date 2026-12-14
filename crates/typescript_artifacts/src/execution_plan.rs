@@ -37,8 +37,8 @@ where
     )?)
 }
 
-/// Builds the module `<E>/fields/<f>/execution_plan.ts`. Its default export builds the entrypoint's
-/// plan on the first call and returns the same plan on every later call.
+/// The module `<E>/fields/<f>/execution_plan.ts` default-exports a function that builds the
+/// entrypoint's plan on the first call and returns the same plan on every later call.
 pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
