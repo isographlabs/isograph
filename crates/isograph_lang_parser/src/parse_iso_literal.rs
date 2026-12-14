@@ -593,14 +593,21 @@ fn parse_argument(
 fn parse_non_constant_value(
     tokens: &mut PeekableLexer,
 ) -> DiagnosticResult<WithEmbeddedLocation<NonConstantValue>> {
-    // An integer literal that doesn't fit in an i64 must be reported here. Errors returned
-    // from the alternatives below are discarded in favor of the generic "Expected a valid
-    // value" diagnostic, and the integer branch would already have consumed the token.
+    // Integers are handled before the alternatives below: errors returned from those
+    // alternatives are discarded in favor of the generic "Expected a valid value"
+    // diagnostic, which would hide the out-of-range diagnostic.
     let next = tokens.peek();
-    if next.item == IsographLangTokenKind::IntegerLiteral
-        && tokens.source(next.location.span).parse::<i64>().is_err()
-    {
-        return integer_out_of_range_diagnostic(next.location).wrap_err();
+    if next.item == IsographLangTokenKind::IntegerLiteral {
+        let number = tokens.parse_source_of_kind(
+            IsographLangTokenKind::IntegerLiteral,
+            semantic_token_legend::ST_NUMBER_LITERAL,
+        )?;
+        let embedded_location = number.location;
+
+        return number.and_then(|number| match number.parse::<i64>() {
+            Ok(integer) => NonConstantValue::Integer(integer).wrap_ok(),
+            Err(_) => integer_out_of_range_diagnostic(embedded_location).wrap_err(),
+        });
     }
 
     from_control_flow(|| {
@@ -634,19 +641,6 @@ fn parse_non_constant_value(
                 })?;
 
             string.map(NonConstantValue::String).wrap_ok()
-        })?;
-
-        to_control_flow::<_, Diagnostic>(|| {
-            let number = tokens.parse_source_of_kind(
-                IsographLangTokenKind::IntegerLiteral,
-                semantic_token_legend::ST_NUMBER_LITERAL,
-            )?;
-            let embedded_location = number.location;
-
-            number.and_then(|number| match number.parse::<i64>() {
-                Ok(integer) => NonConstantValue::Integer(integer).wrap_ok(),
-                Err(_) => integer_out_of_range_diagnostic(embedded_location).wrap_err(),
-            })
         })?;
 
         to_control_flow::<_, Diagnostic>(|| {
@@ -900,7 +894,7 @@ fn from_control_flow<T, E>(control_flow: impl FnOnce() -> ControlFlow<T, E>) -> 
 
 fn integer_out_of_range_diagnostic(location: EmbeddedLocation) -> Diagnostic {
     Diagnostic::new(
-        "This integer does not fit in 64 bits".to_string(),
+        "This integer does not fit in 64 signed bits".to_string(),
         location.to::<Location>().wrap_some(),
     )
 }

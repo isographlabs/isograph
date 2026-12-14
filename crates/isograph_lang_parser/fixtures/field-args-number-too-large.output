@@ -1,7 +1,7 @@
 Err(
     Diagnostic(
         DiagnosticData {
-            message: "This integer does not fit in 64 bits",
+            message: "This integer does not fit in 64 signed bits",
             location: Some(
                 Embedded(
                     EmbeddedLocation {
@@ -11,8 +11,8 @@ Err(
                             ),
                             span: Some(
                                 Span {
-                                    start: 30,
-                                    end: 92,
+                                    start: 35,
+                                    end: 97,
                                 },
                             ),
                         },
@@ -28,9 +28,9 @@ Err(
     ),
 )
 
-This integer does not fit in 64 bits
+This integer does not fit in 64 signed bits
 crates/isograph_lang_parser/fixtures/field-args-number-too-large.input.js:3:16
-export const ValidArgs = iso(`
+export const NumberTooLarge = iso(`
   field Type.Name {
     args(arg1: 99999999999999999999)
                ^^^^^^^^^^^^^^^^^^^^ 
