@@ -99,7 +99,7 @@ The result is `first = 12`, `third = 2`. The consistent value of `third` is `12`
 // from crates/pico/src/dependency.rs
 /// One memo call that has started and has not finished.
 #[derive(Debug)]
-pub enum Frame {
+enum Frame {
     /// The memo's function is running. Its reads are recorded here.
     Invoking(TrackedDependencies),
     /// The stored dependencies of the memo are being checked for changes.
@@ -121,26 +121,53 @@ pub struct DependencyStack(RefCell<Vec<Frame>>);
 impl DependencyStack {
     pub fn new() -> Self;
 
-    /// Pushes `frame`. Panics when the frame's node is already on the stack.
-    pub fn enter(&self, frame: Frame) -> DependencyStackGuard<'_>;
+    /// Runs `function` while the memo is on the stack as a memo whose function is running.
+    /// Returns what `function` returned and what it read.
+    pub fn with_invoking_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        function: impl FnOnce() -> T,
+    ) -> (T, TrackedDependencies);
+
+    /// Runs `check` while the memo is on the stack as a memo whose stored dependencies are
+    /// being checked.
+    pub fn with_verifying_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        check: impl FnOnce() -> T,
+    ) -> T;
 
     /// Records `dependency` when the top frame is an invoking frame.
     pub fn push_if_not_empty(&self, dependency: Dependency, time_updated: Epoch);
 
     pub fn is_empty(&self) -> bool;
 }
-
-impl DependencyStackGuard<'_> {
-    /// Pops the frame of an invocation and returns what the function read.
-    pub fn release_invocation(self) -> TrackedDependencies;
-}
 ```
 
-`TrackedDependencies`, `Dependency`, `NodeKind`, the guard's fields and its `Drop` are unchanged. `leave` becomes private and returns `Frame`. `release` is renamed `release_invocation` because a guard now exists for a verification too, and that guard is dropped and never released. `assert_no_cycles` compares against `frame.derived_node_id()` for every frame and keeps its message.
+`TrackedDependencies`, `Dependency` and `NodeKind` are unchanged. A caller cannot push a frame without popping it, because the two `with_` functions are the only public way to push one. `Frame`, `enter`, `leave`, the guard and `release_invocation` are private to the `dependency` module. The guard and its `Drop` stay, so that a panic that unwinds through a frame still removes the frame. `assert_no_cycles` compares against `frame.derived_node_id()` for every frame and keeps its message.
 
 ```rust
 // from crates/pico/src/dependency.rs
-    pub fn enter(&self, frame: Frame) -> DependencyStackGuard<'_> {
+    pub fn with_invoking_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        function: impl FnOnce() -> T,
+    ) -> (T, TrackedDependencies) {
+        let guard = self.enter(Frame::Invoking(TrackedDependencies::new(derived_node_id)));
+        let result = function();
+        (result, guard.release_invocation())
+    }
+
+    pub fn with_verifying_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        check: impl FnOnce() -> T,
+    ) -> T {
+        let _guard = self.enter(Frame::Verifying(derived_node_id));
+        check()
+    }
+
+    fn enter(&self, frame: Frame) -> DependencyStackGuard<'_> {
         self.assert_no_cycles(frame.derived_node_id());
         self.0.borrow_mut().push(frame);
         DependencyStackGuard {
@@ -155,7 +182,7 @@ impl DependencyStackGuard<'_> {
         }
     }
 
-    pub fn release_invocation(mut self) -> TrackedDependencies {
+    fn release_invocation(mut self) -> TrackedDependencies {
         let frame = self.stack.leave();
         self.released = true;
         match frame {
@@ -173,13 +200,12 @@ The check of a stored node runs inside a verifying frame, and the node is marked
 ```rust
 // from crates/pico/src/execute_memoized_function.rs
         } else {
-            let changed = {
-                let _guard = db
-                    .get_storage()
-                    .dependency_stack
-                    .enter(Frame::Verifying(derived_node_id));
-                any_dependency_changed(db, derived_node_id)
-            };
+            let changed = db
+                .get_storage()
+                .dependency_stack
+                .with_verifying_frame(derived_node_id, || {
+                    any_dependency_changed(db, derived_node_id)
+                });
             if changed {
                 let _recalc_span = trace_span!("recalculating_due_to_dependency_change").entered();
                 update_derived_node(db, derived_node_id, derived_node.value.as_ref(), inner_fn)
@@ -214,7 +240,16 @@ and its `None` arm, which is a memo whose parameter is no longer stored, keeps t
         }
 ```
 
-`invoke_with_dependency_tracking` enters with `Frame::Invoking(TrackedDependencies::new(derived_node_id))` and calls `release_invocation`.
+`invoke_with_dependency_tracking` runs the memo's function inside an invoking frame:
+
+```rust
+// from crates/pico/src/execute_memoized_function.rs
+    let (result, dependencies) = db
+        .get_storage()
+        .dependency_stack
+        .with_invoking_frame(derived_node_id, || inner_fn.0(db, derived_node_id));
+    (result?, dependencies).wrap_some()
+```
 
 ### Why the panic is never wrong after this change
 
@@ -222,16 +257,20 @@ Dependencies are checked in the order the function read them, and the check stop
 
 Today that argument fails, because a function also records dependencies it never read. The case with both bugs is the example: `first` checks `third`, which `first` does not read. Both halves of the change are needed together. Frames for verification without the narrower recording would panic in step 3 of that case, in a program that has no cycle.
 
-## Measured with the change
+## Landed
 
-The change is PR 1127, stacked on PR 1124, which holds the two tests.
+- `main`: the two tests as `e31fd8a11` (PR 1124), the change as `d33db6c3d` (PR 1127), and the two `with_` functions as `7c79aa501`.
+- `i2`: the same three commits as `f09956975`, `05656c827` and `d6b256e07`. `crates/pico` and `crates/pico_macros` are the same on both branches.
+
+Measured at those commits:
 
 - Bug 1: the stored memo that calls itself panics with "Cyclic dependency detected."
 - Bug 2: `outer` runs 2 times.
-- Both bugs together: `first = 12`, `second = 10`, `third = 12`, after calls of the three memos in each of the six orders.
 - `cargo test -p pico`: 64 pass. `crates/pico/tests/cyclic_dependency_panic.rs` passes unchanged.
-- `cargo test --workspace`: 234 pass on `main`, and 1,287 pass on `i2` with both commits cherry-picked. No test that counts re-invocations changes.
+- `cargo test --workspace`: 232 pass on `main`, and 1,285 pass on `i2`. No test that counts re-invocations changed, other than the test of bug 2.
 - `cargo clippy --workspace --all-targets -- -D warnings` is clean on both.
+
+Measured with PR 1127 before the two `with_` functions: in the case with both bugs, `first = 12`, `second = 10`, `third = 12`, after calls of the three memos in each of the six orders.
 
 ## Properties this changes
 
@@ -240,14 +279,16 @@ The change is PR 1127, stacked on PR 1124, which holds the two tests.
 - A function records the dependencies that it reads. Today it also records each dependency that was executed during the check of a stored memo it called. A function's `max_time_updated` is therefore the maximum over what it reads. That is still an upper bound on when its value last changed, because its value is a function of what it reads.
 - `DependencyStack::is_empty` is false during the check of a stored node. Today it is true when no function is running. `execute_memoized_function` reads it to decide whether a call is a top-level call, so a dependency executed during the check of a top-level memo is no longer listed in `top_level_calls`. Garbage collection then keeps it because the top-level memo reaches it, and no longer because it is in the list of recent top-level calls.
 - `Storage::set`, `remove` and `run_garbage_collection` assert that the stack is empty. They take `&mut self`, so no check can be in progress when they run, and the assertion still holds.
-- `DependencyStack::enter` takes a `Frame`. `leave` is private. `release` is `release_invocation`. The only callers are in `crates/pico`.
+- `DependencyStack::enter` and the guard are private, and `enter` takes a `Frame`. The public way to push a frame is `with_invoking_frame` or `with_verifying_frame`, and each removes the frame before it returns. `release` is `release_invocation`, and it and `leave` are private.
 
-## Decisions that need a yes
+## Decisions the user made
 
-- `panic!` in `release_invocation` when the popped frame is a verifying frame. The invariant is that frames are popped in the reverse of the order they were pushed. `leave` already relies on it with an `expect` for an empty stack. The alternative is a second list for verifying frames, and then the stack cannot tell whether a check or a function is innermost, which the narrower recording needs.
-- The cycle panic itself is today's, with today's message. It now also fires for stored memos.
-- `let changed = { .. }` binds the `bool` that the existing function `any_dependency_changed` returns, so that the guard of the verifying frame is dropped before the re-invocation.
-- The rename `release` to `release_invocation`, and `leave` becoming private. Both are inside `crates/pico`.
+The user approved PR 1127 ("second PR also looks good to land") and asked for the two `with_` functions ("A with function seems a little bit better than relying on discipline to pop from the vector").
+
+- `panic!` in `release_invocation` when the popped frame is a verifying frame. The invariant is that frames are popped in the reverse of the order they were pushed, and `with_invoking_frame` pushes and pops its own frame. `leave` already relies on that order with an `expect` for an empty stack. The alternative is a second list for verifying frames, and then the stack cannot tell whether a check or a function is innermost, which the narrower recording needs.
+- The cycle panic itself is the one pico had, with the same message. It now also fires for stored memos.
+- `let changed = ..` binds the `bool` that the existing function `any_dependency_changed` returns, so that the verifying frame is removed before the re-invocation.
+- The rename `release` to `release_invocation`.
 
 ## Cost
 
@@ -262,9 +303,11 @@ In `crates/pico/tests`, each written against today's behavior in PR 1124 and cha
 
 ## Changes in order
 
+All three have landed.
+
 1. PR 1124: the two tests, on `main` and on `i2` with the same content.
-2. PR 1127: the change above, on `main` and on `i2` with the same content.
-3. `docs-website/docs/design-docs/pico.md`: "Cycles panic." stays true and needs no edit. The paragraph on what a memo's body records gains one sentence: a memo records what its own body reads, and nothing that a callee's check executes.
+2. PR 1127 and the two `with_` functions: the change above, on `main` and on `i2` with the same content.
+3. `docs-website/docs/design-docs/pico.md` on `i2` (`e0e1c6af6`): the paragraph on what a memo's body records gained one sentence. A memo records what its own body reads, and nothing that pico executes while it checks a stored memo that the body called.
 
 ## Upstreaming
 
