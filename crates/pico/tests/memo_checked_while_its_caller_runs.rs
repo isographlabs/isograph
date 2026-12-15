@@ -37,8 +37,6 @@ fn inner(db: &TestDatabase) -> u32 {
         .0
 }
 
-// This test passes because of a bug in pico.
-//
 // For each memo, pico stores the value, the list of what the function read,
 // and the epoch in which pico last verified the value. Every write to a
 // source advances the epoch.
@@ -51,15 +49,19 @@ fn inner(db: &TestDatabase) -> u32 {
 //   function read, in order. If an entry changed, pico runs the function
 //   again. If no entry changed, pico keeps the stored value.
 //
-// pico keeps a stack of the memos whose functions are running. A memo that
-// pico checks is not on the stack. pico panics when it is about to run a
-// function that is on the stack.
+// pico keeps a stack of the memos that it is working on. A memo is on the
+// stack while its function runs, and while pico checks it. pico panics when
+// it is about to run or check a memo that is on the stack. pico marks a memo
+// as verified in the current epoch after its check or its function has
+// finished.
 //
 // pico fills the list of what a function read as follows. When pico has
-// answered a call of a memo, in any of the three ways, it appends that memo
-// to the list of the function at the top of the stack.
+// answered a call of a memo, in any of the three ways, it looks at the top of
+// the stack. If the memo there is running its function, pico appends the
+// answered memo to the list of that function. If the memo there is being
+// checked, pico appends nothing, because no function made the call.
 #[test]
-fn memo_is_run_again_when_a_memo_that_it_does_not_call_changes() {
+fn memo_is_not_run_again_when_a_memo_that_it_does_not_call_changes() {
     let mut db = TestDatabase::default();
     db.set(OuterInput(1));
     db.set(InnerInput(1));
@@ -69,58 +71,54 @@ fn memo_is_run_again_when_a_memo_that_it_does_not_call_changes() {
     //   outer  = 2, read [outer input, middle]
     //   middle = 1, read [inner]
     //   inner  = 1, read [inner input]
-    // Everything up to here is correct. Each list holds what that function
-    // read, and nothing else.
 
     db.set(OuterInput(2));
     assert_eq!(*outer(&db), 3);
     assert_eq!(OUTER_COUNTER.load(Ordering::SeqCst), 2);
     // `outer` was stored and was not verified in the current epoch.
-    //   stack []
+    //   stack [outer: checked]
     //     The list of `outer` was [outer input, middle]. The outer input
     //     changed, so pico ran `outer`.
     //   stack [outer: running]
     //     `outer` read the outer input and called `middle`.
-    //   stack [outer: running]
-    //     `middle` was stored, so pico checked it and did not run it.
-    //     `middle` did not go on the stack. Its list was [inner].
-    //   stack [outer: running]
+    //   stack [outer: running, middle: checked]
+    //     `middle` was stored, so pico checked it and did not run it. Its
+    //     list was [inner].
+    //   stack [outer: running, middle: checked, inner: checked]
     //     For the entry `inner`, the check of `middle` called `inner`. pico
     //     checked `inner`. The inner input did not change, so `inner` kept
     //     1.
-    //   stack [outer: running]
+    //   stack [outer: running, middle: checked]
     //     pico had answered the call of `inner`. The top of the stack was
-    //     `outer`, so pico appended `inner` to the list of `outer`. This is
-    //     the mistake. The function of `outer` did not call `inner`. The
-    //     check of `middle` did.
+    //     `middle`, which was being checked, so pico appended nothing.
     //   stack [outer: running]
-    //     The check of `middle` found no change. pico appended `middle` to
-    //     the list of `outer`. `outer` returned 3.
+    //     The check of `middle` found no change. The top of the stack was
+    //     `outer`, which was running, so pico appended `middle` to the list
+    //     of `outer`. `outer` returned 3.
     //
     // pico stores:
-    //   outer  = 3, read [outer input, inner, middle]
+    //   outer  = 3, read [outer input, middle]
     //   middle = 1, read [inner]
     //   inner  = 1, read [inner input]
 
     db.set(InnerInput(2));
     assert_eq!(*outer(&db), 3);
-    // `inner` is now 2. `middle` is 1, as before. Nothing that the function of
-    // `outer` reads has changed.
-    //   stack []
-    //     The list of `outer` was [outer input, inner, middle]. The outer
-    //     input did not change.
-    //   stack []
-    //     For the entry `inner`, pico checked `inner`. The inner input
-    //     changed, so pico ran `inner`, which returned 2.
-    //   stack []
-    //     `inner` changed, so pico ran `outer`.
-    //   stack [outer: running]
-    //     `outer` read the outer input and called `middle`. pico checked
-    //     `middle`. `inner` changed, so pico ran `middle`, which returned 1.
-    //     `outer` returned 3.
-
-    // Received: 3 runs of `outer`.
-    // Correct: 2 runs, because the outer input and `middle` did not change
-    // after the second run.
-    assert_eq!(OUTER_COUNTER.load(Ordering::SeqCst), 3);
+    // `outer` was stored and was not verified in the current epoch.
+    //   stack [outer: checked]
+    //     The list of `outer` was [outer input, middle]. The outer input did
+    //     not change.
+    //   stack [outer: checked, middle: checked]
+    //     For the entry `middle`, pico checked `middle`. Its list was
+    //     [inner].
+    //   stack [outer: checked, middle: checked, inner: checked]
+    //     pico checked `inner`. The inner input changed, so pico ran `inner`.
+    //   stack [outer: checked, middle: checked, inner: running]
+    //     `inner` returned 2.
+    //   stack [outer: checked, middle: checked]
+    //     `inner` changed, so pico ran `middle`.
+    //   stack [outer: checked, middle: running]
+    //     `middle` called `inner` and returned 1, as before.
+    //   stack [outer: checked]
+    //     `middle` did not change, so pico did not run `outer`.
+    assert_eq!(OUTER_COUNTER.load(Ordering::SeqCst), 2);
 }
