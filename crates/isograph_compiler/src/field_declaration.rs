@@ -1,9 +1,9 @@
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    ArgumentName, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName, SelectionName,
 };
 use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, UnparsedChunkItems,
+    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, UnparsedChunkItems, every_item,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -72,16 +72,9 @@ pub struct ReaderSelection {
     pub alias: SelectionName,
     /// The name of the selected selectable on the entity the selection set selects on.
     pub name: SelectableName,
-    pub arguments: SelectionArguments,
+    pub arguments: Vec<ArgumentName>,
     /// `None`: the selection has no braces.
     pub selection_set: Option<ReaderSelectionSet>,
-}
-
-/// Whether a selection passes arguments. Reader: the planner, which has no support for them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SelectionArguments {
-    NotPassed,
-    Passed,
 }
 
 /// The braces of `field entity.selectable` as written. `None`: the declaration has no
@@ -134,10 +127,16 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
             .as_ref()
             .map_or(selection.name.item.0, |alias| alias.item.0),
         name: selection.name.item.0.unchecked_conversion(),
-        arguments: match selection.arguments.as_ref() {
-            None => SelectionArguments::NotPassed,
-            Some(_) => SelectionArguments::Passed,
-        },
+        arguments: selection
+            .arguments
+            .as_ref()
+            .map_or_else(
+                || Vec::new().wrap_ok(),
+                |arguments| every_item(arguments.item.0.reference()),
+            )?
+            .into_iter()
+            .map(|argument| argument.item.name.item.0)
+            .collect(),
         selection_set: selection
             .selection_set
             .as_ref()
@@ -149,13 +148,13 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+    use common_lang_types::{
+        ArgumentName, Diagnostic, DiagnosticResult, EntityName, SelectableName,
+    };
     use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use super::{
-        ReaderSelection, ReaderSelectionSet, SelectionArguments, selectable_reader_selection_set,
-    };
+    use super::{ReaderSelection, ReaderSelectionSet, selectable_reader_selection_set};
     use crate::test_profile::{DEMO, TestProfile};
     use crate::validation::SelectableKey;
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
@@ -249,8 +248,18 @@ mod tests {
     }
 
     #[test]
-    fn an_argument_that_did_not_parse_and_leftover_keep_the_selection() {
+    fn an_argument_that_did_not_parse_makes_the_braces_err_and_leftover_keeps_the_selection() {
         let sources = "iso(`entity Query`) iso(`field Query.A { user(id 1), other extra }`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            braces_of(db.reference(), key("Query", "A")),
+            Diagnostic::new(
+                "A selection in the selection set of `Query.A` did not parse.".to_owned(),
+                None,
+            )
+            .wrap_err()
+        );
+        let sources = "iso(`entity Query`) iso(`field Query.A { user(id: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             braces_of(db.reference(), key("Query", "A")),
@@ -258,13 +267,13 @@ mod tests {
                 ReaderSelection {
                     alias: "user".intern().to(),
                     name: "user".intern().to(),
-                    arguments: SelectionArguments::Passed,
+                    arguments: "id".intern().to::<ArgumentName>().wrap_vec(),
                     selection_set: None,
                 },
                 ReaderSelection {
                     alias: "other".intern().to(),
                     name: "other".intern().to(),
-                    arguments: SelectionArguments::NotPassed,
+                    arguments: Vec::new(),
                     selection_set: None,
                 },
             ])
