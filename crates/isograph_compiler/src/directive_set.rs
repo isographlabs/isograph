@@ -8,12 +8,13 @@ use isograph_parser::{
     every_item,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::MapDeserializer;
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
+use crate::field_declaration::field_declaration_diagnostic;
 use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
 /// The directives a `field` declaration accepts: `@disposable`, or none.
@@ -67,7 +68,9 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: EntityNameAndSelectableName,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let declaration = field_declaration(db, client, field).clone_err()?;
+    let declaration = field_declaration(db, client, field)
+        .as_ref()
+        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?;
     from_directives(
         declaration
             .declaration

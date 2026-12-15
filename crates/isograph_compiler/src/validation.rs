@@ -17,7 +17,9 @@ use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
-use crate::schema::{DefinitionsError, entity_definitions, selectable_definitions};
+use crate::schema::{
+    DefinitionsError, entity_definitions, selectable_definitions, selectable_kind_of_declaration,
+};
 use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, SelectableDeclarationDirectiveSet,
@@ -379,35 +381,42 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let errors: ValidationErrors<'a> =
-        match selectable_definitions(db, client, key.entity, key.selectable) {
-            Err(DefinitionsError::Undefined) => std::iter::once(
-                ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(selection.name.location),
-            )
-            .boxed(),
-            Ok(selectable) => {
-                let arguments = field_argument_errors(db, client, variables, key, selection);
-                let nested: ValidationErrors<'a> =
-                    match (selection.selection_set.as_ref(), selectable.target_entity()) {
-                        (None, _) => std::iter::empty().boxed(),
-                        (Some(nested), None) => std::iter::once(
-                            ValidationError::SelectionSetOnFieldWithoutTarget(
-                                SelectionSetOnFieldWithoutTargetError(key),
-                            )
-                            .with_span(nested.location),
-                        )
-                        .boxed(),
-                        // The parse error of the declaration of the field reports this.
-                        (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
-                        (Some(nested), Some(Ok(target))) => {
-                            selection_set_errors(db, client, variables, nested, target)
-                        }
-                    };
-                arguments.chain(nested).boxed()
-            }
-            Err(DefinitionsError::Duplicated) => std::iter::empty().boxed(),
-        };
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: key.entity,
+        selectable_name: key.selectable,
+    };
+    let errors: ValidationErrors<'a> = match field_declaration(db, client, field) {
+        Err(DefinitionsError::Undefined) => std::iter::once(
+            ValidationError::UnknownSelectable(UnknownSelectableError(key))
+                .with_span(selection.name.location),
+        )
+        .boxed(),
+        Ok(declaration) => {
+            let declaration = declaration.declaration.reference();
+            let arguments = field_argument_errors(variables, key, declaration, selection);
+            let nested: ValidationErrors<'a> = match (
+                selection.selection_set.as_ref(),
+                selectable_kind_of_declaration(declaration).target_entity(),
+            ) {
+                (None, _) => std::iter::empty().boxed(),
+                (Some(nested), None) => std::iter::once(
+                    ValidationError::SelectionSetOnFieldWithoutTarget(
+                        SelectionSetOnFieldWithoutTargetError(key),
+                    )
+                    .with_span(nested.location),
+                )
+                .boxed(),
+                // The target type in the field's declaration did not parse, and the declaration
+                // already has an error for that.
+                (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
+                (Some(nested), Some(Ok(target))) => {
+                    selection_set_errors(db, client, variables, nested, target)
+                }
+            };
+            arguments.chain(nested).boxed()
+        }
+        Err(DefinitionsError::Duplicated) => std::iter::empty().boxed(),
+    };
     directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
         .chain(errors)
@@ -431,62 +440,50 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     }
 }
 
-/// The errors of the arguments `selection` passes to the `field` declaration `field`, inside a
-/// declaration whose variables are `variables`: each variable with no default it does not pass,
-/// each argument the field does not declare, and the errors of the values.
-fn field_argument_errors<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
+/// Returns the errors of the arguments that `selection` passes to `declaration`, the
+/// declaration of `field`. `variables` are the variables of the declaration that contains
+/// `selection`. The function reports each variable of `field` that has no default and that
+/// `selection` does not pass, each argument that `field` does not declare, and the errors in the
+/// argument values.
+fn field_argument_errors<'a>(
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
+    declaration: &'a SelectableDeclaration,
     selection: &'a Selection,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    )
-    .as_ref()
-    .ok()
-    .into_iter()
-    .flat_map(move |declaration| {
-        let field_variables = declaration.declaration.variable_definitions.as_ref();
-        let unknown = declared_variables(field_variables)
-            .ok()
-            .into_iter()
-            .flat_map(move |declared| {
-                selection
-                    .arguments
-                    .iter()
-                    .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
-                    .filter(move |argument| {
-                        declared.iter().all(|variable| {
-                            variable.item.name.item.0.item.0.lookup()
-                                != argument.item.name.item.0.lookup()
-                        })
+    let field_variables = declaration.variable_definitions.as_ref();
+    let unknown = declared_variables(field_variables)
+        .ok()
+        .into_iter()
+        .flat_map(move |declared| {
+            selection
+                .arguments
+                .iter()
+                .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
+                .filter(move |argument| {
+                    declared.iter().all(|variable| {
+                        variable.item.name.item.0.item.0.lookup()
+                            != argument.item.name.item.0.lookup()
                     })
-                    .map(move |argument| {
-                        ValidationError::UnknownFieldArgument(UnknownFieldArgument {
-                            field,
-                            argument: argument.item.name.item.0,
-                        })
-                        .with_span(argument.item.name.location)
+                })
+                .map(move |argument| {
+                    ValidationError::UnknownFieldArgument(UnknownFieldArgument {
+                        field,
+                        argument: argument.item.name.item.0,
                     })
-            });
-        missing_field_arguments(db, client, field, selection)
-            .map(move |missing| {
-                ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
-            })
-            .chain(unknown)
-            .chain(argument_value_errors(
-                field_variables,
-                selection.arguments.as_ref(),
-                variables,
-            ))
-    })
+                    .with_span(argument.item.name.location)
+                })
+        });
+    missing_field_arguments(field, declaration, selection)
+        .map(move |missing| {
+            ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
+        })
+        .chain(unknown)
+        .chain(argument_value_errors(
+            field_variables,
+            selection.arguments.as_ref(),
+            variables,
+        ))
 }
 
 /// The variables that `variables` declares, in source order. `Err` holds the tokens of the
@@ -632,50 +629,34 @@ fn value_errors<'a>(
     }
 }
 
-/// The variables of the `field` declaration `field` that have no default and that `selection`
-/// does not pass, in declaration order. Empty when the declaration cannot be read, and when an
-/// argument of `selection` did not parse.
-fn missing_field_arguments<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
+/// Returns the variables of `declaration` that have no default and that `selection` does not
+/// pass, in declaration order. Returns nothing when an argument of `selection` did not parse.
+fn missing_field_arguments<'a>(
     field: SelectableKey,
+    declaration: &'a SelectableDeclaration,
     selection: &'a Selection,
 ) -> impl Iterator<Item = MissingFieldArgument> + 'a {
-    field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    )
-    .as_ref()
-    .ok()
-    .into_iter()
-    .flat_map(move |declaration| {
-        selection
-            .arguments
-            .as_ref()
-            .map_or_else(
-                || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.0.reference()),
-            )
-            .ok()
-            .into_iter()
-            .flat_map(move |passed| {
-                declaration
-                    .declaration
-                    .variable_definitions
-                    .iter()
-                    .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                    .filter(|variable| variable.item.default_value.is_none())
-                    .map(|variable| variable.item.name.item.0.item.0)
-                    .filter(move |name| {
-                        passed
-                            .iter()
-                            .all(|argument| argument.item.name.item.0.lookup() != name.lookup())
-                    })
-                    .map(move |variable| MissingFieldArgument { field, variable })
-            })
-    })
+    selection
+        .arguments
+        .as_ref()
+        .map_or_else(
+            || Vec::new().wrap_ok(),
+            |arguments| every_item(arguments.item.0.reference()),
+        )
+        .ok()
+        .into_iter()
+        .flat_map(move |passed| {
+            declaration
+                .variable_definitions
+                .iter()
+                .flat_map(|list| items_that_parsed(list.item.0.reference()))
+                .filter(|variable| variable.item.default_value.is_none())
+                .map(|variable| variable.item.name.item.0.item.0)
+                .filter(move |name| {
+                    passed
+                        .iter()
+                        .all(|argument| argument.item.name.item.0.lookup() != name.lookup())
+                })
+                .map(move |variable| MissingFieldArgument { field, variable })
+        })
 }

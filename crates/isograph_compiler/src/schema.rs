@@ -79,7 +79,7 @@ pub struct DefinitionLocation {
 
 /// Why the source files do not define exactly one thing under a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DefinitionsError {
+pub enum DefinitionsError {
     Undefined,
     Duplicated,
 }
@@ -377,21 +377,27 @@ pub(crate) fn selectable_of_declaration(
         description: declaration
             .description
             .map(|description| description.item.0),
-        kind: match declaration.target_type.as_ref() {
-            None => SelectableKind::Opaque,
-            Some(target_type) => SelectableKind::To(
-                wrapper_of_type_annotation(target_type.item.reference())
-                    .and_then(|wrapper| wrapper.inner_values().next().copied())
-                    .ok_or(UnparsedTargetTypeError(SelectableKey {
-                        entity: parent_entity,
-                        selectable: name,
-                    })),
-            ),
-        },
+        kind: selectable_kind_of_declaration(declaration),
         definition: DefinitionLocation {
             path,
             span: declaration.name.location.with_offset(literal_start),
         },
+    }
+}
+
+pub(crate) fn selectable_kind_of_declaration(
+    declaration: &SelectableDeclaration,
+) -> SelectableKind {
+    match declaration.target_type.as_ref() {
+        None => SelectableKind::Opaque,
+        Some(target_type) => SelectableKind::To(
+            wrapper_of_type_annotation(target_type.item.reference())
+                .and_then(|wrapper| wrapper.inner_values().next().copied())
+                .ok_or(UnparsedTargetTypeError(SelectableKey {
+                    entity: declaration.parent_type.item.0,
+                    selectable: declaration.name.item.0,
+                })),
+        ),
     }
 }
 

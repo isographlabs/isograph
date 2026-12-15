@@ -28,7 +28,7 @@ pub use directive_set::{
 pub use execution_plan::{DeclaredField, DeclaredFieldTarget, FieldVariables, declared_field};
 pub use field_declaration::{
     FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
-    selectable_reader_selection_set,
+    field_declaration_diagnostic, selectable_reader_selection_set,
 };
 pub use host_language::*;
 pub use iso_literals::{
@@ -38,8 +38,9 @@ pub use iso_literals::{
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
-    DefinitionLocation, DuplicateSelectableError, Entity, LiteralContextOf, Selectable,
-    SelectableKind, entity_named, entrypoint_keys, selectable_named, selectables_for_entity,
+    DefinitionLocation, DefinitionsError, DuplicateSelectableError, Entity, LiteralContextOf,
+    Selectable, SelectableKind, entity_named, entrypoint_keys, selectable_named,
+    selectables_for_entity,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
