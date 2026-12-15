@@ -4,7 +4,7 @@ use tracing::{Level, debug_span, event, trace_span};
 
 use crate::{
     Database, InnerFn,
-    dependency::{NodeKind, TrackedDependencies},
+    dependency::{Frame, NodeKind, TrackedDependencies},
     derived_node::{DerivedNode, DerivedNodeId},
     dyn_eq::DynEq,
     epoch::Epoch,
@@ -82,14 +82,21 @@ pub fn execute_memoized_function<Db: Database>(
             event!(Level::TRACE, "epoch not changed");
             (DidRecalculate::ReusedMemoizedValue, revision.time_updated)
         } else {
-            db.get_storage()
-                .internal
-                .verify_derived_node(derived_node_id);
-            if any_dependency_changed(db, derived_node_id) {
+            let changed = {
+                let _guard = db
+                    .get_storage()
+                    .dependency_stack
+                    .enter(Frame::Verifying(derived_node_id));
+                any_dependency_changed(db, derived_node_id)
+            };
+            if changed {
                 let _recalc_span = trace_span!("recalculating_due_to_dependency_change").entered();
                 update_derived_node(db, derived_node_id, derived_node.value.as_ref(), inner_fn)
             } else {
                 event!(Level::TRACE, "dependencies up-to-date");
+                db.get_storage()
+                    .internal
+                    .verify_derived_node(derived_node_id);
                 (DidRecalculate::ReusedMemoizedValue, revision.time_updated)
             }
         }
@@ -159,6 +166,7 @@ fn update_derived_node<Db: Database>(
                 .insert_dependencies(tracked_dependencies.dependencies);
             let rev = occupied.get_mut();
             rev.dependency_index = dependency_index;
+            rev.time_verified = db.get_storage().internal.current_epoch;
 
             let did_recalculate = if *prev_value != *value {
                 event!(Level::TRACE, "value changed");
@@ -176,7 +184,12 @@ fn update_derived_node<Db: Database>(
 
             (did_recalculate, tracked_dependencies.max_time_updated)
         }
-        None => (DidRecalculate::Error, Epoch::new()),
+        None => {
+            db.get_storage()
+                .internal
+                .verify_derived_node(derived_node_id);
+            (DidRecalculate::Error, Epoch::new())
+        }
     }
 }
 
@@ -251,8 +264,11 @@ fn invoke_with_dependency_tracking<Db: Database>(
     derived_node_id: DerivedNodeId,
     inner_fn: InnerFn<Db>,
 ) -> Option<(Box<dyn DynEq>, TrackedDependencies)> {
-    let guard = db.get_storage().dependency_stack.enter(derived_node_id);
+    let guard = db
+        .get_storage()
+        .dependency_stack
+        .enter(Frame::Invoking(TrackedDependencies::new(derived_node_id)));
     let result = inner_fn.0(db, derived_node_id);
-    let dependencies = guard.release();
+    let dependencies = guard.release_invocation();
     (result?, dependencies).wrap_some()
 }
