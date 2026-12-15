@@ -145,7 +145,7 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
   );
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/${type}/${field}/${artifactType}.ts`;
+  const artifactDirToArtifact = `/__isograph/${type}/fields/${field}/${artifactType}.ts`;
   let fileToArtifact = pathModule.join(
     fileToArtifactDir,
     artifactDirToArtifact,

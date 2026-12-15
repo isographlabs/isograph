@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 // const loadHomePage = iso(`entrypoint Query.HomePage`);
 // The Babel plugin would replace the literal with this import.
-import loadHomePage from './__isograph/Query/HomePage/entrypoint';
+import loadHomePage from './__isograph/Query/fields/HomePage/entrypoint';
 import type { Component } from './component';
 import { logEntries, subscribeToLog } from './log';
 

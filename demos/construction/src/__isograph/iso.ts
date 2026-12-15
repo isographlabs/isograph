@@ -12,16 +12,16 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Name as Name__entity, StringEntity as String__entity, User as User__entity } from '../HomePage';
-import type { Name__asString__param } from './Name/asString/param_type';
-import type { Query__Header__param } from './Query/Header/param_type';
-import type { Query__HomePage__param } from './Query/HomePage/param_type';
-import type { Query__user__param } from './Query/user/param_type';
-import type { String__uppercase__param } from './String/uppercase/param_type';
-import type { User__bestFriend__param } from './User/bestFriend/param_type';
-import type { User__bestFriendId__param } from './User/bestFriendId/param_type';
-import type { User__email__param } from './User/email/param_type';
-import type { User__friends__param } from './User/friends/param_type';
-import type { User__name__param } from './User/name/param_type';
+import type { Name__asString__param } from './Name/fields/asString/param_type';
+import type { Query__Header__param } from './Query/fields/Header/param_type';
+import type { Query__HomePage__param } from './Query/fields/HomePage/param_type';
+import type { Query__user__param } from './Query/fields/user/param_type';
+import type { String__uppercase__param } from './String/fields/uppercase/param_type';
+import type { User__bestFriend__param } from './User/fields/bestFriend/param_type';
+import type { User__bestFriendId__param } from './User/fields/bestFriendId/param_type';
+import type { User__email__param } from './User/fields/email/param_type';
+import type { User__friends__param } from './User/fields/friends/param_type';
+import type { User__name__param } from './User/fields/name/param_type';
 
 export function iso<T>(literal: T & MatchesWhitespaceAndString<'entity Query', T>): Entity;
 
