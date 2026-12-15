@@ -6,12 +6,14 @@ use isograph_parser::{
     IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, UnparsedChunkItems, every_item,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 
 use crate::schema::{
     DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
 };
-use crate::validation::{SelectableKey, UnparsedSelectionError};
+use crate::validation::{
+    DuplicateDefinitionError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
+};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The one `field` declaration of a client field or pointer, with its source file and its
@@ -29,7 +31,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: EntityNameAndSelectableName,
-) -> DiagnosticResult<FieldDeclaration<LiteralContextOf<TProfile>>> {
+) -> Result<FieldDeclaration<LiteralContextOf<TProfile>>, DefinitionsError> {
     let EntityNameAndSelectableName {
         parent_entity_name,
         selectable_name,
@@ -47,19 +49,24 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
-    unique_definition(declarations).map_err(|error| {
-        Diagnostic::new(
-            match error {
-                DefinitionsError::Undefined => {
-                    format!("Field `{parent_entity_name}.{selectable_name}` is not defined.")
-                }
-                DefinitionsError::Duplicated => format!(
-                    "Field `{parent_entity_name}.{selectable_name}` is defined more than once."
-                ),
-            },
-            None,
-        )
-    })
+    unique_definition(declarations)
+}
+
+pub fn field_declaration_diagnostic(
+    field: EntityNameAndSelectableName,
+    error: DefinitionsError,
+) -> Diagnostic {
+    let key = SelectableKey {
+        entity: field.parent_entity_name,
+        selectable: field.selectable_name,
+    };
+    Diagnostic::new(
+        match error {
+            DefinitionsError::Undefined => UnknownSelectableError(key).to_string(),
+            DefinitionsError::Duplicated => DuplicateDefinitionError::Selectable(key).to_string(),
+        },
+        None,
+    )
 }
 
 /// A selection set as one reader wrote it, in written order, without spans. No selection in
@@ -88,26 +95,24 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     entity: EntityName,
     selectable: SelectableName,
 ) -> DiagnosticResult<Option<ReaderSelectionSet>> {
-    field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: entity,
-            selectable_name: selectable,
-        },
-    )
-    .clone_err()?
-    .declaration
-    .selection_set
-    .as_ref()
-    .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-    .transpose()
-    .map_err(|_| {
-        Diagnostic::new(
-            UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
-            None,
-        )
-    })
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: entity,
+        selectable_name: selectable,
+    };
+    field_declaration(db, client, field)
+        .as_ref()
+        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
+        .declaration
+        .selection_set
+        .as_ref()
+        .map(|selection_set| reader_selection_set(selection_set.item.reference()))
+        .transpose()
+        .map_err(|_| {
+            Diagnostic::new(
+                UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
+                None,
+            )
+        })
 }
 
 fn reader_selection_set(

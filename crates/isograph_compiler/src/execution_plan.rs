@@ -5,6 +5,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
+use crate::field_declaration::field_declaration_diagnostic;
 use crate::schema::selectable_kind;
 use crate::{
     ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
@@ -62,7 +63,8 @@ pub fn declared_field<TProfile: CompilationProfile>(
         .clone_err()?
         .dereference();
     let variables = match field_declaration(db, client, field)
-        .clone_err()?
+        .as_ref()
+        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
         .declaration
         .variable_definitions
         .as_ref()
