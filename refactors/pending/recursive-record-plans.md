@@ -8,9 +8,7 @@ The code was read at the refs below, and every `// from` path is a path at the r
 
 - `crates/isograph_compiler/src/execution_plan.rs` at `origin/epg/04b-planner` (`1639a4e5b`, PR 1087).
 - `crates/typescript_artifacts/src` at `origin/epg/04-execution-plan-model` (`46242e2b3`, PR 1039).
-- `libs/isograph-runtime` and `demos/construction` at `origin/i2` (`edc6e97b4`). PR 1126 has both in the form this doc describes.
-
-Every path of a generated file in this doc is the path after change 1 of "Changes in order", which moves the artifacts of a field into `fields/`.
+- `libs/isograph-runtime` and `demos/construction` at `i2` (`14ee2a61b`), which is the base of this doc.
 
 ## The algorithm
 
@@ -168,7 +166,7 @@ Upstream has no execution plan. The decisions below have these upstream counterp
 - Upstream does not support a field that selects itself through a linked field. It merges the selections of every client field under an entrypoint into one query text and one normalization AST, which is a finite tree (`create_merged_selection_map_for_field_and_insert_into_global_map`, `../isograph/crates/isograph_schema/src/create_merged_selection_set.rs:469`). The comment at line 493 says of recursion "That probably stack overflows right now." This doc deviates because i2 has no merged selection. A record plan runs on one record at a time at run time, so a plan that refers to itself is a finite value.
 - For a field that selects itself on the same record, upstream reaches the same function and has no check. i2 reports a diagnostic today and keeps reporting it.
 - Upstream refers to a shared part by import. Its reader AST refers to the reader of a selected client field by the imported artifact of that field (`readerArtifact: {reader_artifact_import_name}`, `../isograph/crates/artifact_content/src/reader_ast.rs:490`) and does not embed that field's reader AST. A record plan file is the same choice.
-- Upstream writes the artifacts of a field to `<Entity>/<field>/<kind>.ts` (`new_server_object_path.join(new_selectable)`, `../isograph/crates/artifact_content/src/file_system_state.rs:39`) and imports them by that path (`../isograph/crates/common_lang_types/src/entity_and_selectable_name.rs:26`). This doc deviates with `<Entity>/fields/<field>/<kind>.ts`. The folder of an entity now holds two kinds of children, the folders of its fields and its record plan files. A field name is any identifier, so a folder with a fixed name beside the folders of the fields could be the folder of a field. With `fields/`, the folder `record_plans` is beside `fields` and not beside the folder of any field.
+- Upstream writes the artifacts of a field to `<Entity>/<field>/<kind>.ts` (`new_server_object_path.join(new_selectable)`, `../isograph/crates/artifact_content/src/file_system_state.rs:39`) and imports them by that path (`../isograph/crates/common_lang_types/src/entity_and_selectable_name.rs:26`). i2 deviates with `<Entity>/fields/<field>/<kind>.ts`, which the demo, the Babel plugin and the swc plugin on `i2` have. With this doc, the folder of an entity holds two kinds of children, the folders of its fields and its record plan files. A field name is any identifier, so a folder with a fixed name beside the folders of the fields could be the folder of a field. With `fields/`, the folder `record_plans` is beside `fields` and not beside the folder of any field.
 - Upstream names an artifact by its entity and field. It uses a SHA-256 in hex for the id of a persisted document (`../isograph/crates/artifact_content/src/operation_text.rs:74`). A record plan belongs to an entity and a list of selection sets, which has no name in the source, so its file is named by a hash.
 
 ## The plan model
@@ -266,7 +264,7 @@ fn push_selection_set_text(out: &mut String, selection_set: &ReaderSelectionSet)
 
 The fields of `RecordPlanKey` are private, so only `execution_plan.rs` builds a key, and it builds each one from a map that is ordered by text. A `MemoRef` from `pico::intern_ref` has the identity of the hash of its value, so two equal selection sets written in two literals are one `MemoRef` and one key. `crates/isograph_compiler/src/lib.rs` exports `RecordPlanKey`, `nested_record_plan` and `record_plan_keys` next to the names it exports today. `execution_plan.rs` gains `use intern::Lookup;` and `std::collections::BTreeMap`.
 
-The text is the input of the file name, and it is the order of the selection sets of a key. The order cannot be the order of first selection, because two fields whose readers wrote the same selection sets in a different order would then have two keys and two files. The order cannot be a derived `Ord` or the `MemoRef`, because both depend on the order in which names were interned in one process, and the generated files are checked in. The key text of PR 1126's demo files is this text.
+The text is the input of the file name, and it is the order of the selection sets of a key. The order cannot be the order of first selection, because two fields whose readers wrote the same selection sets in a different order would then have two keys and two files. The order cannot be a derived `Ord` or the `MemoRef`, because both depend on the order in which names were interned in one process, and the generated files are checked in. The key text of the demo files on `i2` is this text.
 
 ## The planner
 
@@ -623,7 +621,7 @@ The message is today's text. It names the field that the walk reaches again. For
  }
 ```
 
-`artifact_path` takes the folder from `field_folder`, and `relative_module` counts the folders of the importer's path, so no other line of the printer changes for `fields/`. PR 1039 adds `field_folder`, and the line above is part of PR 1039. The printer on `origin/i2` writes `iso.ts` and `tsconfig.json`, which are not artifacts of a field.
+`artifact_path` takes the folder from `field_folder`, and `relative_module` counts the folders of the importer's path, so no other line of the printer changes for `fields/`. PR 1039 adds `field_folder`, and the line above is part of PR 1039. The printer on `i2` writes `iso.ts` and `tsconfig.json`, which are not artifacts of a field.
 
 ### The file of a record plan
 
@@ -663,7 +661,7 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
 }
 ```
 
-`crates/typescript_artifacts/Cargo.toml` gains `sha2 = { workspace = true }`. The workspace `Cargo.toml` already lists `sha2 = "0.10.8"`, and no crate of i2 reads it today. The key of the demo's `{ name }` plan has the text `User\n{name}`, whose SHA-256 starts with `a45218fe3a513961`, which is the name PR 1126 gives that file.
+`crates/typescript_artifacts/Cargo.toml` gains `sha2 = { workspace = true }`. The workspace `Cargo.toml` already lists `sha2 = "0.10.8"`, and no crate of i2 reads it today. The key of the demo's `{ name }` plan has the text `User\n{name}`, whose SHA-256 starts with `a45218fe3a513961`, which is the name of that file in the demo on `i2`.
 
 The name must be the same in every process and on every machine, because the generated files are checked in. `std::hash::DefaultHasher` does not promise the same result across Rust releases, and the identity of a `MemoRef` depends on the order in which names were interned.
 
@@ -758,6 +756,8 @@ where
     .wrap_ok()
 }
 ```
+
+A generated file contains no comments. A record plan file does not state its key.
 
 ```diff
 // from crates/typescript_artifacts/src/execution_plan.rs: the body of `execution_plan_module`, `plan_type` and `to_properties`
@@ -892,67 +892,33 @@ The new arm is a default import. PR 1039 has no default import. PR 1092 (`origin
 
 ## The runtime
 
-PR 1126 has this section and the next one.
+The runtime on `i2` has the form this design needs, and this doc does not change it.
 
-```diff
-// from libs/isograph-runtime/src/executionPlan.ts: `ConstructFieldStep`, `ConstructDisposableFieldStep`, `NestedPlan` and `pushSelectionSetResults`
-  * When `selectedWithoutSelectionSet` is true, the step appends the result of `noSelectionSet`. When `nested` is not
-- * null, the step calls `mergedSelectionSet` once, with a `constructRecord` that runs `nested.steps` on one record. The
-- * step then calls `readerSelectionSet` once for each entry of `nested.selectionSets` and appends each result in order.
-+ * null, it returns the plan of the records that the field points to. The step calls `mergedSelectionSet` once, with a
-+ * `constructRecord` that runs that plan's `steps` on one record. The step then calls `readerSelectionSet` once for each
-+ * entry of that plan's `selectionSets` and appends each result in order.
-  */
+```ts
+// from libs/isograph-runtime/src/executionPlan.ts: `ConstructFieldStep`, `ConstructDisposableFieldStep` and `NestedPlan`
+  // in `ConstructFieldStep` and in `ConstructDisposableFieldStep`
+  readonly selectedWithoutSelectionSet: boolean;
+  readonly nested: (() => NestedPlan) | null;
 
-   // in `ConstructFieldStep` and in `ConstructDisposableFieldStep`
-   readonly selectedWithoutSelectionSet: boolean;
--  readonly nested: NestedPlan | null;
-+  readonly nested: (() => NestedPlan) | null;
- };
-
-  * `steps` runs on each record that a field declared with `to` points to. `selectionSets` has one entry for each
-  * distinct selection set that readers wrote under the field, and each entry reads the values of `steps`.
-+ *
-+ * A step holds a function that returns the `NestedPlan`, so that a step of a `NestedPlan` can hold that same
-+ * `NestedPlan`.
-  */
--type NestedPlan = {
-+export type NestedPlan = {
-   readonly steps: ExecutionPlan;
-   readonly selectionSets: ReadonlyArray<SelectionSet>;
- };
-
- function pushSelectionSetResults(
-   mutableValues: Array<unknown>,
-   constructedField: ConstructedField<unknown, unknown>,
--  nested: NestedPlan,
-+  nested: () => NestedPlan,
-   variables: Variables,
- ): CleanupFn {
--  const { steps, selectionSets } = nested;
-+  const { steps, selectionSets } = nested();
-   const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
-     (record) => runPlan(steps, variables, record),
-   );
+export type NestedPlan = {
+  readonly steps: ExecutionPlan;
+  readonly selectionSets: ReadonlyArray<SelectionSet>;
+};
 ```
-
-`libs/isograph-runtime/src/index.ts` exports `type NestedPlan`. `ExecutionPlan`, `executeEntrypoint`, `runPlan`, the two opaque step types and every other function do not change. The generated `entrypoint.ts` does not change. It passes `executionPlan()` to `executeEntrypoint`.
 
 The step calls `nested()` when the step runs. The first call builds the record plan object, and that object holds the functions of the plans below it without calling them. A plan that holds itself is therefore built once. `mergedSelectionSet` belongs to the field. It calls `constructRecord` once for each record the field points to, at the time the field chooses, so a step whose record plan is its own plan runs again only when its field passes another record.
 
 Two steps that hold the same function run the same record plan on their own records. A record plan is immutable data, and each `runPlan` call has its own `values` and `cleanups`.
 
-## The demo plan in PR 1126
+## The demo plan on `i2`
 
-The `execution_plan.ts` of the demo is written by hand. After change 1 it is `demos/construction/src/__isograph/Query/fields/HomePage/execution_plan.ts`, with every nested plan inline. PR 1126 writes it and four record plan files by hand, in the form the printer will write.
+The demo on `i2` has five files under `demos/construction/src/__isograph/` that are written by hand. Each is the text that the printer of this doc writes for the demo, with no comments. PR 1040 replaces them with the generated files, and the generated files equal them.
 
 - `Query/fields/HomePage/execution_plan.ts` has the steps `user`, `Header` and `HomePage`. The step of `user` imports the first file below.
 - `User/record_plans/7353b83e90436c07.ts` has the key `User`, `{email name{asString{uppercase}}}`, `{name bestFriend{name} friends{name}}`. It is the plan of the user's record for the two readers of `user`, `Header` and `HomePage`.
 - `Name/record_plans/38e06ebe44aad386.ts` has the key `Name`, `{asString{uppercase}}`.
 - `String/record_plans/8422564c4e44ff90.ts` has the key `String`, `{uppercase}`.
 - `User/record_plans/a45218fe3a513961.ts` has the key `User`, `{name}`. The steps of `bestFriend` and `friends` both import it.
-
-PR 1040 replaces the hand-written files with the generated ones.
 
 ## Properties this changes
 
@@ -964,14 +930,11 @@ PR 1040 replaces the hand-written files with the generated ones.
 - A field that selects itself only through a field with `to` has a plan. Today it is an error.
 - The message for a field that selects itself on the same record names the field that the walk reaches again. Today it names the first field in step order whose selections reach it again.
 - `entrypoint_execution_plan` returns `Ok` when a record plan below the entrypoint has an error. `record_plan_keys` and `generate_artifacts` return that error. Today `entrypoint_execution_plan` returns it.
-- The artifacts of a field are in `<Entity>/fields/<field>/`. Today they are in `<Entity>/<field>/`.
 - The compiler writes a file for each record plan under `<Entity>/record_plans/`. In an `execution_plan.ts`, `nested` is an imported identifier or `null`. Today it is an object or `null`.
-- In the runtime, `nested` is `(() => NestedPlan) | null`, and `NestedPlan` is exported.
 - `typescript_artifacts` depends on `sha2`.
 
 ## Decisions that need a yes
 
-- The default export of a record plan file is a function that returns the plan, built on the first call and kept, which is the form `execution_plan.ts` has. `nested` holds that function or `null`. A direct reference to the plan object would be read while the importing module is evaluated, and it fails when a file imports itself or two files import each other.
 - The name of a record plan file is the first 16 hexadecimal digits of the SHA-256 of the key's text, so the file is `<Entity>/record_plans/<hash>.ts`. It cannot sit under one field, because two readers that select under the same field on one record share one plan, and two fields share a file.
 - `typescript_artifacts` gains the dependency `sha2`, which the workspace already lists and upstream uses.
 - `if !entered.insert(key)` reads the `bool` that `HashSet::insert` returns. The design adds no `bool` field, parameter or return type.
@@ -1001,10 +964,6 @@ A test that compares a step's target with a nested plan written inline compares 
 - `a_step_of_a_field_with_to_says_how_the_field_is_selected` expects `nested: User__record_plan__` followed by the hash where it expects `nested: {` today.
 - A program in which no selection has a nested selection set produces no record plan file.
 
-### `libs/isograph-runtime/test/executionPlan.test.ts`
-
-PR 1126 has these. Every plan literal holds functions. Its new tests cover two steps that hold one record plan, the `foo` case of "The algorithm" under a field with `to`, a record plan with no steps, and a record plan that refers to itself: along a chain, under a list, under a record that arrives later, two plans that refer to each other, disposal in reverse order, and data with a cycle that the field ends.
-
 ## The requirement in `docs-website/docs/design-docs/mental-model.md`
 
 "SelectionSet" gains two paragraphs after its last paragraph.
@@ -1018,15 +977,13 @@ In TypeScript, the function of a field that selects itself needs a return type a
 
 ## Changes in order
 
-1. The artifacts of a field move from `__isograph/<Entity>/<field>/<kind>.ts` to `__isograph/<Entity>/fields/<field>/<kind>.ts`, in one PR against `i2` that lands before PR 1126. It moves the artifacts under `demos/construction/src/__isograph/`, and the relative imports in the moved files follow. The Babel plugin (`artifactDirToArtifact` in `libs/isograph-babel-plugin/compileTag.js`) and the swc plugin (`file_to_artifact` in `crates/swc_isograph_plugin/src/lib.rs`) import `entrypoint.ts` from the new folder. `iso.ts` stays at `__isograph/iso.ts` and imports each `param_type` from the new folder. `field_folder` in PR 1039 gains `fields/`, as "The folder of a field" states. The change adds no record plan file.
-2. PR 1126, against `i2`. The runtime takes a function in `nested`, and the hand-written demo plan becomes five files. It contains no planner change and no printer change. It is separable because nothing on `i2` prints a plan.
-3. The planner writes keys and the printer writes record plan files, with the check `field_does_not_select_itself` still in place. The change contains `RecordPlanKey` and its text, the ordered map in `ToSelected`, `to_step`, `nested_record_plan`, `record_plan_keys`, the printer, the default-import support from PR 1092, and the tests that are not about recursion. No program gains or loses a plan. It needs change 2, because the text the printer writes must type-check against the runtime. Under the option that open question 7 holds, the planner part amends PR 1087 and the printer part amends PR 1039.
-4. A field can select itself through a field with `to`. `insert_selection` and `insert_selection_set` take `entered`, and `field_does_not_select_itself`, `fields_selected_by` and `push_selected_fields` are deleted. The tests about recursion and the addition to `mental-model.md` land with it. It is the only change that alters which programs have a plan.
-5. The docs in the next section are amended.
+1. The planner writes keys and the printer writes record plan files, with the check `field_does_not_select_itself` still in place. The change contains `RecordPlanKey` and its text, the ordered map in `ToSelected`, `to_step`, `nested_record_plan`, `record_plan_keys`, the printer, `fields/` in `field_folder`, the default-import support from PR 1092, and the tests that are not about recursion. No program gains or loses a plan. Under the option that open question 7 holds, the planner part amends PR 1087 and the printer part amends PR 1039.
+2. A field can select itself through a field with `to`. `insert_selection` and `insert_selection_set` take `entered`, and `field_does_not_select_itself`, `fields_selected_by` and `push_selected_fields` are deleted. The tests about recursion and the addition to `mental-model.md` land with it. It is the only change that alters which programs have a plan.
+3. The docs in the next section are amended.
 
-`entered` cannot replace `field_does_not_select_itself` before change 3. Until a step holds a key, `nested_record_plan` calls itself for a field that selects itself through a field with `to`.
+`entered` cannot replace `field_does_not_select_itself` before change 1. Until a step holds a key, `nested_record_plan` calls itself for a field that selects itself through a field with `to`.
 
-Once change 2 is on `i2`, the `execution_plan.ts` that the printer of PR 1039 writes today does not type-check against the runtime, because it holds nested plans inline. PR 1039 lands with the printer of change 3 or before change 2.
+The `execution_plan.ts` that the printer of PR 1039 writes today does not type-check against the runtime on `i2`, because it holds nested plans inline. PR 1039 lands with the printer of change 1.
 
 ## Docs this doc amends
 
@@ -1040,9 +997,9 @@ These docs are idle, and each is updated when work on it starts.
 
 1. What the runtime does with data that has a cycle. The options are (a) the runtime does nothing, and a field ends the recursion by not calling `constructRecord`, (b) the runtime throws when `constructRecord` receives a record that is `Object.is`-equal to one it is already nested in for the same record plan, (c) the runtime throws past a fixed depth, and (d) `mergedSelectionSet` receives the chain of records. Option (b) misses every cycle whose records are distinct objects, which is every record parsed from a response, and it puts a rule about records into the runtime. Option (c) fails deep data that has no cycle. Option (d) changes the type that every field with `to` returns. This doc holds (a).
 2. Whether `Card` needs anything more than `data` to receive the constructed `foo`. The user wrote "dependency injection? maybe not needed". This doc holds that nothing more is needed. The plan has one `foo` step, and the `data` of `Card` reads its position.
-3. The order of the selection sets of a key. The options are (a) the order of their text and (b) the order of first selection. Option (b) keeps today's order of a step's values, and two fields whose readers wrote the same selection sets in a different order then get two files with the same steps. This doc holds (a), which PR 1126 has.
-4. The text of a selection with an alias or with arguments. PR 1126 states the text only for a selection that has neither. This doc holds `alias:name` and `name(first after)`.
-5. The length of the hash in the file name. The options are (a) 16 hexadecimal digits and (b) all 64. With (a), two keys of one entity that share the 16 digits would be written to one path, and nothing reports it. For 100,000 keys the probability is about 3 in 10 billion. This doc holds (a), which PR 1126 has, and adds no check.
+3. The order of the selection sets of a key. The options are (a) the order of their text and (b) the order of first selection. Option (b) keeps today's order of a step's values, and two fields whose readers wrote the same selection sets in a different order then get two files with the same steps. This doc holds (a), which the demo files on `i2` have.
+4. The text of a selection with an alias or with arguments. The demo files on `i2` have the text only of selections that have neither. This doc holds `alias:name` and `name(first after)`.
+5. The length of the hash in the file name. The options are (a) 16 hexadecimal digits and (b) all 64. With (a), two keys of one entity that share the 16 digits would be written to one path, and nothing reports it. For 100,000 keys the probability is about 3 in 10 billion. This doc holds (a), which the demo files on `i2` have, and adds no check.
 6. Which error is reported when several plans have errors. This doc holds the first error that `record_plan_keys` meets: the entrypoints in the order of `entrypoint_keys`, then the record plans in the order in which they are first reached. Today it is the first in depth-first step order of one entrypoint.
-7. How change 3 is made. The options are (a) to amend PR 1087 with the planner part and PR 1039 with the printer part and (b) to leave both PRs in the inline form and make change 3 after them. With (b) the inline form lands first, and change 3 then rewrites every nested plan in the planner's tests and the assertions in `generate_artifacts.rs`. PR 1039 cannot land unchanged after change 2 under either option. This doc holds (a).
-8. Which field a same-record error names, and its text. The options for the field are (a) the field that the walk reaches again and (b) the first field in step order on a cycle, as today, which needs a second walk. The text says "selects itself, directly or through other fields", and after change 4 a field may select itself through a field with `to`. This doc holds (a) and keeps the text.
+7. How change 1 is made. The options are (a) to amend PR 1087 with the planner part and PR 1039 with the printer part and (b) to leave both PRs in the inline form and make change 1 after them. With (b) the inline form lands first, and change 1 then rewrites every nested plan in the planner's tests and the assertions in `generate_artifacts.rs`. Under (b) the text that PR 1039 prints does not type-check against the runtime on `i2`. This doc holds (a).
+8. Which field a same-record error names, and its text. The options for the field are (a) the field that the walk reaches again and (b) the first field in step order on a cycle, as today, which needs a second walk. The text says "selects itself, directly or through other fields", and after change 2 a field may select itself through a field with `to`. This doc holds (a) and keeps the text.
