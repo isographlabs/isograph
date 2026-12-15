@@ -241,7 +241,7 @@ The prototype is not committed to this repository. Its diff and the three tests 
 
 ## Cost
 
-Each check of a stored node gains one scan of the stack, one push and one pop. An invocation already pays the same scan today. The implementation PR measures a chain of 1,000 memos that is re-checked after an unrelated source change, before and after, and reports both times.
+Each check of a stored node gains one scan of the stack, one push and one pop. An invocation already pays the same scan today.
 
 ## Tests
 
