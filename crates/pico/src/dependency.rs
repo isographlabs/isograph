@@ -42,36 +42,51 @@ impl TrackedDependencies {
     }
 }
 
-/// This is a `RefCell` containing a `Vec` of [`TrackedDependencies`] where:
-/// - The `Vec` acts as a stack. Each time a memoized function is called,
-///   a new `TrackedDependencies` struct is pushed onto the stack.
-/// - When a memoized function calls another memoized function or accesses a source,
-///   a [`Dependency`] pushed to the current top `TrackedDependencies` struct
-///   and updates its `max_time_updated` field.
+/// One memo call that has started and has not finished.
+#[derive(Debug)]
+pub enum Frame {
+    /// The memo's function is running. Its reads are recorded here.
+    Invoking(TrackedDependencies),
+    /// The stored dependencies of the memo are being checked for changes.
+    Verifying(DerivedNodeId),
+}
+
+impl Frame {
+    fn derived_node_id(&self) -> DerivedNodeId {
+        match self {
+            Frame::Invoking(tracked) => tracked.derived_node_id,
+            Frame::Verifying(derived_node_id) => *derived_node_id,
+        }
+    }
+}
+
+/// The memo calls that have started and have not finished, outermost first.
+///
+/// When a memoized function calls another memoized function or accesses a source, a
+/// [`Dependency`] is pushed to the frame at the top of the stack, if that frame is
+/// [`Frame::Invoking`]. A read that happens while the top frame is [`Frame::Verifying`] is not
+/// recorded, because no function made it.
 ///
 /// `RefCell` gives us dynamically checked borrow checking rules.
 /// This is required because calling a memoized function only takes an `&Database`.
 #[derive(Debug, Default)]
-pub struct DependencyStack(RefCell<Vec<TrackedDependencies>>);
+pub struct DependencyStack(RefCell<Vec<Frame>>);
 
 impl DependencyStack {
     pub fn new() -> Self {
         Self(RefCell::new(Vec::new()))
     }
 
-    pub fn enter(&self, derived_node_id: DerivedNodeId) -> DependencyStackGuard<'_> {
-        self.assert_no_cycles(derived_node_id);
-
-        self.0
-            .borrow_mut()
-            .push(TrackedDependencies::new(derived_node_id));
+    pub fn enter(&self, frame: Frame) -> DependencyStackGuard<'_> {
+        self.assert_no_cycles(frame.derived_node_id());
+        self.0.borrow_mut().push(frame);
         DependencyStackGuard {
             stack: self,
             released: false,
         }
     }
 
-    pub fn leave(&self) -> TrackedDependencies {
+    fn leave(&self) -> Frame {
         self.0
             .borrow_mut()
             .pop()
@@ -79,12 +94,8 @@ impl DependencyStack {
     }
 
     pub fn push_if_not_empty(&self, dependency: Dependency, time_updated: Epoch) {
-        if let Some(entry) = self.0.borrow_mut().last_mut() {
-            entry.push(dependency, time_updated);
-        } else {
-            // If the dependency stack is empty, this function call is the outermost invocation
-            // (i.e., the user directly called the memoized function). So, there's no parent
-            // memoized function call where this call must be registered as a dependency.
+        if let Some(Frame::Invoking(tracked)) = self.0.borrow_mut().last_mut() {
+            tracked.push(dependency, time_updated);
         }
     }
 
@@ -93,8 +104,8 @@ impl DependencyStack {
     }
 
     fn assert_no_cycles(&self, derived_node_id: DerivedNodeId) {
-        for parent_tracked_call in self.0.borrow().iter() {
-            if parent_tracked_call.derived_node_id == derived_node_id {
+        for frame in self.0.borrow().iter() {
+            if frame.derived_node_id() == derived_node_id {
                 panic!("Cyclic dependency detected. This is not supported in pico.")
             }
         }
@@ -107,10 +118,16 @@ pub struct DependencyStackGuard<'a> {
 }
 
 impl DependencyStackGuard<'_> {
-    pub fn release(mut self) -> TrackedDependencies {
-        let dependencies = self.stack.leave();
+    pub fn release_invocation(mut self) -> TrackedDependencies {
+        let frame = self.stack.leave();
         self.released = true;
-        dependencies
+        match frame {
+            Frame::Invoking(tracked) => tracked,
+            Frame::Verifying(_) => panic!(
+                "Expected the frame of an invocation to be an invoking frame. \
+                This is indicative of a bug in Pico."
+            ),
+        }
     }
 }
 
