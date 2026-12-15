@@ -4,7 +4,7 @@ use tracing::{Level, debug_span, event, trace_span};
 
 use crate::{
     Database, InnerFn,
-    dependency::{Frame, NodeKind, TrackedDependencies},
+    dependency::{NodeKind, TrackedDependencies},
     derived_node::{DerivedNode, DerivedNodeId},
     dyn_eq::DynEq,
     epoch::Epoch,
@@ -82,13 +82,12 @@ pub fn execute_memoized_function<Db: Database>(
             event!(Level::TRACE, "epoch not changed");
             (DidRecalculate::ReusedMemoizedValue, revision.time_updated)
         } else {
-            let changed = {
-                let _guard = db
-                    .get_storage()
-                    .dependency_stack
-                    .enter(Frame::Verifying(derived_node_id));
-                any_dependency_changed(db, derived_node_id)
-            };
+            let changed = db
+                .get_storage()
+                .dependency_stack
+                .with_verifying_frame(derived_node_id, || {
+                    any_dependency_changed(db, derived_node_id)
+                });
             if changed {
                 let _recalc_span = trace_span!("recalculating_due_to_dependency_change").entered();
                 update_derived_node(db, derived_node_id, derived_node.value.as_ref(), inner_fn)
@@ -264,11 +263,9 @@ fn invoke_with_dependency_tracking<Db: Database>(
     derived_node_id: DerivedNodeId,
     inner_fn: InnerFn<Db>,
 ) -> Option<(Box<dyn DynEq>, TrackedDependencies)> {
-    let guard = db
+    let (result, dependencies) = db
         .get_storage()
         .dependency_stack
-        .enter(Frame::Invoking(TrackedDependencies::new(derived_node_id)));
-    let result = inner_fn.0(db, derived_node_id);
-    let dependencies = guard.release_invocation();
+        .with_invoking_frame(derived_node_id, || inner_fn.0(db, derived_node_id));
     (result?, dependencies).wrap_some()
 }

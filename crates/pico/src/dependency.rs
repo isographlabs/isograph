@@ -44,7 +44,7 @@ impl TrackedDependencies {
 
 /// One memo call that has started and has not finished.
 #[derive(Debug)]
-pub enum Frame {
+enum Frame {
     /// The memo's function is running. Its reads are recorded here.
     Invoking(TrackedDependencies),
     /// The stored dependencies of the memo are being checked for changes.
@@ -77,7 +77,30 @@ impl DependencyStack {
         Self(RefCell::new(Vec::new()))
     }
 
-    pub fn enter(&self, frame: Frame) -> DependencyStackGuard<'_> {
+    /// Runs `function` while the memo is on the stack as a memo whose function is running.
+    /// Returns what `function` returned and what it read.
+    pub fn with_invoking_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        function: impl FnOnce() -> T,
+    ) -> (T, TrackedDependencies) {
+        let guard = self.enter(Frame::Invoking(TrackedDependencies::new(derived_node_id)));
+        let result = function();
+        (result, guard.release_invocation())
+    }
+
+    /// Runs `check` while the memo is on the stack as a memo whose stored dependencies are
+    /// being checked.
+    pub fn with_verifying_frame<T>(
+        &self,
+        derived_node_id: DerivedNodeId,
+        check: impl FnOnce() -> T,
+    ) -> T {
+        let _guard = self.enter(Frame::Verifying(derived_node_id));
+        check()
+    }
+
+    fn enter(&self, frame: Frame) -> DependencyStackGuard<'_> {
         self.assert_no_cycles(frame.derived_node_id());
         self.0.borrow_mut().push(frame);
         DependencyStackGuard {
@@ -112,13 +135,13 @@ impl DependencyStack {
     }
 }
 
-pub struct DependencyStackGuard<'a> {
+struct DependencyStackGuard<'a> {
     stack: &'a DependencyStack,
     released: bool,
 }
 
 impl DependencyStackGuard<'_> {
-    pub fn release_invocation(mut self) -> TrackedDependencies {
+    fn release_invocation(mut self) -> TrackedDependencies {
         let frame = self.stack.leave();
         self.released = true;
         match frame {
