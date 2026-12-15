@@ -8,6 +8,7 @@ import {
   wrapPromise,
   type ArgumentName,
   type ExecutionPlan,
+  type NestedPlan,
   type PromiseWrapper,
   type SelectionName,
   type VariableName,
@@ -51,6 +52,16 @@ const opaque =
     return value(input);
   };
 
+/** A record whose name the log can show. */
+type Named = { readonly name: string };
+
+/** A field declared without `to`. Its line in the log names the record that it is constructed on. */
+const opaqueOn =
+  (name: string, value: (input: Input) => unknown) => (input: Input) => {
+    log.push(`construct ${name} on ${(input.self as Named).name}`);
+    return value(input);
+  };
+
 /** A field declared without `to` and with `@disposable`. */
 const disposableOpaque =
   (name: string, value: (input: Input) => unknown) =>
@@ -64,6 +75,28 @@ const direct =
   (name: string, record: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
     return applyDirectly(record(input), record(input));
+  };
+
+/**
+ * A field declared with `to` that points to `record(input)`, or to no record when `record(input)` is null. A reader
+ * without a selection set gets whether the field points to a record.
+ */
+const directOrNull =
+  <R>(name: string, record: (input: Input) => R | null) =>
+  (input: Input) => {
+    log.push(`construct ${name}`);
+    const present = record(input);
+    return {
+      noSelectionSet: () => present != null,
+      mergedSelectionSet: <C>(
+        constructRecord: (record: R) => ItemCleanupPair<C>,
+      ): ItemCleanupPair<C | null> =>
+        present == null ? [null, () => {}] : constructRecord(present),
+      readerSelectionSet: <C, T extends object>(
+        constructed: C | null,
+        read: (constructedRecord: C) => T,
+      ): T | null => (constructed == null ? null : read(constructed)),
+    };
   };
 
 /** A field declared with `to` that points to a record that arrives later. A reader without a selection set gets
@@ -82,6 +115,39 @@ const promised =
         constructed: PromiseWrapper<C>,
         read: (constructedRecord: C) => T,
       ): PromiseWrapper<T> => wrapPromise(constructed.promise.then(read)),
+    };
+  };
+
+/**
+ * A field declared with `to` that points to a record that arrives later, or to no record when the promise resolves to
+ * null. A reader without a selection set gets `'bare'`.
+ */
+const nullable =
+  <R>(name: string, record: Promise<R | null>) =>
+  () => {
+    log.push(`construct ${name}`);
+    return {
+      noSelectionSet: () => 'bare',
+      mergedSelectionSet: <C>(
+        constructRecord: (record: R) => ItemCleanupPair<C>,
+      ): ItemCleanupPair<PromiseWrapper<C | null>> =>
+        transpose(
+          wrapPromise(
+            record.then(
+              (present): ItemCleanupPair<C | null> =>
+                present == null ? [null, () => {}] : constructRecord(present),
+            ),
+          ),
+        ),
+      readerSelectionSet: <C, T extends object>(
+        constructed: PromiseWrapper<C | null>,
+        read: (constructedRecord: C) => T,
+      ): PromiseWrapper<T | null> =>
+        wrapPromise(
+          constructed.promise.then((constructedRecord) =>
+            constructedRecord == null ? null : read(constructedRecord),
+          ),
+        ),
     };
   };
 
@@ -140,6 +206,10 @@ const disposable =
 
 const count = (line: string): number =>
   log.filter((entry) => entry === line).length;
+
+/** The lines that `opaqueOn(name, ...)` wrote to the log, in order. */
+const constructionsOf = (name: string): ReadonlyArray<string> =>
+  log.filter((entry) => entry.startsWith(`construct ${name} on `));
 
 describe('executeEntrypoint', () => {
   describe('one record', () => {
@@ -318,7 +388,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: {
+        nested: () => ({
           steps: [
             {
               kind: 'ConstructOpaqueField',
@@ -331,7 +401,7 @@ describe('executeEntrypoint', () => {
             },
           ],
           selectionSets: [[select('name', 0)]],
-        },
+        }),
       },
     ];
 
@@ -376,7 +446,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: true,
-        nested: {
+        nested: () => ({
           steps: [
             {
               kind: 'ConstructOpaqueField',
@@ -392,7 +462,7 @@ describe('executeEntrypoint', () => {
             },
           ],
           selectionSets: [[select('a', 0)], [select('b', 1)]],
-        },
+        }),
       },
       {
         kind: 'ConstructOpaqueField',
@@ -426,7 +496,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructField',
@@ -434,7 +504,7 @@ describe('executeEntrypoint', () => {
                 args: [],
                 data: null,
                 selectedWithoutSelectionSet: false,
-                nested: {
+                nested: () => ({
                   steps: [
                     {
                       kind: 'ConstructOpaqueField',
@@ -446,11 +516,11 @@ describe('executeEntrypoint', () => {
                     },
                   ],
                   selectionSets: [[select('upper', 0)]],
-                },
+                }),
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -484,7 +554,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -503,11 +573,159 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('friend', 1)]],
-          },
+          }),
         },
       ];
       executeEntrypoint(plan, {}, null);
       expect(friendData).toEqual({ id: 'inner id' });
+    });
+
+    test('two steps that hold one record plan each run it on their own record', () => {
+      const first = { id: 'first' };
+      const second = { id: 'second' };
+      const recordWithName = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => self),
+            args: [],
+            data: null,
+          },
+        ],
+        selectionSets: [[select('name', 0)]],
+      });
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('first', () => first),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithName,
+        },
+        {
+          kind: 'ConstructField',
+          field: direct('second', () => second),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithName,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('first', 0), select('second', 1)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      const reader = value as {
+        readonly first: { readonly name: unknown };
+        readonly second: { readonly name: unknown };
+      };
+      expect(reader.first.name).toBe(first);
+      expect(reader.second.name).toBe(second);
+      expect(count('construct name')).toBe(2);
+    });
+
+    test("for `user { foo bestFriend { Card foo } }` where `Card` selects `foo`, `foo` is constructed once on the user's record and once on the best friend's record", () => {
+      const sam: Named = { name: 'Sam' };
+      const mia: Named = { name: 'Mia' };
+      const foo = opaqueOn(
+        'foo',
+        ({ self }) => `foo of ${(self as Named).name}`,
+      );
+      // on the best friend's record
+      const bestFriendWithCardAndFoo = (): NestedPlan => ({
+        steps: [
+          // value 0: `foo` under `bestFriend` and `foo` in the braces of `Card`
+          {
+            kind: 'ConstructOpaqueField',
+            field: foo,
+            args: [],
+            data: null,
+          },
+          // value 1
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('Card', ({ data }) => data),
+            args: [],
+            data: [select('foo', 0)],
+          },
+        ],
+        selectionSets: [[select('Card', 1), select('foo', 0)]],
+      });
+      // on the user's record
+      const userWithFooAndBestFriend = (): NestedPlan => ({
+        steps: [
+          // value 0
+          {
+            kind: 'ConstructOpaqueField',
+            field: foo,
+            args: [],
+            data: null,
+          },
+          // value 1: the braces { Card foo } under `bestFriend`
+          {
+            kind: 'ConstructField',
+            field: direct('bestFriend', () => mia),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: bestFriendWithCardAndFoo,
+          },
+        ],
+        selectionSets: [[select('foo', 0), select('bestFriend', 1)]],
+      });
+      const plan: ExecutionPlan = [
+        // value 0: the braces { foo bestFriend { Card foo } } under `user`
+        {
+          kind: 'ConstructField',
+          field: direct('user', () => sam),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: userWithFooAndBestFriend,
+        },
+        // value 1
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(count('construct foo on Sam')).toBe(1);
+      expect(count('construct foo on Mia')).toBe(1);
+      expect(value).toEqual({
+        user: {
+          foo: 'foo of Sam',
+          bestFriend: { Card: { foo: 'foo of Mia' }, foo: 'foo of Mia' },
+        },
+      });
+    });
+
+    test('a record plan with no steps and one empty selection set gives the reader an empty object', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('user', () => 'user record'),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: () => ({ steps: [], selectionSets: [[]] }),
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('reader', ({ data }) => data),
+          args: [],
+          data: [select('user', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(value).toEqual({ user: {} });
+      expect(log).toEqual(['construct user', 'construct reader']);
     });
   });
 
@@ -522,7 +740,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               // value 0
               {
@@ -536,7 +754,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
         // value 1
         {
@@ -572,7 +790,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -588,7 +806,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('a', 0)], [select('b', 1)]],
-          },
+          }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -630,7 +848,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructField',
@@ -638,7 +856,7 @@ describe('executeEntrypoint', () => {
                 args: [],
                 data: null,
                 selectedWithoutSelectionSet: false,
-                nested: {
+                nested: () => ({
                   steps: [
                     {
                       kind: 'ConstructOpaqueField',
@@ -648,11 +866,11 @@ describe('executeEntrypoint', () => {
                     },
                   ],
                   selectionSets: [[select('name', 0)]],
-                },
+                }),
               },
             ],
             selectionSets: [[select('bestFriend', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -698,7 +916,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -708,7 +926,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('value', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructField',
@@ -716,7 +934,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -726,7 +944,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('value', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -756,36 +974,6 @@ describe('executeEntrypoint', () => {
     });
 
     test('a null record constructs nothing', async () => {
-      const nullable =
-        <R>(name: string, record: Promise<R | null>) =>
-        () => {
-          log.push(`construct ${name}`);
-          return {
-            noSelectionSet: () => 'bare',
-            mergedSelectionSet: <C>(
-              constructRecord: (record: R) => ItemCleanupPair<C>,
-            ): ItemCleanupPair<PromiseWrapper<C | null>> =>
-              transpose(
-                wrapPromise(
-                  record.then(
-                    (present): ItemCleanupPair<C | null> =>
-                      present == null
-                        ? [null, () => {}]
-                        : constructRecord(present),
-                  ),
-                ),
-              ),
-            readerSelectionSet: <C, T extends object>(
-              constructed: PromiseWrapper<C | null>,
-              read: (constructedRecord: C) => T,
-            ): PromiseWrapper<T | null> =>
-              wrapPromise(
-                constructed.promise.then((constructedRecord) =>
-                  constructedRecord == null ? null : read(constructedRecord),
-                ),
-              ),
-          };
-        };
       const user = deferred<string | null>();
       const plan: ExecutionPlan = [
         {
@@ -794,7 +982,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -804,7 +992,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructOpaqueField',
@@ -833,7 +1021,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: {
+        nested: () => ({
           steps: [
             {
               kind: 'ConstructOpaqueField',
@@ -843,7 +1031,7 @@ describe('executeEntrypoint', () => {
             },
           ],
           selectionSets: [[select('name', 0)]],
-        },
+        }),
       },
     ];
 
@@ -905,7 +1093,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructOpaqueField',
@@ -915,7 +1103,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
       ];
       const [value] = executeEntrypoint(plan, {}, null);
@@ -936,6 +1124,460 @@ describe('executeEntrypoint', () => {
         'construct name',
         'construct name',
       ]);
+    });
+  });
+
+  describe('a record plan that refers to itself', () => {
+    type Person = { readonly name: string; readonly friend: Person | null };
+    const carol: Person = { name: 'Carol', friend: null };
+    const bob: Person = { name: 'Bob', friend: carol };
+    const alice: Person = { name: 'Alice', friend: bob };
+
+    /**
+     * The plan of `Page { me { Card } }` with `Card { name friend { Card } }`. The braces under `me` and the braces
+     * under `friend` are one record plan, so the step of `friend` holds the record plan that it is in.
+     * `friend(record)` is the record that `friend` points to from `record`.
+     */
+    const cardPlan = <R extends Named>(
+      me: R,
+      friend: (record: R) => R | null,
+    ): ExecutionPlan => {
+      const recordWithCard = (): NestedPlan => ({
+        steps: [
+          // value 0
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => (self as R).name),
+            args: [],
+            data: null,
+          },
+          // value 1: the braces { Card } under `friend`
+          {
+            kind: 'ConstructField',
+            field: directOrNull('friend', ({ self }) => friend(self as R)),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: recordWithCard,
+          },
+          // value 2
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaqueOn('Card', ({ data }) => data),
+            args: [],
+            data: [select('name', 0), select('friend', 1)],
+          },
+        ],
+        selectionSets: [[select('Card', 2)]],
+      });
+      return [
+        // value 0: the braces { Card } under `me`
+        {
+          kind: 'ConstructField',
+          field: direct('me', () => me),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithCard,
+        },
+        // value 1
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('me', 0)],
+        },
+      ];
+    };
+
+    test('a field that selects itself under a field with `to` is constructed once on each record of a chain, deepest first', () => {
+      const [value] = executeEntrypoint(
+        cardPlan(alice, ({ friend }) => friend),
+        {},
+        null,
+      );
+      expect(constructionsOf('Card')).toEqual([
+        'construct Card on Carol',
+        'construct Card on Bob',
+        'construct Card on Alice',
+      ]);
+      expect(value).toEqual({
+        me: {
+          Card: {
+            name: 'Alice',
+            friend: {
+              Card: {
+                name: 'Bob',
+                friend: { Card: { name: 'Carol', friend: null } },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    test('a field that selects itself under a list is constructed on every record of a tree, and the recursion ends at an empty list', () => {
+      type Folder = {
+        readonly name: string;
+        readonly children: ReadonlyArray<Folder>;
+      };
+      const notes: Folder = { name: 'notes', children: [] };
+      const photos: Folder = { name: 'photos', children: [] };
+      const documents: Folder = {
+        name: 'documents',
+        children: [notes, photos],
+      };
+      const empty: Folder = { name: 'empty', children: [] };
+      const root: Folder = { name: 'root', children: [documents, empty] };
+      // `Page { root { Tree } }` with `Tree { name children { Tree } }`
+      const folderWithTree = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => (self as Folder).name),
+            args: [],
+            data: null,
+          },
+          {
+            kind: 'ConstructField',
+            field: ({ self }: Input) =>
+              list('children', (self as Folder).children)(),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: folderWithTree,
+          },
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaqueOn('Tree', ({ data }) => data),
+            args: [],
+            data: [select('name', 0), select('children', 1)],
+          },
+        ],
+        selectionSets: [[select('Tree', 2)]],
+      });
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('root', () => root),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: folderWithTree,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('root', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(constructionsOf('Tree')).toEqual([
+        'construct Tree on notes',
+        'construct Tree on photos',
+        'construct Tree on documents',
+        'construct Tree on empty',
+        'construct Tree on root',
+      ]);
+      expect(value).toEqual({
+        root: {
+          Tree: {
+            name: 'root',
+            children: [
+              {
+                Tree: {
+                  name: 'documents',
+                  children: [
+                    { Tree: { name: 'notes', children: [] } },
+                    { Tree: { name: 'photos', children: [] } },
+                  ],
+                },
+              },
+              { Tree: { name: 'empty', children: [] } },
+            ],
+          },
+        },
+      });
+    });
+
+    test("a field that selects itself under a record that arrives later is constructed on the next record when that record's promise resolves, and the recursion ends at null", async () => {
+      type Later = {
+        readonly name: string;
+        readonly friend: Promise<Later | null>;
+      };
+      const friendOfAlice = deferred<Later | null>();
+      const friendOfBob = deferred<Later | null>();
+      const laterAlice: Later = {
+        name: 'Alice',
+        friend: friendOfAlice.promise,
+      };
+      const laterBob: Later = { name: 'Bob', friend: friendOfBob.promise };
+      const recordWithCard = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => (self as Later).name),
+            args: [],
+            data: null,
+          },
+          {
+            kind: 'ConstructField',
+            field: ({ self }: Input) =>
+              nullable('friend', (self as Later).friend)(),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: recordWithCard,
+          },
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaqueOn('Card', ({ data }) => data),
+            args: [],
+            data: [select('name', 0), select('friend', 1)],
+          },
+        ],
+        selectionSets: [[select('Card', 2)]],
+      });
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('me', () => laterAlice),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithCard,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('me', 0)],
+        },
+      ];
+
+      type CardValue = {
+        readonly name: string;
+        readonly friend: PromiseWrapper<{ readonly Card: CardValue } | null>;
+      };
+      const [value] = executeEntrypoint(plan, {}, null);
+      const cardOfAlice = (
+        value as { readonly me: { readonly Card: CardValue } }
+      ).me.Card;
+      expect(cardOfAlice.name).toBe('Alice');
+      expect(getPromiseState(cardOfAlice.friend).kind).toBe('Pending');
+      expect(log).toEqual([
+        'construct me',
+        'construct name',
+        'construct friend',
+        'construct Card on Alice',
+        'construct Page',
+      ]);
+
+      friendOfAlice.resolve(laterBob);
+      const underAlice = await cardOfAlice.friend.promise;
+      const cardOfBob = underAlice!.Card;
+      expect(cardOfBob.name).toBe('Bob');
+      expect(getPromiseState(cardOfBob.friend).kind).toBe('Pending');
+      expect(log.slice(5)).toEqual([
+        'construct name',
+        'construct friend',
+        'construct Card on Bob',
+      ]);
+
+      friendOfBob.resolve(null);
+      await expect(cardOfBob.friend.promise).resolves.toBeNull();
+      expect(log.slice(8)).toEqual([]);
+    });
+
+    test('two record plans that refer to each other alternate along a chain', () => {
+      // `Page { me { A } }` with `A { name friend { B } }` and `B { name friend { A } }`
+      const recordWithA = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => (self as Person).name),
+            args: [],
+            data: null,
+          },
+          {
+            kind: 'ConstructField',
+            field: directOrNull(
+              'friend',
+              ({ self }) => (self as Person).friend,
+            ),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: recordWithB,
+          },
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaqueOn('A', ({ data }) => data),
+            args: [],
+            data: [select('name', 0), select('friend', 1)],
+          },
+        ],
+        selectionSets: [[select('A', 2)]],
+      });
+      const recordWithB = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaque('name', ({ self }) => (self as Person).name),
+            args: [],
+            data: null,
+          },
+          {
+            kind: 'ConstructField',
+            field: directOrNull(
+              'friend',
+              ({ self }) => (self as Person).friend,
+            ),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: recordWithA,
+          },
+          {
+            kind: 'ConstructOpaqueField',
+            field: opaqueOn('B', ({ data }) => data),
+            args: [],
+            data: [select('name', 0), select('friend', 1)],
+          },
+        ],
+        selectionSets: [[select('B', 2)]],
+      });
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('me', () => alice),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithA,
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('Page', ({ data }) => data),
+          args: [],
+          data: [select('me', 0)],
+        },
+      ];
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(constructionsOf('A')).toEqual([
+        'construct A on Carol',
+        'construct A on Alice',
+      ]);
+      expect(constructionsOf('B')).toEqual(['construct B on Bob']);
+      expect(value).toEqual({
+        me: {
+          A: {
+            name: 'Alice',
+            friend: {
+              B: {
+                name: 'Bob',
+                friend: { A: { name: 'Carol', friend: null } },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    test('the cleanup disposes what was constructed on every record of a chain, in reverse order', () => {
+      /** `field` with `@disposable`. The line that its cleanup writes to the log names the record. */
+      const disposableOn =
+        <TField>(name: string, field: (input: Input) => TField) =>
+        (input: Input): ItemCleanupPair<TField> => [
+          field(input),
+          () => log.push(`dispose ${name} on ${(input.self as Named).name}`),
+        ];
+      // `Page { me { Card } }` with `Card { friend { Card } }`, where `friend` and `Card` are declared `@disposable`
+      const recordWithCard = (): NestedPlan => ({
+        steps: [
+          {
+            kind: 'ConstructDisposableField',
+            field: disposableOn(
+              'friend',
+              directOrNull('friend', ({ self }) => (self as Person).friend),
+            ),
+            args: [],
+            data: null,
+            selectedWithoutSelectionSet: false,
+            nested: recordWithCard,
+          },
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field: disposableOn(
+              'Card',
+              opaqueOn('Card', ({ data }) => data),
+            ),
+            args: [],
+            data: [select('friend', 0)],
+          },
+        ],
+        selectionSets: [[select('Card', 1)]],
+      });
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: direct('me', () => alice),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: recordWithCard,
+        },
+      ];
+      const [, cleanup] = executeEntrypoint(plan, {}, null);
+      expect(constructionsOf('Card')).toEqual([
+        'construct Card on Carol',
+        'construct Card on Bob',
+        'construct Card on Alice',
+      ]);
+      cleanup();
+      expect(log.slice(-6)).toEqual([
+        'dispose Card on Alice',
+        'dispose Card on Bob',
+        'dispose Card on Carol',
+        'dispose friend on Carol',
+        'dispose friend on Bob',
+        'dispose friend on Alice',
+      ]);
+    });
+
+    test('for data with a cycle, a field that passes no record that it has passed before ends the recursion, and each record is constructed once', () => {
+      /** A user, and the names of the users on the path from the first user to this one. */
+      type Visit = {
+        readonly name: string;
+        readonly passed: ReadonlySet<string>;
+      };
+      const friendOf = new Map([
+        ['Alice', 'Bob'],
+        ['Bob', 'Alice'],
+      ]);
+      const plan = cardPlan<Visit>(
+        { name: 'Alice', passed: new Set(['Alice']) },
+        ({ name, passed }) => {
+          const friend = friendOf.get(name);
+          return friend == null || passed.has(friend)
+            ? null
+            : { name: friend, passed: new Set([...passed, friend]) };
+        },
+      );
+      const [value] = executeEntrypoint(plan, {}, null);
+      expect(constructionsOf('Card')).toEqual([
+        'construct Card on Bob',
+        'construct Card on Alice',
+      ]);
+      expect(value).toEqual({
+        me: {
+          Card: {
+            name: 'Alice',
+            friend: { Card: { name: 'Bob', friend: null } },
+          },
+        },
+      });
     });
   });
 
@@ -1004,7 +1646,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructDisposableOpaqueField',
@@ -1014,7 +1656,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
         {
           kind: 'ConstructDisposableOpaqueField',
@@ -1040,7 +1682,7 @@ describe('executeEntrypoint', () => {
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: {
+          nested: () => ({
             steps: [
               {
                 kind: 'ConstructDisposableOpaqueField',
@@ -1050,7 +1692,7 @@ describe('executeEntrypoint', () => {
               },
             ],
             selectionSets: [[select('name', 0)]],
-          },
+          }),
         },
       ];
       const [, cleanup] = executeEntrypoint(plan, {}, null);
@@ -1065,7 +1707,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: {
+        nested: () => ({
           steps: [
             {
               kind: 'ConstructDisposableOpaqueField',
@@ -1075,7 +1717,7 @@ describe('executeEntrypoint', () => {
             },
           ],
           selectionSets: [[select('name', 0)]],
-        },
+        }),
       },
     ];
 
@@ -1135,6 +1777,108 @@ describe('executeEntrypoint', () => {
     };
 
     const nameField = direct('name', ({ self }) => (self as UserRecord).name);
+    // One function for each record plan file of the demo.
+    const stringWithUppercase = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructField',
+          field: direct('uppercase', ({ self }) =>
+            (self as string).toUpperCase(),
+          ),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+      ],
+      selectionSets: [[select('uppercase', 0)]],
+    });
+    const nameWithAsString = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructField',
+          field: direct('asString', ({ self }) => self),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: stringWithUppercase,
+        },
+      ],
+      selectionSets: [[select('asString', 0)]],
+    });
+    const userWithName = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructField',
+          field: nameField,
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+      ],
+      selectionSets: [[select('name', 0)]],
+    });
+    const userOfHeaderAndHomePage = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructField',
+          field: direct('email', ({ self }) => (self as UserRecord).email),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+        {
+          kind: 'ConstructField',
+          field: nameField,
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: nameWithAsString,
+        },
+        {
+          kind: 'ConstructField',
+          field: direct(
+            'bestFriendId',
+            ({ self }) => (self as UserRecord).bestFriendId,
+          ),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: true,
+          nested: null,
+        },
+        {
+          kind: 'ConstructDisposableField',
+          field: disposable(
+            'bestFriend',
+            promised('bestFriend', bestFriend.promise),
+          ),
+          args: [],
+          data: [select('bestFriendId', 3)],
+          selectedWithoutSelectionSet: false,
+          nested: userWithName,
+        },
+        {
+          kind: 'ConstructDisposableField',
+          field: disposable(
+            'friends',
+            listOfPromised('friends', [
+              firstFriend.promise,
+              secondFriend.promise,
+            ]),
+          ),
+          args: [],
+          data: null,
+          selectedWithoutSelectionSet: false,
+          nested: userWithName,
+        },
+      ],
+      selectionSets: [
+        [select('email', 0), select('name', 2)],
+        [select('name', 1), select('bestFriend', 4), select('friends', 5)],
+      ],
+    });
     const plan: ExecutionPlan = [
       {
         kind: 'ConstructDisposableField',
@@ -1142,116 +1886,7 @@ describe('executeEntrypoint', () => {
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: {
-          steps: [
-            {
-              kind: 'ConstructField',
-              field: nameField,
-              args: [],
-              data: null,
-              selectedWithoutSelectionSet: true,
-              nested: {
-                steps: [
-                  {
-                    kind: 'ConstructField',
-                    field: direct('asString', ({ self }) => self),
-                    args: [],
-                    data: null,
-                    selectedWithoutSelectionSet: false,
-                    nested: {
-                      steps: [
-                        {
-                          kind: 'ConstructField',
-                          field: direct('uppercase', ({ self }) =>
-                            (self as string).toUpperCase(),
-                          ),
-                          args: [],
-                          data: null,
-                          selectedWithoutSelectionSet: true,
-                          nested: null,
-                        },
-                      ],
-                      selectionSets: [[select('uppercase', 0)]],
-                    },
-                  },
-                ],
-                selectionSets: [[select('asString', 0)]],
-              },
-            },
-            {
-              kind: 'ConstructField',
-              field: direct('email', ({ self }) => (self as UserRecord).email),
-              args: [],
-              data: null,
-              selectedWithoutSelectionSet: true,
-              nested: null,
-            },
-            {
-              kind: 'ConstructField',
-              field: direct(
-                'bestFriendId',
-                ({ self }) => (self as UserRecord).bestFriendId,
-              ),
-              args: [],
-              data: null,
-              selectedWithoutSelectionSet: true,
-              nested: null,
-            },
-            {
-              kind: 'ConstructDisposableField',
-              field: disposable(
-                'bestFriend',
-                promised('bestFriend', bestFriend.promise),
-              ),
-              args: [],
-              data: [select('bestFriendId', 3)],
-              selectedWithoutSelectionSet: false,
-              nested: {
-                steps: [
-                  {
-                    kind: 'ConstructField',
-                    field: nameField,
-                    args: [],
-                    data: null,
-                    selectedWithoutSelectionSet: true,
-                    nested: null,
-                  },
-                ],
-                selectionSets: [[select('name', 0)]],
-              },
-            },
-            {
-              kind: 'ConstructDisposableField',
-              field: disposable(
-                'friends',
-                listOfPromised('friends', [
-                  firstFriend.promise,
-                  secondFriend.promise,
-                ]),
-              ),
-              args: [],
-              data: null,
-              selectedWithoutSelectionSet: false,
-              nested: {
-                steps: [
-                  {
-                    kind: 'ConstructField',
-                    field: nameField,
-                    args: [],
-                    data: null,
-                    selectedWithoutSelectionSet: true,
-                    nested: null,
-                  },
-                ],
-                selectionSets: [[select('name', 0)]],
-              },
-            },
-          ],
-          selectionSets: [
-            [select('email', 2), select('name', 1)],
-            [select('name', 0), select('bestFriend', 4), select('friends', 5)],
-          ],
-        },
+        nested: userOfHeaderAndHomePage,
       },
       {
         kind: 'ConstructDisposableOpaqueField',
@@ -1292,10 +1927,10 @@ describe('executeEntrypoint', () => {
     const headerUser = await homePage.Header.user.promise;
     const homePageUser = await homePage.user.promise;
     expect(log.slice(3)).toEqual([
+      'construct email',
       'construct name',
       'construct asString',
       'construct uppercase',
-      'construct email',
       'construct bestFriendId',
       'construct bestFriend',
       'construct friends',
