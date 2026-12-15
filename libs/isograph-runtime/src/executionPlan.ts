@@ -17,8 +17,9 @@ type ExecutionPlanStep =
  * `ConstructedField`.
  *
  * When `selectedWithoutSelectionSet` is true, the step appends the result of `noSelectionSet`. When `nested` is not
- * null, the step calls `mergedSelectionSet` once, with a `constructRecord` that runs `nested.steps` on one record. The
- * step then calls `readerSelectionSet` once for each entry of `nested.selectionSets` and appends each result in order.
+ * null, it returns the plan of the records that the field points to. The step calls `mergedSelectionSet` once, with a
+ * `constructRecord` that runs that plan's `steps` on one record. The step then calls `readerSelectionSet` once for each
+ * entry of that plan's `selectionSets` and appends each result in order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -26,7 +27,7 @@ type ConstructFieldStep = {
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
-  readonly nested: NestedPlan | null;
+  readonly nested: (() => NestedPlan) | null;
 };
 
 /**
@@ -39,7 +40,7 @@ type ConstructDisposableFieldStep = {
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
-  readonly nested: NestedPlan | null;
+  readonly nested: (() => NestedPlan) | null;
 };
 
 /**
@@ -67,8 +68,11 @@ type ConstructDisposableOpaqueFieldStep = {
 /**
  * `steps` runs on each record that a field declared with `to` points to. `selectionSets` has one entry for each
  * distinct selection set that readers wrote under the field, and each entry reads the values of `steps`.
+ *
+ * A step holds a function that returns the `NestedPlan`, so that a step of a `NestedPlan` can hold that same
+ * `NestedPlan`.
  */
-type NestedPlan = {
+export type NestedPlan = {
   readonly steps: ExecutionPlan;
   readonly selectionSets: ReadonlyArray<SelectionSet>;
 };
@@ -289,10 +293,10 @@ function runPlan(
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
-  nested: NestedPlan,
+  nested: () => NestedPlan,
   variables: Variables,
 ): CleanupFn {
-  const { steps, selectionSets } = nested;
+  const { steps, selectionSets } = nested();
   const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
     (record) => runPlan(steps, variables, record),
   );

@@ -4,6 +4,7 @@ export {
   type ConstructedField,
   executeEntrypoint,
   type ExecutionPlan,
+  type NestedPlan,
   type SelectionName,
   type VariableName,
 } from './executionPlan';
