@@ -250,7 +250,7 @@ fn on_path(program: &str) -> bool {
 fn tsx_cli(start: &Path) -> Option<PathBuf> {
     start.ancestors().find_map(|dir| {
         let mjs = dir.join("node_modules/tsx/dist/cli.mjs");
-        mjs.is_file().then_some(mjs)
+        mjs.is_file().to_option().map(|()| mjs)
     })
 }
 

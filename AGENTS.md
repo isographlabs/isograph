@@ -226,6 +226,7 @@ Do not write prefix or constructor wrappers that `prelude::Postfix` or `span::Wi
 - `value.into()` → `value.to()`
 - `*value` when copying out of a `Deref` whose target is `Copy` → `value.dereference()`
 - `&value` when taking a shared reference to a value → `value.reference()`
+- `cond.then(|| x)` / `cond.then_some(x)` → an `if`, or `cond.to_option().map(|()| x)` when a chain reads better. `clippy.toml` bans `bool::then` and `bool::then_some`.
 - `WithSpan::new(item, span)` → `item.with_span(span)`
 
 Patterns stay (`if let Some(x)`, `match r { Ok(v) =>`, `let Err(e) =`, `matches!(x, Some(_))`). `None` stays `None`. `&T` / `&str` / `&[T]` in type position, `&mut`, `&self`, `&mut self` stay. Empty `vec![]` and `vec![a, b, ..]` stay. Prefix `&` also stays when `Postfix` cannot express it: `s[i..]` is unsized, `let x = &foo()` needs temporary lifetime extension, `&|...|` for higher-ranked `Fn` bounds. `.to()` takes a turbofish when the target type is not inferred.

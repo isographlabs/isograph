@@ -36,7 +36,9 @@ pub fn parse_schema(text: &str) -> ParsedSchema {
     let mut cursor = TokenCursor::new(items.as_slice(), text);
     ParsedSchema {
         definitions: std::iter::from_fn(|| {
-            (!cursor.at_end()).then(|| parse_definition_or_extension_or_skip(&mut cursor))
+            (!cursor.at_end())
+                .to_option()
+                .map(|()| parse_definition_or_extension_or_skip(&mut cursor))
         })
         .collect(),
     }
@@ -682,7 +684,8 @@ fn parse_directives(
         cursor
             .peek()
             .is_some_and(|token| token.item == GraphQLTokenKind::At)
-            .then(|| cursor.spanning(parse_directive))
+            .to_option()
+            .map(|()| cursor.spanning(parse_directive))
     })
     .collect()
 }

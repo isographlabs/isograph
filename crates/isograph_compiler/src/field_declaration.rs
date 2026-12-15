@@ -39,7 +39,8 @@ pub fn field_declaration<TProfile: CompilationProfile>(
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
                 == parent_entity_name
                 && declaration.name.item.0 == selectable_name)
-                .then(|| FieldDeclaration {
+                .to_option()
+                .map(|()| FieldDeclaration {
                     path: source_item.path,
                     context: source_item.context.clone(),
                     declaration: declaration.clone(),
