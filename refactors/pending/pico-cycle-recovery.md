@@ -2,13 +2,13 @@
 
 pico keeps one stack of every memo call in progress, whether the memo's function is running or its stored dependencies are being checked. A read of a memo that is on that stack panics with today's message. A dependency that is checked on behalf of a callee is no longer recorded on the caller.
 
-This fixes two cases in which pico returns a wrong value today without any error. The first needs a dependency cycle. The second does not.
+This fixes two bugs. A stored memo on a cycle returns a value where a memo that is not stored panics. A function records a read that the check of its callee made, so the function is re-invoked when nothing that it reads has changed. Together the two bugs give a wrong value in a program that has no cycle.
 
 The opt-in that returns `Result<&T, CycleError>` from a memo on a cycle is not planned. It has no reader: the planner supports recursion through a `to` field with a table of record plans (`refactors/pending/recursive-record-plans.md`) and finds a cycle on one record in its own walk.
 
 ## What the user sees
 
-Nothing changes for a project whose memos do not form a cycle, except that the two wrong values below no longer occur. A cycle between memos panics on every path. Today it panics only when every memo on the cycle is being created.
+Nothing changes for a project whose memos do not form a cycle, except that the unneeded re-invocations and the wrong value below no longer occur. A cycle between memos panics on every path. Today it panics only when every memo on the cycle is being created.
 
 ## Upstream
 
@@ -68,23 +68,30 @@ A read of that node from inside the check, or from inside the re-invocation, tak
     }
 ```
 
-### Wrong value 1: a cycle between stored memos
+### Bug 1: a stored memo on a cycle returns a value
 
-Measured on `i2` at `aa233ec2d`. `p` returns `d + 1`. `d` returns `p + 100` when a source flag is set and `1` otherwise.
+`crates/pico/tests/stored_memo_that_calls_itself.rs`. One memo calls itself while a source flag is true.
 
-- A fresh database with the flag set panics with "Cyclic dependency detected."
-- A database that computed `p` with the flag clear (`p = 2`, `d = 1`) and then has the flag set does not panic. A call of `p` returns `103` and leaves `d = 102`. A call of `d` first returns `102` and leaves `p = 2`. No assignment satisfies both functions, and the stored values depend on which memo was called first.
+- A database that has not stored the memo panics with "Cyclic dependency detected."
+- A database that stored the memo while the flag was false, with the value `1`, does not panic after the flag becomes true. The call returns `2`. The memo is marked verified before its function is re-invoked, so its read of itself returns the stored `1`.
 
-### Wrong value 2: no cycle at any time
+### Bug 2: a function records a read that the check of its callee made
 
-Measured on `i2` at `732aedf4c`. `b` returns a source number plus `p`. `p` returns `d + 10` when flag 1 is set and `5` otherwise. `d` returns `b + 1000` when flag 2 is set and `1` otherwise.
+`crates/pico/tests/memo_checked_while_its_caller_runs.rs`. `outer` reads a source and calls `middle`. `middle` calls `inner`. `inner` reads a second source.
 
-1. Flag 1 set, flag 2 clear, number `0`. A call of `b` returns `11`. The dependencies are `b: [number, p]`, `p: [flag 1, d]`, `d: [flag 2]`.
-2. The number becomes `1`. A call of `b` re-invokes `b`, which calls `p`. The check of `p` executes `d`, and `d` is recorded on `b`. Now `b: [number, d, p]`, although `b` never reads `d`.
-3. Flag 1 is cleared and flag 2 is set. The graph is now `d` reads `b`, `b` reads `p`, and `p` reads neither. It has no cycle.
-4. A call of `b` marks `b` verified and checks `d` as if `b` read it. `d` is re-invoked and reads `b`, which is marked verified, so `d` receives `12`, the value of step 2, and stores `1012`. Then `b` is re-invoked and returns `6`.
+1. A call of `outer` runs all three functions. The dependencies are `outer: [outer input, middle]`, `middle: [inner]`, `inner: [inner input]`.
+2. The outer input changes. A call of `outer` re-invokes `outer`, which calls `middle`. The check of `middle` checks `inner`, and `inner` is recorded on `outer`. Now `outer: [outer input, inner, middle]`, although `outer` never reads `inner`.
+3. The inner input changes so that `inner` changes and `middle` does not. A call of `outer` re-invokes `outer`, because `inner` is in its list. `outer` has run 3 times where 2 is correct.
 
-The result is `b = 6`, `p = 5`, `d = 1012`. The consistent value of `d` is `1006`. `d` recorded its read of `b` in the current epoch, so no later check finds it stale until one of its own sources changes.
+### Both bugs together: a wrong value with no cycle at any time
+
+Measured on `main` at `0355fb889`. `first` returns a source number plus `second`. `second` returns `10` while a flag is true and `third` otherwise. `third` returns `first` while the flag is true and `0` otherwise. Neither value of the flag gives a cycle.
+
+1. Flag false, number `1`. A call of `first` returns `1`. The dependencies are `first: [number, second]`, `second: [flag, third]`, `third: [flag]`.
+2. The number becomes `2`. A call of `first` re-invokes `first`, which calls `second`. The check of `second` checks `third`, and `third` is recorded on `first`. Now `first: [number, third, second]`.
+3. The flag becomes true. A call of `first` marks `first` verified and checks `third` as if `first` read it. `third` is re-invoked and reads `first`, which is marked verified, so `third` receives `2`, the value of step 2, and stores it. Then `first` is re-invoked and returns `12`.
+
+The result is `first = 12`, `third = 2`. The consistent value of `third` is `12`. `third` recorded its read of `first` in the current epoch, so no later check finds it stale until the flag changes.
 
 ## What is built
 
@@ -153,7 +160,10 @@ impl DependencyStackGuard<'_> {
         self.released = true;
         match frame {
             Frame::Invoking(tracked) => tracked,
-            Frame::Verifying(_) => panic!("The frame of an invocation is an invoking frame."),
+            Frame::Verifying(_) => panic!(
+                "Expected the frame of an invocation to be an invoking frame. \
+                This is indicative of a bug in Pico."
+            ),
         }
     }
 ```
@@ -163,12 +173,13 @@ The check of a stored node runs inside a verifying frame, and the node is marked
 ```rust
 // from crates/pico/src/execute_memoized_function.rs
         } else {
-            let guard = db
-                .get_storage()
-                .dependency_stack
-                .enter(Frame::Verifying(derived_node_id));
-            let changed = any_dependency_changed(db, derived_node_id);
-            drop(guard);
+            let changed = {
+                let _guard = db
+                    .get_storage()
+                    .dependency_stack
+                    .enter(Frame::Verifying(derived_node_id));
+                any_dependency_changed(db, derived_node_id)
+            };
             if changed {
                 let _recalc_span = trace_span!("recalculating_due_to_dependency_change").entered();
                 update_derived_node(db, derived_node_id, derived_node.value.as_ref(), inner_fn)
@@ -209,19 +220,18 @@ and its `None` arm, which is a memo whose parameter is no longer stored, keeps t
 
 Dependencies are checked in the order the function read them, and the check stops at the first changed one. With this change every recorded dependency of a function is one the function read. So the check of `P` reaches dependency `D` only when every earlier dependency of `P` is unchanged, in which case the function of `P` would read `D` again. A read of `P` from under that check is therefore a read from something `P` depends on, which is a cycle.
 
-Today that argument fails, because a function also records dependencies it never read. Wrong value 2 is the case: `b` checks `d`, which `b` does not read. Both halves of the change are needed together. Frames for verification without the narrower recording would panic in step 4 of wrong value 2, in a program that has no cycle.
+Today that argument fails, because a function also records dependencies it never read. The case with both bugs is the example: `first` checks `third`, which `first` does not read. Both halves of the change are needed together. Frames for verification without the narrower recording would panic in step 3 of that case, in a program that has no cycle.
 
 ## Measured with the change
 
-A local prototype of exactly the code above, on `i2` at `732aedf4c`:
+The change is PR 1127, stacked on PR 1124, which holds the two tests.
 
-- Wrong value 1: a call of `p` panics with "Cyclic dependency detected." and so does a call of `d`.
-- Wrong value 2: `b = 6`, `d = 1006`, `p = 5`.
-- `cargo test -p pico`: 64 pass, including the three cases above. `crates/pico/tests/cyclic_dependency_panic.rs` passes unchanged.
-- `cargo test --workspace`: 1,285 pass and none fail. No test that counts re-invocations changes.
-- `cargo clippy -p pico --all-targets -- -D warnings` is clean.
-
-The prototype is not committed to this repository. Its diff and the three tests are in the planning repository: `../pico/plan-iso/pico/results/rust-pico-verification-frames/prototype.patch` and `prototype-tests.rs`.
+- Bug 1: the stored memo that calls itself panics with "Cyclic dependency detected."
+- Bug 2: `outer` runs 2 times.
+- Both bugs together: `first = 12`, `second = 10`, `third = 12`, after calls of the three memos in each of the six orders.
+- `cargo test -p pico`: 64 pass. `crates/pico/tests/cyclic_dependency_panic.rs` passes unchanged.
+- `cargo test --workspace`: 234 pass on `main`, and 1,287 pass on `i2` with both commits cherry-picked. No test that counts re-invocations changes.
+- `cargo clippy --workspace --all-targets -- -D warnings` is clean on both.
 
 ## Properties this changes
 
@@ -236,7 +246,7 @@ The prototype is not committed to this repository. Its diff and the three tests 
 
 - `panic!` in `release_invocation` when the popped frame is a verifying frame. The invariant is that frames are popped in the reverse of the order they were pushed. `leave` already relies on it with an `expect` for an empty stack. The alternative is a second list for verifying frames, and then the stack cannot tell whether a check or a function is innermost, which the narrower recording needs.
 - The cycle panic itself is today's, with today's message. It now also fires for stored memos.
-- `let changed = any_dependency_changed(..)` binds the `bool` that the existing function returns.
+- `let changed = { .. }` binds the `bool` that the existing function `any_dependency_changed` returns, so that the guard of the verifying frame is dropped before the re-invocation.
 - The rename `release` to `release_invocation`, and `leave` becoming private. Both are inside `crates/pico`.
 
 ## Cost
@@ -245,18 +255,17 @@ Each check of a stored node gains one scan of the stack, one push and one pop. A
 
 ## Tests
 
-In `crates/pico/tests`:
+In `crates/pico/tests`, each written against today's behavior in PR 1124 and changed by PR 1127:
 
-- Wrong value 1 as two tests: after the flag is set, a call of `p` panics, and a call of `d` panics.
-- Wrong value 2: after step 3, `b`, `d` and `p` are `6`, `1006` and `5`, called in each of the six orders.
-- A function that calls a stored memo records that memo and not the memo's dependencies: after a change to a source that only the inner dependency reads, where the inner dependency's value does not change, the outer function is not re-invoked. This holds today and stays.
-- Degenerate: a memo with no dependencies that is checked; a memo that calls itself directly after having been stored.
+- `stored_memo_that_calls_itself.rs`: the stored memo returns `2` today. With the change it panics, as the memo that is not stored does.
+- `memo_checked_while_its_caller_runs.rs`: `outer` runs 3 times today. With the change it runs 2 times.
 
 ## Changes in order
 
-1. The change above, as one PR against `i2` and one against `main` with the same content.
-2. `docs-website/docs/design-docs/pico.md`: "Cycles panic." stays true and needs no edit. The paragraph on what a memo's body records gains one sentence: a memo records what its own body reads, and nothing that a callee's check executes.
+1. PR 1124: the two tests, on `main` and on `i2` with the same content.
+2. PR 1127: the change above, on `main` and on `i2` with the same content.
+3. `docs-website/docs/design-docs/pico.md`: "Cycles panic." stays true and needs no edit. The paragraph on what a memo's body records gains one sentence: a memo records what its own body reads, and nothing that a callee's check executes.
 
 ## Upstreaming
 
-Tracked in `../pico/plan-iso/pico/upstreaming.md`. Both wrong values reproduce on upstream's code, which is identical.
+Tracked in `../pico/plan-iso/pico/upstreaming.md`. Both bugs reproduce on upstream's code, which is identical.
