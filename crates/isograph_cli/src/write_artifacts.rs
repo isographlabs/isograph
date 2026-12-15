@@ -141,12 +141,16 @@ mod tests {
     fn reading_a_nested_folder_lists_every_file_with_its_text() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         write(dir.path(), "src/__isograph/iso.ts", "iso");
-        write(dir.path(), "src/__isograph/Query/A/entrypoint.ts", "a");
+        write(
+            dir.path(),
+            "src/__isograph/Query/fields/A/entrypoint.ts",
+            "a",
+        );
         write(dir.path(), "src/beside.ts", "beside");
         assert_eq!(
             read_artifact_files(&folder_in(dir.path())),
             ArtifactFiles(BTreeMap::from([
-                (path("Query/A/entrypoint.ts"), "a".to_owned()),
+                (path("Query/fields/A/entrypoint.ts"), "a".to_owned()),
                 (path("iso.ts"), "iso".to_owned()),
             ]))
         );
@@ -157,10 +161,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         write(dir.path(), "src/__isograph/iso.ts", "old iso");
-        write(dir.path(), "src/__isograph/Query/A/entrypoint.ts", "a");
-        write(dir.path(), "src/__isograph/Old/B/entrypoint.ts", "stale");
+        write(
+            dir.path(),
+            "src/__isograph/Query/fields/A/entrypoint.ts",
+            "a",
+        );
+        write(
+            dir.path(),
+            "src/__isograph/Old/fields/B/entrypoint.ts",
+            "stale",
+        );
         write(dir.path(), "src/beside.ts", "beside");
-        let unchanged = dir.path().join("src/__isograph/Query/A/entrypoint.ts");
+        let unchanged = dir
+            .path()
+            .join("src/__isograph/Query/fields/A/entrypoint.ts");
         let modified_before = std::fs::metadata(unchanged.as_path())
             .and_then(|metadata| metadata.modified())
             .expect("the test wrote this file");
@@ -170,9 +184,9 @@ mod tests {
             changes: ArtifactChanges {
                 writes: vec![
                     (path("iso.ts"), "new iso".to_owned()),
-                    (path("Pet/C/entrypoint.ts"), "c".to_owned()),
+                    (path("Pet/fields/C/entrypoint.ts"), "c".to_owned()),
                 ],
-                deletes: path("Old/B/entrypoint.ts").wrap_vec(),
+                deletes: path("Old/fields/B/entrypoint.ts").wrap_vec(),
             },
         })
         .expect("the test folder is writable");
@@ -180,8 +194,8 @@ mod tests {
         assert_eq!(
             read_artifact_files(&folder),
             ArtifactFiles(BTreeMap::from([
-                (path("Pet/C/entrypoint.ts"), "c".to_owned()),
-                (path("Query/A/entrypoint.ts"), "a".to_owned()),
+                (path("Pet/fields/C/entrypoint.ts"), "c".to_owned()),
+                (path("Query/fields/A/entrypoint.ts"), "a".to_owned()),
                 (path("iso.ts"), "new iso".to_owned()),
             ]))
         );

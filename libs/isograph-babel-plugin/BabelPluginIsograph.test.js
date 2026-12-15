@@ -103,7 +103,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../../../../__isograph/Query/fields/HomeRoute/entrypoint.ts";',
         'function test() {',
         '  const a = _HomeRoute;',
         '}',
@@ -117,7 +117,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _HomeRoute from "../../../../__isograph/Query/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../../../../__isograph/Query/fields/HomeRoute/entrypoint.ts";',
         'const a = _HomeRoute;',
         'const b = _HomeRoute;',
       ].join('\n'),
@@ -135,7 +135,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/Query/HomeRoute/entrypoint.ts").default;',
+      'const a = require("../../../../__isograph/Query/fields/HomeRoute/entrypoint.ts").default;',
     );
   });
 
@@ -148,7 +148,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _HomeRoute from "../generated/__isograph/Query/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "../generated/__isograph/Query/fields/HomeRoute/entrypoint.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
@@ -159,7 +159,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./__isograph/Query/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "./__isograph/Query/fields/HomeRoute/entrypoint.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );
@@ -174,7 +174,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _HomeRoute from "./src/generated/__isograph/Query/HomeRoute/entrypoint.ts";',
+        'import _HomeRoute from "./src/generated/__isograph/Query/fields/HomeRoute/entrypoint.ts";',
         'const a = _HomeRoute;',
       ].join('\n'),
     );

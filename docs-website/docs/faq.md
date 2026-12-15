@@ -10,7 +10,7 @@ Create the environment during the render of a component is sufficient to avoid t
 
 ## What if I want to run Isograph without Babel?
 
-The only thing the Babel plugin does is replace calls to ``iso(`entrypoint Type.FieldName`)`` with a `require` call to the default export of the `Type/FieldName/entrypoint.ts` file. If you instead import that yourself, Isograph continues to work.
+The only thing the Babel plugin does is replace calls to ``iso(`entrypoint Type.FieldName`)`` with a `require` call to the default export of the `Type/fields/FieldName/entrypoint.ts` file. If you instead import that yourself, Isograph continues to work.
 
 The Babel plugin does not modify ``iso(`field ...`)`` literals.
 
