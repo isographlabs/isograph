@@ -16,7 +16,6 @@ import { NoPredecessor } from './NoPredecessor';
 export const Lineage = iso(`
   field President.Lineage {
     Card
-    number
     predecessor {
       Lineage
     }
@@ -27,7 +26,7 @@ export const Lineage = iso(`
     const predecessor = readPromise(data.predecessor);
     return predecessor == null ? (
       <li className="lineage-end">
-        <NoPredecessor number={data.number} />
+        <NoPredecessor />
       </li>
     ) : (
       <predecessor.Lineage onSelect={onSelect} />

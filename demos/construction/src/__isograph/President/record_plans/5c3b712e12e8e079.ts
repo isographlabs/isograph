@@ -172,10 +172,6 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 13,
       },
       {
-        alias: 'number' as SelectionName,
-        valueIndex: 2,
-      },
-      {
         alias: 'predecessor' as SelectionName,
         valueIndex: 10,
       },

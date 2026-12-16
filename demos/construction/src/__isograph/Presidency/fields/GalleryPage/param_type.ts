@@ -5,7 +5,6 @@ import type { President__Nameplate__output_type } from '../../../President/field
 import type { President__Portrait__output_type } from '../../../President/fields/Portrait/output_type';
 import type { President__Stepper__output_type } from '../../../President/fields/Stepper/output_type';
 import type { President__TabTitle__output_type } from '../../../President/fields/TabTitle/output_type';
-import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
 import type { President__predecessor__constructed_field } from '../../../President/fields/predecessor/output_type';
 import type { President__successor__constructed_field } from '../../../President/fields/successor/output_type';
 
@@ -19,9 +18,6 @@ export type Presidency__GalleryPage__param = {
           readonly Portrait: President__Portrait__output_type;
           readonly Stepper: President__Stepper__output_type;
           readonly TabTitle: President__TabTitle__output_type;
-          readonly number: ReturnType<
-            typeof President__number__constructed_field.noSelectionSet
-          >;
           readonly predecessor: ReturnType<
             typeof President__predecessor__constructed_field.readerSelectionSet<
               unknown,

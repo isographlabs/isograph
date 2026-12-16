@@ -21,7 +21,6 @@ export const GalleryPage = iso(`
       Portrait
       Nameplate
       Stepper
-      number
       predecessor {
         Card
       }
@@ -48,7 +47,7 @@ export const GalleryPage = iso(`
               <Neighbour
                 neighbour={president.predecessor}
                 onSelect={onSelect}
-                none={<NoPredecessor number={president.number} />}
+                none={<NoPredecessor />}
               />
             </Suspense>
           }
