@@ -185,8 +185,8 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, FileMembership, IncludeFile, IsographDb,
-        NonNullVariableType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+        ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
+        IsographDb, NonNullVariableType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
         UnknownEntityError, UnknownSelectableError, ValidationError, VariableType,
         VariableTypeMismatch, iso_literal_validation_errors_in_file,
     };
@@ -645,7 +645,7 @@ mod validation_tests {
     #[test]
     fn a_duplicated_field_is_an_error_on_every_definition() {
         let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-            key("Owner", "d"),
+            DuplicateSelectableError(key("Owner", "d")),
         ));
         assert_eq!(
             errors_in("iso(`field Owner.d`) iso(`field Owner.d`)", &[]),

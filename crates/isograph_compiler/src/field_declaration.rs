@@ -9,7 +9,8 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 
 use crate::schema::{
-    DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
+    DefinitionsError, DuplicateSelectableError, LiteralContextOf, source_iso_literal_items,
+    unique_definition,
 };
 use crate::validation::{
     DuplicateAliasError, DuplicateDefinitionError, SelectableKey, UnknownSelectableError,
@@ -61,7 +62,9 @@ pub fn field_declaration_diagnostic(
     Diagnostic::new(
         match error {
             DefinitionsError::Undefined => UnknownSelectableError(key).to_string(),
-            DefinitionsError::Duplicated => DuplicateDefinitionError::Selectable(key).to_string(),
+            DefinitionsError::Duplicated => {
+                DuplicateDefinitionError::Selectable(DuplicateSelectableError(key)).to_string()
+            }
         },
         None,
     )

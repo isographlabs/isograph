@@ -1,16 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
-    SelectableName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    RelativePathToSourceFile, SelectableName,
 };
 use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::Span;
 
+use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, UnparsedTargetTypeError,
+    DuplicateDefinitionError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    UnknownEntityError, UnparsedTargetTypeError,
 };
 use crate::wrapper::wrapper_of_type_annotation;
 use crate::{
@@ -112,17 +114,18 @@ pub fn entity_named<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> DiagnosticResult<Entity> {
-    entity_definitions(db, client, entity_name).map_err(|error| {
-        Diagnostic::new(
-            match error {
-                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
-                DefinitionsError::Duplicated => {
-                    format!("Entity `{entity_name}` is defined more than once.")
-                }
-            },
-            None,
-        )
-    })
+    entity_definitions(db, client, entity_name)
+        .map_err(|error| entity_definition_diagnostic(entity_name, error))
+}
+
+fn entity_definition_diagnostic(entity: EntityName, error: DefinitionsError) -> Diagnostic {
+    Diagnostic::new(
+        match error {
+            DefinitionsError::Undefined => UnknownEntityError(entity).to_string(),
+            DefinitionsError::Duplicated => DuplicateDefinitionError::Entity(entity).to_string(),
+        },
+        None,
+    )
 }
 
 #[memo]
@@ -133,16 +136,12 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<Selectable> {
     selectable_definitions(db, client, entity_name, selectable_name).map_err(|error| {
-        Diagnostic::new(
-            match error {
-                DefinitionsError::Undefined => {
-                    format!("Field `{entity_name}.{selectable_name}` is not defined.")
-                }
-                DefinitionsError::Duplicated => {
-                    format!("Field `{entity_name}.{selectable_name}` is defined more than once.")
-                }
+        field_declaration_diagnostic(
+            EntityNameAndSelectableName {
+                parent_entity_name: entity_name,
+                selectable_name,
             },
-            None,
+            error,
         )
     })
 }
@@ -246,17 +245,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
             }
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         });
-    unique_definition(contexts).map_err(|error| {
-        Diagnostic::new(
-            match error {
-                DefinitionsError::Undefined => format!("Entity `{entity_name}` is not defined."),
-                DefinitionsError::Duplicated => {
-                    format!("Entity `{entity_name}` is defined more than once.")
-                }
-            },
-            None,
-        )
-    })
+    unique_definition(contexts).map_err(|error| entity_definition_diagnostic(entity_name, error))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
