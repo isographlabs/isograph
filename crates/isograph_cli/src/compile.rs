@@ -751,4 +751,33 @@ mod generation_tests {
         );
         assert!(written_paths(changes.reference()).contains(&"iso.ts"));
     }
+
+    #[test]
+    fn the_construction_demo_has_no_errors_and_generates_its_artifacts() {
+        let mut state = state();
+        present(
+            &mut state,
+            "/tmp/proj/src/HomePage.tsx",
+            include_str!("../../../demos/construction/src/HomePage.tsx"),
+        );
+        present(
+            &mut state,
+            "/tmp/proj/src/App.tsx",
+            include_str!("../../../demos/construction/src/App.tsx"),
+        );
+        assert_eq!(
+            crate::compile::project_errors(state.compile_input().reference())
+                .expect("the config directory is set"),
+            vec![]
+        );
+        let changes = changes(&mut state);
+        let written = written_paths(changes.reference());
+        for path in [
+            "iso.ts",
+            "Query/fields/HomePage/execution_plan.ts",
+            "Query/fields/HomePage/entrypoint.ts",
+        ] {
+            assert!(written.contains(&path), "{path}");
+        }
+    }
 }
