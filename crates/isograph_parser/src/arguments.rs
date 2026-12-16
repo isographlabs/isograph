@@ -5,7 +5,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, Expectation, Found, IsographFieldDirectivePath,
+    AstError, BracketKind, ChunkContentItem, Expectation, IsographFieldDirectivePath,
     IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
     SelectionPath, Slot, UnparsedChunkItems, VariableDeclarationPath, intern_block_string_value,
 };
@@ -68,7 +68,7 @@ pub struct ListLiteralValue {
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum NonConstantValue {
-    Variable(VariableUse),
+    Variable(#[parent_variant(Usage)] VariableNameWrapper),
     String(StringLiteralValueWrapper),
     Integer(IntegerValue),
     Boolean(BooleanValue),
@@ -77,23 +77,11 @@ pub enum NonConstantValue {
     List(ListLiteral),
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = VariableDeclarationOrUsageParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableDeclarationOrUsage(#[resolve_field] pub WithSpan<VariableNameWrapper>);
-
 #[derive(Debug)]
-pub enum VariableDeclarationOrUsageParent<'a> {
+pub enum VariableNameWrapperParent<'a> {
     Declaration(VariableDeclarationPath<'a>),
-    Usage(VariableUsePath<'a>),
+    Usage(NonConstantValueParent<'a>),
 }
-
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableUse(
-    #[resolve_field]
-    #[parent_variant(Usage)]
-    pub WithSpan<VariableDeclarationOrUsage>,
-);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -129,7 +117,7 @@ pub struct ArgumentNameWrapper(pub common_lang_types::ArgumentName);
 pub struct ValueKeyNameWrapper(pub common_lang_types::ValueKeyName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = VariableDeclarationOrUsagePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = VariableNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariableNameWrapper(pub common_lang_types::VariableName);
 
 #[derive(Debug)]
@@ -162,8 +150,6 @@ pub type ArgumentPath<'a> = PositionResolutionPath<&'a Argument, ArgumentSlotPat
 
 pub type ObjectEntryPath<'a> = PositionResolutionPath<&'a ObjectEntry, ObjectEntrySlotPath<'a>>;
 
-pub type VariableUsePath<'a> = PositionResolutionPath<&'a VariableUse, NonConstantValueParent<'a>>;
-
 pub type StringLiteralValueWrapperPath<'a> =
     PositionResolutionPath<&'a StringLiteralValueWrapper, NonConstantValueParent<'a>>;
 
@@ -181,11 +167,8 @@ pub type ArgumentNameWrapperPath<'a> =
 pub type ValueKeyNameWrapperPath<'a> =
     PositionResolutionPath<&'a ValueKeyNameWrapper, ObjectEntryPath<'a>>;
 
-pub type VariableDeclarationOrUsagePath<'a> =
-    PositionResolutionPath<&'a VariableDeclarationOrUsage, VariableDeclarationOrUsageParent<'a>>;
-
 pub type VariableNameWrapperPath<'a> =
-    PositionResolutionPath<&'a VariableNameWrapper, VariableDeclarationOrUsagePath<'a>>;
+    PositionResolutionPath<&'a VariableNameWrapper, VariableNameWrapperParent<'a>>;
 
 pub(crate) fn parse_name_colon<L, R>(
     cursor: &mut ItemCursor<'_>,
@@ -200,7 +183,7 @@ pub(crate) fn parse_name_colon<L, R>(
     (lhs, rhs).wrap_ok()
 }
 
-fn require_interned_identifier<N: From<intern::string_key::StringKey>>(
+pub(crate) fn require_interned_identifier<N: From<intern::string_key::StringKey>>(
     cursor: &mut ItemCursor<'_>,
     name_token: IsographSemanticToken,
     missing_name: Expectation,
@@ -263,24 +246,6 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
     )
 }
 
-pub(crate) fn parse_variable_name(
-    cursor: &mut ItemCursor<'_>,
-    missing_dollar: Expectation,
-) -> Result<WithSpan<VariableDeclarationOrUsage>, WithSpan<AstError>> {
-    cursor.spanning(|cursor| {
-        cursor
-            .require_token(NonBracketTokenKind::Dollar, IsographSemanticToken::Variable)
-            .map_err(|()| cursor.expected(missing_dollar))?;
-        let name = cursor
-            .require_token(
-                NonBracketTokenKind::Identifier,
-                IsographSemanticToken::Variable,
-            )
-            .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-        VariableDeclarationOrUsage(name.interned().map(VariableNameWrapper)).wrap_ok()
-    })
-}
-
 fn parse_string_literal(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<StringLiteralValueWrapper, WithSpan<AstError>> {
@@ -317,26 +282,45 @@ fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, With
     }
 }
 
-fn parse_boolean_or_null(
+/// What an identifier in value position is.
+#[derive(Copy, Clone)]
+enum IdentifierValue {
+    Boolean(Boolean),
+    Null,
+    Variable,
+}
+
+fn identifier_value(text: &str) -> IdentifierValue {
+    match text {
+        "true" => IdentifierValue::Boolean(Boolean::True),
+        "false" => IdentifierValue::Boolean(Boolean::False),
+        "null" => IdentifierValue::Null,
+        _ => IdentifierValue::Variable,
+    }
+}
+
+fn parse_identifier_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<NonConstantValue, WithSpan<AstError>> {
-    let span = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::BooleanOrNull,
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    match span.text() {
-        "true" => NonConstantValue::Boolean(BooleanValue(Boolean::True)).wrap_ok(),
-        "false" => NonConstantValue::Boolean(BooleanValue(Boolean::False)).wrap_ok(),
-        "null" => NonConstantValue::Null(NullValue).wrap_ok(),
-        _ => AstError::expected(
-            Expectation::Value,
-            Found::Token(NonBracketTokenKind::Identifier),
-        )
-        .with_span(span.location)
-        .wrap_err(),
+    let Some(location) = cursor.peek().map(|peek| peek.view().location) else {
+        return cursor.expected(Expectation::Value).wrap_err();
+    };
+    let kind = identifier_value(&cursor.text()[location.as_usize_range()]);
+    let token = match kind {
+        IdentifierValue::Boolean(_) | IdentifierValue::Null => IsographSemanticToken::BooleanOrNull,
+        IdentifierValue::Variable => IsographSemanticToken::Variable,
+    };
+    let name = cursor
+        .require_token(NonBracketTokenKind::Identifier, token)
+        .map_err(|()| cursor.expected(Expectation::Value))?;
+    match kind {
+        IdentifierValue::Boolean(boolean) => NonConstantValue::Boolean(BooleanValue(boolean)),
+        IdentifierValue::Null => NonConstantValue::Null(NullValue),
+        IdentifierValue::Variable => {
+            NonConstantValue::Variable(VariableNameWrapper(name.interned().item))
+        }
     }
+    .wrap_ok()
 }
 
 fn parse_list_literal_value(
@@ -368,13 +352,6 @@ fn parse_non_constant_value(
 ) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
     cursor.spanning(|cursor| {
         match cursor.peek().map(|peek| peek.view().item.reference()) {
-            Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Dollar))) => {
-                return NonConstantValue::Variable(VariableUse(parse_variable_name(
-                    cursor,
-                    Expectation::Token(NonBracketTokenKind::Dollar),
-                )?))
-                .wrap_ok();
-            }
             Some(ChunkContentItem::NonBracket(NonBracketToken(
                 NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
             ))) => {
@@ -388,7 +365,7 @@ fn parse_non_constant_value(
             Some(ChunkContentItem::NonBracket(NonBracketToken(
                 NonBracketTokenKind::Identifier,
             ))) => {
-                return parse_boolean_or_null(cursor);
+                return parse_identifier_value(cursor);
             }
             Some(ChunkContentItem::Group(group)) if group.opening.item.0 == BracketKind::Brace => {
                 return NonConstantValue::Object(parse_object_literal(cursor)?).wrap_ok();
@@ -495,13 +472,12 @@ mod tests {
 
     #[test]
     fn pairs_parse_as_name_colon_value() {
-        let text = "id: $petId, shouted: true";
+        let text = "id: petId, shouted: true";
         let (items, errors) = parsed_pairs(
             text,
             &[
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "petId"),
                 (IsographSemanticToken::Argument, "shouted"),
                 (IsographSemanticToken::Colon, ":"),
@@ -520,7 +496,7 @@ mod tests {
         );
         assert_eq!(
             as_argument(items[0].item.reference()).value.location,
-            span_of(text, "$petId")
+            span_of(text, "petId")
         );
         assert_eq!(
             as_argument(items[1].item.reference()).name.location,
@@ -530,13 +506,12 @@ mod tests {
 
     #[test]
     fn each_value_kind_parses() {
-        let text = r#"a: $x, b: "hi", c: 42, d: -7, e: true, f: false, g: null"#;
+        let text = r#"a: x, b: "hi", c: 42, d: -7, e: true, f: false, g: null"#;
         let (items, errors) = parsed_pairs(
             text,
             &[
                 (IsographSemanticToken::Argument, "a"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Argument, "b"),
                 (IsographSemanticToken::Colon, ":"),
@@ -563,7 +538,10 @@ mod tests {
             .iter()
             .map(|slot| as_argument(slot.item.reference()).value.item.reference())
             .collect::<Vec<&NonConstantValue>>();
-        assert!(matches!(values[0], NonConstantValue::Variable(_)));
+        assert_eq!(
+            values[0],
+            NonConstantValue::Variable(VariableNameWrapper("x".intern().to())).reference()
+        );
         assert!(matches!(values[1], NonConstantValue::String(_)));
         assert!(matches!(
             values[2],
@@ -701,28 +679,6 @@ mod tests {
     }
 
     #[test]
-    fn a_non_value_identifier_is_an_error_at_the_value() {
-        let text = "a: yes";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::BooleanOrNull, "yes"),
-            ],
-        );
-        assert!(items[0].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Value,
-                    Found::Token(NonBracketTokenKind::Identifier),
-                )
-                && error.location == span_of(text, "yes")
-        }));
-    }
-
-    #[test]
     fn a_pair_that_does_not_start_with_a_name_is_an_argument_error() {
         let text = "42: 1";
         let (items, errors) = parsed_pairs(
@@ -746,13 +702,12 @@ mod tests {
 
     #[test]
     fn leftover_after_a_pair_keeps_the_item() {
-        let text = "id: $x junk";
+        let text = "id: x junk";
         let (items, errors) = parsed_pairs(
             text,
             &[
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Content, "junk"),
             ],
@@ -804,21 +759,20 @@ mod tests {
 
     #[test]
     fn consume_argument_list_reads_a_paren_group() {
-        let text = "(id: $petId)";
+        let text = "(id: petId)";
         let (list, errors) = parsed_argument_list(
             text,
             &[
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "petId"),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
         assert_eq!(errors, vec![]);
-        assert_eq!(list.location, span_of(text, "(id: $petId)"));
+        assert_eq!(list.location, span_of(text, "(id: petId)"));
         assert_eq!(list.item.0.len(), 1);
         assert_eq!(
             as_argument(list.item.0[0].item.reference()).name.item,
@@ -843,14 +797,13 @@ mod tests {
 
     #[test]
     fn a_list_interior_holds_three_values() {
-        let text = "1, $x, true";
+        let text = "1, x, true";
         let (items, errors, comma_errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[
                 (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
             ],
@@ -1370,26 +1323,30 @@ mod tests {
     }
 
     #[test]
-    fn a_dollar_without_a_name_is_not_a_value() {
-        let text = "a: $";
+    fn a_dollar_in_a_value_is_an_error_at_the_dollar() {
+        let text = "a: $x";
         let (items, errors) = parsed_pairs(
             text,
             &[
                 (IsographSemanticToken::Argument, "a"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
+                (IsographSemanticToken::Error, "$"),
+                (IsographSemanticToken::Content, "x"),
             ],
         );
         assert!(items[0].item.is_err());
-        let dollar_end = span_of(text, "$").end;
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Token(NonBracketTokenKind::Identifier),
-                    Found::EndOfChunk,
-                )
-                && error.location == Span::new(dollar_end, dollar_end)
-        }));
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| (error.item.to_string(), error.location))
+                .collect::<Vec<_>>(),
+            (
+                "Expected a value, like foo, 42, \"bar\", true, false, null, or an object literal, found error."
+                    .to_owned(),
+                span_of(text, "$")
+            )
+                .wrap_vec()
+        );
     }
 
     #[test]

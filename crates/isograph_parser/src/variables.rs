@@ -7,7 +7,7 @@ use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkedLevel, EntityNameWrapper, Expectation, Found,
     IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, SelectableDeclarationPath,
-    Slot, UnparsedChunkItems, VariableDeclarationOrUsage, parse_name_colon, parse_variable_name,
+    Slot, UnparsedChunkItems, VariableNameWrapper, parse_name_colon, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -22,7 +22,7 @@ pub struct VariableDeclarationList(
 pub struct VariableDeclaration {
     #[resolve_field]
     #[parent_variant(Declaration)]
-    pub name: WithSpan<VariableDeclarationOrUsage>,
+    pub name: WithSpan<VariableNameWrapper>,
     #[resolve_field]
     #[parent_variant(Variable)]
     pub type_: WithSpan<TypeAnnotation>,
@@ -133,10 +133,20 @@ fn parse_variable_declaration(
 ) -> Result<VariableDeclaration, WithSpan<AstError>> {
     let (name, type_) = parse_name_colon(
         cursor,
-        |cursor| parse_variable_name(cursor, Expectation::VariableDeclaration),
+        |cursor| {
+            require_interned_identifier(
+                cursor,
+                IsographSemanticToken::Variable,
+                Expectation::VariableDeclaration,
+            )
+        },
         parse_type_annotation,
     )?;
-    VariableDeclaration { name, type_ }.wrap_ok()
+    VariableDeclaration {
+        name: name.map(VariableNameWrapper),
+        type_,
+    }
+    .wrap_ok()
 }
 
 enum NamedOrList {

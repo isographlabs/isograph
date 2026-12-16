@@ -28,8 +28,7 @@ pub use arguments::{
     NonConstantValueParent, NullValue, NullValuePath, ObjectEntry, ObjectEntryPath,
     ObjectEntrySlotPath, ObjectLiteral, ObjectLiteralPath, StringLiteralValueWrapper,
     StringLiteralValueWrapperPath, ValueKeyNameWrapper, ValueKeyNameWrapperPath,
-    VariableDeclarationOrUsage, VariableDeclarationOrUsageParent, VariableDeclarationOrUsagePath,
-    VariableNameWrapper, VariableNameWrapperPath, VariableUse, VariableUsePath,
+    VariableNameWrapper, VariableNameWrapperParent, VariableNameWrapperPath,
 };
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,
@@ -70,7 +69,7 @@ pub use variables::{
     VariableDeclarationSlotPath,
 };
 
-pub(crate) use arguments::{consume_argument_list, parse_name_colon, parse_variable_name};
+pub(crate) use arguments::{consume_argument_list, parse_name_colon, require_interned_identifier};
 #[cfg(test)]
 pub(crate) use chunk::chunk_level;
 pub(crate) use chunk::{chunk, parse_one_chunk, parse_stream, record_leftover_chunk};

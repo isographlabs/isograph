@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn arguments_parse_on_selections() {
-        let text = "pet(id: $petId) { name(shouted: true) }";
+        let text = "pet(id: petId) { name(shouted: true) }";
         let (items, errors) = parsed_selections(
             text,
             &[
@@ -300,7 +300,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "petId"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
@@ -319,7 +318,7 @@ mod tests {
             .arguments
             .as_ref()
             .expect("the fixture selects with arguments");
-        assert_eq!(outer.location, span_of(text, "(id: $petId)"));
+        assert_eq!(outer.location, span_of(text, "(id: petId)"));
         let inner = as_selection(
             object
                 .selection_set

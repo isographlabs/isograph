@@ -42,7 +42,7 @@ Expected a value, like foo, 42, "bar", true, false, null, or an object literal, 
 
 ```text
 // from crates/isograph_compiler/src/validation.rs, the text of the new error
-`User.Avatar` declares an argument named `true`, and `true` in a value is a literal, so no selection can pass this argument on.
+Naming variables `true`, `false` or `null` is not allowed.
 ```
 
 - The other messages lose their `$`.
@@ -349,22 +349,19 @@ One error is new.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after this change
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "`{field}` declares an argument named `{variable}`, and `{variable}` in a value is a literal, so no selection can pass this argument on."
-)]
-pub struct LiteralArgumentName {
-    pub field: SelectableKey,
-    pub variable: VariableName,
+pub enum ValidationError {
+    // ...
+    #[error("Naming variables `true`, `false` or `null` is not allowed.")]
+    LiteralArgumentName,
+    // ...
 }
 ```
 
-`ValidationError` gains `#[error("{0}")] LiteralArgumentName(LiteralArgumentName)` after `DuplicateArgumentDefinition`, and `lib.rs` exports the struct. One new function returns the error for each parsed definition with such a name, at the name. `selectable_declaration_errors` chains it after `duplicate_argument_definition_errors`.
+`ValidationError` gains the unit variant `LiteralArgumentName` after `DuplicateArgumentDefinition`. One new function returns the error for each parsed definition with such a name, at the name. `selectable_declaration_errors` chains it after `duplicate_argument_definition_errors`.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after this change
 fn literal_argument_name_errors<'a>(
-    field: SelectableKey,
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     variables
@@ -376,12 +373,8 @@ fn literal_argument_name_errors<'a>(
                 "true" | "false" | "null"
             )
         })
-        .map(move |variable| {
-            ValidationError::LiteralArgumentName(LiteralArgumentName {
-                field,
-                variable: variable.item.name.item.0,
-            })
-            .with_span(variable.item.name.location)
+        .map(|variable| {
+            ValidationError::LiteralArgumentName.with_span(variable.item.name.location)
         })
 }
 ```

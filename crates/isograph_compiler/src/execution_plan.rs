@@ -1164,7 +1164,7 @@ mod tests {
     fn unsupported_constructs_are_field_errors() {
         let cases = [
             (
-                "iso(`field Query.Page($id: ID!) { user }`)",
+                "iso(`field Query.Page(id: ID!) { user }`)",
                 "`Query.Page` declares variables, which execution plans do not support yet.",
             ),
             (
@@ -1205,7 +1205,7 @@ mod tests {
     fn a_broken_field_the_entrypoint_does_not_reach_does_not_fail_the_plan() {
         let unreached = [
             "iso(`field Query.Other @updatable`)",
-            "iso(`field Query.Other($id: ID!)`)",
+            "iso(`field Query.Other(id: ID!)`)",
             "iso(`field Query.Other { nope }`)",
         ];
         for other in unreached {

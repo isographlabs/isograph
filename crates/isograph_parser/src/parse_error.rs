@@ -64,14 +64,14 @@ impl fmt::Display for Expectation {
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }
-            Expectation::Argument => write!(f, "an argument, like 'id: $id'"),
+            Expectation::Argument => write!(f, "an argument, like 'id: userId'"),
             Expectation::Value => write!(
                 f,
-                "a value, like $foo, 42, \"bar\", true, false, null, or an object literal"
+                "a value, like foo, 42, \"bar\", true, false, null, or an object literal"
             ),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::VariableDeclaration => {
-                write!(f, "a variable declaration, like '$id: ID!'")
+                write!(f, "a variable declaration, like 'id: ID!'")
             }
             Expectation::TypeAnnotation => {
                 write!(f, "a type, like 'String', 'String!', or '[String]'")
@@ -140,7 +140,7 @@ mod tests {
     fn expectation_token_forwards_the_token_kind() {
         assert_eq!(
             Expectation::Token(NonBracketTokenKind::Identifier).to_string(),
-            "non-variable identifier (e.g. 'x' or 'Foo')",
+            "identifier (e.g. 'x' or 'Foo')",
         );
     }
 
@@ -181,11 +181,11 @@ mod tests {
         assert_eq!(Expectation::Selection.to_string(), "a selection");
         assert_eq!(
             Expectation::Argument.to_string(),
-            "an argument, like 'id: $id'",
+            "an argument, like 'id: userId'",
         );
         assert_eq!(
             Expectation::Value.to_string(),
-            "a value, like $foo, 42, \"bar\", true, false, null, or an object literal",
+            "a value, like foo, 42, \"bar\", true, false, null, or an object literal",
         );
         assert_eq!(
             Expectation::ObjectEntry.to_string(),
@@ -193,7 +193,7 @@ mod tests {
         );
         assert_eq!(
             Expectation::VariableDeclaration.to_string(),
-            "a variable declaration, like '$id: ID!'",
+            "a variable declaration, like 'id: ID!'",
         );
         assert_eq!(
             Expectation::TypeAnnotation.to_string(),
@@ -225,8 +225,8 @@ mod tests {
     #[test]
     fn found_token_forwards_the_token_kind() {
         assert_eq!(
-            Found::Token(NonBracketTokenKind::Dollar).to_string(),
-            "dollar ('$')",
+            Found::Token(NonBracketTokenKind::Colon).to_string(),
+            "colon (':')",
         );
     }
 

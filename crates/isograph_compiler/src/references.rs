@@ -83,7 +83,7 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// In `field E.x($v: T) to U { .. }`, returns `E`, every entity in `T` and `U`,
+/// In `field E.x(v: T) to U { .. }`, returns `E`, every entity in `T` and `U`,
 /// and then the references in the selections. The selections are walked only
 /// when `E` resolves.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn entity_names_outside_declarations_are_entity_references() {
         let contents = "iso(`entity Pet`) iso(`entrypoint Query.Home`) \
-                        iso(`field Pet.x($id: ID, $ids: [Key!]) to [Owner]`) \
+                        iso(`field Pet.x(id: ID, ids: [Key!]) to [Owner]`) \
                         iso(`field Pet.y to Pet!`) iso(`field Pet.z to [Pet!]!`)";
         assert_eq!(
             references_beside(&[], contents),

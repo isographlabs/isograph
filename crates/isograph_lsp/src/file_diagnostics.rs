@@ -328,10 +328,7 @@ mod validation_tests {
             )
         };
         assert_eq!(
-            errors_in(
-                "iso(`field Owner.x { displayName(id: 1, other: $v) }`)",
-                &[]
-            ),
+            errors_in("iso(`field Owner.x { displayName(id: 1, other: v) }`)", &[]),
             vec![unknown("id"), unknown("other")]
         );
     }
@@ -349,7 +346,7 @@ mod validation_tests {
         };
         let fields = (
             "src/Fields.ts",
-            "iso(`field Owner.whole($x: Int!)`) iso(`field Owner.empty()`) iso(`field Owner.partial($x: Int!, $y Int!)`) iso(`field Owner.failed($y Int!)`)",
+            "iso(`field Owner.whole(x: Int!)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int!, y Int!)`) iso(`field Owner.failed(y Int!)`)",
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { whole(x: 1, y: 2) }`)", &[fields]),
@@ -380,10 +377,7 @@ mod validation_tests {
                 "both".to_owned(),
             )
         };
-        let fields = (
-            "src/Fields.ts",
-            "iso(`field Owner.both($x: Int!, $y: Int!)`)",
-        );
+        let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int!, y: Int!)`)");
         assert_eq!(
             errors_in("iso(`field Owner.a { both(x: 1, y: 2) }`)", &[fields]),
             vec![]
@@ -424,39 +418,48 @@ mod validation_tests {
                         variable: "a".intern().to(),
                     },
                 ),
-                "$a".to_owned(),
+                "a".to_owned(),
             )
         };
         assert_eq!(
-            errors_in("iso(`field Owner.x($a: Int, $b: Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Int, b: Int)`)", &[]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x($a: Int, $b: Int, $a: String)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Int, b: Int, a: String)`)", &[]),
             duplicate().wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x($a: Int, $a: Int, $a: Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Int, a: Int, a: Int)`)", &[]),
             vec![duplicate(), duplicate()]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x($a: Int, $a Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Int, a Int)`)", &[]),
             vec![]
         );
     }
 
+    #[test]
+    fn an_argument_definition_named_as_a_literal_is_an_error_on_its_name() {
+        let literal = |name: &str| (ValidationError::LiteralArgumentName, name.to_owned());
+        assert_eq!(
+            errors_in("iso(`field Owner.x(true: Int, a: Int, null: Int)`)", &[]),
+            vec![literal("true"), literal("null")]
+        );
+        assert_eq!(errors_in("iso(`field Owner.x(a: Int)`)", &[]), vec![]);
+    }
+
     const ARGUMENT_FIELDS: (&str, &str) = (
         "src/Arguments.ts",
-        "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
+        "iso(`field Owner.limited(limit: Int!)`) iso(`field Owner.filtered(filter: Int)`) iso(`field Owner.tagged(tags: [String!]!)`)",
     );
 
     /// Returns the validation errors of
-    /// `field Owner.x($n: Int!, $maybe: Int, $s: String!)` with the selection
+    /// `field Owner.x(n: Int!, maybe: Int, s: String!)` with the selection
     /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
     fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
         errors_in(
-            format!("iso(`field Owner.x($n: Int!, $maybe: Int, $s: String!) {{ {body} }}`)")
-                .as_str(),
+            format!("iso(`field Owner.x(n: Int!, maybe: Int, s: String!) {{ {body} }}`)").as_str(),
             &[ARGUMENT_FIELDS],
         )
     }
@@ -467,12 +470,12 @@ mod validation_tests {
 
     #[test]
     fn a_variable_the_enclosing_declaration_does_not_declare_is_an_error_on_its_use() {
-        assert_eq!(argument_value_errors("limited(limit: $n)"), vec![]);
+        assert_eq!(argument_value_errors("limited(limit: n)"), vec![]);
         assert_eq!(
-            argument_value_errors("limited(limit: $missing)"),
+            argument_value_errors("limited(limit: missing)"),
             (
                 ValidationError::UndefinedVariable("missing".intern().to()),
-                "$missing".to_owned()
+                "missing".to_owned()
             )
                 .wrap_vec()
         );
@@ -490,19 +493,19 @@ mod validation_tests {
                     }
                     .boxed(),
                 ),
-                format!("${variable}"),
+                variable.to_owned(),
             )
         };
         assert_eq!(
-            argument_value_errors("limited(limit: $maybe)"),
+            argument_value_errors("limited(limit: maybe)"),
             mismatch("maybe", VariableType::Nullable(named("Int"))).wrap_vec()
         );
         assert_eq!(
-            argument_value_errors("limited(limit: $s)"),
+            argument_value_errors("limited(limit: s)"),
             mismatch("s", VariableType::NonNull(named("String"))).wrap_vec()
         );
-        assert_eq!(argument_value_errors("filtered(filter: $n)"), vec![]);
-        assert_eq!(argument_value_errors("filtered(filter: $maybe)"), vec![]);
+        assert_eq!(argument_value_errors("filtered(filter: n)"), vec![]);
+        assert_eq!(argument_value_errors("filtered(filter: maybe)"), vec![]);
     }
 
     #[test]
@@ -522,11 +525,11 @@ mod validation_tests {
     fn a_list_literal_in_a_list_position_is_checked_item_by_item() {
         assert_eq!(argument_value_errors("tagged(tags: [])"), vec![]);
         assert_eq!(
-            argument_value_errors("tagged(tags: [$s, $missing, null, $n])"),
+            argument_value_errors("tagged(tags: [s, missing, null, n])"),
             vec![
                 (
                     ValidationError::UndefinedVariable("missing".intern().to()),
-                    "$missing".to_owned()
+                    "missing".to_owned()
                 ),
                 (
                     ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
@@ -541,7 +544,7 @@ mod validation_tests {
                         }
                         .boxed()
                     ),
-                    "$n".to_owned()
+                    "n".to_owned()
                 ),
             ]
         );
@@ -742,7 +745,7 @@ mod validation_tests {
             ),
             (
                 "src/Card.ts",
-                "export const card = iso(`field Pet.card($id: ID!) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
+                "export const card = iso(`field Pet.card(id: ID!) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
             ),
         ];
         let db = db_with(&files);
