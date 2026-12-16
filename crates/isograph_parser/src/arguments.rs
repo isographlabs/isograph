@@ -39,13 +39,11 @@ pub struct ListLiteral(
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct Argument {
-    #[resolve_field]
-    pub name: WithSpan<ArgumentNameWrapper>,
+pub struct Argument(
     #[resolve_field]
     #[parent_variant(Argument)]
-    pub value: WithSpan<NonConstantValue>,
-}
+    pub WithSpan<NonConstantValue>,
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ObjectEntrySlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -106,13 +104,6 @@ pub enum Boolean {
 pub struct NullValue;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(
-    parent_type = ArgumentPath<'a>,
-    resolved_node = IsographResolutionNode<'a>
-)]
-pub struct ArgumentNameWrapper(pub common_lang_types::ArgumentName);
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ObjectEntryPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ValueKeyNameWrapper(pub common_lang_types::ValueKeyName);
 
@@ -161,9 +152,6 @@ pub type BooleanValuePath<'a> =
 
 pub type NullValuePath<'a> = PositionResolutionPath<&'a NullValue, NonConstantValueParent<'a>>;
 
-pub type ArgumentNameWrapperPath<'a> =
-    PositionResolutionPath<&'a ArgumentNameWrapper, ArgumentPath<'a>>;
-
 pub type ValueKeyNameWrapperPath<'a> =
     PositionResolutionPath<&'a ValueKeyNameWrapper, ObjectEntryPath<'a>>;
 
@@ -195,22 +183,7 @@ pub(crate) fn require_interned_identifier<N: From<intern::string_key::StringKey>
 }
 
 fn parse_argument(cursor: &mut ItemCursor<'_>) -> Result<Argument, WithSpan<AstError>> {
-    let (name, value) = parse_name_colon(
-        cursor,
-        |cursor| {
-            require_interned_identifier(
-                cursor,
-                IsographSemanticToken::Argument,
-                Expectation::Argument,
-            )
-        },
-        parse_non_constant_value,
-    )?;
-    Argument {
-        name: name.map(ArgumentNameWrapper),
-        value,
-    }
-    .wrap_ok()
+    Argument(parse_non_constant_value(cursor)?).wrap_ok()
 }
 
 fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSpan<AstError>> {
@@ -393,7 +366,7 @@ fn parse_non_constant_value(
 mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
-    use span::{Span, WithSpan};
+    use span::WithSpan;
 
     use super::*;
     use crate::{
@@ -406,14 +379,17 @@ mod tests {
         tokenize,
     };
 
-    type ParsedPairs = (
+    type ParsedValues = (
         Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
     type ParsedArgumentList = (Option<WithSpan<ArgumentList>>, Vec<WithSpan<AstError>>);
 
-    fn parsed_pairs(text: &str, expected_tokens: &[(IsographSemanticToken, &str)]) -> ParsedPairs {
+    fn parsed_values(
+        text: &str,
+        expected_tokens: &[(IsographSemanticToken, &str)],
+    ) -> ParsedValues {
         let (items, errors, comma_errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Parenthesis),
@@ -471,72 +447,89 @@ mod tests {
     }
 
     #[test]
-    fn pairs_parse_as_name_colon_value() {
-        let text = "id: petId, shouted: true";
-        let (items, errors) = parsed_pairs(
+    fn values_parse_in_order() {
+        let text = "petId, true";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "petId"),
-                (IsographSemanticToken::Argument, "shouted"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
             ],
         );
         assert_eq!(errors, vec![]);
-        assert_eq!(items.len(), 2);
         assert_eq!(
-            as_argument(items[0].item.reference()).name.location,
-            span_of(text, "id")
-        );
-        assert_eq!(
-            as_argument(items[0].item.reference()).name.item,
-            ArgumentNameWrapper("id".intern().to())
-        );
-        assert_eq!(
-            as_argument(items[0].item.reference()).value.location,
-            span_of(text, "petId")
-        );
-        assert_eq!(
-            as_argument(items[1].item.reference()).name.location,
-            span_of(text, "shouted")
+            items
+                .iter()
+                .map(|slot| as_argument(slot.item.reference()).0.location)
+                .collect::<Vec<_>>(),
+            vec![span_of(text, "petId"), span_of(text, "true")]
         );
     }
 
     #[test]
-    fn each_value_kind_parses() {
-        let text = r#"a: x, b: "hi", c: 42, d: -7, e: true, f: false, g: null"#;
-        let (items, errors) = parsed_pairs(
+    fn a_name_and_a_colon_before_a_value_is_an_error_at_the_colon() {
+        let text = "a: 1";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
+                (IsographSemanticToken::Variable, "a"),
+                (IsographSemanticToken::Content, ":"),
+                (IsographSemanticToken::Integer, "1"),
+            ],
+        );
+        assert_eq!(
+            as_argument(items[0].item.reference()).0.location,
+            span_of(text, "a")
+        );
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| (error.item.to_string(), error.location))
+                .collect::<Vec<_>>(),
+            (
+                "Expected a comma, a line break, or ')', found colon (':').".to_owned(),
+                span_of(text, ":")
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_comma_before_the_first_value_is_chunkings_error() {
+        let text = ", 1";
+        let (items, errors, comma_errors) = parsed_items(
+            text,
+            Expectation::Separator(BracketKind::Parenthesis),
+            parse_argument,
+            &[(IsographSemanticToken::Integer, "1")],
+        );
+        assert_eq!(comma_errors.len(), 1);
+        assert_eq!(
+            as_argument(items[0].item.reference()).0.location,
+            span_of(text, "1")
+        );
+        assert_eq!(errors, vec![]);
+    }
+
+    #[test]
+    fn each_value_kind_parses() {
+        let text = r#"x, "hi", 42, -7, true, false, null"#;
+        let (items, errors) = parsed_values(
+            text,
+            &[
                 (IsographSemanticToken::Variable, "x"),
-                (IsographSemanticToken::Argument, "b"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::String, "\"hi\""),
-                (IsographSemanticToken::Argument, "c"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "42"),
-                (IsographSemanticToken::Argument, "d"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "-7"),
-                (IsographSemanticToken::Argument, "e"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
-                (IsographSemanticToken::Argument, "f"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "false"),
-                (IsographSemanticToken::Argument, "g"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "null"),
             ],
         );
         assert_eq!(errors, vec![]);
         let values = items
             .iter()
-            .map(|slot| as_argument(slot.item.reference()).value.item.reference())
+            .map(|slot| as_argument(slot.item.reference()).0.item.reference())
             .collect::<Vec<&NonConstantValue>>();
         assert_eq!(
             values[0],
@@ -564,12 +557,10 @@ mod tests {
 
     #[test]
     fn object_values_use_braces() {
-        let text = "input: { id: 4, nested: { on: true } }";
-        let (items, errors) = parsed_pairs(
+        let text = "{ id: 4, nested: { on: true } }";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "input"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::ObjectKey, "id"),
                 (IsographSemanticToken::Colon, ":"),
@@ -585,7 +576,7 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let value = as_argument(items[0].item.reference()).value.reference();
+        let value = as_argument(items[0].item.reference()).0.reference();
         assert_eq!(
             value.location,
             span_of(text, "{ id: 4, nested: { on: true } }")
@@ -602,44 +593,33 @@ mod tests {
     }
 
     #[test]
-    fn empty_and_whitespace_levels_hold_zero_pairs() {
+    fn empty_and_whitespace_levels_hold_zero_values() {
         for text in ["", "   ", "\n"] {
-            let (items, errors) = parsed_pairs(text, &[]);
+            let (items, errors) = parsed_values(text, &[]);
             assert_eq!(items.len(), 0, "for literal {text:?}");
             assert_eq!(errors, vec![], "for literal {text:?}");
         }
     }
 
     #[test]
-    fn a_trailing_comma_after_a_pair_is_not_a_parse_error() {
-        let text = "id: 1,";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "1"),
-            ],
-        );
+    fn a_trailing_comma_after_a_value_is_not_a_parse_error() {
+        let text = "1,";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "1")]);
         assert_eq!(items.len(), 1);
         assert_eq!(
-            as_argument(items[0].item.reference()).name.item,
-            ArgumentNameWrapper("id".intern().to())
+            as_argument(items[0].item.reference()).0.location,
+            span_of(text, "1")
         );
         assert_eq!(errors, vec![]);
     }
 
     #[test]
-    fn integer_overflow_is_a_typed_error_on_that_pair() {
-        let text = "a: 99999999999999999999, b: 1";
-        let (items, errors) = parsed_pairs(
+    fn integer_overflow_is_a_typed_error_on_that_value() {
+        let text = "99999999999999999999, 1";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "99999999999999999999"),
-                (IsographSemanticToken::Argument, "b"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
             ],
         );
@@ -652,70 +632,19 @@ mod tests {
     }
 
     #[test]
-    fn a_malformed_pair_degrades_that_pair_alone() {
-        let text = "a 1, b: 2";
-        let (items, errors) = parsed_pairs(
+    fn leftover_after_a_value_keeps_the_item() {
+        let text = "x junk";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Argument, "b"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "2"),
-            ],
-        );
-        assert!(items[0].item.is_err());
-        assert_eq!(
-            as_argument(items[1].item.reference()).name.location,
-            span_of(text, "b")
-        );
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Token(NonBracketTokenKind::Colon),
-                    Found::Token(NonBracketTokenKind::IntegerLiteral),
-                )
-        }));
-    }
-
-    #[test]
-    fn a_pair_that_does_not_start_with_a_name_is_an_argument_error() {
-        let text = "42: 1";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Integer, "42"),
-                (IsographSemanticToken::Content, ":"),
-                (IsographSemanticToken::Integer, "1"),
-            ],
-        );
-        assert!(items[0].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Argument,
-                    Found::Token(NonBracketTokenKind::IntegerLiteral),
-                )
-                && error.location == span_of(text, "42")
-        }));
-    }
-
-    #[test]
-    fn leftover_after_a_pair_keeps_the_item() {
-        let text = "id: x junk";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Content, "junk"),
             ],
         );
         assert_eq!(items.len(), 1);
         assert_eq!(
-            as_argument(items[0].item.reference()).name.location,
-            span_of(text, "id")
+            as_argument(items[0].item.reference()).0.location,
+            span_of(text, "x")
         );
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
@@ -729,59 +658,53 @@ mod tests {
     }
 
     #[test]
-    fn a_doubled_comma_between_pairs_is_chunkings_error() {
-        let text = "a: 1,, b: 2";
+    fn a_doubled_comma_between_values_is_chunkings_error() {
+        let text = "1,, 2";
         let (items, errors, comma_errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Argument, "b"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "2"),
             ],
         );
         assert_eq!(comma_errors.len(), 1);
         assert_eq!(items.len(), 2);
         assert_eq!(
-            as_argument(items[0].item.reference()).name.location,
-            span_of(text, "a")
+            as_argument(items[0].item.reference()).0.location,
+            span_of(text, "1")
         );
         assert_eq!(
-            as_argument(items[1].item.reference()).name.location,
-            span_of(text, "b")
+            as_argument(items[1].item.reference()).0.location,
+            span_of(text, "2")
         );
         assert_eq!(errors, vec![]);
     }
 
     #[test]
     fn consume_argument_list_reads_a_paren_group() {
-        let text = "(id: petId)";
+        let text = "(petId)";
         let (list, errors) = parsed_argument_list(
             text,
             &[
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "petId"),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
         assert_eq!(errors, vec![]);
-        assert_eq!(list.location, span_of(text, "(id: petId)"));
+        assert_eq!(list.location, span_of(text, "(petId)"));
         assert_eq!(list.item.0.len(), 1);
         assert_eq!(
-            as_argument(list.item.0[0].item.reference()).name.item,
-            ArgumentNameWrapper("id".intern().to())
+            as_argument(list.item.0[0].item.reference()).0.location,
+            span_of(text, "petId")
         );
     }
 
     #[test]
-    fn an_empty_paren_group_is_zero_pairs() {
+    fn an_empty_paren_group_is_zero_values() {
         let text = "()";
         let (list, errors) = parsed_argument_list(
             text,
@@ -948,12 +871,10 @@ mod tests {
 
     #[test]
     fn a_list_parses_as_an_argument_value() {
-        let text = "id: [1, 2]";
-        let (items, errors) = parsed_pairs(
+        let text = "[1, 2]";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Integer, "2"),
@@ -961,11 +882,7 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::List(list) => {
                 assert_eq!(list.0.len(), 2);
             }
@@ -974,16 +891,12 @@ mod tests {
     }
 
     #[test]
-    fn integer_underflow_is_a_typed_error_on_that_pair() {
-        let text = "a: -99999999999999999999, b: 1";
-        let (items, errors) = parsed_pairs(
+    fn integer_underflow_is_a_typed_error_on_that_value() {
+        let text = "-99999999999999999999, 1";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "-99999999999999999999"),
-                (IsographSemanticToken::Argument, "b"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
             ],
         );
@@ -997,51 +910,33 @@ mod tests {
 
     #[test]
     fn zero_parses_as_an_integer() {
-        let text = "a: 0";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "0"),
-            ],
-        );
+        let text = "0";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "0")]);
         assert_eq!(errors, vec![]);
         assert!(matches!(
-            as_argument(items[0].item.reference()).value.item,
+            as_argument(items[0].item.reference()).0.item,
             NonConstantValue::Integer(IntegerValue(0))
         ));
     }
 
     #[test]
     fn i64_min_parses() {
-        let text = "a: -9223372036854775808";
-        let (items, errors) = parsed_pairs(
+        let text = "-9223372036854775808";
+        let (items, errors) = parsed_values(
             text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "-9223372036854775808"),
-            ],
+            &[(IsographSemanticToken::Integer, "-9223372036854775808")],
         );
         assert_eq!(errors, vec![]);
         assert!(matches!(
-            as_argument(items[0].item.reference()).value.item,
+            as_argument(items[0].item.reference()).0.item,
             NonConstantValue::Integer(IntegerValue(i64::MIN))
         ));
     }
 
     #[test]
     fn a_leading_zero_integer_is_not_a_value() {
-        let text = "a: 01";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Error, "01"),
-            ],
-        );
+        let text = "01";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Error, "01")]);
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
@@ -1055,15 +950,8 @@ mod tests {
 
     #[test]
     fn a_float_is_not_a_value() {
-        let text = "a: 1.5";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Content, "1.5"),
-            ],
-        );
+        let text = "1.5";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Content, "1.5")]);
         assert!(items[0].item.is_err());
         assert!(errors.iter().any(|error| {
             error.item
@@ -1077,22 +965,16 @@ mod tests {
 
     #[test]
     fn an_empty_object_is_a_value() {
-        let text = "input: {}";
-        let (items, errors) = parsed_pairs(
+        let text = "{}";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "input"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::Object(object) => assert_eq!(object.0.len(), 0),
             value => panic!("expected an object, got {value:?}"),
         }
@@ -1100,49 +982,27 @@ mod tests {
 
     #[test]
     fn a_quoted_string_value_drops_the_quotes() {
-        let text = r#"a: "hi""#;
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"hi\""),
-            ],
-        );
+        let text = r#""hi""#;
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, "\"hi\"")]);
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper("hi".intern().to()));
             }
             value => panic!("expected a string, got {value:?}"),
         }
         assert_eq!(
-            as_argument(items[0].item.reference()).value.location,
+            as_argument(items[0].item.reference()).0.location,
             span_of(text, r#""hi""#),
         );
     }
 
     #[test]
     fn a_quoted_string_does_not_process_escapes() {
-        let text = r#"a: "hi\n""#;
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"hi\\n\""),
-            ],
-        );
+        let text = r#""hi\n""#;
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, "\"hi\\n\"")]);
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper(r#"hi\n"#.intern().to()));
             }
@@ -1152,21 +1012,11 @@ mod tests {
 
     #[test]
     fn a_quoted_string_keeps_inner_quote_characters() {
-        let text = r#"a: "\"hi\"""#;
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"\\\"hi\\\"\""),
-            ],
-        );
+        let text = r#""\"hi\"""#;
+        let (items, errors) =
+            parsed_values(text, &[(IsographSemanticToken::String, "\"\\\"hi\\\"\"")]);
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper(r#"\"hi\""#.intern().to()),);
             }
@@ -1176,49 +1026,31 @@ mod tests {
 
     #[test]
     fn a_block_string_is_a_value() {
-        let text = "a: \"\"\"hi\"\"\"";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"\"\"hi\"\"\""),
-            ],
-        );
+        let text = "\"\"\"hi\"\"\"";
+        let (items, errors) =
+            parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"hi\"\"\"")]);
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper("hi".intern().to()));
             }
             value => panic!("expected a string, got {value:?}"),
         }
         assert_eq!(
-            as_argument(items[0].item.reference()).value.location,
+            as_argument(items[0].item.reference()).0.location,
             span_of(text, "\"\"\"hi\"\"\"")
         );
     }
 
     #[test]
     fn a_one_line_block_string_keeps_leading_spaces() {
-        let text = r#"a: """   hi""""#;
-        let (items, errors) = parsed_pairs(
+        let text = r#""""   hi""""#;
+        let (items, errors) = parsed_values(
             text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"\"\"   hi\"\"\""),
-            ],
+            &[(IsographSemanticToken::String, "\"\"\"   hi\"\"\"")],
         );
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper("   hi".intern().to()));
             }
@@ -1228,75 +1060,47 @@ mod tests {
 
     #[test]
     fn i64_max_parses() {
-        let text = "a: 9223372036854775807";
-        let (items, errors) = parsed_pairs(
+        let text = "9223372036854775807";
+        let (items, errors) = parsed_values(
             text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "9223372036854775807"),
-            ],
+            &[(IsographSemanticToken::Integer, "9223372036854775807")],
         );
         assert_eq!(errors, vec![]);
         assert!(matches!(
-            as_argument(items[0].item.reference()).value.item,
+            as_argument(items[0].item.reference()).0.item,
             NonConstantValue::Integer(IntegerValue(i64::MAX))
         ));
     }
 
     #[test]
     fn negative_zero_parses_as_zero() {
-        let text = "a: -0";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "-0"),
-            ],
-        );
+        let text = "-0";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "-0")]);
         assert_eq!(errors, vec![]);
         assert!(matches!(
-            as_argument(items[0].item.reference()).value.item,
+            as_argument(items[0].item.reference()).0.item,
             NonConstantValue::Integer(IntegerValue(0))
         ));
     }
 
     #[test]
     fn an_empty_string_is_a_value() {
-        let text = "a: \"\"";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"\""),
-            ],
-        );
+        let text = "\"\"";
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, "\"\"")]);
         assert_eq!(errors, vec![]);
         assert!(matches!(
-            as_argument(items[0].item.reference()).value.item,
+            as_argument(items[0].item.reference()).0.item,
             NonConstantValue::String(_)
         ));
     }
 
     #[test]
     fn an_empty_block_string_is_a_value() {
-        let text = "a: \"\"\"\"\"\"";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::String, "\"\"\"\"\"\""),
-            ],
-        );
+        let text = "\"\"\"\"\"\"";
+        let (items, errors) =
+            parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"\"\"\"")]);
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::String(value) => {
                 assert_eq!(*value, StringLiteralValueWrapper("".intern().to()));
             }
@@ -1305,31 +1109,11 @@ mod tests {
     }
 
     #[test]
-    fn a_colon_without_a_value_fails_that_pair() {
-        let text = "a:";
-        let (items, errors) = parsed_pairs(
-            text,
-            &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
-            ],
-        );
-        assert!(items[0].item.is_err());
-        let colon_end = span_of(text, ":").end;
-        assert!(errors.iter().any(|error| {
-            error.item == AstError::expected(Expectation::Value, Found::EndOfChunk)
-                && error.location == Span::new(colon_end, colon_end)
-        }));
-    }
-
-    #[test]
     fn a_dollar_in_a_value_is_an_error_at_the_dollar() {
-        let text = "a: $x";
-        let (items, errors) = parsed_pairs(
+        let text = "$x";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Error, "$"),
                 (IsographSemanticToken::Content, "x"),
             ],
@@ -1351,12 +1135,10 @@ mod tests {
 
     #[test]
     fn a_paren_group_is_not_a_value() {
-        let text = "a: (x)";
-        let (items, errors) = parsed_pairs(
+        let text = "(x)";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "a"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Bracket, "("),
                 (IsographSemanticToken::Content, "x"),
                 (IsographSemanticToken::Bracket, ")"),
@@ -1377,32 +1159,25 @@ mod tests {
     fn a_non_integer_number_is_not_a_value() {
         for (text, found, pattern, token) in [
             (
-                "a: .5",
+                ".5",
                 Found::Token(NonBracketTokenKind::ErrorFloatLiteralMissingZero),
                 ".5",
                 IsographSemanticToken::Error,
             ),
             (
-                "a: 1.",
+                "1.",
                 Found::Token(NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid),
                 "1.",
                 IsographSemanticToken::Error,
             ),
             (
-                "a: 1e2",
+                "1e2",
                 Found::Token(NonBracketTokenKind::FloatLiteral),
                 "1e2",
                 IsographSemanticToken::Content,
             ),
         ] {
-            let (items, errors) = parsed_pairs(
-                text,
-                &[
-                    (IsographSemanticToken::Argument, "a"),
-                    (IsographSemanticToken::Colon, ":"),
-                    (token, pattern),
-                ],
-            );
+            let (items, errors) = parsed_values(text, &[(token, pattern)]);
             assert!(items[0].item.is_err(), "for literal {text:?}");
             assert!(
                 errors.iter().any(|error| {
@@ -1416,12 +1191,10 @@ mod tests {
 
     #[test]
     fn an_object_entry_that_does_not_start_with_a_name_fails_that_entry() {
-        let text = "input: { 1: 2 }";
-        let (items, errors) = parsed_pairs(
+        let text = "{ 1: 2 }";
+        let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Argument, "input"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Content, ":"),
@@ -1430,11 +1203,7 @@ mod tests {
             ],
         );
         assert_eq!(errors.len(), 1);
-        match as_argument(items[0].item.reference())
-            .value
-            .item
-            .reference()
-        {
+        match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::Object(object) => {
                 assert!(object.0[0].item.is_err());
             }

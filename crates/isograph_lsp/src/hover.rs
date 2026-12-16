@@ -412,22 +412,19 @@ mod tests {
     }
 
     #[test]
-    fn hover_range_on_argument_colons_and_commas_is_that_char() {
-        let contents = "iso(`field Pet.fullName @foo(bar: 123, baz: qux) { id }`)";
+    fn hover_range_on_an_argument_comma_is_that_char() {
+        let contents = "iso(`field Pet.fullName @foo(123, qux) { id }`)";
         let (db, path) = db_with(contents);
-        for (needle, nth) in [(":", 0), (":", 1), (",", 0)] {
-            let character = utf16_column_of(contents, needle, nth);
-            assert_eq!(
-                hover_range(&db, path, at(0, character)),
-                char_range(0, character, character + 1),
-                "{needle:?} {nth}"
-            );
-        }
+        let character = utf16_column_of(contents, ",", 0);
+        assert_eq!(
+            hover_range(&db, path, at(0, character)),
+            char_range(0, character, character + 1)
+        );
     }
 
     #[test]
     fn hover_range_on_a_multi_byte_char_in_a_string_literal_spans_its_utf16_units() {
-        let contents = "iso(`field Pet.fullName @foo(bar: \"é😀\") { id }`)";
+        let contents = "iso(`field Pet.fullName @foo(\"é😀\") { id }`)";
         let (db, path) = db_with(contents);
         let e_acute = utf16_column_of(contents, "é", 0);
         let emoji = utf16_column_of(contents, "😀", 0);

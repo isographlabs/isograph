@@ -31,7 +31,7 @@ pub use execution_plan::{
     entrypoint_execution_plan, nested_record_plan, record_plan_keys,
 };
 pub use field_declaration::{
-    FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
+    ArgumentValue, FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
     field_declaration_diagnostic, selectable_reader_selection_set,
 };
 pub use host_language::*;
@@ -53,8 +53,8 @@ pub use selectable_for_path::{
 };
 pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
-    MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-    UnknownFieldArgument, UnknownSelectableError, UnparsedTargetTypeError, ValidationError,
-    iso_literal_validation_errors_in_file,
+    MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, UnparsedTargetTypeError,
+    ValidationError, iso_literal_validation_errors_in_file,
 };
 pub use variable_type::{NonNullVariableType, VariableType};

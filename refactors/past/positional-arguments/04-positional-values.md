@@ -44,9 +44,9 @@ Expected a comma, a line break, or ')', found colon (':').
 
 ```text
 // from crates/isograph_compiler/src/validation.rs, the texts of the new error for a field with one, two and no definitions
-`User.Avatar` declares 1 argument, and this selection passes 2.
-`User.Card` declares 2 arguments, and this selection passes 3.
-`User.name` declares no arguments, and this selection passes 1.
+Too many arguments: `User.Avatar` takes 1, and this selection passes 2.
+Too many arguments: `User.Card` takes 2, and this selection passes 3.
+Too many arguments: `User.name` takes 0, and this selection passes 1.
 ```
 
 - `Avatar` and `Avatar()` against the same field have today's `MissingFieldArgument` on the selection's name, once for each definition that the selection does not reach.
@@ -57,7 +57,6 @@ Expected a comma, a line break, or ')', found colon (':').
 This object has more than one entry named `first`.
 ```
 
-- A variable that the enclosing field does not declare is `UndefinedVariable` at any depth of a value, which includes a variable inside an object literal. Today a variable inside an object is not checked.
 - A directive's argument errors keep serde's texts. `@disposable(1)` is "data did not match any variant of untagged enum SelectableDeclarationDirectiveSet", as `@disposable(x: 1)` is today. For a parameters struct with fields, serde's sequence messages count the arguments: "invalid length 1, expected struct Two with 2 elements" for one argument too few and "invalid length 3, expected 2 elements in sequence" for one too many. A scratch test of serde's derive with `deny_unknown_fields` and the untagged directive set produced these texts.
 
 ## The parser
@@ -144,8 +143,7 @@ pub struct ReaderSelection {
     pub selection_set: Option<ReaderSelectionSet>,
 }
 
-/// A value that a selection passes. The entries of an object are sorted by
-/// key, so two objects that differ in the order of their entries are equal.
+/// A value that a selection passes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ArgumentValue {
     Variable(VariableName),
@@ -323,31 +321,22 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue) {
 }
 ```
 
-The `$` in this text is a mark for a variable inside the hashed text. It is not iso syntax, and no identifier or quoted string starts with it. The doc comment of `push_selection_set_text` changes its example to `{email friend:bestFriend(10 $after){name}}` and the words "the names of the arguments" to "the values of the arguments". No record plan file changes its name, because no selection set that reaches this function has an argument until change 6.
+The `$` in this text is a mark for a variable inside the hashed text. It is not iso syntax, and no identifier or quoted string starts with it. The doc comment of `push_selection_set_text` changes its example to `{email friend:bestFriend(10 $after){name}}` and the words "the names of the arguments" to "the values of the arguments". No record plan file changes its name, because no selection set that reaches this function has an argument until change 6. `crates/typescript_artifacts/Cargo.toml` gains the dependency `isograph_parser`, because `push_argument_value_text` matches on the parser's `Boolean`. `isograph_lsp` and `isograph_cli` name the parser's types through the same direct dependency, and `isograph_compiler` re-exports none of them.
 
 ## Validation
 
-`UnknownFieldArgument` is deleted with its variant and its export. Two variants are new.
+`UnknownFieldArgument` is deleted with its variant and its export. `Scope` is deleted, because nothing looks up an argument definition by name. Two variants are new, and `lib.rs` exports `TooManyFieldArguments`.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after this change
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`{field}` declares {}, and this selection passes {passed}.",
-    argument_count(.declared)
+    "Too many arguments: `{field}` takes {declared}, and this selection passes {passed}."
 )]
 pub struct TooManyFieldArguments {
     pub field: SelectableKey,
     pub declared: usize,
     pub passed: usize,
-}
-
-fn argument_count(count: &usize) -> String {
-    match count {
-        0 => "no arguments".to_owned(),
-        1 => "1 argument".to_owned(),
-        count => format!("{count} arguments"),
-    }
 }
 ```
 
@@ -392,7 +381,6 @@ fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot]
         .chain(argument_value_errors(
             field_variables,
             selection.arguments.as_ref(),
-            variables,
         ))
 ```
 
@@ -422,7 +410,6 @@ fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot]
         .chain(argument_value_errors(
             field_variables,
             selection.arguments.as_ref(),
-            variables,
         ))
 ```
 
@@ -449,9 +436,7 @@ fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot]
 fn argument_value_errors(
     field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
-    variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Vec<WithSpan<ValidationError>> {
-    let scope = Scope::of(variables);
     let definitions = definition_slots(field_variables);
     let mut errors = Vec::new();
     argument_slots(arguments)
@@ -460,35 +445,30 @@ fn argument_value_errors(
         .filter_map(|(index, argument)| (index, argument.item.as_ref().ok()?).wrap_some())
         .for_each(|(index, argument)| {
             let value = argument.item.item.0.reference();
-            untyped_value_errors(scope.reference(), value, &mut |error| errors.push(error));
+            untyped_value_errors(value, &mut |error| errors.push(error));
             let expected = definitions
                 .get(index)
                 .and_then(|definition| definition.item.as_ref().ok())
                 .and_then(|definition| variable_type(definition.item.item.type_.reference()));
             if let Some(expected) = expected {
-                errors.extend(value_errors(scope.reference(), value, expected.reference()));
+                errors.extend(value_errors(value, expected.reference()));
             }
         });
     errors
 }
 ```
 
-One new function reports what does not depend on the type of the position: a variable that is not declared, and a repeated key. It calls `report` for each error, because it recurses.
+One new function reports what does not depend on the type of the position, which is a repeated key. It calls `report` for each error, because it recurses.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after this change
 fn untyped_value_errors(
-    scope: &Scope,
     value: &WithSpan<NonConstantValue>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
     match value.item.reference() {
-        NonConstantValue::Variable(variable) => {
-            if scope.0.iter().all(|(declared, _)| *declared != variable.0) {
-                report(ValidationError::UndefinedVariable(variable.0).with_span(value.location));
-            }
-        }
-        NonConstantValue::String(_)
+        NonConstantValue::Variable(_)
+        | NonConstantValue::String(_)
         | NonConstantValue::Integer(_)
         | NonConstantValue::Boolean(_)
         | NonConstantValue::Null(_) => {}
@@ -501,29 +481,13 @@ fn untyped_value_errors(
                             .with_span(entry.item.name.location),
                     );
                 }
-                untyped_value_errors(scope, entry.item.value.reference(), report);
+                untyped_value_errors(entry.item.value.reference(), report);
             });
         }
         NonConstantValue::List(list) => items_that_parsed(list.0.reference())
-            .for_each(|item| untyped_value_errors(scope, item.item.value.reference(), report)),
+            .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
     }
 }
-```
-
-`value_errors` then no longer reports an undefined variable, so that it is reported once.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs
-                None => std::iter::once(
-                    ValidationError::UndefinedVariable(name).with_span(value.location),
-                )
-                .boxed(),
-                Some((_, None)) => std::iter::empty().boxed(),
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after this change
-                None | Some((_, None)) => std::iter::empty().boxed(),
 ```
 
 The new Rust code of this section and of the section above was not compiled.
@@ -615,7 +579,7 @@ The counts are of tests that write `name(arg:` inside a string literal, by a sea
 
 - `crates/isograph_parser` has about 16 outside `arguments.rs`, most of them in `parse_iso_literal.rs` and `format.rs`. The 40 tests of `arguments.rs` build their inputs as `name: value` pairs through the helper `parsed_pairs`. That helper becomes a helper over values, and each test keeps its values and drops its names. Tests of the name itself (`argument_names_resolve_through_the_selection`, and the tests of a missing name or a missing colon in an argument) are deleted, because that state no longer exists. The new tests assert that a list of values parses in order, that `f(a: 1)` is the error above on the colon, that `f()` is an empty list, and that `f(, 1)` keeps today's `CommaWithoutItem`.
 - `crates/isograph_compiler` has 7. In `directive_set.rs` the inputs become `@disposable(v)`, `@disposable({ a: 1 })`, `@disposable([1])` and `@disposable(1)`, with the same expected errors. The test of `reader_selection_set` in `field_declaration.rs` that expects argument names expects values. Two new tests there assert that an object's entries are sorted by key and that two entries with one key are an `Err`.
-- `crates/isograph_lsp` has 13, most in `file_diagnostics.rs`. `an_argument_a_field_does_not_declare_is_an_error_on_its_name` and `an_unknown_argument_is_not_reported_while_a_declared_variable_does_not_parse` become the tests of `TooManyFieldArguments`, on the extra arguments. `a_missing_argument_is_not_reported_while_a_passed_argument_does_not_parse` keeps its cases with positional inputs (`both(1, 2)`, `both(1)`, `both`, `both(1, y 2)`). The tests of value errors pass their values in position. The new tests assert that a variable inside an object that the declaration does not declare is `UndefinedVariable`, that a repeated key is `DuplicateObjectKey` on the second key, and that a field without definitions that is passed one argument has `TooManyFieldArguments`, which is the degenerate case.
-- `crates/isograph_cli` has 2 in `state.rs`. `hover_on_argument_colons_and_commas_of_the_pet_literal` and `hover_range_on_argument_colons_and_commas_is_that_char` use `@foo(bar: 123, baz: $qux)`. They become tests of the commas of `@foo(123, qux)`.
+- `crates/isograph_lsp` has 13, most in `file_diagnostics.rs`. `an_argument_a_field_does_not_declare_is_an_error_on_its_name` and `an_unknown_argument_is_not_reported_while_a_declared_variable_does_not_parse` become the tests of `TooManyFieldArguments`, on the extra arguments. `a_missing_argument_is_not_reported_while_a_passed_argument_does_not_parse` keeps its cases with positional inputs (`both(1, 2)`, `both(1)`, `both`, `both(1, : 2)`). The argument that does not parse is `: 2`, because `y 2` now parses as the variable `y` followed by a leftover. The tests of a directive argument that does not parse write `: 2` for the same reason. The tests of value errors pass their values in position. The new tests assert that a repeated key is `DuplicateObjectKey` on the second key, and that a field without definitions that is passed one argument has `TooManyFieldArguments`, which is the degenerate case.
+- `crates/isograph_cli` has 2 in `state.rs`. `hover_on_argument_colons_and_commas_of_the_pet_literal` and `hover_range_on_argument_colons_and_commas_is_that_char` use `@foo(bar: 123, baz: $qux)`. They become tests of the commas of `@foo(123, qux)`. `hover_range_on_argument_colons_and_commas_is_that_char` in `crates/isograph_lsp/src/hover.rs` becomes a test of the same comma.
 - `crates/typescript_artifacts` has none. In `crates/isograph_compiler/src/execution_plan.rs`, the three tests whose literals pass `(id: 1)` pass `(1)` and still expect the planner's error.
 - The checks of the demo run with this change, as with every change. They are `pnpm --filter construction-demo typecheck`, `pnpm --filter construction-demo build`, and `the_construction_demo_has_no_errors_and_generates_its_artifacts` in `crates/isograph_cli/src/compile.rs`.

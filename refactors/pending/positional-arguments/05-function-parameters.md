@@ -1,6 +1,6 @@
 # A field's function receives its arguments as its own parameters
 
-This is change 5 of [../positional-arguments.md](../positional-arguments.md). It ships after [04-positional-values.md](04-positional-values.md), and it is the runtime's half of arguments. After it, the runtime calls a field's function with `(input, ...arguments)`, a step's `args` are values without names, a variable in a plan is a position, and the `iso` types accept a tuple type for the arguments. The compiler still writes `args: []` on every step and names no tuple type. [06-plan-arguments.md](06-plan-arguments.md) changes that.
+This is change 5 of [../positional-arguments.md](../positional-arguments.md). It ships after [04-positional-values.md](../../past/positional-arguments/04-positional-values.md), and it is the runtime's half of arguments. After it, the runtime calls a field's function with `(input, ...arguments)`, a step's `args` are values without names, a variable in a plan is a position, and the `iso` types accept a tuple type for the arguments. The compiler still writes `args: []` on every step and names no tuple type. [06-plan-arguments.md](06-plan-arguments.md) changes that.
 
 ## What this doc rests on
 

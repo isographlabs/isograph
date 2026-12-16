@@ -2148,8 +2148,9 @@ mod tests {
         }
     }
 
-    const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(bar: 123, baz: qux)\n    {\n        id\n    }\n`);\n";
-    const PET_ONE_LINE: &str = "export const fullName = iso(`field Pet.fullName @foo(bar: 123, baz: qux) { id, name }`);\n";
+    const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(123, qux)\n    {\n        id\n    }\n`);\n";
+    const PET_ONE_LINE: &str =
+        "export const fullName = iso(`field Pet.fullName @foo(123, qux) { id, name }`);\n";
 
     fn position_of(text: &str, after: &str, needle: &str, nth: usize) -> (u32, u32) {
         let from = text.find(after).expect("the fixture contains `after`");
@@ -2180,21 +2181,8 @@ mod tests {
     }
 
     #[test]
-    fn hover_on_argument_colons_and_commas_of_the_pet_literal() {
+    fn hover_on_argument_commas_of_the_pet_literal() {
         for text in [PET_MULTILINE, PET_ONE_LINE] {
-            for nth in [0, 1] {
-                let (line, character) = position_of(text, "iso(`", ":", nth);
-                assert_eq!(
-                    hover_on_disk(text, line, character),
-                    some("Argument"),
-                    "colon {nth} of {text:?}"
-                );
-                assert_eq!(
-                    hover_in_buffer(text, "iso(`", ":", nth),
-                    some("Argument"),
-                    "colon {nth} of the buffer {text:?}"
-                );
-            }
             let (line, character) = position_of(text, "iso(`", ",", 0);
             assert_eq!(
                 hover_on_disk(text, line, character),
@@ -2210,22 +2198,20 @@ mod tests {
     }
 
     #[test]
-    fn hover_range_on_argument_colons_and_commas_is_that_char() {
+    fn hover_range_on_argument_commas_is_that_char() {
         for text in [PET_MULTILINE, PET_ONE_LINE] {
-            for (needle, nth) in [(":", 0), (":", 1), (",", 0)] {
-                let (line, character) = position_of(text, "iso(`", needle, nth);
-                let expected = hover_char_range(line, character, character + 1);
-                assert_eq!(
-                    hover_range_on_disk(text, line, character),
-                    expected,
-                    "{needle:?} {nth} of {text:?}"
-                );
-                assert_eq!(
-                    buffer_hover(text, "iso(`", needle, nth).map(|hover| hover.range),
-                    expected,
-                    "{needle:?} {nth} of the buffer {text:?}"
-                );
-            }
+            let (line, character) = position_of(text, "iso(`", ",", 0);
+            let expected = hover_char_range(line, character, character + 1);
+            assert_eq!(
+                hover_range_on_disk(text, line, character),
+                expected,
+                "argument comma of {text:?}"
+            );
+            assert_eq!(
+                buffer_hover(text, "iso(`", ",", 0).map(|hover| hover.range),
+                expected,
+                "argument comma of the buffer {text:?}"
+            );
         }
     }
 
@@ -2258,7 +2244,7 @@ mod tests {
 
     #[test]
     fn hover_range_on_a_multi_byte_char_in_a_string_literal_spans_its_utf16_units() {
-        let text = "iso(`field Pet.fullName @foo(bar: \"é😀\") { id }`)";
+        let text = "iso(`field Pet.fullName @foo(\"é😀\") { id }`)";
         let e_acute = column(text, "é");
         let emoji = column(text, "😀");
         assert_eq!(

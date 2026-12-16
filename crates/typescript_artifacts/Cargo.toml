@@ -9,6 +9,7 @@ common_lang_types = { path = "../common_lang_types" }
 dprint-plugin-typescript = { version = "=0.101.0", default-features = false }
 intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }
+isograph_parser = { path = "../isograph_parser" }
 pathdiff = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }

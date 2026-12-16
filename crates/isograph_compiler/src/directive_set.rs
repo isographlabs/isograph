@@ -10,7 +10,7 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
-use serde::de::value::MapDeserializer;
+use serde::de::value::{MapDeserializer, SeqDeserializer};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
@@ -114,12 +114,12 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
         self,
         visitor: V,
     ) -> Result<V::Value, DeserializationError> {
-        visitor.visit_map(MapDeserializer::new(self.0.into_iter().map(|argument| {
-            (
-                argument.item.name.item.0.lookup(),
-                ValueDeserializer(argument.item.value.item.reference()),
-            )
-        })))
+        SeqDeserializer::new(
+            self.0
+                .into_iter()
+                .map(|argument| ValueDeserializer(argument.item.0.item.reference())),
+        )
+        .deserialize_any(visitor)
     }
 
     fn deserialize_option<V: Visitor<'de>>(
@@ -246,9 +246,9 @@ mod tests {
     #[test]
     fn a_variable_an_object_or_a_list_argument_is_an_error() {
         let accepted = [
-            "@disposable(x: v)",
-            "@disposable(x: { a: 1 })",
-            "@disposable(x: [1])",
+            "@disposable(v)",
+            "@disposable({ a: 1 })",
+            "@disposable([1])",
         ]
         .into_iter()
         .filter(|directives| {
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn a_field_declaration_rejects_an_argument_an_unknown_or_a_repeated_directive() {
         let accepted = [
-            "@disposable(x: 1)",
+            "@disposable(1)",
             "@disposable @disposable",
             "@updatable",
             "@disposable @updatable",
@@ -360,7 +360,7 @@ mod tests {
             FileMembership {
                 source_file: IncludeFile::Include,
             },
-            "iso(`entity Query`) iso(`field Query.only @disposable(b 2)`) iso(`field Query.second @disposable(a: 1, b 2)`) iso(`field Query.unknown @updatable(b 2)`) iso(`field Query.empty @disposable()`)".to_owned(),
+            "iso(`entity Query`) iso(`field Query.only @disposable(: 2)`) iso(`field Query.second @disposable(1, : 2)`) iso(`field Query.unknown @updatable(: 2)`) iso(`field Query.empty @disposable()`)".to_owned(),
         );
         let set_of = |selectable: &str| {
             field_directive_set(

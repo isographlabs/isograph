@@ -316,52 +316,59 @@ mod validation_tests {
         );
     }
 
+    fn too_many(
+        field: &str,
+        declared: usize,
+        passed: usize,
+        text: &str,
+    ) -> (ValidationError, String) {
+        (
+            ValidationError::TooManyFieldArguments(isograph_compiler::TooManyFieldArguments {
+                field: key("Owner", field),
+                declared,
+                passed,
+            }),
+            text.to_owned(),
+        )
+    }
+
     #[test]
-    fn an_argument_a_field_does_not_declare_is_an_error_on_its_name() {
-        let unknown = |argument: &str| {
-            (
-                ValidationError::UnknownFieldArgument(isograph_compiler::UnknownFieldArgument {
-                    field: key("Owner", "displayName"),
-                    argument: argument.intern().to(),
-                }),
-                argument.to_owned(),
-            )
-        };
+    fn each_argument_past_the_last_definition_is_an_error_on_that_argument() {
+        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Int!)`)");
         assert_eq!(
-            errors_in("iso(`field Owner.x { displayName(id: 1, other: v) }`)", &[]),
-            vec![unknown("id"), unknown("other")]
+            errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
+            vec![too_many("whole", 1, 3, "2"), too_many("whole", 1, 3, "3")]
         );
     }
 
     #[test]
-    fn an_unknown_argument_is_not_reported_while_a_declared_variable_does_not_parse() {
-        let unknown = |field: &str, argument: &str| {
-            (
-                ValidationError::UnknownFieldArgument(isograph_compiler::UnknownFieldArgument {
-                    field: key("Owner", field),
-                    argument: argument.intern().to(),
-                }),
-                argument.to_owned(),
-            )
-        };
+    fn an_argument_to_a_field_without_definitions_is_an_error_on_that_argument() {
+        assert_eq!(
+            errors_in("iso(`field Owner.x { displayName(1) }`)", &[]),
+            too_many("displayName", 0, 1, "1").wrap_vec()
+        );
+    }
+
+    #[test]
+    fn too_many_arguments_are_not_reported_while_a_declared_variable_does_not_parse() {
         let fields = (
             "src/Fields.ts",
             "iso(`field Owner.whole(x: Int!)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int!, y Int!)`) iso(`field Owner.failed(y Int!)`)",
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { whole(x: 1, y: 2) }`)", &[fields]),
-            unknown("whole", "y").wrap_vec()
+            errors_in("iso(`field Owner.a { whole(1, 2) }`)", &[fields]),
+            too_many("whole", 1, 2, "2").wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { empty(y: 2) }`)", &[fields]),
-            unknown("empty", "y").wrap_vec()
+            errors_in("iso(`field Owner.a { empty(2) }`)", &[fields]),
+            too_many("empty", 0, 1, "2").wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { partial(x: 1, y: 2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a { partial(1, 2, 3) }`)", &[fields]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { failed(y: 2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a { failed(2, 3) }`)", &[fields]),
             vec![]
         );
     }
@@ -379,11 +386,11 @@ mod validation_tests {
         };
         let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int!, y: Int!)`)");
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(x: 1, y: 2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(x: 1) }`)", &[fields]),
+            errors_in("iso(`field Owner.a { both(1) }`)", &[fields]),
             missing("y").wrap_vec()
         );
         for selection in ["both", "both()"] {
@@ -396,7 +403,7 @@ mod validation_tests {
                 "{selection}"
             );
         }
-        for selection in ["both(x: 1, y 2)", "both(y 2)"] {
+        for selection in ["both(1, : 2)", "both(: 2)"] {
             assert_eq!(
                 errors_in(
                     format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
@@ -471,21 +478,21 @@ mod validation_tests {
     #[test]
     fn null_in_a_non_null_position_is_an_error_on_the_null() {
         assert_eq!(
-            argument_value_errors("limited(limit: null)"),
+            argument_value_errors("limited(null)"),
             (
                 ValidationError::NullForNonNull(VariableType::NonNull(named("Int")).boxed()),
                 "null".to_owned()
             )
                 .wrap_vec()
         );
-        assert_eq!(argument_value_errors("filtered(filter: null)"), vec![]);
+        assert_eq!(argument_value_errors("filtered(null)"), vec![]);
     }
 
     #[test]
     fn a_list_literal_in_a_list_position_is_checked_item_by_item() {
-        assert_eq!(argument_value_errors("tagged(tags: [])"), vec![]);
+        assert_eq!(argument_value_errors("tagged([])"), vec![]);
         assert_eq!(
-            argument_value_errors("tagged(tags: [\"a\", null])"),
+            argument_value_errors("tagged([\"a\", null])"),
             (
                 ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
                 "null".to_owned()
@@ -495,8 +502,19 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_string_integer_boolean_or_object_literal_has_no_value_error() {
+        for value in ["5", "\"x\"", "true", "{ a: 1 }", "[1]"] {
+            assert_eq!(
+                argument_value_errors(format!("limited({value})").as_str()),
+                vec![],
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
     fn an_undeclared_variable_has_no_diagnostic_and_its_selection_has_a_hover() {
-        let contents = "export const x = iso(`field Owner.x { limited(limit: missing) }`)(() => 1)";
+        let contents = "export const x = iso(`field Owner.x { limited(missing) }`)(() => 1)";
         let db = db_with(&[
             ("src/Owner.ts", OWNER),
             ARGUMENT_FIELDS,
@@ -524,14 +542,26 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_string_integer_boolean_or_object_literal_has_no_value_error() {
-        for value in ["5", "\"x\"", "true", "{ a: 1 }", "[1]"] {
-            assert_eq!(
-                argument_value_errors(format!("limited(limit: {value})").as_str()),
-                vec![],
-                "{value}"
-            );
-        }
+    fn a_repeated_key_of_an_object_is_an_error_on_the_later_key() {
+        let contents = "iso(`field Owner.x { displayName({ first: 10, first: 20 }) }`)";
+        let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", contents)]);
+        let duplicates = iso_literal_validation_errors_in_file(&db, client(), path("src/a.ts"))
+            .clone()
+            .expect("the test inserted src/a.ts")
+            .into_iter()
+            .filter(|error| matches!(error.item, ValidationError::DuplicateObjectKey(_)))
+            .map(|error| (error.item, error.location.start as usize))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            duplicates,
+            (
+                ValidationError::DuplicateObjectKey("first".intern().to()),
+                contents
+                    .rfind("first")
+                    .expect("the fixture writes the key first")
+            )
+                .wrap_vec()
+        );
     }
 
     #[test]
@@ -886,20 +916,16 @@ mod validation_tests {
     #[test]
     fn disposable_with_an_argument_is_an_error_on_the_directive_list() {
         let errors = errors_in(
-            "iso(`field Query.Header @disposable(x: 1) { user }`)",
+            "iso(`field Query.Header @disposable(1) { user }`)",
             &[QUERY],
         );
         assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@disposable(x: 1)".wrap_vec());
+        assert_eq!(directive_set_texts(&errors), "@disposable(1)".wrap_vec());
     }
 
     #[test]
     fn a_directive_list_is_not_judged_while_an_argument_does_not_parse() {
-        for directives in [
-            "@disposable(x: 1, y 2)",
-            "@disposable(y 2)",
-            "@updatable(y 2)",
-        ] {
+        for directives in ["@disposable(1, : 2)", "@disposable(: 2)", "@updatable(: 2)"] {
             let errors = errors_in(
                 format!("iso(`field Query.Header {directives} {{ user }}`)").as_str(),
                 &[QUERY],
