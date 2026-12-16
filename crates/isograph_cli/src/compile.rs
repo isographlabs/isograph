@@ -760,6 +760,11 @@ mod generation_tests {
         );
         present(
             &mut state,
+            "/tmp/proj/src/ChainPage.tsx",
+            include_str!("../../../demos/construction/src/ChainPage.tsx"),
+        );
+        present(
+            &mut state,
             "/tmp/proj/src/App.tsx",
             include_str!("../../../demos/construction/src/App.tsx"),
         );
@@ -776,6 +781,7 @@ mod generation_tests {
             "Query/fields/HomePage/entrypoint.ts",
             "Query/fields/FriendsPage/entrypoint.ts",
             "Query/fields/ProfilePage/entrypoint.ts",
+            "Query/fields/ChainPage/entrypoint.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

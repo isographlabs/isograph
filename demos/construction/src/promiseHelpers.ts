@@ -102,6 +102,7 @@ type FakeUser = {
   readonly email: string;
   readonly bestFriendId: string;
   readonly friendIds: ReadonlyArray<string>;
+  readonly managerId: string | null;
 };
 
 /** The signed-in user, whom `/user` returns. */
@@ -110,11 +111,13 @@ const currentUser: FakeUser = {
   email: 'sam@example.com',
   bestFriendId: '2',
   friendIds: ['2', '3', '4'],
+  managerId: '5',
 };
 
 /**
  * The users `/users/:id` returns, by id. No user has the id 9, which is the
- * id of Zoe's best friend, so `/users/9` answers null.
+ * id of Zoe's best friend, so `/users/9` answers null. The managers have no
+ * cycle: Sam reports to Nia, Nia reports to Ben, and Ben has no manager.
  */
 const usersById: { readonly [id: string]: FakeUser } = {
   '2': {
@@ -122,18 +125,35 @@ const usersById: { readonly [id: string]: FakeUser } = {
     email: 'mia@example.com',
     bestFriendId: '3',
     friendIds: [],
+    managerId: null,
   },
   '3': {
     name: 'Leo',
     email: 'leo@example.com',
     bestFriendId: '2',
     friendIds: [],
+    managerId: null,
   },
   '4': {
     name: 'Zoe',
     email: 'zoe@example.com',
     bestFriendId: '9',
     friendIds: [],
+    managerId: null,
+  },
+  '5': {
+    name: 'Nia',
+    email: 'nia@example.com',
+    bestFriendId: '9',
+    friendIds: [],
+    managerId: '6',
+  },
+  '6': {
+    name: 'Ben',
+    email: 'ben@example.com',
+    bestFriendId: '9',
+    friendIds: [],
+    managerId: null,
   },
 };
 
