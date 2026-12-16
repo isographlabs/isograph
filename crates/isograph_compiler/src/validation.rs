@@ -41,6 +41,8 @@ pub enum ValidationError {
     #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
+    DuplicateArgumentDefinition(DuplicateArgumentDefinition),
+    #[error("{0}")]
     UnknownFieldArgument(UnknownFieldArgument),
     #[error("This variable is not defined: ${0}")]
     UndefinedVariable(VariableName),
@@ -64,6 +66,13 @@ pub struct DuplicateResponseName(pub SelectionName);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` declares `${variable}`, and this selection does not pass it.")]
 pub struct MissingFieldArgument {
+    pub field: SelectableKey,
+    pub variable: VariableName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` declares `${variable}` more than once.")]
+pub struct DuplicateArgumentDefinition {
     pub field: SelectableKey,
     pub variable: VariableName,
 }
@@ -238,6 +247,10 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             });
             duplicate
                 .into_iter()
+                .chain(duplicate_argument_definition_errors(
+                    key,
+                    declaration.variable_definitions.as_ref(),
+                ))
                 .chain(targets)
                 .chain(
                     declaration
@@ -256,6 +269,29 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
     }
+}
+
+fn duplicate_argument_definition_errors<'a>(
+    field: SelectableKey,
+    variables: Option<&'a WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    variables
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .scan(BTreeMap::new(), move |seen, variable| {
+            let name = variable.item.name.reference();
+            insert_if_unique(seen, name.item.0.item.0, name.location)
+                .err()
+                .map(|DuplicateKey(variable)| {
+                    ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
+                        field,
+                        variable,
+                    })
+                    .with_span(name.location)
+                })
+                .wrap_some()
+        })
+        .flatten()
 }
 
 fn pointer_target_error<TProfile: CompilationProfile>(
