@@ -211,7 +211,7 @@ Validation under (a) pairs arguments with definitions by position. `UnknownField
 
 `ReaderSelection.arguments` holds the values in position where it holds names today, and the planner, the printer and the runtime follow sections 4, 5 and 7.
 
-Option (a) costs the name at the call site. `Connection(10, null, "abc")` does not say what `null` is. A wrong name is an error today, and a wrong position is an error only when the types differ and are checked. Validation checks the type of a variable and of `null`, and of no other literal, so `Card("48", 32)` against `(size: Int!, label: String!)` passes validation. Literal types are open question 7 of [execution-plan-arguments.md](execution-plan-arguments.md), and positions make that question matter more. Inside an object literal nothing is checked at all, so the named form of (a) has no unknown-key and no missing-key error until literals have types.
+Option (a) costs the name at the call site. `Connection(10, null, "abc")` does not say what `null` is. A wrong name is an error today, and a wrong position is an error only when the types differ and are checked. Validation checks the type of a variable and of `null`, and of no other literal, so `Card("48", 32)` against `(size: Int!, label: String!)` passes validation. Literal types are open question 7 of [execution-plan-arguments.md](execution-plan-arguments.md). A check of literal types is a separate change. No change in this doc depends on it, and it depends on none of them. Inside an object literal nothing is checked at all, so the named form of (a) has no unknown-key and no missing-key error until literals have types.
 
 Option (b) keeps both forms, keeps `Argument` in a selection, and adds the errors "a positional argument follows a named one" and "this selection passes `size` twice". Option (c) is not the owner's direction.
 
@@ -404,7 +404,7 @@ The runtime changes in these ways.
 
 ## Changes in order
 
-Each item ships on its own. Items 1 to 3 are prefactors, and they do not depend on the answers to sections 4 to 8.
+Each item ships on its own. Items 1 to 3 are prefactors, and they do not depend on the answers to sections 4 to 8. A check of a literal's type against the type of its argument definition is not in this list. It ships separately, before or after any item.
 
 1. Validation reports two argument definitions with one name.
 2. The parser reads argument definitions and variables without `$`, the messages follow, and validation reports a definition named `true`, `false` or `null`. Arguments keep their names in this step.
