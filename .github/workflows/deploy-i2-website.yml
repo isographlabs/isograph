@@ -1,0 +1,46 @@
+name: Deploy i2 website
+
+on:
+  workflow_call:
+    secrets:
+      deploy-key:
+        required: true
+
+jobs:
+  deploy-i2-website:
+    name: Deploy i2 website
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency:
+      group: deploy-i2-website
+      cancel-in-progress: false
+    steps:
+      - name: Download build folder
+        uses: actions/download-artifact@v4
+        with:
+          name: docusaurus-build
+          path: site
+      - name: Push the site to isographlabs/i2-site
+        working-directory: site
+        env:
+          DEPLOY_KEY: ${{ secrets.deploy-key }}
+          # The Ed25519 key in "GitHub's SSH key fingerprints" in GitHub's docs.
+          # ssh refuses a host that presents any other key.
+          GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+        run: |
+          set -euo pipefail
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key")
+          printf '%s\n' "$GITHUB_HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o GlobalKnownHostsFile=/dev/null"
+
+          echo i2.isograph.dev > CNAME
+          # upload-artifact leaves hidden files out of the artifact, so the
+          # `.nojekyll` from `static` is absent. Without that file, GitHub
+          # Pages runs Jekyll over the branch.
+          touch .nojekyll
+
+          git init --quiet --initial-branch=main
+          git add --all
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet --message "Deploy isographlabs/isograph@$GITHUB_SHA"
+          git push --force git@github.com:isographlabs/i2-site.git main

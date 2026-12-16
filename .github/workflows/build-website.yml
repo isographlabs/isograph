@@ -2,6 +2,11 @@ name: Build website
 
 on:
   workflow_call:
+    inputs:
+      site-url:
+        description: The URL the site is served at. Empty builds the site for https://isograph.dev/.
+        type: string
+        default: ''
 
 jobs:
   build-website:
@@ -19,12 +24,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: docs-website/build
-          key: website-${{ hashFiles('docs-website/**', 'libs/**', 'demos/construction/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
+          key: website-${{ inputs.site-url || 'default' }}-${{ hashFiles('docs-website/**', 'libs/**', 'demos/construction/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
       - uses: ./.github/actions/setup-js
         if: steps.website-cache.outputs.cache-hit != 'true'
       - name: Build website
         if: steps.website-cache.outputs.cache-hit != 'true'
         run: pnpm build
+        env:
+          DOCS_SITE_URL: ${{ inputs.site-url }}
       - name: Upload artifact
         id: upload-artifact
         uses: actions/upload-artifact@v4

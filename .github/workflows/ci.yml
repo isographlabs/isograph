@@ -28,6 +28,8 @@ jobs:
   build-website:
     name: Build website
     uses: ./.github/workflows/build-website.yml
+    with:
+      site-url: ${{ github.ref == 'refs/heads/i2' && 'https://i2.isograph.dev/' || '' }}
 
   cli-linux-x64:
     uses: ./.github/workflows/build-cli.yml
@@ -167,6 +169,14 @@ jobs:
     needs: [all-checks-passed, build-website]
     if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && github.ref == 'refs/heads/main' || github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     uses: ./.github/workflows/deploy-website.yml
+
+  deploy-i2-website:
+    name: Deploy i2 website
+    needs: [build-website]
+    if: github.event_name == 'push' && github.repository == 'isographlabs/isograph' && github.ref == 'refs/heads/i2'
+    uses: ./.github/workflows/deploy-i2-website.yml
+    secrets:
+      deploy-key: ${{ secrets.I2_SITE_DEPLOY_KEY }}
 
   publish-isograph-extension:
     name: Publish Isograph Extension
