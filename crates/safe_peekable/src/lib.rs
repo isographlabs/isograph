@@ -1,7 +1,7 @@
 use prelude::Postfix;
 
-/// An iterator whose `peek` returns a guard. [`Peek::commit`] consumes the peeked item.
-/// Dropping the guard leaves the peeked item as the next item.
+/// An iterator whose `peek` returns a guard. [`Peek::commit`] consumes the
+/// peeked item. Dropping the guard leaves the peeked item as the next item.
 pub struct SafePeekable<I: Iterator> {
     iter: I,
     peeked: Option<I::Item>,

@@ -158,8 +158,8 @@ async fn serve<TProfile: CompilationProfile>(
     // `handle` turns it into `Kill`, the effect loop breaks, and `serve`
     // returns.
     //
-    // This is a spawned task and not a third `select!` arm, because an arm that
-    // completes drops the other two futures and skips the graceful shutdown
+    // This is a spawned task and not another `select!` arm, because an arm
+    // that completes drops the other futures and skips the graceful shutdown
     // that this task runs.
     #[cfg(unix)]
     match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {

@@ -7,7 +7,7 @@ import {
   wrapResolvedValue,
 } from '../src/index';
 
-/** A promise and the functions that settle it, which only the test calls. */
+/** A promise and the functions that settle it. */
 function deferred<T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;

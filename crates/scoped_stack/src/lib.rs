@@ -1,6 +1,7 @@
 use prelude::Postfix;
 
-/// A stack that changes only through scoped pushes. Each pushed item is popped when its scope ends.
+/// A stack that changes only through scoped pushes. Each pushed item is
+/// popped when its scope ends.
 #[derive(Debug)]
 pub struct Stack<T>(Vec<T>);
 

@@ -1,5 +1,5 @@
-//! The artifacts take every name from this module, so that two files that refer
-//! to the same thing use the same name.
+//! Names that artifacts use, defined once so that two files that refer to
+//! the same thing use the same name.
 
 use common_lang_types::EntityName;
 use intern::Lookup;

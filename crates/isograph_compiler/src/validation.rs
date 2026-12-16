@@ -583,7 +583,6 @@ fn argument_value_errors(
         .collect()
 }
 
-/// This function follows upstream's `variable_type_satisfies_argument_type`.
 fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> bool {
     match (supplied, expected) {
         (VariableType::Nullable(_), VariableType::NonNull(_)) => false,
