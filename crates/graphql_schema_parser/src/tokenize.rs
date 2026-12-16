@@ -6,12 +6,12 @@ use crate::GraphQLTokenKind;
 
 pub(crate) fn tokenize(text: &str) -> Vec<WithSpan<GraphQLTokenKind>> {
     let mut lexer = GraphQLTokenKind::lexer(text);
-    let mut tokens = Vec::new();
-    while let Some(kind) = lexer.next() {
+    std::iter::from_fn(|| {
+        let kind = lexer.next()?;
         let kind = lexer.extras.error_token.take().unwrap_or(kind);
-        tokens.push(kind.with_span(lexer.span().to()));
-    }
-    tokens
+        kind.with_span(lexer.span().to()).wrap_some()
+    })
+    .collect()
 }
 
 #[cfg(test)]

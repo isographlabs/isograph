@@ -13,17 +13,20 @@ use syn::{
 use crate::map_generics::{replace_generics_in_type, validate_and_map_generics};
 
 pub(crate) fn resolve_position_macro(item: TokenStream) -> TokenStream {
-    let mut input = parse_macro_input!(item as syn::DeriveInput);
+    let input = parse_macro_input!(item as syn::DeriveInput);
+    derive_resolve_position(input)
+        .unwrap_or_else(|error| error)
+        .to()
+}
+
+fn derive_resolve_position(
+    mut input: syn::DeriveInput,
+) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     let struct_name = input.ident.clone();
 
-    let resolve_position_attr = match deluxe::extract_attributes(&mut input) {
-        Ok(resolve_position_attr) => resolve_position_attr,
-        Err(e) => return e.into_compile_error().to(),
-    };
-    let resolve_position_args = match ResolvePositionArgs::from_attr(resolve_position_attr) {
-        Ok(resolve_position_args) => resolve_position_args,
-        Err(e) => return e.to(),
-    };
+    let resolve_position_attr =
+        deluxe::extract_attributes(&mut input).map_err(|error| error.into_compile_error())?;
+    let resolve_position_args = ResolvePositionArgs::from_attr(resolve_position_attr)?;
 
     match input.data {
         syn::Data::Struct(data_struct) => handle_data_struct(
@@ -41,7 +44,7 @@ pub(crate) fn resolve_position_macro(item: TokenStream) -> TokenStream {
         syn::Data::Union(_) => {
             Error::new(input.span(), "This derive only works on structs and enums")
                 .to_compile_error()
-                .to()
+                .wrap_err()
         }
     }
 }
@@ -51,13 +54,10 @@ fn handle_data_struct(
     args: ResolvePositionArgs,
     data_struct: syn::DataStruct,
     input_generics: syn::Generics,
-) -> TokenStream {
+) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     match args.parent_type.reference() {
         ParentType::Container(parent_type) => {
-            let field_infos = match collect_field_infos(&data_struct, &HashMap::new()) {
-                Ok(field_infos) => field_infos,
-                Err(e) => return e.to(),
-            };
+            let field_infos = collect_field_infos(&data_struct, &HashMap::new())?;
             let (impl_generics, ty_generics, where_clause) = input_generics.split_for_impl();
             emit_one_impl(EmitImpl {
                 struct_name: struct_name.reference(),
@@ -69,41 +69,34 @@ fn handle_data_struct(
                 where_clause: quote!(#where_clause),
                 field_infos: field_infos.reference(),
             })
-            .to()
+            .wrap_ok()
         }
         ParentType::Pins(pins) => {
-            if let Err(e) =
-                require_from_path_with_pins(pins.0.len(), args.on_unmatched_span.as_ref())
-            {
-                return e.to();
-            }
-            let mut impls = Vec::new();
-            for pin in pins.0.iter() {
-                let generics_map = match validate_and_map_generics(
-                    input_generics.clone(),
-                    pin.args.clone().wrap_some(),
-                ) {
-                    Ok(generics_map) => generics_map,
-                    Err(e) => return e.to(),
-                };
-                let field_infos = match collect_field_infos(&data_struct, generics_map.reference())
-                {
-                    Ok(field_infos) => field_infos,
-                    Err(e) => return e.to(),
-                };
-                let pin_args = pin.args.reference();
-                impls.push(emit_one_impl(EmitImpl {
-                    struct_name: struct_name.reference(),
-                    resolved_node: args.resolved_node.reference(),
-                    parent_type: pin.parent_type.reference(),
-                    on_unmatched_span: args.on_unmatched_span.as_ref(),
-                    impl_generics: quote!(),
-                    ty_generics: quote!(#pin_args),
-                    where_clause: quote!(),
-                    field_infos: field_infos.reference(),
-                }));
-            }
-            quote!(#(#impls)*).to()
+            require_from_path_with_pins(pins.0.len(), args.on_unmatched_span.as_ref())?;
+            let impls = pins
+                .0
+                .iter()
+                .map(|pin| {
+                    let generics_map = validate_and_map_generics(
+                        input_generics.clone(),
+                        pin.args.clone().wrap_some(),
+                    )?;
+                    let field_infos = collect_field_infos(&data_struct, generics_map.reference())?;
+                    let pin_args = pin.args.reference();
+                    emit_one_impl(EmitImpl {
+                        struct_name: struct_name.reference(),
+                        resolved_node: args.resolved_node.reference(),
+                        parent_type: pin.parent_type.reference(),
+                        on_unmatched_span: args.on_unmatched_span.as_ref(),
+                        impl_generics: quote!(),
+                        ty_generics: quote!(#pin_args),
+                        where_clause: quote!(),
+                        field_infos: field_infos.reference(),
+                    })
+                    .wrap_ok()
+                })
+                .collect::<Result<Vec<_>, proc_macro2::TokenStream>>()?;
+            quote!(#(#impls)*).wrap_ok()
         }
     }
 }
@@ -351,14 +344,14 @@ fn handle_data_enum(
     args: ResolvePositionArgs,
     data_enum: syn::DataEnum,
     input_generics: syn::Generics,
-) -> TokenStream {
+) -> Result<proc_macro2::TokenStream, proc_macro2::TokenStream> {
     if let Some(ident) = args.on_unmatched_span.as_ref() {
         return Error::new_spanned(
             ident,
             "`on_unmatched_span` is a struct attribute; enums have no unmatched-span arm",
         )
         .to_compile_error()
-        .to();
+        .wrap_err();
     }
 
     let match_arms = data_enum
@@ -394,28 +387,31 @@ fn handle_data_enum(
                 quote!(#where_clause),
                 match_arms.reference(),
             )
-            .to()
+            .wrap_ok()
         }
         ParentType::Pins(pins) => {
-            let mut impls = Vec::new();
-            for pin in pins.0.iter() {
-                if let Err(e) =
-                    validate_and_map_generics(input_generics.clone(), pin.args.clone().wrap_some())
-                {
-                    return e.to();
-                }
-                let pin_args = pin.args.reference();
-                impls.push(emit_one_enum_impl(
-                    enum_name.reference(),
-                    pin.parent_type.reference(),
-                    args.resolved_node.reference(),
-                    quote!(),
-                    quote!(#pin_args),
-                    quote!(),
-                    match_arms.reference(),
-                ));
-            }
-            quote!(#(#impls)*).to()
+            let impls = pins
+                .0
+                .iter()
+                .map(|pin| {
+                    validate_and_map_generics(
+                        input_generics.clone(),
+                        pin.args.clone().wrap_some(),
+                    )?;
+                    let pin_args = pin.args.reference();
+                    emit_one_enum_impl(
+                        enum_name.reference(),
+                        pin.parent_type.reference(),
+                        args.resolved_node.reference(),
+                        quote!(),
+                        quote!(#pin_args),
+                        quote!(),
+                        match_arms.reference(),
+                    )
+                    .wrap_ok()
+                })
+                .collect::<Result<Vec<_>, proc_macro2::TokenStream>>()?;
+            quote!(#(#impls)*).wrap_ok()
         }
     }
 }
@@ -490,8 +486,8 @@ fn generate_enum_arm(
         (None, None) => quote! {
             #enum_name::#variant_name(inner) => inner.resolve(parent, position)
         },
-        (Some(attr), None) => match parse_parent_variant(attr) {
-            Ok(parent_variant) => {
+        (Some(attr), None) => parse_parent_variant(attr)
+            .map(|parent_variant| {
                 let payload_type = payload.ty.reference();
                 quote! {
                     #enum_name::#variant_name(inner) => inner.resolve(
@@ -499,18 +495,18 @@ fn generate_enum_arm(
                         position,
                     )
                 }
-            }
-            Err(e) => e,
-        },
-        (None, Some(attr)) => match parse_parent_from(attr) {
-            Ok(()) => quote! {
-                #enum_name::#variant_name(inner) => inner.resolve(
-                    ::std::convert::From::from(parent),
-                    position,
-                )
-            },
-            Err(e) => e,
-        },
+            })
+            .unwrap_or_else(|error| error),
+        (None, Some(attr)) => parse_parent_from(attr)
+            .map(|()| {
+                quote! {
+                    #enum_name::#variant_name(inner) => inner.resolve(
+                        ::std::convert::From::from(parent),
+                        position,
+                    )
+                }
+            })
+            .unwrap_or_else(|error| error),
         (Some(_), Some(attr)) => Error::new_spanned(
             attr,
             "cannot combine `#[parent_variant]` and `#[parent_from]`",
@@ -946,16 +942,14 @@ fn get_resolve_field_info(
     }
 
     if let syn::Type::Path(syn::TypePath { path, .. }) = field.ty.reference() {
-        match parse_resolve_field_type(path, generics_map) {
-            Ok(field_type) => ResolveFieldInfo {
+        parse_resolve_field_type(path, generics_map).map(|field_type| {
+            ResolveFieldInfo {
                 field_accessor,
                 field_type,
                 parent_construction,
             }
             .wrap_some()
-            .wrap_ok(),
-            Err(e) => e.wrap_err(),
-        }
+        })
     } else {
         Error::new_spanned(
             field.ty.reference(),

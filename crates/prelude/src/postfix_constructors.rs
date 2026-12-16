@@ -72,9 +72,8 @@ fn workspace_root() -> PathBuf {
 fn walk_rust(dir: &Path, hits: &mut Vec<String>) {
     let mut stack = dir.to_path_buf().wrap_vec();
     while let Some(dir) = stack.pop() {
-        let entries = match fs::read_dir(dir.reference()) {
-            Ok(entries) => entries,
-            Err(_) => continue,
+        let Ok(entries) = fs::read_dir(dir.reference()) else {
+            continue;
         };
         for entry in entries.flatten() {
             let path = entry.path();
@@ -97,9 +96,8 @@ fn walk_rust(dir: &Path, hits: &mut Vec<String>) {
 }
 
 fn walk_markdown(dir: &Path, hits: &mut Vec<String>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return,
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -112,19 +110,15 @@ fn walk_markdown(dir: &Path, hits: &mut Vec<String>) {
 }
 
 fn lint_rust_file(path: &Path, hits: &mut Vec<String>) {
-    let src = match fs::read_to_string(path) {
-        Ok(src) => src,
-        Err(e) => {
-            hits.push(format!("{}: failed to read: {e}", path.display()));
-            return;
-        }
+    let Ok(src) = fs::read_to_string(path)
+        .inspect_err(|e| hits.push(format!("{}: failed to read: {e}", path.display())))
+    else {
+        return;
     };
-    let file = match syn::parse_file(src.reference()) {
-        Ok(file) => file,
-        Err(e) => {
-            hits.push(format!("{}: failed to parse: {e}", path.display()));
-            return;
-        }
+    let Ok(file) = syn::parse_file(src.reference())
+        .inspect_err(|e| hits.push(format!("{}: failed to parse: {e}", path.display())))
+    else {
+        return;
     };
     let mut collector = Collector {
         path: path.display().to_string(),
@@ -135,12 +129,10 @@ fn lint_rust_file(path: &Path, hits: &mut Vec<String>) {
 }
 
 fn lint_markdown_file(path: &Path, hits: &mut Vec<String>) {
-    let src = match fs::read_to_string(path) {
-        Ok(src) => src,
-        Err(e) => {
-            hits.push(format!("{}: failed to read: {e}", path.display()));
-            return;
-        }
+    let Ok(src) = fs::read_to_string(path)
+        .inspect_err(|e| hits.push(format!("{}: failed to read: {e}", path.display())))
+    else {
+        return;
     };
     let display = path.display().to_string();
     let mut rest = src.as_str();
