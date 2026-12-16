@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 
-// Plain React components, with no data of their own.
-
 /** A picture frame around `children`. */
 export function Frame({ children }: { readonly children: ReactNode }) {
   return <span className="frame">{children}</span>;

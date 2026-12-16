@@ -361,7 +361,6 @@ function respond(url: string): FakePresident | null {
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }
 
-// Each request takes 300 to 1000 ms.
 const randomDelayMs = (): number => 300 + Math.random() * 700;
 
 /**

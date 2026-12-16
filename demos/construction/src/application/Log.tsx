@@ -1,8 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
-// The sidebar. Its list scrolls on its own, and a new entry scrolls it to
-// its end, so the newest entry is in view.
 export function Log() {
   const entries = useSyncExternalStore(subscribeToLog, logEntries);
   const list = useRef<HTMLOListElement>(null);

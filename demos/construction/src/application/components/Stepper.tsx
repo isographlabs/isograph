@@ -63,8 +63,6 @@ const keys: { readonly [D in Direction]: string } = {
   next: 'ArrowRight',
 };
 
-// Suspends until the neighbour's request is answered. The button has no step
-// when the answer is null.
 function Step({
   direction,
   neighbour,
@@ -82,8 +80,6 @@ function Step({
   );
 }
 
-// A button that calls `step`, and the arrow key that does the same. The
-// button is disabled while `step` is null.
 function StepButton({
   direction,
   step,

@@ -4,9 +4,6 @@ import type { SelectProps } from '../component';
 import { ordinal } from '../ordinal';
 import { Frame } from './Frame';
 
-// A president as a small framed portrait with a caption. Selecting the card
-// puts that president on show.
-//
 // `Card` selects `Portrait` by name. It does not know what `Portrait`
 // selects, and `data.Portrait` is a component, not Portrait's data.
 export const Card = iso(`

@@ -31,9 +31,6 @@ export const GalleryPage = iso(`
   }
 `)(({ data }) => {
   log('creating', 'Presidency.GalleryPage');
-  // `data.president` is a promise of the president's data, or of null when
-  // the collection has no such president. Reading it suspends until the
-  // request is answered, so it is read inside a Suspense boundary.
   function Gallery({ onSelect }: PageProps) {
     const president = readPromise(data.president);
     if (president == null) {
@@ -130,8 +127,6 @@ function AskingFrame() {
   return <PendingFrame>A courier has gone to ask…</PendingFrame>;
 }
 
-// The card of the president before or after, or an empty frame with `none`
-// when the endpoint answered null.
 function Neighbour({
   neighbour,
   onSelect,

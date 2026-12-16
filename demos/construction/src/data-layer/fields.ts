@@ -92,9 +92,6 @@ export const president = iso(`
   ];
 });
 
-// The president before. The field requests the relationship, and the
-// endpoint answers with the other president's record, or with null. Its own
-// selection set, `{ number }`, arrives as `data`.
 export const predecessor = iso(`
   field President.predecessor to President @disposable {
     number
@@ -132,8 +129,6 @@ export const successor = iso(`
 // Mount Rushmore has four faces, numbered from the left.
 const mountRushmoreFaces: ReadonlyArray<number> = [1, 2, 3, 4];
 
-// A field that leads to several records. Each face is a request of its own,
-// and all four start when the field is constructed.
 export const mountRushmore = iso(`
   field Query.mountRushmore to President @disposable
 `)(() => {
