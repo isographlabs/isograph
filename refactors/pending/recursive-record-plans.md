@@ -177,7 +177,7 @@ Today's check is what rejects `User.Card`. `field_does_not_select_itself` follow
 ```diff
 // from crates/isograph_compiler/src/execution_plan.rs: the first `use`
 -use std::collections::HashMap;
-+use std::collections::{HashMap, HashSet};
++use std::collections::{BTreeSet, HashMap};
 ```
 
 ```diff
@@ -193,7 +193,7 @@ Today's check is what rejects `User.Card`. `field_does_not_select_itself` follow
      db: &'db IsographDb<TProfile>,
      client: ClientId,
      step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
-+    entered: &mut HashSet<SelectableKey>,
++    entered: &mut BTreeSet<SelectableKey>,
      key: SelectableKey,
      nested_selection_set: Option<&'db ReaderSelectionSet>,
  ) -> DiagnosticResult<()> {
@@ -244,7 +244,7 @@ Today's check is what rejects `User.Card`. `field_does_not_select_itself` follow
      db: &'db IsographDb<TProfile>,
      client: ClientId,
      step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
-+    entered: &mut HashSet<SelectableKey>,
++    entered: &mut BTreeSet<SelectableKey>,
      entity: EntityName,
      selection_set: &'db ReaderSelectionSet,
  ) -> DiagnosticResult<()> {
@@ -291,7 +291,7 @@ Today's check is what rejects `User.Card`. `field_does_not_select_itself` follow
          db,
          client,
          &mut step_order,
-+        &mut HashSet::new(),
++        &mut BTreeSet::new(),
          SelectableKey { entity, selectable },
          None,
      )?;
@@ -316,7 +316,7 @@ Today's check is what rejects `User.Card`. `field_does_not_select_itself` follow
          .map(|nested_selection_set| nested_selection_set.lookup(db))
          .collect::<Vec<_>>();
      let mut step_order = IndexMap::new();
-+    let mut entered = HashSet::new();
++    let mut entered = BTreeSet::new();
      nested_selection_sets
          .iter()
          .copied()
@@ -397,4 +397,4 @@ These docs are idle, and each is updated when work on it starts.
 1. Which field the error names. The options are (a) the field that the walk reaches again and (b) the first field in step order on a cycle, as today. Option (b) needs a second walk over the fields that the selection sets of a field reach on the same record, which is a rewrite of the three functions that this doc deletes. This doc holds (a), which needs no code beyond the check.
 2. The text of the error. The options are (a) today's text, "`X.y` selects itself, directly or through other fields.", and (b) "`X.y` selects itself on the same record, directly or through other fields." After this change a field may select itself through a field with `to`, so text (a) also describes a program that has a plan. Option (b) changes the format string and the expectations of one test. This doc holds (b).
 3. How the walk stores which fields are in progress. The options are (a) `entered` as a second collection next to `step_order`, from which nothing is removed, (b) the same set with `key` removed when its step is inserted, so that the set holds exactly the fields in progress, and (c) one map from a field to an enum of "entered" and "inserted". With (a) the pair of collections can hold a field that is in `step_order` and not in `entered`, which the walk never produces and nothing reads. Option (b) adds one `remove` for each field and reports the same errors. Option (c) needs the order of steps outside the map, because a field gets its position when its step is inserted and not when the walk enters it, and `ValuePositions::of` and `steps` would then receive a map whose type admits "entered". This doc holds (a).
-4. `if !entered.insert(key)` reads the `bool` that `HashSet::insert` returns. The change adds no `bool` field, parameter or return type of ours, no panic construct, no shared-state primitive and no trait. The alternative is a function of ours that wraps `HashSet::insert` and returns an enum, which has one caller. This doc holds the `bool` of the standard library.
+4. `if !entered.insert(key)` reads the `bool` that `BTreeSet::insert` returns. The change adds no `bool` field, parameter or return type of ours, no panic construct, no shared-state primitive and no trait. The alternative is a function of ours that wraps `HashSet::insert` and returns an enum, which has one caller. This doc holds the `bool` of the standard library.
