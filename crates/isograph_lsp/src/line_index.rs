@@ -145,33 +145,23 @@ pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
 /// `IsographLangTokenKind::LineBreak` does.
 fn line_breaks(text: &str) -> Vec<LineBreak> {
     let bytes = text.as_bytes();
-    let mut index = 0usize;
-    let mut breaks = Vec::new();
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\n' => {
-                let start = index as u32;
-                index += 1;
-                breaks.push(LineBreak {
-                    start,
-                    after: index as u32,
-                });
+    bytes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, byte)| {
+            let length = match byte {
+                b'\n' if bytes[..index].ends_with(b"\r") => return None,
+                b'\r' if bytes[index + 1..].starts_with(b"\n") => 2,
+                b'\n' | b'\r' => 1,
+                _ => return None,
+            };
+            LineBreak {
+                start: index as u32,
+                after: (index + length) as u32,
             }
-            b'\r' => {
-                let start = index as u32;
-                index += 1;
-                if matches!(bytes.get(index), Some(&b'\n')) {
-                    index += 1;
-                }
-                breaks.push(LineBreak {
-                    start,
-                    after: index as u32,
-                });
-            }
-            _ => index += 1,
-        }
-    }
-    breaks
+            .wrap_some()
+        })
+        .collect()
 }
 
 #[cfg(test)]

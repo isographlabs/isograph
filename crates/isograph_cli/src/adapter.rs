@@ -543,9 +543,9 @@ pub(crate) mod tests {
             })
             .collect::<Vec<(usize, usize)>>();
         ranges.sort();
-        for pair in ranges.windows(2) {
+        ranges.windows(2).for_each(|pair| {
             assert!(pair[0].1 <= pair[1].0, "{pair:?} overlap in {source:?}");
-        }
+        });
         for &(start, end) in &ranges {
             assert!(start <= end, "{start}..{end} is inverted");
             assert!(

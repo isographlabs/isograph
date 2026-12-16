@@ -107,11 +107,7 @@ pub fn start<TProfile: CompilationProfile>(
                         let _ = tx.send(source_file_events);
                     }
                 }
-                Err(errors) => {
-                    for e in errors {
-                        warn!(error = %e, "notify");
-                    }
-                }
+                Err(errors) => errors.iter().for_each(|error| warn!(%error, "notify")),
             },
         )
         .map_err(WatchError::Notify)?;
@@ -123,28 +119,21 @@ pub fn start<TProfile: CompilationProfile>(
                 source,
             })
         })?;
-    let mut paths = Vec::new();
+    let mut boot = Vec::new();
     visit_dirs_skipping_isograph_from(
         config_directory.reference(),
         config_directory.reference(),
         globs.reference(),
         &mut |entry| {
-            paths.push(entry.path());
+            let path = entry.path();
+            match categorize_file(path.reference(), globs.reference(), config_path) {
+                Some(ChangedFileKind::File) => {
+                    boot.push((SourceEventKind::CreateOrModify(path), ChangedFileKind::File));
+                }
+                Some(ChangedFileKind::Config | ChangedFileKind::Folder) | None => {}
+            }
         },
     );
-    let boot = paths
-        .into_iter()
-        .filter_map(|path| {
-            categorize_file(path.reference(), globs.reference(), config_path).and_then(|kind| {
-                match kind {
-                    ChangedFileKind::File => {
-                        (SourceEventKind::CreateOrModify(path), ChangedFileKind::File).wrap_some()
-                    }
-                    ChangedFileKind::Config | ChangedFileKind::Folder => None,
-                }
-            })
-        })
-        .collect::<Vec<SourceFileEvent>>();
     info!(n = boot.len(), "scan finished");
     StartedWatcher {
         watcher: Watcher {
@@ -495,31 +484,29 @@ fn visit_dirs_skipping_isograph_from(
     globs: &ProjectGlobs,
     cb: &mut dyn FnMut(&std::fs::DirEntry),
 ) {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) => {
-            warn!(error = %e, path = %dir.display(), "walk");
-            return;
-        }
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(e) => {
-                warn!(error = %e, path = %dir.display(), "walk");
-                continue;
-            }
-        };
-        let path = entry.path();
-        if path.is_dir() {
-            if globs.is_in_artifact_folder(path.reference(), config_directory) {
-                continue;
-            }
-            visit_dirs_skipping_isograph_from(path.reference(), config_directory, globs, cb);
-        } else {
-            cb(&entry);
-        }
-    }
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| {
+                    entry
+                        .inspect_err(|error| warn!(%error, path = %dir.display(), "walk"))
+                        .ok()
+                })
+                .for_each(|entry| {
+                    let path = entry.path();
+                    if !path.is_dir() {
+                        cb(entry.reference());
+                    } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
+                        visit_dirs_skipping_isograph_from(
+                            path.reference(),
+                            config_directory,
+                            globs,
+                            cb,
+                        );
+                    }
+                })
+        })
+        .unwrap_or_else(|error| warn!(%error, path = %dir.display(), "walk"));
 }
 
 fn scan_folder<TProfile: CompilationProfile>(
@@ -528,13 +515,9 @@ fn scan_folder<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     folder: &Path,
 ) {
-    let mut paths = Vec::new();
     visit_dirs_skipping_isograph_from(folder, config_directory, globs, &mut |entry| {
-        paths.push(entry.path());
+        post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference());
     });
-    for path in paths {
-        post_file::<TProfile>(event_tx, config_directory, globs, path.reference());
-    }
 }
 
 fn post_file<TProfile: CompilationProfile>(
@@ -814,9 +797,9 @@ mod tests {
                 events,
                 self.globs.reference(),
             );
-            while let Ok(event) = self.event_rx.try_recv() {
+            std::iter::from_fn(|| self.event_rx.try_recv().ok()).for_each(|event| {
                 handle(&mut self.state, event);
-            }
+            });
         }
 
         /// Returns the disk changes that `apply` sends for `events`, without
