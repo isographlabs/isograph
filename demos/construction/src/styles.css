@@ -1,43 +1,87 @@
-/* The demo's styles. The page itself has one accent colour: `--accent` for
-   text and lines, and `--accent-fill` for a filled background. Each kind of
-   log entry has a colour of its own, and a navigation entry is a filled row,
-   so that the start of each tab switch stands out. */
+/* The demo's styles: an almanack printed on paper, with a gallery wall for
+   its portraits. The page is ink on paper with one accent colour. The wall,
+   the frames, the brass plate and the mountain have colours of their own.
+   Each kind of log entry has a colour, and a navigation entry is a filled
+   row, so that the start of each construction stands out. */
 :root {
   color-scheme: light dark;
-  --background: #ffffff;
-  --surface: #f5f6f8;
-  --text: #1b1e23;
-  --muted: #5c6470;
-  --border: #d8dce3;
-  --accent: #4338ca;
-  --accent-fill: #4338ca;
-  --on-accent-fill: #ffffff;
-  --log-request-start: #1d4ed8;
-  --log-request-end: #4d7c0f;
-  --log-request-cancelled: #b45309;
-  --log-request-failed: #b91c1c;
-  --log-creating: #7e22ce;
-  --log-constructing: #0f766e;
-  --log-destroying: #be185d;
+  --display:
+    'Big Caslon', 'Hoefler Text', Baskerville, 'Palatino Linotype',
+    'Book Antiqua', Palatino, Georgia, serif;
+  --text:
+    'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia,
+    serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --paper: #f4ecd8;
+  --paper-deep: #eadfc4;
+  --ink: #2b2118;
+  --ink-soft: #5d4f3f;
+  --rule-soft: #cbbd9c;
+  --accent: #8a2b1c;
+
+  --wall: #2f4b47;
+  --wall-stripe: #2b4541;
+  --wall-ink: #f3ead3;
+  --wall-ink-soft: #c9d2c4;
+  --rail: #c9a44c;
+  --frame-dark: #6f5119;
+  --frame-mid: #b8903a;
+  --frame-light: #f3e2a0;
+  --brass-ink: #3b2a0e;
+
+  --sky-top: #dfe6e2;
+  --sky-bottom: #f1ead8;
+  --stone: #c3bbaa;
+  --stone-deep: #a39a87;
+  --stone-ink: #2b2118;
+  --pine: #55654f;
+  --face-filter: grayscale(1) contrast(0.45) brightness(1.42);
+  --face-blend: multiply;
+
+  --log-request-start: #1f4e8c;
+  --log-request-end: #3a661c;
+  --log-request-cancelled: #8a5200;
+  --log-request-failed: #a3221a;
+  --log-creating: #6a3799;
+  --log-constructing: #0d655f;
+  --log-destroying: #9c275b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #14161a;
-    --surface: #1c1f25;
-    --text: #e7e9ec;
-    --muted: #9ba3af;
-    --border: #2e333c;
-    --accent: #a5b4fc;
-    --accent-fill: #4f46e5;
-    --on-accent-fill: #ffffff;
-    --log-request-start: #60a5fa;
-    --log-request-end: #a3e635;
-    --log-request-cancelled: #fbbf24;
-    --log-request-failed: #f87171;
-    --log-creating: #c084fc;
-    --log-constructing: #2dd4bf;
-    --log-destroying: #f472b6;
+    --paper: #1e1b17;
+    --paper-deep: #171512;
+    --ink: #ece2cc;
+    --ink-soft: #b5a891;
+    --rule-soft: #453c30;
+    --accent: #e3ad5c;
+
+    --wall: #1d302e;
+    --wall-stripe: #1a2b29;
+    --wall-ink: #ece2cc;
+    --wall-ink-soft: #a9b5a8;
+    --rail: #a98a3f;
+    --frame-dark: #5a4214;
+    --frame-mid: #9a7830;
+    --frame-light: #dcc98a;
+
+    --sky-top: #141b22;
+    --sky-bottom: #232a30;
+    --stone: #4d4a45;
+    --stone-deep: #37352f;
+    --stone-ink: #ece2cc;
+    --pine: #1c2620;
+    --face-filter: grayscale(1) contrast(1.1) brightness(0.6);
+    --face-blend: screen;
+
+    --log-request-start: #86b6f2;
+    --log-request-end: #a9d46f;
+    --log-request-cancelled: #f0bb5a;
+    --log-request-failed: #f59082;
+    --log-creating: #cba6f5;
+    --log-constructing: #62d1c6;
+    --log-destroying: #f28fbb;
   }
 }
 
@@ -47,16 +91,16 @@
 
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--text);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--text);
   font-size: 1rem;
   line-height: 1.5;
+}
+
+button {
+  font: inherit;
+  color: inherit;
 }
 
 /* The page on the left and the log on the right. Each scrolls on its own. */
@@ -64,120 +108,684 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24rem;
   height: 100vh;
+  height: 100dvh;
 }
 
 .page {
   min-height: 0;
   overflow-y: auto;
-  padding: 1.5rem 2rem;
 }
 
-.tabs,
-.page main {
-  max-width: 44rem;
+/* The sheet of paper. Its width is the measure for everything on it. */
+.sheet {
+  container-type: inline-size;
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 2rem;
 }
 
+/* The masthead. */
+.masthead {
+  text-align: center;
+}
+
+/* The line over the title: what this is on the left, and the link to the
+   demo's source on the right. */
+.masthead-ears {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.masthead-title {
+  margin: 0.1rem 0 0.35rem;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 7.4cqi, 3.6rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+}
+
+.masthead-tagline {
+  margin: 0;
+  padding: 0.3rem 0;
+  border-top: 3px double var(--ink);
+  border-bottom: 1px solid var(--ink);
+  font-size: 0.95rem;
+  font-style: italic;
+}
+
+/* The views of the almanack. The row wraps in a window too narrow for it. */
 .tabs {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 0.25rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--ink);
 }
 
 .tab {
-  margin-bottom: -1px;
-  padding: 0.5rem 1rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid transparent;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-radius: 0;
   background: none;
-  color: var(--muted);
-  font: inherit;
   cursor: pointer;
 }
 
 .tab:hover:not(:disabled) {
-  color: var(--text);
+  border-color: var(--ink);
 }
 
-.tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* The selected tab. */
+/* The view that is open. */
 .tab:disabled {
-  border-bottom-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
+  background: var(--ink);
+  color: var(--paper);
   cursor: default;
 }
 
-/* The link to the demo's source, at the end of the tab bar. The tab bar wraps
-   in a window too narrow for one row, and the link ends its last row. */
 .source-link {
-  margin-left: auto;
-  padding: 0.5rem 1rem;
-  color: var(--muted);
+  color: inherit;
   text-decoration: none;
 }
 
+.source-link::after {
+  content: ' \2197';
+}
+
 .source-link:hover {
-  color: var(--text);
+  color: var(--accent);
 }
 
-.source-link:focus-visible {
+:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
-.page main p {
-  margin: 0 0 0.75rem;
+/* The place of the page. It keeps its height while a page is constructed. */
+.view {
+  min-height: 34rem;
 }
 
-.page main ul {
+.headline {
+  margin: 1.1rem 0 0;
+  font-family: var(--display);
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.standfirst {
+  max-width: 34rem;
+  margin: 0.25rem auto 1rem;
+  color: var(--ink-soft);
+  font-style: italic;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* What a page shows when the collection has no president with its number. */
+.blank {
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 3rem 1rem;
+  font-style: italic;
+  text-align: center;
 }
 
-.page main li {
-  margin-bottom: 0.5rem;
+/* The gallery wall: striped paper under a picture rail. The Gallery and
+   the Lineage hang their portraits on it. */
+.wall,
+.lineage {
+  border-top: 0.4rem solid var(--rail);
+  background: repeating-linear-gradient(
+    to right,
+    var(--wall) 0 1.25rem,
+    var(--wall-stripe) 1.25rem 2.5rem
+  );
+  box-shadow:
+    inset 0 0.5rem 0.6rem -0.3rem rgb(0 0 0 / 0.45),
+    inset 0 -0.6rem 0 var(--wall-stripe);
+  color: var(--wall-ink);
 }
 
-.header {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
+.gallery-page {
+  padding-top: 1.25rem;
 }
 
-.page main .header {
-  margin-bottom: 1.25rem;
+.wall {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem) minmax(0, 1fr);
+  grid-template-areas: 'before hero after';
+  align-items: center;
+  gap: 1.5rem;
+  padding: 2.75rem 1.5rem 2rem;
 }
 
-.label {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+.hero {
+  grid-area: hero;
+  margin: 0;
+}
+
+.flank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  --frame-width: min(100%, 8.5rem);
+}
+
+/* A frame without a card under it keeps the room of the card's caption, so
+   that the two frames beside the portrait hang at one height. */
+.flank > .frame {
+  margin-bottom: 3.1rem;
+}
+
+.flank:first-child {
+  grid-area: before;
+}
+
+.flank:last-child {
+  grid-area: after;
+}
+
+.flank-label {
+  margin: 0 0 2rem;
+  color: var(--wall-ink-soft);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
+/* A gilt frame. Its picture is a portrait, or a note on bare wall when the
+   frame is empty or its picture has not arrived. */
+.frame {
+  position: relative;
+  display: block;
+  width: var(--frame-width, 100%);
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  padding: var(--frame-border, 0.5rem);
+  background: linear-gradient(
+    135deg,
+    var(--frame-dark) 0%,
+    var(--frame-mid) 16%,
+    var(--frame-light) 30%,
+    var(--frame-mid) 46%,
+    var(--frame-dark) 60%,
+    var(--frame-light) 80%,
+    var(--frame-dark) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.3),
+    inset 0 0 0 2px rgb(0 0 0 / 0.3),
+    0 0.5rem 1rem rgb(0 0 0 / 0.5);
+}
+
+.hero .frame {
+  --frame-border: 0.8rem;
+}
+
+/* The wire that a frame on the wall hangs from, and its nail. */
+.wall .frame::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 100%;
+  height: 1.25rem;
+  background:
+    radial-gradient(circle at 50% 2px, var(--rail) 2px, transparent 2.5px),
+    linear-gradient(
+        to top left,
+        transparent calc(50% - 0.6px),
+        var(--wall-ink-soft) calc(50% - 0.6px) calc(50% + 0.6px),
+        transparent calc(50% + 0.6px)
+      )
+      left / 50% 100% no-repeat,
+    linear-gradient(
+        to top right,
+        transparent calc(50% - 0.6px),
+        var(--wall-ink-soft) calc(50% - 0.6px) calc(50% + 0.6px),
+        transparent calc(50% + 0.6px)
+      )
+      right / 50% 100% no-repeat;
+  opacity: 0.7;
+}
+
+.portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+}
+
+.frame-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0.5rem;
+  background: var(--wall-stripe);
+  box-shadow: inset 0 0 0.8rem rgb(0 0 0 / 0.5);
+  color: var(--wall-ink);
+  font-size: 0.8125rem;
+  font-style: italic;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.hero .frame-note {
+  font-size: 1rem;
+}
+
+.frame-pending .frame-note,
+.lineage-pending,
+.face-pending {
+  animation: waiting 1.6s ease-in-out infinite;
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-pending .frame-note,
+  .lineage-pending,
+  .face-pending {
+    animation: none;
+  }
+}
+
+/* A president as a button: a framed portrait over a name and a line about
+   the office. */
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.card .frame {
+  margin-bottom: 0.45rem;
+  transition: transform 120ms ease-out;
+}
+
+.card:hover .frame {
+  transform: translateY(-3px);
+}
+
+.card:hover .card-name {
+  text-decoration: underline;
+}
+
+.card:focus-visible {
+  outline-color: var(--frame-light);
+  outline-offset: 4px;
+}
+
+.card-name {
+  font-family: var(--display);
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+.card-meta {
+  color: var(--wall-ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+/* The plate under the portrait on show. Its first line is engraved brass. */
+.nameplate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 6.75rem;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.nameplate-engraving {
+  padding: 0.3rem 0.9rem 0.2rem;
+  border: 1px solid var(--frame-dark);
+  background: linear-gradient(
+    180deg,
+    var(--frame-light) 0%,
+    var(--frame-mid) 55%,
+    var(--frame-light) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    0 2px 4px rgb(0 0 0 / 0.4);
+  color: var(--brass-ink);
+  font-family: var(--display);
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+  text-wrap: balance;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.nameplate-office {
+  margin-top: 0.3rem;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.nameplate-years {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.nameplate-credit {
+  color: var(--wall-ink-soft);
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
+/* The Previous and Next buttons, on the paper under the wall. */
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.step {
+  padding: 0.4rem 1.1rem;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: none;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.step:disabled {
+  border-style: dashed;
+  color: var(--ink-soft);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.stepper-hint {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-style: italic;
+  text-align: center;
+}
+
+/* The lineage: portraits in a column, each hanging from the one above by a
+   chain. */
+.lineage {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 2rem 1.5rem 2.25rem;
+  list-style: none;
+  --frame-width: 5.5rem;
+  --frame-border: 0.35rem;
+}
+
+.lineage > li {
+  position: relative;
+  width: min(100%, 24rem);
+  margin: 0 auto;
+}
+
+.lineage > li + li {
+  margin-top: 2.2rem;
+}
+
+/* The chain between one link and the next, under the middle of the frame. */
+.lineage > li + li::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--frame-width) / 2 - 0.3rem);
+  bottom: 100%;
+  width: 0.6rem;
+  height: 2.2rem;
+  background: radial-gradient(
+      ellipse at center,
+      transparent 0 38%,
+      var(--rail) 42% 66%,
+      transparent 70%
+    )
+    center top / 100% 0.74rem repeat-y;
+}
+
+.lineage .card {
+  display: grid;
+  grid-template-columns: var(--frame-width) minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  column-gap: 1.1rem;
+  text-align: left;
+}
+
+.lineage .card .frame {
+  grid-row: 1 / -1;
+  margin: 0;
+}
+
+.lineage .card-name {
+  grid-row: 2;
+  font-size: 1.25rem;
+}
+
+.lineage .card-meta {
+  grid-row: 3;
+}
+
+.lineage-pending,
+.lineage-end {
+  padding-left: 0;
+  color: var(--wall-ink);
+  font-style: italic;
+}
+
+/* Mount Rushmore: a sky, a granite bluff, and four faces in the stone. */
+.mountain {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+}
+
+.mountain-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mountain-bluff {
+  fill: var(--stone);
+}
+
+.mountain-cracks {
+  fill: none;
+  stroke: var(--stone-deep);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.mountain-slope {
+  fill: var(--stone-deep);
+}
+
+.mountain-pines {
+  fill: var(--pine);
+}
+
+.faces {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 4rem 1rem 2.75rem;
+  list-style: none;
+  color: var(--stone-ink);
+  --frame-width: min(100%, 9rem);
+}
+
+/* The faces sit at different heights, as the heads on the mountain do. */
+.face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 17rem;
+}
+
+.face:nth-child(2) {
+  margin-top: 1.25rem;
+}
+
+.face:nth-child(3) {
+  margin-top: 2.25rem;
+}
+
+.face:nth-child(4) {
+  margin-top: 0.75rem;
+}
+
+/* A face has no frame. Its portrait takes the colour of the stone: the
+   light parts of the painting are bare rock, and its shadows are cut into
+   it. */
+.faces .frame {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.faces .card:hover .frame {
+  transform: none;
+}
+
+.faces .portrait {
+  box-shadow: none;
+  filter: var(--face-filter);
+  mix-blend-mode: var(--face-blend);
+  mask-image: radial-gradient(
+    ellipse 50% 50% at 50% 44%,
+    #000 45%,
+    transparent 100%
+  );
+}
+
+.faces .card-name {
+  margin-top: 0.2rem;
+}
+
+.faces .card-meta {
+  color: var(--stone-ink);
+}
+
+.faces .card:focus-visible {
+  outline-color: var(--accent);
+}
+
+.face-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--frame-width);
+  aspect-ratio: 4 / 5;
+  padding: 0.5rem;
+  border: 1px dashed var(--stone-ink);
+  border-radius: 46% 46% 42% 42%;
+  font-size: 0.8125rem;
+  font-style: italic;
+  text-align: center;
+}
+
+.face-on-show {
+  margin-top: 0.4rem;
+  padding: 0.05rem 0.6rem;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.colophon {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule-soft);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-style: italic;
+  text-align: center;
+}
+
+.colophon a {
+  color: inherit;
+}
+
+.colophon a:hover {
+  color: var(--accent);
+}
+
+/* The log: a ledger column of the same paper, one shade deeper. */
 .log {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
+  border-left: 3px double var(--ink);
+  background: var(--paper-deep);
+}
+
+.log-header {
+  padding: 0.9rem 1rem 0.7rem;
+  border-bottom: 1px solid var(--ink);
 }
 
 .log-heading {
   margin: 0;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border);
+  font-family: var(--display);
+  font-size: 1.3rem;
+  font-weight: 500;
+}
+
+.log-about {
+  margin: 0.15rem 0 0;
+  color: var(--ink-soft);
   font-size: 0.8125rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-style: italic;
+  line-height: 1.35;
 }
 
 .log-entries {
@@ -187,21 +795,22 @@ body {
   padding: 0 0 0.75rem;
   overflow-y: auto;
   list-style: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
 }
 
 /* The stamp is a column of fixed width, and the message is beside it. */
 .log-entry {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  gap: 0.75rem;
-  padding: 0.125rem 1rem 0.125rem 0.75rem;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.5rem;
   border-left: 0.25rem solid var(--kind);
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .log-ms {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -243,15 +852,15 @@ body {
   --kind: var(--log-destroying);
 }
 
-/* A navigation entry starts a tab switch. It is a filled row with space
+/* A navigation entry starts a construction. It is a filled row with space
    above it, and not only another colour. */
 .log-entry-navigating {
-  --kind: var(--accent-fill);
+  --kind: var(--ink);
   margin-top: 0.75rem;
-  padding-top: 0.375rem;
-  padding-bottom: 0.375rem;
-  background: var(--accent-fill);
-  color: var(--on-accent-fill);
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  background: var(--ink);
+  color: var(--paper);
   font-weight: 700;
 }
 
@@ -261,22 +870,78 @@ body {
 
 .log-entry-navigating .log-ms,
 .log-entry-navigating .log-kind {
-  color: var(--on-accent-fill);
+  color: var(--paper);
+}
+
+/* On a narrow sheet the portrait on show has the wall's width, and the
+   presidents before and after hang side by side under it. */
+@container (max-width: 34rem) {
+  .wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'hero hero'
+      'before after';
+    align-items: start;
+    gap: 1.75rem 1rem;
+    padding: 2.5rem 1rem 1.5rem;
+  }
+
+  .hero {
+    --frame-width: min(100%, 13rem);
+  }
+
+  .tab {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+  }
+
+  .mountain-cracks {
+    display: none;
+  }
+
+  .faces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 2.5rem;
+  }
+
+  .face:nth-child(n) {
+    margin-top: 0;
+  }
+
+  .stepper-hint {
+    display: none;
+  }
+}
+
+/* A window of middling width has a narrower log. */
+@media (max-width: 64rem) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+
+  .sheet {
+    padding: 1.25rem 1.25rem 1.5rem;
+  }
 }
 
 /* In a narrow window the log is below the page. */
-@media (max-width: 48rem) {
+@media (max-width: 44rem) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 40vh;
+    grid-template-rows: minmax(0, 1fr) 34vh;
   }
 
-  .page {
-    padding: 1rem;
+  .sheet {
+    padding: 1rem 0.75rem 1.25rem;
   }
 
   .log {
-    border-top: 1px solid var(--border);
+    border-top: 3px double var(--ink);
     border-left: 0;
+  }
+
+  .log-about {
+    display: none;
   }
 }

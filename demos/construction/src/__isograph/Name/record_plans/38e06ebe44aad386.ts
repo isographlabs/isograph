@@ -1,5 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { asString as Name__asString__resolver } from '../../../HomePage';
+import { asString as Name__asString__resolver } from '../../../data-layer/fields';
 import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/8422564c4e44ff90';
 
 let recordPlan: NestedPlan | null = null;

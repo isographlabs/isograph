@@ -1,4 +1,4 @@
-import type { President as President__entity } from '../../../../HomePage';
+import type { President as President__entity } from '../../../../data-layer/entities';
 import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
 
 export type President__predecessor__param = {

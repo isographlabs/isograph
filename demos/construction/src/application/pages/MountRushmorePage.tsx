@@ -1,0 +1,108 @@
+import { type PromiseWrapper, readPromise } from '@isograph/runtime';
+import { Suspense } from 'react';
+import { iso } from '../../__isograph/iso';
+import { log } from '../../log';
+import type { Component, PageProps, SelectProps } from '../component';
+
+// The page of the Mount Rushmore view: the four presidents carved on the
+// mountain.
+//
+// The page is a field on Query, the root, so its entrypoint takes no number.
+// `mountRushmore` leads to several records. `Card` is constructed once on
+// each of them, and `data.mountRushmore` is a list with one promise per
+// president. Each is read inside a boundary of its own, so a face appears
+// when its own request is answered.
+export const MountRushmorePage = iso(`
+  field Query.MountRushmorePage {
+    mountRushmore {
+      number
+      Card
+    }
+  }
+`)(({ data }) => {
+  log('creating', 'Query.MountRushmorePage');
+  return function MountRushmorePageComponent({
+    selected,
+    onSelect,
+  }: PageProps) {
+    return (
+      <main className="mountain-page">
+        <h2 className="headline">Four presidents, one mountain</h2>
+        <p className="standfirst">
+          Each face is a request of its own and appears when its answer arrives.
+          Choose a face to put that president on show.
+        </p>
+        <div className="mountain">
+          <Mountain />
+          <ol className="faces">
+            {data.mountRushmore.map((face, index) => (
+              <li key={index} className="face">
+                <Suspense
+                  fallback={
+                    <span className="face-pending">Still being carved…</span>
+                  }
+                >
+                  <Face face={face} selected={selected} onSelect={onSelect} />
+                </Suspense>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </main>
+    );
+  };
+});
+
+function Face({
+  face,
+  selected,
+  onSelect,
+}: PageProps & {
+  readonly face: PromiseWrapper<{
+    readonly number: number;
+    readonly Card: Component<SelectProps>;
+  } | null>;
+}) {
+  const president = readPromise(face);
+  if (president == null) {
+    return <span className="face-pending">Nothing is carved here.</span>;
+  }
+  return (
+    <>
+      <president.Card onSelect={onSelect} />
+      {president.number === selected ? (
+        <span className="face-on-show">Now on show</span>
+      ) : null}
+    </>
+  );
+}
+
+// The mountain behind the faces: a granite bluff, the cracks in it, the
+// slope of broken rock below, and a row of pines.
+function Mountain() {
+  return (
+    <svg
+      className="mountain-outline"
+      viewBox="0 0 800 400"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path
+        className="mountain-bluff"
+        d="M0 400 L0 118 L48 92 L92 60 L150 38 L212 26 L262 46 L322 28 L384 50 L442 32 L502 54 L562 40 L622 66 L690 58 L742 92 L800 84 L800 400 Z"
+      />
+      <path
+        className="mountain-cracks"
+        d="M212 26 L198 120 L214 215 L202 300 M384 50 L404 150 L390 240 L402 296 M562 40 L596 130 L582 225 L594 300 M92 60 L100 96 M322 28 L314 62 M690 58 L698 90"
+      />
+      <path
+        className="mountain-slope"
+        d="M0 400 L0 318 L90 296 L200 312 L330 292 L450 310 L580 294 L700 312 L800 298 L800 400 Z"
+      />
+      <path
+        className="mountain-pines"
+        d="M-6 400 L3 376 L12 400 Z M8 400 L15 380 L22 400 Z M16 400 L23 372 L30 400 Z M24 400 L31 364 L38 400 Z M36 400 L43 380 L50 400 Z M46 400 L56 380 L66 400 Z M64 400 L71 364 L78 400 Z M74 400 L81 364 L88 400 Z M86 400 L94 364 L102 400 Z M100 400 L110 380 L120 400 Z M118 400 L125 364 L132 400 Z M130 400 L139 368 L148 400 Z M146 400 L153 364 L160 400 Z M156 400 L164 380 L172 400 Z M166 400 L174 372 L182 400 Z M180 400 L187 364 L194 400 Z M192 400 L200 368 L208 400 Z M202 400 L212 372 L222 400 Z M218 400 L228 372 L238 400 Z M234 400 L242 376 L250 400 Z M244 400 L252 380 L260 400 Z M254 400 L263 364 L272 400 Z M268 400 L277 368 L286 400 Z M282 400 L289 380 L296 400 Z M290 400 L300 376 L310 400 Z M306 400 L314 368 L322 400 Z M318 400 L325 380 L332 400 Z M326 400 L335 372 L344 400 Z M338 400 L347 364 L356 400 Z M352 400 L362 380 L372 400 Z M370 400 L379 368 L388 400 Z M382 400 L389 380 L396 400 Z M390 400 L399 364 L408 400 Z M402 400 L412 372 L422 400 Z M416 400 L426 372 L436 400 Z M434 400 L444 372 L454 400 Z M452 400 L459 368 L466 400 Z M464 400 L472 372 L480 400 Z M478 400 L486 368 L494 400 Z M490 400 L500 380 L510 400 Z M508 400 L518 368 L528 400 Z M522 400 L531 376 L540 400 Z M536 400 L545 368 L554 400 Z M550 400 L560 376 L570 400 Z M568 400 L575 376 L582 400 Z M580 400 L588 376 L596 400 Z M594 400 L604 364 L614 400 Z M612 400 L621 372 L630 400 Z M628 400 L636 368 L644 400 Z M638 400 L647 364 L656 400 Z M650 400 L659 376 L668 400 Z M662 400 L669 368 L676 400 Z M670 400 L680 368 L690 400 Z M686 400 L696 380 L706 400 Z M702 400 L712 380 L722 400 Z M720 400 L727 376 L734 400 Z M730 400 L738 380 L746 400 Z M742 400 L749 380 L756 400 Z M754 400 L762 364 L770 400 Z M768 400 L777 364 L786 400 Z M784 400 L791 376 L798 400 Z M792 400 L802 376 L812 400 Z"
+      />
+    </svg>
+  );
+}

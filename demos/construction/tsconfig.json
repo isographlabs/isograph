@@ -12,6 +12,7 @@
     "noFallthroughCasesInSwitch": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "types": ["vite/client"],
     "noEmit": true,
     "paths": {
       "@isograph/disposable-types": [

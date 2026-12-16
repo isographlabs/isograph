@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { predecessor as resolver } from '../../../../HomePage';
+import type { predecessor as resolver } from '../../../../data-layer/fields';
 
 declare const constructedField: ReturnType<typeof resolver>[0];
 export declare const President__predecessor__constructed_field:

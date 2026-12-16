@@ -1,7 +1,6 @@
-// The demo's log: the tab bar, fetchDisposable and the fields write to it, and
-// the app shows it beside the page. Each entry is stamped with the
-// milliseconds since this module was evaluated, which is when the app's script
-// started.
+// The demo's log, which the app shows beside the page. Each entry is stamped
+// with the milliseconds since this module was evaluated, which is when the
+// app's script started.
 export type LogKind =
   | 'navigating'
   | 'request-start'
@@ -15,7 +14,7 @@ export type LogKind =
 export type LogEntry = {
   readonly ms: number;
   readonly kind: LogKind;
-  // What the entry is about: a tab, the URL of a request or a field.
+  // What the entry is about: a view, the URL of a request or a field.
   readonly subject: string;
 };
 

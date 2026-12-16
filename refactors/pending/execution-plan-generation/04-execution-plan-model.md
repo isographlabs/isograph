@@ -886,7 +886,7 @@ The demo typechecks and builds with the generated file.
 
 Tests assert the message of a `Diagnostic` and facts about the returned value. No test matches an error variant, and no test compares against a printed plan. ["Tests"](10-artifact-memos.md#tests) states the layout: where each test lives, why the generation tests of `typescript_artifacts` are the integration test `tests/generate_artifacts.rs`, and its helpers.
 
-`crates/isograph_compiler/src/test_profile.rs` holds `DEMO`, the iso literals of `demos/construction/src/HomePage.tsx`, and `DEMO_ENTRYPOINT`, the iso literal of `demos/construction/src/App.tsx`.
+`crates/isograph_compiler/src/test_profile.rs` holds `DEMO`, the iso literals of a project about presidents in which `HomePage` and `Header` both select `featuredPresident`, and `DEMO_ENTRYPOINT`, the entrypoint of that project.
 
 The `tests` module of `crates/isograph_compiler/src/execution_plan.rs` asserts these facts.
 

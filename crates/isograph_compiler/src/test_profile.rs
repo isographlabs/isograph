@@ -62,7 +62,8 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
 }
 
-/// The iso literals of `demos/construction/src/HomePage.tsx`.
+/// The iso literals of a project about presidents. `HomePage` and `Header`
+/// both select `featuredPresident`, each with a selection set of its own.
 pub(crate) const DEMO: &str = "
     iso(`entity Query`) iso(`entity President`) iso(`entity String`) iso(`entity Int`)
     iso(`entity Name`)
@@ -83,5 +84,5 @@ pub(crate) const DEMO: &str = "
     }`)
 ";
 
-/// The first iso literal of `demos/construction/src/App.tsx`.
+/// The entrypoint of the project of [`DEMO`].
 pub(crate) const DEMO_ENTRYPOINT: &str = "iso(`entrypoint Query.HomePage`)";

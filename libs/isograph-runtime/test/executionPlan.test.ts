@@ -172,7 +172,7 @@ const list =
 
 /**
  * A field declared with `to` that points to a list of records, each of which
- * arrives later, as the construction demo's `othersOnMountRushmore` does. A
+ * arrives later, as the construction demo's `mountRushmore` does. A
  * reader without a selection set gets the list's length.
  */
 const listOfPromised =
@@ -1751,7 +1751,7 @@ describe('executeEntrypoint', () => {
     });
   });
 
-  test("the construction demo's plan", async () => {
+  test('the plan of a page and a header that select one president', async () => {
     type PresidentRecord = {
       readonly name: string;
       readonly yearsInOffice: string;
@@ -1786,7 +1786,7 @@ describe('executeEntrypoint', () => {
       'name',
       ({ self }) => (self as PresidentRecord).name,
     );
-    // One function for each record plan file of the demo.
+    // One function for each record plan.
     const stringWithUppercase = (): NestedPlan => ({
       steps: [
         {

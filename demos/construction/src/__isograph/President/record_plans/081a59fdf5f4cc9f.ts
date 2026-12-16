@@ -1,0 +1,110 @@
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { Card as President__Card__resolver } from '../../../application/components/Card';
+import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
+import {
+  name as President__name__resolver,
+  number as President__number__resolver,
+  portraitCredit as President__portraitCredit__resolver,
+  portraitUrl as President__portraitUrl__resolver,
+  yearsInOffice as President__yearsInOffice__resolver,
+} from '../../../data-layer/fields';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: President__name__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitCredit__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitUrl__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Portrait__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 0,
+        },
+        {
+          alias: 'portraitCredit' as SelectionName,
+          valueIndex: 1,
+        },
+        {
+          alias: 'portraitUrl' as SelectionName,
+          valueIndex: 2,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructField',
+      field: President__number__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__yearsInOffice__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Card__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'Portrait' as SelectionName,
+          valueIndex: 3,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 0,
+        },
+        {
+          alias: 'number' as SelectionName,
+          valueIndex: 4,
+        },
+        {
+          alias: 'yearsInOffice' as SelectionName,
+          valueIndex: 5,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    [
+      {
+        alias: 'Card' as SelectionName,
+        valueIndex: 6,
+      },
+      {
+        alias: 'number' as SelectionName,
+        valueIndex: 4,
+      },
+    ],
+  ],
+});
