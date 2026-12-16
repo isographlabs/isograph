@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification};
-use lsp_types::request::{Initialize, Request as LspRequest, SemanticTokensFullRequest};
+use lsp_types::request::{
+    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh,
+};
 use prelude::Postfix;
 
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -1257,4 +1259,90 @@ fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
     assert!(!tokens.is_empty());
     drop(stdin);
     child.wait().expect("the proxy exits");
+}
+
+#[test]
+fn lsp_survives_a_daemon_restart() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_message(
+        &mut stdin,
+        Message::Request(Request {
+            id: RequestId::from(1),
+            method: Initialize::METHOD.to_owned(),
+            params: serde_json::json!({
+                "capabilities": { "workspace": { "semanticTokens": { "refreshSupport": true } } }
+            }),
+        }),
+    );
+    read_initialize_result(&mut stdout);
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: Initialized::METHOD.to_owned(),
+            params: serde_json::json!({}),
+        }),
+    );
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: DidOpenTextDocument::METHOD.to_owned(),
+            params: serde_json::json!({
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "typescript",
+                    "version": 1,
+                    "text": CONTENTS
+                }
+            }),
+        }),
+    );
+    let semantic_tokens = |stdin: &mut std::process::ChildStdin,
+                           stdout: &mut BufReader<std::process::ChildStdout>,
+                           id: i32| {
+        let id = RequestId::from(id);
+        write_message(
+            stdin,
+            Message::Request(Request {
+                id: id.clone(),
+                method: SemanticTokensFullRequest::METHOD.to_owned(),
+                params: serde_json::json!({ "textDocument": { "uri": uri } }),
+            }),
+        );
+        tokens_from_response(read_response(stdout, id.reference()))
+            .expect("the test opened this document")
+    };
+    let before = semantic_tokens(&mut stdin, &mut stdout, 2);
+    assert_eq!(before[0].token_type, KEYWORD);
+
+    let restarted = daemon.isograph(["restart"].reference());
+    assert!(
+        restarted.status.success(),
+        "stderr: {}",
+        stderr(restarted.reference())
+    );
+    let refresh = loop {
+        if let Message::Request(request) = read_message(&mut stdout)
+            && request.method == SemanticTokensRefresh::METHOD
+        {
+            break request;
+        }
+    };
+    write_message(
+        &mut stdin,
+        Message::Response(lsp_server::Response {
+            id: refresh.id,
+            result: serde_json::Value::Null.wrap_some(),
+            error: None,
+        }),
+    );
+
+    let after = semantic_tokens(&mut stdin, &mut stdout, 3);
+    assert_eq!(after, before);
+    drop(stdin);
+    let status = child.wait().expect("the proxy exits");
+    assert!(status.success(), "proxy exit: {status}");
 }
