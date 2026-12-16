@@ -7,7 +7,7 @@ import {
   name as User__name__resolver,
 } from '../../../HomePage';
 import Name__record_plan__38e06ebe44aad386 from '../../Name/record_plans/38e06ebe44aad386';
-import User__record_plan__a45218fe3a513961 from '../../User/record_plans/a45218fe3a513961';
+import User__record_plan__a45218fe3a513961 from './a45218fe3a513961';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

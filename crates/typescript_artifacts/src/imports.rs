@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
@@ -12,9 +12,10 @@ use crate::module::{
     Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
 };
 use crate::names::{
-    RESOLVER, RUNTIME, RecordPlanFile, record_plan_alias, record_plan_module_path, resolver_alias,
+    OUTPUT_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
+    entity_alias, output_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
-use crate::project::{field_export, source_from_artifact_folder};
+use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
 #[derive(Default)]
 pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
@@ -25,6 +26,9 @@ enum ImportedName {
     RuntimeType(RuntimeTypeName),
     Resolver(SelectableKey),
     ResolverType(SelectableKey),
+    EntityType(EntityName),
+    OutputType(SelectableKey),
+    ConstructedField(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -79,6 +83,30 @@ impl ModuleImports {
         TypeScriptType::generic(name.as_str(), args)
     }
 
+    /// `typeof <E>__entity`, where `<E>__entity` is the exported const of `entity`, imported as
+    /// a type.
+    pub(crate) fn entity_type(&mut self, entity: EntityName) -> TypeScriptType {
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity).as_str(), &[], Vec::new())
+    }
+
+    /// The type that the `output_type.ts` of `field` exports.
+    pub(crate) fn output_type(&mut self, field: SelectableKey) -> TypeScriptType {
+        self.0.insert(ImportedName::OutputType(field));
+        TypeScriptType::reference(output_type_name(field).as_str())
+    }
+
+    /// `typeof <E>__<f>__constructed_field.<function><args>`
+    pub(crate) fn constructed_field_function(
+        &mut self,
+        field: SelectableKey,
+        function: &str,
+        args: Vec<TypeScriptType>,
+    ) -> TypeScriptType {
+        self.0.insert(ImportedName::ConstructedField(field));
+        TypeScriptType::typeof_query(constructed_field_name(field).as_str(), &[function], args)
+    }
+
     /// `typeof resolver`, where `resolver` is the function of `field`, imported as a type.
     pub(crate) fn resolver_type(&mut self, field: SelectableKey) -> TypeScriptType {
         self.0.insert(ImportedName::ResolverType(field));
@@ -89,8 +117,8 @@ impl ModuleImports {
     /// Statements from packages come first and statements from relative modules after, and each
     /// group is in byte order of the specifier. For one specifier, `import type` comes before
     /// `import`, a default import comes before the named imports, and the named imports are in
-    /// byte order of their local names. Returns `Err` when an imported field has no exported
-    /// const, or when no relative path leads from the artifact folder to a source file.
+    /// byte order of their local names. Returns `Err` when an imported entity or field has no
+    /// exported const, or when no relative path leads from the artifact folder to a source file.
     pub(crate) fn statements<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
@@ -186,13 +214,19 @@ fn imported_binding<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
+    let artifact = |key: SelectableKey, stem: &str| {
+        relative_module(importer, artifact_module(key, stem).as_str())
+    };
+    let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
+        from,
+        kind: ImportKind::Type,
+        binding: Binding::Named(specifier),
+    };
     match name {
-        ImportedName::RuntimeType(name) => ImportedBinding {
-            from: ImportedModule::Package(RUNTIME),
-            kind: ImportKind::Type,
-            binding: Binding::Named(ImportSpecifier::plain(name.as_str())),
-        }
-        .wrap_ok(),
+        ImportedName::RuntimeType(name) => named_type(
+            ImportedModule::Package(RUNTIME),
+            ImportSpecifier::plain(name.as_str()),
+        ),
         ImportedName::Resolver(key) => {
             let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
             ImportedBinding {
@@ -203,41 +237,54 @@ where
                     resolver_alias(key),
                 )),
             }
-            .wrap_ok()
         }
         ImportedName::ResolverType(key) => {
             let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
-            ImportedBinding {
-                from: source_module(db, importer, export.path)?,
-                kind: ImportKind::Type,
-                binding: Binding::Named(ImportSpecifier::renamed(
-                    export.name.lookup(),
-                    RESOLVER.to_owned(),
-                )),
-            }
-            .wrap_ok()
+            named_type(
+                source_module(db, importer, export.path)?,
+                ImportSpecifier::renamed(export.name.lookup(), RESOLVER.to_owned()),
+            )
         }
+        ImportedName::EntityType(entity) => {
+            let export = entity_export(db, client, entity).clone_err()?;
+            named_type(
+                source_module(db, importer, export.path)?,
+                ImportSpecifier::renamed(export.name.lookup(), entity_alias(entity)),
+            )
+        }
+        ImportedName::OutputType(key) => named_type(
+            artifact(key, OUTPUT_TYPE),
+            ImportSpecifier::plain(output_type_name(key).as_str()),
+        ),
+        ImportedName::ConstructedField(key) => named_type(
+            artifact(key, OUTPUT_TYPE),
+            ImportSpecifier::plain(constructed_field_name(key).as_str()),
+        ),
         ImportedName::RecordPlan(file) => ImportedBinding {
             from: relative_module(importer, record_plan_module_path(file).as_str()),
             kind: ImportKind::Value,
             binding: Binding::Default(record_plan_alias(file)),
-        }
-        .wrap_ok(),
+        },
     }
+    .wrap_ok()
 }
 
 /// Returns the specifier with which the module at `importer` imports the module at `target`.
-/// `target` is a path from the artifact folder without an extension. The specifier is one `..`
-/// for each folder between the artifact folder and `importer`, followed by `target`.
+/// `target` is a path from the artifact folder without an extension. A module in the folder of
+/// `importer` gets `./<file>`. Any other module gets one `..` for each folder between the
+/// artifact folder and `importer`, followed by `target`.
 fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
-    let from_importer = importer
-        .0
-        .split('/')
-        .skip(1)
-        .map(|_| "..")
-        .chain(std::iter::once(target))
-        .collect::<Vec<_>>()
-        .join("/");
+    let importer_folder = importer.0.rsplit_once('/').map(|(folder, _)| folder);
+    let from_importer = match target.rsplit_once('/') {
+        Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
+        Some(_) | None => importer_folder
+            .into_iter()
+            .flat_map(|folder| folder.split('/'))
+            .map(|_| "..")
+            .chain(std::iter::once(target))
+            .collect::<Vec<_>>()
+            .join("/"),
+    };
     ImportedModule::Relative(if from_importer.starts_with("../") {
         from_importer
     } else {

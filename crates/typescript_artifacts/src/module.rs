@@ -101,6 +101,8 @@ pub(crate) enum TypeScriptType {
     Function(Box<FunctionType>),
     /// `A | B`
     Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`
+    Object(Vec<ReadonlyProperty>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
@@ -112,6 +114,8 @@ pub(crate) enum TypeScriptKeyword {
     String,
     Any,
     Null,
+    Unknown,
+    Never,
     Object,
 }
 
@@ -127,6 +131,12 @@ pub(crate) struct FunctionType {
     pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReadonlyProperty {
+    pub name: String,
+    pub type_: TypeScriptType,
 }
 
 /// `typeof <first>.<rest...><args>`

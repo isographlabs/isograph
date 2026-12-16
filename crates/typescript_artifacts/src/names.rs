@@ -15,8 +15,13 @@ pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 
+pub(crate) const PARAM_TYPE: &str = "param_type";
 pub(crate) const OUTPUT_TYPE: &str = "output_type";
 pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
+
+pub(crate) fn param_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__param", key.entity, key.selectable)
+}
 
 pub(crate) fn output_type_name(key: SelectableKey) -> String {
     format!("{}__{}__output_type", key.entity, key.selectable)
@@ -28,6 +33,10 @@ pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
 
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     format!("{}__{}__resolver", key.entity, key.selectable)
+}
+
+pub(crate) fn entity_alias(name: EntityName) -> String {
+    format!("{name}__entity")
 }
 
 pub(crate) fn field_folder(key: SelectableKey) -> String {
@@ -122,4 +131,10 @@ pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
 
 pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
     format!("{}__record_plan__{:016x}", file.entity, file.hash)
+}
+
+/// Returns the path of the artifact `<stem>.ts` of `key`, relative to the artifact folder and
+/// without the `.ts` extension.
+pub(crate) fn artifact_module(key: SelectableKey, stem: &str) -> String {
+    format!("{}/{stem}", field_folder(key))
 }
