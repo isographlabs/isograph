@@ -541,8 +541,8 @@ mod tests {
 
     #[test]
     fn an_entity_that_no_source_file_defines_is_undefined() {
-        for files in [vec![], vec![("src/a.ts", KINDS)]] {
-            let db = db_with(&files);
+        for files in [vec![], ("src/a.ts", KINDS).wrap_vec()] {
+            let db = db_with(files.reference());
             assert_eq!(
                 entity_definitions(db.reference(), CLIENT, "Missing".intern().to()),
                 DefinitionsError::Undefined.wrap_err(),
@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn an_entity_that_more_than_one_declaration_defines_is_duplicated() {
         for files in [
-            vec![("src/a.ts", "iso(`entity Query`) iso(`entity Query`)")],
+            ("src/a.ts", "iso(`entity Query`) iso(`entity Query`)").wrap_vec(),
             vec![("src/a.ts", KINDS), ("src/b.ts", "iso(`entity Query`)")],
             vec![
                 ("src/a.ts", KINDS),
@@ -562,7 +562,7 @@ mod tests {
                 ("src/c.ts", KINDS),
             ],
         ] {
-            let db = db_with(&files);
+            let db = db_with(files.reference());
             assert_eq!(
                 entity_definitions(db.reference(), CLIENT, "Query".intern().to()),
                 DefinitionsError::Duplicated.wrap_err(),
@@ -573,8 +573,8 @@ mod tests {
 
     #[test]
     fn a_selectable_that_no_source_file_defines_is_undefined() {
-        for files in [vec![], vec![("src/a.ts", KINDS)]] {
-            let db = db_with(&files);
+        for files in [vec![], ("src/a.ts", KINDS).wrap_vec()] {
+            let db = db_with(files.reference());
             let key = key("Query", "missing");
             assert_eq!(
                 selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
@@ -601,10 +601,11 @@ mod tests {
     #[test]
     fn a_selectable_that_more_than_one_declaration_defines_is_duplicated() {
         for files in [
-            vec![(
+            (
                 "src/a.ts",
                 "iso(`field Query.plain`) iso(`field Query.plain`)",
-            )],
+            )
+                .wrap_vec(),
             vec![
                 ("src/a.ts", KINDS),
                 ("src/b.ts", "iso(`field Query.plain`)"),
@@ -615,7 +616,7 @@ mod tests {
                 ("src/c.ts", KINDS),
             ],
         ] {
-            let db = db_with(&files);
+            let db = db_with(files.reference());
             let key = key("Query", "plain");
             assert_eq!(
                 selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
@@ -630,11 +631,14 @@ mod tests {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
         let entities = declared_entity_names(db.reference(), CLIENT);
         for entity in ["Query", "President", "String", "Int", "Name"] {
-            assert!(entities.contains(&entity.intern().to()), "{entity}");
+            assert!(
+                entities.contains(entity.intern().to::<EntityName>().reference()),
+                "{entity}"
+            );
         }
         let fields = declared_field_keys(db.reference(), CLIENT);
         for field in [key("Query", "HomePage"), key("String", "uppercase")] {
-            assert!(fields.contains(&field), "{field}");
+            assert!(fields.contains(field.reference()), "{field}");
         }
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),

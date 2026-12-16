@@ -84,10 +84,12 @@ pub fn file_contents<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<String> {
-    match db.try_get(EditorBuffer::id_for_key(&EditorBufferKey { client, path })) {
+    match db.try_get(EditorBuffer::id_for_key(
+        EditorBufferKey { client, path }.reference(),
+    )) {
         Some(editor_buffer) => editor_buffer.contents.clone().wrap_some(),
         None => db
-            .try_get(DiskFile::id_for_key(&path))
+            .try_get(DiskFile::id_for_key(path.reference()))
             .map(|disk_file| disk_file.contents.clone()),
     }
 }
@@ -147,7 +149,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
                 .get_source_path_map()
                 .untracked()
                 .editor_buffers
-                .contains(&key)
+                .contains(key.reference())
         {
             self.get_source_path_map_mut()
                 .tracked()
@@ -158,7 +160,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .get_editor_buffer_map()
             .untracked()
             .0
-            .contains_key(&key)
+            .contains_key(key.reference())
         {
             return;
         }
@@ -174,23 +176,26 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .get_source_path_map()
             .untracked()
             .editor_buffers
-            .contains(&key)
+            .contains(key.reference())
         {
             self.get_source_path_map_mut()
                 .tracked()
                 .editor_buffers
-                .remove(&key);
+                .remove(key.reference());
         }
         let Some(editor_buffer_id) = self
             .get_editor_buffer_map()
             .untracked()
             .0
-            .get(&key)
+            .get(key.reference())
             .copied()
         else {
             return;
         };
-        self.get_editor_buffer_map_mut().tracked().0.remove(&key);
+        self.get_editor_buffer_map_mut()
+            .tracked()
+            .0
+            .remove(key.reference());
         self.remove(editor_buffer_id);
     }
 
@@ -254,18 +259,35 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .0
             .insert(path, source_id);
         if matches!(membership.source_file, IncludeFile::Include)
-            && !self.get_source_path_map().untracked().disk.contains(&path)
+            && !self
+                .get_source_path_map()
+                .untracked()
+                .disk
+                .contains(path.reference())
         {
             self.get_source_path_map_mut().tracked().disk.insert(path);
         }
     }
 
     pub fn remove_disk_file(&mut self, path: RelativePathToSourceFile) {
-        if let Some(source_id) = self.get_disk_file_map_mut().tracked().0.remove(&path) {
+        if let Some(source_id) = self
+            .get_disk_file_map_mut()
+            .tracked()
+            .0
+            .remove(path.reference())
+        {
             self.remove(source_id);
         }
-        if self.get_source_path_map().untracked().disk.contains(&path) {
-            self.get_source_path_map_mut().tracked().disk.remove(&path);
+        if self
+            .get_source_path_map()
+            .untracked()
+            .disk
+            .contains(path.reference())
+        {
+            self.get_source_path_map_mut()
+                .tracked()
+                .disk
+                .remove(path.reference());
         }
     }
 

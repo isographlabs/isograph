@@ -84,7 +84,7 @@ mod tests {
     }
 
     fn wrapper_of_to(to: &str) -> Option<Wrapper<EntityName>> {
-        let parsed = parse_iso_literal(&format!("field Pet.owner to {to} {{ id }}"));
+        let parsed = parse_iso_literal(format!("field Pet.owner to {to} {{ id }}").reference());
         let Ok(IsoLiteralItem::Selectable(declaration)) = parsed
             .item
             .as_ref()

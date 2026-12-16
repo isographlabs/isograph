@@ -7,6 +7,7 @@ use dprint_plugin_typescript::configuration::{
 };
 use dprint_plugin_typescript::{FormatTextOptions, format_text};
 use isograph_compiler::ArtifactPath;
+use prelude::Postfix;
 
 /// These settings mirror the repo's `.prettierrc.json`.
 pub(crate) fn configuration() -> Configuration {
@@ -34,7 +35,7 @@ pub(crate) fn formatted(
     format_text(FormatTextOptions {
         path: Path::new(path.0.as_str()),
         extension: None,
-        text: text.as_str().into(),
+        text: text.as_str().to(),
         config: configuration,
         external_formatter: None,
         arena_pool: None,
