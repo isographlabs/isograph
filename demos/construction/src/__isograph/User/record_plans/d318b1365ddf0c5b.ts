@@ -56,16 +56,6 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 0,
       },
       {
-        alias: 'name' as SelectionName,
-        valueIndex: 2,
-      },
-    ],
-    [
-      {
-        alias: 'email' as SelectionName,
-        valueIndex: 0,
-      },
-      {
         alias: 'fullName' as SelectionName,
         valueIndex: 1,
       },
@@ -80,6 +70,16 @@ export default (): NestedPlan => (recordPlan ??= {
       {
         alias: 'bestFriend' as SelectionName,
         valueIndex: 5,
+      },
+    ],
+    [
+      {
+        alias: 'email' as SelectionName,
+        valueIndex: 0,
+      },
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 2,
       },
     ],
   ],

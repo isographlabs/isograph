@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
@@ -67,7 +67,7 @@ pub struct ToStep {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
     pub entity: EntityName,
-    /// Each once, in the order in which the walk first meets them under the field.
+    /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
     pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet>>,
 }
 
@@ -477,7 +477,7 @@ enum Selected<'db> {
 struct ToSelected<'db> {
     target: EntityName,
     selected_without_selection_set: bool,
-    nested_selection_sets: Vec<&'db ReaderSelectionSet>,
+    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet>,
 }
 
 impl<'db> Selected<'db> {
@@ -510,9 +510,7 @@ impl<'db> ToSelected<'db> {
         match nested_selection_set {
             None => self.selected_without_selection_set = true,
             Some(nested_selection_set) => {
-                if !self.nested_selection_sets.contains(&nested_selection_set) {
-                    self.nested_selection_sets.push(nested_selection_set);
-                }
+                self.nested_selection_sets.insert(nested_selection_set);
             }
         }
     }
@@ -1065,23 +1063,14 @@ mod tests {
     }
 
     #[test]
-    fn selection_sets_of_a_reader_and_of_a_field_under_one_field_are_in_the_order_the_walk_meets() {
+    fn the_selection_sets_under_one_field_are_sorted_when_the_walk_meets_them_in_another_order() {
         assert_eq!(
             selection_sets_under_best_friend(
-                "iso(`field Query.Reader { Card, bestFriend { name } }`)"
+                "iso(`field Query.Reader { A: bestFriend { name }, Card }`)"
             ),
             vec![
                 selections(vec![select("email", 0)]),
                 selections(vec![select("name", 1)]),
-            ]
-        );
-        assert_eq!(
-            selection_sets_under_best_friend(
-                "iso(`field Query.Reader { bestFriend { name }, Card }`)"
-            ),
-            vec![
-                selections(vec![select("name", 0)]),
-                selections(vec![select("email", 1)]),
             ]
         );
     }
@@ -1163,18 +1152,18 @@ mod tests {
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
             vec![
-                selections(vec![select("name", 0), select("email", 1)]),
-                selections(vec![select("email", 1), select("name", 0)]),
+                selections(vec![select("email", 0), select("name", 1)]),
+                selections(vec![select("name", 1), select("email", 0)]),
             ]
             .reference()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "A")).data,
-            selections(vec![select("user", 0)]).wrap_some()
+            selections(vec![select("user", 1)]).wrap_some()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "B")).data,
-            selections(vec![select("user", 1)]).wrap_some()
+            selections(vec![select("user", 0)]).wrap_some()
         );
     }
 
