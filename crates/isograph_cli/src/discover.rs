@@ -98,8 +98,48 @@ pub fn port_file(lock: &Path) -> PathBuf {
     lock.with_extension("port")
 }
 
-pub(crate) fn parse_port(text: &str) -> Option<u16> {
-    text.trim().parse::<NonZeroU16>().ok().map(NonZeroU16::get)
+/// The contents of the port file: the port of the daemon's LSP listener and the
+/// daemon's pid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PortFile {
+    pub port: NonZeroU16,
+    pub pid: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum WritePortFileError {
+    #[error("could not encode the port file: {0}")]
+    Encode(serde_json::Error),
+    #[error("could not write {}: {}", .0.path.display(), .0.source)]
+    Write(WritePort),
+    #[error("could not rename {} to the port file: {}", .0.path.display(), .0.source)]
+    Rename(WritePort),
+}
+
+#[derive(Debug)]
+pub(crate) struct WritePort {
+    pub path: PathBuf,
+    pub source: io::Error,
+}
+
+/// Replaces the file at `path` in one rename, so a reader sees the previous
+/// file or the whole new one. Only the holder of the instance lock writes the
+/// port file, so the temporary file's name is fixed.
+pub(crate) fn write_port_file(path: &Path, port_file: PortFile) -> Result<(), WritePortFileError> {
+    let text = serde_json::to_string(port_file.reference()).map_err(WritePortFileError::Encode)?;
+    let temporary = path.with_extension("port.tmp");
+    fs::write(temporary.reference(), text).map_err(|source| {
+        WritePortFileError::Write(WritePort {
+            path: temporary.clone(),
+            source,
+        })
+    })?;
+    fs::rename(temporary.reference(), path).map_err(|source| {
+        WritePortFileError::Rename(WritePort {
+            path: temporary,
+            source,
+        })
+    })
 }
 
 #[derive(Debug)]
@@ -118,8 +158,8 @@ pub(crate) struct Connect {
 pub(crate) enum PortError {
     #[error("the daemon has not recorded its port yet")]
     NoPort,
-    #[error("the daemon's port file is not a port")]
-    BadPort,
+    #[error("the daemon's port file is not valid: {0}")]
+    BadPort(serde_json::Error),
     #[error("could not read {}: {}", .0.path.display(), .0.source)]
     ReadPort(ReadPort),
     #[error("could not connect to 127.0.0.1:{}: {}", .0.port, .0.source)]
@@ -127,14 +167,14 @@ pub(crate) enum PortError {
 }
 
 pub(crate) fn connect_to_daemon(path: &Path) -> Result<TcpStream, PortError> {
-    let port = read_port(path)?;
+    let port = read_port(path)?.port.get();
     TcpStream::connect((Ipv4Addr::LOCALHOST, port))
         .map_err(|source| PortError::Connect(Connect { port, source }))
 }
 
-pub(crate) fn read_port(path: &Path) -> Result<u16, PortError> {
+pub(crate) fn read_port(path: &Path) -> Result<PortFile, PortError> {
     match fs::read_to_string(path) {
-        Ok(text) => parse_port(text.reference()).ok_or(PortError::BadPort),
+        Ok(text) => serde_json::from_str(text.reference()).map_err(PortError::BadPort),
         Err(source) if source.kind() == io::ErrorKind::NotFound => PortError::NoPort.wrap_err(),
         Err(source) => PortError::ReadPort(ReadPort {
             path: path.to_owned(),
@@ -386,6 +426,7 @@ fn run_js(executor: &Executor, path: &Path) -> Result<String, LoadError> {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU16;
     use std::path::Path;
 
     use prelude::Postfix;
@@ -736,32 +777,42 @@ mod tests {
         super::load_config(path.reference()).expect_err("truncated json is unparseable");
     }
 
-    #[test]
-    fn parse_port_reads_a_decimal_line() {
-        assert_eq!(super::parse_port("53124\n"), 53124.wrap_some());
+    fn read_port_of(text: &str) -> Result<super::PortFile, super::PortError> {
+        let dir = temp();
+        let path = dir.path().join("isograph.port");
+        write_file(path.reference(), text);
+        super::read_port(path.reference())
     }
 
     #[test]
-    fn parse_port_reads_digits_without_a_newline() {
-        assert_eq!(super::parse_port("53124"), 53124.wrap_some());
+    fn read_port_reads_what_write_port_file_wrote() {
+        let dir = temp();
+        let path = dir.path().join("isograph.port");
+        let written = super::PortFile {
+            port: NonZeroU16::new(53124).expect("53124 is not zero"),
+            pid: 7,
+        };
+        super::write_port_file(path.reference(), written).expect("the directory is writable");
+        assert_eq!(
+            super::read_port(path.reference()).expect("the file was written"),
+            written
+        );
     }
 
     #[test]
-    fn parse_port_of_empty_is_none() {
-        assert_eq!(super::parse_port(""), None);
-        assert_eq!(super::parse_port("\n"), None);
-    }
-
-    #[test]
-    fn parse_port_of_zero_is_none() {
-        assert_eq!(super::parse_port("0"), None);
-        assert_eq!(super::parse_port("0\n"), None);
-    }
-
-    #[test]
-    fn parse_port_of_garbage_is_none() {
-        assert_eq!(super::parse_port("abc"), None);
-        assert_eq!(super::parse_port("65536"), None);
-        assert_eq!(super::parse_port("127.0.0.1:53124"), None);
+    fn read_port_of_a_file_that_is_not_a_port_file_is_bad_port() {
+        for text in [
+            "",
+            "\n",
+            "53124\n",
+            r#"{"port":0,"pid":7}"#,
+            r#"{"port":65536,"pid":7}"#,
+            r#"{"port":53124}"#,
+        ] {
+            assert!(
+                matches!(read_port_of(text), Err(super::PortError::BadPort(_))),
+                "{text}"
+            );
+        }
     }
 }
