@@ -10,19 +10,19 @@ use swc_ecma_ast::{
     ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
     ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
     PropOrSpread, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
-    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsKeywordType,
-    TsKeywordTypeKind, TsLit, TsLitType, TsPropertySignature, TsQualifiedName, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, VarDecl, VarDeclKind, VarDeclarator,
+    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsPropertySignature, TsQualifiedName, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement,
+    TsTypeLit, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
 
 use crate::module::{
-    BooleanLiteral, DeclaredConst, Expression, Import, ImportClause, ImportKind, ThrowingFunction,
-    TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
-    TypedName,
+    BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 
 /// The text of `module`, two-space indented.
@@ -98,14 +98,14 @@ fn import(import: &Import) -> ModuleItem {
 
 fn module_item(item: &TypeScriptItem) -> ModuleItem {
     match item {
-        TypeScriptItem::TypeAlias(alias) => {
-            ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(type_alias(alias))))
-        }
         TypeScriptItem::ExportedTypeAlias(alias) => exported(Decl::TsTypeAlias(type_alias(alias))),
         TypeScriptItem::DeclaredConst(declared) => {
             ModuleItem::Stmt(Stmt::Decl(declared_const(declared)))
         }
         TypeScriptItem::ExportedDeclaredConst(declared) => exported(declared_const(declared)),
+        TypeScriptItem::ExportedFunctionOverload(signature) => {
+            exported(Decl::Fn(function_decl(signature, None)))
+        }
         TypeScriptItem::ExportedThrowingFunction(function) => throwing_function(function),
         TypeScriptItem::NullInitializedLet(name) => ModuleItem::Stmt(Stmt::Decl(Decl::Var(
             VarDecl {
@@ -146,7 +146,7 @@ fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
         span: DUMMY_SP,
         declare: false,
         id: ident(alias.name.as_str()),
-        type_params: type_param_decl(alias.type_params.as_slice()),
+        type_params: None,
         type_ann: ts_type(alias.aliased.reference()),
     }
     .boxed()
@@ -175,9 +175,38 @@ fn declared_const(declared: &DeclaredConst) -> Decl {
     )
 }
 
+/// `function <name><type_params>(<params>): <type>` followed by `body`, or followed by `;` when
+/// `body` is `None`.
+fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
+    FnDecl {
+        ident: ident(signature.name.as_str()),
+        declare: false,
+        function: Function {
+            params: signature
+                .params
+                .iter()
+                .map(|param| Param {
+                    span: DUMMY_SP,
+                    decorators: Vec::new(),
+                    pat: Pat::Ident(binding(param)),
+                })
+                .collect(),
+            decorators: Vec::new(),
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            body,
+            is_generator: false,
+            is_async: false,
+            type_params: type_param_decl(signature.type_params.as_slice()),
+            return_type: type_annotation(signature.return_type.reference()).wrap_some(),
+            this_param: None,
+        }
+        .boxed(),
+    }
+}
+
 /// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
 fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
-    let signature = function.signature.reference();
     let throw = Stmt::Throw(ThrowStmt {
         span: DUMMY_SP,
         arg: Expr::New(NewExpr {
@@ -194,38 +223,14 @@ fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
         })
         .boxed(),
     });
-    ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(ExportDecl {
-        span: DUMMY_SP,
-        decl: Decl::Fn(FnDecl {
-            ident: ident(signature.name.as_str()),
-            declare: false,
-            function: Function {
-                params: signature
-                    .params
-                    .iter()
-                    .map(|param| Param {
-                        span: DUMMY_SP,
-                        decorators: Vec::new(),
-                        pat: Pat::Ident(binding(param)),
-                    })
-                    .collect(),
-                decorators: Vec::new(),
-                span: DUMMY_SP,
-                ctxt: SyntaxContext::empty(),
-                body: FunctionBody {
-                    span: DUMMY_SP,
-                    stmts: throw.wrap_vec(),
-                }
-                .wrap_some(),
-                is_generator: false,
-                is_async: false,
-                type_params: None,
-                return_type: type_annotation(signature.return_type.reference()).wrap_some(),
-                this_param: None,
-            }
-            .boxed(),
-        }),
-    }))
+    exported(Decl::Fn(function_decl(
+        function.signature.reference(),
+        FunctionBody {
+            span: DUMMY_SP,
+            stmts: throw.wrap_vec(),
+        }
+        .wrap_some(),
+    )))
 }
 
 fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
@@ -234,7 +239,6 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             kind: match keyword {
                 TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
-                TypeScriptKeyword::Any => TsKeywordTypeKind::TsAnyKeyword,
                 TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
                 TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
                 TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
@@ -246,18 +250,16 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             type_name: TsEntityName::Ident(ident(reference.name.as_str())),
             type_params: type_args(reference.args.as_slice()),
         }),
-        TypeScriptType::Function(function) => {
-            TsType::TsFnOrConstructorType(TsFnOrConstructorType::TsFnType(TsFnType {
+        TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Str(string(text.as_str())),
+        }),
+        TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
+            TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
                 span: DUMMY_SP,
-                params: function
-                    .params
-                    .iter()
-                    .map(|param| TsFnParam::Ident(binding(param)))
-                    .collect(),
-                type_params: type_param_decl(function.type_params.as_slice()),
-                type_ann: type_annotation(function.return_type.reference()),
-            }))
-        }
+                types: types.iter().map(ts_type).collect(),
+            }),
+        ),
         TypeScriptType::Union(types) => {
             TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
                 span: DUMMY_SP,
@@ -440,10 +442,10 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
     .wrap_some()
 }
 
-fn binding(param: &TypedName) -> BindingIdent {
+fn binding(name: &TypedName) -> BindingIdent {
     BindingIdent {
-        id: ident(param.name.as_str()),
-        type_ann: type_annotation(param.type_.reference()).wrap_some(),
+        id: ident(name.name.as_str()),
+        type_ann: type_annotation(name.type_.reference()).wrap_some(),
     }
 }
 

@@ -43,8 +43,8 @@ pub use iso_literals::{
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, DefinitionsError, DuplicateSelectableError, Entity, LiteralContextOf,
-    Selectable, SelectableKind, declared_field_keys, entity_literal_context, entity_named,
-    entrypoint_keys, selectable_kind, selectable_named, selectables_for_entity,
+    Selectable, SelectableKind, declared_entity_names, declared_field_keys, entity_literal_context,
+    entity_named, entrypoint_keys, selectable_kind, selectable_named, selectables_for_entity,
     selection_set_target,
 };
 pub use selectable_for_path::{

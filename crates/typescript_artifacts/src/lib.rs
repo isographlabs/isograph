@@ -71,7 +71,7 @@ where
         .clone_err()?
         .iter()
         .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
-    std::iter::once(iso::iso_artifact(db))
+    std::iter::once(iso::iso_artifact(db, client))
         .chain(fields)
         .chain(entrypoints)
         .chain(record_plans)

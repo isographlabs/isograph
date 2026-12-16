@@ -40,14 +40,14 @@ pub(crate) struct ImportSpecifier {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptItem {
-    /// `type <name><params> = <type>;`
-    TypeAlias(TypeAlias),
-    /// `export type <name><params> = <type>;`
+    /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
     /// `declare const <name>: <type>;`
     DeclaredConst(DeclaredConst),
     /// `export declare const <name>: <type>;`
     ExportedDeclaredConst(DeclaredConst),
+    /// `export function <name><type_params>(<params>): <type>;`
+    ExportedFunctionOverload(FunctionSignature),
     /// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
     ExportedThrowingFunction(ThrowingFunction),
     /// `let <name>: <type> = null;`
@@ -59,12 +59,17 @@ pub(crate) enum TypeScriptItem {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
     pub name: String,
-    pub type_params: Vec<TypeParam>,
     pub aliased: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DeclaredConst {
+    pub name: String,
+    pub type_: TypeScriptType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypedName {
     pub name: String,
     pub type_: TypeScriptType,
 }
@@ -76,14 +81,9 @@ pub(crate) struct TypeParam(pub String);
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
     pub name: String,
+    pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypedName {
-    pub name: String,
-    pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,13 +92,15 @@ pub(crate) struct ThrowingFunction {
     pub message: String,
 }
 
-/// A TypeScript type.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
     /// `Name<Args>`, or `Name` with no arguments.
     Reference(TypeReference),
-    Function(Box<FunctionType>),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
     /// `A | B`
     Union(Vec<TypeScriptType>),
     /// `{ readonly <name>: <type>; ... }`
@@ -112,7 +114,6 @@ pub(crate) enum TypeScriptType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
     String,
-    Any,
     Null,
     Unknown,
     Never,
@@ -123,14 +124,6 @@ pub(crate) enum TypeScriptKeyword {
 pub(crate) struct TypeReference {
     pub name: String,
     pub args: Vec<TypeScriptType>,
-}
-
-/// `<params>(<params>) => <return>`
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FunctionType {
-    pub type_params: Vec<TypeParam>,
-    pub params: Vec<TypedName>,
-    pub return_type: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
