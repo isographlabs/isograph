@@ -135,16 +135,14 @@ fn gap(previous: Previous, role: IsographSemanticToken, lexeme: &str) -> Gap {
 fn space_after(role: IsographSemanticToken) -> bool {
     matches!(
         role,
-        IsographSemanticToken::Keyword
-            | IsographSemanticToken::Colon
-            | IsographSemanticToken::Equals
+        IsographSemanticToken::Keyword | IsographSemanticToken::Colon
     )
 }
 
 fn space_before(role: IsographSemanticToken, lexeme: &str) -> bool {
     matches!(
         role,
-        IsographSemanticToken::Keyword | IsographSemanticToken::Equals | IsographSemanticToken::At
+        IsographSemanticToken::Keyword | IsographSemanticToken::At
     ) || lexeme == "{"
 }
 

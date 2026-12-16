@@ -343,7 +343,6 @@ fn lsp_type_index(token: IsographSemanticToken) -> u32 {
         IsographSemanticToken::String | IsographSemanticToken::Description => STRING,
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
-        | IsographSemanticToken::Equals
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
@@ -1169,7 +1168,6 @@ mod tests {
         );
         assert_eq!(lsp_type_index(IsographSemanticToken::Period), OPERATOR);
         assert_eq!(lsp_type_index(IsographSemanticToken::Colon), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Equals), OPERATOR);
         assert_eq!(lsp_type_index(IsographSemanticToken::Parenthesis), OPERATOR);
         assert_eq!(lsp_type_index(IsographSemanticToken::Brace), OPERATOR);
         assert_eq!(lsp_type_index(IsographSemanticToken::Content), OPERATOR);

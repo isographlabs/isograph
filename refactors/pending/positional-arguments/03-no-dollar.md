@@ -1,6 +1,6 @@
 # Argument definitions and variables have no `$`
 
-This is change 3 of [../positional-arguments.md](../positional-arguments.md). It ships after [01-duplicate-argument-definitions.md](01-duplicate-argument-definitions.md) and [02-no-default-values.md](02-no-default-values.md), which it is written against. After it, a field declares `(size: Int!)`, a variable is a bare name, and `$` is not part of the language. Arguments keep their names in this change, so a selection is `Avatar(size: size)`.
+This is change 3 of [../positional-arguments.md](../positional-arguments.md). It ships after [01-duplicate-argument-definitions.md](01-duplicate-argument-definitions.md) and [02-no-default-values.md](../../past/positional-arguments/02-no-default-values.md), which it is written against. After it, a field declares `(size: Int!)`, a variable is a bare name, and `$` is not part of the language. Arguments keep their names in this change, so a selection is `Avatar(size: size)`.
 
 ## What this doc rests on
 
@@ -394,7 +394,7 @@ fn literal_argument_name_errors<'a>(
 - `ReaderSelection.arguments` holds the names of the arguments, which have no `$` today. The planner, the printer and the runtime do not change.
 - The Babel and swc transforms match `(entrypoint|field|pointer)`, the entity and the field with a regular expression that stops at `(`. Neither reads the list.
 - `vscode-extension` and `zed-extension` have no grammar and no highlighting query for iso literals. Their highlighting is the LSP's semantic tokens.
-- `docs-website/docs/design-docs/mental-model.md` changes as follows. In the paragraph that [02-no-default-values.md](02-no-default-values.md) rewrites, the two sentences "A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax." become "A selectable declaration writes it the same way: `field Query.HomePage(id: ID!)` defines `id` of type `ID`." In every other place of the file, `$id` becomes `id`: the two paragraphs that start with "`user(id: $id)` passes" and "`name` in `{ name }`", the two lines `field Query.HomePage($id: ID!) {` and `  user(id: $id) {` of the example, and the two paragraphs that start with "`Query.user` has argument definition" and "Selections inside `Query.HomePage`". The other pages of `docs-website` that show `$` document upstream Isograph and do not change.
+- `docs-website/docs/design-docs/mental-model.md` changes as follows. In the paragraph that [02-no-default-values.md](../../past/positional-arguments/02-no-default-values.md) rewrites, the two sentences "A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax." become "A selectable declaration writes it the same way: `field Query.HomePage(id: ID!)` defines `id` of type `ID`." In every other place of the file, `$id` becomes `id`: the two paragraphs that start with "`user(id: $id)` passes" and "`name` in `{ name }`", the two lines `field Query.HomePage($id: ID!) {` and `  user(id: $id) {` of the example, and the two paragraphs that start with "`Query.user` has argument definition" and "Selections inside `Query.HomePage`". The other pages of `docs-website` that show `$` document upstream Isograph and do not change.
 
 ## The demo
 

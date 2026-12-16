@@ -6,9 +6,8 @@ use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfi
 use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkedLevel, EntityNameWrapper, Expectation, Found,
-    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, NonConstantValue,
-    SelectableDeclarationPath, Slot, UnparsedChunkItems, VariableDeclarationOrUsage,
-    parse_name_colon, parse_non_constant_value, parse_variable_name,
+    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, SelectableDeclarationPath,
+    Slot, UnparsedChunkItems, VariableDeclarationOrUsage, parse_name_colon, parse_variable_name,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -27,9 +26,6 @@ pub struct VariableDeclaration {
     #[resolve_field]
     #[parent_variant(Variable)]
     pub type_: WithSpan<TypeAnnotation>,
-    #[resolve_field]
-    #[parent_variant(VariableDefault)]
-    pub default_value: Option<WithSpan<NonConstantValue>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -140,17 +136,7 @@ fn parse_variable_declaration(
         |cursor| parse_variable_name(cursor, Expectation::VariableDeclaration),
         parse_type_annotation,
     )?;
-    let default_value =
-        match cursor.consume_token_if(NonBracketTokenKind::Equals, IsographSemanticToken::Equals) {
-            Some(_) => parse_non_constant_value(cursor)?.wrap_some(),
-            None => None,
-        };
-    VariableDeclaration {
-        name,
-        type_,
-        default_value,
-    }
-    .wrap_ok()
+    VariableDeclaration { name, type_ }.wrap_ok()
 }
 
 enum NamedOrList {
