@@ -340,51 +340,7 @@ The core reports an argument of a client field or pointer selection that the fie
 
 ### 10. Argument value types (gap 3)
 
-```rust
-// from crates/isograph_compiler/src/host_language.rs
-pub trait NetworkProtocol: Sized + 'static {
-    /// The errors of `arguments`, passed by a selection of a `field` declaration whose
-    /// variables are `field_variables`, inside a declaration whose variables are `variables`.
-    fn field_argument_errors<TProfile: CompilationProfile<NetworkProtocol = Self>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        field_variables: Option<&WithSpan<VariableDeclarationList>>,
-        arguments: Option<&WithSpan<ArgumentList>>,
-        variables: Option<&WithSpan<VariableDeclarationList>>,
-    ) -> Vec<WithSpan<Self::ArgumentError>>;
-}
-```
-
-Both methods check each passed value against its expected type, upstream's `value_satisfies_type` (`isograph/crates/isograph_schema/src/validate_argument_types.rs:142-298`):
-
-- Variable: undefined (`:476`, "This variable is not defined: $x"); type mismatch (`:162`) by GraphQL's rule, upstream's `variable_type_satisfies_argument_type` (`:52-126`).
-- `null` for a non-null type (`:232`).
-- A literal against a scalar: an integer for `Int`, `Float`, `ID`; a string for `String`, `ID`; a boolean for `Boolean` (`:173-222`, message `:483-492`). An `Int` literal outside 32 bits is `IntegerOutOfRange` (spec 3.5.1). Delta: a custom scalar accepts every literal, because its literal coercion is defined by the server (spec 3.5); upstream rejects every literal for it. An enum accepts no literal: the iso grammar has none.
-- An input object: missing fields (`:338`), extra fields (`:439`), each field's value checked. Delta: a non-null field with a default is not missing (spec 5.6.4); upstream ignores defaults. One error per field, at the object (missing) or the entry name (extra).
-- A list type: a list literal's items are each checked against the item type (upstream checks them against the list type, `:439-447`, which is wrong); a non-list value is checked against the item type (input coercion, spec 3.11; upstream rejects it).
-
-```rust
-// from crates/graphql_network_protocol/src/argument_errors.rs
-pub enum GraphQLArgumentError {
-    // change 9's variants
-    #[error("This variable is not defined: ${0}")]
-    UndefinedVariable(VariableName),
-    #[error("Mismatched type. Received ${variable}, with type {variable_type}, expected {expected}.")]
-    VariableTypeMismatch(VariableTypeMismatch),
-    #[error("Expected input of type {expected}, found {literal}.")]
-    LiteralTypeMismatch(LiteralTypeMismatch),
-    #[error("Expected non null input of type {0}, found null")]
-    NullForNonNull(Box<VariableType>),
-    #[error("`{0}` is outside GraphQL's 32-bit `Int` range.")]
-    IntegerOutOfRange(i64),
-    #[error("`{entity}` requires the field `{field}`, and this object does not have it.")]
-    MissingInputField(InputFieldOf),
-    #[error("`{entity}` has no field `{field}`.")]
-    UnknownInputField(InputFieldOf),
-}
-```
-
-The expected and supplied types are the core's `VariableType` (the type grammar variable definitions already use), converted from the schema's `TypeAnnotation` in the protocol and from the iso `TypeAnnotation` by the core's now-public `variable_type`, and displayed by the protocol's `print_variable_type`. A variable whose type does not convert is not type checked. `LiteralKind` (`String`, `Integer`, `Boolean`, `Object`, `List`) displays as "a string literal" and so on. A type whose name the schema does not define is not checked here. Tests: one per rule and its degenerate case (empty object, empty list, a nullable variable into a nullable argument, `$x: Int` into `Int!`, a list of lists).
+[language/argument-type-checks.md](language/argument-type-checks.md) replaces this section.
 
 ### 11. `__typename` (gap 6)
 
@@ -396,13 +352,7 @@ Upstream: "The `id` field on `T` must have type `ID!`." under `on_invalid_id_typ
 
 ### 13. List arguments (gap 8)
 
-Upstream has `NonConstantValue::List` and panics when printing or aliasing it (`isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:86`). Query-generation.md's open decision 5 held an error because "the alias format is shared with the runtime"; it is not: the runtime reads `responseKey` from the AST (store.md, line 57) and builds store keys with `stableStringify`, which keeps array order. This change supports them.
-
-- `MergedValue::List(Vec<MergedValue>)`; `merged_value` builds it, each unparsed item `UnparsedArgument`; `ListArgument` is deleted. Alias chunk `a_<item chunks joined by _>_c`, parallel to the object's `o_..._c`; two keys with one alias remain `AliasCollision`.
-- `NormalizationValue::List(Vec<NormalizationValue>)`; the TypeScript printer writes `{ kind: "List", value: [..] }`; `ArgumentValue` in `libs/isograph-runtime/src/artifacts.ts` gains `{ readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> }`.
-- The GraphQL printer prints `[a, b]`.
-
-Tests: merging, substitution into a list, alias, printing, the normalization AST, and an empty list.
+[language/argument-type-checks.md](language/argument-type-checks.md) replaces this section.
 
 ## Open decisions
 
