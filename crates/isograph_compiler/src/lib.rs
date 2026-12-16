@@ -55,6 +55,6 @@ pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
     MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
     UnknownFieldArgument, UnknownSelectableError, UnparsedTargetTypeError, ValidationError,
-    VariableTypeMismatch, iso_literal_validation_errors_in_file,
+    iso_literal_validation_errors_in_file,
 };
 pub use variable_type::{NonNullVariableType, VariableType};
