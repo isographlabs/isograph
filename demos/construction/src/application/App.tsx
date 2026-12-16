@@ -1,5 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useLayoutEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import type { Component, PageProps } from './component';
@@ -57,8 +57,10 @@ export function App() {
   // Constructs the entrypoint of what the app shows, which starts its first
   // request. When `showing` changes, React runs the cleanup before it
   // constructs the next entrypoint. The cleanup destroys every field that the
-  // entrypoint constructed and cancels each request still in flight.
-  useEffect(() => {
+  // entrypoint constructed and cancels each request still in flight. A layout
+  // effect runs before the browser paints, so the view is never painted
+  // empty between two pages.
+  useLayoutEffect(() => {
     const [Page, cleanup] = constructPage[showing.view](showing.number);
     setConstructed({ showing, Page });
     return cleanup;
