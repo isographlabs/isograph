@@ -1,4 +1,5 @@
-//! These tests run the built `isograph` binary with `HOME` set to a temporary directory, so each daemon's lock and log are private to one test.
+//! These tests run the built `isograph` binary with `HOME` set to a temporary
+//! directory, so each daemon's lock and log are private to one test.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -859,7 +860,8 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         "export const HomeTest = iso(`entrypoint Query.HomeTest`)\n",
     )
     .expect("a test can write Home.test.ts");
-    // The daemon logs Later.ts after it handles the two files written before it.
+    // The daemon logs Later.ts after it handles the two files written before
+    // it.
     std::fs::write(
         src.join("Later.ts"),
         "export const Later = iso(`entrypoint Query.Later`)\n",

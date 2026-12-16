@@ -224,8 +224,8 @@ enum StartSessionError {
     ReceiveClientId(#[from] crossbeam::channel::RecvError),
 }
 
-/// Runs the initialize handshake, sends `Started` to the event loop, and returns the `ClientId`
-/// that `handle` assigns.
+/// Runs the initialize handshake, sends `Started` to the event loop, and
+/// returns the `ClientId` that `handle` assigns.
 fn start_session(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
@@ -299,8 +299,8 @@ enum InitializeError {
     ExpectedInitialized(Box<Message>),
 }
 
-/// Waits for `initialize`, answers it with `capabilities`, waits for `initialized`, and returns
-/// the initialize params.
+/// Waits for `initialize`, answers it with `capabilities`, waits for
+/// `initialized`, and returns the initialize params.
 fn initialize(
     connection: &lsp_server::Connection,
     capabilities: serde_json::Value,
@@ -329,8 +329,9 @@ fn initialize(
     }
 }
 
-/// Returns the id and params of the `initialize` request. Each earlier request is answered
-/// with `ServerNotInitialized`, and each earlier notification other than `exit` is skipped.
+/// Returns the id and params of the `initialize` request. Each earlier request
+/// is answered with `ServerNotInitialized`, and each earlier notification other
+/// than `exit` is skipped.
 fn initialize_request(
     connection: &lsp_server::Connection,
 ) -> Result<(lsp_server::RequestId, serde_json::Value), InitializeError> {
@@ -423,8 +424,9 @@ mod tests {
     use crate::test_profile::TestProfile;
     use isograph_compiler::ClientId;
 
-    // Tests use a multi-thread runtime because `TcpStream::connect` and `Message::read` block.
-    // On a current-thread runtime they would stall `accept_loop`.
+    // Tests use a multi-thread runtime because `TcpStream::connect` and
+    // `Message::read` block. On a current-thread runtime they would stall
+    // `accept_loop`.
     async fn listen_for_events() -> (u16, UnboundedReceiver<IsographEvent>) {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
@@ -683,9 +685,9 @@ mod tests {
         }
     }
 
-    /// Sends `event` with `notify` on a new connection, then awaits that connection's `Started`
-    /// and its notification on `event_rx`. The event loop receives `event` before any event
-    /// that a later connection sends.
+    /// Sends `event` with `notify` on a new connection, then awaits that
+    /// connection's `Started` and its notification on `event_rx`. The event
+    /// loop receives `event` before any event that a later connection sends.
     async fn notify_and_await(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,
@@ -991,8 +993,8 @@ mod tests {
         assert_eq!(take_gone(&mut event_rx).await, second);
     }
 
-    /// Sends `HelloWorld` with `notify` on a new connection, assigns the connection `client`,
-    /// and awaits its `HelloWorld` and its `Gone`.
+    /// Sends `HelloWorld` with `notify` on a new connection, assigns the
+    /// connection `client`, and awaits its `HelloWorld` and its `Gone`.
     async fn hello_world_on_a_new_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,
@@ -1430,8 +1432,9 @@ mod tests {
         drop(reader);
     }
 
-    /// Returns the next event after a second connection initializes. That event is the second
-    /// connection's `Started`, unless an earlier connection sent an event first.
+    /// Returns the next event after a second connection initializes. That event
+    /// is the second connection's `Started`, unless an earlier connection sent
+    /// an event first.
     async fn first_event_after_a_second_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,

@@ -134,8 +134,8 @@ pub struct ParsedIsoLiteral {
 pub enum UnparsedIsoLiteral {
     /// The literal has no token other than line breaks.
     Empty,
-    /// The tokens that the failed parse did not read, or every token of the literal when the
-    /// parse read them all.
+    /// The tokens that the failed parse did not read, or every token of the
+    /// literal when the parse read them all.
     Tokens(UnparsedChunkItems),
 }
 
@@ -169,8 +169,8 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     }
 }
 
-/// `span` is relative to the start of the literal. Returns `None` for an empty or
-/// whitespace-only literal.
+/// `span` is relative to the start of the literal. Returns `None` for an empty
+/// or whitespace-only literal.
 pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographResolutionNode<'_>> {
     match parsed.item.reference() {
         Ok(parse) => parse.resolve((), span).wrap_some(),

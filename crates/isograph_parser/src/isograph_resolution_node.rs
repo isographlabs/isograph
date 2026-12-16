@@ -14,8 +14,8 @@ use crate::{
     VariableNameWrapperPath, VariableUsePath,
 };
 
-/// The node that a position resolves to. A position inside an unparsed region resolves to a
-/// node of the chunk tree.
+/// The node that a position resolves to. A position inside an unparsed region
+/// resolves to a node of the chunk tree.
 #[derive(Debug, derive_more::From, strum::Display)]
 pub enum IsographResolutionNode<'a> {
     #[from]
@@ -30,9 +30,9 @@ pub enum IsographResolutionNode<'a> {
     SelectableNameWrapper(SelectableNameWrapperPath<'a>),
     UnparsedChunkItems(UnparsedChunkItemsPath<'a>),
     ChunkedLevel(ChunkedLevelPath<'a>),
-    /// A span resolves to the group when it contains a bracket of the group and part of the
-    /// interior, such as `{ ba` in `foo { bar }`. A one-character span never resolves to the
-    /// group.
+    /// A span resolves to the group when it contains a bracket of the group and
+    /// part of the interior, such as `{ ba` in `foo { bar }`. A one-character
+    /// span never resolves to the group.
     ChunkedGroup(ChunkedGroupPath<'a>),
     Chunk(ChunkPath<'a>),
     ChunkSeparator(ChunkSeparatorPath<'a>),

@@ -13,8 +13,8 @@ pub struct LineIndex {
     len: u32,
 }
 
-/// `start` is the offset of the first byte of the line terminator, and `after` is the offset
-/// of the first byte of the next line.
+/// `start` is the offset of the first byte of the line terminator, and `after`
+/// is the offset of the first byte of the next line.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct LineBreak {
     pub(crate) start: u32,
@@ -46,8 +46,8 @@ impl LineIndex {
         }
     }
 
-    /// Returns the 0-based line of `offset`, and the number of UTF-16 code units from the start
-    /// of that line to `offset`.
+    /// Returns the 0-based line of `offset`, and the number of UTF-16 code
+    /// units from the start of that line to `offset`.
     pub fn position(&self, offset: u32) -> lsp_types::Position {
         let line = self
             .breaks
@@ -79,8 +79,9 @@ impl LineIndex {
         }
     }
 
-    /// Returns `None` when the line is past the last line, when the column is past the end of
-    /// the line, or when the column falls between the two code units of a surrogate pair.
+    /// Returns `None` when the line is past the last line, when the column is
+    /// past the end of the line, or when the column falls between the two code
+    /// units of a surrogate pair.
     pub fn byte_offset(&self, position: lsp_types::Position) -> Option<u32> {
         let line = position.line as usize;
         let line_start = match line {
@@ -140,8 +141,8 @@ pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
     line_index(db, client, path).as_ref()?.byte_offset(position)
 }
 
-/// Counts `\n`, `\r` and `\r\n` as one line break each, as `IsographLangTokenKind::LineBreak`
-/// does.
+/// Counts `\n`, `\r` and `\r\n` as one line break each, as
+/// `IsographLangTokenKind::LineBreak` does.
 fn line_breaks(text: &str) -> Vec<LineBreak> {
     let bytes = text.as_bytes();
     let mut index = 0usize;

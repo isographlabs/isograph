@@ -13,8 +13,8 @@ use crate::timer::TimerPayload;
 
 pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 
-/// The diagnostics last sent to one client. The map holds only the paths whose last
-/// notification had a non-empty list.
+/// The diagnostics last sent to one client. The map holds only the paths whose
+/// last notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PublishedDiagnostics(pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
 
@@ -26,7 +26,8 @@ enum PublishDiagnosticsError {
     Serialize(#[from] serde_json::Error),
 }
 
-/// Replaces the pending diagnostics timer with one that fires after `DIAGNOSTICS_DEBOUNCE`.
+/// Replaces the pending diagnostics timer with one that fires after
+/// `DIAGNOSTICS_DEBOUNCE`.
 pub(crate) fn arm_diagnostics_debounce<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -38,8 +39,8 @@ pub(crate) fn arm_diagnostics_debounce<TProfile: CompilationProfile>(
     IsographEffect::Timer(effect).wrap_vec()
 }
 
-/// Returns one effect for each live client that accepts diagnostics, with the diagnostics that
-/// changed for that client.
+/// Returns one effect for each live client that accepts diagnostics, with the
+/// diagnostics that changed for that client.
 pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -95,8 +96,8 @@ fn publish_to_client<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Returns the diagnostics of each source file that `client` has open, leaving out the files
-/// that have no diagnostics.
+/// Returns the diagnostics of each source file that `client` has open, leaving
+/// out the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -118,8 +119,8 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Returns each path whose `current` list differs from `published`, and an empty list for each
-/// published path that is absent from `current`.
+/// Returns each path whose `current` list differs from `published`, and an
+/// empty list for each published path that is absent from `current`.
 fn changed_diagnostics<'a>(
     published: &'a PublishedDiagnostics,
     current: &'a BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,

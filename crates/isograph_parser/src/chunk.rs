@@ -31,15 +31,16 @@ pub struct ChunkedRoot(
     pub Vec<WithSpan<ChunkContentItem>>,
 );
 
-/// The chunks of a group's interior, in order. Line breaks at the start of the interior are
-/// dropped. A comma with no item before it is reported as a `CommaWithoutItem` error and is
-/// not part of the level.
+/// The chunks of a group's interior, in order. Line breaks at the start of the
+/// interior are dropped. A comma with no item before it is reported as a
+/// `CommaWithoutItem` error and is not part of the level.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
 
-/// A maximal run of a level's items that contains no separator, and the separator that ends
-/// the run. Every chunk of a level except the last one has a separator.
+/// A maximal run of a level's items that contains no separator, and the
+/// separator that ends the run. Every chunk of a level except the last one has
+/// a separator.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedLevelPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Chunk {
@@ -69,8 +70,8 @@ pub struct ChunkedGroup {
     pub closing: WithSpan<CloseBracket>,
 }
 
-/// Line breaks and at most one comma, in source order. A position on any of these tokens
-/// resolves to the separator.
+/// Line breaks and at most one comma, in source order. A position on any of
+/// these tokens resolves to the separator.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkSeparator(pub NonEmpty<WithSpan<SeparatorToken>>);
@@ -81,7 +82,8 @@ pub enum SeparatorToken {
     LineBreak,
 }
 
-/// A position on the comma, or on the line breaks after it, resolves to the enclosing level.
+/// A position on the comma, or on the line breaks after it, resolves to the
+/// enclosing level.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 #[error("A comma with no item before it.")]
 pub struct CommaWithoutItem(pub Span);
@@ -179,10 +181,10 @@ pub struct UnparsedChunkItems(
     pub NonEmpty<WithSpan<ChunkContentItem>>,
 );
 
-/// Under a `*Slot` variant, the unparsed items are the leftover after a parsed item. Under
-/// `ListTypeAnnotation`, they are the leftover of a list type's interior, or the whole
-/// interior when it did not parse. Under every other variant, they are a chunk that did not
-/// parse.
+/// Under a `*Slot` variant, the unparsed items are the leftover after a parsed
+/// item. Under `ListTypeAnnotation`, they are the leftover of a list type's
+/// interior, or the whole interior when it did not parse. Under every other
+/// variant, they are a chunk that did not parse.
 #[derive(Debug, derive_more::From)]
 pub enum UnparsedChunkItemsParent<'a> {
     #[from(skip)]
@@ -227,8 +229,8 @@ pub struct Slot<T, E> {
     pub extra: Option<WithSpan<E>>,
 }
 
-/// Returns the item of every slot in source order, or the unparsed items of the first slot
-/// that did not parse.
+/// Returns the item of every slot in source order, or the unparsed items of the
+/// first slot that did not parse.
 pub fn every_item<T, E>(
     slots: &[WithSpan<Result<Slot<T, E>, E>>],
 ) -> Result<Vec<&WithSpan<T>>, &E> {
@@ -476,8 +478,8 @@ enum Absorbed {
     CommaWithoutItem(Span),
 }
 
-/// Returns `None` at the end of the level. A chunk's separator ends before a second comma, so
-/// that comma becomes the next `CommaWithoutItem`.
+/// Returns `None` at the end of the level. A chunk's separator ends before a
+/// second comma, so that comma becomes the next `CommaWithoutItem`.
 fn absorb_chunk(
     items: &mut LevelItems<'_>,
     errors: &mut Vec<CommaWithoutItem>,
@@ -569,8 +571,8 @@ fn as_content(
     }
 }
 
-/// Drops the line breaks after a comma that has no item before it. A further comma is left
-/// for the next `CommaWithoutItem`.
+/// Drops the line breaks after a comma that has no item before it. A further
+/// comma is left for the next `CommaWithoutItem`.
 fn drain_dropped_boundary(items: &mut LevelItems<'_>) {
     while let Some(peek) = items.peek() {
         if separator_of(peek.view()) != SeparatorToken::LineBreak.wrap_some() {
@@ -1219,9 +1221,10 @@ mod tests {
 
     #[test]
     fn an_empty_interior_resolves_to_the_interior_level() {
-        // In `foo {}`, every position in the interior is also the end of the opening brace
-        // or the start of the closing brace, so this test asks about the space in `foo { }`.
-        // That level has no chunks, so the position resolves to the level.
+        // In `foo {}`, every position in the interior is also the end of the
+        // opening brace or the start of the closing brace, so this test asks
+        // about the space in `foo { }`. That level has no chunks, so the
+        // position resolves to the level.
         let text = "foo { }";
         let tree = chunked(text);
         let space = Span::new(span_of(text, "{").end, span_of(text, "}").start);

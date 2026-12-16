@@ -76,7 +76,8 @@ pub struct EditorBuffer {
     pub contents: String,
 }
 
-/// Returns `client`'s editor buffer of `path` when there is one, and otherwise the file on disk.
+/// Returns `client`'s editor buffer of `path` when there is one, and otherwise
+/// the file on disk.
 #[memo]
 pub fn file_contents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -95,8 +96,8 @@ pub fn file_contents<TProfile: CompilationProfile>(
 pub struct CompilerConfig {
     /// The patterns are relative to the config file's directory.
     pub source_files: Vec<String>,
-    /// The folder is relative to the config file's directory. It is `None` when the config has
-    /// no `output_directory`.
+    /// The folder is relative to the config file's directory. It is `None` when
+    /// the config has no `output_directory`.
     pub artifact_folder: Option<RelativePathToArtifactFolder>,
 }
 
@@ -110,7 +111,8 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
         .ok_or_else(|| Diagnostic::new("The config has no `output_directory`.".to_owned(), None))
 }
 
-/// Returns the source file paths on disk and the paths of `client`'s editor buffers, sorted.
+/// Returns the source file paths on disk and the paths of `client`'s editor
+/// buffers, sorted.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

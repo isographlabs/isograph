@@ -77,8 +77,8 @@ pub struct ReaderSelectionSet(pub BTreeSet<ReaderSelection>);
 /// change of that order changes the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection {
-    /// The reader reads the value under this name, which is the selection's alias or else its
-    /// name.
+    /// The reader reads the value under this name, which is the selection's
+    /// alias or else its name.
     pub alias: SelectionName,
     pub name: SelectableName,
     pub arguments: Vec<ArgumentName>,

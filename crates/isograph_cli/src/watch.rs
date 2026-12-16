@@ -194,8 +194,8 @@ pub fn apply<TProfile: CompilationProfile>(
 #[derive(Clone)]
 pub(crate) struct ProjectGlobs {
     source_files: Globs,
-    /// This is `<output_directory>/__isograph`, or `__isograph` when the config has no
-    /// `output_directory`.
+    /// This is `<output_directory>/__isograph`, or `__isograph` when the config
+    /// has no `output_directory`.
     artifact_folder: PathBuf,
 }
 
@@ -242,8 +242,8 @@ impl ProjectGlobs {
     }
 }
 
-/// A list of include globs and `!` exclude globs, in which the last pattern that matches a path
-/// decides.
+/// A list of include globs and `!` exclude globs, in which the last pattern
+/// that matches a path decides.
 #[derive(Clone)]
 pub(crate) struct Globs {
     patterns: Vec<GlobPattern>,
@@ -576,8 +576,8 @@ enum ReadFileError {
     Unreadable(UnreadableFileError),
 }
 
-/// An I/O error other than `NotFound`, after which it is unknown whether a file exists at the
-/// path.
+/// An I/O error other than `NotFound`, after which it is unknown whether a file
+/// exists at the path.
 #[derive(Debug, thiserror::Error)]
 #[error("could not read {}: {error}", .path.display())]
 struct UnreadableFileError {
@@ -636,8 +636,9 @@ fn read_source_file<TProfile: CompilationProfile>(
     (path, contents).wrap_some().wrap_ok()
 }
 
-/// Returns the canonical path of `path`, or `path` itself when nothing exists there and `path`
-/// is absolute. Returns `None` when `path` is relative or not UTF-8.
+/// Returns the canonical path of `path`, or `path` itself when nothing exists
+/// there and `path` is absolute. Returns `None` when `path` is relative or not
+/// UTF-8.
 fn gone_path(path: &Path) -> Result<Option<PathBuf>, UnreadableFileError> {
     let path = match path.canonicalize() {
         Ok(path) => path.wrap_some(),
@@ -826,9 +827,9 @@ mod tests {
             }
         }
 
-        /// Returns the disk changes that `apply` sends for `events`, without handling them.
-        /// `apply` sends on an unbounded channel before it returns, so every change is already
-        /// queued.
+        /// Returns the disk changes that `apply` sends for `events`, without
+        /// handling them. `apply` sends on an unbounded channel before it
+        /// returns, so every change is already queued.
         fn posted(&mut self, events: Vec<super::SourceFileEvent>) -> Vec<DiskChanged> {
             apply::<InHostProfile>(
                 self.event_tx.reference(),

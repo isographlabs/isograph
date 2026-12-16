@@ -25,8 +25,9 @@ impl BracketDepth {
     }
 }
 
-/// Moves the cursor from a failed definition, which began at `start`, to the next token
-/// that starts a definition at the top level, or to the end of the file.
+/// Moves the cursor from a failed definition, which began at `start`, to the
+/// next token that starts a definition at the top level, or to the end of the
+/// file.
 pub(crate) fn skip_failed_definition(cursor: &mut TokenCursor<'_>, start: TokenIndex) {
     if cursor.position() == start {
         cursor.advance();

@@ -110,8 +110,8 @@ pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// Returns the literal whose interior contains `position`, and the span of the char under
-/// `position` relative to that interior.
+/// Returns the literal whose interior contains `position`, and the span of the
+/// char under `position` relative to that interior.
 pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

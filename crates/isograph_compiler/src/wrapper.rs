@@ -2,8 +2,8 @@ use common_lang_types::EntityName;
 use isograph_parser::{ListTypeAnnotation, TypeAnnotation, UnionVariant};
 use prelude::Postfix;
 
-/// A wrapper as defined in `mental-model.md`. `List` is `[W]` and `Union` is `W | ...`. A
-/// nullable `W` is `Union([W, Null])`.
+/// A wrapper as defined in `mental-model.md`. `List` is `[W]` and `Union` is
+/// `W | ...`. A nullable `W` is `Union([W, Null])`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Wrapper<T> {
     Inner(T),

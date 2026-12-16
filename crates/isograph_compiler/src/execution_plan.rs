@@ -52,18 +52,18 @@ pub enum ExecutionPlanStepTarget {
     To(ToStep),
 }
 
-/// The planner never builds a `ToStep` whose `selected_without_selection_set` is `false` and
-/// whose `nested` is `None`. It makes a step for a field only when some selection reads the
-/// field. If such a step were built, the runtime would call the field's function and append
-/// no value.
+/// The planner never builds a `ToStep` whose `selected_without_selection_set`
+/// is `false` and whose `nested` is `None`. It makes a step for a field only
+/// when some selection reads the field. If such a step were built, the runtime
+/// would call the field's function and append no value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToStep {
     pub selected_without_selection_set: bool,
     pub nested: Option<RecordPlanKey>,
 }
 
-/// The entity of a record and each distinct selection set that is read on the record. Two
-/// steps with equal keys have the same record plan.
+/// The entity of a record and each distinct selection set that is read on the
+/// record. Two steps with equal keys have the same record plan.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
     pub entity: EntityName,
@@ -89,8 +89,8 @@ pub struct PlanSelection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// Returns the plan of `entrypoint entity.selectable`. The last value of the plan is the value
-/// of the entrypoint's field.
+/// Returns the plan of `entrypoint entity.selectable`. The last value of the
+/// plan is the value of the entrypoint's field.
 #[memo]
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -110,9 +110,9 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     steps(db, step_order, positions.reference()).wrap_ok()
 }
 
-/// Inserts `key` into `step_order` after the fields that its declaration selection set selects,
-/// so that their steps run first. When `step_order` already has `key`, adds this selection to
-/// its entry.
+/// Inserts `key` into `step_order` after the fields that its declaration
+/// selection set selects, so that their steps run first. When `step_order`
+/// already has `key`, adds this selection to its entry.
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
@@ -150,8 +150,8 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     ().wrap_ok()
 }
 
-/// Returns the declaration of `key`, or `Err` when the field declares variables, which
-/// execution plans do not support yet.
+/// Returns the declaration of `key`, or `Err` when the field declares
+/// variables, which execution plans do not support yet.
 fn declared_field_without_variables<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -179,9 +179,9 @@ fn declared_field_without_variables<TProfile: CompilationProfile>(
     }
 }
 
-/// Returns the target and directive set of `field entity.selectable`. `Err` when the field is
-/// not defined exactly once, when the type after `to` did not parse, or when the directive
-/// list is not a directive set.
+/// Returns the target and directive set of `field entity.selectable`. `Err`
+/// when the field is not defined exactly once, when the type after `to` did not
+/// parse, or when the directive list is not a directive set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -212,14 +212,17 @@ pub fn declared_field<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns `Err` when the selection set of `field entity.selectable` selects that field,
-/// directly or through the selection sets of the fields that it selects.
+/// Returns `Err` when the selection set of `field entity.selectable` selects
+/// that field, directly or through the selection sets of the fields that it
+/// selects.
 ///
-/// This check is temporary. The plan in `refactors/pending/recursive-record-plans.md` replaces
-/// it. The walk keeps the set of fields it has entered and reports a field that selects itself
-/// on the same record. A step holds the key of the record plan below it, so a selection
-/// through a field with `to` may reach the same field. `field_does_not_select_itself`,
-/// `fields_selected_by` and `push_selected_fields` are then deleted.
+/// This check is temporary. The plan in
+/// `refactors/pending/recursive-record-plans.md` replaces it. The walk keeps
+/// the set of fields it has entered and reports a field that selects itself on
+/// the same record. A step holds the key of the record plan below it, so a
+/// selection through a field with `to` may reach the same field.
+/// `field_does_not_select_itself`, `fields_selected_by` and
+/// `push_selected_fields` are then deleted.
 #[memo]
 fn field_does_not_select_itself<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -253,8 +256,9 @@ fn field_does_not_select_itself<TProfile: CompilationProfile>(
     ().wrap_ok()
 }
 
-/// Returns each field in the selection set of `field entity.selectable` and in the selection
-/// sets nested in it under a field declared with `to`, without duplicates.
+/// Returns each field in the selection set of `field entity.selectable` and in
+/// the selection sets nested in it under a field declared with `to`, without
+/// duplicates.
 #[memo]
 fn fields_selected_by<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -303,8 +307,8 @@ fn push_selected_fields<TProfile: CompilationProfile>(
     })
 }
 
-/// Inserts each selection of `selection_set`, a selection set on `entity`, into `step_order` in
-/// order.
+/// Inserts each selection of `selection_set`, a selection set on `entity`, into
+/// `step_order` in order.
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
@@ -384,8 +388,9 @@ fn to_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, to: ToSelect
     }
 }
 
-/// Returns the plan for one record of the entity of `key`, and each selection set of `key`
-/// with its selections converted to indices into the values of that plan.
+/// Returns the plan for one record of the entity of `key`, and each selection
+/// set of `key` with its selections converted to indices into the values of
+/// that plan.
 #[memo]
 pub fn nested_record_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -423,10 +428,10 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns the key of each record plan that the plan of an entrypoint of `client` reaches,
-/// through any number of record plans. The keys have no duplicates and are in the order in
-/// which they are first reached. Returns `Err` when the plan of an entrypoint or a reached
-/// record plan is `Err`.
+/// Returns the key of each record plan that the plan of an entrypoint of
+/// `client` reaches, through any number of record plans. The keys have no
+/// duplicates and are in the order in which they are first reached. Returns
+/// `Err` when the plan of an entrypoint or a reached record plan is `Err`.
 #[memo]
 pub fn record_plan_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -452,7 +457,8 @@ pub fn record_plan_keys<TProfile: CompilationProfile>(
 }
 
 impl ExecutionPlan {
-    /// The key that each step of a field with a nested selection set holds, in step order.
+    /// The key that each step of a field with a nested selection set holds, in
+    /// step order.
     fn nested_keys(&self) -> impl Iterator<Item = &RecordPlanKey> {
         self.0
             .iter()
@@ -481,8 +487,8 @@ struct ToSelected<'db> {
 }
 
 impl<'db> Selected<'db> {
-    /// A selection set written under a field declared without `to` is not read. Such a
-    /// selection reads the one value of the field.
+    /// A selection set written under a field declared without `to` is not read.
+    /// Such a selection reads the one value of the field.
     fn first_selection(
         target: DeclaredFieldTarget,
         nested_selection_set: Option<&'db ReaderSelectionSet>,
@@ -515,9 +521,10 @@ impl<'db> ToSelected<'db> {
         }
     }
 
-    /// Returns one item for each value that running the field's step appends, in order. `None`
-    /// stands for the value of the field without a selection set, and `Some` stands for the
-    /// value read through that nested selection set.
+    /// Returns one item for each value that running the field's step appends,
+    /// in order. `None` stands for the value of the field without a selection
+    /// set, and `Some` stands for the value read through that nested selection
+    /// set.
     fn values(&self) -> impl Iterator<Item = Option<&'db ReaderSelectionSet>> + '_ {
         let without_selection_set = if self.selected_without_selection_set {
             None.wrap_some()
@@ -571,8 +578,8 @@ impl<'db> ValuePositions<'db> {
         )
     }
 
-    /// Converts `selection_set` to value indices. `selection_set` must be a selection set on
-    /// `entity` that the plan was built from.
+    /// Converts `selection_set` to value indices. `selection_set` must be a
+    /// selection set on `entity` that the plan was built from.
     fn plan_selection_set(
         &self,
         entity: EntityName,

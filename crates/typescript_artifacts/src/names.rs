@@ -1,5 +1,5 @@
-//! The artifacts take every name from this module, so that two files that refer to the same
-//! thing use the same name.
+//! The artifacts take every name from this module, so that two files that refer
+//! to the same thing use the same name.
 
 use common_lang_types::EntityName;
 use intern::Lookup;
@@ -60,7 +60,8 @@ pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanFile {
     pub entity: EntityName,
-    /// The first 8 bytes of the SHA-256 of the text of the key, most significant byte first.
+    /// The first 8 bytes of the SHA-256 of the text of the key, most
+    /// significant byte first.
     pub hash: u64,
 }
 
@@ -77,8 +78,8 @@ pub(crate) fn record_plan_file<TProfile: CompilationProfile>(
     }
 }
 
-/// The name of the entity of `key`, then each selection set of `key` on its own line. Two keys
-/// that are not equal have different texts.
+/// The name of the entity of `key`, then each selection set of `key` on its own
+/// line. Two keys that are not equal have different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
@@ -131,8 +132,8 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
     text.push('}');
 }
 
-/// The path is relative to the artifact folder and has no `.ts` extension. The name of the
-/// file is the hash as 16 hexadecimal digits.
+/// The path is relative to the artifact folder and has no `.ts` extension. The
+/// name of the file is the hash as 16 hexadecimal digits.
 pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
     format!("{}/record_plans/{:016x}", file.entity, file.hash)
 }

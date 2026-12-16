@@ -104,7 +104,8 @@ impl ModuleImports {
         TypeScriptType::generic(name.as_str(), args)
     }
 
-    /// The identifier of the default export of the `execution_plan.ts` of `entrypoint`.
+    /// The identifier of the default export of the `execution_plan.ts` of
+    /// `entrypoint`.
     pub(crate) fn execution_plan(&mut self, entrypoint: SelectableKey) -> Expression {
         self.0.insert(ImportedName::ExecutionPlan(entrypoint));
         Expression::Identifier(EXECUTION_PLAN.to_owned())
@@ -128,15 +129,15 @@ impl ModuleImports {
         TypeScriptType::reference(param_type_name(field).as_str())
     }
 
-    /// `typeof <name>`, where `<name>` is the default export of the `entrypoint.ts` of
-    /// `entrypoint`, imported as a type.
+    /// `typeof <name>`, where `<name>` is the default export of the
+    /// `entrypoint.ts` of `entrypoint`, imported as a type.
     pub(crate) fn entrypoint_type(&mut self, entrypoint: SelectableKey) -> TypeScriptType {
         self.0.insert(ImportedName::Entrypoint(entrypoint));
         TypeScriptType::typeof_query(entrypoint_import_name(entrypoint).as_str(), &[], Vec::new())
     }
 
-    /// `typeof <E>__entity`, where `<E>__entity` is the exported const of `entity`, imported as
-    /// a type.
+    /// `typeof <E>__entity`, where `<E>__entity` is the exported const of
+    /// `entity`, imported as a type.
     pub(crate) fn entity_type(&mut self, entity: EntityName) -> TypeScriptType {
         self.0.insert(ImportedName::EntityType(entity));
         TypeScriptType::typeof_query(entity_alias(entity).as_str(), &[], Vec::new())
@@ -159,16 +160,18 @@ impl ModuleImports {
         TypeScriptType::typeof_query(constructed_field_name(field).as_str(), &[function], args)
     }
 
-    /// `typeof resolver`, where `resolver` is the function of `field`, imported as a type.
+    /// `typeof resolver`, where `resolver` is the function of `field`, imported
+    /// as a type.
     pub(crate) fn resolver_type(&mut self, field: SelectableKey) -> TypeScriptType {
         self.0.insert(ImportedName::ResolverType(field));
         TypeScriptType::typeof_query(RESOLVER, &[], Vec::new())
     }
 
-    /// Statements from packages come first and statements from relative modules after, and each
-    /// group is in byte order of the specifier. For one specifier, `import type` comes before
-    /// `import`, a default import comes before the named imports, and the named imports are in
-    /// byte order of their local names.
+    /// Statements from packages come first and statements from relative modules
+    /// after, and each group is in byte order of the specifier. For one
+    /// specifier, `import type` comes before `import`, a default import comes
+    /// before the named imports, and the named imports are in byte order of
+    /// their local names.
     pub(crate) fn statements<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
@@ -228,8 +231,8 @@ impl ModuleImports {
     }
 }
 
-/// The derived `Ord` orders import statements. Packages come before relative modules, and the
-/// specifiers of one variant are in byte order.
+/// The derived `Ord` orders import statements. Packages come before relative
+/// modules, and the specifiers of one variant are in byte order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ImportedModule {
     Package(&'static str),
@@ -342,9 +345,10 @@ where
     .wrap_ok()
 }
 
-/// `target` is a path from the artifact folder, without an extension. A module in the folder of
-/// `importer` gets the specifier `./<file>`. Any other module gets one `..` for each folder
-/// between the artifact folder and `importer`, followed by `target`.
+/// `target` is a path from the artifact folder, without an extension. A module
+/// in the folder of `importer` gets the specifier `./<file>`. Any other module
+/// gets one `..` for each folder between the artifact folder and `importer`,
+/// followed by `target`.
 fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
     let importer_folder = importer.0.rsplit_once('/').map(|(folder, _)| folder);
     let from_importer = match target.rsplit_once('/') {

@@ -389,8 +389,8 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                     .with_span(nested.location),
                 )
                 .boxed(),
-                // The target type in the field's declaration did not parse, and the declaration
-                // already has an error for that.
+                // The target type in the field's declaration did not parse, and
+                // the declaration already has an error for that.
                 (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
                 (Some(nested), Some(Ok(target))) => {
                     selection_set_errors(db, client, variables, nested, target)
@@ -406,8 +406,8 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// The result is empty when `target` is not defined, because the declaration that names
-/// `target` reports that error.
+/// The result is empty when `target` is not defined, because the declaration
+/// that names `target` reports that error.
 fn selection_set_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -493,8 +493,9 @@ impl Scope {
     }
 }
 
-/// `field_variables` are the variables of the field that receives `arguments`, and `variables`
-/// are the variables of the declaration that contains the selection.
+/// `field_variables` are the variables of the field that receives `arguments`,
+/// and `variables` are the variables of the declaration that contains the
+/// selection.
 fn argument_value_errors(
     field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
@@ -540,8 +541,8 @@ fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> 
     }
 }
 
-/// String, integer, boolean and object literals have no errors, because no rule says which
-/// entity such a literal belongs to.
+/// String, integer, boolean and object literals have no errors, because no rule
+/// says which entity such a literal belongs to.
 fn value_errors<'a>(
     scope: &'a Scope,
     value: &'a WithSpan<NonConstantValue>,
@@ -602,8 +603,8 @@ fn value_errors<'a>(
     }
 }
 
-/// The variables are in declaration order. The result is empty when an argument of `selection`
-/// did not parse.
+/// The variables are in declaration order. The result is empty when an argument
+/// of `selection` did not parse.
 fn missing_field_arguments<'a>(
     field: SelectableKey,
     declaration: &'a SelectableDeclaration,

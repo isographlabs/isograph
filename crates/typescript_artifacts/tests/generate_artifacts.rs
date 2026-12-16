@@ -81,8 +81,8 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .expect("the test generated this artifact")
 }
 
-/// Assertions compare text without whitespace so that they do not depend on where the
-/// formatter breaks lines.
+/// Assertions compare text without whitespace so that they do not depend on
+/// where the formatter breaks lines.
 fn without_whitespace(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }

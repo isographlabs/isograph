@@ -41,7 +41,8 @@ pub struct ObjectField {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IntegerValue(pub i64);
 
-/// Spec 2.10.2 `FloatValue`. The value is stored as its bits so that the tree can be `Eq`.
+/// Spec 2.10.2 `FloatValue`. The value is stored as its bits so that the tree
+/// can be `Eq`.
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub struct FloatValue(u64);
 
