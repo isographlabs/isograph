@@ -68,7 +68,7 @@ fn publish_to_client<TProfile: CompilationProfile>(
     let outcomes = changed_diagnostics(previous.reference(), current.reference())
         .map(|(path, diagnostics)| (path, publish_notification(db, path, diagnostics)))
         .collect::<Vec<_>>();
-    let notifications: Vec<lsp_server::Notification> = outcomes
+    let notifications = outcomes
         .into_iter()
         .filter_map(|(path, outcome)| {
             outcome
@@ -81,7 +81,7 @@ fn publish_to_client<TProfile: CompilationProfile>(
                 })
                 .ok()
         })
-        .collect();
+        .collect::<Vec<_>>();
     session.published_diagnostics = PublishedDiagnostics(current);
     if notifications.is_empty() {
         return None;
