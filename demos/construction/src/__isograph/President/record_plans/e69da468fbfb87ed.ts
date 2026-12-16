@@ -9,32 +9,6 @@ import President__record_plan__88e8481264071f07 from './88e8481264071f07';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: President__name__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: false,
-      nested: Name__record_plan__38e06ebe44aad386,
-    },
-    {
-      kind: 'ConstructField',
-      field: President__yearsInOffice__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
-    },
-    {
-      kind: 'ConstructDisposableField',
-      field: President__othersOnMountRushmore__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: false,
-      nested: President__record_plan__88e8481264071f07,
-    },
-  ],
   selectionSets: [
     [
       {
@@ -52,5 +26,31 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 2,
       },
     ],
+  ],
+  steps: [
+    {
+      args: [],
+      data: null,
+      field: President__name__resolver,
+      kind: 'ConstructField',
+      nested: Name__record_plan__38e06ebe44aad386,
+      selectedWithoutSelectionSet: false,
+    },
+    {
+      args: [],
+      data: null,
+      field: President__yearsInOffice__resolver,
+      kind: 'ConstructField',
+      nested: null,
+      selectedWithoutSelectionSet: true,
+    },
+    {
+      args: [],
+      data: null,
+      field: President__othersOnMountRushmore__resolver,
+      kind: 'ConstructDisposableField',
+      nested: President__record_plan__88e8481264071f07,
+      selectedWithoutSelectionSet: false,
+    },
   ],
 });

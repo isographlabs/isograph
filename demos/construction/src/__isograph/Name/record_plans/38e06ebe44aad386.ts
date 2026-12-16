@@ -4,16 +4,6 @@ import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/842
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: Name__asString__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: false,
-      nested: String__record_plan__8422564c4e44ff90,
-    },
-  ],
   selectionSets: [
     [
       {
@@ -21,5 +11,15 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 0,
       },
     ],
+  ],
+  steps: [
+    {
+      args: [],
+      data: null,
+      field: Name__asString__resolver,
+      kind: 'ConstructField',
+      nested: String__record_plan__8422564c4e44ff90,
+      selectedWithoutSelectionSet: false,
+    },
   ],
 });
