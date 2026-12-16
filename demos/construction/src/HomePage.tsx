@@ -69,7 +69,7 @@ export const user = iso(`
       readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     function cleanup() {
-      log('destroying user');
+      log('destroying', 'user');
       cancel();
     },
   ];
@@ -81,7 +81,7 @@ export const user = iso(`
 export const name = iso(`
   field User.name to Name
 `)(({ self }) => {
-  log('constructing name');
+  log('constructing', 'name');
   return applyDirectly(self.name, self.name);
 });
 
@@ -89,7 +89,7 @@ export const name = iso(`
 export const asString = iso(`
   field Name.asString to String
 `)(({ self }) => {
-  log('constructing asString');
+  log('constructing', 'asString');
   return applyDirectly(self, self);
 });
 
@@ -97,7 +97,7 @@ export const asString = iso(`
 export const uppercase = iso(`
   field String.uppercase to String
 `)(({ self }) => {
-  log('constructing uppercase');
+  log('constructing', 'uppercase');
   const uppercased = self.toUpperCase();
   return applyDirectly(uppercased, uppercased);
 });
@@ -106,7 +106,7 @@ export const uppercase = iso(`
 export const email = iso(`
   field User.email to String
 `)(({ self }) => {
-  log('constructing email');
+  log('constructing', 'email');
   return applyDirectly(self.email, self.email);
 });
 
@@ -114,7 +114,7 @@ export const email = iso(`
 export const bestFriendId = iso(`
   field User.bestFriendId to String
 `)(({ self }) => {
-  log('constructing bestFriendId');
+  log('constructing', 'bestFriendId');
   return applyDirectly(self.bestFriendId, self.bestFriendId);
 });
 
@@ -138,7 +138,7 @@ export const bestFriend = iso(`
       readerSelectionSet: readerSelectionSetOfNullablePromiseWrapper,
     },
     function cleanup() {
-      log('destroying bestFriend');
+      log('destroying', 'bestFriend');
       cancel();
     },
   ];
@@ -169,7 +169,7 @@ export const friends = iso(`
       readerSelectionSet: readerSelectionSetOfListOfNullablePromiseWrappers,
     },
     function cleanup() {
-      log('destroying friends');
+      log('destroying', 'friends');
       cancel();
     },
   ];
@@ -191,7 +191,7 @@ export const Header = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating Header');
+  log('creating', 'Header');
   const Email = () => {
     const userData = readPromise(data.user);
     return userData == null
@@ -201,8 +201,8 @@ export const Header = iso(`
   return [
     function HeaderComponent() {
       return (
-        <p>
-          Header:{' '}
+        <p className="header">
+          <span className="label">Header:</span>{' '}
           <Suspense fallback="Loading user...">
             <Email />
           </Suspense>
@@ -210,7 +210,7 @@ export const Header = iso(`
       );
     },
     function cleanup() {
-      log('destroying Header');
+      log('destroying', 'Header');
     },
   ];
 });
@@ -245,7 +245,7 @@ export const HomePage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating HomePage');
+  log('creating', 'HomePage');
   const Name = () => readPromise(data.user)?.name ?? 'No user';
   const BestFriendName = () => {
     const userData = readPromise(data.user);
@@ -268,19 +268,19 @@ export const HomePage = iso(`
       <main>
         <data.Header />
         <p>
-          User:{' '}
+          <span className="label">User:</span>{' '}
           <Suspense fallback="Loading user...">
             <Name />
           </Suspense>
         </p>
         <p>
-          Best friend:{' '}
+          <span className="label">Best friend:</span>{' '}
           <Suspense fallback="Loading best friend...">
             <BestFriendName />
           </Suspense>
         </p>
         <p>
-          Friends:{' '}
+          <span className="label">Friends:</span>{' '}
           <Suspense fallback="Loading friends...">
             <FriendNames />
           </Suspense>

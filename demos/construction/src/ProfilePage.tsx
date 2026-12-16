@@ -39,7 +39,7 @@ export const ProfilePage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating ProfilePage');
+  log('creating', 'ProfilePage');
   const Profile = () => {
     const userData = readPromise(data.user);
     if (userData == null) {
@@ -71,19 +71,19 @@ export const ProfilePage = iso(`
       <main>
         <data.Header />
         <p>
-          Profile:{' '}
+          <span className="label">Profile:</span>{' '}
           <Suspense fallback="Loading user...">
             <Profile />
           </Suspense>
         </p>
         <p>
-          Has a best friend:{' '}
+          <span className="label">Has a best friend:</span>{' '}
           <Suspense fallback="Loading best friend...">
             <HasBestFriend />
           </Suspense>
         </p>
         <p>
-          Best friend:{' '}
+          <span className="label">Best friend:</span>{' '}
           <Suspense fallback="Loading best friend...">
             <BestFriend />
           </Suspense>

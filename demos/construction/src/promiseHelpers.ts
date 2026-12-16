@@ -153,7 +153,7 @@ function fakeRequest<T>(
   name: string,
   answer: () => T,
 ): ItemCleanupPair<PromiseWrapper<T>> {
-  log(`request ${name} start`);
+  log('request-start', name);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const promise = new Promise<T>((resolve, reject) => {
@@ -161,10 +161,10 @@ function fakeRequest<T>(
       ended = true;
       try {
         const body = answer() as T;
-        log(`request ${name} end`);
+        log('request-end', name);
         resolve(body);
       } catch (error) {
-        log(`request ${name} failed`);
+        log('request-failed', name);
         reject(error);
       }
     }, randomDelayMs());
@@ -175,7 +175,7 @@ function fakeRequest<T>(
       clearTimeout(timer);
       if (!ended) {
         ended = true;
-        log(`request ${name} cancelled`);
+        log('request-cancelled', name);
       }
     },
   ];

@@ -1,0 +1,263 @@
+/* The demo's styles. The page itself has one accent colour: `--accent` for
+   text and lines, and `--accent-fill` for a filled background. Each kind of
+   log entry has a colour of its own, and a navigation entry is a filled row,
+   so that the start of each tab switch stands out. */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --surface: #f5f6f8;
+  --text: #1b1e23;
+  --muted: #5c6470;
+  --border: #d8dce3;
+  --accent: #4338ca;
+  --accent-fill: #4338ca;
+  --on-accent-fill: #ffffff;
+  --log-request-start: #1d4ed8;
+  --log-request-end: #4d7c0f;
+  --log-request-cancelled: #b45309;
+  --log-request-failed: #b91c1c;
+  --log-creating: #7e22ce;
+  --log-constructing: #0f766e;
+  --log-destroying: #be185d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14161a;
+    --surface: #1c1f25;
+    --text: #e7e9ec;
+    --muted: #9ba3af;
+    --border: #2e333c;
+    --accent: #a5b4fc;
+    --accent-fill: #4f46e5;
+    --on-accent-fill: #ffffff;
+    --log-request-start: #60a5fa;
+    --log-request-end: #a3e635;
+    --log-request-cancelled: #fbbf24;
+    --log-request-failed: #f87171;
+    --log-creating: #c084fc;
+    --log-constructing: #2dd4bf;
+    --log-destroying: #f472b6;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* The page on the left and the log on the right. Each scrolls on its own. */
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  height: 100vh;
+}
+
+.page {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.5rem 2rem;
+}
+
+.tabs,
+.page main {
+  max-width: 44rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  margin-bottom: -1px;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The selected tab. */
+.tab:disabled {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: default;
+}
+
+.page main p {
+  margin: 0 0 0.75rem;
+}
+
+.page main ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.page main li {
+  margin-bottom: 0.5rem;
+}
+
+.header {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.page main .header {
+  margin-bottom: 1.25rem;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.log-heading {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.log-entries {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 0.75rem;
+  overflow-y: auto;
+  list-style: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+/* The stamp is a column of fixed width, and the message is beside it. */
+.log-entry {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.125rem 1rem 0.125rem 0.75rem;
+  border-left: 0.25rem solid var(--kind);
+}
+
+.log-ms {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.log-message {
+  overflow-wrap: anywhere;
+}
+
+.log-kind {
+  color: var(--kind);
+  font-weight: 600;
+}
+
+.log-entry-request-start {
+  --kind: var(--log-request-start);
+}
+
+.log-entry-request-end {
+  --kind: var(--log-request-end);
+}
+
+.log-entry-request-cancelled {
+  --kind: var(--log-request-cancelled);
+}
+
+.log-entry-request-failed {
+  --kind: var(--log-request-failed);
+}
+
+.log-entry-creating {
+  --kind: var(--log-creating);
+}
+
+.log-entry-constructing {
+  --kind: var(--log-constructing);
+}
+
+.log-entry-destroying {
+  --kind: var(--log-destroying);
+}
+
+/* A navigation entry starts a tab switch. It is a filled row with space
+   above it, and not only another colour. */
+.log-entry-navigating {
+  --kind: var(--accent-fill);
+  margin-top: 0.75rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+  font-weight: 700;
+}
+
+.log-entry-navigating:first-child {
+  margin-top: 0;
+}
+
+.log-entry-navigating .log-ms,
+.log-entry-navigating .log-kind {
+  color: var(--on-accent-fill);
+}
+
+/* In a narrow window the log is below the page. */
+@media (max-width: 48rem) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 40vh;
+  }
+
+  .page {
+    padding: 1rem;
+  }
+
+  .log {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

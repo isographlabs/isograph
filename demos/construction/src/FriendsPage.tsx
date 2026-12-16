@@ -48,7 +48,7 @@ export const FriendsPage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating FriendsPage');
+  log('creating', 'FriendsPage');
   const Friends = () => {
     const userData = readPromise(data.user);
     if (userData == null) {
