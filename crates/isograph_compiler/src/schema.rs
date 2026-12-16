@@ -182,12 +182,11 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
         .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
-/// The keys have no duplicates and are sorted.
 #[memo]
 pub fn entrypoint_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Vec<SelectableKey> {
+) -> BTreeSet<SelectableKey> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
@@ -197,17 +196,14 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
             .wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect()
 }
 
-/// The keys have no duplicates and are sorted.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Vec<SelectableKey> {
+) -> BTreeSet<SelectableKey> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => SelectableKey {
@@ -217,24 +213,19 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
             .wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect()
 }
 
-/// The names have no duplicates and are sorted.
 #[memo]
 pub fn declared_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Vec<EntityName> {
+) -> BTreeSet<EntityName> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Entity(declaration) => declaration.name.item.0.wrap_some(),
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect()
 }
 
@@ -436,6 +427,8 @@ pub(crate) fn selectable_kind_of_declaration(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
     use intern::string_key::Intern;
     use prelude::Postfix;
@@ -645,7 +638,7 @@ mod tests {
         }
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
-            &vec![key("Query", "HomePage")]
+            &BTreeSet::from([key("Query", "HomePage")])
         );
     }
 
@@ -658,12 +651,12 @@ mod tests {
         ]);
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
-            &vec![key("Query", "HomePage")]
+            &BTreeSet::from([key("Query", "HomePage")])
         );
     }
 
     #[test]
-    fn a_literal_written_in_two_files_is_one_name_or_key_and_the_lists_are_in_order() {
+    fn a_literal_written_in_two_files_is_one_name_or_key() {
         let db = db_with(&[
             (
                 "src/a.ts",
@@ -676,25 +669,28 @@ mod tests {
         ]);
         assert_eq!(
             declared_entity_names(db.reference(), CLIENT),
-            &vec![
+            &BTreeSet::from([
                 "Query".intern().to::<EntityName>(),
                 "User".intern().to::<EntityName>(),
-            ]
+            ])
         );
         assert_eq!(
             declared_field_keys(db.reference(), CLIENT),
-            &vec![key("Query", "user"), key("User", "name")]
+            &BTreeSet::from([key("Query", "user"), key("User", "name")])
         );
     }
 
     #[test]
-    fn an_empty_project_has_three_empty_lists() {
+    fn an_empty_project_has_three_empty_sets() {
         let db = db_with(&[]);
         assert_eq!(
             declared_entity_names(db.reference(), CLIENT),
-            &Vec::<EntityName>::new()
+            &BTreeSet::new()
         );
-        assert_eq!(declared_field_keys(db.reference(), CLIENT), &Vec::new());
-        assert_eq!(entrypoint_keys(db.reference(), CLIENT), &Vec::new());
+        assert_eq!(
+            declared_field_keys(db.reference(), CLIENT),
+            &BTreeSet::new()
+        );
+        assert_eq!(entrypoint_keys(db.reference(), CLIENT), &BTreeSet::new());
     }
 }

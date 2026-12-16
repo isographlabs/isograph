@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use common_lang_types::{
@@ -123,14 +124,14 @@ fn reference_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: Option<DefinitionLocation>,
-    references: Vec<isograph_lsp::ReferencesInFile>,
+    references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
 ) -> LSPRuntimeResult<Vec<lsp_types::Location>> {
     let declaration = declaration
         .map(|declaration| definition_lsp_location(db, client, declaration))
         .transpose()?;
     let references = references
         .into_iter()
-        .map(|file| file_lsp_locations(db, file))
+        .map(|(path, ranges)| file_lsp_locations(db, path, ranges))
         .collect::<LSPRuntimeResult<Vec<_>>>()?;
     declaration
         .into_iter()
@@ -141,11 +142,12 @@ fn reference_lsp_locations<TProfile: CompilationProfile>(
 
 fn file_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    file: isograph_lsp::ReferencesInFile,
+    path: RelativePathToSourceFile,
+    ranges: Vec<lsp_types::Range>,
 ) -> LSPRuntimeResult<impl Iterator<Item = lsp_types::Location>> {
-    let uri = uri_for_path(db, file.path)
+    let uri = uri_for_path(db, path)
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    file.ranges
+    ranges
         .into_iter()
         .map(move |range| lsp_types::Location {
             uri: uri.clone(),

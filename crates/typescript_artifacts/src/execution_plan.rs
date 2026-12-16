@@ -200,20 +200,20 @@ fn selection_set_expression(
         selection_set
             .0
             .iter()
-            .map(|selection| {
+            .map(|(alias, value_index)| {
                 let selection_name = imports.runtime_type(RuntimeTypeName::SelectionName);
                 Expression::Object(vec![
                     property(
                         "alias",
                         Expression::As(
                             AsExpression {
-                                expression: Expression::String(selection.alias.lookup().to_owned()),
+                                expression: Expression::String(alias.lookup().to_owned()),
                                 type_: selection_name,
                             }
                             .boxed(),
                         ),
                     ),
-                    property("valueIndex", Expression::Number(selection.value_index.0)),
+                    property("valueIndex", Expression::Number(value_index.0)),
                 ])
             })
             .collect(),

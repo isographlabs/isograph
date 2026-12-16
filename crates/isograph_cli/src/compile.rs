@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -94,14 +94,12 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 }
 
 impl ArtifactFiles {
-    /// The writes and the deletes are in path order.
     pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let mut writes = next
+        let writes = next
             .iter()
             .filter(|(path, text)| self.0.get(path) != text.wrap_some())
             .map(|artifact| artifact.dereference().clone())
-            .collect::<Vec<(ArtifactPath, String)>>();
-        writes.sort_by(|(a, _), (b, _)| a.cmp(b));
+            .collect::<BTreeMap<ArtifactPath, String>>();
         let next_paths = next
             .iter()
             .map(|(path, _)| path)
@@ -111,12 +109,16 @@ impl ArtifactFiles {
             .keys()
             .filter(|path| !next_paths.contains(path))
             .cloned()
-            .collect::<Vec<ArtifactPath>>();
+            .collect::<BTreeSet<ArtifactPath>>();
         if writes.is_empty() && deletes.is_empty() {
             return None;
         }
         self.0.retain(|path, _| next_paths.contains(path));
-        self.0.extend(writes.iter().cloned());
+        self.0.extend(
+            writes
+                .iter()
+                .map(|(path, text)| (path.clone(), text.clone())),
+        );
         ArtifactChanges { writes, deletes }.wrap_some()
     }
 }
@@ -555,11 +557,7 @@ mod generation_tests {
     }
 
     fn written_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes
-            .writes
-            .iter()
-            .map(|(path, _)| path.0.as_str())
-            .collect()
+        changes.writes.keys().map(|path| path.0.as_str()).collect()
     }
 
     fn deleted_paths(changes: &ArtifactChanges) -> Vec<&str> {

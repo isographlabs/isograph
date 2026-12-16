@@ -49,8 +49,8 @@ pub struct WriteArtifactsEffect {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArtifactChanges {
-    pub writes: Vec<(isograph_compiler::ArtifactPath, String)>,
-    pub deletes: Vec<isograph_compiler::ArtifactPath>,
+    pub writes: std::collections::BTreeMap<isograph_compiler::ArtifactPath, String>,
+    pub deletes: std::collections::BTreeSet<isograph_compiler::ArtifactPath>,
 }
 
 #[derive(Debug)]

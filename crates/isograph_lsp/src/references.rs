@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, ReferenceTarget,
@@ -20,14 +22,8 @@ pub enum ReferencesUnderCursor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct References {
     pub declaration: DefinitionLocation,
-    pub references: Vec<ReferencesInFile>,
-}
-
-/// `ranges` is not empty.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReferencesInFile {
-    pub path: RelativePathToSourceFile,
-    pub ranges: Vec<lsp_types::Range>,
+    /// A file with no reference has no entry.
+    pub references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
 }
 
 /// Returns `None` when `position` is not inside an iso literal.
@@ -65,7 +61,10 @@ fn references_to<TProfile: CompilationProfile>(
         declaration: item.definition(),
         references: source_file_paths(db, client)
             .iter()
-            .filter_map(|path| references_in_file_to(db, client, path.dereference(), target))
+            .filter_map(|path| {
+                references_in_file_to(db, client, path.dereference(), target)
+                    .map(|ranges| (path.dereference(), ranges))
+            })
             .collect(),
     }
 }
@@ -75,7 +74,7 @@ fn references_in_file_to<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     target: ReferenceTarget,
-) -> Option<ReferencesInFile> {
+) -> Option<Vec<lsp_types::Range>> {
     let references = references_in_file(db, client, path).as_ref()?;
     let line_index = line_index(db, client, path).as_ref()?;
     let ranges = references
@@ -83,7 +82,5 @@ fn references_in_file_to<TProfile: CompilationProfile>(
         .filter(|reference| reference.item == target)
         .map(|reference| line_index.range(reference.location))
         .collect::<Vec<_>>();
-    (!ranges.is_empty())
-        .to_option()
-        .map(|()| ReferencesInFile { path, ranges })
+    (!ranges.is_empty()).to_option().map(|()| ranges)
 }
