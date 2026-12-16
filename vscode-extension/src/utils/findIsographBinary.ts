@@ -11,8 +11,8 @@ async function exists(file: string): Promise<boolean> {
 }
 
 type PlatformBinary =
-  | { kind: 'supported'; relativePath: string }
-  | { kind: 'unsupported' };
+  | { readonly kind: 'supported'; readonly relativePath: string }
+  | { readonly kind: 'unsupported' };
 
 function getBinaryPathRelativeToPackage(): PlatformBinary {
   if (process.platform === 'darwin' && process.arch === 'x64') {
@@ -82,9 +82,9 @@ async function findIsographCompilerDirectory(
 }
 
 type FindCompiler =
-  | { kind: 'found'; path: string }
-  | { kind: 'architectureNotSupported' }
-  | { kind: 'packageNotFound' };
+  | { readonly kind: 'found'; readonly path: string }
+  | { readonly kind: 'architectureNotSupported' }
+  | { readonly kind: 'packageNotFound' };
 
 async function findIsographCompilerBinary(
   rootPath: string,
@@ -108,7 +108,7 @@ async function findIsographCompilerBinary(
 }
 
 type IsographCompilerBinary = {
-  path: string;
+  readonly path: string;
 };
 
 export async function findIsographBinaryWithWarnings(

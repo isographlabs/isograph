@@ -2,12 +2,12 @@ import type { ExtensionContext, OutputChannel } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
 export type IsographExtensionContext = {
-  client: LanguageClient | null;
-  lspOutputChannel: OutputChannel;
-  extensionContext: ExtensionContext;
-  primaryOutputChannel: OutputChannel;
-  isographBinaryExecutionOptions: {
-    rootPath: string;
-    binaryPath: string;
+  readonly client: LanguageClient;
+  readonly lspOutputChannel: OutputChannel;
+  readonly extensionContext: ExtensionContext;
+  readonly primaryOutputChannel: OutputChannel;
+  readonly isographBinaryExecutionOptions: {
+    readonly rootPath: string;
+    readonly binaryPath: string;
   };
 };

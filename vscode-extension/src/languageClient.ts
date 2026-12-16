@@ -7,8 +7,8 @@ import { getConfig } from './config';
 import type { IsographExtensionContext } from './context';
 
 export async function createAndStartLanguageClient(
-  context: IsographExtensionContext,
-): Promise<void> {
+  context: Omit<IsographExtensionContext, 'client'>,
+): Promise<LanguageClient> {
   const config = getConfig();
 
   context.primaryOutputChannel.appendLine(
@@ -63,5 +63,5 @@ export async function createAndStartLanguageClient(
   );
 
   await client.start();
-  context.client = client;
+  return client;
 }
