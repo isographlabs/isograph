@@ -1,0 +1,10 @@
+id = "isograph"
+name = "Isograph"
+version = "0.0.1"
+schema_version = 1
+authors = ["Isograph"]
+description = "Starts the Isograph language server for JavaScript and TypeScript files"
+repository = "https://github.com/isographlabs/isograph"
+
+[language_servers.isograph]
+languages = ["JavaScript", "TypeScript", "TSX"]
