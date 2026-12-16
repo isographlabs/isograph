@@ -1881,7 +1881,7 @@ mod tests {
         assert_eq!(hover_on_disk(&text, 0, column(&text, ") iso")), None);
     }
 
-    const DECLARED: &str = "iso(`field Pet.x($id: ID!) { id }`)";
+    const DECLARED: &str = "iso(`field Pet.x(id: ID!) { id }`)";
     const ENTRYPOINT_QUERY_X: &str = "iso(`entrypoint Query.X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
@@ -2148,8 +2148,8 @@ mod tests {
         }
     }
 
-    const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(bar: 123, baz: $qux)\n    {\n        id\n    }\n`);\n";
-    const PET_ONE_LINE: &str = "export const fullName = iso(`field Pet.fullName @foo(bar: 123, baz: $qux) { id, name }`);\n";
+    const PET_MULTILINE: &str = "const iso: any = null;\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(bar: 123, baz: qux)\n    {\n        id\n    }\n`);\n";
+    const PET_ONE_LINE: &str = "export const fullName = iso(`field Pet.fullName @foo(bar: 123, baz: qux) { id, name }`);\n";
 
     fn position_of(text: &str, after: &str, needle: &str, nth: usize) -> (u32, u32) {
         let from = text.find(after).expect("the fixture contains `after`");

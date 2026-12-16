@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn a_variable_an_object_or_a_list_argument_is_an_error() {
         let accepted = [
-            "@disposable(x: $v)",
+            "@disposable(x: v)",
             "@disposable(x: { a: 1 })",
             "@disposable(x: [1])",
         ]

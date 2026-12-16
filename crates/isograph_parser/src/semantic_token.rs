@@ -51,7 +51,6 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
         SplitToken::NonBracket(
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon
-            | NonBracketTokenKind::Dollar
             | NonBracketTokenKind::Exclamation
             | NonBracketTokenKind::Identifier
             | NonBracketTokenKind::FloatLiteral

@@ -1541,7 +1541,7 @@ mod tests {
                 (IsographSemanticToken::FieldName, "foo"),
                 (IsographSemanticToken::Content, "."),
                 (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Content, "$"),
+                (IsographSemanticToken::Error, "$"),
             ],
         );
         assert_eq!(items.len(), 4);

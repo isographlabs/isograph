@@ -230,8 +230,8 @@ mod tests {
     #[test]
     fn type_list_stays_glued() {
         assert_eq!(
-            formatted("field Query.x($y: [Foo!]) { id }"),
-            "\n  field Query.x(\n    $y: [Foo!],\n  ) {\n    id,\n  }\n"
+            formatted("field Query.x(y: [Foo!]) { id }"),
+            "\n  field Query.x(\n    y: [Foo!],\n  ) {\n    id,\n  }\n"
         );
     }
 
@@ -268,8 +268,8 @@ mod tests {
     #[test]
     fn variable_list_breaks() {
         assert_eq!(
-            formatted("field Query.user($id:ID,$x:Int){id}"),
-            "\n  field Query.user(\n    $id: ID,\n    $x: Int,\n  ) {\n    id,\n  }\n"
+            formatted("field Query.user(id:ID,x:Int){id}"),
+            "\n  field Query.user(\n    id: ID,\n    x: Int,\n  ) {\n    id,\n  }\n"
         );
     }
 
@@ -288,17 +288,13 @@ mod tests {
 
     #[test]
     fn a_blank_line_after_a_comma_does_not_change_the_print() {
-        let pretty = formatted("field Pet.fullName @foo(bar: 123, baz: $qux) { id }");
+        let pretty = formatted("field Pet.fullName @foo(bar: 123, baz: qux) { id }");
         (0usize..=4).for_each(|spaces| {
             let src = format!(
-                "field Pet.fullName @foo(\n    bar: 123,\n    baz: $qux,\n  ) {{\n    id,\n{}\n  }}",
+                "field Pet.fullName @foo(\n    bar: 123,\n    baz: qux,\n  ) {{\n    id,\n{}\n  }}",
                 " ".repeat(spaces)
             );
-            assert_eq!(
-                formatted(&src),
-                pretty,
-                "spaces={spaces}"
-            );
+            assert_eq!(formatted(&src), pretty, "spaces={spaces}");
         });
     }
 

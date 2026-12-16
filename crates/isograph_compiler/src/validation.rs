@@ -42,12 +42,14 @@ pub enum ValidationError {
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
+    #[error("Naming variables `true`, `false` or `null` is not allowed.")]
+    LiteralArgumentName,
     #[error("{0}")]
     UnknownFieldArgument(UnknownFieldArgument),
-    #[error("This variable is not defined: ${0}")]
+    #[error("This variable is not defined: {0}")]
     UndefinedVariable(VariableName),
     #[error(
-        "Mismatched type. Received ${}, with type {}, expected {}.",
+        "Mismatched type. Received {}, with type {}, expected {}.",
         .0.variable,
         print_variable_type(.0.variable_type.reference()),
         print_variable_type(.0.expected.reference())
@@ -64,14 +66,14 @@ pub enum ValidationError {
 pub struct DuplicateResponseName(pub SelectionName);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `${variable}`, and this selection does not pass it.")]
+#[error("`{field}` declares `{variable}`, and this selection does not pass it.")]
 pub struct MissingFieldArgument {
     pub field: SelectableKey,
     pub variable: VariableName,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `${variable}` more than once.")]
+#[error("`{field}` declares `{variable}` more than once.")]
 pub struct DuplicateArgumentDefinition {
     pub field: SelectableKey,
     pub variable: VariableName,
@@ -85,7 +87,7 @@ pub struct VariableTypeMismatch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares no variable `${argument}`.")]
+#[error("`{field}` declares no variable `{argument}`.")]
 pub struct UnknownFieldArgument {
     pub field: SelectableKey,
     pub argument: ArgumentName,
@@ -251,6 +253,9 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                     key,
                     declaration.variable_definitions.as_ref(),
                 ))
+                .chain(literal_argument_name_errors(
+                    declaration.variable_definitions.as_ref(),
+                ))
                 .chain(targets)
                 .chain(
                     declaration
@@ -280,7 +285,7 @@ fn duplicate_argument_definition_errors<'a>(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .scan(BTreeMap::new(), move |seen, variable| {
             let name = variable.item.name.reference();
-            insert_if_unique(seen, name.item.0.item.0, name.location)
+            insert_if_unique(seen, name.item.0, name.location)
                 .err()
                 .map(|DuplicateKey(variable)| {
                     ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
@@ -292,6 +297,21 @@ fn duplicate_argument_definition_errors<'a>(
                 .wrap_some()
         })
         .flatten()
+}
+
+fn literal_argument_name_errors<'a>(
+    variables: Option<&'a WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    variables
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter(|variable| {
+            matches!(
+                variable.item.name.item.0.lookup(),
+                "true" | "false" | "null"
+            )
+        })
+        .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
 }
 
 fn pointer_target_error<TProfile: CompilationProfile>(
@@ -484,8 +504,7 @@ fn field_argument_errors<'a>(
                 .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
                 .filter(move |argument| {
                     declared.iter().all(|variable| {
-                        variable.item.name.item.0.item.0.lookup()
-                            != argument.item.name.item.0.lookup()
+                        variable.item.name.item.0.lookup() != argument.item.name.item.0.lookup()
                     })
                 })
                 .map(move |argument| {
@@ -527,7 +546,7 @@ impl Scope {
                 .flat_map(|list| items_that_parsed(list.item.0.reference()))
                 .map(|variable| {
                     (
-                        variable.item.name.item.0.item.0,
+                        variable.item.name.item.0,
                         variable_type(variable.item.type_.reference()),
                     )
                 })
@@ -593,7 +612,7 @@ fn value_errors<'a>(
 ) -> ValidationErrors<'a> {
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
-            let name = variable.0.item.0.item.0;
+            let name = variable.0;
             match scope.0.iter().find(|(declared, _)| *declared == name) {
                 None => std::iter::once(
                     ValidationError::UndefinedVariable(name).with_span(value.location),
@@ -667,7 +686,7 @@ fn missing_field_arguments<'a>(
                 .variable_definitions
                 .iter()
                 .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .map(|variable| variable.item.name.item.0.item.0)
+                .map(|variable| variable.item.name.item.0)
                 .filter(move |name| {
                     passed
                         .iter()

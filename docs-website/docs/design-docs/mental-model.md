@@ -285,11 +285,11 @@ struct Directive {
 }
 ```
 
-An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax. A selection passes every argument that the selectable defines.
+An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it the same way: `field Query.HomePage(id: ID!)` defines `id` of type `ID`. A selection passes every argument that the selectable defines.
 
 An argument is a `name: value` pair. The names are argument definitions of the selectable or directive being applied. A value is a variable or a literal. A variable names an argument of the enclosing selectable declaration.
 
-`user(id: $id)` passes `id` set to the variable `$id`. `user(id: 4)` passes a different value to the same definition.
+`user(id: id)` passes `id` set to the variable `id`. `user(id: 4)` passes a different value to the same definition.
 
 A directive takes the same `Argument` type. `@name(flag: true)` passes `flag` set to `true`. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection.
 
@@ -305,7 +305,7 @@ struct Selection {
 }
 ```
 
-`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id: $id)` is a selection of `Query.user` with one argument, `id` set to the variable `$id`. `user(id: 4)` is a selection of the same selectable with a different argument value.
+`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id: id)` is a selection of `Query.user` with one argument, `id` set to the variable `id`. `user(id: 4)` is a selection of the same selectable with a different argument value.
 
 ## SelectionSet
 
@@ -419,8 +419,8 @@ field User.Avatar {
   name
 }
 
-field Query.HomePage($id: ID!) {
-  user(id: $id) {
+field Query.HomePage(id: ID!) {
+  user(id: id) {
     Avatar
     friends {
       name
@@ -451,10 +451,10 @@ User.Avatar      ->  Avatar anonymous entity
 Query.HomePage   ->  HomePage anonymous entity
 ```
 
-`Query.user` has argument definition `id: ID`. `Query.HomePage` has argument definition `$id: ID!`.
+`Query.user` has argument definition `id: ID`. `Query.HomePage` has argument definition `id: ID!`.
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Query.HomePage`: `user(id: $id) { Avatar, friends { name } }`. `user(id: $id)` is a selection of `Query.user` with argument `id` set to `$id`, which names HomePage's argument `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on `User`.
+Selections inside `Query.HomePage`: `user(id: id) { Avatar, friends { name } }`. `user(id: id)` is a selection of `Query.user` with argument `id` set to `id`, which names HomePage's argument `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on `User`.
 
 Entrypoint: entity `Query`, selectable `HomePage`.

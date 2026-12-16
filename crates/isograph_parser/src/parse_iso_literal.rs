@@ -371,13 +371,13 @@ mod tests {
         SelectionNameWrapper, SelectionSet, SelectionSetParent, Slot, TypeAnnotation,
         TypeAnnotationParent, UnionTypeAnnotation, UnionVariant, UnparsedChunkItems,
         UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
-        VariableDeclarationOrUsageParent, VariableNameWrapper,
+        VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens, chunk, match_brackets,
         parsed_items::span_of, tokenize,
     };
     use Expectation::EndOfDeclaration;
     use NonBracketTokenKind::{
-        At, Comma, Dollar, ErrorNumberLiteralTrailingInvalid, Identifier, LineBreak, Period,
+        At, Comma, ErrorNumberLiteralTrailingInvalid, Identifier, LineBreak, Period,
     };
 
     fn parsed_root(
@@ -1000,16 +1000,14 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Content, "$"),
-                (IsographSemanticToken::Content, "$"),
+                (IsographSemanticToken::Error, "$"),
+                (IsographSemanticToken::Error, "$"),
             ],
         );
         assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ $"));
-        assert!(
-            errors
-                .iter()
-                .any(|error| { error.item == expected(token(Identifier), Found::Token(Dollar)) })
-        );
+        assert!(errors.iter().any(|error| {
+            error.item == expected(token(Identifier), Found::Token(NonBracketTokenKind::Error))
+        }));
     }
 
     #[test]
@@ -1064,13 +1062,13 @@ mod tests {
                 (IsographSemanticToken::Keyword, "entrypoint"),
                 (IsographSemanticToken::Type, "Foo"),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::Content, "$"),
+                (IsographSemanticToken::Error, "$"),
                 (IsographSemanticToken::Content, "asdf"),
             ],
         );
         assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ asdf"));
         assert!(errors.iter().any(|error| {
-            error.item == expected(token(Identifier), Found::Token(Dollar))
+            error.item == expected(token(Identifier), Found::Token(NonBracketTokenKind::Error))
                 && error.location == span_of(text, "$")
         }));
     }
@@ -1272,7 +1270,7 @@ mod tests {
 
     #[test]
     fn a_field_directive_before_the_description_parses_with_the_rest() {
-        let text = "field Query.Foo($id: ID) @component \"the route\" { bar }";
+        let text = "field Query.Foo(id: ID) @component \"the route\" { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1281,7 +1279,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -1784,7 +1781,7 @@ mod tests {
 
     #[test]
     fn variables_on_the_next_line_do_not_attach() {
-        let text = "field Query.Foo\n($id: ID) { bar }";
+        let text = "field Query.Foo\n(id: ID) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1793,7 +1790,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Bracket, "("),
-                (IsographSemanticToken::Content, "$"),
                 (IsographSemanticToken::Content, "id"),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "ID"),
@@ -1811,7 +1807,7 @@ mod tests {
                 EndOfDeclaration,
                 Found::Group(OpenBracket(BracketKind::Parenthesis))
             )
-            .with_span(span_of(text, "($id: ID)"))
+            .with_span(span_of(text, "(id: ID)"))
             .wrap_vec(),
         );
     }
@@ -2233,7 +2229,7 @@ mod tests {
 
     #[test]
     fn a_full_field_parses_in_order() {
-        let text = "field Pet.Owner($limit: Int) to Person! \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person! \"the owner\" { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2242,7 +2238,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Owner"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "limit"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "Int"),
@@ -2609,7 +2604,7 @@ mod tests {
 
     #[test]
     fn a_variable_type_without_bang_is_a_union_with_null() {
-        let text = "field Query.Foo($x: ID) { bar }";
+        let text = "field Query.Foo(x: ID) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2618,7 +2613,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -2646,7 +2640,7 @@ mod tests {
 
     #[test]
     fn a_variable_type_with_bang_is_not_null_wrapped() {
-        let text = "field Query.Foo($x: ID!) { bar }";
+        let text = "field Query.Foo(x: ID!) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2655,7 +2649,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -3204,7 +3197,7 @@ mod tests {
 
     #[test]
     fn argument_names_resolve_through_the_selection() {
-        let text = "field Query.Foo { bar(id: $x) }";
+        let text = "field Query.Foo { bar(id: x) }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3217,7 +3210,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
@@ -3234,20 +3226,11 @@ mod tests {
             }
             node => panic!("expected the argument name, got {node:?}"),
         }
-        match parse.resolve((), span_of(text, "$")) {
-            IsographResolutionNode::VariableDeclarationOrUsage(node) => {
-                assert!(matches!(
-                    node.parent,
-                    VariableDeclarationOrUsageParent::Usage(_)
-                ));
-            }
-            node => panic!("expected VariableDeclarationOrUsage, got {node:?}"),
-        }
     }
 
     #[test]
-    fn a_dollar_in_a_use_resolves_to_declaration_or_usage_with_usage_parent() {
-        let text = "field Query.Foo { bar(id: $x) }";
+    fn a_variable_resolves_to_its_name_with_a_usage_parent() {
+        let text = "field Query.Foo { bar(id: x) }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3260,35 +3243,26 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        match parse.resolve((), span_of(text, "$")) {
-            IsographResolutionNode::VariableDeclarationOrUsage(node) => {
-                assert!(matches!(
-                    node.parent,
-                    VariableDeclarationOrUsageParent::Usage(_)
-                ));
-            }
-            node => panic!("expected VariableDeclarationOrUsage, got {node:?}"),
-        }
         match parse.resolve((), span_of(text, "x")) {
             IsographResolutionNode::VariableNameWrapper(name) => {
                 assert_eq!(
                     name.inner.dereference(),
                     VariableNameWrapper("x".intern().to())
                 );
+                assert!(matches!(name.parent, VariableNameWrapperParent::Usage(_)));
             }
             node => panic!("expected the name leaf, got {node:?}"),
         }
     }
 
     #[test]
-    fn a_dollar_in_a_declaration_resolves_to_declaration_or_usage_with_declaration_parent() {
-        let text = "field Query.Foo($id: ID) { bar }";
+    fn a_definition_name_resolves_to_its_name_with_a_declaration_parent() {
+        let text = "field Query.Foo(id: ID) { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3297,7 +3271,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -3307,17 +3280,13 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        match parse.resolve((), span_of(text, "$")) {
-            IsographResolutionNode::VariableDeclarationOrUsage(node) => {
+        match parse.resolve((), span_of(text, "id")) {
+            IsographResolutionNode::VariableNameWrapper(name) => {
                 assert!(matches!(
-                    node.parent,
-                    VariableDeclarationOrUsageParent::Declaration(_)
+                    name.parent,
+                    VariableNameWrapperParent::Declaration(_)
                 ));
             }
-            node => panic!("expected VariableDeclarationOrUsage, got {node:?}"),
-        }
-        match parse.resolve((), span_of(text, "id")) {
-            IsographResolutionNode::VariableNameWrapper(_) => {}
             node => panic!("expected the name leaf, got {node:?}"),
         }
     }
@@ -3575,7 +3544,7 @@ mod tests {
 
     #[test]
     fn a_multi_line_variable_list_parses_in_the_demo_style() {
-        let text = "field Query.PetCheckinListRoute(\n  $id: ID !\n) {\n  pets\n}";
+        let text = "field Query.PetCheckinListRoute(\n  id: ID !\n) {\n  pets\n}";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3584,7 +3553,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "PetCheckinListRoute"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -3599,12 +3567,8 @@ mod tests {
         let variables = variables_of(parse.reference());
         assert_eq!(variables.item.0.len(), 1);
         let declared = as_declared(variables.item.0[0].item.reference());
-        assert_eq!(
-            declared.name.item.0.item,
-            VariableNameWrapper("id".intern().to())
-        );
-        assert_eq!(declared.name.item.0.location, span_of(text, "id"));
-        assert_eq!(declared.name.location, span_of(text, "$id"));
+        assert_eq!(declared.name.item, VariableNameWrapper("id".intern().to()));
+        assert_eq!(declared.name.location, span_of(text, "id"));
         match declared.type_.item.reference() {
             TypeAnnotation::Named(named) => {
                 assert_eq!(named.name.location, span_of(text, "ID"));
@@ -3616,7 +3580,7 @@ mod tests {
 
     #[test]
     fn list_types_nest_with_non_null_markers() {
-        let text = "field Query.Foo($pets: [Pet!]!) { bar }";
+        let text = "field Query.Foo(pets: [Pet!]!) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3625,7 +3589,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "pets"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "["),
@@ -3658,7 +3621,7 @@ mod tests {
 
     #[test]
     fn each_malformed_variable_declaration_degrades_alone() {
-        let text = "field Query.Foo($a Int, $b: , id: ID, $c: Float) { bar }";
+        let text = "field Query.Foo(a Int, b: , 42: ID, c: Float) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3667,16 +3630,13 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "a"),
                 (IsographSemanticToken::Content, "Int"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "b"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Content, "id"),
+                (IsographSemanticToken::Integer, "42"),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "ID"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "c"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "Float"),
@@ -3695,12 +3655,12 @@ mod tests {
         assert_eq!(errors.len(), 3);
         assert_eq!(errors[0].location, span_of(text, "Int"));
         assert!(errors[1].item == expected(Expectation::TypeAnnotation, Found::EndOfChunk));
-        assert_eq!(errors[2].location, span_of(text, "id"));
+        assert_eq!(errors[2].location, span_of(text, "42"));
     }
 
     #[test]
     fn a_final_comma_inside_a_list_type_is_end_of_type() {
-        let text = "field Query.Foo($pets: [Pet,]) { bar }";
+        let text = "field Query.Foo(pets: [Pet,]) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3709,7 +3669,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "pets"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "["),
@@ -3733,7 +3692,7 @@ mod tests {
 
     #[test]
     fn a_line_break_inside_a_list_type_does_not_attach_bang() {
-        let text = "field Query.Foo($pets: [Pet\n!]) { bar }";
+        let text = "field Query.Foo(pets: [Pet\n!]) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3742,7 +3701,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "pets"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "["),
@@ -3797,7 +3755,7 @@ mod tests {
 
     #[test]
     fn type_names_resolve_through_their_annotation_ancestry() {
-        let text = "field Query.Foo($pets: [Pet]) { bar }";
+        let text = "field Query.Foo(pets: [Pet]) { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3806,7 +3764,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "pets"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "["),
@@ -3848,7 +3805,7 @@ mod tests {
                 assert_eq!(outer_union.inner.0[1].location, None);
                 match outer_union.parent.reference() {
                     TypeAnnotationParent::Variable(variable) => {
-                        assert_eq!(variable.inner.name.location, span_of(text, "$pets"));
+                        assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                     }
                     parent => panic!("expected the declared variable, got {parent:?}"),
                 }
@@ -3858,8 +3815,8 @@ mod tests {
         match parse.resolve((), span_of(text, "pets")) {
             IsographResolutionNode::VariableNameWrapper(name) => {
                 assert!(matches!(
-                    name.parent.parent,
-                    VariableDeclarationOrUsageParent::Declaration(_)
+                    name.parent,
+                    VariableNameWrapperParent::Declaration(_)
                 ));
             }
             node => panic!("expected the variable name leaf, got {node:?}"),
@@ -3868,7 +3825,7 @@ mod tests {
 
     #[test]
     fn a_bang_resolves_to_the_variable_declaration() {
-        let text = "field Query.Foo($id: ID!) { bar }";
+        let text = "field Query.Foo(id: ID!) { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3877,7 +3834,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -3890,7 +3846,7 @@ mod tests {
         );
         match parse.resolve((), span_of(text, "!")) {
             IsographResolutionNode::VariableDeclaration(declaration) => {
-                assert_eq!(declaration.inner.name.location, span_of(text, "$id"));
+                assert_eq!(declaration.inner.name.location, span_of(text, "id"));
             }
             node => panic!("expected the variable declaration, got {node:?}"),
         }
@@ -3982,7 +3938,7 @@ mod tests {
 
     #[test]
     fn a_full_header_includes_directives() {
-        let text = "field Pet.Owner($limit: Int) to Person! @updatable \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person! @updatable \"the owner\" { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3991,7 +3947,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Owner"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "limit"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "Int"),
@@ -4124,8 +4079,8 @@ mod tests {
     }
 
     #[test]
-    fn a_dollar_without_a_name_fails_that_variable() {
-        let text = "field Query.Foo($) { bar }";
+    fn a_dollar_in_a_definition_is_an_error_at_the_dollar() {
+        let text = "field Query.Foo($a: Int) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4134,26 +4089,33 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
+                (IsographSemanticToken::Error, "$"),
+                (IsographSemanticToken::Content, "a"),
+                (IsographSemanticToken::Content, ":"),
+                (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "bar"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        as_selectable(parse.reference());
-        let variables = variables_of(parse.reference());
-        assert!(variables.item.0[0].item.is_err());
-        let dollar_end = span_of(text, "$").end;
-        assert!(errors.iter().any(|error| {
-            error.item == expected(token(Identifier), Found::EndOfChunk)
-                && error.location == Span::new(dollar_end, dollar_end)
-        }));
+        assert!(variables_of(parse.reference()).item.0[0].item.is_err());
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| (error.item.to_string(), error.location))
+                .collect::<Vec<_>>(),
+            (
+                "Expected a variable declaration, like 'id: ID!', found error.".to_owned(),
+                span_of(text, "$")
+            )
+                .wrap_vec()
+        );
     }
 
     #[test]
-    fn an_equals_after_a_type_is_the_leftover_of_that_variable_alone() {
-        let text = "field Query.Foo($a: Int = 1, $b: Int) { bar }";
+    fn a_definition_named_true_parses() {
+        let text = "field Query.Foo(true: Int) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4162,13 +4124,40 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
+                (IsographSemanticToken::Variable, "true"),
+                (IsographSemanticToken::Colon, ":"),
+                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Brace, "{"),
+                (IsographSemanticToken::FieldName, "bar"),
+                (IsographSemanticToken::Brace, "}"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            as_declared(variables_of(parse.reference()).item.0[0].item.reference())
+                .name
+                .item,
+            VariableNameWrapper("true".intern().to())
+        );
+    }
+
+    #[test]
+    fn an_equals_after_a_type_is_the_leftover_of_that_variable_alone() {
+        let text = "field Query.Foo(a: Int = 1, b: Int) { bar }";
+        let (parse, errors) = parsed(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "field"),
+                (IsographSemanticToken::Type, "Query"),
+                (IsographSemanticToken::Period, "."),
+                (IsographSemanticToken::FieldName, "Foo"),
+                (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Variable, "a"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "Int"),
                 (IsographSemanticToken::Error, "="),
                 (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "b"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "Int"),
@@ -4194,16 +4183,17 @@ mod tests {
             .item
             .as_ref()
             .expect("the fixture's first definition parses");
-        assert_eq!(first.item.item.name.location, span_of(text, "$a"));
+        assert_eq!(
+            first.item.item.name.item,
+            VariableNameWrapper("a".intern().to())
+        );
         assert_eq!(
             first.extra.as_ref().map(|extra| extra.location),
             span_of(text, "= 1").wrap_some()
         );
         assert_eq!(
-            as_declared(variables.item.0[1].item.reference())
-                .name
-                .location,
-            span_of(text, "$b")
+            as_declared(variables.item.0[1].item.reference()).name.item,
+            VariableNameWrapper("b".intern().to())
         );
     }
 
@@ -4399,7 +4389,7 @@ mod tests {
 
     #[test]
     fn a_selection_with_alias_arguments_directives_and_a_nested_set_parses() {
-        let text = "field Query.Foo { a: bar(id: $id) @loadable { baz } }";
+        let text = "field Query.Foo { a: bar(id: id) @loadable { baz } }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4414,7 +4404,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Argument, "id"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
@@ -4467,7 +4456,7 @@ mod tests {
 
     #[test]
     fn a_field_with_only_variables_parses() {
-        let text = "field Query.Foo($id: ID)";
+        let text = "field Query.Foo(id: ID)";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4476,7 +4465,6 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
@@ -4795,13 +4783,13 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Content, "$"),
+                (IsographSemanticToken::Error, "$"),
                 (IsographSemanticToken::Content, "Pet"),
             ],
         );
         assert_eq!(
             errors,
-            expected(token(Identifier), Found::Token(Dollar))
+            expected(token(Identifier), Found::Token(NonBracketTokenKind::Error))
                 .with_span(span_of(text, "$"))
                 .wrap_vec(),
         );

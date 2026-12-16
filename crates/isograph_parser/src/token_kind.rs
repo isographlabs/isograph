@@ -41,9 +41,6 @@ pub enum IsographLangTokenKind {
     #[token(":")]
     #[display("colon (':')")]
     Colon,
-    #[token("$")]
-    #[display("dollar ('$')")]
-    Dollar,
     #[display("end of file")]
     EndOfFile,
 
@@ -59,7 +56,7 @@ pub enum IsographLangTokenKind {
     FloatLiteral,
 
     #[regex("[a-zA-Z_][a-zA-Z0-9_]*")]
-    #[display("non-variable identifier (e.g. 'x' or 'Foo')")]
+    #[display("identifier (e.g. 'x' or 'Foo')")]
     Identifier,
 
     #[regex("-?(0|[1-9][0-9]*)")]
