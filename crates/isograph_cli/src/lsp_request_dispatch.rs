@@ -41,7 +41,9 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
         ControlFlow::Break(
             serde_json::from_value::<TRequest::Params>(params)
                 .map_err(|error| InvalidParams { method, error }.response_error())
-                .and_then(|params| handler_body(handler(self.state, self.client, params))),
+                .and_then(|params| {
+                    handler_body::<TRequest>(handler(self.state, self.client, params))
+                }),
         )
     }
 
@@ -79,11 +81,14 @@ impl InvalidParams {
     }
 }
 
-fn handler_body(result: LSPRuntimeResult<impl serde::Serialize>) -> ResponseBody {
+fn handler_body<TRequest: Request>(result: LSPRuntimeResult<TRequest::Result>) -> ResponseBody {
     result
         .and_then(|handler_result| {
-            serde_json::to_value(handler_result).map_err(|_err| {
-                LSPRuntimeError::UnexpectedError("Unable to serialize request response".to_string())
+            serde_json::to_value(handler_result).map_err(|error| {
+                LSPRuntimeError::UnexpectedError(format!(
+                    "could not serialize the `{}` response: {error}",
+                    TRequest::METHOD
+                ))
             })
         })
         .map_or_else(runtime_error_body, Value::wrap_ok)
