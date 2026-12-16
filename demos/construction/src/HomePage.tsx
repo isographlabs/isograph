@@ -1,7 +1,10 @@
-// Query.HomePage and every entity and field its selection reaches. Each field is written as its author writes it, in a
-// call of the iso function. The compiler generates `__isograph/` from these literals, and the overload of the iso
-// function it generates for a literal gives the field's function its types. The Babel plugin replaces each call with
-// the function it is given. There is no schema: every entity and every field, scalars included, is declared here.
+// Query.HomePage and every entity and field its selection reaches. Each field
+// is written as its author writes it, in a call of the iso function. The
+// compiler generates `__isograph/` from these literals, and the overload of
+// the iso function it generates for a literal gives the field's function its
+// types. The Babel plugin replaces each call with the function it is given.
+// There is no schema: every entity, scalars included, is declared here, and so
+// is every field except the pages of the Friends and Profile tabs.
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its arguments, and its record's backing data. A
 // field declared without `to` returns its value, and no reader writes braces under it. A field declared with `to`
@@ -42,13 +45,18 @@ export const StringEntity = iso(`entity String`)<string>();
 // name.
 export const Name = iso(`entity Name`)<string>();
 
-// The pointer from the Query record to the signed-in user, selected at two use sites with different braces under it:
-// `user { email name { asString { uppercase } } }` in Header and `user { name bestFriend { name } friends { name } }`
-// in HomePage. It is constructed once, so /user is fetched once. Its `mergedSelectionSet` is called once, and
-// constructs the fields under `user` on the user's record when /user answers. Its `readerSelectionSet` is called twice,
-// once per reader, and each reader's object is built from those constructed fields. `/user` can answer null. A reader
-// with a selection set then gets a wrapper that resolves to null, and nothing is constructed under `user`. A reader
-// without braces does not get the user's JSON. It gets a wrapper of whether there is a user.
+// The pointer from the Query record to the signed-in user. Every entrypoint
+// selects it at two use sites with different braces under it. In HomePage's
+// entrypoint they are `user { email name { asString { uppercase } } }` in
+// Header and `user { name bestFriend { name } friends { name } }` in HomePage.
+// An entrypoint constructs it once, so /user is fetched once each time a tab
+// is selected. Its `mergedSelectionSet` is called once, and constructs the
+// fields under `user` on the user's record when /user answers. Its
+// `readerSelectionSet` is called twice, once per reader, and each reader's
+// object is built from those constructed fields. `/user` can answer null. A
+// reader with a selection set then gets a wrapper that resolves to null, and
+// nothing is constructed under `user`. A reader without braces does not get
+// the user's JSON. It gets a wrapper of whether there is a user.
 export const user = iso(`
   field Query.user to User @disposable
 `)(() => {
@@ -207,7 +215,7 @@ export const Header = iso(`
   ];
 });
 
-// The entrypoint. Its selection tests:
+// The entrypoint of the Home tab. Its selection tests:
 // - One field constructed once and selected at two use sites with different braces under it: `user { email name {
 //   asString { uppercase } } }` in Header's braces and `user { name bestFriend { name } friends { name } }` in
 //   HomePage's. Both use sites read the same constructed `user`. Its steps run once on the user's record and construct

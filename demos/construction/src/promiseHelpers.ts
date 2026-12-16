@@ -109,24 +109,27 @@ const currentUser: FakeUser = {
   friendIds: ['2', '3', '4'],
 };
 
-/** The users `/users/:id` returns, by id. */
+/**
+ * The users `/users/:id` returns, by id. No user has the id 9, which is the
+ * id of Zoe's best friend, so `/users/9` answers null.
+ */
 const usersById: { readonly [id: string]: FakeUser } = {
   '2': {
     name: 'Mia',
     email: 'mia@example.com',
-    bestFriendId: '1',
+    bestFriendId: '3',
     friendIds: [],
   },
   '3': {
     name: 'Leo',
     email: 'leo@example.com',
-    bestFriendId: '1',
+    bestFriendId: '2',
     friendIds: [],
   },
   '4': {
     name: 'Zoe',
     email: 'zoe@example.com',
-    bestFriendId: '1',
+    bestFriendId: '9',
     friendIds: [],
   },
 };

@@ -749,6 +749,16 @@ mod generation_tests {
         );
         present(
             &mut state,
+            "/tmp/proj/src/FriendsPage.tsx",
+            include_str!("../../../demos/construction/src/FriendsPage.tsx"),
+        );
+        present(
+            &mut state,
+            "/tmp/proj/src/ProfilePage.tsx",
+            include_str!("../../../demos/construction/src/ProfilePage.tsx"),
+        );
+        present(
+            &mut state,
             "/tmp/proj/src/App.tsx",
             include_str!("../../../demos/construction/src/App.tsx"),
         );
@@ -763,6 +773,8 @@ mod generation_tests {
             "iso.ts",
             "Query/fields/HomePage/execution_plan.ts",
             "Query/fields/HomePage/entrypoint.ts",
+            "Query/fields/FriendsPage/entrypoint.ts",
+            "Query/fields/ProfilePage/entrypoint.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

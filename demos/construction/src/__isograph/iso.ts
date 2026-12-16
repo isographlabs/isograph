@@ -12,9 +12,13 @@ import type {
   User as User__entity,
 } from '../HomePage';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
+import type entrypoint_Query__FriendsPage from './Query/fields/FriendsPage/entrypoint';
+import type { Query__FriendsPage__param } from './Query/fields/FriendsPage/param_type';
 import type { Query__Header__param } from './Query/fields/Header/param_type';
 import type entrypoint_Query__HomePage from './Query/fields/HomePage/entrypoint';
 import type { Query__HomePage__param } from './Query/fields/HomePage/param_type';
+import type entrypoint_Query__ProfilePage from './Query/fields/ProfilePage/entrypoint';
+import type { Query__ProfilePage__param } from './Query/fields/ProfilePage/param_type';
 import type { Query__user__param } from './Query/fields/user/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { User__bestFriend__param } from './User/fields/bestFriend/param_type';
@@ -36,17 +40,29 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity User', T>,
 ): Entity;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entrypoint Query.FriendsPage', T>,
+): typeof entrypoint_Query__FriendsPage;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entrypoint Query.HomePage', T>,
 ): typeof entrypoint_Query__HomePage;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entrypoint Query.ProfilePage', T>,
+): typeof entrypoint_Query__ProfilePage;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): IdentityWithInputTo<Name__asString__param, typeof String__entity>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Query.FriendsPage', T>,
+): IdentityWithInput<Query__FriendsPage__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.Header', T>,
 ): DisposableIdentityWithInput<Query__Header__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.HomePage', T>,
 ): IdentityWithInput<Query__HomePage__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Query.ProfilePage', T>,
+): IdentityWithInput<Query__ProfilePage__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.user', T>,
 ): DisposableIdentityWithInputTo<Query__user__param, typeof User__entity>;

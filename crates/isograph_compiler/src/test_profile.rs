@@ -77,5 +77,5 @@ pub(crate) const DEMO: &str = "
     iso(`field Query.HomePage { Header, user { name, bestFriend { name }, friends { name } } }`)
 ";
 
-/// The iso literal of `demos/construction/src/App.tsx`.
+/// The first iso literal of `demos/construction/src/App.tsx`.
 pub(crate) const DEMO_ENTRYPOINT: &str = "iso(`entrypoint Query.HomePage`)";
