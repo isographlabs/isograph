@@ -247,6 +247,23 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// Returns the name of every `entity` literal in the source files of `client`, without
+/// duplicates and sorted by name.
+#[memo]
+pub fn declared_entity_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<EntityName> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entity(declaration) => declaration.name.item.0.wrap_some(),
+            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 #[memo]
 pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -459,8 +476,9 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DefinitionsError, SelectableKind, declared_field_keys, entity_definitions, entrypoint_keys,
-        selectable_definitions, selectable_kind, selection_set_target,
+        DefinitionsError, SelectableKind, declared_entity_names, declared_field_keys,
+        entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
+        selection_set_target,
     };
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
     use crate::validation::{SelectableKey, UnparsedTargetTypeError};
@@ -654,6 +672,10 @@ mod tests {
     #[test]
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
+        let entities = declared_entity_names(db.reference(), CLIENT);
+        for entity in ["Query", "User", "String", "Name"] {
+            assert!(entities.contains(&entity.intern().to()), "{entity}");
+        }
         let fields = declared_field_keys(db.reference(), CLIENT);
         for field in [key("Query", "HomePage"), key("String", "uppercase")] {
             assert!(fields.contains(&field), "{field}");
@@ -678,7 +700,7 @@ mod tests {
     }
 
     #[test]
-    fn a_literal_written_in_two_files_is_one_key_and_the_list_is_in_order() {
+    fn a_literal_written_in_two_files_is_one_name_or_key_and_the_lists_are_in_order() {
         let db = db_with(&[
             (
                 "src/a.ts",
@@ -690,14 +712,25 @@ mod tests {
             ),
         ]);
         assert_eq!(
+            declared_entity_names(db.reference(), CLIENT),
+            &vec![
+                "Query".intern().to::<EntityName>(),
+                "User".intern().to::<EntityName>(),
+            ]
+        );
+        assert_eq!(
             declared_field_keys(db.reference(), CLIENT),
             &vec![key("Query", "user"), key("User", "name")]
         );
     }
 
     #[test]
-    fn an_empty_project_has_no_keys() {
+    fn an_empty_project_has_three_empty_lists() {
         let db = db_with(&[]);
+        assert_eq!(
+            declared_entity_names(db.reference(), CLIENT),
+            &Vec::<EntityName>::new()
+        );
         assert_eq!(declared_field_keys(db.reference(), CLIENT), &Vec::new());
         assert_eq!(entrypoint_keys(db.reference(), CLIENT), &Vec::new());
     }

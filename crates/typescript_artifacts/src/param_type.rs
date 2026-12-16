@@ -54,7 +54,6 @@ where
     let self_type = imports.entity_type(field.entity);
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: param_type_name(field),
-        type_params: Vec::new(),
         aliased: TypeScriptType::Object(vec![
             property("data", data_type),
             property("parameters", empty_object()),

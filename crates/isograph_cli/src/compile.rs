@@ -749,5 +749,6 @@ mod generation_tests {
                 "Query/fields/HomeRoute/execution_plan.ts"
             ]
         );
+        assert!(written_paths(changes.reference()).contains(&"iso.ts"));
     }
 }

@@ -12,9 +12,10 @@ use crate::module::{
     Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
 };
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE, ITEM_CLEANUP_PAIR,
-    OUTPUT_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, output_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, ENTRYPOINT, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE,
+    ITEM_CLEANUP_PAIR, OUTPUT_TYPE, PARAM_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module,
+    constructed_field_name, entity_alias, entrypoint_import_name, output_type_name,
+    param_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -34,7 +35,9 @@ enum ImportedName {
     EntityType(EntityName),
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
+    ParamType(SelectableKey),
     ExecutionPlan(SelectableKey),
+    Entrypoint(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -43,7 +46,13 @@ enum ImportedName {
 pub(crate) enum RuntimeTypeName {
     CheckedConstructedField,
     ConstructedOnRecord,
+    DisposableIdentityWithInput,
+    DisposableIdentityWithInputTo,
+    Entity,
     ExecutionPlan,
+    IdentityWithInput,
+    IdentityWithInputTo,
+    MatchesWhitespaceAndString,
     NestedPlan,
     SelectionName,
 }
@@ -53,7 +62,13 @@ impl RuntimeTypeName {
         match self {
             RuntimeTypeName::CheckedConstructedField => "CheckedConstructedField",
             RuntimeTypeName::ConstructedOnRecord => "ConstructedOnRecord",
+            RuntimeTypeName::DisposableIdentityWithInput => "DisposableIdentityWithInput",
+            RuntimeTypeName::DisposableIdentityWithInputTo => "DisposableIdentityWithInputTo",
+            RuntimeTypeName::Entity => "Entity",
             RuntimeTypeName::ExecutionPlan => "ExecutionPlan",
+            RuntimeTypeName::IdentityWithInput => "IdentityWithInput",
+            RuntimeTypeName::IdentityWithInputTo => "IdentityWithInputTo",
+            RuntimeTypeName::MatchesWhitespaceAndString => "MatchesWhitespaceAndString",
             RuntimeTypeName::NestedPlan => "NestedPlan",
             RuntimeTypeName::SelectionName => "SelectionName",
         }
@@ -105,6 +120,19 @@ impl ModuleImports {
     pub(crate) fn item_cleanup_pair(&mut self, item: TypeScriptType) -> TypeScriptType {
         self.0.insert(ImportedName::ItemCleanupPair);
         TypeScriptType::generic(ITEM_CLEANUP_PAIR, item.wrap_vec())
+    }
+
+    /// The type that the `param_type.ts` of `field` exports.
+    pub(crate) fn param_type(&mut self, field: SelectableKey) -> TypeScriptType {
+        self.0.insert(ImportedName::ParamType(field));
+        TypeScriptType::reference(param_type_name(field).as_str())
+    }
+
+    /// `typeof <name>`, where `<name>` is the default export of the `entrypoint.ts` of
+    /// `entrypoint`, imported as a type.
+    pub(crate) fn entrypoint_type(&mut self, entrypoint: SelectableKey) -> TypeScriptType {
+        self.0.insert(ImportedName::Entrypoint(entrypoint));
+        TypeScriptType::typeof_query(entrypoint_import_name(entrypoint).as_str(), &[], Vec::new())
     }
 
     /// `typeof <E>__entity`, where `<E>__entity` is the exported const of `entity`, imported as
@@ -293,10 +321,19 @@ where
             artifact(key, OUTPUT_TYPE),
             ImportSpecifier::plain(constructed_field_name(key).as_str()),
         ),
+        ImportedName::ParamType(key) => named_type(
+            artifact(key, PARAM_TYPE),
+            ImportSpecifier::plain(param_type_name(key).as_str()),
+        ),
         ImportedName::ExecutionPlan(key) => ImportedBinding {
             from: artifact(key, EXECUTION_PLAN_FILE),
             kind: ImportKind::Value,
             binding: Binding::Default(EXECUTION_PLAN.to_owned()),
+        },
+        ImportedName::Entrypoint(key) => ImportedBinding {
+            from: artifact(key, ENTRYPOINT),
+            kind: ImportKind::Type,
+            binding: Binding::Default(entrypoint_import_name(key)),
         },
         ImportedName::RecordPlan(file) => ImportedBinding {
             from: relative_module(importer, record_plan_module_path(file).as_str()),
