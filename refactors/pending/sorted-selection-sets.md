@@ -304,19 +304,27 @@ The `struct SelectionSet` snippet under that sentence changes `selections: Vec<S
 
 ## The demo
 
-The list below was computed by applying both changes to a copy of the code at `adccbbe84` and generating from the six source files of `demos/construction/src`. Without the changes the same generation gives the checked-in files byte for byte.
+The list below was computed by applying both changes to the code at `98f71524d` and generating from the source files of `demos/construction/src` with the compiler.
 
-- `User/record_plans/7353b83e90436c07.ts` is deleted and `User/record_plans/88dce0d1e0d7ad61.ts` is written. The hashed text was `User`, `{email name{asString{uppercase}}}`, `{name bestFriend{name} friends{name}}` on three lines. It becomes `User`, `{bestFriend{name} friends{name} name}`, `{email name{asString{uppercase}}}`.
+- `User/record_plans/7353b83e90436c07.ts` is deleted and `User/record_plans/88dce0d1e0d7ad61.ts` is written. It is the record plan under `user` in `Query.HomePage`. The hashed text was `User`, `{email name{asString{uppercase}}}`, `{name bestFriend{name} friends{name}}` on three lines. It becomes `User`, `{bestFriend{name} friends{name} name}`, `{email name{asString{uppercase}}}`.
 - In that file the steps are `bestFriendId`, `bestFriend`, `friends`, `name`, `email`, where they were `email`, `name`, `bestFriendId`, `bestFriend`, `friends`. The `data` of `bestFriend` reads `bestFriendId` at 0. The first `selectionSets` entry is `bestFriend` at 1, `friends` at 2, `name` at 3. The second is `email` at 5, `name` at 4.
 - `Query/fields/HomePage/execution_plan.ts` imports the renamed file. The `data` of `Header` reads `user` at 1, where it read 0. The `data` of `HomePage` reads `user` at 0, where it read 1. The steps stay `user`, `Header`, `HomePage`.
 - `Query/fields/HomePage/param_type.ts` has the members under `user` in the order `bestFriend`, `friends`, `name`, where they were `name`, `bestFriend`, `friends`.
+- `User/record_plans/13baa8426a2e3175.ts` is deleted and `User/record_plans/0b4eee6a8edb47fe.ts` is written. It is the record plan under `user` in `Query.ProfilePage`. Its steps are `bestFriendId`, `bestFriend`, `email`, `name`, where they were `email`, `name`, `bestFriendId`, `bestFriend`. Its first `selectionSets` entry is the one of `ProfilePage`, `bestFriend` at 2, `email` at 3, `fullName` at 4, `hasBestFriend` at 1, `shouted` at 5, and its second is the one of `Header`, `email` at 3, `name` at 5.
+- `User/record_plans/34a6702b6fe5ebca.ts` is deleted and `User/record_plans/c6b7e37ca88f375a.ts` is written. It is the record plan under `bestFriend` in `Query.ProfilePage`. Its steps are `email`, `name`, where they were `name`, `email`.
+- `Query/fields/ProfilePage/execution_plan.ts` imports the renamed file. The `data` of `Header` reads `user` at 1, where it read 0, and the `data` of `ProfilePage` reads `user` at 0, where it read 1.
+- `Query/fields/ProfilePage/param_type.ts` has the members under `user` in the order `bestFriend`, `email`, `fullName`, `hasBestFriend`, `shouted`, where they were `email`, `fullName`, `shouted`, `hasBestFriend`, `bestFriend`. The members under `bestFriend` are `email`, `name`, where they were `name`, `email`.
+- `User/record_plans/a143fa46a4aac2a5.ts` is deleted and `User/record_plans/fda9388c7c88fc7f.ts` is written. It is the record plan under `friends` in `Query.FriendsPage`. Its steps are `bestFriendId`, `bestFriend`, `email`, `name`, where they were `name`, `email`, `bestFriendId`, `bestFriend`.
+- `User/record_plans/811de25d374d49e8.ts` is deleted and `User/record_plans/2e24e41122aa8706.ts` is written. It is the record plan under `user` in `Query.FriendsPage`. Its steps stay `email`, `name`, `friends`, and it imports the renamed file of `friends`.
+- `Query/fields/FriendsPage/execution_plan.ts` imports the renamed file, and nothing else in it changes.
+- `Query/fields/FriendsPage/param_type.ts` has the members under `friends` in the order `bestFriend`, `email`, `name`, where they were `name`, `email`, `bestFriend`.
 - No other file changes. `User/record_plans/a45218fe3a513961.ts`, `Name/record_plans/38e06ebe44aad386.ts` and `String/record_plans/8422564c4e44ff90.ts` keep their names and contents.
 
-At run time the demo's log lines for the user's record change order. `constructing bestFriendId` comes first, then the requests of `bestFriend` and `friends` start, then `constructing name`, `constructing asString`, `constructing uppercase` and `constructing email`. This order is read from the generated record plan. The demo was not run with the regenerated files.
+At run time the log lines of the Home tab for the user's record change order. `constructing bestFriendId` comes first, then the requests of `bestFriend` and `friends` start, then `constructing name`, `constructing asString`, `constructing uppercase` and `constructing email`. This order is read from the generated record plan. The demo was not run with the regenerated files.
 
 With only change 1 of "Changes in order", two files of the demo at `98f71524d` change. The two selection sets under `user` in the plan of `Query.ProfilePage` are the one that `Query.Header` wrote and the one that `Query.ProfilePage` wrote. The walk meets the one of `Header` first, and in the order of `Ord` the one of `ProfilePage` is first, because its second selection has the alias `fullName` and the second selection of the other has the alias `name`.
 
-- `User/record_plans/13baa8426a2e3175.ts` is deleted and `User/record_plans/d318b1365ddf0c5b.ts` is written. Its steps are the same, and its two `selectionSets` entries are in the other order.
+- `User/record_plans/13baa8426a2e3175.ts` is deleted and `User/record_plans/d318b1365ddf0c5b.ts` is written. Its steps are the same, and its two `selectionSets` entries are in the other order. Change 2 renames this file again, to `0b4eee6a8edb47fe.ts`.
 - `Query/fields/ProfilePage/execution_plan.ts` imports the renamed file. The `data` of `Header` reads `user` at 1, where it read 0, and the `data` of `ProfilePage` reads `user` at 0, where it read 1.
 
 ## Tests
@@ -365,7 +373,7 @@ These docs are idle, and each is updated when work on it starts.
 ## Changes in order
 
 1. The selection sets under a field with `to` are a sorted set. `ReaderSelectionSet` and `ReaderSelection` gain `PartialOrd, Ord` in their derives. `ReaderSelection` gains the comment "Two selections are compared field by field, in the order in which the fields are declared here. A change of that order changes the names of the generated record plan files.", and `ToSelected`, `ToSelected::add_selection` and the comment of `RecordPlanKey.nested_selection_sets` change as "The selection sets under a field with `to` are a sorted set" shows. While `ReaderSelectionSet` still holds a `Vec`, its `Ord` compares the selections in written order. Property 7 holds from this change on, and property 6 holds with that order. Two demo files change, which "The demo" lists.
-2. A `ReaderSelectionSet` holds a sorted set. `ReaderSelectionSet` holds a `BTreeSet`, `reader_selection_set` collects into it, the comments of `ReaderSelectionSet`, `ReaderSelection` and `push_selection_set_text` change, `mental-model.md` changes, and the three demo files are regenerated by the compiler and checked in. Every other property holds from this change on.
+2. A `ReaderSelectionSet` holds a sorted set. `ReaderSelectionSet` holds a `BTreeSet`, `reader_selection_set` collects into it, the comments of `ReaderSelectionSet`, `ReaderSelection` and `push_selection_set_text` change, `mental-model.md` changes, and the demo files that "The demo" lists are regenerated by the compiler and checked in. Every other property holds from this change on.
 
 ## Open questions
 
