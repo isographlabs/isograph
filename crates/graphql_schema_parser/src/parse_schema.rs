@@ -681,19 +681,17 @@ fn parse_directives(
     cursor: &mut TokenCursor<'_>,
 ) -> Result<Vec<WithSpan<Directive>>, WithSpan<ParseError>> {
     std::iter::from_fn(|| {
-        cursor
-            .peek()
-            .is_some_and(|token| token.item == GraphQLTokenKind::At)
-            .to_option()
-            .map(|()| cursor.spanning(parse_directive))
+        let start = cursor.position();
+        cursor.consume_token_if(GraphQLTokenKind::At)?;
+        parse_directive(cursor)
+            .map(|directive| directive.with_span(cursor.span_since(start)))
+            .wrap_some()
     })
     .collect()
 }
 
+/// Parses `Name Arguments?` after `@` has been consumed.
 fn parse_directive(cursor: &mut TokenCursor<'_>) -> Result<Directive, WithSpan<ParseError>> {
-    cursor
-        .require_token(GraphQLTokenKind::At)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::At)))?;
     let name = cursor
         .require_token(GraphQLTokenKind::Identifier)
         .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?

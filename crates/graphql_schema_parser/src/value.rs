@@ -6,7 +6,7 @@ use crate::ast::ValueKeyNameWrapper;
 use crate::keyword::BooleanOrNullKeyword;
 use crate::parse_schema::parse_group_after_open;
 use crate::string_value::consume_string_value_if;
-use crate::token_cursor::TokenCursor;
+use crate::token_cursor::{TokenCursor, TokenText};
 use crate::{Expectation, GraphQLTokenKind, ParseError};
 
 /// Spec 2.10 `Value[Const]`.
@@ -91,29 +91,45 @@ pub(crate) fn parse_constant_value(
         if let Some(value) = consume_string_value_if::<StringLiteralValue>(cursor)? {
             return ConstantValue::String(StringLiteralValueWrapper(value.item)).wrap_ok();
         }
-        match cursor.peek().map(|token| token.item) {
-            Some(GraphQLTokenKind::IntegerLiteral) => {
-                ConstantValue::Int(parse_integer_value(cursor)?).wrap_ok()
-            }
-            Some(GraphQLTokenKind::FloatLiteral) => {
-                ConstantValue::Float(parse_float_value(cursor)?).wrap_ok()
-            }
-            Some(GraphQLTokenKind::Identifier) => parse_name_value(cursor),
-            Some(GraphQLTokenKind::OpenBracket) => {
-                ConstantValue::List(parse_list_value(cursor)?).wrap_ok()
-            }
-            Some(GraphQLTokenKind::OpenBrace) => {
-                ConstantValue::Object(parse_object_value(cursor)?).wrap_ok()
-            }
-            _ => cursor.expected(Expectation::ConstantValue).wrap_err(),
+        if let Some(token) = cursor.consume_token_if(GraphQLTokenKind::IntegerLiteral) {
+            return integer_value(token).map(ConstantValue::Int);
         }
+        if let Some(token) = cursor.consume_token_if(GraphQLTokenKind::FloatLiteral) {
+            return float_value(token).map(ConstantValue::Float);
+        }
+        if let Some(keyword) = cursor.consume_identifier_of::<BooleanOrNullKeyword>() {
+            return boolean_or_null_value(keyword.item).wrap_ok();
+        }
+        if let Some(name) = cursor.consume_token_if(GraphQLTokenKind::Identifier) {
+            return ConstantValue::Enum(EnumLiteralValueWrapper(name.interned().item)).wrap_ok();
+        }
+        if cursor
+            .consume_token_if(GraphQLTokenKind::OpenBracket)
+            .is_some()
+        {
+            return parse_group_after_open(
+                cursor,
+                GraphQLTokenKind::CloseBracket,
+                parse_constant_value,
+            )
+            .map(|values| ConstantValue::List(ListValue(values)));
+        }
+        if cursor
+            .consume_token_if(GraphQLTokenKind::OpenBrace)
+            .is_some()
+        {
+            return parse_group_after_open(
+                cursor,
+                GraphQLTokenKind::CloseBrace,
+                parse_object_field,
+            )
+            .map(|fields| ConstantValue::Object(ObjectValue(fields)));
+        }
+        cursor.expected(Expectation::ConstantValue).wrap_err()
     })
 }
 
-fn parse_integer_value(cursor: &mut TokenCursor<'_>) -> Result<IntegerValue, WithSpan<ParseError>> {
-    let token = cursor
-        .require_token(GraphQLTokenKind::IntegerLiteral)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::IntegerLiteral)))?;
+fn integer_value(token: TokenText<'_>) -> Result<IntegerValue, WithSpan<ParseError>> {
     token
         .text()
         .parse::<i64>()
@@ -121,10 +137,7 @@ fn parse_integer_value(cursor: &mut TokenCursor<'_>) -> Result<IntegerValue, Wit
         .map_err(|_| ParseError::IntegerDoesNotFitI64.with_span(token.location))
 }
 
-fn parse_float_value(cursor: &mut TokenCursor<'_>) -> Result<FloatValue, WithSpan<ParseError>> {
-    let token = cursor
-        .require_token(GraphQLTokenKind::FloatLiteral)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::FloatLiteral)))?;
+fn float_value(token: TokenText<'_>) -> Result<FloatValue, WithSpan<ParseError>> {
     token
         .text()
         .parse::<f64>()
@@ -132,35 +145,12 @@ fn parse_float_value(cursor: &mut TokenCursor<'_>) -> Result<FloatValue, WithSpa
         .map_err(|_| ParseError::InvalidFloat.with_span(token.location))
 }
 
-fn parse_name_value(cursor: &mut TokenCursor<'_>) -> Result<ConstantValue, WithSpan<ParseError>> {
-    if let Some(keyword) = cursor.consume_identifier_of::<BooleanOrNullKeyword>() {
-        return match keyword.item {
-            BooleanOrNullKeyword::True => ConstantValue::Boolean(BooleanValue(Boolean::True)),
-            BooleanOrNullKeyword::False => ConstantValue::Boolean(BooleanValue(Boolean::False)),
-            BooleanOrNullKeyword::Null => ConstantValue::Null(NullValue),
-        }
-        .wrap_ok();
+fn boolean_or_null_value(keyword: BooleanOrNullKeyword) -> ConstantValue {
+    match keyword {
+        BooleanOrNullKeyword::True => ConstantValue::Boolean(BooleanValue(Boolean::True)),
+        BooleanOrNullKeyword::False => ConstantValue::Boolean(BooleanValue(Boolean::False)),
+        BooleanOrNullKeyword::Null => ConstantValue::Null(NullValue),
     }
-    let name = cursor
-        .require_token(GraphQLTokenKind::Identifier)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?;
-    ConstantValue::Enum(EnumLiteralValueWrapper(name.interned().item)).wrap_ok()
-}
-
-fn parse_list_value(cursor: &mut TokenCursor<'_>) -> Result<ListValue, WithSpan<ParseError>> {
-    cursor
-        .require_token(GraphQLTokenKind::OpenBracket)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::OpenBracket)))?;
-    parse_group_after_open(cursor, GraphQLTokenKind::CloseBracket, parse_constant_value)
-        .map(ListValue)
-}
-
-fn parse_object_value(cursor: &mut TokenCursor<'_>) -> Result<ObjectValue, WithSpan<ParseError>> {
-    cursor
-        .require_token(GraphQLTokenKind::OpenBrace)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::OpenBrace)))?;
-    parse_group_after_open(cursor, GraphQLTokenKind::CloseBrace, parse_object_field)
-        .map(ObjectValue)
 }
 
 fn parse_object_field(
