@@ -4,7 +4,8 @@
 // the iso function it generates for a literal gives the field's function its
 // types. The Babel plugin replaces each call with the function it is given.
 // There is no schema: every entity, scalars included, is declared here, and so
-// is every field except the pages of the Friends and Profile tabs.
+// is every field except the pages of the Friends and Profile tabs and the
+// fields of the Chain tab.
 //
 // A field receives `{ data, parameters, self }`: its braces' value, its
 // arguments, and its record's backing data. A field declared without `to`
@@ -43,6 +44,7 @@ export const User = iso(`entity User`)<{
   readonly email: string;
   readonly bestFriendId: string;
   readonly friendIds: ReadonlyArray<string>;
+  readonly managerId: string | null;
 }>();
 
 export const StringEntity = iso(`entity String`)<string>();

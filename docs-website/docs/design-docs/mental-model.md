@@ -320,6 +320,10 @@ struct SelectionSet {
 
 A selectable declaration may have a selection set on its parent entity. A selection may have a nested selection set on the inner entity of its selectable's target.
 
+The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the inner entity of the target of `User.friend`, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record.
+
+In TypeScript, the function of a field that selects itself needs a return type annotation when the type of one of its return expressions depends on the field's own value. TypeScript infers the output type of a field from its function, so without the annotation `tsc` reports TS7024 on the function. When several fields select each other, an annotation on one of the functions is enough.
+
 ## Entrypoint
 
 An entrypoint is an entity plus a selectable on that entity. It is the selectable that the application asks the runtime to construct on a record of that entity. Its value is the value of a selection of that selectable with no selection set.

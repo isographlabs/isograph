@@ -15,10 +15,11 @@ import { log, logEntries, logKindLabels, subscribeToLog } from './log';
 const loadHomePage = iso(`entrypoint Query.HomePage`);
 const loadFriendsPage = iso(`entrypoint Query.FriendsPage`);
 const loadProfilePage = iso(`entrypoint Query.ProfilePage`);
+const loadChainPage = iso(`entrypoint Query.ChainPage`);
 
-type Tab = 'Home' | 'Friends' | 'Profile';
+type Tab = 'Home' | 'Friends' | 'Profile' | 'Chain';
 
-const tabs: ReadonlyArray<Tab> = ['Home', 'Friends', 'Profile'];
+const tabs: ReadonlyArray<Tab> = ['Home', 'Friends', 'Profile', 'Chain'];
 
 const initialTab: Tab = 'Home';
 
@@ -30,6 +31,7 @@ const entrypoints: {
   Home: loadHomePage,
   Friends: loadFriendsPage,
   Profile: loadProfilePage,
+  Chain: loadChainPage,
 };
 
 type ConstructedPage = {

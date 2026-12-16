@@ -103,6 +103,7 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
         db,
         client,
         &mut step_order,
+        &mut Vec::new(),
         SelectableKey { entity, selectable },
         None,
     )?;
@@ -113,10 +114,16 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
 /// Inserts `key` into `step_order` after the fields that its declaration
 /// selection set selects, so that their steps run first. When `step_order`
 /// already has `key`, adds this selection to its entry.
+///
+/// `entered` holds the fields whose declaration selection sets the walk of
+/// this record is inside of, outermost first. Each of them selects the next
+/// one on the same record. A selection of a field that `entered` holds is
+/// `Err`, because that field needs its own value on the same record.
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
+    entered: &mut Vec<SelectableKey>,
     key: SelectableKey,
     nested_selection_set: Option<&'db ReaderSelectionSet>,
 ) -> DiagnosticResult<()> {
@@ -124,20 +131,39 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         field.selected.add_selection(nested_selection_set);
         return ().wrap_ok();
     }
+    if let Some(position) = entered.iter().position(|field| field == key.reference()) {
+        let path = std::iter::once(" selects")
+            .chain(std::iter::repeat(", which selects"))
+            .zip(
+                entered
+                    .iter()
+                    .skip(position + 1)
+                    .chain(std::iter::once(key.reference())),
+            )
+            .map(|(verb, selected)| format!("{verb} `{selected}`"))
+            .collect::<String>();
+        return Diagnostic::new(
+            format!("`{key}` selects itself on the same record: `{key}`{path}."),
+            None,
+        )
+        .wrap_err();
+    }
     let declared = declared_field_without_variables(db, client, key)?;
     let declaration_selection_set =
         selectable_reader_selection_set(db, client, key.entity, key.selectable)
             .clone_err()?
             .as_ref();
-    field_does_not_select_itself(db, client, key.entity, key.selectable).clone_err()?;
     if let Some(declaration_selection_set) = declaration_selection_set {
+        entered.push(key);
         insert_selection_set(
             db,
             client,
             step_order,
+            entered,
             key.entity,
             declaration_selection_set,
         )?;
+        entered.pop();
     }
     step_order.insert(
         key,
@@ -212,107 +238,13 @@ pub fn declared_field<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns `Err` when the selection set of `field entity.selectable` selects
-/// that field, directly or through the selection sets of the fields that it
-/// selects.
-///
-/// This check is temporary. The plan in
-/// `refactors/pending/recursive-record-plans.md` replaces it. The walk keeps
-/// the set of fields it has entered and reports a field that selects itself on
-/// the same record. A step holds the key of the record plan below it, so a
-/// selection through a field with `to` may reach the same field.
-/// `field_does_not_select_itself`, `fields_selected_by` and
-/// `push_selected_fields` are then deleted.
-#[memo]
-fn field_does_not_select_itself<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
-) -> DiagnosticResult<()> {
-    let field = SelectableKey { entity, selectable };
-    let mut reached = fields_selected_by(db, client, entity, selectable)
-        .clone_err()?
-        .iter()
-        .copied()
-        .collect::<IndexSet<_>>();
-    let mut visited = 0;
-    while let Some(next) = reached.get_index(visited).copied() {
-        if next == field {
-            return Diagnostic::new(
-                format!("`{field}` selects itself, directly or through other fields."),
-                None,
-            )
-            .wrap_err();
-        }
-        reached.extend(
-            fields_selected_by(db, client, next.entity, next.selectable)
-                .clone_err()?
-                .iter()
-                .copied(),
-        );
-        visited += 1;
-    }
-    ().wrap_ok()
-}
-
-/// Returns each field in the selection set of `field entity.selectable` and in
-/// the selection sets nested in it under a field declared with `to`, without
-/// duplicates.
-#[memo]
-fn fields_selected_by<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
-) -> DiagnosticResult<Vec<SelectableKey>> {
-    let mut selected = IndexSet::new();
-    selectable_reader_selection_set(db, client, entity, selectable)
-        .clone_err()?
-        .iter()
-        .try_for_each(|selection_set| {
-            push_selected_fields(db, client, entity, selection_set, &mut selected)
-        })?;
-    selected.into_iter().collect::<Vec<_>>().wrap_ok()
-}
-
-fn push_selected_fields<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-    selection_set: &ReaderSelectionSet,
-    selected: &mut IndexSet<SelectableKey>,
-) -> DiagnosticResult<()> {
-    selection_set.0.iter().try_for_each(|selection| {
-        selected.insert(SelectableKey {
-            entity: parent,
-            selectable: selection.name,
-        });
-        let Some(nested) = selection.selection_set.as_ref() else {
-            return ().wrap_ok();
-        };
-        let Some(target) = selectable_kind(db, client, parent, selection.name)
-            .clone_err()?
-            .target_entity()
-        else {
-            return ().wrap_ok();
-        };
-        push_selected_fields(
-            db,
-            client,
-            target.map_err(|error| Diagnostic::new(error.to_string(), None))?,
-            nested,
-            selected,
-        )
-    })
-}
-
 /// Inserts each selection of `selection_set`, a selection set on `entity`, into
 /// `step_order` in order.
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
+    entered: &mut Vec<SelectableKey>,
     entity: EntityName,
     selection_set: &'db ReaderSelectionSet,
 ) -> DiagnosticResult<()> {
@@ -330,7 +262,14 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             )
             .wrap_err();
         }
-        insert_selection(db, client, step_order, key, selection.selection_set.as_ref())
+        insert_selection(
+            db,
+            client,
+            step_order,
+            entered,
+            key,
+            selection.selection_set.as_ref(),
+        )
     })
 }
 
@@ -403,6 +342,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         .map(|nested_selection_set| nested_selection_set.lookup(db))
         .collect::<Vec<_>>();
     let mut step_order = IndexMap::new();
+    let mut entered = Vec::new();
     nested_selection_sets
         .iter()
         .copied()
@@ -411,6 +351,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 db,
                 client,
                 &mut step_order,
+                &mut entered,
                 key.entity,
                 nested_selection_set,
             )
@@ -1174,36 +1115,38 @@ mod tests {
     }
 
     #[test]
-    fn a_field_that_reaches_itself_is_a_cycle() {
+    fn the_record_plan_of_a_field_that_selects_itself_through_a_field_with_to_holds_its_own_key() {
         let db = page_db(
             "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { Card } }`) iso(`field Query.Page { user { Card } }`)",
         );
         let plan = page_plan_in(db.reference());
-        assert_eq!(
-            nested_record_plan(
-                db.reference(),
-                CLIENT,
-                nested_key(step(plan.reference(), key("Query", "user"))).clone(),
-            )
-            .clone_err()
-            .cloned(),
-            message("`User.Card` selects itself, directly or through other fields.").wrap_err()
+        let user = step(plan.reference(), key("Query", "user"));
+        let best_friend = step(
+            nested_under(db.reference(), user).steps.reference(),
+            key("User", "bestFriend"),
         );
+        assert_eq!(nested_key(best_friend), nested_key(user));
     }
 
     #[test]
-    fn a_cycle_names_the_first_field_in_step_order_that_selects_itself() {
+    fn a_cycle_on_one_record_names_the_field_that_the_walk_reaches_again() {
         assert_eq!(
             page_plan(
                 "iso(`entity Query`) iso(`field Query.Page { First }`) iso(`field Query.First { Second }`) iso(`field Query.Second { Second }`)",
             ),
-            message("`Query.Second` selects itself, directly or through other fields.").wrap_err()
+            message(
+                "`Query.Second` selects itself on the same record: `Query.Second` selects `Query.Second`."
+            )
+            .wrap_err()
         );
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`field Query.Page { A }`) iso(`field Query.A { B, C }`) iso(`field Query.B { D }`) iso(`field Query.D { B }`) iso(`field Query.C { A }`)",
+                "iso(`entity Query`) iso(`field Query.Page { A }`) iso(`field Query.A { B, C }`) iso(`field Query.B { D }`) iso(`field Query.D { E }`) iso(`field Query.E { B }`) iso(`field Query.C { A }`)",
             ),
-            message("`Query.A` selects itself, directly or through other fields.").wrap_err()
+            message(
+                "`Query.B` selects itself on the same record: `Query.B` selects `Query.D`, which selects `Query.E`, which selects `Query.B`."
+            )
+            .wrap_err()
         );
     }
 

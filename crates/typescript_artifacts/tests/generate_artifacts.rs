@@ -340,6 +340,35 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
 }
 
 #[test]
+fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_export() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
+            export const Card = iso(`field User.Card { bestFriend { Card } }`)(() => null);
+            export const Page = iso(`field Query.Page { user { Card } }`)(() => null);
+            iso(`entrypoint Query.Page`);
+        ",
+    )]);
+    let record_plans = record_plan_paths(artifacts.as_slice());
+    assert_eq!(record_plans.len(), 1, "{record_plans:?}");
+    let import = format!(
+        "from './{}'",
+        record_plans[0]
+            .trim_start_matches("User/record_plans/")
+            .trim_end_matches(".ts")
+    );
+    let record_plan = text_at(artifacts.as_slice(), record_plans[0]);
+    assert!(
+        record_plan.contains(import.as_str()),
+        "{import}\n{record_plan}"
+    );
+}
+
+#[test]
 fn a_program_without_a_nested_selection_set_has_no_record_plan_file() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     assert_eq!(record_plan_paths(artifacts.as_slice()), Vec::<&str>::new());
