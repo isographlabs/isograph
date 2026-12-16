@@ -163,6 +163,8 @@ A more performant, less idiomatic impl lives behind a newtype/struct/enum that e
 
 No comment that restates the code, that describes what wasn't done, or that describes what lives elsewhere unless a reader of this file has a concrete reason to expect it here. A doc comment names what the thing is and stops. A comment never names the callers of the item it is on.
 
+A comment line is at most 80 columns wide, counting its indentation, in Rust and in hand-written TypeScript. No formatter enforces this: rustfmt on the stable toolchain and prettier do not wrap comments.
+
 Never rely on discipline what we can enforce with newtypes.
 
 If std or an existing crate provides it, use that. A hand-rolled version needs a stated reason in the planning doc that introduces it.
