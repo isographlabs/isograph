@@ -16,8 +16,6 @@ use crate::validation::{
 };
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// The one `field` declaration of a client field or pointer, with its source file and its
-/// literal's host-language context.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
     pub path: RelativePathToSourceFile,
@@ -25,7 +23,6 @@ pub struct FieldDeclaration<TLiteralContext> {
     pub declaration: SelectableDeclaration,
 }
 
-/// The declaration of `field` in the source files `client` reads.
 #[memo]
 pub fn field_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -69,25 +66,21 @@ pub fn field_declaration_diagnostic(
     )
 }
 
-/// A selection set as one reader wrote it, in written order, without spans. No selection in
-/// it has been looked up. Two readers wrote the same selection set when these are equal.
+/// The selections are in the order the reader wrote them. Their names have not been checked
+/// against the schema.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ReaderSelectionSet(pub Vec<ReaderSelection>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ReaderSelection {
-    /// The name the reader reads the value under.
+    /// The reader reads the value under this name, which is the selection's alias or else its
+    /// name.
     pub alias: SelectionName,
-    /// The name of the selected selectable on the entity the selection set selects on.
     pub name: SelectableName,
     pub arguments: Vec<ArgumentName>,
-    /// `None`: the selection has no braces.
     pub selection_set: Option<ReaderSelectionSet>,
 }
 
-/// The braces of `field entity.selectable` as written. `None`: the declaration has no
-/// braces. `Err` when the field is not defined exactly once, and when a selection inside
-/// the braces did not parse.
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -190,7 +183,6 @@ mod tests {
         }
     }
 
-    /// The braces of `field`, as `selectable_reader_selection_set` returns them.
     fn braces_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,

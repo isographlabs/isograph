@@ -165,12 +165,10 @@ impl ModuleImports {
         TypeScriptType::typeof_query(RESOLVER, &[], Vec::new())
     }
 
-    /// Returns the import statements that the module at `importer` needs for `self`.
     /// Statements from packages come first and statements from relative modules after, and each
     /// group is in byte order of the specifier. For one specifier, `import type` comes before
     /// `import`, a default import comes before the named imports, and the named imports are in
-    /// byte order of their local names. Returns `Err` when an imported entity or field has no
-    /// exported const, or when no relative path leads from the artifact folder to a source file.
+    /// byte order of their local names.
     pub(crate) fn statements<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
@@ -344,10 +342,9 @@ where
     .wrap_ok()
 }
 
-/// Returns the specifier with which the module at `importer` imports the module at `target`.
-/// `target` is a path from the artifact folder without an extension. A module in the folder of
-/// `importer` gets `./<file>`. Any other module gets one `..` for each folder between the
-/// artifact folder and `importer`, followed by `target`.
+/// `target` is a path from the artifact folder, without an extension. A module in the folder of
+/// `importer` gets the specifier `./<file>`. Any other module gets one `..` for each folder
+/// between the artifact folder and `importer`, followed by `target`.
 fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
     let importer_folder = importer.0.rsplit_once('/').map(|(folder, _)| folder);
     let from_importer = match target.rsplit_once('/') {

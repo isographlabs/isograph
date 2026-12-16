@@ -1,5 +1,3 @@
-//! Generates the artifacts of projects written as source text, with the TypeScript host.
-
 use common_lang_types::RelativePathToArtifactFolder;
 use intern::string_key::Intern;
 use isograph_compiler::{
@@ -35,8 +33,6 @@ const FOUR_KINDS: &str = "
     iso(`entrypoint Query.Page`);
 ";
 
-/// A database whose disk files are `files`, pairs of path and contents, and that has no
-/// config.
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
     for (path, contents) in files {
@@ -49,7 +45,6 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     db
 }
 
-/// `sources(files)` with the artifact folder `src/__isograph`.
 fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = sources(files);
     db.set(CompilerConfig {
@@ -86,7 +81,7 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .expect("the test generated this artifact")
 }
 
-/// Removes the whitespace from `text`, so that an assertion does not depend on where the
+/// Assertions compare text without whitespace so that they do not depend on where the
 /// formatter breaks lines.
 fn without_whitespace(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
@@ -280,7 +275,6 @@ fn an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts() {
 
 #[test]
 fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
-    // `Query.Page` selects `c` and `d`, which are declared with `to`, only without braces.
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");

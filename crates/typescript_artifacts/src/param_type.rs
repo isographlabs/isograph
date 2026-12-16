@@ -33,8 +33,8 @@ where
     )?)
 }
 
-/// Builds the module `<E>/fields/<f>/param_type.ts`. The module exports the type of the input that the
-/// field's function receives.
+/// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that the field's function
+/// receives.
 pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -113,8 +113,6 @@ fn property(name: &str, type_: TypeScriptType) -> ReadonlyProperty {
     }
 }
 
-/// Returns the type that a reader receives for `selection`, a selection in a selection set on
-/// `parent`.
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -158,7 +156,6 @@ fn selected_type<TProfile: CompilationProfile>(
     }
 }
 
-/// Returns the type that a reader receives when it selects `field` without braces.
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,

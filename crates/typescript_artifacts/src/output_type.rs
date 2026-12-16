@@ -33,8 +33,8 @@ where
     )?)
 }
 
-/// Builds the module `<E>/fields/<f>/output_type.ts`. For a field declared without `to`, the module
-/// exports the type of the field's value. For a field declared with `to`, the module exports
+/// For a field declared without `to`, the module `<E>/fields/<f>/output_type.ts` exports the type of
+/// the field's value. For a field declared with `to`, the module exports
 /// `<E>__<f>__constructed_field`, a declared const whose type is the `ConstructedField` that the
 /// field's function returns.
 pub(crate) fn output_type_module<TProfile: CompilationProfile>(
@@ -74,8 +74,8 @@ where
     .wrap_ok()
 }
 
-/// `ReturnType<typeof resolver>`, or `ReturnType<typeof resolver>[0]` for a field declared
-/// `@disposable`.
+/// The type is `ReturnType<typeof resolver>`, or `ReturnType<typeof resolver>[0]` for a field
+/// declared `@disposable`.
 fn resolver_return_type(
     field: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,

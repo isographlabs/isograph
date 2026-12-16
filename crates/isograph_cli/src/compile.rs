@@ -18,17 +18,15 @@ use crate::timer::TimerPayload;
 
 pub(crate) const COMPILE_DEBOUNCE: Duration = Duration::from_millis(100);
 
-/// One compiler error, positioned for a terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompilerErrorReport {
-    /// Absolute: the config directory joined with the source path.
+    /// This path is the config directory joined with the source path.
     pub path: PathBuf,
-    /// LSP positions: 0-based lines, UTF-16 code unit columns.
+    /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub message: String,
 }
 
-/// What compile reads.
 pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
     pub db: &'a IsographDb<TProfile>,
     pub client: ClientId,
@@ -42,7 +40,7 @@ pub(crate) enum ProjectErrorsError {
     ListedPathWithoutText(RelativePathToSourceFile),
 }
 
-/// Replaces the pending compile timer with one that fires after `COMPILE_DEBOUNCE`.
+/// Assigning the new guard drops the previous guard, which cancels the pending compile timer.
 pub(crate) fn arm_compile_debounce<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -52,8 +50,6 @@ pub(crate) fn arm_compile_debounce<TProfile: CompilationProfile>(
     IsographEffect::Timer(effect).wrap_vec()
 }
 
-/// Computes every file's errors and logs the count, then generates the artifacts when there
-/// are none.
 pub(crate) fn compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -73,9 +69,6 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
     }
 }
 
-/// The write of every artifact whose text differs from the artifact folder's. No effects when
-/// the config has no `output_directory`, when an artifact cannot be made, or when nothing
-/// changed.
 fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -100,9 +93,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 }
 
 impl ArtifactFiles {
-    /// Records `next` as the artifact folder's files and returns how the folder must change,
-    /// with the writes and the deletes in path order. `None` when nothing changes. A text is
-    /// copied only when it differs from the text `self` holds for its path.
+    /// The writes and the deletes are in path order.
     pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
         let mut writes = next
             .iter()
@@ -129,8 +120,7 @@ impl ArtifactFiles {
     }
 }
 
-/// Every error of every source file on disk as `input.client` reads it, sorted by path,
-/// then by start position.
+/// The reports are sorted by path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -156,7 +146,6 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
     reports.wrap_ok()
 }
 
-/// The reports of `errors`, the errors of `path`.
 fn file_reports<'a, TProfile: CompilationProfile, TError: std::fmt::Display>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -546,14 +535,12 @@ mod generation_tests {
         disk_changed(state, path, Presence::Present(contents.to_owned()));
     }
 
-    /// The effects of the compile fire.
     fn fire<TProfile: CompilationProfile>(
         state: &mut IsographState<TProfile>,
     ) -> Vec<IsographEffect> {
         crate::compile::compile(state)
     }
 
-    /// The changes of the one `WriteArtifacts` the compile fire returns.
     fn changes<TProfile: CompilationProfile>(
         state: &mut IsographState<TProfile>,
     ) -> ArtifactChanges {

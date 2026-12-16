@@ -1,4 +1,4 @@
-//! The one module that names swc: converts `TypeScriptModule`s into swc nodes and prints them.
+//! This is the only module that uses the swc crates.
 
 use prelude::Postfix;
 use swc_common::sync::Lrc;
@@ -25,7 +25,6 @@ use crate::module::{
     TypeScriptType, TypedName,
 };
 
-/// The text of `module`, two-space indented.
 pub(crate) fn print(module: &TypeScriptModule) -> String {
     let swc_module = Module {
         span: DUMMY_SP,
@@ -175,8 +174,8 @@ fn declared_const(declared: &DeclaredConst) -> Decl {
     )
 }
 
-/// `function <name><type_params>(<params>): <type>` followed by `body`, or followed by `;` when
-/// `body` is `None`.
+/// The declaration prints as `function <name><type_params>(<params>): <type>` followed by
+/// `body`, or followed by `;` when `body` is `None`.
 fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
     FnDecl {
         ident: ident(signature.name.as_str()),

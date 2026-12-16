@@ -91,8 +91,6 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
     }
 
-    /// A tagged template call and a missing associated function are located on the literal; a
-    /// missing export is located on the field's or the entity's name.
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
@@ -462,7 +460,6 @@ mod memo_tests {
         name.intern().to()
     }
 
-    /// The file-absolute span of the first `name` inside `extraction`'s literal text.
     fn name_span(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>, name: &str) -> Span {
         let start = extraction.span().start as usize
             + extraction
@@ -1252,7 +1249,6 @@ iso(`entrypoint Query.HomeRoute`)";
         assert!(text_through_last_iso_literal(&db, client(), path).is_none());
     }
 
-    /// `parse_iso_literal(text).errors` with each span shifted by `offset`.
     fn shifted_parse_errors(text: &str, offset: u32) -> Vec<span::WithSpan<ParseError>> {
         parse_iso_literal(text)
             .errors
