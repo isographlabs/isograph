@@ -97,72 +97,77 @@ export const readerSelectionSetOfListOfNullablePromiseWrappers = <
 // Each request takes 500 to 2000 ms.
 const randomDelayMs = (): number => 500 + Math.random() * 1500;
 
-type FakeUser = {
+type FakePresident = {
+  readonly number: number;
   readonly name: string;
-  readonly email: string;
-  readonly bestFriendId: string;
-  readonly friendIds: ReadonlyArray<string>;
-  readonly managerId: string | null;
+  readonly yearsInOffice: string;
+  readonly othersOnMountRushmore: ReadonlyArray<number>;
 };
 
-/** The signed-in user, whom `/user` returns. */
-const currentUser: FakeUser = {
-  name: 'Sam',
-  email: 'sam@example.com',
-  bestFriendId: '2',
-  friendIds: ['2', '3', '4'],
-  managerId: '5',
-};
+/** The number of Thomas Jefferson, whom `/featured-president` returns. */
+const featuredPresidentNumber = 3;
 
 /**
- * The users `/users/:id` returns, by id. No user has the id 9, which is the
- * id of Zoe's best friend, so `/users/9` answers null. The managers have no
- * cycle: Sam reports to Nia, Nia reports to Ben, and Ben has no manager.
+ * The presidents that the tabs request, not every president. Mount Rushmore
+ * shows Washington, Jefferson, Lincoln and Theodore Roosevelt. No president has
+ * the number 0, which is the number that `predecessor` requests on George
+ * Washington's record, so `/presidents/0` answers null.
  */
-const usersById: { readonly [id: string]: FakeUser } = {
-  '2': {
-    name: 'Mia',
-    email: 'mia@example.com',
-    bestFriendId: '3',
-    friendIds: [],
-    managerId: null,
+const presidents: ReadonlyArray<FakePresident> = [
+  {
+    number: 1,
+    name: 'George Washington',
+    yearsInOffice: '1789-1797',
+    othersOnMountRushmore: [3, 16, 26],
   },
-  '3': {
-    name: 'Leo',
-    email: 'leo@example.com',
-    bestFriendId: '2',
-    friendIds: [],
-    managerId: null,
+  {
+    number: 2,
+    name: 'John Adams',
+    yearsInOffice: '1797-1801',
+    othersOnMountRushmore: [],
   },
-  '4': {
-    name: 'Zoe',
-    email: 'zoe@example.com',
-    bestFriendId: '9',
-    friendIds: [],
-    managerId: null,
+  {
+    number: 3,
+    name: 'Thomas Jefferson',
+    yearsInOffice: '1801-1809',
+    othersOnMountRushmore: [1, 16, 26],
   },
-  '5': {
-    name: 'Nia',
-    email: 'nia@example.com',
-    bestFriendId: '9',
-    friendIds: [],
-    managerId: '6',
+  {
+    number: 15,
+    name: 'James Buchanan',
+    yearsInOffice: '1857-1861',
+    othersOnMountRushmore: [],
   },
-  '6': {
-    name: 'Ben',
-    email: 'ben@example.com',
-    bestFriendId: '9',
-    friendIds: [],
-    managerId: null,
+  {
+    number: 16,
+    name: 'Abraham Lincoln',
+    yearsInOffice: '1861-1865',
+    othersOnMountRushmore: [1, 3, 26],
   },
-};
+  {
+    number: 25,
+    name: 'William McKinley',
+    yearsInOffice: '1897-1901',
+    othersOnMountRushmore: [],
+  },
+  {
+    number: 26,
+    name: 'Theodore Roosevelt',
+    yearsInOffice: '1901-1909',
+    othersOnMountRushmore: [1, 3, 16],
+  },
+];
 
-function respond(url: string): FakeUser | null {
-  if (url === '/user') {
-    return currentUser;
+const presidentWithNumber = (number: number): FakePresident | null =>
+  presidents.find((president) => president.number === number) ?? null;
+
+/** `/presidents/:number` answers null when the table has no such president. */
+function respond(url: string): FakePresident | null {
+  if (url === '/featured-president') {
+    return presidentWithNumber(featuredPresidentNumber);
   }
-  if (url.startsWith('/users/')) {
-    return usersById[url.slice('/users/'.length)] ?? null;
+  if (url.startsWith('/presidents/')) {
+    return presidentWithNumber(Number(url.slice('/presidents/'.length)));
   }
   throw new Error(`fetchDisposable: no fake response for ${url}`);
 }

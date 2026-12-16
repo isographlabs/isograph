@@ -171,8 +171,9 @@ const list =
   };
 
 /**
- * A field declared with `to` that points to a list of records, each of which arrives later, as the construction demo's
- * `friends` does. A reader without a selection set gets the list's length.
+ * A field declared with `to` that points to a list of records, each of which
+ * arrives later, as the construction demo's `othersOnMountRushmore` does. A
+ * reader without a selection set gets the list's length.
  */
 const listOfPromised =
   <R>(name: string, records: ReadonlyArray<Promise<R>>) =>
@@ -1751,32 +1752,40 @@ describe('executeEntrypoint', () => {
   });
 
   test("the construction demo's plan", async () => {
-    type UserRecord = {
+    type PresidentRecord = {
       readonly name: string;
-      readonly email: string;
-      readonly bestFriendId: string;
+      readonly yearsInOffice: string;
+      readonly number: number;
     };
-    const user = deferred<UserRecord>();
-    const bestFriend = deferred<UserRecord>();
-    const firstFriend = deferred<UserRecord>();
-    const secondFriend = deferred<UserRecord>();
-    const sam: UserRecord = {
-      name: 'Sam',
-      email: 'sam@example.com',
-      bestFriendId: '2',
+    const featuredPresident = deferred<PresidentRecord>();
+    const predecessor = deferred<PresidentRecord>();
+    const firstOther = deferred<PresidentRecord>();
+    const secondOther = deferred<PresidentRecord>();
+    const jefferson: PresidentRecord = {
+      name: 'Thomas Jefferson',
+      yearsInOffice: '1801-1809',
+      number: 3,
     };
-    const mia: UserRecord = {
-      name: 'Mia',
-      email: 'mia@example.com',
-      bestFriendId: '1',
+    const adams: PresidentRecord = {
+      name: 'John Adams',
+      yearsInOffice: '1797-1801',
+      number: 2,
     };
-    const leo: UserRecord = {
-      name: 'Leo',
-      email: 'leo@example.com',
-      bestFriendId: '1',
+    const washington: PresidentRecord = {
+      name: 'George Washington',
+      yearsInOffice: '1789-1797',
+      number: 1,
+    };
+    const lincoln: PresidentRecord = {
+      name: 'Abraham Lincoln',
+      yearsInOffice: '1861-1865',
+      number: 16,
     };
 
-    const nameField = direct('name', ({ self }) => (self as UserRecord).name);
+    const nameField = direct(
+      'name',
+      ({ self }) => (self as PresidentRecord).name,
+    );
     // One function for each record plan file of the demo.
     const stringWithUppercase = (): NestedPlan => ({
       steps: [
@@ -1806,7 +1815,7 @@ describe('executeEntrypoint', () => {
       ],
       selectionSets: [[select('asString', 0)]],
     });
-    const userWithName = (): NestedPlan => ({
+    const presidentWithName = (): NestedPlan => ({
       steps: [
         {
           kind: 'ConstructField',
@@ -1819,11 +1828,14 @@ describe('executeEntrypoint', () => {
       ],
       selectionSets: [[select('name', 0)]],
     });
-    const userOfHeaderAndHomePage = (): NestedPlan => ({
+    const presidentOfHeaderAndHomePage = (): NestedPlan => ({
       steps: [
         {
           kind: 'ConstructField',
-          field: direct('email', ({ self }) => (self as UserRecord).email),
+          field: direct(
+            'yearsInOffice',
+            ({ self }) => (self as PresidentRecord).yearsInOffice,
+          ),
           args: [],
           data: null,
           selectedWithoutSelectionSet: true,
@@ -1840,8 +1852,8 @@ describe('executeEntrypoint', () => {
         {
           kind: 'ConstructField',
           field: direct(
-            'bestFriendId',
-            ({ self }) => (self as UserRecord).bestFriendId,
+            'number',
+            ({ self }) => (self as PresidentRecord).number,
           ),
           args: [],
           data: null,
@@ -1851,123 +1863,146 @@ describe('executeEntrypoint', () => {
         {
           kind: 'ConstructDisposableField',
           field: disposable(
-            'bestFriend',
-            promised('bestFriend', bestFriend.promise),
+            'predecessor',
+            promised('predecessor', predecessor.promise),
           ),
           args: [],
-          data: [select('bestFriendId', 3)],
+          data: [select('number', 3)],
           selectedWithoutSelectionSet: false,
-          nested: userWithName,
+          nested: presidentWithName,
         },
         {
           kind: 'ConstructDisposableField',
           field: disposable(
-            'friends',
-            listOfPromised('friends', [
-              firstFriend.promise,
-              secondFriend.promise,
+            'othersOnMountRushmore',
+            listOfPromised('othersOnMountRushmore', [
+              firstOther.promise,
+              secondOther.promise,
             ]),
           ),
           args: [],
           data: null,
           selectedWithoutSelectionSet: false,
-          nested: userWithName,
+          nested: presidentWithName,
         },
       ],
       selectionSets: [
-        [select('email', 0), select('name', 2)],
-        [select('name', 1), select('bestFriend', 4), select('friends', 5)],
+        [select('yearsInOffice', 0), select('name', 2)],
+        [
+          select('name', 1),
+          select('predecessor', 4),
+          select('othersOnMountRushmore', 5),
+        ],
       ],
     });
     const plan: ExecutionPlan = [
       {
         kind: 'ConstructDisposableField',
-        field: disposable('user', promised('user', user.promise)),
+        field: disposable(
+          'featuredPresident',
+          promised('featuredPresident', featuredPresident.promise),
+        ),
         args: [],
         data: null,
         selectedWithoutSelectionSet: false,
-        nested: userOfHeaderAndHomePage,
+        nested: presidentOfHeaderAndHomePage,
       },
       {
         kind: 'ConstructDisposableOpaqueField',
         field: disposableOpaque('Header', ({ data }) => data),
         args: [],
-        data: [select('user', 0)],
+        data: [select('featuredPresident', 0)],
       },
       {
         kind: 'ConstructOpaqueField',
         field: opaque('HomePage', ({ data }) => data),
         args: [],
-        data: [select('Header', 2), select('user', 1)],
+        data: [select('Header', 2), select('featuredPresident', 1)],
       },
     ];
 
-    type HomePageUser = {
+    type HomePagePresident = {
       readonly name: string;
-      readonly bestFriend: PromiseWrapper<unknown>;
-      readonly friends: ReadonlyArray<PromiseWrapper<unknown>>;
+      readonly predecessor: PromiseWrapper<unknown>;
+      readonly othersOnMountRushmore: ReadonlyArray<PromiseWrapper<unknown>>;
     };
     const [value, cleanup] = executeEntrypoint(plan, {}, null);
     const homePage = value as {
-      readonly Header: { readonly user: PromiseWrapper<object> };
-      readonly user: PromiseWrapper<HomePageUser>;
+      readonly Header: {
+        readonly featuredPresident: PromiseWrapper<object>;
+      };
+      readonly featuredPresident: PromiseWrapper<HomePagePresident>;
     };
 
-    // Nothing under user is constructed before the user record arrives.
+    // Nothing under featuredPresident is constructed before the president
+    // record arrives.
     expect(log).toEqual([
-      'construct user',
+      'construct featuredPresident',
       'construct Header',
       'construct HomePage',
     ]);
-    expect(getPromiseState(homePage.Header.user).kind).toBe('Pending');
-    expect(getPromiseState(homePage.user).kind).toBe('Pending');
+    expect(getPromiseState(homePage.Header.featuredPresident).kind).toBe(
+      'Pending',
+    );
+    expect(getPromiseState(homePage.featuredPresident).kind).toBe('Pending');
 
-    // When the user record arrives, the fields under user are constructed in plan order.
-    user.resolve(sam);
-    const headerUser = await homePage.Header.user.promise;
-    const homePageUser = await homePage.user.promise;
+    // When the president record arrives, the fields under featuredPresident
+    // are constructed in plan order.
+    featuredPresident.resolve(jefferson);
+    const headerPresident = await homePage.Header.featuredPresident.promise;
+    const homePagePresident = await homePage.featuredPresident.promise;
     expect(log.slice(3)).toEqual([
-      'construct email',
+      'construct yearsInOffice',
       'construct name',
       'construct asString',
       'construct uppercase',
-      'construct bestFriendId',
-      'construct bestFriend',
-      'construct friends',
+      'construct number',
+      'construct predecessor',
+      'construct othersOnMountRushmore',
     ]);
-    expect(Object.keys(headerUser).sort()).toEqual(['email', 'name']);
-    expect(Object.keys(homePageUser).sort()).toEqual([
-      'bestFriend',
-      'friends',
+    expect(Object.keys(headerPresident).sort()).toEqual([
       'name',
+      'yearsInOffice',
+    ]);
+    expect(Object.keys(homePagePresident).sort()).toEqual([
+      'name',
+      'othersOnMountRushmore',
+      'predecessor',
     ]);
 
-    // When the best friend record arrives, its name is constructed.
-    const beforeBestFriend = log.length;
-    bestFriend.resolve(mia);
-    await expect(homePageUser.bestFriend.promise).resolves.toEqual({
-      name: 'Mia',
+    // When the predecessor record arrives, its name is constructed.
+    const beforePredecessor = log.length;
+    predecessor.resolve(adams);
+    await expect(homePagePresident.predecessor.promise).resolves.toEqual({
+      name: 'John Adams',
     });
-    expect(log.slice(beforeBestFriend)).toEqual(['construct name']);
+    expect(log.slice(beforePredecessor)).toEqual(['construct name']);
 
-    // When each friend record arrives, that friend's name is constructed.
-    const [firstWrapper, secondWrapper] = homePageUser.friends;
-    const beforeFirstFriend = log.length;
-    firstFriend.resolve(mia);
-    await expect(firstWrapper!.promise).resolves.toEqual({ name: 'Mia' });
-    expect(log.slice(beforeFirstFriend)).toEqual(['construct name']);
-    const beforeSecondFriend = log.length;
-    secondFriend.resolve(leo);
-    await expect(secondWrapper!.promise).resolves.toEqual({ name: 'Leo' });
-    expect(log.slice(beforeSecondFriend)).toEqual(['construct name']);
+    // When each record of the list arrives, that president's name is
+    // constructed.
+    const [firstWrapper, secondWrapper] =
+      homePagePresident.othersOnMountRushmore;
+    const beforeFirstOther = log.length;
+    firstOther.resolve(washington);
+    await expect(firstWrapper!.promise).resolves.toEqual({
+      name: 'George Washington',
+    });
+    expect(log.slice(beforeFirstOther)).toEqual(['construct name']);
+    const beforeSecondOther = log.length;
+    secondOther.resolve(lincoln);
+    await expect(secondWrapper!.promise).resolves.toEqual({
+      name: 'Abraham Lincoln',
+    });
+    expect(log.slice(beforeSecondOther)).toEqual(['construct name']);
 
-    // The root plan disposes Header, then what was constructed under user, then user.
+    // The root plan disposes Header, then what was constructed under
+    // featuredPresident, then featuredPresident.
     cleanup();
     expect(log.slice(-4)).toEqual([
       'dispose Header',
-      'dispose friends',
-      'dispose bestFriend',
-      'dispose user',
+      'dispose othersOnMountRushmore',
+      'dispose predecessor',
+      'dispose featuredPresident',
     ]);
   });
 });

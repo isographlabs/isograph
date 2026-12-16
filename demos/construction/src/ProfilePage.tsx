@@ -8,63 +8,65 @@ import { log } from './log';
 // The entrypoint of the Profile tab. Its selection set shows:
 // - Aliases. `fullName: name` and `shouted: name { ... }` select one field
 //   twice, and the page reads each under its alias. `name` is constructed
-//   once on the user's record.
+//   once on the president's record.
 // - A field declared with `to` that is selected without and with a selection
 //   set. `fullName` is what `name` returns from `noSelectionSet`, a string,
 //   and `shouted` is the object for the selection set under it. Likewise
-//   `hasBestFriend` is a wrapper of whether there is a best friend, and
-//   `bestFriend` is a wrapper of the object for `{ name email }`.
-//   `bestFriend` is constructed once, so `/users/2` is requested once.
-// - A field that two readers read on one record. Header also selects `email`
-//   on the user's record, and it selects `name` with the selection set that
-//   `shouted` has. `email` is constructed once. The two equal selection sets
-//   under `name` are one selection set in the plan, so one object is built
-//   on the Name record, and both readers read it.
+//   `hasPredecessor` is a wrapper of whether there is a predecessor, and
+//   `predecessor` is a wrapper of the object for `{ name yearsInOffice }`.
+//   `predecessor` is constructed once, so `/presidents/2` is requested once.
+// - A field that two readers read on one record. Header also selects
+//   `yearsInOffice` on the president's record, and it selects `name` with the
+//   selection set that `shouted` has. `yearsInOffice` is constructed once. The
+//   two equal selection sets under `name` are one selection set in the plan,
+//   so one object is built on the Name record, and both readers read it.
+//
+// The tab sends two requests: /featured-president, then /presidents/2.
 export const ProfilePage = iso(`
   field Query.ProfilePage {
     Header
-    user {
-      email
+    featuredPresident {
+      yearsInOffice
       fullName: name
       shouted: name {
         asString {
           uppercase
         }
       }
-      hasBestFriend: bestFriend
-      bestFriend {
+      hasPredecessor: predecessor
+      predecessor {
         name
-        email
+        yearsInOffice
       }
     }
   }
 `)(({ data }) => {
   log('creating', 'ProfilePage');
   const Profile = () => {
-    const userData = readPromise(data.user);
-    if (userData == null) {
-      return 'No user';
+    const presidentData = readPromise(data.featuredPresident);
+    if (presidentData == null) {
+      return 'No president';
     }
-    return `${userData.fullName} (${userData.shouted.asString.uppercase}), ${userData.email}`;
+    return `${presidentData.fullName} (${presidentData.shouted.asString.uppercase}), ${presidentData.yearsInOffice}`;
   };
-  // `hasBestFriend` and `bestFriend` are two wrappers of one request, so the
+  // `hasPredecessor` and `predecessor` are two wrappers of one request, so the
   // two boundaries below resolve together.
-  const HasBestFriend = () => {
-    const userData = readPromise(data.user);
-    if (userData == null) {
-      return 'No user';
+  const HasPredecessor = () => {
+    const presidentData = readPromise(data.featuredPresident);
+    if (presidentData == null) {
+      return 'No president';
     }
-    return readPromise(userData.hasBestFriend) ? 'yes' : 'no';
+    return readPromise(presidentData.hasPredecessor) ? 'yes' : 'no';
   };
-  const BestFriend = () => {
-    const userData = readPromise(data.user);
-    if (userData == null) {
-      return 'No user';
+  const Predecessor = () => {
+    const presidentData = readPromise(data.featuredPresident);
+    if (presidentData == null) {
+      return 'No president';
     }
-    const bestFriendData = readPromise(userData.bestFriend);
-    return bestFriendData == null
-      ? 'No best friend'
-      : `${bestFriendData.name} (${bestFriendData.email})`;
+    const predecessorData = readPromise(presidentData.predecessor);
+    return predecessorData == null
+      ? 'No predecessor'
+      : `${predecessorData.name} (${predecessorData.yearsInOffice})`;
   };
   return function ProfilePageComponent() {
     return (
@@ -72,20 +74,20 @@ export const ProfilePage = iso(`
         <data.Header />
         <p>
           <span className="label">Profile:</span>{' '}
-          <Suspense fallback="Loading user...">
+          <Suspense fallback="Loading president...">
             <Profile />
           </Suspense>
         </p>
         <p>
-          <span className="label">Has a best friend:</span>{' '}
-          <Suspense fallback="Loading best friend...">
-            <HasBestFriend />
+          <span className="label">Has a predecessor:</span>{' '}
+          <Suspense fallback="Loading predecessor...">
+            <HasPredecessor />
           </Suspense>
         </p>
         <p>
-          <span className="label">Best friend:</span>{' '}
-          <Suspense fallback="Loading best friend...">
-            <BestFriend />
+          <span className="label">Predecessor:</span>{' '}
+          <Suspense fallback="Loading predecessor...">
+            <Predecessor />
           </Suspense>
         </p>
       </main>

@@ -1,20 +1,20 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import {
   Header as Query__Header__resolver,
-  user as Query__user__resolver,
+  featuredPresident as Query__featuredPresident__resolver,
 } from '../../../../HomePage';
 import { ProfilePage as Query__ProfilePage__resolver } from '../../../../ProfilePage';
-import User__record_plan__0b4eee6a8edb47fe from '../../../User/record_plans/0b4eee6a8edb47fe';
+import President__record_plan__41cbead8c5463c49 from '../../../President/record_plans/41cbead8c5463c49';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Query__user__resolver,
+    field: Query__featuredPresident__resolver,
     args: [],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: User__record_plan__0b4eee6a8edb47fe,
+    nested: President__record_plan__41cbead8c5463c49,
   },
   {
     kind: 'ConstructDisposableOpaqueField',
@@ -22,7 +22,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     args: [],
     data: [
       {
-        alias: 'user' as SelectionName,
+        alias: 'featuredPresident' as SelectionName,
         valueIndex: 1,
       },
     ],
@@ -37,7 +37,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 2,
       },
       {
-        alias: 'user' as SelectionName,
+        alias: 'featuredPresident' as SelectionName,
         valueIndex: 0,
       },
     ],

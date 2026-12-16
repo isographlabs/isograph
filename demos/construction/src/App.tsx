@@ -13,13 +13,13 @@ import { log, logEntries, logKindLabels, subscribeToLog } from './log';
 // The Babel plugin replaces each call with an import of the entrypoint's
 // generated file, `__isograph/Query/fields/<field>/entrypoint.ts`.
 const loadHomePage = iso(`entrypoint Query.HomePage`);
-const loadFriendsPage = iso(`entrypoint Query.FriendsPage`);
+const loadMountRushmorePage = iso(`entrypoint Query.MountRushmorePage`);
 const loadProfilePage = iso(`entrypoint Query.ProfilePage`);
 const loadChainPage = iso(`entrypoint Query.ChainPage`);
 
-type Tab = 'Home' | 'Friends' | 'Profile' | 'Chain';
+type Tab = 'Home' | 'Mount Rushmore' | 'Profile' | 'Chain';
 
-const tabs: ReadonlyArray<Tab> = ['Home', 'Friends', 'Profile', 'Chain'];
+const tabs: ReadonlyArray<Tab> = ['Home', 'Mount Rushmore', 'Profile', 'Chain'];
 
 const initialTab: Tab = 'Home';
 
@@ -29,7 +29,7 @@ const entrypoints: {
   readonly [T in Tab]: (record: null) => ItemCleanupPair<Component<{}>>;
 } = {
   Home: loadHomePage,
-  Friends: loadFriendsPage,
+  'Mount Rushmore': loadMountRushmorePage,
   Profile: loadProfilePage,
   Chain: loadChainPage,
 };
@@ -50,10 +50,10 @@ export function App() {
   }, []);
 
   // Constructs the entrypoint of the selected tab, after the render in which
-  // the tab became selected. Construction starts the /user request. When
-  // another tab is selected, the cleanup runs before that tab's entrypoint is
-  // constructed. It calls the cleanup of every field, which cancels each
-  // request still in flight.
+  // the tab became selected. Construction starts the /featured-president
+  // request. When another tab is selected, the cleanup runs before that tab's
+  // entrypoint is constructed. It calls the cleanup of every field, which
+  // cancels each request still in flight.
   useEffect(() => {
     const [Page, cleanup] = entrypoints[selectedTab](null);
     setConstructed({ tab: selectedTab, Page });

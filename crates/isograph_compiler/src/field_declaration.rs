@@ -228,7 +228,7 @@ mod tests {
     fn a_field_declared_without_a_selection_set_has_none() {
         let db = db_with(&[("src/HomePage.tsx", DEMO)]);
         assert_eq!(
-            declaration_selection_set_of(db.reference(), key("User", "name")),
+            declaration_selection_set_of(db.reference(), key("President", "name")),
             Ok(None)
         );
     }

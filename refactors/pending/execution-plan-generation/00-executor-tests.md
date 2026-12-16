@@ -225,7 +225,7 @@ One `describe('executeEntrypoint')`. Each row is one `test`. "Log" is the exact 
 | the steps under a list run once per record, in list order | `list('friends', [r1, r2, r3])` with nested `opaque('name')` that logs and returns `self` | Log `construct friends`, then `construct name` three times. The reader gets `[{ name: r1 }, { name: r2 }, { name: r3 }]`. |
 | equal records are constructed separately | `list('friends', [r1, r1])` | `construct name` is logged twice, and the reader gets two objects that are not the same object. |
 | an empty list constructs nothing | `list('friends', [])` | The reader gets `[]`, and the log has only `construct friends`. |
-| a list of records that arrive later | a field written in the test that leads to a list of promises, as the demo's `friends` does (`demos/construction/src/promiseHelpers.ts`, `mergedSelectionSetOfListOfNullablePromiseWrappers`); the second record arrives first | `construct name` is logged for the second record before the first, and each wrapper resolves to its own record's object. |
+| a list of records that arrive later | a field written in the test that leads to a list of promises, as the demo's `othersOnMountRushmore` does (`demos/construction/src/promiseHelpers.ts`, `mergedSelectionSetOfListOfNullablePromiseWrappers`); the second record arrives first | `construct name` is logged for the second record before the first, and each wrapper resolves to its own record's object. |
 
 ### Disposal
 
@@ -240,13 +240,13 @@ One `describe('executeEntrypoint')`. Each row is one `test`. "Log" is the exact 
 
 ### The construction demo's plan
 
-One test builds the plan of `demos/construction/src/__isograph/Query/HomePage/execution_plan.ts` with the helpers above: `user` is `disposable('user', promised(…))`, `bestFriend` is the same with its own deferred, `friends` is `disposable('friends', …)` over the field that leads to a list of promises, `name`, `email`, `bestFriendId`, `asString` and `uppercase` are `direct`, `Header` is `disposableOpaque('Header', ({ data }) => data)`, as the demo's Header is `@disposable`, and `HomePage` is an `opaque` field that returns its `data`. The steps, positions and selection sets are copied from that file. It asserts:
+One test builds the plan of `demos/construction/src/__isograph/Query/HomePage/execution_plan.ts` with the helpers above: `featuredPresident` is `disposable('featuredPresident', promised(…))`, `predecessor` is the same with its own deferred, `othersOnMountRushmore` is `disposable('othersOnMountRushmore', …)` over the field that leads to a list of promises, `name`, `yearsInOffice`, `number`, `asString` and `uppercase` are `direct`, `Header` is `disposableOpaque('Header', ({ data }) => data)`, as the demo's Header is `@disposable`, and `HomePage` is an `opaque` field that returns its `data`. The steps, positions and selection sets are copied from that file. It asserts:
 
-1. After `executeEntrypoint`: log `construct user`, `construct Header`, `construct HomePage`. Both readers' `user` wrappers are pending.
-2. After `user` resolves: the log gains, in order, `construct name`, `construct asString`, `construct uppercase`, `construct email`, `construct bestFriendId`, `construct bestFriend`, `construct friends`. Header's wrapper resolves to an object with exactly the keys `email` and `name`. HomePage's resolves to an object with exactly the keys `name`, `bestFriend` and `friends`.
-3. After `bestFriend` resolves: the log gains `construct name`, and HomePage's `bestFriend` wrapper resolves to `{ name: … }`.
-4. After each friend resolves: the log gains one `construct name`.
-5. After the cleanup: the log ends `dispose Header`, `dispose friends`, `dispose bestFriend`, `dispose user`.
+1. After `executeEntrypoint`: log `construct featuredPresident`, `construct Header`, `construct HomePage`. Both readers' `featuredPresident` wrappers are pending.
+2. After `featuredPresident` resolves: the log gains, in order, `construct name`, `construct asString`, `construct uppercase`, `construct yearsInOffice`, `construct number`, `construct predecessor`, `construct othersOnMountRushmore`. Header's wrapper resolves to an object with exactly the keys `yearsInOffice` and `name`. HomePage's resolves to an object with exactly the keys `name`, `predecessor` and `othersOnMountRushmore`.
+3. After `predecessor` resolves: the log gains `construct name`, and HomePage's `predecessor` wrapper resolves to `{ name: … }`.
+4. After each record of `othersOnMountRushmore` resolves: the log gains one `construct name`.
+5. After the cleanup: the log ends `dispose Header`, `dispose othersOnMountRushmore`, `dispose predecessor`, `dispose featuredPresident`.
 
 ## Checks
 

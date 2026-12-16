@@ -629,7 +629,7 @@ mod tests {
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
         let entities = declared_entity_names(db.reference(), CLIENT);
-        for entity in ["Query", "User", "String", "Name"] {
+        for entity in ["Query", "President", "String", "Int", "Name"] {
             assert!(entities.contains(&entity.intern().to()), "{entity}");
         }
         let fields = declared_field_keys(db.reference(), CLIENT);

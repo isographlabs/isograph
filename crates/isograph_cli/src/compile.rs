@@ -748,8 +748,8 @@ mod generation_tests {
         );
         present(
             &mut state,
-            "/tmp/proj/src/FriendsPage.tsx",
-            include_str!("../../../demos/construction/src/FriendsPage.tsx"),
+            "/tmp/proj/src/MountRushmorePage.tsx",
+            include_str!("../../../demos/construction/src/MountRushmorePage.tsx"),
         );
         present(
             &mut state,
@@ -777,7 +777,7 @@ mod generation_tests {
             "iso.ts",
             "Query/fields/HomePage/execution_plan.ts",
             "Query/fields/HomePage/entrypoint.ts",
-            "Query/fields/FriendsPage/entrypoint.ts",
+            "Query/fields/MountRushmorePage/entrypoint.ts",
             "Query/fields/ProfilePage/entrypoint.ts",
             "Query/fields/ChainPage/entrypoint.ts",
         ] {

@@ -743,20 +743,23 @@ mod tests {
         assert_eq!(
             fields(plan.reference()).collect::<Vec<_>>(),
             [
-                key("Query", "user"),
+                key("Query", "featuredPresident"),
                 key("Query", "Header"),
                 key("Query", "HomePage"),
             ]
         );
-        let user = nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
+        let president = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "featuredPresident")),
+        );
         assert_eq!(
-            fields(user.steps.reference()).collect::<Vec<_>>(),
+            fields(president.steps.reference()).collect::<Vec<_>>(),
             [
-                key("User", "bestFriendId"),
-                key("User", "bestFriend"),
-                key("User", "friends"),
-                key("User", "name"),
-                key("User", "email"),
+                key("President", "name"),
+                key("President", "othersOnMountRushmore"),
+                key("President", "number"),
+                key("President", "predecessor"),
+                key("President", "yearsInOffice"),
             ]
         );
     }
@@ -765,29 +768,32 @@ mod tests {
     fn a_selection_reads_the_position_that_its_fields_step_fills() {
         let db = demo_db();
         let plan = demo_plan(db.reference());
-        let user = nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
+        let president = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "featuredPresident")),
+        );
         assert_eq!(
-            user.selection_sets,
+            president.selection_sets,
             vec![
                 selections(vec![
-                    select("bestFriend", 1),
-                    select("friends", 2),
-                    select("name", 3),
+                    select("name", 0),
+                    select("othersOnMountRushmore", 2),
+                    select("predecessor", 4),
                 ]),
-                selections(vec![select("email", 5), select("name", 4)]),
+                selections(vec![select("name", 1), select("yearsInOffice", 5)]),
             ]
         );
         assert_eq!(
-            step(user.steps.reference(), key("User", "bestFriend")).data,
-            selections(vec![select("bestFriendId", 0)]).wrap_some()
+            step(president.steps.reference(), key("President", "predecessor")).data,
+            selections(vec![select("number", 3)]).wrap_some()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "Header")).data,
-            selections(vec![select("user", 1)]).wrap_some()
+            selections(vec![select("featuredPresident", 1)]).wrap_some()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "HomePage")).data,
-            selections(vec![select("Header", 2), select("user", 0)]).wrap_some()
+            selections(vec![select("Header", 2), select("featuredPresident", 0)]).wrap_some()
         );
     }
 
@@ -795,8 +801,11 @@ mod tests {
     fn a_nested_selection_set_inside_a_nested_selection_set_has_a_record_plan_at_each_depth() {
         let db = demo_db();
         let plan = demo_plan(db.reference());
-        let user = nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
-        let name = step(user.steps.reference(), key("User", "name"));
+        let president = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "featuredPresident")),
+        );
+        let name = step(president.steps.reference(), key("President", "name"));
         assert!(to_target(name).selected_without_selection_set);
         let name_record = nested_under(db.reference(), name);
         assert_eq!(
@@ -828,7 +837,7 @@ mod tests {
     fn a_step_has_the_directive_set_of_its_field() {
         let plan = demo_plan(demo_db().reference());
         assert_eq!(
-            step(plan.reference(), key("Query", "user")).directive_set,
+            step(plan.reference(), key("Query", "featuredPresident")).directive_set,
             DISPOSABLE
         );
         assert_eq!(
@@ -841,13 +850,22 @@ mod tests {
     fn two_steps_under_which_equal_selection_sets_are_read_on_one_entity_hold_equal_keys() {
         let db = demo_db();
         let plan = demo_plan(db.reference());
-        let user = nested_under(db.reference(), step(plan.reference(), key("Query", "user")));
-        let best_friend = step(user.steps.reference(), key("User", "bestFriend"));
-        let friends = step(user.steps.reference(), key("User", "friends"));
-        assert_eq!(nested_key(best_friend), nested_key(friends));
+        let president = nested_under(
+            db.reference(),
+            step(plan.reference(), key("Query", "featuredPresident")),
+        );
+        let predecessor = step(president.steps.reference(), key("President", "predecessor"));
+        let others_on_mount_rushmore = step(
+            president.steps.reference(),
+            key("President", "othersOnMountRushmore"),
+        );
         assert_eq!(
-            fields(nested_under(db.reference(), best_friend).steps.reference()).collect::<Vec<_>>(),
-            [key("User", "name")]
+            nested_key(predecessor),
+            nested_key(others_on_mount_rushmore)
+        );
+        assert_eq!(
+            fields(nested_under(db.reference(), predecessor).steps.reference()).collect::<Vec<_>>(),
+            [key("President", "name")]
         );
     }
 

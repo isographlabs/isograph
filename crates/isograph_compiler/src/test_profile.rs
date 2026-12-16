@@ -64,17 +64,23 @@ impl CompilationProfile for TestProfile {
 
 /// The iso literals of `demos/construction/src/HomePage.tsx`.
 pub(crate) const DEMO: &str = "
-    iso(`entity Query`) iso(`entity User`) iso(`entity String`) iso(`entity Name`)
-    iso(`field Query.user to User @disposable`)
-    iso(`field User.name to Name`)
+    iso(`entity Query`) iso(`entity President`) iso(`entity String`) iso(`entity Int`)
+    iso(`entity Name`)
+    iso(`field Query.featuredPresident to President @disposable`)
+    iso(`field President.name to Name`)
     iso(`field Name.asString to String`)
     iso(`field String.uppercase to String`)
-    iso(`field User.email to String`)
-    iso(`field User.bestFriendId to String`)
-    iso(`field User.bestFriend to User @disposable { bestFriendId }`)
-    iso(`field User.friends to User @disposable`)
-    iso(`field Query.Header @disposable { user { email, name { asString { uppercase } } } }`)
-    iso(`field Query.HomePage { Header, user { name, bestFriend { name }, friends { name } } }`)
+    iso(`field President.yearsInOffice to String`)
+    iso(`field President.number to Int`)
+    iso(`field President.predecessor to President @disposable { number }`)
+    iso(`field President.othersOnMountRushmore to President @disposable`)
+    iso(`field Query.Header @disposable {
+        featuredPresident { name { asString { uppercase } }, yearsInOffice }
+    }`)
+    iso(`field Query.HomePage {
+        Header,
+        featuredPresident { name, predecessor { name }, othersOnMountRushmore { name } }
+    }`)
 ";
 
 /// The first iso literal of `demos/construction/src/App.tsx`.
