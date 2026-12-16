@@ -1,0 +1,122 @@
+use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget, HostLanguage, IsographDb,
+    SelectableDeclarationDirectiveSet, SelectableKey, declared_field,
+};
+use pico_macros::memo;
+use prelude::{ErrClone, Postfix};
+
+use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::module::{
+    DeclaredConst, IndexedAccess, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType,
+};
+use crate::names::{
+    CONSTRUCTED_FIELD, OUTPUT_TYPE, artifact_path, constructed_field_name, output_type_name,
+};
+use crate::{TypeScriptLiteralContext, printed};
+
+#[memo]
+pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<(ArtifactPath, String)>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    printed(output_type_module(
+        db,
+        client,
+        SelectableKey { entity, selectable },
+    )?)
+}
+
+/// Builds the module `<E>/fields/<f>/output_type.ts`. For a field declared without `to`, the module
+/// exports the type of the field's value. For a field declared with `to`, the module exports
+/// `<E>__<f>__constructed_field`, a declared const whose type is the `ConstructedField` that the
+/// field's function returns.
+pub(crate) fn output_type_module<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<TypeScriptModule>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    let declared = declared_field(db, client, field.entity, field.selectable).clone_err()?;
+    let mut imports = ModuleImports::default();
+    let returned = resolver_return_type(field, declared.directive_set, &mut imports);
+    let items = match declared.target {
+        DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+            name: output_type_name(field),
+            type_params: Vec::new(),
+            aliased: returned,
+        })
+        .wrap_vec(),
+        DeclaredFieldTarget::To(_) => vec![
+            TypeScriptItem::DeclaredConst(DeclaredConst {
+                name: CONSTRUCTED_FIELD.to_owned(),
+                type_: returned,
+            }),
+            TypeScriptItem::ExportedDeclaredConst(DeclaredConst {
+                name: constructed_field_name(field),
+                type_: checked_constructed_field(&mut imports),
+            }),
+        ],
+    };
+    let path = ArtifactPath(artifact_path(field, OUTPUT_TYPE));
+    TypeScriptModule {
+        imports: imports.statements(db, client, path.reference())?,
+        path,
+        items,
+    }
+    .wrap_ok()
+}
+
+/// `ReturnType<typeof resolver>`, or `ReturnType<typeof resolver>[0]` for a field declared
+/// `@disposable`.
+fn resolver_return_type(
+    field: SelectableKey,
+    directive_set: SelectableDeclarationDirectiveSet,
+    imports: &mut ModuleImports,
+) -> TypeScriptType {
+    let returned = TypeScriptType::generic("ReturnType", imports.resolver_type(field).wrap_vec());
+    match directive_set {
+        SelectableDeclarationDirectiveSet::None(_) => returned,
+        SelectableDeclarationDirectiveSet::Disposable(_) => TypeScriptType::IndexedAccess(
+            IndexedAccess {
+                object: returned,
+                index: 0,
+            }
+            .boxed(),
+        ),
+    }
+}
+
+/// `CheckedConstructedField<typeof constructedField, typeof
+/// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
+/// constructedField.readerSelectionSet<ConstructedOnRecord, object>>`
+fn checked_constructed_field(imports: &mut ModuleImports) -> TypeScriptType {
+    let on_record = imports.runtime_type(RuntimeTypeName::ConstructedOnRecord);
+    imports.generic_runtime_type(
+        RuntimeTypeName::CheckedConstructedField,
+        vec![
+            TypeScriptType::typeof_query(CONSTRUCTED_FIELD, &[], Vec::new()),
+            TypeScriptType::typeof_query(
+                CONSTRUCTED_FIELD,
+                &["mergedSelectionSet"],
+                on_record.clone().wrap_vec(),
+            ),
+            TypeScriptType::typeof_query(
+                CONSTRUCTED_FIELD,
+                &["readerSelectionSet"],
+                vec![
+                    on_record,
+                    TypeScriptType::Keyword(TypeScriptKeyword::Object),
+                ],
+            ),
+        ],
+    )
+}

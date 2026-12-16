@@ -226,6 +226,27 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// Returns the key of every `field` literal in the source files of `client`, without
+/// duplicates and sorted by key.
+#[memo]
+pub fn declared_field_keys<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<SelectableKey> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Selectable(declaration) => SelectableKey {
+                entity: declaration.parent_type.item.0,
+                selectable: declaration.name.item.0,
+            }
+            .wrap_some(),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 /// More than one source file declaration defines this selectable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{0}` is defined more than once.")]
@@ -408,7 +429,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DefinitionsError, SelectableKind, entity_definitions, entrypoint_keys,
+        DefinitionsError, SelectableKind, declared_field_keys, entity_definitions, entrypoint_keys,
         selectable_definitions, selectable_kind, selection_set_target,
     };
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
@@ -603,6 +624,10 @@ mod tests {
     #[test]
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
+        let fields = declared_field_keys(db.reference(), CLIENT);
+        for field in [key("Query", "HomePage"), key("String", "uppercase")] {
+            assert!(fields.contains(&field), "{field}");
+        }
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
             &vec![key("Query", "HomePage")]
@@ -623,8 +648,27 @@ mod tests {
     }
 
     #[test]
+    fn a_literal_written_in_two_files_is_one_key_and_the_list_is_in_order() {
+        let db = db_with(&[
+            (
+                "src/a.ts",
+                "iso(`entity User`) iso(`entity Query`) iso(`field User.name`) iso(`field Query.user to User`)",
+            ),
+            (
+                "src/b.ts",
+                "iso(`entity Query`) iso(`field Query.user to User`)",
+            ),
+        ]);
+        assert_eq!(
+            declared_field_keys(db.reference(), CLIENT),
+            &vec![key("Query", "user"), key("User", "name")]
+        );
+    }
+
+    #[test]
     fn an_empty_project_has_no_keys() {
         let db = db_with(&[]);
+        assert_eq!(declared_field_keys(db.reference(), CLIENT), &Vec::new());
         assert_eq!(entrypoint_keys(db.reference(), CLIENT), &Vec::new());
     }
 }

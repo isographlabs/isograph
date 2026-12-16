@@ -12,7 +12,7 @@ use crate::module::{
     Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
 };
 use crate::names::{
-    RUNTIME, RecordPlanFile, record_plan_alias, record_plan_module_path, resolver_alias,
+    RESOLVER, RUNTIME, RecordPlanFile, record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{field_export, source_from_artifact_folder};
 
@@ -24,12 +24,15 @@ enum ImportedName {
     /// `import type { <name> } from '@isograph/runtime'`
     RuntimeType(RuntimeTypeName),
     Resolver(SelectableKey),
+    ResolverType(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum RuntimeTypeName {
+    CheckedConstructedField,
+    ConstructedOnRecord,
     ExecutionPlan,
     NestedPlan,
     SelectionName,
@@ -38,6 +41,8 @@ pub(crate) enum RuntimeTypeName {
 impl RuntimeTypeName {
     fn as_str(self) -> &'static str {
         match self {
+            RuntimeTypeName::CheckedConstructedField => "CheckedConstructedField",
+            RuntimeTypeName::ConstructedOnRecord => "ConstructedOnRecord",
             RuntimeTypeName::ExecutionPlan => "ExecutionPlan",
             RuntimeTypeName::NestedPlan => "NestedPlan",
             RuntimeTypeName::SelectionName => "SelectionName",
@@ -62,6 +67,22 @@ impl ModuleImports {
     pub(crate) fn runtime_type(&mut self, name: RuntimeTypeName) -> TypeScriptType {
         self.0.insert(ImportedName::RuntimeType(name));
         TypeScriptType::reference(name.as_str())
+    }
+
+    /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
+    pub(crate) fn generic_runtime_type(
+        &mut self,
+        name: RuntimeTypeName,
+        args: Vec<TypeScriptType>,
+    ) -> TypeScriptType {
+        self.0.insert(ImportedName::RuntimeType(name));
+        TypeScriptType::generic(name.as_str(), args)
+    }
+
+    /// `typeof resolver`, where `resolver` is the function of `field`, imported as a type.
+    pub(crate) fn resolver_type(&mut self, field: SelectableKey) -> TypeScriptType {
+        self.0.insert(ImportedName::ResolverType(field));
+        TypeScriptType::typeof_query(RESOLVER, &[], Vec::new())
     }
 
     /// Returns the import statements that the module at `importer` needs for `self`.
@@ -180,6 +201,18 @@ where
                 binding: Binding::Named(ImportSpecifier::renamed(
                     export.name.lookup(),
                     resolver_alias(key),
+                )),
+            }
+            .wrap_ok()
+        }
+        ImportedName::ResolverType(key) => {
+            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
+            ImportedBinding {
+                from: source_module(db, importer, export.path)?,
+                kind: ImportKind::Type,
+                binding: Binding::Named(ImportSpecifier::renamed(
+                    export.name.lookup(),
+                    RESOLVER.to_owned(),
                 )),
             }
             .wrap_ok()
