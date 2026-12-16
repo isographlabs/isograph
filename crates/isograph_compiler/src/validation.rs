@@ -110,6 +110,13 @@ pub struct UnparsedTargetTypeError(pub SelectableKey);
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("Two selections in the selection set of `{field}` have the name or alias `{alias}`.")]
+pub struct DuplicateAliasError {
+    pub field: SelectableKey,
+    pub alias: SelectionName,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{entity}.{selectable}")]
 pub struct SelectableKey {

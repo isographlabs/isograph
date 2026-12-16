@@ -248,7 +248,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     entity: EntityName,
     selection_set: &'db ReaderSelectionSet,
 ) -> DiagnosticResult<()> {
-    selection_set.0.iter().try_for_each(|selection| {
+    selection_set.0.values().try_for_each(|selection| {
         let key = SelectableKey {
             entity,
             selectable: selection.name,
@@ -530,13 +530,13 @@ impl<'db> ValuePositions<'db> {
             selection_set
                 .0
                 .iter()
-                .map(|selection| {
+                .map(|(alias, selection)| {
                     let field = SelectableKey {
                         entity,
                         selectable: selection.name,
                     };
                     PlanSelection {
-                        alias: selection.alias,
+                        alias: alias.dereference(),
                         value_index: match self.0[field.reference()].reference() {
                             FieldPositions::Opaque(value_index) => value_index.dereference(),
                             FieldPositions::To(positions) => {

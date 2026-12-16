@@ -310,13 +310,17 @@ struct Selection {
 
 ## SelectionSet
 
-A selection set is a list of selections.
+A selection set is a namespace of aliases. Each selection in it has an alias, which is the name under which the reader reads the value of the selection. The alias is the one that the selection writes, as `friend` in `friend: bestFriend`, or else the name of the selectable. No two selections of one selection set have the same alias, so a selection set is a map from alias to selection.
 
 ```rust
 struct SelectionSet {
-    selections: Vec<Selection>,
+    selections: BTreeMap<SelectionName, Selection>,
 }
 ```
+
+The order in which a literal writes its selections has no meaning. `{ b, a }` and `{ a, b }` are the same selection set, and everything that the compiler writes is a function of this map.
+
+In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error, and a literal that has them has no `ReaderSelectionSet`.
 
 A selectable declaration may have a selection set on its parent entity. A selection may have a nested selection set on the inner entity of its selectable's target.
 

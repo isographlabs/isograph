@@ -1,12 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use common_lang_types::{
     ArgumentName, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName, SelectionName,
 };
-use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, UnparsedChunkItems, every_item,
-};
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, every_item};
 use pico_macros::memo;
 use prelude::Postfix;
 
@@ -14,7 +13,8 @@ use crate::schema::{
     DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
 };
 use crate::validation::{
-    DuplicateDefinitionError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
+    DuplicateAliasError, DuplicateDefinitionError, SelectableKey, UnknownSelectableError,
+    UnparsedSelectionError,
 };
 use crate::{ClientId, CompilationProfile, IsographDb};
 
@@ -68,18 +68,19 @@ pub fn field_declaration_diagnostic(
     )
 }
 
-/// The names of the selections have not been checked against the schema.
+/// A map from the alias of each selection to the selection. The alias is the
+/// name under which the reader reads the value: the alias that the selection
+/// writes, or else its name. The names of the selections have not been checked
+/// against the schema.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet(pub BTreeSet<ReaderSelection>);
+pub struct ReaderSelectionSet(pub BTreeMap<SelectionName, ReaderSelection>);
 
-/// Two selections are compared field by field, in the order in which the
-/// fields are declared here, so a selection set is sorted by alias first. A
-/// change of that order changes the generated files.
+/// Two selection sets are compared pair by pair, alias first, and two
+/// selections are compared field by field, in the order in which the fields are
+/// declared here. A change of that order changes the order of the selection
+/// sets under a field with `to`, and so the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection {
-    /// The reader reads the value under this name, which is the selection's
-    /// alias or else its name.
-    pub alias: SelectionName,
     pub name: SelectableName,
     pub arguments: Vec<ArgumentName>,
     pub selection_set: Option<ReaderSelectionSet>,
@@ -104,31 +105,56 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         .as_ref()
         .map(|selection_set| reader_selection_set(selection_set.item.reference()))
         .transpose()
-        .map_err(|_| {
+        .map_err(|error| {
+            let field = SelectableKey { entity, selectable };
             Diagnostic::new(
-                UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
+                match error {
+                    ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
+                    ReaderSelectionSetError::DuplicateAlias(alias) => {
+                        DuplicateAliasError { field, alias }.to_string()
+                    }
+                },
                 None,
             )
         })
 }
 
+enum ReaderSelectionSetError {
+    Unparsed,
+    DuplicateAlias(SelectionName),
+}
+
 fn reader_selection_set(
     selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet, &UnparsedChunkItems> {
+) -> Result<ReaderSelectionSet, ReaderSelectionSetError> {
     selection_set
         .0
         .iter()
-        .map(|slot| reader_selection(slot.item.as_ref()?.item.item.reference()))
-        .collect::<Result<BTreeSet<_>, _>>()
+        .try_fold(BTreeMap::new(), |mut selections, slot| {
+            let selection = slot
+                .item
+                .as_ref()
+                .map_err(|_| ReaderSelectionSetError::Unparsed)?
+                .item
+                .item
+                .reference();
+            let alias = selection
+                .reader_alias
+                .as_ref()
+                .map_or(selection.name.item.0, |alias| alias.item.0);
+            match selections.entry(alias) {
+                Entry::Vacant(vacant) => {
+                    vacant.insert(reader_selection(selection)?);
+                    selections.wrap_ok()
+                }
+                Entry::Occupied(_) => ReaderSelectionSetError::DuplicateAlias(alias).wrap_err(),
+            }
+        })
         .map(ReaderSelectionSet)
 }
 
-fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedChunkItems> {
+fn reader_selection(selection: &Selection) -> Result<ReaderSelection, ReaderSelectionSetError> {
     ReaderSelection {
-        alias: selection
-            .reader_alias
-            .as_ref()
-            .map_or(selection.name.item.0, |alias| alias.item.0),
         name: selection.name.item.0.unchecked_conversion(),
         arguments: selection
             .arguments
@@ -136,7 +162,8 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
             .map_or_else(
                 || Vec::new().wrap_ok(),
                 |arguments| every_item(arguments.item.0.reference()),
-            )?
+            )
+            .map_err(|_| ReaderSelectionSetError::Unparsed)?
             .into_iter()
             .map(|argument| argument.item.name.item.0)
             .collect(),
@@ -151,7 +178,7 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::BTreeMap;
 
     use common_lang_types::{
         ArgumentName, Diagnostic, DiagnosticResult, EntityName, SelectableName,
@@ -212,7 +239,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "Page")),
-            ReaderSelectionSet(BTreeSet::new()).wrap_some().wrap_ok()
+            ReaderSelectionSet(BTreeMap::new()).wrap_some().wrap_ok()
         );
     }
 
@@ -277,19 +304,23 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
-            ReaderSelectionSet(BTreeSet::from([
-                ReaderSelection {
-                    alias: "user".intern().to(),
-                    name: "user".intern().to(),
-                    arguments: "id".intern().to::<ArgumentName>().wrap_vec(),
-                    selection_set: None,
-                },
-                ReaderSelection {
-                    alias: "other".intern().to(),
-                    name: "other".intern().to(),
-                    arguments: Vec::new(),
-                    selection_set: None,
-                },
+            ReaderSelectionSet(BTreeMap::from([
+                (
+                    "user".intern().to(),
+                    ReaderSelection {
+                        name: "user".intern().to(),
+                        arguments: "id".intern().to::<ArgumentName>().wrap_vec(),
+                        selection_set: None,
+                    },
+                ),
+                (
+                    "other".intern().to(),
+                    ReaderSelection {
+                        name: "other".intern().to(),
+                        arguments: Vec::new(),
+                        selection_set: None,
+                    },
+                ),
             ]))
             .wrap_some()
             .wrap_ok()
@@ -304,7 +335,7 @@ mod tests {
             .expect("the fixture's field has a selection set")
             .0
             .iter()
-            .map(|selection| (selection.alias.lookup(), selection.name.lookup()))
+            .map(|(alias, selection)| (alias.lookup(), selection.name.lookup()))
             .collect::<Vec<_>>()
     }
 
@@ -339,7 +370,20 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_written_twice_is_one_selection() {
-        assert_eq!(aliases_and_names("{ a, a }"), [("a", "a")]);
+    fn two_selections_under_one_alias_at_any_depth_are_an_error() {
+        for selection_set in ["{ a, a }", "{ a: b, a: c }", "{ user { a, a: b } }"] {
+            let sources = format!("iso(`field Query.A {selection_set}`)");
+            let db = db_with(&[("src/a.ts", sources.as_str())]);
+            assert_eq!(
+                declaration_selection_set_of(db.reference(), key("Query", "A")),
+                Diagnostic::new(
+                    "Two selections in the selection set of `Query.A` have the name or alias `a`."
+                        .to_owned(),
+                    None
+                )
+                .wrap_err(),
+                "{selection_set}"
+            );
+        }
     }
 }

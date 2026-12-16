@@ -84,9 +84,9 @@ fn object_type<TProfile: CompilationProfile>(
         selection_set
             .0
             .iter()
-            .map(|selection| {
+            .map(|(alias, selection)| {
                 property(
-                    selection.alias.lookup(),
+                    alias.lookup(),
                     selected_type(db, client, parent, selection, imports)?,
                 )
                 .wrap_ok()
