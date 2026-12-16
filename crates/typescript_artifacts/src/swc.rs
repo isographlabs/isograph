@@ -95,6 +95,18 @@ fn import(import: &Import) -> ModuleItem {
     }))
 }
 
+fn ident(name: &str) -> Ident {
+    Ident::new_no_ctxt(name.into(), DUMMY_SP)
+}
+
+fn string(value: &str) -> Str {
+    Str {
+        span: DUMMY_SP,
+        value: value.into(),
+        raw: None,
+    }
+}
+
 fn module_item(item: &TypeScriptItem) -> ModuleItem {
     match item {
         TypeScriptItem::ExportedTypeAlias(alias) => exported(Decl::TsTypeAlias(type_alias(alias))),
@@ -149,87 +161,6 @@ fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
         type_ann: ts_type(alias.aliased.reference()),
     }
     .boxed()
-}
-
-/// `declare const <name>: <type>;`
-fn declared_const(declared: &DeclaredConst) -> Decl {
-    Decl::Var(
-        VarDecl {
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            kind: VarDeclKind::Const,
-            declare: true,
-            decls: VarDeclarator {
-                span: DUMMY_SP,
-                name: Pat::Ident(BindingIdent {
-                    id: ident(declared.name.as_str()),
-                    type_ann: type_annotation(declared.type_.reference()).wrap_some(),
-                }),
-                init: None,
-                definite: false,
-            }
-            .wrap_vec(),
-        }
-        .boxed(),
-    )
-}
-
-/// The declaration prints as `function <name><type_params>(<params>): <type>` followed by
-/// `body`, or followed by `;` when `body` is `None`.
-fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
-    FnDecl {
-        ident: ident(signature.name.as_str()),
-        declare: false,
-        function: Function {
-            params: signature
-                .params
-                .iter()
-                .map(|param| Param {
-                    span: DUMMY_SP,
-                    decorators: Vec::new(),
-                    pat: Pat::Ident(binding(param)),
-                })
-                .collect(),
-            decorators: Vec::new(),
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            body,
-            is_generator: false,
-            is_async: false,
-            type_params: type_param_decl(signature.type_params.as_slice()),
-            return_type: type_annotation(signature.return_type.reference()).wrap_some(),
-            this_param: None,
-        }
-        .boxed(),
-    }
-}
-
-/// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
-fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
-    let throw = Stmt::Throw(ThrowStmt {
-        span: DUMMY_SP,
-        arg: Expr::New(NewExpr {
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            callee: Expr::Ident(ident("Error")).boxed(),
-            args: ExprOrSpread {
-                spread: None,
-                expr: Expr::Lit(Lit::Str(string(function.message.as_str()))).boxed(),
-            }
-            .wrap_vec()
-            .wrap_some(),
-            type_args: None,
-        })
-        .boxed(),
-    });
-    exported(Decl::Fn(function_decl(
-        function.signature.reference(),
-        FunctionBody {
-            span: DUMMY_SP,
-            stmts: throw.wrap_vec(),
-        }
-        .wrap_some(),
-    )))
 }
 
 fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
@@ -310,6 +241,149 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         }),
     }
     .boxed()
+}
+
+fn type_args(args: &[TypeScriptType]) -> Option<Box<TsTypeParamInstantiation>> {
+    if args.is_empty() {
+        return None;
+    }
+    TsTypeParamInstantiation {
+        span: DUMMY_SP,
+        params: args.iter().map(ts_type).collect(),
+    }
+    .boxed()
+    .wrap_some()
+}
+
+fn type_annotation(ty: &TypeScriptType) -> Box<TsTypeAnn> {
+    TsTypeAnn {
+        span: DUMMY_SP,
+        type_ann: ts_type(ty),
+    }
+    .boxed()
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a value index or a tuple index is far below 2^52"
+)]
+fn number(value: usize) -> Number {
+    Number {
+        span: DUMMY_SP,
+        value: value as f64,
+        raw: None,
+    }
+}
+
+/// `declare const <name>: <type>;`
+fn declared_const(declared: &DeclaredConst) -> Decl {
+    Decl::Var(
+        VarDecl {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            kind: VarDeclKind::Const,
+            declare: true,
+            decls: VarDeclarator {
+                span: DUMMY_SP,
+                name: Pat::Ident(BindingIdent {
+                    id: ident(declared.name.as_str()),
+                    type_ann: type_annotation(declared.type_.reference()).wrap_some(),
+                }),
+                init: None,
+                definite: false,
+            }
+            .wrap_vec(),
+        }
+        .boxed(),
+    )
+}
+
+/// The declaration prints as `function <name><type_params>(<params>): <type>` followed by
+/// `body`, or followed by `;` when `body` is `None`.
+fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
+    FnDecl {
+        ident: ident(signature.name.as_str()),
+        declare: false,
+        function: Function {
+            params: signature
+                .params
+                .iter()
+                .map(|param| Param {
+                    span: DUMMY_SP,
+                    decorators: Vec::new(),
+                    pat: Pat::Ident(binding(param)),
+                })
+                .collect(),
+            decorators: Vec::new(),
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            body,
+            is_generator: false,
+            is_async: false,
+            type_params: type_param_decl(signature.type_params.as_slice()),
+            return_type: type_annotation(signature.return_type.reference()).wrap_some(),
+            this_param: None,
+        }
+        .boxed(),
+    }
+}
+
+fn binding(name: &TypedName) -> BindingIdent {
+    BindingIdent {
+        id: ident(name.name.as_str()),
+        type_ann: type_annotation(name.type_.reference()).wrap_some(),
+    }
+}
+
+fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
+    if params.is_empty() {
+        return None;
+    }
+    TsTypeParamDecl {
+        span: DUMMY_SP,
+        params: params
+            .iter()
+            .map(|param| TsTypeParam {
+                span: DUMMY_SP,
+                name: ident(param.0.as_str()),
+                is_in: false,
+                is_out: false,
+                is_const: false,
+                constraint: None,
+                default: None,
+            })
+            .collect(),
+    }
+    .boxed()
+    .wrap_some()
+}
+
+/// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
+fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
+    let throw = Stmt::Throw(ThrowStmt {
+        span: DUMMY_SP,
+        arg: Expr::New(NewExpr {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            callee: Expr::Ident(ident("Error")).boxed(),
+            args: ExprOrSpread {
+                spread: None,
+                expr: Expr::Lit(Lit::Str(string(function.message.as_str()))).boxed(),
+            }
+            .wrap_vec()
+            .wrap_some(),
+            type_args: None,
+        })
+        .boxed(),
+    });
+    exported(Decl::Fn(function_decl(
+        function.signature.reference(),
+        FunctionBody {
+            span: DUMMY_SP,
+            stmts: throw.wrap_vec(),
+        }
+        .wrap_some(),
+    )))
 }
 
 fn expr(expression: &Expression) -> Box<Expr> {
@@ -404,78 +478,4 @@ fn expr(expression: &Expression) -> Box<Expr> {
         }),
     }
     .boxed()
-}
-
-fn type_args(args: &[TypeScriptType]) -> Option<Box<TsTypeParamInstantiation>> {
-    if args.is_empty() {
-        return None;
-    }
-    TsTypeParamInstantiation {
-        span: DUMMY_SP,
-        params: args.iter().map(ts_type).collect(),
-    }
-    .boxed()
-    .wrap_some()
-}
-
-fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
-    if params.is_empty() {
-        return None;
-    }
-    TsTypeParamDecl {
-        span: DUMMY_SP,
-        params: params
-            .iter()
-            .map(|param| TsTypeParam {
-                span: DUMMY_SP,
-                name: ident(param.0.as_str()),
-                is_in: false,
-                is_out: false,
-                is_const: false,
-                constraint: None,
-                default: None,
-            })
-            .collect(),
-    }
-    .boxed()
-    .wrap_some()
-}
-
-fn binding(name: &TypedName) -> BindingIdent {
-    BindingIdent {
-        id: ident(name.name.as_str()),
-        type_ann: type_annotation(name.type_.reference()).wrap_some(),
-    }
-}
-
-fn type_annotation(ty: &TypeScriptType) -> Box<TsTypeAnn> {
-    TsTypeAnn {
-        span: DUMMY_SP,
-        type_ann: ts_type(ty),
-    }
-    .boxed()
-}
-
-fn ident(name: &str) -> Ident {
-    Ident::new_no_ctxt(name.into(), DUMMY_SP)
-}
-
-fn string(value: &str) -> Str {
-    Str {
-        span: DUMMY_SP,
-        value: value.into(),
-        raw: None,
-    }
-}
-
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a value index or a tuple index is far below 2^52"
-)]
-fn number(value: usize) -> Number {
-    Number {
-        span: DUMMY_SP,
-        value: value as f64,
-        raw: None,
-    }
 }
