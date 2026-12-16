@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
@@ -40,7 +40,7 @@ impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
 }
 
 #[derive(Debug, Default)]
-pub struct DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>);
+pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>>);
 
 #[derive(Debug, Clone, PartialEq, Eq, Source)]
 pub struct DiskFile {
@@ -61,7 +61,7 @@ pub struct FileMembership {
 }
 
 #[derive(Debug, Default)]
-pub struct EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>);
+pub struct EditorBufferMap(pub BTreeMap<EditorBufferKey, SourceId<EditorBuffer>>);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct EditorBufferKey {
@@ -221,7 +221,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .get_editor_buffer_map_mut()
             .tracked()
             .0
-            .extract_if(|key, _| is_client(key))
+            .extract_if(.., |key, _| is_client(key))
             .map(|(_, editor_buffer_id)| editor_buffer_id)
             .collect::<Vec<SourceId<EditorBuffer>>>();
         for editor_buffer_id in editor_buffer_ids {
@@ -272,7 +272,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .get_disk_file_map_mut()
             .tracked()
             .0
-            .extract_if(|key, _| in_folder(key))
+            .extract_if(.., |key, _| in_folder(key))
             .map(|(_, source_id)| source_id)
             .collect::<Vec<_>>();
         for source_id in ids {

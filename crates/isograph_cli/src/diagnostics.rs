@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
@@ -16,7 +16,7 @@ pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
 /// The diagnostics last sent to one client. The map holds only the paths whose last
 /// notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PublishedDiagnostics(pub HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
+pub struct PublishedDiagnostics(pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
 
 #[derive(Debug, thiserror::Error)]
 enum PublishDiagnosticsError {
@@ -100,7 +100,7 @@ fn publish_to_client<TProfile: CompilationProfile>(
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
     db.editor_buffer_paths_of_client(client)
         .into_iter()
         .map(|path| {
@@ -122,7 +122,7 @@ fn client_diagnostics<TProfile: CompilationProfile>(
 /// published path that is absent from `current`.
 fn changed_diagnostics<'a>(
     published: &'a PublishedDiagnostics,
-    current: &'a HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
+    current: &'a BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
 ) -> impl Iterator<Item = (RelativePathToSourceFile, Vec<lsp_types::Diagnostic>)> + 'a {
     let changed = current
         .iter()
@@ -158,7 +158,7 @@ fn publish_notification<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
@@ -179,48 +179,48 @@ mod tests {
 
     fn changed(
         published: &PublishedDiagnostics,
-        current: &HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
-    ) -> HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+        current: &BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
+    ) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
         changed_diagnostics(published, current).collect()
     }
 
     #[test]
     fn empty_published_and_empty_current_yield_nothing() {
-        assert!(changed(&PublishedDiagnostics::default(), &HashMap::new()).is_empty());
+        assert!(changed(&PublishedDiagnostics::default(), &BTreeMap::new()).is_empty());
     }
 
     #[test]
     fn a_new_path_yields_its_list() {
-        let current = HashMap::from([(path("src/a.ts"), diagnostic("a").wrap_vec())]);
+        let current = BTreeMap::from([(path("src/a.ts"), diagnostic("a").wrap_vec())]);
         assert_eq!(changed(&PublishedDiagnostics::default(), &current), current);
     }
 
     #[test]
     fn an_equal_list_yields_nothing() {
-        let current = HashMap::from([(path("src/a.ts"), diagnostic("a").wrap_vec())]);
+        let current = BTreeMap::from([(path("src/a.ts"), diagnostic("a").wrap_vec())]);
         let published = PublishedDiagnostics(current.clone());
         assert!(changed(&published, &current).is_empty());
     }
 
     #[test]
     fn a_different_list_yields_the_new_list() {
-        let published = PublishedDiagnostics(HashMap::from([(
+        let published = PublishedDiagnostics(BTreeMap::from([(
             path("src/a.ts"),
             diagnostic("a").wrap_vec(),
         )]));
-        let current = HashMap::from([(path("src/a.ts"), diagnostic("b").wrap_vec())]);
+        let current = BTreeMap::from([(path("src/a.ts"), diagnostic("b").wrap_vec())]);
         assert_eq!(changed(&published, &current), current);
     }
 
     #[test]
     fn a_published_path_absent_from_current_yields_an_empty_list() {
-        let published = PublishedDiagnostics(HashMap::from([(
+        let published = PublishedDiagnostics(BTreeMap::from([(
             path("src/a.ts"),
             diagnostic("a").wrap_vec(),
         )]));
         assert_eq!(
-            changed(&published, &HashMap::new()),
-            HashMap::from([(path("src/a.ts"), Vec::new())])
+            changed(&published, &BTreeMap::new()),
+            BTreeMap::from([(path("src/a.ts"), Vec::new())])
         );
     }
 }

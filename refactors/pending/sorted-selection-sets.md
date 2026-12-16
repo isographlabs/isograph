@@ -289,6 +289,167 @@ A selection set is a set of selections. The order in which a literal writes its 
 
 The `struct SelectionSet` snippet under that sentence changes `selections: Vec<Selection>` to `selections: BTreeSet<Selection>`.
 
+## Hash collections become ordered collections
+
+The user's rule, in the user's words: "we should use BTreeSet pretty much everywhere, or BTreeMap". This section lists every `HashMap`, `HashSet`, `IndexMap` and `IndexSet` in the production code of `crates/isograph_compiler`, `crates/typescript_artifacts`, `crates/isograph_cli`, `crates/isograph_lsp` and `crates/isograph_extract_typescript`. The line numbers are those of the code after change 2. `crates/typescript_artifacts`, `crates/isograph_lsp` and `crates/isograph_extract_typescript` have none. Outside these five crates, `crates/pico` and `crates/resolve_position_macros` have hash collections, and this section does not cover them. `crates/pico` is the same on `i2` and on `main`, so a change to it is a change to both branches.
+
+A collection stays when the code reads its order of insertion. Every key type below already derives `Ord`: `RelativePathToSourceFile` through `string_key_newtype`, `EditorBufferKey` and `ClientId` (`crates/isograph_compiler/src/database.rs:14`, `:66`), `SelectableKey` (`crates/isograph_compiler/src/validation.rs:113`), `ReaderSelectionSet` since change 1, and `lsp_server::RequestId` (`lsp-server` 0.7.8, `src/msg.rs:37`). pico does not dictate the type of a tracked map. `View<'a, Db, T, C>` and `MutView<'a, Db, T, C>` are generic over the field's type `T` with no bound on it (`crates/pico/src/view.rs:12`, `:50`).
+
+These become ordered collections:
+
+- `crates/isograph_compiler/src/database.rs:43`, `DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>)`, becomes a `BTreeMap`.
+- `crates/isograph_compiler/src/database.rs:64`, `EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>)`, becomes a `BTreeMap`.
+- `crates/isograph_compiler/src/execution_plan.rs:539`, `FieldPositions::To(HashMap<Option<&'db ReaderSelectionSet>, ValueIndex>)`, becomes a `BTreeMap`, and the `collect` at `:563` follows.
+- `crates/isograph_compiler/src/execution_plan.rs:542`, `ValuePositions<'db>(HashMap<SelectableKey, FieldPositions<'db>>)`, becomes a `BTreeMap`.
+- `crates/isograph_cli/src/diagnostics.rs:19`, `PublishedDiagnostics(pub HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>)`, becomes a `BTreeMap`. The return type of `client_diagnostics` (`:103`) and the parameter `current` of `changed_diagnostics` (`:125`) follow.
+- `crates/isograph_cli/src/event.rs:47`, `LiveSession.outstanding: HashSet<lsp_server::RequestId>`, becomes a `BTreeSet`, and the construction at `crates/isograph_cli/src/lsp_socket.rs:282` follows.
+- `crates/isograph_cli/src/event.rs:51`, `LiveSessions(pub HashMap<ClientId, LiveSession>)`, becomes a `BTreeMap`.
+
+These stay:
+
+- `step_order`, an `IndexMap<SelectableKey, StepField<'db>>` (`crates/isograph_compiler/src/execution_plan.rs:101`, `:119`, `:311`, `:335`, `:400`, `:545`), stays. The order of insertion is the order of the steps.
+- `keys`, an `IndexSet<RecordPlanKey>` in `record_plan_keys` (`execution_plan.rs:435`), stays. The loop reads the keys by index while it adds keys, and the result is in the order in which the keys are first reached. `RecordPlanKey` also has no `Ord`, because `MemoRef` has none.
+- `reached`, an `IndexSet<SelectableKey>` in `field_does_not_select_itself` (`execution_plan.rs:235`), stays. The loop reads the fields by index while it adds fields.
+- `selected`, an `IndexSet<SelectableKey>` in `fields_selected_by` and `push_selected_fields` (`execution_plan.rs:265`, `:280`), stays. Nothing reads the order of its result, so the three listed reasons do not apply to it. It stays because `refactors/pending/recursive-record-plans.md` deletes both functions, and a replacement here would only conflict with that deletion.
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+#[derive(Debug, Default)]
+pub struct DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>);
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+#[derive(Debug, Default)]
+pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>>);
+```
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+#[derive(Debug, Default)]
+pub struct EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>);
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+#[derive(Debug, Default)]
+pub struct EditorBufferMap(pub BTreeMap<EditorBufferKey, SourceId<EditorBuffer>>);
+```
+
+`BTreeMap::extract_if` takes a range of keys before the predicate, where `HashMap::extract_if` takes only the predicate. The two calls pass the full range.
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+            .extract_if(|key, _| is_client(key))
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+            .extract_if(.., |key, _| is_client(key))
+```
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+            .extract_if(|key, _| in_folder(key))
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/database.rs
+            .extract_if(.., |key, _| in_folder(key))
+```
+
+Before:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+/// The positions of the values that the step of one field appends.
+enum FieldPositions<'db> {
+    Opaque(ValueIndex),
+    /// `None` is the key of the value of the field without a selection set.
+    To(HashMap<Option<&'db ReaderSelectionSet>, ValueIndex>),
+}
+
+struct ValuePositions<'db>(HashMap<SelectableKey, FieldPositions<'db>>);
+```
+
+After:
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+/// The positions of the values that the step of one field appends.
+enum FieldPositions<'db> {
+    Opaque(ValueIndex),
+    /// `None` is the key of the value of the field without a selection set.
+    To(BTreeMap<Option<&'db ReaderSelectionSet>, ValueIndex>),
+}
+
+struct ValuePositions<'db>(BTreeMap<SelectableKey, FieldPositions<'db>>);
+```
+
+`ValuePositions::of` collects the positions of one field with `.collect::<BTreeMap<_, _>>()` where it collects with `.collect::<HashMap<_, _>>()` today. `execution_plan.rs` imports `std::collections::{BTreeMap, BTreeSet}`, and `database.rs` imports the same two.
+
+Before:
+
+```rust
+// from crates/isograph_cli/src/diagnostics.rs
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PublishedDiagnostics(pub HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>);
+```
+
+After:
+
+```rust
+// from crates/isograph_cli/src/diagnostics.rs
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PublishedDiagnostics(
+    pub BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>,
+);
+```
+
+`client_diagnostics` returns `BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>`, and `changed_diagnostics` takes `current: &'a BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>`. Their bodies do not change.
+
+Before:
+
+```rust
+// from crates/isograph_cli/src/event.rs
+    pub outstanding: std::collections::HashSet<lsp_server::RequestId>,
+}
+
+#[derive(Debug, Default)]
+pub struct LiveSessions(pub std::collections::HashMap<ClientId, LiveSession>);
+```
+
+After:
+
+```rust
+// from crates/isograph_cli/src/event.rs
+    pub outstanding: std::collections::BTreeSet<lsp_server::RequestId>,
+}
+
+#[derive(Debug, Default)]
+pub struct LiveSessions(pub std::collections::BTreeMap<ClientId, LiveSession>);
+```
+
+Two orders that were the order of a hash table become sorted orders. `publish_diagnostics` returns its effects in the order of `ClientId`, and `changed_diagnostics` returns the changed paths in the order of the paths, followed by the cleared paths in the order of the paths. No generated file changes.
+
+The tests change only where the types require it. The test module of `diagnostics.rs` builds its maps with `BTreeMap`, because it passes them to `changed_diagnostics` and to `PublishedDiagnostics` and compares the result with them. One test fixture in `crates/isograph_cli/src/state.rs` builds `outstanding` with `BTreeSet::new()`. The tests that collect into a `HashSet` or a `HashMap` to compare without order (`database.rs`, `state.rs`) keep them.
+
 ## Properties this changes
 
 1. Two selection sets that hold the same selections in a different written order are equal as `ReaderSelectionSet`. Today they are not equal. Two readers that wrote them under one field share one value of the field's step, one `selectionSets` entry and one call of the field's `readerSelectionSet`.
@@ -374,6 +535,7 @@ These docs are idle, and each is updated when work on it starts.
 
 1. The selection sets under a field with `to` are a sorted set. `ReaderSelectionSet` and `ReaderSelection` gain `PartialOrd, Ord` in their derives. `ReaderSelection` gains the comment "Two selections are compared field by field, in the order in which the fields are declared here. A change of that order changes the names of the generated record plan files.", and `ToSelected`, `ToSelected::add_selection` and the comment of `RecordPlanKey.nested_selection_sets` change as "The selection sets under a field with `to` are a sorted set" shows. While `ReaderSelectionSet` still holds a `Vec`, its `Ord` compares the selections in written order. Property 7 holds from this change on, and property 6 holds with that order. Two demo files change, which "The demo" lists.
 2. A `ReaderSelectionSet` holds a sorted set. `ReaderSelectionSet` holds a `BTreeSet`, `reader_selection_set` collects into it, the comments of `ReaderSelectionSet`, `ReaderSelection` and `push_selection_set_text` change, `mental-model.md` changes, and the demo files that "The demo" lists are regenerated by the compiler and checked in. Every other property holds from this change on.
+3. Hash collections become ordered collections. The replacements that "Hash collections become ordered collections" lists are made, with the test changes that the types require. No generated file and no demo file changes.
 
 ## Open questions
 

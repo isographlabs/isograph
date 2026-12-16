@@ -2754,7 +2754,7 @@ mod tests {
             sender,
             capabilities,
             published_diagnostics: PublishedDiagnostics::default(),
-            outstanding: std::collections::HashSet::new(),
+            outstanding: std::collections::BTreeSet::new(),
         }
     }
 
