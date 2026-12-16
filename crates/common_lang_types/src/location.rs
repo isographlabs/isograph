@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use span::Span;
-pub use span::WithGenericLocation;
 
 use crate::{CurrentWorkingDirectory, RelativePathToSourceFile};
 
@@ -40,54 +39,12 @@ impl Location {
     pub fn new(text_source: TextSource, span: Span) -> Self {
         Location::Embedded(EmbeddedLocation::new(text_source, span))
     }
-
-    pub fn as_embedded_location(self) -> Option<EmbeddedLocation> {
-        match self {
-            Location::Embedded(embedded_location) => embedded_location.wrap_some(),
-            Location::Generated => None,
-        }
-    }
 }
 impl EmbeddedLocation {
     pub fn new(text_source: TextSource, span: Span) -> Self {
         EmbeddedLocation { text_source, span }
     }
 }
-
-pub type WithLocation<TItem> = WithGenericLocation<TItem, Location>;
-
-pub trait WithLocationPostfix
-where
-    Self: Sized,
-{
-    fn with_generated_location(self) -> WithLocation<Self> {
-        WithLocation::new(self, Location::Generated)
-    }
-
-    fn with_no_location(self) -> WithNoLocation<Self> {
-        WithGenericLocation::new(self, ())
-    }
-
-    fn with_location<TLocation>(self, item: TLocation) -> WithGenericLocation<Self, TLocation> {
-        WithGenericLocation::new(self, item)
-    }
-
-    fn with_missing_location<TLocation>(self) -> WithGenericLocation<Self, Option<TLocation>> {
-        WithGenericLocation::new(self, None)
-    }
-
-    fn with_some_location<TLocation>(
-        self,
-        location: TLocation,
-    ) -> WithGenericLocation<Self, Option<TLocation>> {
-        WithGenericLocation::new(self, location.wrap_some())
-    }
-}
-
-pub type WithOptionalLocation<TItem> = WithGenericLocation<TItem, Option<EmbeddedLocation>>;
-pub type WithEmbeddedLocation<TItem> = WithGenericLocation<TItem, EmbeddedLocation>;
-
-impl<T> WithLocationPostfix for T {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum RelativePathError {
@@ -131,8 +88,6 @@ fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
     }
     text.strip_prefix(r"\\?\").map(PathBuf::from)
 }
-
-pub type WithNoLocation<TItem> = WithGenericLocation<TItem, ()>;
 
 #[cfg(test)]
 mod tests {

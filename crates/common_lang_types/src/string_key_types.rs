@@ -5,11 +5,9 @@ use crate::SelectableName;
 use prelude::Postfix;
 
 string_key_newtype!(DirectiveName);
-string_key_newtype!(DirectiveArgumentName);
 
 string_key_newtype!(InputValueName);
 string_key_one_way_conversion!(from: InputValueName, to: VariableName);
-string_key_one_way_conversion!(from: InputValueName, to: FieldArgumentName);
 string_key_one_way_conversion!(from: InputValueName, to: ArgumentName);
 string_key_one_way_conversion!(from: InputValueName, to: SelectableName);
 
@@ -22,12 +20,6 @@ string_key_newtype!(VariableName);
 string_key_newtype!(ValueKeyName);
 string_key_equality!(ValueKeyName, SelectableName);
 
-// OutputTypeName and InputTypeName should **only** exist on the schema parsing
-// side! Later, they should be converted to some sort of enums. These represent
-// unvalidated strings.
-string_key_newtype!(OutputTypeName);
-string_key_newtype!(InputTypeName);
-
 // A string that is supposed to be a typename (of some sort), but we haven't
 // confirmed that the type exists and is the proper type yet (e.g. input, object,
 // output, type with fields, etc.)
@@ -39,46 +31,19 @@ string_key_newtype!(InputTypeName);
 // can be converted into this type name.
 string_key_newtype!(EntityName);
 
-pub trait ExpectEntityToExist<T> {
-    fn expect_entity_to_exist(self, entity_name: EntityName) -> T;
-}
-
-impl<T> ExpectEntityToExist<T> for Option<T> {
-    fn expect_entity_to_exist(self, entity_name: EntityName) -> T {
-        self.unwrap_or_else(|| panic!("Expected `{}` to exist.", entity_name))
-    }
-}
-
 string_key_newtype!(ConstExportName);
-
-// Operations
-
-string_key_newtype!(QueryOperationName);
-// Explanation: any client field that is on the Query object is eligible
-// to be a query name.
-string_key_one_way_conversion!(from: SelectableName, to: QueryOperationName);
-
-// For scalars
-string_key_newtype!(JavascriptName);
 
 // *Not* a GraphQL directive, @component or @eager or whatnot
 // This is really poorly named.
 // TODO we should have different types for field directives and fragment directives
 string_key_newtype!(IsographDirectiveName);
 
-string_key_newtype!(FieldArgumentName);
-string_key_equality!(FieldArgumentName, VariableName);
 string_key_equality!(SelectableName, VariableName);
 
 string_key_newtype!(ArgumentName);
 string_key_equality!(ArgumentName, VariableName);
 
 string_key_newtype!(SelectionName);
-
-string_key_newtype!(ArtifactFilePrefix);
-string_key_newtype!(ArtifactFileName);
-
-string_key_newtype!(JavascriptVariableName);
 
 string_key_newtype!(CurrentWorkingDirectory);
 
@@ -100,9 +65,3 @@ impl Source for CurrentWorkingDirectory {
 string_key_newtype!(RelativePathToSourceFile);
 
 string_key_newtype!(RelativePathToArtifactFolder);
-
-string_key_newtype!(IsoLiteralText);
-
-string_key_newtype!(GeneratedFileHeader);
-
-string_key_newtype!(OperationId);
