@@ -157,13 +157,11 @@ export const HomeRoute = function HomeRouteComponent({ data }) {
 }
 
 #[test]
-fn a_pointer_literal_is_a_field_literal() {
-    assert_transform(
-        no_output_directory().reference(),
-        FILE,
-        SourceType::Module,
-        "export const p = iso(`pointer Query.p to Pet { id }`)(f);",
-        "export const p = f;",
+fn a_pointer_literal_is_an_error() {
+    let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
+    assert_eq!(
+        errors,
+        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
     );
 }
 
@@ -408,7 +406,25 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint', 'field' or 'pointer'."]
+        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+    );
+}
+
+#[test]
+fn an_unknown_keyword_before_field_text_is_an_error() {
+    let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
+    assert_eq!(
+        errors,
+        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+    );
+}
+
+#[test]
+fn a_keyword_joined_to_the_type_is_an_error() {
+    let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
+    assert_eq!(
+        errors,
+        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
     );
 }
 
