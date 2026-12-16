@@ -85,9 +85,3 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WithErrors<T, E> {
-    pub item: T,
-    pub errors: E,
-}

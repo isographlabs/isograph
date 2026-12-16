@@ -23,7 +23,6 @@ pub struct IsographDb<TProfile: CompilationProfile> {
     editor_buffer_map: EditorBufferMap,
     #[tracked]
     source_path_map: SourcePathMap,
-    #[tracked]
     phantom_data: PhantomData<TProfile>,
 }
 
