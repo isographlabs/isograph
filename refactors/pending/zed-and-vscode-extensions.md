@@ -1,27 +1,44 @@
 # Zed and VS Code extensions
 
-Requires `docs-website/docs/design-docs/event-model.md` and vscode-extension.md. The editors talk to the LSP adapter via `isograph lsp` (stdio proxy). VS Code is vscode-extension.md. This file is the Zed extension, how highlighting differs in each editor, and Zed CI. It does not ship before the adapter and the proxy exist (`refactors/pending/event-model.md` LSP adapter item).
+Requires `refactors/past/vscode-extension.md` and `refactors/past/lsp-proxy.md` (both landed). Both editors start `isograph lsp`, the stdio proxy to the per-config daemon (`docs-website/docs/design-docs/event-model.md`). This file is the Zed extension, how the two extensions differ, and the Zed CI job.
+
+Upstream isograph has no Zed extension. Its VS Code extension has the settings `isograph.pathToIsograph` and `isograph.pathToConfig` (`../isograph/vscode-extension/src/config.ts:6`) and passes `--config` when `pathToConfig` is set (`../isograph/vscode-extension/src/languageClient.ts:25`). i2's VS Code extension keeps both (`vscode-extension/src/config.ts:7`, `vscode-extension/src/languageClient.ts:20`). The Zed extension keeps `pathToConfig`. Zed's own `lsp.isograph.binary` setting takes the place of `pathToIsograph`.
 
 ## What the user does
 
-VS Code: vscode-extension.md.
+The user runs `zed: install dev extension`, picks the `zed-extension` folder, and opens a project that has an isograph config. Zed starts `isograph lsp` when the first JavaScript, TypeScript or TSX file opens. Hover, completion, go to definition, references, formatting and diagnostics need no setting.
 
-Zed: install the Isograph extension from the extensions page (or Install Dev Extension while iterating). Open the same file. Same coloring, after the user has set `semantic_tokens` to `combined` or `full` for TypeScript and TSX. Without that setting, Zed does not request semantic tokens and the iso literal stays a string.
+`iso` literals are colored after the user sets `semantic_tokens` to `combined` or `full` for those languages. Without that setting, Zed does not request semantic tokens and the `iso` literal stays a string.
 
-## VS Code extension
+`isograph` is found on the `PATH` of the project's shell environment. A user whose binary is elsewhere names it under Zed's standard `lsp.<server>.binary` setting:
 
-vscode-extension.md, then vscode-config-discovery.md. Spawn `isograph lsp`, document selector the four JS/TS languages, settings `pathToIsograph` / `pathToConfig`. The language server answers `textDocument/formatting` and `textDocument/willSaveWaitUntil` (iso-format-lsp.md); both return `[]`. vscode-languageclient sends `willSaveWaitUntil` from that advertise. No `GraphQL.vscode-graphql-syntax`. Publish remains `publish-isograph-extension.yml`.
+```jsonc
+// from zed-extension/README.md
+{
+  "lsp": {
+    "isograph": {
+      "binary": {
+        "path": "/absolute/path/to/i2/target/debug/isograph",
+        "arguments": ["lsp"]
+      }
+    }
+  }
+}
+```
 
-## What a Zed extension is
+A project with no isograph config gets a server that fails to start. `isograph lsp` exits with status 1 and writes `no isograph.config.json, isograph.config.js, or isograph.config.ts at or above <folder>` to stderr. The VS Code extension behaves the same way once it has a binary.
 
-A git repo with `extension.toml`. Procedural bits are Rust compiled to `wasm32-wasip2`. Zed loads that wasm. A language server the extension names is a native binary Zed spawns, not wasm. Tree-sitter grammars are wasm compiled from C, separate from the extension wasm.
+## The extension
 
-Directory:
+A Zed extension is a folder with an `extension.toml`. Its code is Rust compiled to `wasm32-wasip2`. Zed loads that wasm and calls `language_server_command` on it. The language server is a native process that Zed starts from the returned command. The extension registers one language server, `isograph`, on Zed's built-in languages. It defines no language and no grammar.
 
 ```
 zed-extension/
-  extension.toml
+  .gitignore
+  Cargo.lock
   Cargo.toml
+  README.md
+  extension.toml
   src/lib.rs
 ```
 
@@ -32,44 +49,46 @@ name = "Isograph"
 version = "0.0.1"
 schema_version = 1
 authors = ["Isograph"]
-description = "Isograph language server for JavaScript and TypeScript"
+description = "Starts the Isograph language server for JavaScript and TypeScript files"
 repository = "https://github.com/isographlabs/isograph"
 
 [language_servers.isograph]
-name = "Isograph Language Server"
-languages = ["JavaScript", "JSX", "TypeScript", "TSX"]
-
-[language_servers.isograph.language_ids]
-"JavaScript" = "javascript"
-"JSX" = "javascriptreact"
-"TypeScript" = "typescript"
-"TSX" = "typescriptreact"
+languages = ["JavaScript", "TypeScript", "TSX"]
 ```
 
-The `languages` values are Zed's names for the built-in languages, matching each language's `config.toml` `name`. Iso literals live inside JS/TS files. This slice does not register an `isograph` language or a `.iso` file type.
+The `languages` values are the `name` fields of Zed's built-in languages. Zed has no JSX language. Its JavaScript language owns `.js`, `.jsx`, `.mjs` and `.cjs` (`crates/grammars/src/javascript/config.toml:3` in Zed). The entry has no `name` key, because `LanguageServerManifestEntry` has no such field (`crates/extension/src/extension_manifest.rs:250` in Zed) and Zed shows the table key, `isograph`. The entry has no `language_ids` table, because the daemon does not read `languageId` from `textDocument/didOpen` (`crates/isograph_cli/src/adapter.rs:245`). Zed sends the lowercased language name, which is `javascript`, `typescript` or `tsx`.
 
 ```toml
 # from zed-extension/Cargo.toml
 [package]
 name = "isograph"
 version = "0.0.1"
-edition = "2021"
+edition = "2024"
+license = "MIT"
+
+# This crate is its own workspace. It compiles to wasm32-wasip2 only, and Zed
+# builds it by running cargo in this directory.
+[workspace]
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
 prelude = { path = "../crates/prelude" }
+serde = { version = "1.0", features = ["derive"] }
 zed_extension_api = "0.7.0"
 ```
 
-`edition = "2021"` is what Zed's template uses. The extension crate is not a workspace member of i2: it targets `wasm32-wasip2` and `zed_extension_api`, and workspace lints (`postfix_constructors`, `print_stderr`) are not that crate's rules. Keep it out of `[workspace] members`.
+The crate is not a member of the i2 workspace. The empty `[workspace]` table makes it its own workspace root, which cargo requires for a package that sits under the i2 workspace root and is not one of its members. `Cargo.lock` is committed, as it is in Zed's own extension repositories (`zed-extensions/deno`, `zed-extensions/ruby`). `prelude` has no dependencies and compiles for `wasm32-wasip2`, so the crate uses `prelude::Postfix` like every other crate. The root `clippy.toml` applies, because clippy reads the nearest `clippy.toml` at or above the crate.
+
+`zed_extension_api` 0.7.0 is the newest release on crates.io. Zed's main branch has 0.8.0, which is not published and which only Dev and Nightly builds of Zed accept. Zed 1.32.0 on the Stable channel accepts 0.0.1 through 0.7.0 (`crates/extension_host/src/wasm_host/wit.rs:66` and `crates/extension_host/src/wasm_host/wit/since_v0_6_0.rs:12` in Zed at tag `v1.32.0`). Zed 0.205.x is the oldest Zed that accepts 0.7.0.
 
 ```rust
 // from zed-extension/src/lib.rs
 use prelude::Postfix;
-use zed_extension_api as zed;
-use zed_extension_api::{LanguageServerId, Result, Worktree};
+use serde::Deserialize;
+use zed_extension_api::settings::LspSettings;
+use zed_extension_api::{self as zed, LanguageServerId, Result, Worktree, serde_json};
 
 struct IsographExtension;
 
@@ -80,144 +99,160 @@ impl zed::Extension for IsographExtension {
 
     fn language_server_command(
         &mut self,
-        _language_server_id: &LanguageServerId,
+        language_server_id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<zed::Command> {
-        let command = language_server_binary(worktree)?;
+        let command = worktree.which("isograph").ok_or_else(|| {
+            "`isograph` is not on the PATH of this project's shell environment. \
+             Put it there, or set `lsp.isograph.binary.path` and \
+             `lsp.isograph.binary.arguments` ([\"lsp\"]) in the Zed settings."
+                .to_owned()
+        })?;
+        let config_arguments = path_to_config(language_server_id, worktree)?
+            .into_iter()
+            .flat_map(|path| ["--config".to_owned(), path]);
         zed::Command {
             command,
-            args: "lsp".to_owned().wrap_vec(),
-            env: worktree.shell_env(),
+            args: std::iter::once("lsp".to_owned())
+                .chain(config_arguments)
+                .collect(),
+            env: Vec::new(),
         }
         .wrap_ok()
     }
 }
 
-fn language_server_binary(worktree: &Worktree) -> Result<String> {
-    if let Some(path) = worktree.which("isograph") {
-        return path.wrap_ok();
-    }
-    if let Some(path) = package_binary(worktree) {
-        return path.wrap_ok();
-    }
-    "no isograph binary on PATH or in node_modules/@isograph/compiler"
-        .to_owned()
-        .wrap_err()
+/// The value of `lsp.isograph.settings` in the Zed settings.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IsographSettings {
+    path_to_config: Option<String>,
 }
 
-fn package_binary(worktree: &Worktree) -> Option<String> {
-    let (os, arch) = zed::current_platform();
-    let rel = match (os, arch) {
-        (zed::Os::Mac, zed::Architecture::Aarch64) => "artifacts/macos-arm64/isograph_cli",
-        (zed::Os::Mac, zed::Architecture::X8664) => "artifacts/macos-x64/isograph_cli",
-        (zed::Os::Linux, zed::Architecture::Aarch64) => "artifacts/linux-arm64/isograph_cli",
-        (zed::Os::Linux, zed::Architecture::X8664) => "artifacts/linux-x64/isograph_cli",
-        (zed::Os::Windows, zed::Architecture::X8664) => "artifacts/win-x64/isograph_cli.exe",
-        _ => return None,
-    };
-    worktree
-        .read_text_file("node_modules/@isograph/compiler/package.json")
-        .ok()?;
-    format!("node_modules/@isograph/compiler/{rel}").wrap_some()
+fn path_to_config(
+    language_server_id: &LanguageServerId,
+    worktree: &Worktree,
+) -> Result<Option<String>> {
+    LspSettings::for_worktree(language_server_id.as_ref(), worktree)?
+        .settings
+        .map(serde_json::from_value::<IsographSettings>)
+        .transpose()
+        .map_err(|error| format!("`lsp.isograph.settings` in the Zed settings: {error}"))?
+        .and_then(|settings| settings.path_to_config)
+        .wrap_ok()
 }
 
 zed::register_extension!(IsographExtension);
 ```
 
-Zed settings for an LSP go under `lsp.isograph.settings`. First slice: PATH / node_modules only, no `--config`. Walk-up from the worktree cwd (Zed sets cwd to the worktree root when spawning) finds the config the way the daemon already does.
+`fn new() -> Self` is required by `zed::Extension`. `language_server_command` is called by Zed each time it starts the server for a worktree. It returns `Err(String)` when no binary is found or when `lsp.isograph.settings` does not deserialize, and Zed logs that string. `path_to_config` returns `None` when the user has no `lsp.isograph.settings`, or has one without `pathToConfig`.
 
-`fn new() -> Self` is required by `zed::Extension`. No `unwrap`. `read_text_file` failure is `None`. Unsupported `current_platform` is `None`, then `language_server_command` returns `Err`. `zed_extension_api` 0.7.0 is the latest crates.io release.
+`IsographSettings` is a named-field struct with one field because serde reads the key `pathToConfig` from the field name.
+
+## What Zed does around the extension
+
+Each statement holds for Zed at tag `v1.32.0`, and the paths are in the Zed repository.
+
+- When `lsp.isograph.binary.path` is set, Zed starts that path with `lsp.isograph.binary.arguments` (empty when unset) and does not call `language_server_command` (`crates/project/src/lsp_store.rs:787`). Zed 0.205.x has the same branch. The extension therefore does not read `binary.path`, because that code would never run. The user writes `"arguments": ["lsp"]` next to `path`, and writes `--config` there too. `isograph` with no subcommand is `isograph start`, which starts the daemon and exits.
+- When `binary.path` is unset, Zed calls `language_server_command`, then replaces the returned arguments with `binary.arguments` if the user set them (`crates/project/src/lsp_store.rs:938`). The extension does not read `binary.arguments`.
+- Zed builds the server's environment from the worktree's shell environment and adds the variables the extension returned (`crates/project/src/lsp_store.rs:934`). The extension returns no variables. The server needs that shell environment. To load an `isograph.config.js` or `isograph.config.ts`, the daemon runs `bun`, `deno`, `node` or another JavaScript runtime that it finds on `PATH` (`crates/isograph_cli/src/discover.rs:227`).
+- Zed starts the server with the worktree root as its working directory, or the parent folder when the worktree is a single file (`crates/project/src/lsp_store.rs:608`, `crates/lsp/src/lsp.rs:525`). `isograph lsp` without `--config` finds the nearest config at or above that folder. A relative `pathToConfig` is relative to that folder.
+- `worktree.which("isograph")` searches the `PATH` of the worktree's shell environment and returns an absolute path.
+- Zed requests `textDocument/semanticTokens/full` from every server of the buffer that advertises it (`crates/project/src/lsp_store/semantic_tokens.rs:346`), so the `isograph` server is asked alongside the TypeScript server.
+- `zed: install dev extension` runs `cargo build --target wasm32-wasip2 --release --target-dir <folder>/target` in the extension folder and writes `<folder>/extension.wasm` (`crates/extension/src/extension_builder.rs:215`). `zed-extension/.gitignore` lists `extension.wasm`. The root `.gitignore` already covers `target`.
 
 ## Comparison
 
-Spawn:
+Starting the server:
 
-- VS Code: Node `LanguageClient` with `command` + `args` + `cwd`. stdio JSON-RPC.
-- Zed: wasm `language_server_command` returns `zed::Command { command, args, env }`. Zed spawns that native binary on stdio. Same `isograph lsp` binary.
+- VS Code: Node `LanguageClient` with `command`, `args` and `cwd`.
+- Zed: `language_server_command` returns `zed::Command { command, args, env }`, and Zed starts that process on stdio. The process is the same `isograph lsp`.
 
 Finding the binary:
 
-- VS Code: `isograph.pathToIsograph`, or walk `node_modules/@isograph/compiler` from the config directory (vscode-config-discovery.md).
-- Zed: `worktree.which("isograph")`, or `node_modules/@isograph/compiler/artifacts/<platform>/isograph_cli`. Wasm cannot use `std::fs` the way the VS Code code does; `Worktree` and `current_platform` are the API.
+- VS Code: `isograph.pathToIsograph`, or a walk up from the root folder for `node_modules/@isograph/compiler/artifacts/<platform>/isograph_cli`.
+- Zed: `lsp.isograph.binary.path`, which Zed handles, or `worktree.which("isograph")`. The extension has no `node_modules/@isograph/compiler` lookup, because nothing in i2 produces that package.
+
+The config:
+
+- VS Code: `isograph.pathToConfig`, passed as `--config`. `isograph.rootDirectory` moves the working directory.
+- Zed: `lsp.isograph.settings.pathToConfig`, passed as `--config`, when the extension builds the command. With `binary.path` set, the user writes `--config` in `binary.arguments`. The working directory is always the worktree root.
 
 Which files:
 
-- VS Code: `documentSelector` four language ids, then per-config globs (vscode-config-discovery.md).
-- Zed: `languages = ["JavaScript", "JSX", "TypeScript", "TSX"]` on the language server. Zed already has those languages (tree-sitter + vtsls). Isograph is an additional language server on them, the way Deno or ESLint is. Users who list `language_servers` without `"..."` will not get it. Default is `"..."` which includes newly registered servers.
+- VS Code: `documentSelector` with four language ids.
+- Zed: `languages = ["JavaScript", "TypeScript", "TSX"]` on the language server. Zed already has those languages and a TypeScript server for them. Isograph is one more server on them. A user who lists `language_servers` for a language without `"..."` does not get it.
 
 Highlighting:
 
-- VS Code: `editor.semanticHighlighting.enabled` defaults on. The client requests `textDocument/semanticTokens/full`. Tokens from `isograph lsp` color the iso literal. Tree-sitter is not involved.
-- Zed: highlighting of JS/TS is tree-sitter. `semantic_tokens` defaults to `off`. Combined or full must be set or Zed never asks. An extension cannot add `injections.scm` to Zed's built-in TypeScript grammar, so a tree-sitter isograph grammar would color `.iso` files we do not have, not `iso(\`...\`)` inside `.ts`. Iso-literal coloring in Zed is LSP semantic tokens plus a user setting.
+- VS Code: `editor.semanticHighlighting.enabled` defaults to on, and the client requests `textDocument/semanticTokens/full`.
+- Zed: `semantic_tokens` defaults to `off`. The user sets `combined` or `full` per language, or Zed never asks. No extension API changes that setting. An extension can ship `semantic_token_rules.json` only next to a language it defines.
 
 Settings:
 
-- VS Code: `contributes.configuration` in `package.json`, `workspace.getConfiguration('isograph')`.
-- Zed: `lsp.isograph.settings` in user `settings.json`, plus `languages.TypeScript.semantic_tokens`. The extension can ship `semantic_token_rules.json` only next to a language it defines, not next to built-in TypeScript.
-
-Activation:
-
-- VS Code: `activationEvents` on language id, then `activate()` runs, then the client starts.
-- Zed: opening a registered language starts the language servers listed for it. No JS `activate`.
+- VS Code: `contributes.configuration` in `package.json`, read with `workspace.getConfiguration('isograph')`.
+- Zed: `lsp.isograph` in the user's `settings.json` or in the project's `.zed/settings.json`, read with `LspSettings::for_worktree`.
 
 Distribution:
 
-- VS Code: vsce / Open VSX, `publish-isograph-extension.yml`.
-- Zed: `zed-industries/extensions` submodule PR, or Install Dev Extension from a local folder.
-
-Process model once the LSP adapter exists:
-
-- Both spawn `isograph lsp`.
-- That process is a stdio proxy onto the per-config daemon (`docs-website/docs/design-docs/event-model.md`). Several editor windows share one compiler. Until that proxy exists, both spawns fail the same way.
+- VS Code: vsce and Open VSX, `publish-isograph-extension.yml`.
+- Zed: `zed: install dev extension` from this folder. Publishing to `zed-industries/extensions` is not part of this work.
 
 ## Highlighting mechanism
 
-The tokens are `isograph_parser::SemanticToken`, encoded as LSP `SemanticToken` by lsp-semantic-token-encoding.md, served on `textDocument/semanticTokens/full`. VS Code applies them by default. Zed applies them when `semantic_tokens` is not `off`.
+The tokens are `isograph_parser::IsographSemanticToken`, encoded as LSP semantic tokens and served on `textDocument/semanticTokens/full`. VS Code applies them by default. Zed applies them when `semantic_tokens` is not `off`.
 
-The extension does not reimplement coloring. It starts the server. A TextMate grammar for VS Code or a tree-sitter grammar for Zed that tries to parse iso literals inside template strings is a second, divergent highlighter. Not this work.
+The extension does not color anything. A TextMate grammar for VS Code or a tree-sitter grammar for Zed that parses iso literals inside template strings would be a second highlighter that diverges from the parser, and the repository has no tree-sitter grammar.
 
-Zed users who want iso coloring add:
-
-```json
+```jsonc
+// from zed-extension/README.md
 {
   "languages": {
-    "TypeScript": { "semantic_tokens": "combined" },
-    "TSX": { "semantic_tokens": "combined" },
     "JavaScript": { "semantic_tokens": "combined" },
-    "JSX": { "semantic_tokens": "combined" }
+    "TypeScript": { "semantic_tokens": "combined" },
+    "TSX": { "semantic_tokens": "combined" }
   }
 }
 ```
 
-Document that in the extension README. There is no extension API that turns semantic tokens on for built-in languages.
+The setting applies to every server of the language, so the TypeScript server's semantic tokens are drawn too.
+
+## README
+
+`zed-extension/README.md` is for the user. Its sections are: what the extension does, installing it with `zed: install dev extension`, the `binary` block above with the reason `arguments` is required, the config (`pathToConfig`, and `--config` in `arguments` when `binary.path` is set), the `semantic_tokens` block above, the logs, and what to run after rebuilding the binary.
+
+```jsonc
+// from zed-extension/README.md
+{
+  "lsp": {
+    "isograph": {
+      "settings": {
+        "pathToConfig": "packages/app/isograph.config.json"
+      }
+    }
+  }
+}
+```
+
+`dev: open language server logs` shows the LSP messages and the stderr of `isograph lsp`. `zed: open log` shows a failure to compile the extension and the `Err` of `language_server_command`. `isograph logs` in the project folder follows the daemon's log.
 
 ## CI
 
-What we can assert without an editor:
+What CI asserts without an editor:
 
-- `handle` and `isograph send` (filesystem-events.md). Already on `cargo test` / `build-cli.yml`.
-- LSP: spawn `isograph lsp`, speak JSON-RPC, assert `initialize` capabilities include semantic tokens, `textDocument/didOpen` of a fixture, `textDocument/semanticTokens/full` returns a non-empty `data` whose first token_type is KEYWORD for a `field` literal. No VS Code, no Zed. This lands with the LSP adapter (`refactors/pending/event-model.md` item 6). Encoding unit tests already live in lsp-semantic-token-encoding.md.
-- VS Code extension: vscode-extension.md (`npm run typecheck` / `lint` / `prettier-check`).
-- Zed extension: `cargo check --target wasm32-wasip2 --manifest-path zed-extension/Cargo.toml`. Add the target in that job. This proves the wasm crate compiles. It does not prove Zed loads it.
+- The tests in `crates/isograph_cli/src/lsp_socket.rs` (`initialize_legend_token_type_15_is_keyword`, `semantic_tokens_after_did_open_read_the_buffer_over_disk`) and in `crates/ts_graphql_react_isograph_cli/tests/cli.rs` assert the daemon's LSP behavior.
+- The test in Change 2 asserts that the messages an editor sends reach the daemon through the stdio proxy and that the answer comes back.
+- The job in Change 1 asserts that the Zed crate is formatted, passes clippy for `wasm32-wasip2`, and links to a wasm file. Clippy performs the type check that `cargo check` performs. The release build is the command Zed runs on install.
 
-What we cannot assert in CI:
+What CI does not assert:
 
-- That a pixel in VS Code or Zed is the keyword color.
-- That a user who left Zed `semantic_tokens` at `off` sees coloring. They will not.
+- CI does not run Zed or VS Code. No job asserts that Zed loads the wasm, calls `language_server_command`, or draws a token in the keyword color.
 
-Do not run Zed or VS Code in GitHub Actions as the primary test of highlighting. The LSP fixture is the test. The wasm compile is the test of the Zed crate. The VS Code typecheck is the test of the Node crate.
+## Ordered changes
 
-## Ordered changes (after `isograph lsp` and vscode-extension.md)
+### Change 1: the Zed extension and its CI job
 
-Each is independently shippable. VS Code is vscode-extension.md.
-
-### Change 1: the Zed extension crate
-
-`zed-extension/` as above: `extension.toml`, `Cargo.toml`, `src/lib.rs` with `language_server_command` that finds `isograph` and passes `lsp`. Not a workspace member.
-
-README: Install Dev Extension, point at `zed-extension/`. Set `semantic_tokens` combined for TypeScript and TSX. Open a demo.
-
-### Change 2: Zed CI job
+This change adds `zed-extension/` as above and this job, in one PR.
 
 ```yaml
 # from .github/workflows/ci.yml
@@ -225,25 +260,93 @@ README: Install Dev Extension, point at `zed-extension/`. Set `semantic_tokens` 
     name: zed-extension wasm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      # The key hashes every input of the job. An exact hit means these inputs
+      # already passed, and the remaining steps are skipped.
+      - name: Check for a previous pass
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-zed-extension-${{ hashFiles('zed-extension/**', 'crates/prelude/**', 'Cargo.toml', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml') }}
       - name: Install Rust
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
           target: wasm32-wasip2
-      - run: cargo check --target wasm32-wasip2 --manifest-path zed-extension/Cargo.toml
+          components: rustfmt, clippy
+      - name: Run cargo fmt --check
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo fmt --manifest-path zed-extension/Cargo.toml -- --check
+      - name: Run cargo clippy
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo clippy --manifest-path zed-extension/Cargo.toml --target wasm32-wasip2 -- -D warnings
+      - name: Build the wasm extension
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: cargo build --manifest-path zed-extension/Cargo.toml --target wasm32-wasip2 --release
+      - name: Record pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && touch .ci-passed/passed
 ```
 
-`all-checks-passed.needs` appends `zed-extension`.
+`all-checks-passed.needs` appends `zed-extension`. The cache key hashes `crates/prelude/**` and the root `Cargo.toml` because the crate depends on `prelude`, which inherits its version, edition and lints from the i2 workspace.
 
-### Change 3: LSP protocol tests
+### Change 2: an LSP test over stdio
 
-A test in `crates/ts_graphql_react_isograph_cli/tests/` that spawns `CARGO_BIN_EXE_isograph` with `lsp`, writes LSP headers+JSON to stdin, reads stdout. Assert initialize result has `semanticTokensProvider`. Open a document whose text is `iso(\`field Pet.fullName { id }\`)`. Request semantic tokens. Assert `data` is non-empty and the first `token_type` is 15 (KEYWORD). HOME isolation as in `tests/cli.rs`.
+No existing test sends `textDocument/didOpen` or a semantic token request through `isograph lsp`. `lsp_with_the_daemon_stopped_starts_it` sends only `initialize` through the proxy, and the semantic token tests in `cli.rs` connect to the daemon's TCP port. This test sends what an editor sends, through the binary an editor starts.
 
-This is the highlighting test. It does not import `vscode` or Zed.
+```rust
+// from crates/ts_graphql_react_isograph_cli/tests/cli.rs
+#[test]
+fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: Initialized::METHOD.to_owned(),
+            params: serde_json::json!({}),
+        }),
+    );
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: DidOpenTextDocument::METHOD.to_owned(),
+            params: serde_json::json!({
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "typescript",
+                    "version": 1,
+                    "text": CONTENTS
+                }
+            }),
+        }),
+    );
+    let id = RequestId::from(2);
+    write_message(
+        &mut stdin,
+        Message::Request(Request {
+            id: id.clone(),
+            method: SemanticTokensFullRequest::METHOD.to_owned(),
+            params: serde_json::json!({ "textDocument": { "uri": uri } }),
+        }),
+    );
+    let tokens = tokens_from_response(read_response(&mut stdout, id.reference()))
+        .expect("the test opened this document");
+    assert!(!tokens.is_empty());
+    drop(stdin);
+    child.wait().expect("the proxy exits");
+}
+```
+
+The import `lsp_types::notification::{Initialized, Notification}` gains `DidOpenTextDocument`. `daemon_with_empty_source_files`, `write_initialize`, `read_initialize_result`, `write_message`, `read_response`, `tokens_from_response`, `source_path`, `file_uri` and `CONTENTS` exist in that file. The test does not poll: each read blocks on the proxy's stdout until the response arrives. `Daemon`'s `Drop` stops the daemon that `isograph lsp` started.
 
 ## Local iteration
 
-VS Code: vscode-extension.md.
-
-Zed: Install Dev Extension on `zed-extension/`. `zed --foreground` for wasm logs. Restart the language server after a Rust binary rebuild (`editor: restart language server`). The wasm extension itself reloads when Zed rebuilds it on install; re-install the dev extension after `src/lib.rs` changes.
+The developer runs `zed: install dev extension` on `zed-extension/`, and `zed: rebuild dev extension` after a change to `src/lib.rs` or `extension.toml`. After a rebuild of the `isograph` binary, the developer runs `isograph restart` in the project folder, then `editor: restart language server`. `zed --foreground` prints Zed's log, and anything the extension prints, to the terminal.
