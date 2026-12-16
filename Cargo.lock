@@ -1091,6 +1091,7 @@ version = "0.5.3"
 dependencies = [
  "common_lang_types",
  "derive_more",
+ "indexmap",
  "intern",
  "isograph_config",
  "isograph_parser",
