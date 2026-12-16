@@ -484,7 +484,8 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 7] = [
+    const ARTIFACT_FILES: [&str; 8] = [
+        "Query/fields/HomeRoute/entrypoint.ts",
         "Query/fields/HomeRoute/execution_plan.ts",
         "Query/fields/HomeRoute/output_type.ts",
         "Query/fields/HomeRoute/param_type.ts",
@@ -729,7 +730,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn removing_the_entrypoint_literal_deletes_its_execution_plan() {
+    fn removing_the_entrypoint_literal_deletes_its_two_files() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
         changes(&mut state);
@@ -743,7 +744,10 @@ mod generation_tests {
         let changes = changes(&mut state);
         assert_eq!(
             deleted_paths(changes.reference()),
-            ["Query/fields/HomeRoute/execution_plan.ts"]
+            [
+                "Query/fields/HomeRoute/entrypoint.ts",
+                "Query/fields/HomeRoute/execution_plan.ts"
+            ]
         );
     }
 }

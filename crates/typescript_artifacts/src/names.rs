@@ -12,12 +12,16 @@ use sha2::{Digest, Sha256};
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
+pub(crate) const EXECUTE_ENTRYPOINT: &str = "executeEntrypoint";
+pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
+pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
 pub(crate) const PARAM_TYPE: &str = "param_type";
 pub(crate) const OUTPUT_TYPE: &str = "output_type";
 pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
+pub(crate) const ENTRYPOINT: &str = "entrypoint";
 
 pub(crate) fn param_type_name(key: SelectableKey) -> String {
     format!("{}__{}__param", key.entity, key.selectable)

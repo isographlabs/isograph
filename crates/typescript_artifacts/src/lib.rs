@@ -1,5 +1,6 @@
 //! TypeScript artifacts: the modules the compiler writes, and their printing as TypeScript.
 
+mod entrypoint;
 mod execution_plan;
 mod format;
 mod imports;
@@ -44,9 +45,9 @@ pub enum AssociatedJsFunction {
 }
 
 /// Returns the path and text of every artifact, in this order: `iso.ts`, two files for each
-/// field, the execution plan of each entrypoint, each record plan, and `tsconfig.json`. Each
-/// entry is a reference into the result of the memo that made the artifact. Returns `Err` when
-/// any artifact cannot be made.
+/// field, two files for each entrypoint, each record plan, and `tsconfig.json`. Each entry is a
+/// reference into the result of the memo that made the artifact. Returns `Err` when any artifact
+/// cannot be made.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -54,13 +55,16 @@ pub fn generate_artifacts<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let entrypoints = entrypoint_keys(db, client)
-        .iter()
-        .map(|key| execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable));
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
         [
             param_type::param_type_artifact(db, client, key.entity, key.selectable),
             output_type::output_type_artifact(db, client, key.entity, key.selectable),
+        ]
+    });
+    let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
+        [
+            execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable),
+            entrypoint::entrypoint_artifact(db, client, key.entity, key.selectable),
         ]
     });
     let record_plans = record_plan_keys(db, client)

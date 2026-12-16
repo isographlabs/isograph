@@ -86,6 +86,12 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .expect("the test generated this artifact")
 }
 
+/// Removes the whitespace from `text`, so that an assertion does not depend on where the
+/// formatter breaks lines.
+fn without_whitespace(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 fn position(text: &str, needle: &str) -> usize {
     text.find(needle)
         .unwrap_or_else(|| panic!("the text contains {needle:?}:\n{text}"))
@@ -97,6 +103,39 @@ fn tsconfig_json_is_upstreams_text_with_a_trailing_newline() {
     assert_eq!(
         text_at(artifacts.as_slice(), "tsconfig.json"),
         "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n"
+    );
+}
+
+#[test]
+fn an_entrypoint_returns_what_a_selection_of_its_field_without_braces_reads() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            iso(`entrypoint Query.user`);
+        ",
+    )]);
+    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/user/entrypoint.ts");
+    assert!(
+        entrypoint.contains("import type { Query__user__constructed_field } from './output_type';"),
+        "{entrypoint}"
+    );
+    assert!(
+        without_whitespace(entrypoint).contains(
+            "asItemCleanupPair<ReturnType<typeofQuery__user__constructed_field.noSelectionSet>>;"
+        ),
+        "{entrypoint}"
+    );
+    let plan = text_at(artifacts.as_slice(), "Query/fields/user/execution_plan.ts");
+    assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
+
+    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
+    let page = text_at(artifacts.as_slice(), "Query/fields/Page/entrypoint.ts");
+    assert!(
+        without_whitespace(page).contains("asItemCleanupPair<Query__Page__output_type>;"),
+        "{page}"
     );
 }
 

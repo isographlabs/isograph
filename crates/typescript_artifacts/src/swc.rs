@@ -5,16 +5,16 @@ use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
 use swc_ecma_ast::{
     ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
-    Decl, EsVersion, ExportDecl, ExportDefaultExpr, Expr, ExprOrSpread, FnDecl, Function,
-    FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier,
-    ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName, ModuleItem, NewExpr,
-    Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread,
-    SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName, TsFnOrConstructorType,
-    TsFnParam, TsFnType, TsIndexedAccessType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsPropertySignature, TsQualifiedName, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement,
-    TsTypeLit, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
-    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, VarDecl, VarDeclKind,
-    VarDeclarator,
+    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, Expr, ExprOrSpread, FnDecl,
+    Function, FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier,
+    ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
+    ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
+    PropOrSpread, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
+    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsKeywordType,
+    TsKeywordTypeKind, TsLit, TsLitType, TsPropertySignature, TsQualifiedName, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
+    TsUnionType, VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -359,6 +359,20 @@ fn expr(expression: &Expression) -> Box<Expr> {
             span: DUMMY_SP,
             expr: expr(as_expression.expression.reference()),
             type_ann: ts_type(as_expression.type_.reference()),
+        }),
+        Expression::Call(call) => Expr::Call(CallExpr {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            callee: Callee::Expr(expr(call.callee.reference())),
+            args: call
+                .args
+                .iter()
+                .map(|arg| ExprOrSpread {
+                    spread: None,
+                    expr: expr(arg),
+                })
+                .collect(),
+            type_args: None,
         }),
         Expression::Arrow(arrow) => Expr::Arrow(ArrowExpr {
             span: DUMMY_SP,

@@ -164,6 +164,8 @@ pub(crate) enum Expression {
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
+    /// `<callee>(<args>)`
+    Call(Box<CallExpression>),
     /// `(<params>): <return_type> => <body>`
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
@@ -186,6 +188,12 @@ pub(crate) struct ObjectProperty {
 pub(crate) struct AsExpression {
     pub expression: Expression,
     pub type_: TypeScriptType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CallExpression {
+    pub callee: Expression,
+    pub args: Vec<Expression>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
