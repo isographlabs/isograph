@@ -11,8 +11,6 @@ export const Portrait = iso(`
     portraitCredit
   }
 `)(({ data }) => {
-  // Each field of the demo writes a line to the demo's log when it is
-  // constructed. An application would not.
   log('creating', 'President.Portrait');
   return function PortraitComponent() {
     return (
