@@ -8,9 +8,7 @@ use isograph_compiler::{
 use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
-use crate::module::{
-    Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
-};
+use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, ENTRYPOINT, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE,
     ITEM_CLEANUP_PAIR, OUTPUT_TYPE, PARAM_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module,
@@ -196,9 +194,7 @@ impl ModuleImports {
                             bindings.defaults.insert(local);
                         }
                         Binding::Named(specifier) => {
-                            bindings
-                                .named
-                                .insert(specifier.local_name().to_owned(), specifier);
+                            bindings.named.insert(specifier.local, specifier.imported);
                         }
                     }
                     statements.wrap_ok::<Diagnostic>()
@@ -213,7 +209,7 @@ impl ModuleImports {
                 let named = if bindings.named.is_empty() {
                     None
                 } else {
-                    ImportClause::Named(bindings.named.into_values().collect()).wrap_some()
+                    ImportClause::Named(bindings.named).wrap_some()
                 };
                 bindings
                     .defaults
@@ -252,10 +248,34 @@ enum Binding {
     Named(ImportSpecifier),
 }
 
+/// `<imported> as <local>`
+struct ImportSpecifier {
+    imported: String,
+    local: String,
+}
+
+impl ImportSpecifier {
+    fn plain(imported: &str) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: imported.to_owned(),
+        }
+    }
+
+    fn renamed(imported: &str, local: String) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local,
+        }
+    }
+}
+
+/// A key of `named` is the local name of a specifier, and its value is the
+/// imported name.
 #[derive(Default)]
 struct Bindings {
     defaults: BTreeSet<String>,
-    named: BTreeMap<String, ImportSpecifier>,
+    named: BTreeMap<String, String>,
 }
 
 fn imported_binding<TProfile: CompilationProfile>(

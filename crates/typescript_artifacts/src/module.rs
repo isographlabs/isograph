@@ -1,5 +1,6 @@
+use std::collections::BTreeMap;
+
 use isograph_compiler::ArtifactPath;
-use prelude::Postfix;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeScriptModule {
@@ -27,16 +28,10 @@ pub(crate) enum ImportKind {
 pub(crate) enum ImportClause {
     /// `<local>`
     Default(String),
-    /// `{ <specifier>, ... }`
-    Named(Vec<ImportSpecifier>),
-}
-
-/// A specifier prints as `<imported> as <local>`, or as `<imported>` when
-/// `local` is `None`.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ImportSpecifier {
-    pub imported: String,
-    pub local: Option<String>,
+    /// `{ <specifier>, ... }`. A key is the local name of a specifier, and
+    /// its value is the imported name. A specifier prints as
+    /// `<imported> as <local>`, or as `<local>` when the two names are equal.
+    Named(BTreeMap<String, String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,8 +98,8 @@ pub(crate) enum TypeScriptType {
     Intersection(Vec<TypeScriptType>),
     /// `A | B`
     Union(Vec<TypeScriptType>),
-    /// `{ readonly <name>: <type>; ... }`
-    Object(Vec<ReadonlyProperty>),
+    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
+    Object(BTreeMap<String, TypeScriptType>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
@@ -124,12 +119,6 @@ pub(crate) enum TypeScriptKeyword {
 pub(crate) struct TypeReference {
     pub name: String,
     pub args: Vec<TypeScriptType>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ReadonlyProperty {
-    pub name: String,
-    pub type_: TypeScriptType,
 }
 
 /// `typeof <first>.<rest...><args>`
@@ -154,7 +143,8 @@ pub(crate) enum Expression {
     Boolean(BooleanLiteral),
     Null,
     Array(Vec<Expression>),
-    Object(Vec<ObjectProperty>),
+    /// `{ <name>: <value>, ... }`. A key is the name of a property.
+    Object(BTreeMap<String, Expression>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
     /// `<callee>(<args>)`
@@ -169,12 +159,6 @@ pub(crate) enum Expression {
 pub(crate) enum BooleanLiteral {
     True,
     False,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ObjectProperty {
-    pub name: String,
-    pub value: Expression,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -223,25 +207,5 @@ impl TypeScriptType {
             rest: rest.iter().map(|name| (*name).to_owned()).collect(),
             args,
         })
-    }
-}
-
-impl ImportSpecifier {
-    pub(crate) fn plain(imported: &str) -> Self {
-        ImportSpecifier {
-            imported: imported.to_owned(),
-            local: None,
-        }
-    }
-
-    pub(crate) fn renamed(imported: &str, local: String) -> Self {
-        ImportSpecifier {
-            imported: imported.to_owned(),
-            local: local.wrap_some(),
-        }
-    }
-
-    pub(crate) fn local_name(&self) -> &str {
-        self.local.as_deref().unwrap_or(self.imported.as_str())
     }
 }

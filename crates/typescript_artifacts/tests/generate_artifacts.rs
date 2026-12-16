@@ -420,6 +420,117 @@ fn specifiers_keep_byte_order_by_local_name() {
 }
 
 #[test]
+fn a_named_import_whose_imported_name_is_its_local_name_has_no_as() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const resolver = iso(`field Query.a`)(() => null);
+        ",
+    )]);
+    let output_type = text_at(artifacts.as_slice(), "Query/fields/a/output_type.ts");
+    assert!(
+        output_type.contains("import type { resolver } from"),
+        "{output_type}"
+    );
+}
+
+#[test]
+fn the_properties_of_a_step_are_in_byte_order_of_their_names() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            iso(`entrypoint Query.user`);
+        ",
+    )]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/user/execution_plan.ts");
+    assert!(
+        without_whitespace(plan).contains(
+            "{args:[],data:null,field:Query__user__resolver,kind:'ConstructField',\
+             nested:null,selectedWithoutSelectionSet:true"
+        ),
+        "{plan}"
+    );
+}
+
+#[test]
+fn the_properties_of_a_record_plan_are_in_byte_order_of_their_names() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            export const Page = iso(`field Query.Page { user {} }`)(() => null);
+            iso(`entrypoint Query.Page`);
+        ",
+    )]);
+    let record_plans = record_plan_paths(artifacts.as_slice());
+    let record_plan = text_at(artifacts.as_slice(), record_plans[0]);
+    assert!(
+        position(record_plan, "selectionSets:") < position(record_plan, "steps:"),
+        "{record_plan}"
+    );
+}
+
+#[test]
+fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+            export const B = iso(`field Query.B`)(() => null);
+            export const Page = iso(`field Query.Page { a, B }`)(() => null);
+        ",
+    )]);
+    let param_type = text_at(artifacts.as_slice(), "Query/fields/Page/param_type.ts");
+    assert!(
+        without_whitespace(param_type).contains(
+            "readonlydata:{readonlyB:Query__B__output_type;readonlya:Query__a__output_type;};"
+        ),
+        "{param_type}"
+    );
+}
+
+#[test]
+fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+            export const Page = iso(`field Query.Page { a }`)(() => null);
+        ",
+    )]);
+    let param_type = text_at(artifacts.as_slice(), "Query/fields/Page/param_type.ts");
+    assert!(
+        without_whitespace(param_type).contains("readonlydata:{readonlya:Query__a__output_type;};"),
+        "{param_type}"
+    );
+}
+
+#[test]
+fn an_entrypoint_passes_an_empty_object_of_variables() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+            iso(`entrypoint Query.a`);
+        ",
+    )]);
+    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/a/entrypoint.ts");
+    assert!(
+        without_whitespace(entrypoint).contains("executeEntrypoint(executionPlan(),{},record)"),
+        "{entrypoint}"
+    );
+}
+
+#[test]
 fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
     let db = project(&[(
         HOME_PAGE,

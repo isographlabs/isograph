@@ -9,16 +9,14 @@ import President__record_plan__41cbead8c5463c49 from '../../../President/record_
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
-    kind: 'ConstructDisposableField',
-    field: Query__featuredPresident__resolver,
     args: [],
     data: null,
-    selectedWithoutSelectionSet: false,
+    field: Query__featuredPresident__resolver,
+    kind: 'ConstructDisposableField',
     nested: President__record_plan__41cbead8c5463c49,
+    selectedWithoutSelectionSet: false,
   },
   {
-    kind: 'ConstructDisposableOpaqueField',
-    field: Query__Header__resolver,
     args: [],
     data: [
       {
@@ -26,10 +24,10 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 1,
       },
     ],
+    field: Query__Header__resolver,
+    kind: 'ConstructDisposableOpaqueField',
   },
   {
-    kind: 'ConstructOpaqueField',
-    field: Query__ProfilePage__resolver,
     args: [],
     data: [
       {
@@ -41,5 +39,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
         valueIndex: 0,
       },
     ],
+    field: Query__ProfilePage__resolver,
+    kind: 'ConstructOpaqueField',
   },
 ]);

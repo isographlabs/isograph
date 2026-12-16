@@ -65,18 +65,15 @@ fn import(import: &Import) -> ModuleItem {
         }
         ImportClause::Named(specifiers) => specifiers
             .iter()
-            .map(|specifier| {
-                let (local, imported) = match specifier.local.as_ref() {
-                    Some(local) => (
-                        local.as_str(),
-                        ModuleExportName::Ident(ident(specifier.imported.as_str())).wrap_some(),
-                    ),
-                    None => (specifier.imported.as_str(), None),
-                };
+            .map(|(local, imported)| {
                 swc_ecma_ast::ImportSpecifier::Named(ImportNamedSpecifier {
                     span: DUMMY_SP,
-                    local: ident(local),
-                    imported,
+                    local: ident(local.as_str()),
+                    imported: if imported == local {
+                        None
+                    } else {
+                        ModuleExportName::Ident(ident(imported.as_str())).wrap_some()
+                    },
                     is_type_only: false,
                 })
             })
@@ -200,14 +197,14 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             members: properties
                 .iter()
-                .map(|property| {
+                .map(|(name, type_)| {
                     TsTypeElement::TsPropertySignature(TsPropertySignature {
                         span: DUMMY_SP,
                         readonly: true,
-                        key: Expr::Ident(ident(property.name.as_str())).boxed(),
+                        key: Expr::Ident(ident(name.as_str())).boxed(),
                         computed: false,
                         optional: false,
-                        type_ann: type_annotation(property.type_.reference()).wrap_some(),
+                        type_ann: type_annotation(type_).wrap_some(),
                     })
                 })
                 .collect(),
@@ -416,14 +413,11 @@ fn expr(expression: &Expression) -> Box<Expr> {
             span: DUMMY_SP,
             props: properties
                 .iter()
-                .map(|property| {
+                .map(|(name, value)| {
                     PropOrSpread::Prop(
                         Prop::KeyValue(KeyValueProp {
-                            key: PropName::Ident(IdentName::new(
-                                property.name.as_str().into(),
-                                DUMMY_SP,
-                            )),
-                            value: expr(property.value.reference()),
+                            key: PropName::Ident(IdentName::new(name.as_str().into(), DUMMY_SP)),
+                            value: expr(value),
                         })
                         .boxed(),
                     )

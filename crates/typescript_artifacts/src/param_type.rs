@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
@@ -10,8 +12,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::imports::ModuleImports;
 use crate::module::{
-    ReadonlyProperty, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
-    TypeScriptType,
+    TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
 use crate::names::{PARAM_TYPE, artifact_path, param_type_name};
 use crate::{TypeScriptLiteralContext, printed};
@@ -54,11 +55,11 @@ where
     let self_type = imports.entity_type(field.entity);
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: param_type_name(field),
-        aliased: TypeScriptType::Object(vec![
+        aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type),
             property("parameters", empty_object()),
             property("self", self_type),
-        ]),
+        ])),
     })
     .wrap_vec();
     let path = ArtifactPath(artifact_path(field, PARAM_TYPE));
@@ -91,7 +92,7 @@ fn object_type<TProfile: CompilationProfile>(
                 )
                 .wrap_ok()
             })
-            .collect::<DiagnosticResult<Vec<_>>>()?,
+            .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
     .wrap_ok()
 }
@@ -106,11 +107,8 @@ fn empty_object() -> TypeScriptType {
     )
 }
 
-fn property(name: &str, type_: TypeScriptType) -> ReadonlyProperty {
-    ReadonlyProperty {
-        name: name.to_owned(),
-        type_,
-    }
+fn property(name: &str, type_: TypeScriptType) -> (String, TypeScriptType) {
+    (name.to_owned(), type_)
 }
 
 fn selected_type<TProfile: CompilationProfile>(
