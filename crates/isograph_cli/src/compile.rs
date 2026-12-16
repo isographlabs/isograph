@@ -484,7 +484,11 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 2] = ["iso.ts", "tsconfig.json"];
+    const ARTIFACT_FILES: [&str; 3] = [
+        "Query/fields/HomeRoute/execution_plan.ts",
+        "iso.ts",
+        "tsconfig.json",
+    ];
 
     fn folder() -> ArtifactFolder {
         ArtifactFolder(PathBuf::from("/tmp/proj/src/__isograph"))
@@ -717,6 +721,25 @@ mod generation_tests {
         assert_eq!(
             written_paths(changes(&mut state).reference()),
             ARTIFACT_FILES
+        );
+    }
+
+    #[test]
+    fn removing_the_entrypoint_literal_deletes_its_execution_plan() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        changes(&mut state);
+        present(
+            &mut state,
+            "/tmp/proj/src/Home.ts",
+            HOME_ROUTE
+                .replace("iso(`entrypoint Query.HomeRoute`)\n", "")
+                .as_str(),
+        );
+        let changes = changes(&mut state);
+        assert_eq!(
+            deleted_paths(changes.reference()),
+            ["Query/fields/HomeRoute/execution_plan.ts"]
         );
     }
 }

@@ -1,12 +1,19 @@
 //! TypeScript artifacts: the modules the compiler writes, and their printing as TypeScript.
 
+mod execution_plan;
 mod format;
+mod imports;
 mod iso;
 mod module;
+mod names;
+mod project;
 mod swc;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
-use isograph_compiler::{ArtifactPath, CompilationProfile, IsographDb};
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entrypoint_keys,
+    record_plan_keys,
+};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -34,12 +41,26 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// The path and text of every artifact: `iso.ts`, then `tsconfig.json`, each borrowed from
-/// the result of the memo that made it. `Err` when any one artifact cannot be made.
+/// Returns the path and text of every artifact, in this order: `iso.ts`, the execution plan of
+/// each entrypoint, each record plan, and `tsconfig.json`. Each entry is a reference into the
+/// result of the memo that made the artifact. Returns `Err` when any artifact cannot be made.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
+    client: ClientId,
+) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    let entrypoints = entrypoint_keys(db, client)
+        .iter()
+        .map(|key| execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable));
+    let record_plans = record_plan_keys(db, client)
+        .clone_err()?
+        .iter()
+        .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
     std::iter::once(iso::iso_artifact(db))
+        .chain(entrypoints)
+        .chain(record_plans)
         .map(|artifact| artifact.clone_err())
         .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
         .collect()
