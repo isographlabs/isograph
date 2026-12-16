@@ -88,6 +88,14 @@ export function App() {
               {tab}
             </button>
           ))}
+          <a
+            className="source-link"
+            href="https://github.com/isographlabs/isograph/tree/i2/demos/construction/src"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Source
+          </a>
         </nav>
         {/* A page never suspends: what it reads suspends inside boundaries
             of the page's own. */}

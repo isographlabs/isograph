@@ -19,7 +19,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: docs-website/build
-          key: website-${{ hashFiles('docs-website/**', 'libs/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
+          key: website-${{ hashFiles('docs-website/**', 'libs/**', 'demos/construction/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
       - uses: ./.github/actions/setup-js
         if: steps.website-cache.outputs.cache-hit != 'true'
       - name: Build website

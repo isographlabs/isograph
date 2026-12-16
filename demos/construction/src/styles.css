@@ -79,6 +79,7 @@ body {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--border);
@@ -110,6 +111,24 @@ body {
   color: var(--accent);
   font-weight: 600;
   cursor: default;
+}
+
+/* The link to the demo's source, at the end of the tab bar. The tab bar wraps
+   in a window too narrow for one row, and the link ends its last row. */
+.source-link {
+  margin-left: auto;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.source-link:hover {
+  color: var(--text);
+}
+
+.source-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .page main p {
