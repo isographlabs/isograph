@@ -1,549 +1,883 @@
-# A selection set is a map from alias to selection, and a collection that is a set or a map has that type
+# The named members that a generated file writes are maps, and the `Vec`s that still need a decision
 
 The requirements, in the owner's words:
 
 - "nothing should be in source order but rather alphabetic", "in generated files everything should be as if sorted", "auto format should not change order in iso literal".
 - "Yes, we should use BTreeSet pretty much everywhere, or BTreeMap."
-- About whether a selection set is a set: "I think, yes, there is a namespace, and that namespace is the aliases. Duplicating something within a selection set is not allowed, and then in the merge selection set, the namespace is the field name plus some sort of serialized arguments."
-- Asked whether the selection sets under a field with `to` were all of the conversions: "I would suspect that there's a bunch of stuff."
+- "byte is fine", about which order "sorted" means.
+- "Yes, object literal properties and named imports are sorted.", in answer to open question 13 of the first version of this doc.
+- "All the things to make stuff sorted, etc., can land."
 
-This doc has two parts. The first makes `ReaderSelectionSet` a map from alias to selection, so that two selections under one alias are not a value of the type. The second classifies every `Vec` in the types and signatures of five crates, converts the ones that are sets or maps and need no decision, and lists the ones that need a decision.
+This doc builds one change. The properties of an object literal, the members of an object type and the specifiers of a named import are each a `BTreeMap` keyed by the name, in the syntax tree that the TypeScript printer writes. The owner's answer names object-literal properties and named imports. Question 13 asked about object-type members in the same sentence, and this doc treats the members of an object type as decided by the same answer.
 
-The base is `i2` at `cf925e758`. Every `// from` path and every `path:line` below is at that commit, unless the text says "after".
+The doc also keeps the audit of the `Vec`s in five crates, because the open questions that remain refer to it.
+
+The base is `i2` at `4810d1ab4`. Every `// from` path and every `path:line` below is at that commit, unless the text says "after".
+
+## What has landed
+
+- PR 1136 (`ad09d964c`) made `ReaderSelectionSet` a `BTreeMap<SelectionName, ReaderSelection>` keyed by alias, removed the `alias` field of `ReaderSelection`, added `DuplicateAliasError`, and changed the "SelectionSet" paragraph of `mental-model.md`. Questions 1 to 5 of the first version of this doc were about that change.
+- PR 1137 (`6b033babe`) converted the seven class (b) `Vec`s that needed no decision: the results of `source_file_paths`, `editor_buffer_paths_of_client`, `entrypoint_keys`, `declared_field_keys` and `declared_entity_names` are `BTreeSet`s, `PlanSelectionSet` holds a `BTreeMap<SelectionName, ValueIndex>`, `ArtifactChanges.writes` is a `BTreeMap` and `ArtifactChanges.deletes` is a `BTreeSet`, and `References.references` is a `BTreeMap` from path to ranges.
+- `refactors/pending/sorted-selection-sets.md` moved to `refactors/past` (`c53124f97`). Question 15 was about that move.
 
 ## What the user writes and sees
 
-```text
-// from src/Page.tsx, a file of the user's project
-field Query.Page {
-  user {
-    name
-    name: email
-  }
-}
+The user writes nothing new. No iso literal changes, and the formatter keeps the order in which a literal is written.
+
+The user sees a different order of properties in two kinds of generated file. In every `execution_plan.ts` and in every file under `record_plans/`, the properties of a step are in the order `args`, `data`, `field`, `kind`, `nested`, `selectedWithoutSelectionSet`, where today they are in the order `kind`, `field`, `args`, `data`, `selectedWithoutSelectionSet`, `nested`. In a file under `record_plans/`, `selectionSets` comes before `steps`, where today `steps` comes first.
+
+Before:
+
+```ts
+// from demos/construction/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { asString as Name__asString__resolver } from '../../../HomePage';
+import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/8422564c4e44ff90';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Name__asString__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: false,
+      nested: String__record_plan__8422564c4e44ff90,
+    },
+  ],
+  selectionSets: [
+    [
+      {
+        alias: 'asString' as SelectionName,
+        valueIndex: 0,
+      },
+    ],
+  ],
+});
 ```
 
-The user sees what they see today. The second `name` has the validation error "A field with name or alias `name` has already been defined", in the editor and in the compile log, and the compile writes nothing. The formatter keeps the selections in the order in which they are written.
+After:
 
-No generated file changes, and no file name changes. The demo was regenerated with the compiler after change 2 and after change 3, and no file under `demos/construction/src/__isograph` differs.
+```ts
+// from demos/construction/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { asString as Name__asString__resolver } from '../../../HomePage';
+import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/8422564c4e44ff90';
 
-What changes is the value that the compiler holds. Today the `ReaderSelectionSet` of `user` above holds two selections with the alias `name`. After change 2 no `ReaderSelectionSet` holds them, and a function that asks for the selection set of `Query.Page` receives `Err` with the message "Two selections in the selection set of `Query.Page` have the name or alias `name`."
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  selectionSets: [
+    [
+      {
+        alias: 'asString' as SelectionName,
+        valueIndex: 0,
+      },
+    ],
+  ],
+  steps: [
+    {
+      args: [],
+      data: null,
+      field: Name__asString__resolver,
+      kind: 'ConstructField',
+      nested: String__record_plan__8422564c4e44ff90,
+      selectedWithoutSelectionSet: false,
+    },
+  ],
+});
+```
+
+No file name changes, because the name of a record plan file is a hash of the selection sets of its key and not of the printed text (`crates/typescript_artifacts/src/names.rs:83`). `param_type.ts`, `output_type.ts`, `entrypoint.ts`, `iso.ts` and `tsconfig.json` do not change, because the members that they write are already in byte order.
+
+One named import changes, and only for a project that exports a field or an entity under the name that the generated file uses for it. `import type { resolver as resolver } from '../../../../HomePage';` becomes `import type { resolver } from '../../../../HomePage';`. The demo has no such export.
 
 ## Upstream
 
-- Upstream's parsed selection set is a `Vec` in written order (`../isograph/crates/isograph_lang_types/src/declarations/client_selectable_declaration.rs:62`).
-- Upstream's alias of a selection is `name_or_alias`, which returns the `reader_alias` or else the name (`../isograph/crates/isograph_lang_types/src/declarations/selection_declaration.rs:73`, `:102`).
-- Upstream reports two selections under one alias in validation. `validate_selection_set` inserts each `name_or_alias` into a `HashSet` and pushes the diagnostic "A field with name or alias `{}` has already been defined" at the location of each selection whose insert fails (`../isograph/crates/isograph_schema/src/validate_selection_sets.rs:75`). i2's `DuplicateResponseName` is this check with the same message.
-- Upstream's types do not exclude two selections under one alias. The reader AST and the parameter type are generated by iterating the `Vec` (`../isograph/crates/artifact_content/src/reader_ast.rs:712`, `../isograph/crates/artifact_content/src/generate_updatable_and_parameter_type.rs:39`).
-- Upstream's reader side is in written order, at the same two lines.
-- Upstream's merged selection set is a map. `MergedSelectionMap` is `BTreeMap<NormalizationKey, MergedServerSelection>` (`../isograph/crates/isograph_schema/src/create_merged_selection_set.rs:33`), `NormalizationKey::ServerField` holds a `NameAndArguments` (`create_merged_selection_set.rs:181`), and `NameAndArguments` is a name and a `Vec<ArgumentKeyAndValue>` (`../isograph/crates/isograph_schema/src/isograph_schema.rs:30`). A selection is merged into the entry of its key (`create_merged_selection_set.rs:330`, `:792`). The namespace of upstream's merged selection set is the name and the arguments, and it is sorted.
+- Upstream writes an object literal of a generated file as text, with its properties in a fixed order that the Rust code gives and with `kind` first (`../isograph/crates/artifact_content/src/reader_ast.rs:337`, `../isograph/crates/artifact_content/src/normalization_ast_text.rs:38`).
+- Upstream writes the members of a parameter type in the order in which the literal writes its selections (`../isograph/crates/artifact_content/src/generate_updatable_and_parameter_type.rs:39`).
+- Upstream writes one import statement for each artifact that a file imports, each with one specifier, in the order of a `BTreeSet` of the fields (`../isograph/crates/artifact_content/src/import_statements.rs:23`, `:34`, `:53`, `:70`). The statements that name `@isograph/react` are written as text with their specifiers in a fixed order (`../isograph/crates/artifact_content/src/eager_reader_artifact.rs:112`).
 
-i2 deviates from upstream in one place. Upstream's reader side is a list that validation checks, and i2's becomes a map. The reason is that in i2 the `ReaderSelectionSet` is the value that the planner compares, sorts and hashes into a file name, and the runtime builds the object that a reader receives by assigning each value to its alias (`libs/isograph-runtime/src/executionPlan.ts:338`). A second selection under an alias has no place in that object. `AGENTS.md` says to make impossible states unrepresentable. i2 already deviates on order: `refactors/pending/sorted-selection-sets.md` made the reader side sorted.
+i2 deviates in the order of the properties of an object literal. The reason is the owner's decision that everything in a generated file is sorted. i2 already deviates in the other two places: the members of a parameter type are in the order of the aliases since PR 1131, and the specifiers of a named import are in byte order of their local names since the printer was written.
 
-## The namespace of a selection set
+## The named members
 
-### The type
+### What is a named member
 
-`ReaderSelectionSet` holds a `BTreeMap` whose key is the alias. `ReaderSelection` loses its `alias` field, because the key is the alias.
+`crates/typescript_artifacts/src/module.rs` is the syntax tree that `swc::print` writes. Three of its nodes hold a list of members that have names.
 
-Before:
+- `ImportClause::Named(Vec<ImportSpecifier>)` (`module.rs:31`). The name of a specifier is its local name. `ModuleImports::statements` builds the list from a `BTreeMap` keyed by the local name and discards the keys (`crates/typescript_artifacts/src/imports.rs:216`, `:258`), so the list is sorted today, and the type does not say so.
+- `TypeScriptType::Object(Vec<ReadonlyProperty>)` (`module.rs:107`). It is built in two places, with three fixed names and from the map of a `ReaderSelectionSet` (`crates/typescript_artifacts/src/param_type.rs:57`, `:83`), so the list is sorted today, and the type does not say so.
+- `Expression::Object(Vec<ObjectProperty>)` (`module.rs:157`). It is built in four places (`crates/typescript_artifacts/src/entrypoint.rs:66`, `crates/typescript_artifacts/src/execution_plan.rs:184`, `:205`, `:251`), in the order of the Rust code. Two of the four are not sorted.
 
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-/// The names of the selections have not been checked against the schema.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet(pub BTreeSet<ReaderSelection>);
+No other node of `module.rs` or `imports.rs` holds members that have names. `Bindings.named` and `Bindings.defaults` in `imports.rs` are a `BTreeMap` and a `BTreeSet` already, and `ModuleImports` is a `BTreeSet<ImportedName>`. TypeScript reads the parameters and type parameters of a function, the arguments of a call and of a type reference, the segments of a dotted name and the elements of an array by position. They are class (a) in the audit below.
 
-/// Two selections are compared field by field, in the order in which the
-/// fields are declared here, so a selection set is sorted by alias first. A
-/// change of that order changes the generated files.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelection {
-    /// The reader reads the value under this name, which is the selection's
-    /// alias or else its name.
-    pub alias: SelectionName,
-    pub name: SelectableName,
-    pub arguments: Vec<ArgumentName>,
-    pub selection_set: Option<ReaderSelectionSet>,
-}
-```
+The options for the three nodes are these.
 
-After:
+- (a) A `BTreeMap` whose key is the name and whose value is the rest of the member. `ReadonlyProperty` and `ObjectProperty` are deleted, because their two fields are the key and the value. Two members with one name are not a value of the type, and neither is an unsorted list.
+- (b) The `Vec`s as they are, sorted in `swc::print`. A tree then exists whose order differs from the file's, and two trees that print the same text are not equal.
+- (c) A `BTreeSet` of the member structs with a derived `Ord`. `Expression` and `TypeScriptType` then need `Ord` on every node of the tree, the set admits two members with one name, and the order of the specifiers of an import becomes the order of the imported names where it is the order of the local names today.
 
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-/// A map from the alias of each selection to the selection. The alias is the
-/// name under which the reader reads the value: the alias that the selection
-/// writes, or else its name. The names of the selections have not been checked
-/// against the schema.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet(pub BTreeMap<SelectionName, ReaderSelection>);
+This doc holds (a). It is the form that PR 1136 gave `ReaderSelectionSet` and that PR 1137 gave `PlanSelectionSet`.
 
-/// Two selection sets are compared pair by pair, alias first, and two
-/// selections are compared field by field, in the order in which the fields are
-/// declared here. A change of that order changes the order of the selection
-/// sets under a field with `to`, and so the generated files.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelection {
-    pub name: SelectableName,
-    pub arguments: Vec<ArgumentName>,
-    pub selection_set: Option<ReaderSelectionSet>,
-}
-```
+The key is a `String`. Its `Ord` compares bytes, which is the order that `SelectionName` has (`relay-crates/intern/src/string.rs:136`), so the members of an object type that come from a `ReaderSelectionSet` keep their order.
 
-`field_declaration.rs` imports `std::collections::BTreeMap` and `std::collections::btree_map::Entry` where it imports `std::collections::BTreeSet`.
-
-The derives do not change. `BTreeMap<K, V>` implements `Clone`, `Debug`, `PartialEq`, `Eq`, `Hash`, `PartialOrd` and `Ord` when `K` and `V` do. `pico::intern_ref` needs `Clone + Hash + DynEq` (`crates/pico/src/database.rs:468`), and the map has all three.
-
-The order of the selections in one selection set is the order of the aliases. That is the order that the set has today for every selection set in which no two selections have one alias, because the derived `Ord` of today's `ReaderSelection` compares `alias` first.
-
-The order of two selection sets is also what it is today. A `BTreeSet` is compared element by element, and today's element is compared as `alias`, `name`, `arguments`, `selection_set`. A `BTreeMap` is compared pair by pair, and a pair is compared as the key and then the value, which is `alias`, then `name`, `arguments`, `selection_set`. `ToSelected.nested_selection_sets` is a `BTreeSet<&ReaderSelectionSet>` (`crates/isograph_compiler/src/execution_plan.rs:427`), so the selection sets under a field with `to` keep their order.
-
-### Building the map
-
-`reader_selection_set` is the one function that builds a `ReaderSelectionSet`. It inserts each selection under its alias, and it returns `Err` when the alias already has a selection. The check returns the narrower value that the next step needs. No function validates and returns `Result<()>`.
+### Object types and object literals
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-fn reader_selection_set(
-    selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet, &UnparsedChunkItems> {
-    selection_set
-        .0
-        .iter()
-        .map(|slot| reader_selection(slot.item.as_ref()?.item.item.reference()))
-        .collect::<Result<BTreeSet<_>, _>>()
-        .map(ReaderSelectionSet)
-}
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TypeScriptType {
+    Keyword(TypeScriptKeyword),
+    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
+    Reference(TypeReference),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
+    /// `A | B`
+    Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`
 ```
-
-After:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-fn reader_selection_set(
-    selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet, ReaderSelectionSetError> {
-    selection_set
-        .0
-        .iter()
-        .try_fold(BTreeMap::new(), |mut selections, slot| {
-            let selection = slot
-                .item
-                .as_ref()
-                .map_err(|_| ReaderSelectionSetError::Unparsed)?
-                .item
-                .item
-                .reference();
-            let alias = selection
-                .reader_alias
-                .as_ref()
-                .map_or(selection.name.item.0, |alias| alias.item.0);
-            match selections.entry(alias) {
-                Entry::Vacant(vacant) => {
-                    vacant.insert(reader_selection(selection)?);
-                    selections.wrap_ok()
-                }
-                Entry::Occupied(_) => ReaderSelectionSetError::DuplicateAlias(alias).wrap_err(),
-            }
-        })
-        .map(ReaderSelectionSet)
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReadonlyProperty {
+    pub name: String,
+    pub type_: TypeScriptType,
 }
 ```
 
-`reader_selection` no longer computes the alias, and its error type follows.
+```rust
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Expression {
+    Identifier(String),
+    String(String),
+    Number(usize),
+    Boolean(BooleanLiteral),
+    Null,
+    Array(Vec<Expression>),
+    Object(Vec<ObjectProperty>),
+    /// `<expression> as <type>`
+    As(Box<AsExpression>),
+    /// `<callee>(<args>)`
+    Call(Box<CallExpression>),
+    /// `(<params>): <return_type> => <body>`
+    Arrow(Box<ArrowFunction>),
+    /// `(<target> ??= <value>)`
+    NullishAssign(Box<NullishAssign>),
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ObjectProperty {
+    pub name: String,
+    pub value: Expression,
+}
+```
+
+After, with `ReadonlyProperty` and `ObjectProperty` deleted:
+
+```rust
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TypeScriptType {
+    Keyword(TypeScriptKeyword),
+    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
+    Reference(TypeReference),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
+    /// `A | B`
+    Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
+```
+
+```rust
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Expression {
+    Identifier(String),
+    String(String),
+    Number(usize),
+    Boolean(BooleanLiteral),
+    Null,
+    Array(Vec<Expression>),
+    /// `{ <name>: <value>, ... }`. A key is the name of a property.
+```
+
+`module.rs` imports `std::collections::BTreeMap`. The derives do not change, because a `BTreeMap<String, V>` is `Clone`, `Debug` and `PartialEq` when `V` is.
+
+### Named imports
+
+The key of the map is the local name, and the value is the imported name. `ImportSpecifier` has `local: Option<String>` today, in which `None` says that the local name is the imported name. With the local name as the key, the value that remains is the imported name, and a specifier whose two names are equal prints without `as`. Open question 16 gives the options.
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedChunkItems> {
-    ReaderSelection {
-        alias: selection
-            .reader_alias
-            .as_ref()
-            .map_or(selection.name.item.0, |alias| alias.item.0),
-        name: selection.name.item.0.unchecked_conversion(),
-        arguments: selection
-            .arguments
-            .as_ref()
-            .map_or_else(
-                || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.0.reference()),
-            )?
-            .into_iter()
-            .map(|argument| argument.item.name.item.0)
-            .collect(),
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference()))
-            .transpose()?,
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ImportClause {
+    /// `<local>`
+    Default(String),
+    /// `{ <specifier>, ... }`
+    Named(Vec<ImportSpecifier>),
+}
+
+/// A specifier prints as `<imported> as <local>`, or as `<imported>` when
+/// `local` is `None`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ImportSpecifier {
+    pub imported: String,
+    pub local: Option<String>,
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/module.rs
+impl ImportSpecifier {
+    pub(crate) fn plain(imported: &str) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: None,
+        }
     }
-    .wrap_ok()
-}
-```
 
-After:
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-fn reader_selection(selection: &Selection) -> Result<ReaderSelection, ReaderSelectionSetError> {
-    ReaderSelection {
-        name: selection.name.item.0.unchecked_conversion(),
-        arguments: selection
-            .arguments
-            .as_ref()
-            .map_or_else(
-                || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.0.reference()),
-            )
-            .map_err(|_| ReaderSelectionSetError::Unparsed)?
-            .into_iter()
-            .map(|argument| argument.item.name.item.0)
-            .collect(),
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference()))
-            .transpose()?,
+    pub(crate) fn renamed(imported: &str, local: String) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: local.wrap_some(),
+        }
     }
-    .wrap_ok()
+
+    pub(crate) fn local_name(&self) -> &str {
+        self.local.as_deref().unwrap_or(self.imported.as_str())
+    }
 }
 ```
 
-`ReaderSelectionSetError` is new and private to `field_declaration.rs`.
+After:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-enum ReaderSelectionSetError {
-    Unparsed,
-    DuplicateAlias(SelectionName),
+// from crates/typescript_artifacts/src/module.rs
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ImportClause {
+    /// `<local>`
+    Default(String),
+    /// `{ <specifier>, ... }`. A key is the local name of a specifier, and
+    /// its value is the imported name. A specifier prints as
+    /// `<imported> as <local>`, or as `<local>` when the two names are equal.
+    Named(BTreeMap<String, String>),
 }
 ```
 
-`Unparsed` has no payload. Today the two functions return `&UnparsedChunkItems`, and `selectable_reader_selection_set` discards it with `map_err(|_| ..)`. With the payload kept in the variant, the compiler reports "field `0` is never read".
-
-When one selection set has a selection that did not parse and two selections under one alias, the error is the one that the walk reaches first in written order. `{ a, a, 42 }` is `DuplicateAlias`, and `{ 42, a, a }` is `Unparsed`. Both are errors of validation as well, and no generated file depends on which one the memo returns.
-
-### The error
-
-`selectable_reader_selection_set` already returns `DiagnosticResult<Option<ReaderSelectionSet>>`. It converts the new variant into a `Diagnostic` in the place where it converts the old error.
+`ImportSpecifier` moves to `imports.rs`, where `imported_binding` builds one for each named binding, and it becomes private to that file. `local` is a `String`, `plain` sets it to the imported name, and `local_name` is deleted, because nothing calls it. `Bindings.named` holds the imported name as its value.
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-        .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-        .transpose()
-        .map_err(|_| {
-            Diagnostic::new(
-                UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
-                None,
-            )
-        })
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/field_declaration.rs
-        .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-        .transpose()
-        .map_err(|error| {
-            let field = SelectableKey { entity, selectable };
-            Diagnostic::new(
-                match error {
-                    ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
-                    ReaderSelectionSetError::DuplicateAlias(alias) => {
-                        DuplicateAliasError { field, alias }.to_string()
-                    }
-                },
-                None,
-            )
-        })
-```
-
-`DuplicateAliasError` is new. It sits in `validation.rs` next to `UnparsedSelectionError`, which has the same role for a selection that did not parse, and like that type it is not exported from the crate.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("A selection in the selection set of `{0}` did not parse.")]
-pub struct UnparsedSelectionError(pub SelectableKey);
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("Two selections in the selection set of `{field}` have the name or alias `{alias}`.")]
-pub struct DuplicateAliasError {
-    pub field: SelectableKey,
-    pub alias: SelectionName,
+// from crates/typescript_artifacts/src/imports.rs
+#[derive(Default)]
+struct Bindings {
+    defaults: BTreeSet<String>,
+    named: BTreeMap<String, ImportSpecifier>,
 }
 ```
 
-The message is "Two selections in the selection set of `Query.Page` have the name or alias `name`." The diagnostic has no location, as every `Diagnostic` of the planner has none, so the message names the field. A nested selection set is reported under the field whose declaration contains it, as `UnparsedSelectionError` does.
-
-`DuplicateResponseName` does not change. It is the error that the user sees:
+After:
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs
-    let duplicates = selections()
-        .scan(BTreeSet::new(), |seen, selection| {
-            let name = selection
-                .item
-                .reader_alias
-                .as_ref()
-                .unwrap_or(selection.item.name.reference());
-            (!seen.insert(name.item.0))
-                .to_option()
-                .map(|()| {
-                    ValidationError::DuplicateResponseName(DuplicateResponseName(name.item.0))
-                        .with_span(name.location)
-                })
-                .wrap_some()
-        })
-        .flatten();
+// from crates/typescript_artifacts/src/imports.rs
+/// `<imported> as <local>`
+struct ImportSpecifier {
+    imported: String,
+    local: String,
+}
+
+impl ImportSpecifier {
+    fn plain(imported: &str) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local: imported.to_owned(),
+        }
+    }
+
+    fn renamed(imported: &str, local: String) -> Self {
+        ImportSpecifier {
+            imported: imported.to_owned(),
+            local,
+        }
+    }
+}
+
+/// A key of `named` is the local name of a specifier, and its value is the
+/// imported name.
+#[derive(Default)]
+struct Bindings {
+    defaults: BTreeSet<String>,
+    named: BTreeMap<String, String>,
+}
 ```
 
-The two errors state the same fact for two readers.
+The nine calls of `ImportSpecifier::plain` and `ImportSpecifier::renamed` in `imported_binding` (`imports.rs:281` to `:327`) do not change.
 
-- `DuplicateResponseName(SelectionName)` is a `ValidationError` (`crates/isograph_compiler/src/validation.rs:42`, `:62`). Validation reads the parsed literal, reports each selection after the first under an alias, gives each error the span of the alias or name in the text, and goes on to validate the other selections. It also reports the error when another selection of the same selection set did not parse, because it reads `items_that_parsed`.
-- `DuplicateAliasError` is the `Err` of a reader that asked for the map. It reports the first alias that it meets twice, and it has no span, because a `ReaderSelectionSet` has no spans.
-
-Only tests receive `DuplicateAliasError` today. `selectable_reader_selection_set` has two callers outside tests, `insert_selection` (`execution_plan.rs:153`) and `param_type_module` (`crates/typescript_artifacts/src/param_type.rs:46`). Both run only inside `generate_artifacts`, and `compile` calls `generate_artifacts` only when the project has no parse, host or validation error (`crates/isograph_cli/src/compile.rs:64`). A literal with two selections under one alias has a validation error, so the compile stops before either caller runs. `crates/isograph_lsp` does not call `selectable_reader_selection_set`, the planner or the printer. Hover, completion, go to definition, references, semantic tokens and formatting read the parsed literal, so they keep working on a literal that has two selections under one alias.
-
-### The readers
-
-Four functions read the selections of a `ReaderSelectionSet`.
-
-`insert_selection_set` does not read the alias. It iterates the values. This is the only change to that function.
+`ModuleImports::statements` inserts the pair and hands the map to the clause.
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-    selection_set.0.iter().try_for_each(|selection| {
-        let key = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
+// from crates/typescript_artifacts/src/imports.rs
+                        Binding::Named(specifier) => {
+                            bindings
+                                .named
+                                .insert(specifier.local_name().to_owned(), specifier);
+                        }
+```
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs
+                let named = if bindings.named.is_empty() {
+                    None
+                } else {
+                    ImportClause::Named(bindings.named.into_values().collect()).wrap_some()
+                };
 ```
 
 After:
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-    selection_set.0.values().try_for_each(|selection| {
-        let key = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
+// from crates/typescript_artifacts/src/imports.rs
+                        Binding::Named(specifier) => {
+                            bindings.named.insert(specifier.local, specifier.imported);
+                        }
 ```
 
-`plan_selection_set` reads the alias from the key.
+```rust
+// from crates/typescript_artifacts/src/imports.rs
+                let named = if bindings.named.is_empty() {
+                    None
+                } else {
+                    ImportClause::Named(bindings.named).wrap_some()
+                };
+```
+
+### The printer
+
+`swc::print` iterates each map, so it writes the members in byte order of their names.
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-        PlanSelectionSet(
-            selection_set
-                .0
-                .iter()
-                .map(|selection| {
-                    let field = SelectableKey {
-                        entity,
-                        selectable: selection.name,
-                    };
-                    PlanSelection {
-                        alias: selection.alias,
-                        value_index: match self.0[field.reference()].reference() {
-                            FieldPositions::Opaque(value_index) => value_index.dereference(),
-                            FieldPositions::To(positions) => {
-                                positions[selection.selection_set.as_ref().reference()]
-                            }
-                        },
-                    }
+// from crates/typescript_artifacts/src/swc.rs
+        ImportClause::Named(specifiers) => specifiers
+            .iter()
+            .map(|specifier| {
+                let (local, imported) = match specifier.local.as_ref() {
+                    Some(local) => (
+                        local.as_str(),
+                        ModuleExportName::Ident(ident(specifier.imported.as_str())).wrap_some(),
+                    ),
+                    None => (specifier.imported.as_str(), None),
+                };
+                swc_ecma_ast::ImportSpecifier::Named(ImportNamedSpecifier {
+                    span: DUMMY_SP,
+                    local: ident(local),
+                    imported,
+                    is_type_only: false,
                 })
-                .collect(),
-        )
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-        PlanSelectionSet(
-            selection_set
-                .0
-                .iter()
-                .map(|(alias, selection)| {
-                    let field = SelectableKey {
-                        entity,
-                        selectable: selection.name,
-                    };
-                    PlanSelection {
-                        alias: alias.dereference(),
-                        value_index: match self.0[field.reference()].reference() {
-                            FieldPositions::Opaque(value_index) => value_index.dereference(),
-                            FieldPositions::To(positions) => {
-                                positions[selection.selection_set.as_ref().reference()]
-                            }
-                        },
-                    }
-                })
-                .collect(),
-        )
-```
-
-`push_selection_set_text` reads the alias from the key.
-
-Before:
-
-```rust
-// from crates/typescript_artifacts/src/names.rs
-        .for_each(|(index, selection)| {
-            if index > 0 {
-                text.push(' ');
-            }
-            if selection.alias.lookup() != selection.name.lookup() {
-                text.push_str(selection.alias.lookup());
-                text.push(':');
-            }
-            text.push_str(selection.name.lookup());
-```
-
-After:
-
-```rust
-// from crates/typescript_artifacts/src/names.rs
-        .for_each(|(index, (alias, selection))| {
-            if index > 0 {
-                text.push(' ');
-            }
-            if alias.lookup() != selection.name.lookup() {
-                text.push_str(alias.lookup());
-                text.push(':');
-            }
-            text.push_str(selection.name.lookup());
-```
-
-`object_type` reads the alias from the key. Its `selection_set.0.is_empty()` does not change.
-
-Before:
-
-```rust
-// from crates/typescript_artifacts/src/param_type.rs
-            .map(|selection| {
-                property(
-                    selection.alias.lookup(),
-                    selected_type(db, client, parent, selection, imports)?,
-                )
-                .wrap_ok()
             })
+            .collect(),
 ```
 
 After:
 
 ```rust
+// from crates/typescript_artifacts/src/swc.rs
+        ImportClause::Named(specifiers) => specifiers
+            .iter()
+            .map(|(local, imported)| {
+                swc_ecma_ast::ImportSpecifier::Named(ImportNamedSpecifier {
+                    span: DUMMY_SP,
+                    local: ident(local.as_str()),
+                    imported: if imported == local {
+                        None
+                    } else {
+                        ModuleExportName::Ident(ident(imported.as_str())).wrap_some()
+                    },
+                    is_type_only: false,
+                })
+            })
+            .collect(),
+```
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs
+        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+            span: DUMMY_SP,
+            members: properties
+                .iter()
+                .map(|property| {
+                    TsTypeElement::TsPropertySignature(TsPropertySignature {
+                        span: DUMMY_SP,
+                        readonly: true,
+                        key: Expr::Ident(ident(property.name.as_str())).boxed(),
+                        computed: false,
+                        optional: false,
+                        type_ann: type_annotation(property.type_.reference()).wrap_some(),
+                    })
+                })
+                .collect(),
+        }),
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs
+        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+            span: DUMMY_SP,
+            members: properties
+                .iter()
+                .map(|(name, type_)| {
+                    TsTypeElement::TsPropertySignature(TsPropertySignature {
+                        span: DUMMY_SP,
+                        readonly: true,
+                        key: Expr::Ident(ident(name.as_str())).boxed(),
+                        computed: false,
+                        optional: false,
+                        type_ann: type_annotation(type_).wrap_some(),
+                    })
+                })
+                .collect(),
+        }),
+```
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs
+        Expression::Object(properties) => Expr::Object(ObjectLit {
+            span: DUMMY_SP,
+            props: properties
+                .iter()
+                .map(|property| {
+                    PropOrSpread::Prop(
+                        Prop::KeyValue(KeyValueProp {
+                            key: PropName::Ident(IdentName::new(
+                                property.name.as_str().into(),
+                                DUMMY_SP,
+                            )),
+                            value: expr(property.value.reference()),
+                        })
+                        .boxed(),
+                    )
+                })
+                .collect(),
+        }),
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs
+        Expression::Object(properties) => Expr::Object(ObjectLit {
+            span: DUMMY_SP,
+            props: properties
+                .iter()
+                .map(|(name, value)| {
+                    PropOrSpread::Prop(
+                        Prop::KeyValue(KeyValueProp {
+                            key: PropName::Ident(IdentName::new(name.as_str().into(), DUMMY_SP)),
+                            value: expr(value),
+                        })
+                        .boxed(),
+                    )
+                })
+                .collect(),
+        }),
+```
+
+### Every place that builds an object
+
+There are six. Each writes its properties in byte order in the Rust code as well, so that the code reads in the order of the file.
+
+1. The object of variables that an entrypoint passes is empty. `entrypoint.rs` imports `std::collections::BTreeMap`.
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/entrypoint.rs
+            args: vec![
+                plan,
+                Expression::Object(Vec::new()),
+                Expression::Identifier(RECORD.to_owned()),
+            ],
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/entrypoint.rs
+            args: vec![
+                plan,
+                Expression::Object(BTreeMap::new()),
+                Expression::Identifier(RECORD.to_owned()),
+            ],
+```
+
+2. A step. `property` returns the pair that the map collects, and `step_expression` collects the chain as it does today. `execution_plan.rs` imports `std::collections::BTreeMap` and no longer imports `ObjectProperty`. The generated order changes from `kind`, `field`, `args`, `data` to `args`, `data`, `field`, `kind`.
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+    let common = [
+        property("kind", Expression::String(kind.to_owned())),
+        property("field", field),
+        property("args", Expression::Array(Vec::new())),
+        property(
+            "data",
+            step.data.as_ref().map_or(Expression::Null, |data| {
+                selection_set_expression(data, imports)
+            }),
+        ),
+    ];
+    let to = match step.target.reference() {
+        ExecutionPlanStepTarget::Opaque => None,
+        ExecutionPlanStepTarget::To(to) => to_properties(db, to, imports).wrap_some(),
+    };
+    Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
+}
+
+fn property(name: &str, value: Expression) -> ObjectProperty {
+    ObjectProperty {
+        name: name.to_owned(),
+        value,
+    }
+}
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+    let common = [
+        property("args", Expression::Array(Vec::new())),
+        property(
+            "data",
+            step.data.as_ref().map_or(Expression::Null, |data| {
+                selection_set_expression(data, imports)
+            }),
+        ),
+        property("field", field),
+        property("kind", Expression::String(kind.to_owned())),
+    ];
+    let to = match step.target.reference() {
+        ExecutionPlanStepTarget::Opaque => None,
+        ExecutionPlanStepTarget::To(to) => to_properties(db, to, imports).wrap_some(),
+    };
+    Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
+}
+
+fn property(name: &str, value: Expression) -> (String, Expression) {
+    (name.to_owned(), value)
+}
+```
+
+3. The two properties that a step of a field with `to` adds. The generated order changes from `selectedWithoutSelectionSet`, `nested` to `nested`, `selectedWithoutSelectionSet`.
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+fn to_properties<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    to: &ToStep,
+    imports: &mut ModuleImports,
+) -> impl Iterator<Item = ObjectProperty> + use<TProfile> {
+    let selected_without_selection_set = if to.selected_without_selection_set {
+        BooleanLiteral::True
+    } else {
+        BooleanLiteral::False
+    };
+    let nested = to.nested.as_ref().map_or(Expression::Null, |key| {
+        imports.record_plan(record_plan_file(db, key))
+    });
+    [
+        property(
+            "selectedWithoutSelectionSet",
+            Expression::Boolean(selected_without_selection_set),
+        ),
+        property("nested", nested),
+    ]
+    .into_iter()
+}
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+fn to_properties<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    to: &ToStep,
+    imports: &mut ModuleImports,
+) -> impl Iterator<Item = (String, Expression)> + use<TProfile> {
+    let selected_without_selection_set = if to.selected_without_selection_set {
+        BooleanLiteral::True
+    } else {
+        BooleanLiteral::False
+    };
+    let nested = to.nested.as_ref().map_or(Expression::Null, |key| {
+        imports.record_plan(record_plan_file(db, key))
+    });
+    [
+        property("nested", nested),
+        property(
+            "selectedWithoutSelectionSet",
+            Expression::Boolean(selected_without_selection_set),
+        ),
+    ]
+    .into_iter()
+}
+```
+
+4. A selection of a plan's selection set. `alias` and `valueIndex` are in byte order today, and the generated text does not change.
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+                Expression::Object(vec![
+                    property(
+                        "alias",
+                        Expression::As(
+                            AsExpression {
+                                expression: Expression::String(alias.lookup().to_owned()),
+                                type_: selection_name,
+                            }
+                            .boxed(),
+                        ),
+                    ),
+                    property("valueIndex", Expression::Number(value_index.0)),
+                ])
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+                Expression::Object(BTreeMap::from([
+                    property(
+                        "alias",
+                        Expression::As(
+                            AsExpression {
+                                expression: Expression::String(alias.lookup().to_owned()),
+                                type_: selection_name,
+                            }
+                            .boxed(),
+                        ),
+                    ),
+                    property("valueIndex", Expression::Number(value_index.0)),
+                ]))
+```
+
+5. A record plan. The generated order changes from `steps`, `selectionSets` to `selectionSets`, `steps`.
+
+Before:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+                Expression::Object(vec![
+                    property(
+                        "alias",
+                        Expression::As(
+                            AsExpression {
+                                expression: Expression::String(alias.lookup().to_owned()),
+                                type_: selection_name,
+                            }
+                            .boxed(),
+                        ),
+                    ),
+                    property("valueIndex", Expression::Number(value_index.0)),
+                ])
+```
+
+After:
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs
+                Expression::Object(BTreeMap::from([
+                    property(
+                        "alias",
+                        Expression::As(
+                            AsExpression {
+                                expression: Expression::String(alias.lookup().to_owned()),
+                                type_: selection_name,
+                            }
+                            .boxed(),
+                        ),
+                    ),
+                    property("valueIndex", Expression::Number(value_index.0)),
+                ]))
+```
+
+6. The object types of `param_type.ts`. `data`, `parameters` and `self` are in byte order today, and the members of `data` are in the order of the aliases of a `ReaderSelectionSet` today, so the generated text does not change. `param_type.rs` imports `std::collections::BTreeMap` and no longer imports `ReadonlyProperty`.
+
+Before:
+
+```rust
 // from crates/typescript_artifacts/src/param_type.rs
+        aliased: TypeScriptType::Object(vec![
+            property("data", data_type),
+            property("parameters", empty_object()),
+            property("self", self_type),
+        ]),
+```
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs
+    TypeScriptType::Object(
+        selection_set
+            .0
+            .iter()
             .map(|(alias, selection)| {
                 property(
                     alias.lookup(),
                     selected_type(db, client, parent, selection, imports)?,
                 )
                 .wrap_ok()
-            })
 ```
-
-`ToSelected`, `FieldPositions`, `ValuePositions`, `to_step`, `nested_record_plan`, `text_for_hash` and `selected_type` hold or pass a `ReaderSelectionSet` or a `ReaderSelection` without reading the alias, and they do not change.
-
-### The text that is hashed for a file name
-
-The name of a record plan file is a hash of `text_for_hash` (`crates/typescript_artifacts/src/names.rs:83`). That function writes the selection sets of the key in the key's order, and `push_selection_set_text` (`names.rs:100`) writes the selections of each in the order in which the collection iterates them, with the alias before the name when they differ. "The type" above shows that both orders are what they are today for a selection set in which no two selections have one alias. A selection set with two selections under one alias never reached a file name, because the compile stops at the validation error. The text is therefore the same, and so is every file name.
-
-This was checked by building `isograph` after change 2 and after change 3, running `isograph start --config demos/construction/isograph.config.json`, and waiting for the log line `compiled errors=0`. `git status` shows no change under `demos/construction/src/__isograph`.
-
-The hash that `pico::intern_ref` computes for a `ReaderSelectionSet` changes, because `BTreeMap` and `BTreeSet` hash differently. That hash is the identity of a `MemoRef` inside one process. It reaches no file.
-
-### The namespace of the steps
-
-The owner's statement has a second half: "in the merge selection set, the namespace is the field name plus some sort of serialized arguments". i2 has no merged selection set. The model has no network protocol, and nothing merges the selections under an entrypoint into a request (`docs-website/docs/design-docs/mental-model.md`, "Where entities and selectables come from"). The thing in i2 that has that namespace is the list of steps of one record.
-
-- The planner holds the steps of one record as `step_order: IndexMap<SelectableKey, StepField<'db>>` (`execution_plan.rs:101`, `:125`, `:246`, `:344`). The key is `SelectableKey`, an entity name and a selectable name (`validation.rs:115`). A field has one step on a record, whatever the number of selections of it and whatever aliases they use. `insert_selection` adds a second selection of a field to the entry that the field already has (`execution_plan.rs:130`).
-- Under one field with `to`, the values that the step appends are keyed by the selection set that the reader wrote under the field. `ToSelected.nested_selection_sets` is a `BTreeSet<&ReaderSelectionSet>` (`execution_plan.rs:427`), and `FieldPositions::To` is a `BTreeMap<Option<&ReaderSelectionSet>, ValueIndex>` (`execution_plan.rs:487`).
-- The key has no arguments, because execution plans do not support arguments yet. `insert_selection_set` returns `Err` for a selection that passes arguments (`execution_plan.rs:259`), and `declared_field_without_variables` returns `Err` for a field that declares variables (`execution_plan.rs:201`).
-
-`step_order` stays an `IndexMap`. Its order of insertion is the order of the steps, and a step comes after the steps of the fields that its own selection set selects. A `BTreeMap` would lose that order.
-
-When arguments land, the key of a step is the field and the arguments. `refactors/pending/positional-arguments.md` holds this in its section 5, "The identity of a step, and aliases": the key is the `SelectableKey` and one value for each argument definition, in declared position. `refactors/pending/execution-plan-arguments.md` holds the same in its decision 3, with a `StepKey` type, and names upstream's `NameAndArguments` as the origin. Two selections of one field with equal arguments are then one step, and with different arguments two steps. This doc does not design arguments and does not change `step_order`.
-
-The two namespaces are then as the owner states them. The reader side is keyed by alias, and it is the `ReaderSelectionSet`. The side that constructs values is keyed by field, and later by field and arguments, and it is `step_order`. `plan_selection_set` joins them: it maps each alias of a selection set to the position of the value that the step of the selected field appends.
-
-### The mental model
-
-`mental-model.md` defines `struct SelectionSet { selections: Vec<Selection> }`, and `isograph_parser` has a type with the same name that is a list in written order. Neither is renamed. The doc states which type of the code is the model's selection set, and what the parser's type of the same name is.
-
-Before:
-
-````text
-// from docs-website/docs/design-docs/mental-model.md
-A selection set is a list of selections.
 
 ```rust
-struct SelectionSet {
-    selections: Vec<Selection>,
-}
+// from crates/typescript_artifacts/src/param_type.rs
+fn property(name: &str, type_: TypeScriptType) -> ReadonlyProperty {
+    ReadonlyProperty {
+        name: name.to_owned(),
+        type_,
+    }
 ```
-````
 
 After:
 
-````text
-// from docs-website/docs/design-docs/mental-model.md
-A selection set is a namespace of aliases. Each selection in it has an alias, which is the name under which the reader reads the value of the selection. The alias is the one that the selection writes, as `friend` in `friend: bestFriend`, or else the name of the selectable. No two selections of one selection set have the same alias, so a selection set is a map from alias to selection.
+```rust
+// from crates/typescript_artifacts/src/param_type.rs
+        aliased: TypeScriptType::Object(BTreeMap::from([
+            property("data", data_type),
+            property("parameters", empty_object()),
+            property("self", self_type),
+        ])),
+```
 
 ```rust
-struct SelectionSet {
-    selections: BTreeMap<SelectionName, Selection>,
+// from crates/typescript_artifacts/src/param_type.rs
+    TypeScriptType::Object(
+        selection_set
+            .0
+            .iter()
+            .map(|(alias, selection)| {
+                property(
+                    alias.lookup(),
+                    selected_type(db, client, parent, selection, imports)?,
+                )
+                .wrap_ok()
+```
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs
+fn property(name: &str, type_: TypeScriptType) -> (String, TypeScriptType) {
+    (name.to_owned(), type_)
 }
 ```
 
-The order in which a literal writes its selections has no meaning. `{ b, a }` and `{ a, b }` are the same selection set, and everything that the compiler writes is a function of this map.
+### What reads the order of the properties
 
-In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error, and a literal that has them has no `ReaderSelectionSet`.
-````
+Nothing does. Every reader of a generated object reads its properties by name.
 
-The model's `struct Selection` does not change. It has no alias field today, which matches the alias being the key.
+- A step is read in `runPlan` (`libs/isograph-runtime/src/executionPlan.ts:237`). It reads `step.data` (`:239`), `step.args` (`:240`), `step.kind` in a `switch` (`:243`), `step.field` (`:245`, `:265`, `:284`, `:289`), `step.selectedWithoutSelectionSet` (`:248`, `:268`) and `step.nested` (`:251`, `:271`).
+- A record plan is read in `pushSelectionSetResults`, which destructures `steps` and `selectionSets` by name (`executionPlan.ts:316`).
+- A selection is read in `selectionData`, which destructures `alias` and `valueIndex` by name (`executionPlan.ts:338`).
+- An argument is read in `substitute`, which destructures `name` and `value` by name (`executionPlan.ts:346`). No generated file has an argument yet, because every step has `args: []`.
+- The object of variables that an entrypoint passes is read in `argumentValue` with `Object.hasOwn(variables, value.name)` and `variables[value.name]`.
+- An object type of `param_type.ts` is read by the type checker. Assignability and the narrowing of a union by `kind` do not depend on the order of the members of a type.
 
-This text replaces the text that `refactors/pending/sorted-selection-sets.md` planned for the same paragraph in its section "The mental model". That text did not land: PR 1131 changed the code and the demo and did not change `mental-model.md`.
+The non-test sources of `libs/isograph-runtime/src`, `libs/isograph-disposable-types/src` and `libs/isograph-babel-plugin` have no `Object.keys`, `Object.entries`, `Object.values`, `Object.getOwnPropertyNames`, `Object.assign`, `Reflect.ownKeys`, `for ... in`, `JSON.stringify` and no object spread. The one `...` is the rest parameter of a function in `libs/isograph-disposable-types/src/index.ts:11`. The demo's sources outside `__isograph` have three `...`, each of which spreads an array (`demos/construction/src/log.ts:43`, `HomePage.tsx:187`, `promiseHelpers.ts:77`).
+
+The positional destructurings of the runtime are of the pairs that functions return at run time, as in `const [values, dispose] = runPlan(plan, variables, record)`. No generated value is a pair. The arrays that a generated file writes are the steps, the selections of a selection set and the selection sets of a record plan. The runtime iterates each in order, and this change does not touch them.
+
+The Babel transform replaces an entrypoint literal with a default import of `<E>/fields/<f>/entrypoint.ts` and a field literal with its argument (`libs/isograph-babel-plugin/compileTag.js:138`, `:178`). The swc transform does the same (`ArtifactReference` at `crates/swc_isograph_plugin/src/lib.rs:156`). Neither opens a generated file, so neither reads an object of one.
+
+A JavaScript engine evaluates the values of an object literal in written order. The values that the printer writes are literals, identifiers of imports, arrays of these and `'<alias>' as SelectionName`. None is a call, so the order of evaluation has no effect.
+
+No reader needs `kind` to be the first property. The cost of the change is to a person who reads a generated step: `kind` is the fourth property, after `args`, `data` and `field`.
+
+The hand-written types of the runtime (`ConstructFieldStep` at `executionPlan.ts:26`, `NestedPlan` at `:78`) and the hand-written plans of `libs/isograph-runtime/test/executionPlan.test.ts` are not generated, and they keep their order.
+
+### Keys that need quotes, computed keys, spreads, repeated keys, comments
+
+- The tree has no node for a computed key, a spread, a method, a getter or a quoted key, today or after this change. The printer writes every key as an identifier (`crates/typescript_artifacts/src/swc.rs:207`, `:422`).
+- No key that is written today needs quotes. The keys of an object literal are ten fixed names. The keys of an object type are three fixed names and the aliases of selections, and an alias is an iso identifier, `[a-zA-Z_][a-zA-Z0-9_]*` (`crates/isograph_parser/src/token_kind.rs:65`), which TypeScript accepts as a property name without quotes. An identifier does not start with a digit, so no key is one of the integer keys that JavaScript orders before the others.
+- The key of the map is a `String`, so the type still admits a key that is not an identifier. Nothing builds one.
+- No object that is written today has two properties with one name. The fixed names of each object are distinct, and the aliases are the keys of the map of a `ReaderSelectionSet`. After this change such an object is not a value of the type. `BTreeMap::from` and `collect` keep the last value for a repeated key and report nothing, so a repeated fixed name in the Rust code would lose a property. The six places above have at most six names each, and each place writes its names in one expression.
+- Two named imports with one local name in one statement replace each other today, because `Bindings.named` is a map keyed by the local name and `statements` does not read what `insert` returns (`imports.rs:201`). This change keeps that. The local names are built from the entity and the field with `__` between them (`crates/typescript_artifacts/src/names.rs:38`), and an iso identifier can contain `__`, so `field A.b__c` and `field A__b.c` in one source file both give `A__b__c__resolver`. Open question 19 is about that.
+- The printer writes no comment and no blank line inside an object. The emitter has `comments: None` (`swc.rs:47`), the tree has no node for a comment, and `a_plan_has_no_comments` asserts the fact (`crates/typescript_artifacts/tests/generate_artifacts.rs:378`).
+
+### Import statements and top-level items
+
+Neither is in the scope of this change, and neither is a map by nature.
+
+- `TypeScriptModule.imports` is a `Vec<Import>` (`module.rs:7`). `ModuleImports::statements` builds it from a `BTreeMap<(ImportedModule, ImportKind), Bindings>` (`imports.rs:175`), so it has no duplicate and its order does not come from source order: statements from packages come first, statements from relative modules after, each group is in byte order of the specifier, `import type` comes before `import`, and a default import comes before the named imports. JavaScript evaluates the imported modules in the order of the statements, and a source file of the user can have an effect when it is loaded, so the order is data. Open question 18 asks whether the order becomes the byte order of the specifiers.
+- `TypeScriptModule.items` is a `Vec<TypeScriptItem>` (`module.rs:8`). Its order is data. `let executionPlan` comes before the `export default` that assigns it, and TypeScript tries the overloads of `iso` in the order in which `iso.ts` declares them, which `a_longer_literal_text_is_tried_before_its_prefix` asserts.
+
+### What formats and lints a generated file
+
+- The compiler formats each file with dprint before it writes it (`crates/typescript_artifacts/src/format.rs:29`). The configuration keeps the order of the import statements and of the specifiers as the printer wrote them (`module_sort_import_declarations(SortOrder::Maintain)` and `import_declaration_sort_named_imports(SortOrder::Maintain)` at `format.rs:23`, `:24`). dprint does not reorder the properties of an object.
+- Prettier does not read a generated file. `.prettierignore:1` is `**/__isograph/**`, so the plugin that sorts imports, `@ianvs/prettier-plugin-sort-imports`, does not run on one.
+- oxlint does not read a generated file. `.oxlintrc.json:3` ignores `__isograph`, and the configuration enables no rule about the order of keys or of imports.
+- `tsc --noEmit` in the demo reads the generated files, because `demos/construction/tsconfig.json` includes `src`. The order of properties has no effect on a type.
+
+Byte order is therefore what the files have, and no tool of the repo expects another order.
+
+### The demo
+
+Fourteen generated files of `demos/construction/src/__isograph` change, and each changes only in the order of properties. No file is added, deleted or renamed.
+
+- `Name/record_plans/38e06ebe44aad386.ts`
+- `President/record_plans/1effb0eaeb4fe834.ts`
+- `President/record_plans/35a3b7b7fb718ed7.ts`
+- `President/record_plans/41cbead8c5463c49.ts`
+- `President/record_plans/71ca518004934a0b.ts`
+- `President/record_plans/88276e722e40a0d2.ts`
+- `President/record_plans/88e8481264071f07.ts`
+- `President/record_plans/8c61174c1741ea24.ts`
+- `President/record_plans/e69da468fbfb87ed.ts`
+- `Query/fields/ChainPage/execution_plan.ts`
+- `Query/fields/HomePage/execution_plan.ts`
+- `Query/fields/MountRushmorePage/execution_plan.ts`
+- `Query/fields/ProfilePage/execution_plan.ts`
+- `String/record_plans/8422564c4e44ff90.ts`
+
+"What the user writes and sees" above shows the first of them before and after. The files are regenerated by the compiler: `demos/construction/src/__isograph` is deleted, `isograph start --config demos/construction/isograph.config.json` runs with a private `HOME` until its log says `compiled errors=0`, and `isograph stop` ends it.
 
 ## The audit
 
-The scope is every `Vec<...>` that is a struct field, an enum payload, a type alias, the return type of a memo or the return type of a `pub` function, in the production code of `crates/isograph_compiler`, `crates/typescript_artifacts`, `crates/isograph_cli`, `crates/isograph_lsp` and `crates/isograph_extract_typescript`. Locals, parameters, `&mut Vec` out-parameters, private functions, test modules, `test_profile.rs` and the parser crates are outside the scope. `entered: &mut Vec<SelectableKey>` in `insert_selection` and `insert_selection_set` (`execution_plan.rs:126`, `:247`) is an out-parameter, and its order is the path that the error message prints.
+The scope is every `Vec<...>` that is a struct field, an enum payload, a type alias, the return type of a memo or the return type of a `pub` function, in the production code of `crates/isograph_compiler`, `crates/typescript_artifacts`, `crates/isograph_cli`, `crates/isograph_lsp` and `crates/isograph_extract_typescript`. Locals, parameters, `&mut Vec` out-parameters, private functions, test modules, `test_profile.rs` and the parser crates are outside the scope. `entered: &mut Vec<SelectableKey>` in `insert_selection` and `insert_selection_set` (`execution_plan.rs:121`, `:242`) is an out-parameter, and its order is the path that the error message prints.
 
 Each `Vec` has one of four classes.
 
 - (a) The order is data. Something reads the order.
-- (b) It is a set or a map. Its elements are unique by construction or by a key, and it is already sorted, or nothing reads its order.
+- (b) It is a set or a map. Its elements are unique by construction or by a key, and it is already sorted, or nothing reads its order. PR 1137 converted the seven that needed no decision, and "The named members" above converts the three in `module.rs` that the owner decided.
 - (c) It stays a `Vec` for another reason, which the line states.
 - (d) It needs a decision. "Open questions" gives the options and the option that this doc holds.
-
-### Class (b), converted by change 3
-
-No generated file changes with any of these. Each changes a public signature of its crate.
-
-- `crates/isograph_compiler/src/database.rs:120`, the return type of `source_file_paths`, is (b). The function collects into a `BTreeSet` and then into a `Vec`. It becomes `BTreeSet<RelativePathToSourceFile>`. Its three readers call `.iter()` (`schema.rs:383`, `crates/isograph_cli/src/compile.rs:128`, `crates/isograph_lsp/src/references.rs:66`).
-- `crates/isograph_compiler/src/database.rs:234`, the return type of `editor_buffer_paths_of_client`, is (b). The paths come from a filter of `SourcePathMap.editor_buffers`, a `BTreeSet<EditorBufferKey>`, for one client. It becomes `BTreeSet<RelativePathToSourceFile>`. Its reader calls `.into_iter()` (`crates/isograph_cli/src/diagnostics.rs:105`).
-- `crates/isograph_compiler/src/schema.rs:190`, `:210` and `:230`, the return types of `entrypoint_keys`, `declared_field_keys` and `declared_entity_names`, are (b). Each collects into a `BTreeSet` and then into a `Vec`. They become `BTreeSet<SelectableKey>`, `BTreeSet<SelectableKey>` and `BTreeSet<EntityName>`. Their readers call `.iter()` (`crates/typescript_artifacts/src/lib.rs:53`, `:59`, `crates/typescript_artifacts/src/iso.rs:49`, `:57`, `:62`, `execution_plan.rs:382`).
-- `crates/isograph_compiler/src/execution_plan.rs:81`, `PlanSelectionSet(pub Vec<PlanSelection>)`, is (b). It is the plan's form of a selection set: one pair for each alias, in alias order, because `plan_selection_set` maps a `ReaderSelectionSet`. It becomes `PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>)`, and `PlanSelection`, whose two fields are the key and the value, is deleted. The printer writes the pairs in the order of the map, which is the order of today's list.
-- `crates/isograph_cli/src/effect.rs:52`, `ArtifactChanges.writes`, is (b). `ArtifactFiles::replace` sorts it by path, and `ArtifactFiles` is a `BTreeMap<ArtifactPath, String>` (`crates/isograph_cli/src/state.rs:43`). It becomes `BTreeMap<ArtifactPath, String>`, and `replace` no longer sorts.
-- `crates/isograph_cli/src/effect.rs:53`, `ArtifactChanges.deletes`, is (b). It is a filter of the keys of that `BTreeMap`. It becomes `BTreeSet<ArtifactPath>`.
-- `crates/isograph_lsp/src/references.rs:23`, `References.references`, is (b). It has one `ReferencesInFile` for each path that has a reference, in path order, because it maps `source_file_paths`. It becomes `BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>`, and `ReferencesInFile`, whose two fields are the key and the value, is deleted.
 
 ### Class (a), the order is data
 
@@ -555,42 +889,41 @@ No generated file changes with any of these. Each changes a public signature of 
 - `crates/isograph_cli/src/discover.rs:184`, `Executor.prefix`, is (a). It is the arguments of a command line.
 - `crates/isograph_compiler/src/host_language.rs:69`, the return type of `HostLanguage::extract_iso_literals_from_text`, with its implementation at `crates/isograph_extract_typescript/src/lib.rs:50` and the memos `extract_iso_literals` and `parsed_iso_literals_in_file` at `crates/isograph_compiler/src/iso_literals.rs:30` and `:41`, is (a). The literals are in the order of the file. `LiteralId.index` is a position in the list (`iso_literals.rs:113`).
 - `crates/isograph_compiler/src/references.rs:29`, the return type of `references_in_file`, is (a). The references are in the order of the text, and `references_in_file_to` keeps that order for the ranges that the editor lists.
-- `crates/isograph_lsp/src/references.rs:30`, `ReferencesInFile.ranges`, is (a). It is the order of the locations of one file in the LSP response. `lsp_types::Range` has no `Ord`, so it cannot be an element of a `BTreeSet`. After change 3 it is the value type of the map.
-- `crates/typescript_artifacts/src/module.rs:7` and `:8`, `TypeScriptModule.imports` and `TypeScriptModule.items`, are (a). They are the statements of a TypeScript file in the order in which `swc::print` writes them. `imports` is sorted by construction, because `ModuleImports::statements` builds it from a `BTreeMap` (`crates/typescript_artifacts/src/imports.rs:180`, which is (a) as well). The order of `items` is semantic: `let executionPlan` comes before the `export default` that assigns it, and the overloads of `iso` come before the implementation.
+- `crates/isograph_lsp/src/references.rs:26`, the `Vec<lsp_types::Range>` that is the value of the map `References.references`, is (a). It is the order of the locations of one file in the LSP response. `lsp_types::Range` has no `Ord`, so it cannot be an element of a `BTreeSet`.
+- `crates/typescript_artifacts/src/module.rs:7` and `:8`, `TypeScriptModule.imports` and `TypeScriptModule.items`, are (a). They are the statements of a TypeScript file in the order in which `swc::print` writes them. `imports` is sorted by construction, because `ModuleImports::statements` builds it from a `BTreeMap` (`crates/typescript_artifacts/src/imports.rs:180`, which is (a) as well). Open question 18 asks whether that order becomes the byte order of the specifiers. The order of `items` is semantic: `let executionPlan` comes before the `export default` that assigns it, and the overloads of `iso` come before the implementation.
 - `crates/typescript_artifacts/src/module.rs:84`, `:85`, `:126`, `:139`, `:140`, `:156`, `:189` and `:194` are (a). They are `FunctionSignature.type_params`, `FunctionSignature.params`, `TypeReference.args`, `TypeofQuery.rest`, `TypeofQuery.args`, `Expression::Array`, `CallExpression.args` and `ArrowFunction.params`. Each is a positional list of TypeScript syntax: parameters, type arguments, the segments of a dotted name, the elements of an array.
-- `crates/typescript_artifacts/src/module.rs:103` and `:105`, `TypeScriptType::Intersection` and `TypeScriptType::Union`, are (a). The printer writes the members in order, and each is built with a fixed order (`T | null`).
+- `crates/typescript_artifacts/src/module.rs:103` and `:105`, `TypeScriptType::Intersection` and `TypeScriptType::Union`, are (a). The printer writes the members in order, and each is built with a fixed order (`T | null`). Open question 17 asks whether the members of a union are sorted.
 - `crates/isograph_lsp/src/completion.rs:21`, `crates/isograph_lsp/src/file_diagnostics.rs:16`, `crates/isograph_lsp/src/file_semantic_tokens.rs:16` and `crates/isograph_lsp/src/semantic_tokens.rs:20` and `:43` are (a). Each is a list that the LSP protocol defines as an array. Semantic tokens are encoded relative to the token before.
 - `crates/isograph_lsp/src/line_index.rs:11` and `:12`, `LineIndex.breaks` and `LineIndex.wide_chars`, are (a). The position of a line break is the line number, and both are searched by offset with a binary search.
-- Every return type `Vec<IsographEffect>` is (a): `crates/isograph_cli/src/effect.rs:62`, `adapter.rs:204`, `:218`, `:232`, `compile.rs:47`, `:56`, `:75`, `diagnostics.rs:33`, `:46`, `lsp_notification_dispatch.rs:27`, `:28`, and `state.rs:88`, `:100`, `:122`, `:149`, `:194`, `:208`, `:224`, `:239`, `:259`, `:287`, `:331`. The event loop sends the effects in order.
+- Every return type `Vec<IsographEffect>` is (a): `crates/isograph_cli/src/effect.rs:62`, `adapter.rs:206`, `:220`, `:234`, `compile.rs:47`, `:56`, `:75`, `diagnostics.rs:33`, `:46`, `lsp_notification_dispatch.rs:27`, `:28`, and `state.rs:88`, `:100`, `:122`, `:149`, `:194`, `:208`, `:224`, `:239`, `:259`, `:287`, `:331`. The event loop sends the effects in order.
 - `crates/isograph_cli/src/effect.rs:59`, `PublishDiagnosticsEffect.notifications`, is (a). The notifications are sent in order.
 
 ### Class (c), a `Vec` for another reason
 
-- The lists of errors are (c): `crates/isograph_compiler/src/compiler_errors.rs:32`, `crates/isograph_compiler/src/iso_literals.rs:65` and `:88`, `crates/isograph_compiler/src/validation.rs:126`, and `HostLanguage::literal_errors` at `crates/isograph_compiler/src/host_language.rs:77` with its implementation at `crates/isograph_extract_typescript/src/lib.rs:97`. An error has no key. Two errors can have one span, and the error types have no `Ord`. The readers map the list to LSP diagnostics in the same order, or sort the reports for printing.
-- `crates/isograph_cli/src/compile.rs:127`, the return type of `project_errors`, is (c). The function sorts the reports by path and start position for the log. Two reports can have one path and one start, and `CompilerErrorReport` has no `Ord`, because `lsp_types::Range` has none.
+- The lists of errors are (c): `crates/isograph_compiler/src/compiler_errors.rs:32`, `crates/isograph_compiler/src/iso_literals.rs:65` and `:88`, `crates/isograph_compiler/src/validation.rs:133`, and `HostLanguage::literal_errors` at `crates/isograph_compiler/src/host_language.rs:77` with its implementation at `crates/isograph_extract_typescript/src/lib.rs:97`. An error has no key. Two errors can have one span, and the error types have no `Ord`. The readers map the list to LSP diagnostics in the same order, or sort the reports for printing.
+- `crates/isograph_cli/src/compile.rs:129`, the return type of `project_errors`, is (c). The function sorts the reports by path and start position for the log. Two reports can have one path and one start, and `CompilerErrorReport` has no `Ord`, because `lsp_types::Range` has none.
 - `crates/isograph_cli/src/diagnostics.rs:19` and `:104`, the `Vec<lsp_types::Diagnostic>` that is the value of the map of published diagnostics, is (c). It is the payload of one LSP notification, and it is compared with the payload that was sent before.
 - `crates/isograph_compiler/src/directive_set.rs:100`, `DirectiveDeserializer(Vec<&WithSpan<Argument>>)`, is (c). The list is the arguments of one directive as written, and serde's `MapDeserializer` reads them. A map would drop a repeated argument before serde reports it as a duplicate field.
-- `crates/isograph_compiler/src/schema.rs:325` and `:351`, the return types of `source_entity_definitions` and `source_selectable_definitions`, are (c). Each is every definition of one name. The one reader, `unique_definition`, takes the first two elements to tell no definition, one definition and more than one. No reader looks an element up, and `Entity` and `Selectable` have no `Ord`.
+- `crates/isograph_compiler/src/schema.rs:316` and `:342`, the return types of `source_entity_definitions` and `source_selectable_definitions`, are (c). Each is every definition of one name. The one reader, `unique_definition`, takes the first two elements to tell no definition, one definition and more than one. No reader looks an element up, and `Entity` and `Selectable` have no `Ord`.
 
 ### Class (d), needs a decision
 
-Change 3 does not touch these. "Open questions" gives the options for each.
+No change of this doc touches these. "Open questions" gives the options for each.
 
 - `crates/isograph_compiler/src/execution_plan.rs:71`, `RecordPlanKey.nested_selection_sets: Vec<MemoRef<ReaderSelectionSet>>`, is (d). Open question 6.
-- `crates/isograph_compiler/src/execution_plan.rs:380`, the return type of `record_plan_keys`, is (d). It is a set, and `RecordPlanKey` has no `Ord`. Open question 7.
-- `crates/isograph_compiler/src/field_declaration.rs:84`, `ReaderSelection.arguments: Vec<ArgumentName>`, is (d). Open question 8.
+- `crates/isograph_compiler/src/execution_plan.rs:375`, the return type of `record_plan_keys`, is (d). It is a set, and `RecordPlanKey` has no `Ord`. Open question 7.
+- `crates/isograph_compiler/src/field_declaration.rs:85`, `ReaderSelection.arguments: Vec<ArgumentName>`, is (d). Open question 8.
 - `crates/isograph_compiler/src/host_language.rs:82`, the return type of `HostLanguage::generate_artifacts`, with `crates/typescript_artifacts/src/lib.rs:49` and `crates/isograph_extract_typescript/src/lib.rs:83`, is (d). It is a map from path to text whose keys are not unique by construction. Open question 9.
-- `crates/isograph_compiler/src/schema.rs:281`, the return type of `selectables_for_entity`, is (d). It has one entry for each selectable name, in name order. Open question 10.
+- `crates/isograph_compiler/src/schema.rs:272`, the return type of `selectables_for_entity`, is (d). It has one entry for each selectable name, in name order. Open question 10.
 - `crates/isograph_compiler/src/wrapper.rs:15`, `UnionWrapper<T>(pub Vec<WrapperVariant<T>>)`, is (d). A union has no order in the model, and one reader takes its first entity. Open question 11.
-- `crates/isograph_compiler/src/validation.rs:477`, `Scope(Vec<(VariableName, Option<VariableType>)>)`, is (d). It is a map from variable name to type that is searched in written order. Open question 12.
-- `crates/typescript_artifacts/src/module.rs:31`, `:107` and `:157`, `ImportClause::Named(Vec<ImportSpecifier>)`, `TypeScriptType::Object(Vec<ReadonlyProperty>)` and `Expression::Object(Vec<ObjectProperty>)`, are (d). Each is a list of named members of TypeScript syntax, and whether "everything sorted" covers them is a decision. Open question 13.
+- `crates/isograph_compiler/src/validation.rs:484`, `Scope(Vec<(VariableName, Option<VariableType>)>)`, is (d). It is a map from variable name to type that is searched in written order. Open question 12.
 
 ### Hash and insertion-ordered collections that remain
 
 After PR 1132 and PR 1129, the production code of the five crates has two.
 
-- `step_order`, an `IndexMap<SelectableKey, StepField<'db>>` (`crates/isograph_compiler/src/execution_plan.rs:101`, `:125`, `:246`, `:278`, `:344`, `:493`). The order of insertion is the order of the steps.
-- `keys`, an `IndexSet<RecordPlanKey>` in `record_plan_keys` (`execution_plan.rs:381`). The loop reads the keys by index while it adds keys, and `RecordPlanKey` has no `Ord`.
+- `step_order`, an `IndexMap<SelectableKey, StepField<'db>>` (`crates/isograph_compiler/src/execution_plan.rs:96`, `:120`, `:241`, `:273`, `:339`, `:488`). The order of insertion is the order of the steps.
+- `keys`, an `IndexSet<RecordPlanKey>` in `record_plan_keys` (`execution_plan.rs:376`). The loop reads the keys by index while it adds keys, and `RecordPlanKey` has no `Ord`.
 
 PR 1129 deleted the two `IndexSet`s named `reached` and `selected`, with the functions that held them.
 
@@ -609,529 +942,58 @@ Outside the five crates:
 
 This doc does not change `crates/pico` or `crates/pico_macros`. They are the same on `i2` and on `main`, byte for byte. `crates/pico_macros` has no hash collection. The other crates under `crates/` have none.
 
-## Change 3 in full
-
-### The path sets
-
-Before:
-
-```rust
-// from crates/isograph_compiler/src/database.rs
-/// Returns the source file paths on disk and the paths of `client`'s editor
-/// buffers, sorted.
-#[memo]
-pub fn source_file_paths<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> Vec<RelativePathToSourceFile> {
-    let view = db.get_source_path_map();
-    let map = view.tracked();
-    map.disk
-        .iter()
-        .copied()
-        .chain(
-            map.editor_buffers
-                .iter()
-                .filter(|key| key.client == client)
-                .map(|key| key.path),
-        )
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/database.rs
-/// Returns the source file paths on disk and the paths of `client`'s editor
-/// buffers.
-#[memo]
-pub fn source_file_paths<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeSet<RelativePathToSourceFile> {
-    let view = db.get_source_path_map();
-    let map = view.tracked();
-    map.disk
-        .iter()
-        .copied()
-        .chain(
-            map.editor_buffers
-                .iter()
-                .filter(|key| key.client == client)
-                .map(|key| key.path),
-        )
-        .collect()
-}
-```
-
-Before:
-
-```rust
-// from crates/isograph_compiler/src/database.rs
-    pub fn editor_buffer_paths_of_client(&self, client: ClientId) -> Vec<RelativePathToSourceFile> {
-        self.get_source_path_map()
-            .tracked()
-            .editor_buffers
-            .iter()
-            .filter(|key| key.client == client)
-            .map(|key| key.path)
-            .collect()
-    }
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/database.rs
-    pub fn editor_buffer_paths_of_client(
-        &self,
-        client: ClientId,
-    ) -> BTreeSet<RelativePathToSourceFile> {
-        self.get_source_path_map()
-            .tracked()
-            .editor_buffers
-            .iter()
-            .filter(|key| key.client == client)
-            .map(|key| key.path)
-            .collect()
-    }
-```
-
-### The key sets
-
-`entrypoint_keys`, `declared_field_keys` and `declared_entity_names` change in the same way. Each loses the comment that says the result has no duplicates and is sorted, because the type says it.
-
-Before:
-
-```rust
-// from crates/isograph_compiler/src/schema.rs
-/// The keys have no duplicates and are sorted.
-#[memo]
-pub fn entrypoint_keys<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> Vec<SelectableKey> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
-                selectable: declaration.name.item.0,
-            }
-            .wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/schema.rs
-#[memo]
-pub fn entrypoint_keys<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeSet<SelectableKey> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
-                selectable: declaration.name.item.0,
-            }
-            .wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
-        })
-        .collect()
-}
-```
-
-### The plan's selection set
-
-Before:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelectionSet(pub Vec<PlanSelection>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelection {
-    pub alias: SelectionName,
-    pub value_index: ValueIndex,
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-/// A map from the alias of each selection to the position of its value.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
-```
-
-`crates/isograph_compiler/src/lib.rs` no longer exports `PlanSelection`.
-
-`plan_selection_set`, before, is the "after" of change 2 above. After:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-        PlanSelectionSet(
-            selection_set
-                .0
-                .iter()
-                .map(|(alias, selection)| {
-                    let field = SelectableKey {
-                        entity,
-                        selectable: selection.name,
-                    };
-                    let value_index = match self.0[field.reference()].reference() {
-                        FieldPositions::Opaque(value_index) => value_index.dereference(),
-                        FieldPositions::To(positions) => {
-                            positions[selection.selection_set.as_ref().reference()]
-                        }
-                    };
-                    (alias.dereference(), value_index)
-                })
-                .collect(),
-        )
-```
-
-The printer reads the alias and the value index from the pair.
-
-Before:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-            .map(|selection| {
-                let selection_name = imports.runtime_type(RuntimeTypeName::SelectionName);
-                Expression::Object(vec![
-                    property(
-                        "alias",
-                        Expression::As(
-                            AsExpression {
-                                expression: Expression::String(selection.alias.lookup().to_owned()),
-                                type_: selection_name,
-                            }
-                            .boxed(),
-                        ),
-                    ),
-                    property("valueIndex", Expression::Number(selection.value_index.0)),
-                ])
-```
-
-After:
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
-            .map(|(alias, value_index)| {
-                let selection_name = imports.runtime_type(RuntimeTypeName::SelectionName);
-                Expression::Object(vec![
-                    property(
-                        "alias",
-                        Expression::As(
-                            AsExpression {
-                                expression: Expression::String(alias.lookup().to_owned()),
-                                type_: selection_name,
-                            }
-                            .boxed(),
-                        ),
-                    ),
-                    property("valueIndex", Expression::Number(value_index.0)),
-                ])
-```
-
-### The artifact changes
-
-Before:
-
-```rust
-// from crates/isograph_cli/src/effect.rs
-#[derive(Debug, PartialEq, Eq)]
-pub struct ArtifactChanges {
-    pub writes: Vec<(isograph_compiler::ArtifactPath, String)>,
-    pub deletes: Vec<isograph_compiler::ArtifactPath>,
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_cli/src/effect.rs
-#[derive(Debug, PartialEq, Eq)]
-pub struct ArtifactChanges {
-    pub writes: std::collections::BTreeMap<isograph_compiler::ArtifactPath, String>,
-    pub deletes: std::collections::BTreeSet<isograph_compiler::ArtifactPath>,
-}
-```
-
-Before:
-
-```rust
-// from crates/isograph_cli/src/compile.rs
-    /// The writes and the deletes are in path order.
-    pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let mut writes = next
-            .iter()
-            .filter(|(path, text)| self.0.get(path) != text.wrap_some())
-            .map(|artifact| artifact.dereference().clone())
-            .collect::<Vec<(ArtifactPath, String)>>();
-        writes.sort_by(|(a, _), (b, _)| a.cmp(b));
-        let next_paths = next
-            .iter()
-            .map(|(path, _)| path)
-            .collect::<BTreeSet<&ArtifactPath>>();
-        let deletes = self
-            .0
-            .keys()
-            .filter(|path| !next_paths.contains(path))
-            .cloned()
-            .collect::<Vec<ArtifactPath>>();
-        if writes.is_empty() && deletes.is_empty() {
-            return None;
-        }
-        self.0.retain(|path, _| next_paths.contains(path));
-        self.0.extend(writes.iter().cloned());
-        ArtifactChanges { writes, deletes }.wrap_some()
-    }
-```
-
-After:
-
-```rust
-// from crates/isograph_cli/src/compile.rs
-    pub(crate) fn replace(&mut self, next: &[&(ArtifactPath, String)]) -> Option<ArtifactChanges> {
-        let writes = next
-            .iter()
-            .filter(|(path, text)| self.0.get(path) != text.wrap_some())
-            .map(|artifact| artifact.dereference().clone())
-            .collect::<BTreeMap<ArtifactPath, String>>();
-        let next_paths = next
-            .iter()
-            .map(|(path, _)| path)
-            .collect::<BTreeSet<&ArtifactPath>>();
-        let deletes = self
-            .0
-            .keys()
-            .filter(|path| !next_paths.contains(path))
-            .cloned()
-            .collect::<BTreeSet<ArtifactPath>>();
-        if writes.is_empty() && deletes.is_empty() {
-            return None;
-        }
-        self.0.retain(|path, _| next_paths.contains(path));
-        self.0.extend(
-            writes
-                .iter()
-                .map(|(path, text)| (path.clone(), text.clone())),
-        );
-        ArtifactChanges { writes, deletes }.wrap_some()
-    }
-```
-
-`write_artifacts` iterates `changes.writes` and `changes.deletes` and does not change. When the list that `generate_artifacts` returns has one path twice with two texts, today the file is written twice and the second text stays, and after this change it is written once with the second text. Open question 9 is about that list.
-
-### The references
-
-Before:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct References {
-    pub declaration: DefinitionLocation,
-    pub references: Vec<ReferencesInFile>,
-}
-
-/// `ranges` is not empty.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReferencesInFile {
-    pub path: RelativePathToSourceFile,
-    pub ranges: Vec<lsp_types::Range>,
-}
-```
-
-After:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct References {
-    pub declaration: DefinitionLocation,
-    /// A file with no reference has no entry.
-    pub references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
-}
-```
-
-`crates/isograph_lsp/src/lib.rs` no longer exports `ReferencesInFile`.
-
-Before:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-        references: source_file_paths(db, client)
-            .iter()
-            .filter_map(|path| references_in_file_to(db, client, path.dereference(), target))
-            .collect(),
-```
-
-After:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-        references: source_file_paths(db, client)
-            .iter()
-            .filter_map(|path| {
-                references_in_file_to(db, client, path.dereference(), target)
-                    .map(|ranges| (path.dereference(), ranges))
-            })
-            .collect(),
-```
-
-Before:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-) -> Option<ReferencesInFile> {
-    let references = references_in_file(db, client, path).as_ref()?;
-    let line_index = line_index(db, client, path).as_ref()?;
-    let ranges = references
-        .iter()
-        .filter(|reference| reference.item == target)
-        .map(|reference| line_index.range(reference.location))
-        .collect::<Vec<_>>();
-    (!ranges.is_empty())
-        .to_option()
-        .map(|()| ReferencesInFile { path, ranges })
-```
-
-After:
-
-```rust
-// from crates/isograph_lsp/src/references.rs
-) -> Option<Vec<lsp_types::Range>> {
-    let references = references_in_file(db, client, path).as_ref()?;
-    let line_index = line_index(db, client, path).as_ref()?;
-    let ranges = references
-        .iter()
-        .filter(|reference| reference.item == target)
-        .map(|reference| line_index.range(reference.location))
-        .collect::<Vec<_>>();
-    (!ranges.is_empty()).to_option().map(|()| ranges)
-```
-
-In `crates/isograph_cli/src/adapter.rs`, `reference_lsp_locations` takes `references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>` and calls `file_lsp_locations(db, path, ranges)` for each pair.
-
-Before:
-
-```rust
-// from crates/isograph_cli/src/adapter.rs
-fn file_lsp_locations<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    file: isograph_lsp::ReferencesInFile,
-) -> LSPRuntimeResult<impl Iterator<Item = lsp_types::Location>> {
-    let uri = uri_for_path(db, file.path)
-        .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    file.ranges
-        .into_iter()
-```
-
-After:
-
-```rust
-// from crates/isograph_cli/src/adapter.rs
-fn file_lsp_locations<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    path: RelativePathToSourceFile,
-    ranges: Vec<lsp_types::Range>,
-) -> LSPRuntimeResult<impl Iterator<Item = lsp_types::Location>> {
-    let uri = uri_for_path(db, path)
-        .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    ranges
-        .into_iter()
-```
-
 ## Properties this changes
 
-Change 2:
+1. `TypeScriptType::Object` holds a `BTreeMap<String, TypeScriptType>`, and `ReadonlyProperty` does not exist.
+2. `Expression::Object` holds a `BTreeMap<String, Expression>`, and `ObjectProperty` does not exist.
+3. `ImportClause::Named` holds a `BTreeMap<String, String>` from the local name to the imported name.
+4. `ImportSpecifier` is private to `imports.rs`, its `local` is a `String`, and it has no `local_name`.
+5. An object type, an object literal or a named import with two members under one name is not a value of the tree. Today the tree holds it and the printer writes both.
+6. A named import whose imported name is its local name prints as `{ <name> }`. Today a specifier that `ImportSpecifier::renamed` builds with two equal names prints as `{ <name> as <name> }`.
+7. The properties of a step are generated in the order `args`, `data`, `field`, `kind`, `nested`, `selectedWithoutSelectionSet`. Today the order is `kind`, `field`, `args`, `data`, `selectedWithoutSelectionSet`, `nested`.
+8. The properties of a record plan are generated in the order `selectionSets`, `steps`. Today the order is `steps`, `selectionSets`.
 
-1. A `ReaderSelectionSet` cannot hold two selections under one alias. Today it holds both when they differ in name, arguments or nested selection set.
-2. `ReaderSelection` has no `alias` field. The alias is the key of the map.
-3. `selectable_reader_selection_set` returns `Err` for a field whose selection set, at any depth, has two selections under one alias. Today it returns `Ok`.
-4. A selection that is written twice with the same alias, name, arguments and nested selection set is that `Err`. Today it is one selection of the set.
-5. `reader_selection_set` and `reader_selection` return `ReaderSelectionSetError`. Today they return `&UnparsedChunkItems`, which no caller reads.
-6. `mental-model.md` says that a selection set is a namespace of aliases and a map. Today it says a list.
-
-Change 2 does not change the order of the selections of a selection set, the order of two selection sets, the hashed text, any file name, any generated file, any validation error, the parser or the formatter.
-
-Change 3:
-
-7. `source_file_paths`, `editor_buffer_paths_of_client`, `entrypoint_keys`, `declared_field_keys` and `declared_entity_names` return a `BTreeSet`. Today each returns a sorted `Vec` without duplicates.
-8. `PlanSelectionSet` holds a `BTreeMap<SelectionName, ValueIndex>`, and `PlanSelection` does not exist.
-9. `ArtifactChanges.writes` is a `BTreeMap` and `ArtifactChanges.deletes` is a `BTreeSet`. A path that `generate_artifacts` returns twice is written once.
-10. `References.references` is a `BTreeMap` from path to ranges, and `ReferencesInFile` does not exist.
-
-Change 3 does not change any generated file, any LSP response or the order in which files are written and deleted.
+The change does not alter any file name, the text that is hashed for a file name, `param_type.ts`, `output_type.ts`, `entrypoint.ts`, `iso.ts`, the order of the import statements, the order of the specifiers of an import, the order of any array, the runtime or the two transforms.
 
 ## Tests
 
-### `crates/isograph_compiler/src/field_declaration.rs`, change 2
+All are in `crates/typescript_artifacts/tests/generate_artifacts.rs`, and each generates the artifacts of a project of one source file.
 
-- `a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set` builds its expected value with `BTreeMap::new()`. It is the degenerate case of an empty selection set.
-- `an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection` builds its expected value with `BTreeMap::from([..])`, with each alias as a key.
-- The helper `aliases_and_names` reads the alias from the key.
-- `a_selection_written_twice_is_one_selection` is deleted. `two_selections_under_one_alias_at_any_depth_are_an_error` replaces it. For each of `{ a, a }`, `{ a: b, a: c }` and `{ user { a, a: b } }`, the selection set of `field Query.A` is `Err` with the message "Two selections in the selection set of `Query.A` have the name or alias `a`."
-- `selections_are_sorted_by_alias_before_name`, `two_selections_of_one_field_that_differ_only_in_alias_are_two_selections` and `selections_written_in_another_order_are_equal_reader_selection_sets` do not change and pass.
+- `the_properties_of_a_step_are_in_byte_order_of_their_names`. For `field Query.user to User` with `entrypoint Query.user`, the plan without whitespace contains `{args:[],data:null,field:Query__user__resolver,kind:'ConstructField',nested:null,selectedWithoutSelectionSet:true`.
+- `the_properties_of_a_record_plan_are_in_byte_order_of_their_names`. For `field Query.Page { user {} }`, `selectionSets:` comes before `steps:` in the one record plan file.
+- `the_members_of_an_object_type_are_in_byte_order_of_their_names`. For `field Query.Page { a, B }`, `param_type.ts` without whitespace contains `readonlydata:{readonlyB:Query__B__output_type;readonlya:Query__a__output_type;};`. `B` comes before `a` in byte order, after it in the literal, and after it in an order that ignores case.
+- `a_selection_set_with_one_selection_is_an_object_type_with_one_member`. For `field Query.Page { a }`, `param_type.ts` without whitespace contains `readonlydata:{readonlya:Query__a__output_type;};`. It is the degenerate case of one member.
+- `an_entrypoint_passes_an_empty_object_of_variables`. For `entrypoint Query.a`, `entrypoint.ts` without whitespace contains `executeEntrypoint(executionPlan(),{},record)`. It is the degenerate case of an empty object.
+- `a_named_import_whose_imported_name_is_its_local_name_has_no_as`. For `export const resolver = iso(...)`, `output_type.ts` contains `import type { resolver } from`.
 
-No other test changes in change 2. The tests of `execution_plan.rs`, `crates/typescript_artifacts/tests/generate_artifacts.rs` and `crates/isograph_cli` pass unchanged.
-
-### Change 3
-
-No test is added, because no behavior changes. The tests change where the types require it.
-
-- `crates/isograph_compiler/src/schema.rs`: the expected values of `the_keys_of_the_demo`, `an_entrypoint_written_in_two_files_is_one_key`, `a_literal_written_in_two_files_is_one_name_or_key_and_the_lists_are_in_order` and `an_empty_project_has_three_empty_lists` are built with `BTreeSet`. The last two are renamed `a_literal_written_in_two_files_is_one_name_or_key` and `an_empty_project_has_three_empty_sets`, because the order of a `BTreeSet` is not a fact about our code.
-- `crates/isograph_compiler/src/database.rs` and `crates/isograph_cli/src/state.rs`: the expected values of the tests of `editor_buffer_paths_of_client` are built with `BTreeSet`.
-- `crates/isograph_compiler/src/execution_plan.rs`: the helper `select` returns a pair of `SelectionName` and `ValueIndex`, and the helper `selections` collects its pairs into the map. No test body changes.
-- `crates/isograph_cli/src/write_artifacts.rs`: one fixture builds `writes` with `BTreeMap::from` and `deletes` with `BTreeSet::from`.
-- `crates/isograph_cli/src/compile.rs`: the helper `written_paths` reads the keys of `writes`.
+`specifiers_keep_byte_order_by_local_name` does not change and passes. The first, the second and the last of the new tests fail on the code before this change, and the other three pass on it.
 
 ## Docs this doc amends
 
 These docs are idle, and each is updated when work on it starts.
 
-- `refactors/pending/sorted-selection-sets.md` writes `ReaderSelectionSet` as a `BTreeSet<ReaderSelection>` with an `alias` field, states as its property 2 that a selection written twice is one selection, and plans a text for `mental-model.md` that this doc replaces. Its changes 1 and 3 landed, and its change 2 landed without the `mental-model.md` text. It moves to `refactors/past` when change 2 of this doc lands. Open question 15.
-- `refactors/pending/execution-plan-arguments.md` writes `ReaderSelectionSet<TArguments>` as a `Vec` of selections with an `alias` field.
-- `refactors/pending/positional-arguments.md` writes today's `ReaderSelection` with an `alias` field in its section "Today". Its section 5 says that the namespace of a reader's selection set is the alias and that the error is `DuplicateResponseName`, which this doc keeps.
-- `refactors/pending/execution-plan-generation/04-execution-plan-model.md` and `10-artifact-memos.md` write `ReaderSelection` with an `alias` field, and `10-artifact-memos.md` writes the key memos as returning a `Vec`.
-- `refactors/pending/language/load-plan-generation.md` reads `selection.alias`.
-- `refactors/pending/artifact-generation.md`, `refactors/pending/artifact-set-and-types.md` and `refactors/pending/watch-mode-fixture-tests.md` write `ArtifactChanges` or the key memos with `Vec`s.
+- `refactors/pending/execution-plan-generation/05-typescript-artifacts.md`, `10-artifact-memos.md` and `04-execution-plan-model.md`, `refactors/pending/execution-plan-arguments.md` and `refactors/pending/execution-plan-runtime-types.md` write `ImportSpecifier`, `ReadonlyProperty` or `ObjectProperty`, or build an object with a `vec!` of properties.
+- `refactors/pending/execution-plan-runtime-types.md`, `refactors/pending/execution-plan-arguments.md` and `refactors/pending/execution-plan-generation/04-execution-plan-model.md` show a generated step with `kind` first.
+- `refactors/pending/execution-plan-arguments.md`, `refactors/pending/execution-plan-generation/04-execution-plan-model.md`, `10-artifact-memos.md` and `refactors/pending/language/load-plan-generation.md` write `ReaderSelection` with an `alias` field, which PR 1136 removed.
+- `refactors/pending/artifact-generation.md`, `refactors/pending/artifact-set-and-types.md`, `refactors/pending/watch-mode-fixture-tests.md` and `10-artifact-memos.md` write `ArtifactChanges` or the key memos with `Vec`s, which PR 1137 converted.
 
 ## Changes in order
 
-1. This doc. `refactors/pending/sorted-selection-sets.md` stays in `refactors/pending`, because the `mental-model.md` text of its change 2 has not landed.
-2. A `ReaderSelectionSet` is a map from alias to selection. The types, `reader_selection_set`, `reader_selection`, `ReaderSelectionSetError`, `DuplicateAliasError`, the four readers, the tests of `field_declaration.rs` and the text of `mental-model.md` change as "The namespace of a selection set" shows. No generated file changes.
-3. Collections that are sets or maps are a `BTreeSet` or a `BTreeMap`. The conversions of "Class (b), converted by change 3" are made as "Change 3 in full" shows. No generated file changes.
+1. The named members are maps. `module.rs`, `imports.rs`, `swc.rs` and the six places that build an object change as "The named members" shows, the six tests are added, and the demo is regenerated. Fourteen generated files change.
 
 ## Open questions
 
-1. Which type makes two selections under one alias unrepresentable? The options are (a) `BTreeMap<SelectionName, ReaderSelection>` with the alias as the key and no `alias` field on the value, (b) the same map with the `alias` field kept on the value, (c) today's `BTreeSet<ReaderSelection>` behind a private field, with a constructor that checks the aliases and a method that returns the selections, and (d) today's type, with validation as the only check. Under (b) a value can have a key that differs from its `alias` field, which is a second impossible state. Option (c) adds two methods, and the owner's rule is that plain data has `pub` fields and no methods that nothing needs. Under (d) a function that reads a `ReaderSelectionSet` has to know that validation ran first. Option (a) needs no method, it removes a field, and the four readers change by one binding each. This doc holds (a).
-2. What does a reader receive for a selection set with two selections under one alias? The options are (a) `Err` with a new `DuplicateAliasError { field, alias }`, whose message names the field, (b) `Err` with the message of `DuplicateResponseName`, "A field with name or alias `name` has already been defined", and (c) `Ok` with the last selection under the alias. Option (c) discards a selection without an error, and a reader then plans a field that the author did not write alone. Under (b) the diagnostic has no location and no field, so it does not say where the selections are. Under (a) the two errors have two messages for one fact, which is acceptable because they answer two readers: validation reports every occurrence with a span, and the memo reports that it has no map. This doc holds (a).
-3. Does `ReaderSelectionSetError::Unparsed` keep the `&UnparsedChunkItems` that today's error is? The options are (a) a unit variant and (b) `Unparsed(&'a UnparsedChunkItems)` with `derive_more::From`, so that `?` converts. Nothing reads the payload today, and under (b) the compiler reports the field as never read. This doc holds (a).
-4. Which error does a selection set with both an unparsed selection and a repeated alias give? The options are (a) the one that the walk reaches first in written order, and (b) `Unparsed` whenever any selection at that depth did not parse, by collecting with `every_item` before the map is built. Under (a) the `Err` of the memo depends on written order. That `Err` reaches no generated file, and validation reports both errors in either case. Option (b) allocates a `Vec` for each selection set. This doc holds (a).
-5. Do validation and `reader_selection_set` share the check for a second selection under an alias? Today each computes the alias from the parser's `Selection`, validation with its span and `reader_selection_set` without. The options are (a) two computations, as above, and (b) one function that returns the alias with its span, which both call. Option (b) is a small function with two callers. It is not needed for this change. This doc holds (a).
+The numbers are those of the first version of this doc. Questions 1 to 5 and 15 were about the changes that have landed, and question 13 is decided and is the change above. Questions 16 to 19 are new.
+
 6. What is the type of `RecordPlanKey.nested_selection_sets`? A `BTreeSet<MemoRef<ReaderSelectionSet>>` does not compile, because `MemoRef` has `Hash` and `Eq` and no `Ord` (`crates/pico/src/memo_ref.rs:11`, `:31`). If pico gave `MemoRef` an `Ord`, it would compare `derived_node_id`, which `intern_ref` computes from the hash of the value (`crates/pico/src/database.rs:473`). The set would then be in the order of the hashes and not in the order of the selection sets, and `nested_record_plan` and `text_for_hash` read the key's order to write `selectionSets` and the file name. A change to pico is also a change on `main`. The options are (a) the `pub Vec` as it is, which `to_step` fills from the `BTreeSet<&ReaderSelectionSet>` of `ToSelected`, so it is sorted by value and has no duplicates by construction, (b) `BTreeSet<ReaderSelectionSet>` by value, which is ordered by value, lets `RecordPlanKey` derive `Ord`, and lets `text_for_hash` drop its `db` parameter, at the cost that every call of `nested_record_plan(db, client, key.clone())` clones and hashes every selection set of the key where today it copies `MemoRef`s, and (c) a private `Vec` with a constructor that sorts. The owner decided on 2026-12-15 that the key is plain data with `pub` fields and no methods, which excludes (c). This doc holds (a).
 7. Is the result of `record_plan_keys` a set? It has no duplicates, and its order is the order in which the keys are first reached. That order reaches no file, because `ArtifactFiles::replace` keys the writes by path. `RecordPlanKey` has no `Ord`, for the reason in question 6. The options are (a) the `Vec` as it is, and (b) a `BTreeSet<RecordPlanKey>`, which needs option (b) of question 6. This doc holds (a), and it follows question 6.
 8. Is `ReaderSelection.arguments` a set? It is the names of the arguments that the selection passes, in written order. Validation does not report an argument that is passed twice, so the names are not unique. No generated file reads the list, because the planner returns an error for a selection that passes arguments. `refactors/pending/positional-arguments.md` makes the field a list of values in declared position in its section 2, and the order of that list is data. The options are (a) to leave the field for that doc, and (b) a `BTreeSet<ArgumentName>` now, which drops a repeated name that nothing reports. This doc holds (a).
 9. Is the result of `generate_artifacts` a map from path to text? `ArtifactFiles` already is one. The list can hold one path twice: `record_plan_file` names a record plan file by the first 8 bytes of a SHA-256, and nothing checks that two keys have two names. The options are (a) the `Vec<&(ArtifactPath, String)>` as it is, (b) `BTreeMap<&ArtifactPath, &String>`, in which a second file under one path replaces the first without an error, and (c) the map of (b) built with a check, so that two record plan keys with one file name are a `Diagnostic`. Option (c) changes the trait method `HostLanguage::generate_artifacts` and adds an error, and the artifacts are memos that return a pair. This doc holds (a), and proposes (c) as its own change.
 10. Is the result of `selectables_for_entity` a map? It has one entry for each selectable name, in name order, and it is built from a `BTreeMap<SelectableName, Vec<Selectable>>`. Its one reader, completion, iterates it and reads the name from the value (`crates/isograph_lsp/src/completion.rs:133`). The options are (a) the `Vec` as it is, and (b) `BTreeMap<SelectableName, Result<Selectable, DuplicateSelectableError>>`, as `mental-model.md` writes `NamedEntity.selectables`. Under (b) the key repeats `Selectable.name`, and no reader looks a key up, so the key is a value that nothing reads. This doc holds (a) until a reader looks a selectable up in this result by name.
-11. Is a `UnionWrapper` a set? In the model `A | null` and `null | A` are one type. `selectable_kind_of_declaration` takes the first entity that the type after `to` names (`crates/isograph_compiler/src/schema.rs:421`), so for `to A | B` the written order decides the target. `WrapperVariant` has no `Ord`. The options are (a) the `Vec` as it is, and (b) a `BTreeSet<WrapperVariant<T>>` with a derived `Ord`, which makes the target of `to B | A` the entity `A`. Option (b) changes which record plan a selection under such a field gets. This doc holds (a), and the question belongs to the design of a field that points at more than one entity.
+11. Is a `UnionWrapper` a set? In the model `A | null` and `null | A` are one type. `selectable_kind_of_declaration` takes the first entity that the type after `to` names (`crates/isograph_compiler/src/schema.rs:412`), so for `to A | B` the written order decides the target. `WrapperVariant` has no `Ord`. The options are (a) the `Vec` as it is, and (b) a `BTreeSet<WrapperVariant<T>>` with a derived `Ord`, which makes the target of `to B | A` the entity `A`. Option (b) changes which record plan a selection under such a field gets. This doc holds (a), and the question belongs to the design of a field that points at more than one entity.
 12. Is `Scope` a map? It is a list of variable names and types, and `value_errors` and `argument_value_errors` take the first entry with a name. Validation does not report a variable that is declared twice. The options are (a) the `Vec` as it is, and (b) `BTreeMap<VariableName, Option<VariableType>>`, in which the last declaration of a name replaces the first. Option (b) changes which type a variable has when it is declared twice, with no error that reports the second declaration. This doc holds (a) until a variable declared twice is a validation error.
-13. Does "in generated files everything should be as if sorted" cover the named members that the printer writes in a fixed order? `ImportClause::Named` is sorted by local name by construction (`crates/typescript_artifacts/src/imports.rs:258`). The members of an object type and the properties of an object literal are in the order of the code that builds them: `data`, `parameters`, `self` in `param_type.ts`, and `kind`, `field`, `args`, `data`, `selectedWithoutSelectionSet`, `nested` in a step. None of these orders comes from source order. The options are (a) the `Vec`s as they are, as the syntax of a TypeScript file, and (b) `BTreeMap<String, _>` for the three, which sorts the properties of every step and of every other object literal and changes every generated plan file. This doc holds (a).
 14. Does `generics_map` in `crates/resolve_position_macros` become a `BTreeMap<syn::Ident, syn::GenericArgument>`? `syn::Ident` implements `Ord`. Nothing iterates the map, so the change has no effect on the generated code. The options are (a) to leave it, because the owner's rule was stated for the compiler and the CLI, and (b) to convert it in its own change. This doc holds (a) and lists the map.
-15. When does `refactors/pending/sorted-selection-sets.md` move to `refactors/past`? Its three changes landed as PR 1130, PR 1131 and PR 1132, except the text for `mental-model.md` that its change 2 lists. The options are (a) to move it when change 2 of this doc lands, because this doc's text for the same paragraph replaces the planned one, and (b) to move it now. `AGENTS.md` says that a doc moves when we will not work on it again. This doc holds (a).
+16. What is the value of the map of a named import? The options are (a) the imported name, a `String`, so that the clause is a `BTreeMap<String, String>` from local name to imported name, (b) `Option<String>`, in which `None` says that the imported name is the local name, and (c) today's `ImportSpecifier`, with its `imported` and its `local: Option<String>`. Under (c) the key repeats the local name of the value, and a value whose local name differs from its key is a second impossible state, which is the reason PR 1136 removed `alias` from `ReaderSelection`. Under (b) `Some(name)` under the key `name` and `None` are two values for one import. Under (a) each import has one value, and the printer writes `as` when the two names differ. The cost of (a) is property 6: `{ resolver as resolver }` prints as `{ resolver }`, which imports the same binding. Under (a) the map has two `String`s with two roles, and the comment on the variant says which is which. This doc holds (a).
+17. Are the members of a union type sorted? `TypeScriptType::Union` is built in one place, as `T | null` (`crates/typescript_artifacts/src/execution_plan.rs:114`), and `TypeScriptType::Intersection` in one place, as `T & MatchesWhitespaceAndString<'...', T>` (`crates/typescript_artifacts/src/iso.rs:109`). Neither order comes from source order, and the members have no names. The options are (a) the `Vec`s as they are, and (b) a `BTreeSet<TypeScriptType>` for the union, which needs a derived `Ord` on every node of the type tree and writes `null | ExecutionPlan`, because `Keyword` is declared before `Reference`. An intersection stays a list under both, because the order of an intersection of function types decides the order of its overloads. This doc holds (a). The owner's answer names properties and named imports, and a union member is neither.
+18. Is the order of the import statements the byte order of their specifiers? Today statements from packages come before statements from relative modules, by the derived `Ord` of `ImportedModule` (`crates/typescript_artifacts/src/imports.rs:237`), and each group is in byte order. In byte order of the whole specifier, `'../../../President/record_plans/1effb0eaeb4fe834'` and `'./output_type'` come before `'@isograph/runtime'`, because `.` is before `@`, and a package whose name starts with a letter comes after both. The options are (a) today's order, and (b) byte order of the specifier, which moves the two package statements below the relative ones in every generated file that has both. The order of the statements is the order in which JavaScript loads the modules, and under both options it is a function of the specifiers and not of source order. This doc holds (a), because "packages first" is the convention that the repo's own Prettier plugin applies to hand-written files.
+19. What happens to two named imports with one local name? Today the second replaces the first in `Bindings.named` and nothing reports it, and the generated file then imports one of the two exports under the shared name. The local names are `<E>__<f>__resolver`, `<E>__entity`, `<E>__<f>__output_type`, `<E>__<f>__constructed_field` and `<E>__<f>__param`, and two keys give one name when `__` occurs in an entity name or a field name, as `field A.b__c` and `field A__b.c` do. The options are (a) today's behavior, (b) a `Diagnostic` from `statements` when an insert finds another imported name under the local name, and (c) a validation error for a name that contains `__`. Options (b) and (c) are each their own change, and (c) also covers the same collision between two artifact types and between two record plan aliases. This doc holds (a) for this change and proposes (c) as its own change.
