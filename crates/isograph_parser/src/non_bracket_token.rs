@@ -13,7 +13,6 @@ pub enum NonBracketTokenKind {
     Colon,
     Dollar,
     EndOfFile,
-    Equals,
     Exclamation,
     Identifier,
     IntegerLiteral,
@@ -102,7 +101,6 @@ impl From<IsographLangTokenKind> for SplitToken {
             IsographLangTokenKind::EndOfFile => {
                 SplitToken::NonBracket(NonBracketTokenKind::EndOfFile)
             }
-            IsographLangTokenKind::Equals => SplitToken::NonBracket(NonBracketTokenKind::Equals),
             IsographLangTokenKind::Exclamation => {
                 SplitToken::NonBracket(NonBracketTokenKind::Exclamation)
             }
@@ -156,7 +154,6 @@ impl From<NonBracketTokenKind> for IsographLangTokenKind {
             NonBracketTokenKind::Colon => IsographLangTokenKind::Colon,
             NonBracketTokenKind::Dollar => IsographLangTokenKind::Dollar,
             NonBracketTokenKind::EndOfFile => IsographLangTokenKind::EndOfFile,
-            NonBracketTokenKind::Equals => IsographLangTokenKind::Equals,
             NonBracketTokenKind::Exclamation => IsographLangTokenKind::Exclamation,
             NonBracketTokenKind::Identifier => IsographLangTokenKind::Identifier,
             NonBracketTokenKind::IntegerLiteral => IsographLangTokenKind::IntegerLiteral,

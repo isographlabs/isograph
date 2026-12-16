@@ -23,7 +23,7 @@ export const Avatar = iso(`
 `)(({ data }) => avatar(data.name));
 ```
 
-`=` is not a token after this change, so the tokenizer gives it the kind `Error`, as it does for every character outside the language. The definition does not parse, and the error is on the `=`.
+`=` is not a token after this change, so the tokenizer gives it the kind `Error`, as it does for every character outside the language. The definition parses as `$size: Int!`, the `= 32` is the leftover of its chunk, and the error is on the `=`.
 
 ```text
 // from crates/isograph_parser/src/parse_error.rs, the text of the error, produced by a prototype of this change
@@ -200,7 +200,7 @@ Nothing else in `crates/isograph_compiler` reads `default_value`. `references.rs
 ## Readers of what changes
 
 - The LSP's `lsp_type_index` in `crates/isograph_lsp/src/semantic_tokens.rs` loses `| IsographSemanticToken::Equals` from its `OPERATOR` arm.
-- Hover and completion do not change. A position on what was a default now lies in a definition that did not parse, and resolves as every unparsed chunk does.
+- Hover and completion do not change. A position on what was a default now lies in the leftover of its definition's chunk, and resolves as every leftover does.
 - The planner, the printer, the runtime, the Babel and swc transforms and the editor extensions do not read a default.
 - `docs-website/docs/design-docs/mental-model.md` changes in two places. In the code block under "Arguments", `ArgumentDefinition` loses the line `    default_value: Option<ArgumentValue>,`. The paragraph below it changes as follows.
 
@@ -223,7 +223,7 @@ No literal of `demos/construction` writes a default or declares an argument, and
 Six literals in the tests write a default, all in `crates/isograph_parser/src/parse_iso_literal.rs`, in three tests.
 
 - `defaults_parse_including_variables` (five literals) and `a_default_variable_resolves_through_variable_default` (one literal) are deleted.
-- `an_equals_without_a_default_fails_that_variable` is replaced by `an_equals_after_a_type_fails_that_variable_alone`. It parses `field Query.Foo($a: Int = 1, $b: Int) { bar }` and asserts one parse error with the text above on the `=`, that the first slot of the variable list is `Err`, and that the second slot holds the definition of `b`.
+- `an_equals_without_a_default_fails_that_variable` is replaced by `an_equals_after_a_type_is_the_leftover_of_that_variable_alone`. It parses `field Query.Foo($a: Int = 1, $b: Int) { bar }` and asserts one parse error with the text above on the `=`, that the first slot of the variable list holds the definition of `a` with `= 1` as its leftover, and that the second slot holds the definition of `b`.
 - `punctuation_and_sigils_are_their_kinds` in `crates/isograph_parser/src/tokenize.rs` tokenizes `"$@:=!,"`. The `=` leaves the input and `IsographLangTokenKind::Equals` leaves the expected kinds.
 - The test of `lsp_type_index` in `crates/isograph_lsp/src/semantic_tokens.rs` loses its `Equals` assertion.
 - No test in `crates/isograph_compiler`, `crates/isograph_lsp` or `crates/isograph_cli` writes a default, and none asserts the text of `MissingFieldArgument`. The existing tests of `MissingFieldArgument` pass unchanged, because their fields declare no default.

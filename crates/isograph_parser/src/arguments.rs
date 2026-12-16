@@ -136,7 +136,6 @@ pub struct VariableNameWrapper(pub common_lang_types::VariableName);
 pub enum NonConstantValueParent<'a> {
     Argument(Box<ArgumentPath<'a>>),
     ObjectEntry(Box<ObjectEntryPath<'a>>),
-    VariableDefault(VariableDeclarationPath<'a>),
     List(Box<ListLiteralValuePath<'a>>),
 }
 
@@ -364,7 +363,7 @@ fn parse_object_literal(cursor: &mut ItemCursor<'_>) -> Result<ObjectLiteral, Wi
     object.item.wrap_ok()
 }
 
-pub(crate) fn parse_non_constant_value(
+fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
     cursor.spanning(|cursor| {

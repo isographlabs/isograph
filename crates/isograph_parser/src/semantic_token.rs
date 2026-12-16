@@ -17,7 +17,6 @@ pub enum IsographSemanticToken {
     BooleanOrNull,
     Period,
     Colon,
-    Equals,
     Parenthesis,
     Brace,
     Content,
@@ -53,7 +52,6 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon
             | NonBracketTokenKind::Dollar
-            | NonBracketTokenKind::Equals
             | NonBracketTokenKind::Exclamation
             | NonBracketTokenKind::Identifier
             | NonBracketTokenKind::FloatLiteral

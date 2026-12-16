@@ -47,10 +47,6 @@ pub enum IsographLangTokenKind {
     #[display("end of file")]
     EndOfFile,
 
-    #[token("=")]
-    #[display("equals ('=')")]
-    Equals,
-
     #[token("!")]
     #[display("exclamation mark ('!')")]
     Exclamation,

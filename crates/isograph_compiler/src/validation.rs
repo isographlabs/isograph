@@ -62,7 +62,7 @@ pub enum ValidationError {
 pub struct DuplicateResponseName(pub SelectionName);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `${variable}` with no default, and this selection does not pass it.")]
+#[error("`{field}` declares `${variable}`, and this selection does not pass it.")]
 pub struct MissingFieldArgument {
     pub field: SelectableKey,
     pub variable: VariableName,
@@ -631,7 +631,6 @@ fn missing_field_arguments<'a>(
                 .variable_definitions
                 .iter()
                 .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .filter(|variable| variable.item.default_value.is_none())
                 .map(|variable| variable.item.name.item.0.item.0)
                 .filter(move |name| {
                     passed

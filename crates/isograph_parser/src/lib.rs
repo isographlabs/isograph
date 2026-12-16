@@ -70,9 +70,7 @@ pub use variables::{
     VariableDeclarationSlotPath,
 };
 
-pub(crate) use arguments::{
-    consume_argument_list, parse_name_colon, parse_non_constant_value, parse_variable_name,
-};
+pub(crate) use arguments::{consume_argument_list, parse_name_colon, parse_variable_name};
 #[cfg(test)]
 pub(crate) use chunk::chunk_level;
 pub(crate) use chunk::{chunk, parse_one_chunk, parse_stream, record_leftover_chunk};

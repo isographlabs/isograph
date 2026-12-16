@@ -252,7 +252,6 @@ A selectable has argument definitions. A selection passes arguments to a selecta
 struct ArgumentDefinition {
     name: ArgumentName,
     type_: Wrapper,
-    default_value: Option<ArgumentValue>,
 }
 
 struct Argument {
@@ -286,7 +285,7 @@ struct Directive {
 }
 ```
 
-An argument definition is a name, a type, and an optional default. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax. `$id: ID! = "x"` has a default.
+An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it as `$name: Type`: `field Query.HomePage($id: ID!)` defines `id` of type `ID`. The `$` is syntax. A selection passes every argument that the selectable defines.
 
 An argument is a `name: value` pair. The names are argument definitions of the selectable or directive being applied. A value is a variable or a literal. A variable names an argument of the enclosing selectable declaration.
 

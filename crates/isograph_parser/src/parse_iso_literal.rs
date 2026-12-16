@@ -365,13 +365,13 @@ mod tests {
     use super::*;
     use crate::{
         ArgumentListParent, AstError, BracketError, BracketKind, ChunkContentItemParent,
-        DECLARATION_KEYWORD, Expectation, Found, IntegerValue, IsographDirectiveNameWrapper,
+        DECLARATION_KEYWORD, Expectation, Found, IsographDirectiveNameWrapper,
         IsographFieldDirectiveListParent, IsographResolutionNode, NamedTypeAnnotation,
-        NonBracketTokenKind, NonConstantValue, NonConstantValueParent, NullTypeAnnotation,
-        ObjectEntry, OpenBracket, ParseError, Selection, SelectionNameWrapper, SelectionSet,
-        SelectionSetParent, Slot, TypeAnnotation, TypeAnnotationParent, UnionTypeAnnotation,
-        UnionVariant, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration,
-        VariableDeclarationList, VariableDeclarationOrUsageParent, VariableNameWrapper,
+        NonBracketTokenKind, NullTypeAnnotation, OpenBracket, ParseError, Selection,
+        SelectionNameWrapper, SelectionSet, SelectionSetParent, Slot, TypeAnnotation,
+        TypeAnnotationParent, UnionTypeAnnotation, UnionVariant, UnparsedChunkItems,
+        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        VariableDeclarationOrUsageParent, VariableNameWrapper,
         assert_semantic_tokens::assert_semantic_tokens, chunk, match_brackets,
         parsed_items::span_of, tokenize,
     };
@@ -503,16 +503,6 @@ mod tests {
     ) -> &VariableDeclaration {
         slot.as_ref()
             .expect("the fixture's variable declaration parses")
-            .item
-            .item
-            .reference()
-    }
-
-    fn as_entry(
-        slot: &Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>,
-    ) -> &ObjectEntry {
-        slot.as_ref()
-            .expect("the fixture's object entry parses")
             .item
             .item
             .reference()
@@ -3667,278 +3657,6 @@ mod tests {
     }
 
     #[test]
-    fn defaults_parse_including_variables() {
-        let text = "field Query.Foo($limit: Int = 10) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "limit"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Integer, "10"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        let default = declared
-            .default_value
-            .as_ref()
-            .expect("the fixture declares a default");
-        assert!(matches!(
-            default.item,
-            NonConstantValue::Integer(IntegerValue(10))
-        ));
-
-        let shallow = "field Query.Foo($limit: Int = $other) { bar }";
-        let (parse, errors) = parsed(
-            shallow,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "limit"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "other"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        let default = declared
-            .default_value
-            .as_ref()
-            .expect("the fixture declares a default");
-        assert!(matches!(default.item, NonConstantValue::Variable(_)));
-
-        let list = "field Query.Foo($ids: [ID!] = [1, $x]) { bar }";
-        let (parse, errors) = parsed(
-            list,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "ids"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Bracket, "["),
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "x"),
-                (IsographSemanticToken::Bracket, "]"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        let default = declared
-            .default_value
-            .as_ref()
-            .expect("the fixture declares a list default");
-        match default.item.reference() {
-            NonConstantValue::List(list) => {
-                assert_eq!(list.0.len(), 2);
-                assert!(matches!(
-                    list.0[0]
-                        .item
-                        .as_ref()
-                        .expect("the fixture's first element parsed")
-                        .item
-                        .item
-                        .value
-                        .item,
-                    NonConstantValue::Integer(IntegerValue(1))
-                ));
-                assert!(matches!(
-                    list.0[1]
-                        .item
-                        .as_ref()
-                        .expect("the fixture's second element parsed")
-                        .item
-                        .item
-                        .value
-                        .item,
-                    NonConstantValue::Variable(_)
-                ));
-            }
-            value => panic!("expected a list default, got {value:?}"),
-        }
-
-        let deep = "field Query.Foo($input: Input = { pet: $pet }) { bar }";
-        let (parse, errors) = parsed(
-            deep,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "input"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Input"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::ObjectKey, "pet"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "pet"),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        let default = declared
-            .default_value
-            .as_ref()
-            .expect("the fixture declares a default");
-        match default.item.reference() {
-            NonConstantValue::Object(object) => {
-                let entry = as_entry(object.0[0].item.reference());
-                assert!(matches!(entry.value.item, NonConstantValue::Variable(_)));
-            }
-            value => panic!("expected an object default, got {value:?}"),
-        }
-
-        let cross = "field Query.Foo($foo: String = \"foo\", $bar: Input = { foo: $foo }) { baz }";
-        let (parse, errors) = parsed(
-            cross,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "foo"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "String"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::String, "\"foo\""),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "bar"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Input"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::ObjectKey, "foo"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "foo"),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "baz"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let variables = variables_of(parse.reference());
-        assert_eq!(variables.item.0.len(), 2);
-        let bar = as_declared(variables.item.0[1].item.reference());
-        match bar
-            .default_value
-            .as_ref()
-            .expect("bar has a default")
-            .item
-            .reference()
-        {
-            NonConstantValue::Object(object) => {
-                let entry = as_entry(object.0[0].item.reference());
-                assert!(matches!(entry.value.item, NonConstantValue::Variable(_)));
-            }
-            value => panic!("expected an object default, got {value:?}"),
-        }
-    }
-
-    #[test]
-    fn a_default_variable_resolves_through_variable_default() {
-        let text = "field Query.Foo($limit: Int = $other) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "limit"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
-                (IsographSemanticToken::Equals, "="),
-                (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "other"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        match parse.resolve((), span_of(text, "other")) {
-            IsographResolutionNode::VariableNameWrapper(name) => match name.parent.parent {
-                VariableDeclarationOrUsageParent::Usage(variable_use) => {
-                    match variable_use.parent {
-                        NonConstantValueParent::VariableDefault(declaration) => {
-                            assert_eq!(declaration.inner.name.location, span_of(text, "$limit"));
-                        }
-                        parent => panic!("expected VariableDefault, got {parent:?}"),
-                    }
-                }
-                parent => panic!("expected Usage, got {parent:?}"),
-            },
-            node => panic!("expected the variable name leaf, got {node:?}"),
-        }
-        let use_dollar = Span::new(
-            span_of(text, "$other").start,
-            span_of(text, "$other").start + 1,
-        );
-        match parse.resolve((), use_dollar) {
-            IsographResolutionNode::VariableDeclarationOrUsage(node) => {
-                assert!(matches!(
-                    node.parent,
-                    VariableDeclarationOrUsageParent::Usage(_)
-                ));
-            }
-            node => panic!("expected VariableDeclarationOrUsage, got {node:?}"),
-        }
-    }
-
-    #[test]
     fn each_malformed_variable_declaration_degrades_alone() {
         let text = "field Query.Foo($a Int, $b: , id: ID, $c: Float) { bar }";
         let (parse, errors) = parsed(
@@ -4434,8 +4152,8 @@ mod tests {
     }
 
     #[test]
-    fn an_equals_without_a_default_fails_that_variable() {
-        let text = "field Query.Foo($id: ID =) { bar }";
+    fn an_equals_after_a_type_is_the_leftover_of_that_variable_alone() {
+        let text = "field Query.Foo($a: Int = 1, $b: Int) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4445,24 +4163,48 @@ mod tests {
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Variable, "$"),
-                (IsographSemanticToken::Variable, "id"),
+                (IsographSemanticToken::Variable, "a"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Equals, "="),
+                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (IsographSemanticToken::Error, "="),
+                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Variable, "$"),
+                (IsographSemanticToken::Variable, "b"),
+                (IsographSemanticToken::Colon, ":"),
+                (IsographSemanticToken::GraphQLTypeName, "Int"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "bar"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        as_selectable(parse.reference());
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| (error.item.to_string(), error.location))
+                .collect::<Vec<_>>(),
+            (
+                "Expected a comma, a line break, or ')', found error.".to_owned(),
+                span_of(text, "=")
+            )
+                .wrap_vec()
+        );
         let variables = variables_of(parse.reference());
-        assert!(variables.item.0[0].item.is_err());
-        let eq_end = span_of(text, "=").end;
-        assert!(errors.iter().any(|error| {
-            error.item == expected(Expectation::Value, Found::EndOfChunk)
-                && error.location == Span::new(eq_end, eq_end)
-        }));
+        let first = variables.item.0[0]
+            .item
+            .as_ref()
+            .expect("the fixture's first definition parses");
+        assert_eq!(first.item.item.name.location, span_of(text, "$a"));
+        assert_eq!(
+            first.extra.as_ref().map(|extra| extra.location),
+            span_of(text, "= 1").wrap_some()
+        );
+        assert_eq!(
+            as_declared(variables.item.0[1].item.reference())
+                .name
+                .location,
+            span_of(text, "$b")
+        );
     }
 
     #[test]
