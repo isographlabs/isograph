@@ -36,8 +36,9 @@ impl ClientIdSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder(pub std::path::PathBuf);
 
-/// The files under the artifact folder and their text. At boot the daemon reads them from
-/// disk, and after each write they are the files that the daemon last wrote.
+/// The files under the artifact folder and their text. At boot the daemon reads
+/// them from disk, and after each write they are the files that the daemon last
+/// wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
@@ -48,8 +49,8 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub(crate) diagnostics_debounce: Option<freddie_timer::TimerGuard>,
     pub(crate) compile_debounce: Option<freddie_timer::TimerGuard>,
     client_ids: ClientIdSource,
-    /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the compiler reads only the
-    /// files on disk.
+    /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
+    /// compiler reads only the files on disk.
     compiler_client: ClientId,
     /// `None` when the config has no `output_directory`.
     pub(crate) artifact_folder: Option<ArtifactFolder>,
@@ -1519,8 +1520,8 @@ mod tests {
         );
     }
 
-    /// Client 1 opens `buffer` over a disk file that has no literals. Returns `buffer` with the
-    /// edits of `request` applied.
+    /// Client 1 opens `buffer` over a disk file that has no literals. Returns
+    /// `buffer` with the edits of `request` applied.
     fn buffer_after_edits(
         buffer: &str,
         request: fn(
@@ -1711,7 +1712,8 @@ mod tests {
         line[..byte].encode_utf16().count() as u32
     }
 
-    /// Returns client 1's hover at `line:character` of `src/x.ts`, whose text on disk is `text`.
+    /// Returns client 1's hover at `line:character` of `src/x.ts`, whose text
+    /// on disk is `text`.
     fn disk_hover(text: &str, line: u32, character: u32) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
@@ -1723,8 +1725,8 @@ mod tests {
         disk_hover(text, line, character).map(markup_value)
     }
 
-    /// Returns the range of client 1's hover at `line:character` of `src/x.ts`, whose text on
-    /// disk is `text`.
+    /// Returns the range of client 1's hover at `line:character` of `src/x.ts`,
+    /// whose text on disk is `text`.
     fn hover_range_on_disk(
         text: &str,
         line: u32,
@@ -1884,8 +1886,9 @@ mod tests {
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
-    /// Returns each one-line fixture with the UTF-16 column of every entity, selectable and
-    /// selection name in it that no declaration in the fixture defines.
+    /// Returns each one-line fixture with the UTF-16 column of every entity,
+    /// selectable and selection name in it that no declaration in the fixture
+    /// defines.
     fn undeclared_schema_name_positions() -> impl Iterator<Item = (&'static str, u32)> {
         [
             (DECLARED, column(DECLARED, "Pet")),
@@ -1924,8 +1927,8 @@ mod tests {
         );
     }
 
-    /// Returns client 1's `textDocument/definition` result at `line:character` of `src/x.ts`,
-    /// whose text on disk is `text`.
+    /// Returns client 1's `textDocument/definition` result at `line:character`
+    /// of `src/x.ts`, whose text on disk is `text`.
     fn definition_on_disk(text: &str, line: u32, character: u32) -> serde_json::Value {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
@@ -2162,8 +2165,8 @@ mod tests {
         )
     }
 
-    /// Returns client 1's hover at the `nth` `needle` after `after`, with `text` opened as an
-    /// editor buffer.
+    /// Returns client 1's hover at the `nth` `needle` after `after`, with
+    /// `text` opened as an editor buffer.
     fn buffer_hover(text: &str, after: &str, needle: &str, nth: usize) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         let one = live_client(&mut state);
@@ -2382,8 +2385,8 @@ mod tests {
         text_highlight(line, start, start + needle.encode_utf16().count() as u32)
     }
 
-    /// Returns client 1's highlights at `line:character` of `src/x.ts`, whose text on disk is
-    /// `text`.
+    /// Returns client 1's highlights at `line:character` of `src/x.ts`, whose
+    /// text on disk is `text`.
     fn highlights_on_disk(
         text: &str,
         line: u32,
@@ -3065,7 +3068,8 @@ mod tests {
         handle(state, IsographEvent::Timer(only_timer(effects).event))
     }
 
-    /// Performs every effect and returns every notification that `rx` received, keyed by URI.
+    /// Performs every effect and returns every notification that `rx` received,
+    /// keyed by URI.
     fn published(
         effects: Vec<IsographEffect>,
         rx: &crossbeam::channel::Receiver<lsp_server::Message>,
@@ -3700,7 +3704,8 @@ mod tests {
         )
     }
 
-    /// A location as `(uri, start line, start character, end line, end character)`.
+    /// A location as
+    /// `(uri, start line, start character, end line, end character)`.
     type LocationKey = (String, u32, u32, u32, u32);
 
     fn sorted_locations(result: serde_json::Value) -> Vec<LocationKey> {

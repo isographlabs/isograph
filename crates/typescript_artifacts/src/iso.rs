@@ -35,8 +35,9 @@ where
     printed(iso_module(db, client)?)
 }
 
-/// The module `iso.ts` declares one overload of `iso` for each `entity` literal, `field`
-/// literal and entrypoint, followed by an implementation that throws.
+/// The module `iso.ts` declares one overload of `iso` for each `entity`
+/// literal, `field` literal and entrypoint, followed by an implementation that
+/// throws.
 pub(crate) fn iso_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -164,8 +165,9 @@ fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -
 }
 
 /// This order matches upstream's `sort_field_name`.
-/// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal that starts with
-/// `field User.bestFriend`, so the overload for `field User.bestFriendId` must come first.
+/// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal
+/// that starts with `field User.bestFriend`, so the overload for
+/// `field User.bestFriendId` must come first.
 fn overload_order(a: &str, b: &str) -> Ordering {
     if a.starts_with(b) || b.starts_with(a) {
         b.len().cmp(&a.len())

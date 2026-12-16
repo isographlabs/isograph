@@ -63,8 +63,8 @@ impl<'a> TokenText<'a> {
     }
 }
 
-/// Records `token` at `closing` when dropped, so that the closing bracket is recorded on every
-/// exit from the parse function.
+/// Records `token` at `closing` when dropped, so that the closing bracket is
+/// recorded on every exit from the parse function.
 struct RecordGroupClose<'c, 'a> {
     cursor: &'c mut ItemCursor<'a>,
     closing: Span,

@@ -23,8 +23,8 @@ use crate::{
     UnionTypeDefinition, UnionTypeExtension,
 };
 
-/// The top-level definitions and extensions of one schema file, in source order. Each one
-/// parses or fails independently of the others.
+/// The top-level definitions and extensions of one schema file, in source
+/// order. Each one parses or fails independently of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedSchema {
     pub definitions:
@@ -44,8 +44,8 @@ pub fn parse_schema(text: &str) -> ParsedSchema {
     }
 }
 
-/// The span that wraps a `DefinitionError` runs from the first token of the definition to
-/// the last token that recovery skipped.
+/// The span that wraps a `DefinitionError` runs from the first token of the
+/// definition to the last token that recovery skipped.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DefinitionError {
     pub name: Option<DefinitionName>,
@@ -731,7 +731,8 @@ fn parse_argument(
     })
 }
 
-/// Parses `open item+ close`, or returns no items when the next token is not `open`.
+/// Parses `open item+ close`, or returns no items when the next token is not
+/// `open`.
 fn parse_optional_nonempty_group<T>(
     cursor: &mut TokenCursor<'_>,
     open: GraphQLTokenKind,
@@ -798,7 +799,8 @@ mod tests {
         TypeSystemDefinitionOrExtension, TypeSystemExtension, UnionTypeDefinition,
     };
 
-    /// Skips the description, if `text` has one, and the keyword, then runs `parse`.
+    /// Skips the description, if `text` has one, and the keyword, then runs
+    /// `parse`.
     fn after_keyword<T>(
         text: &str,
         parse: impl FnOnce(
@@ -1589,7 +1591,8 @@ mod tests {
         assert_eq!(definition.name.location, span_of(text, "type"));
     }
 
-    /// Skips the `extend` keyword, then runs `parse_type_system_extension` on the rest of `text`.
+    /// Skips the `extend` keyword, then runs `parse_type_system_extension` on
+    /// the rest of `text`.
     fn after_extend(text: &str) -> Result<TypeSystemExtension, DefinitionError> {
         with_cursor(text, |cursor| {
             cursor.advance();
@@ -1826,8 +1829,8 @@ mod tests {
         }
     }
 
-    /// Returns the declared name of each entry, inside `Ok` when the entry parsed and inside
-    /// `Err` when it failed.
+    /// Returns the declared name of each entry, inside `Ok` when the entry
+    /// parsed and inside `Err` when it failed.
     fn outline(text: &str) -> Vec<Result<Option<DefinitionName>, Option<DefinitionName>>> {
         entries(text)
             .iter()

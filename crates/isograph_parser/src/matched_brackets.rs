@@ -10,7 +10,8 @@ use crate::{
     IsographResolutionNode, NonBracketTokenKind, SplitToken,
 };
 
-/// The items of one level, which is the whole literal or the interior of a group.
+/// The items of one level, which is the whole literal or the interior of a
+/// group.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 
@@ -50,8 +51,8 @@ pub enum BracketError {
     UnmatchedClose(WithSpan<CloseBracket>),
 }
 
-/// Drops the line breaks at the start of a closed group's interior. They are insignificant
-/// whitespace, like the spaces that the tokenizer skips.
+/// Drops the line breaks at the start of a closed group's interior. They are
+/// insignificant whitespace, like the spaces that the tokenizer skips.
 fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
     let captured = items
         .iter()
@@ -65,17 +66,18 @@ fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
     items.drain(..captured);
 }
 
-/// The root's span covers the whole literal, including leading and trailing whitespace. The
-/// tokens do not record that whitespace, so the length is a parameter.
+/// The root's span covers the whole literal, including leading and trailing
+/// whitespace. The tokens do not record that whitespace, so the length is a
+/// parameter.
 pub(crate) fn match_brackets(
     tokens: impl Iterator<Item = WithSpan<IsographLangTokenKind>>,
     literal_length: u32,
 ) -> (WithSpan<MatchedBrackets>, Vec<BracketError>) {
     let mut tokens = tokens.safe_peekable();
-    // The kinds of the groups that enclose the current level, innermost last. A close
-    // bracket that does not match the innermost group is unmatched only when no enclosing
-    // group has its kind. In `foo { bar ) }`, the `)` is unmatched and the `}` closes the
-    // brace group.
+    // The kinds of the groups that enclose the current level, innermost last. A
+    // close bracket that does not match the innermost group is unmatched only
+    // when no enclosing group has its kind. In `foo { bar ) }`, the `)` is
+    // unmatched and the `}` closes the brace group.
     let mut enclosing_stack = Stack::new();
     let mut errors = Vec::new();
     let items = parse_bracket_items(&mut tokens, &mut enclosing_stack, &mut |e| errors.push(e));
@@ -94,9 +96,9 @@ enum ParsedGroup {
     Unclosed,
 }
 
-/// After the first unmatched bracket in a level, the level is `Cut`. The matcher still
-/// consumes the rest of the level's tokens and reports their errors, but they produce no
-/// items.
+/// After the first unmatched bracket in a level, the level is `Cut`. The
+/// matcher still consumes the rest of the level's tokens and reports their
+/// errors, but they produce no items.
 enum Emission {
     Emitting,
     Cut,
@@ -134,9 +136,10 @@ fn parse_bracket_items(
             }
             SplitToken::Bracket(BracketToken::Close(kind)) => {
                 if enclosing_stack.all().contains(kind.reference()) {
-                    // An enclosing group has this close bracket's kind. Dropping the peek
-                    // leaves the close bracket for that group, and every group in between
-                    // reports that it is unclosed.
+                    // An enclosing group has this close bracket's kind.
+                    // Dropping the peek leaves the close bracket for that
+                    // group, and every group in between reports that it is
+                    // unclosed.
                     break;
                 }
                 let token = peek.commit();
@@ -150,9 +153,9 @@ fn parse_bracket_items(
     items
 }
 
-/// Parses a group after its opening bracket has been consumed. At a close bracket of an
-/// enclosing group's kind, or at the end of the tokens, the group is unclosed. It reports an
-/// error and produces no items.
+/// Parses a group after its opening bracket has been consumed. At a close
+/// bracket of an enclosing group's kind, or at the end of the tokens, the group
+/// is unclosed. It reports an error and produces no items.
 fn parse_bracketed(
     tokens: &mut SafePeekable<impl Iterator<Item = WithSpan<IsographLangTokenKind>>>,
     enclosing_stack: &mut Stack<BracketKind>,

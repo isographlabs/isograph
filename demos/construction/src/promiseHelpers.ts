@@ -1,5 +1,6 @@
-// The PromiseWrapper helpers the fields use, the `mergedSelectionSet` and `readerSelectionSet` functions of the value
-// types the fields lead to their records through, and a fake fetch. They depend on PromiseWrapper, not on
+// The PromiseWrapper helpers the fields use, the `mergedSelectionSet` and
+// `readerSelectionSet` functions of the value types the fields lead to their
+// records through, and a fake fetch. They depend on PromiseWrapper, not on
 // executeEntrypoint: the runtime knows nothing about time.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import {
@@ -11,8 +12,9 @@ import {
 import { log } from './log';
 
 /**
- * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it starts nothing and owns nothing, so it has
- * no cleanup. A wrapper that already resolved maps to a resolved wrapper, so reading it does not suspend.
+ * A wrapper that settles as `wrapper` does, with `f` of its value. Pure: it
+ * starts nothing and owns nothing, so it has no cleanup. A wrapper that already
+ * resolved maps to a resolved wrapper, so reading it does not suspend.
  */
 export function mapPromiseWrapper<T, U>(
   wrapper: PromiseWrapper<T>,
@@ -32,9 +34,10 @@ export function mapPromiseWrapper<T, U>(
 const noop = (): void => {};
 
 /**
- * The `mergedSelectionSet` function of a field that leads to one record through a wrapper, where the record can be
- * null. The fields on the record are constructed when the wrapper resolves. The cleanup disposes them, and disposes
- * them on arrival when the record arrives after the cleanup ran.
+ * The `mergedSelectionSet` function of a field that leads to one record through
+ * a wrapper, where the record can be null. The fields on the record are
+ * constructed when the wrapper resolves. The cleanup disposes them, and
+ * disposes them on arrival when the record arrives after the cleanup ran.
  */
 export const mergedSelectionSetOfNullablePromiseWrapper =
   <R>(wrapper: PromiseWrapper<R | null>) =>
@@ -50,8 +53,8 @@ export const mergedSelectionSetOfNullablePromiseWrapper =
     );
 
 /**
- * The `readerSelectionSet` function of such a field. A reader gets a wrapper of its object, or of null when the record
- * is null.
+ * The `readerSelectionSet` function of such a field. A reader gets a wrapper of
+ * its object, or of null when the record is null.
  */
 export const readerSelectionSetOfNullablePromiseWrapper = <C, T extends object>(
   constructed: PromiseWrapper<C | null>,
@@ -62,8 +65,8 @@ export const readerSelectionSetOfNullablePromiseWrapper = <C, T extends object>(
   );
 
 /**
- * The `mergedSelectionSet` function of a field that leads to a list of records, each through a wrapper of its own,
- * where a record can be null.
+ * The `mergedSelectionSet` function of a field that leads to a list of records,
+ * each through a wrapper of its own, where a record can be null.
  */
 export const mergedSelectionSetOfListOfNullablePromiseWrappers =
   <R>(list: ReadonlyArray<PromiseWrapper<R | null>>) =>
@@ -77,8 +80,8 @@ export const mergedSelectionSetOfListOfNullablePromiseWrappers =
     );
 
 /**
- * The `readerSelectionSet` function of such a field. A reader gets a list with one wrapper per record, of its object or
- * of null.
+ * The `readerSelectionSet` function of such a field. A reader gets a list with
+ * one wrapper per record, of its object or of null.
  */
 export const readerSelectionSetOfListOfNullablePromiseWrappers = <
   C,
@@ -145,9 +148,11 @@ function respond(url: string): FakeUser | null {
 }
 
 /**
- * Starts a fake request named `name` now. The wrapper resolves with `answer()` after a random delay, or rejects with what
- * `answer` throws. The log shows when each request starts and ends, so the request waterfall shows up in it. The
- * cleanup cancels the request if it has not ended; the wrapper of a cancelled request never settles.
+ * Starts a fake request named `name` now. The wrapper resolves with `answer()`
+ * after a random delay, or rejects with what `answer` throws. The log shows
+ * when each request starts and ends, so the request waterfall shows up in it.
+ * The cleanup cancels the request if it has not ended; the wrapper of a
+ * cancelled request never settles.
  */
 function fakeRequest<T>(
   name: string,
@@ -182,8 +187,9 @@ function fakeRequest<T>(
 }
 
 /**
- * A fake fetch. It starts the request now and answers from an in-memory table after a random delay. The cleanup cancels the
- * request if it has not ended; the wrapper of a cancelled request never settles.
+ * A fake fetch. It starts the request now and answers from an in-memory table
+ * after a random delay. The cleanup cancels the request if it has not ended;
+ * the wrapper of a cancelled request never settles.
  */
 export function fetchDisposable<T>(
   url: string,

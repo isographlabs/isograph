@@ -15,8 +15,8 @@ pub enum NonNullVariableType {
     List(Box<VariableType>),
 }
 
-/// `T` is non-null and `T | null` is nullable. Returns `None` when a list's inner type did not
-/// parse, or when a union is not one type and `null`.
+/// `T` is non-null and `T | null` is nullable. Returns `None` when a list's
+/// inner type did not parse, or when a union is not one type and `null`.
 pub(crate) fn variable_type(annotation: &WithSpan<TypeAnnotation>) -> Option<VariableType> {
     match annotation.item.reference() {
         TypeAnnotation::Named(named) => {

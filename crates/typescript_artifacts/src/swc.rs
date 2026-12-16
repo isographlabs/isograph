@@ -298,8 +298,8 @@ fn declared_const(declared: &DeclaredConst) -> Decl {
     )
 }
 
-/// The declaration prints as `function <name><type_params>(<params>): <type>` followed by
-/// `body`, or followed by `;` when `body` is `None`.
+/// The declaration prints as `function <name><type_params>(<params>): <type>`
+/// followed by `body`, or followed by `;` when `body` is `None`.
 fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
     FnDecl {
         ident: ident(signature.name.as_str()),

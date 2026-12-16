@@ -205,8 +205,8 @@ pub enum TypeExtension {
     InputObject(InputObjectTypeExtension),
 }
 
-/// Spec 3.6.3 `ObjectTypeExtension`. At least one of `interfaces`, `directives`, `fields`
-/// is non-empty.
+/// Spec 3.6.3 `ObjectTypeExtension`. At least one of `interfaces`,
+/// `directives`, `fields` is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectTypeExtension {
     pub name: WithSpan<EntityNameWrapper>,
@@ -215,8 +215,8 @@ pub struct ObjectTypeExtension {
     pub fields: Vec<WithSpan<FieldDefinition>>,
 }
 
-/// Spec 3.7.1 `InterfaceTypeExtension`. At least one of `interfaces`, `directives`,
-/// `fields` is non-empty.
+/// Spec 3.7.1 `InterfaceTypeExtension`. At least one of `interfaces`,
+/// `directives`, `fields` is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InterfaceTypeExtension {
     pub name: WithSpan<EntityNameWrapper>,
@@ -232,8 +232,8 @@ pub struct ScalarTypeExtension {
     pub directives: NonEmpty<WithSpan<Directive>>,
 }
 
-/// Spec 3.8.1 `UnionTypeExtension`. At least one of `directives`, `member_types` is
-/// non-empty.
+/// Spec 3.8.1 `UnionTypeExtension`. At least one of `directives`,
+/// `member_types` is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnionTypeExtension {
     pub name: WithSpan<EntityNameWrapper>,
@@ -241,7 +241,8 @@ pub struct UnionTypeExtension {
     pub member_types: Vec<WithSpan<EntityNameWrapper>>,
 }
 
-/// Spec 3.9.1 `EnumTypeExtension`. At least one of `directives`, `values` is non-empty.
+/// Spec 3.9.1 `EnumTypeExtension`. At least one of `directives`, `values` is
+/// non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnumTypeExtension {
     pub name: WithSpan<EntityNameWrapper>,
@@ -249,8 +250,8 @@ pub struct EnumTypeExtension {
     pub values: Vec<WithSpan<EnumValueDefinition>>,
 }
 
-/// Spec 3.10.2 `InputObjectTypeExtension`. At least one of `directives`, `fields` is
-/// non-empty.
+/// Spec 3.10.2 `InputObjectTypeExtension`. At least one of `directives`,
+/// `fields` is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputObjectTypeExtension {
     pub name: WithSpan<EntityNameWrapper>,
@@ -258,16 +259,16 @@ pub struct InputObjectTypeExtension {
     pub fields: Vec<WithSpan<InputValueDefinition>>,
 }
 
-/// Spec 3.3.2 `SchemaExtension`. At least one of `directives`, `root_operation_types` is
-/// non-empty.
+/// Spec 3.3.2 `SchemaExtension`. At least one of `directives`,
+/// `root_operation_types` is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SchemaExtension {
     pub directives: Vec<WithSpan<Directive>>,
     pub root_operation_types: Vec<WithSpan<RootOperationTypeDefinition>>,
 }
 
-/// Spec 2.13 `Directive[Const] : @ Name Arguments[Const]?`. The span runs from `@` through
-/// the arguments.
+/// Spec 2.13 `Directive[Const] : @ Name Arguments[Const]?`. The span runs from
+/// `@` through the arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Directive {
     pub name: WithSpan<DirectiveNameWrapper>,

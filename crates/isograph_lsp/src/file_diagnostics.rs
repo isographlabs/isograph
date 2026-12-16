@@ -229,9 +229,9 @@ mod validation_tests {
         db
     }
 
-    /// Returns each validation error of `src/a.ts`, whose text is `contents`, and the text that
-    /// the error's span covers. The database also holds `OWNER` in `src/Owner.ts` and the files
-    /// in `others`.
+    /// Returns each validation error of `src/a.ts`, whose text is `contents`,
+    /// and the text that the error's span covers. The database also holds
+    /// `OWNER` in `src/Owner.ts` and the files in `others`.
     fn errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(ValidationError, String)> {
         let db = db_with(
             &[
@@ -243,8 +243,8 @@ mod validation_tests {
         errors_of(&db, "src/a.ts", contents)
     }
 
-    /// Returns each validation error of `file`, whose text is `contents`, and the text that the
-    /// error's span covers.
+    /// Returns each validation error of `file`, whose text is `contents`, and
+    /// the text that the error's span covers.
     fn errors_of(
         db: &IsographDb<TestProfile>,
         file: &str,
@@ -419,8 +419,9 @@ mod validation_tests {
         "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
     );
 
-    /// Returns the validation errors of `field Owner.x($n: Int!, $maybe: Int, $s: String!)`
-    /// with the selection set `body`, in a database that also holds `ARGUMENT_FIELDS`.
+    /// Returns the validation errors of
+    /// `field Owner.x($n: Int!, $maybe: Int, $s: String!)` with the selection
+    /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
     fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
         errors_in(
             format!("iso(`field Owner.x($n: Int!, $maybe: Int, $s: String!) {{ {body} }}`)")

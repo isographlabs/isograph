@@ -28,9 +28,10 @@ mod watch;
 mod write_artifacts;
 
 pub fn run<TProfile: CompilationProfile>() -> ExitCode {
-    // The arguments are parsed first, so `--help` prints and a bad flag exits before the lock
-    // is taken. The matches are kept next to the parsed `Cli` because `run_lifecycle_verb` reads
-    // the arguments as written from the matches and forwards them to the daemon that it spawns.
+    // The arguments are parsed first, so `--help` prints and a bad flag exits
+    // before the lock is taken. The matches are kept next to the parsed `Cli`
+    // because `run_lifecycle_verb` reads the arguments as written from the
+    // matches and forwards them to the daemon that it spawns.
     let matches = Cli::<TProfile>::command().get_matches();
     let cli = Cli::<TProfile>::from_arg_matches(matches.reference())
         .expect("the derived type matches the command it derived");
@@ -67,7 +68,8 @@ enum CliVerb<TProfile: CompilationProfile> {
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
 
-    /// Encode one IsographEvent as an LSP notification to the running daemon. Not for typing: tests and CI.
+    /// Encode one IsographEvent as an LSP notification to the running daemon.
+    /// Not for typing: tests and CI.
     #[command(hide = true)]
     Send(SendArgs),
 
@@ -100,8 +102,8 @@ struct SendArgs {
 
 #[derive(clap::Args, Debug)]
 struct ConfigFlag {
-    /// Path to the isograph config. When absent, the nearest isograph.config.json, .js, or .ts
-    /// at or above the current directory.
+    /// Path to the isograph config. When absent, the nearest
+    /// isograph.config.json, .js, or .ts at or above the current directory.
     #[arg(long)]
     pub config: Option<std::path::PathBuf>,
 }
@@ -114,7 +116,8 @@ enum Filesystem {
 
 #[derive(clap::Args, Debug)]
 struct IsographArgs {
-    /// How filesystem facts arrive. `watch` observes the OS. `injected` only accepts events.
+    /// How filesystem facts arrive. `watch` observes the OS. `injected` only
+    /// accepts events.
     #[arg(long, value_enum, default_value_t = Filesystem::Watch)]
     pub filesystem: Filesystem,
 }

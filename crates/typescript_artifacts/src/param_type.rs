@@ -33,8 +33,8 @@ where
     )?)
 }
 
-/// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that the field's function
-/// receives.
+/// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that
+/// the field's function receives.
 pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

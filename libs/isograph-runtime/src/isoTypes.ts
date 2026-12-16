@@ -11,8 +11,9 @@ export type MatchesWhitespaceAndString<TString extends string, T> =
   Whitespace<T> extends `${TString}${string}` ? T : never;
 
 /**
- * The type of `iso` for a field declared with `to`. `TRecord` is the backing type of the entity that the field points
- * to. The return types of the three functions are inferred from the field's function.
+ * The type of `iso` for a field declared with `to`. `TRecord` is the backing
+ * type of the entity that the field points to. The return types of the three
+ * functions are inferred from the field's function.
  */
 export type IdentityWithInputTo<TInput, TRecord> = <
   TConstructedField extends ConstructedField<TRecord>,
@@ -27,27 +28,39 @@ export type DisposableIdentityWithInputTo<TInput, TRecord> = <
   field: (input: TInput) => ItemCleanupPair<TConstructedField>,
 ) => (input: TInput) => ItemCleanupPair<TConstructedField>;
 
-/** The type of `iso` for a field declared without `to`. The type of the field's value is inferred from its function. */
+/**
+ * The type of `iso` for a field declared without `to`. The type of the field's
+ * value is inferred from its function.
+ */
 export type IdentityWithInput<TInput> = <TValue>(
   field: (input: TInput) => TValue,
 ) => (input: TInput) => TValue;
 
-/** The type of `iso` for a field declared without `to` and with `@disposable`. */
+/**
+ * The type of `iso` for a field declared without `to` and with `@disposable`.
+ */
 export type DisposableIdentityWithInput<TInput> = <TValue>(
   field: (input: TInput) => ItemCleanupPair<TValue>,
 ) => (input: TInput) => ItemCleanupPair<TValue>;
 
-/** The type of `iso` for an entity. The const it is assigned to has the entity's backing type. */
+/**
+ * The type of `iso` for an entity. The const it is assigned to has the entity's
+ * backing type.
+ */
 export type Entity = <TBacking>() => TBacking;
 
 declare const constructedOnRecordBrand: unique symbol;
 
-/** A branded type for the fields constructed on one record. No other type is assignable to it. */
+/**
+ * A branded type for the fields constructed on one record. No other type is
+ * assignable to it.
+ */
 export type ConstructedOnRecord = { readonly [constructedOnRecordBrand]: true };
 
 /**
- * Resolves to `TConstructedField`. The type compiles only when the return type of `TMergedSelectionSet` is assignable
- * to the `constructed` parameter of `TReaderSelectionSet`.
+ * Resolves to `TConstructedField`. The type compiles only when the return type
+ * of `TMergedSelectionSet` is assignable to the `constructed` parameter of
+ * `TReaderSelectionSet`.
  */
 export type CheckedConstructedField<
   TConstructedField,

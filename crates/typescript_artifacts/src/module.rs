@@ -8,8 +8,8 @@ pub(crate) struct TypeScriptModule {
     pub items: Vec<TypeScriptItem>,
 }
 
-/// An import prints as `import <clause> from '<from>';`, or as `import type <clause> from
-/// '<from>';` when `kind` is `ImportKind::Type`.
+/// An import prints as `import <clause> from '<from>';`, or as
+/// `import type <clause> from '<from>';` when `kind` is `ImportKind::Type`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Import {
     pub kind: ImportKind,
@@ -31,7 +31,8 @@ pub(crate) enum ImportClause {
     Named(Vec<ImportSpecifier>),
 }
 
-/// A specifier prints as `<imported> as <local>`, or as `<imported>` when `local` is `None`.
+/// A specifier prints as `<imported> as <local>`, or as `<imported>` when
+/// `local` is `None`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ImportSpecifier {
     pub imported: String,

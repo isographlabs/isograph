@@ -80,7 +80,8 @@ fn run_inner(args: &SendArgs) -> Result<(), SendError> {
 pub(crate) fn notify(stream: std::net::TcpStream, event: InternalEvent) -> Result<(), SendError> {
     let mut writer = stream.try_clone().map_err(SendError::Clone)?;
     let mut reader = std::io::BufReader::new(stream);
-    // JSON-RPC ids are per connection. This client has one outstanding request. A second send is another connection.
+    // JSON-RPC ids are per connection. This client has one outstanding request.
+    // A second send is another connection.
     let id = lsp_server::RequestId::from(1);
     lsp_server::Message::Request(lsp_server::Request {
         id: id.clone(),

@@ -60,7 +60,8 @@ fn literal_token_at_lsp_position<TProfile: CompilationProfile>(
     (literal_id, token).wrap_some()
 }
 
-/// Skips commas and tokens without a span, because the semantic tokens do not include them.
+/// Skips commas and tokens without a span, because the semantic tokens do not
+/// include them.
 fn semantic_token_span_at(
     tokens: &[WithOptionalSpan<IsographSemanticToken>],
     cursor: Span,

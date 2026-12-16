@@ -27,8 +27,8 @@ enum Previous {
     Token(PreviousToken),
 }
 
-/// `role` does not distinguish an opening bracket from a closing bracket, so `list` records
-/// which one the token was.
+/// `role` does not distinguish an opening bracket from a closing bracket, so
+/// `list` records which one the token was.
 #[derive(Copy, Clone)]
 struct PreviousToken {
     role: IsographSemanticToken,
@@ -37,8 +37,8 @@ struct PreviousToken {
 
 impl Formatted {
     fn with_token(self, text: &str, token: &WithOptionalSpan<IsographSemanticToken>) -> Self {
-        // A comma is always recorded with location `None`, even when the source has a comma,
-        // so there is no text to slice.
+        // A comma is always recorded with location `None`, even when the source
+        // has a comma, so there is no text to slice.
         if token.item == IsographSemanticToken::Comma {
             return Formatted {
                 out: self.out + ",",
@@ -51,11 +51,11 @@ impl Formatted {
             .expect("only Comma is recorded with location None");
         let lexeme = &text[span.as_usize_range()];
         let role = token.item;
-        // The `[` of a list type has the role `GraphQLTypeName`, so `list_indent` returns
-        // `Neither` for it.
+        // The `[` of a list type has the role `GraphQLTypeName`, so
+        // `list_indent` returns `Neither` for it.
         let list = list_indent(role, lexeme);
-        // A closing bracket gets the indent of the line that holds its opening bracket, as in
-        // `foo: {\n}`.
+        // A closing bracket gets the indent of the line that holds its opening
+        // bracket, as in `foo: {\n}`.
         let indent = match list {
             ListIndent::Close => self.indent - 1,
             ListIndent::Open | ListIndent::Neither => self.indent,
@@ -65,8 +65,8 @@ impl Formatted {
         out.push_str(lexeme);
         Formatted {
             out,
-            // An opening bracket increases the indent of the lines after it. The line break
-            // after it comes from the gap before the next token.
+            // An opening bracket increases the indent of the lines after it.
+            // The line break after it comes from the gap before the next token.
             indent: match list {
                 ListIndent::Open => indent + 1,
                 ListIndent::Close | ListIndent::Neither => indent,

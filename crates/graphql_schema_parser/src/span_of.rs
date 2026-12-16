@@ -1,7 +1,7 @@
 use span::Span;
 
-/// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs exactly once in
-/// `text`.
+/// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs
+/// exactly once in `text`.
 pub(crate) fn span_of(text: &str, pattern: &str) -> Span {
     let mut occurrences = text.match_indices(pattern);
     let (offset, _) = occurrences

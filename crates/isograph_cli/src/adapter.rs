@@ -117,7 +117,8 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
         .transpose()
 }
 
-/// Returns the location of `declaration` first, then the location of every reference.
+/// Returns the location of `declaration` first, then the location of every
+/// reference.
 fn reference_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -504,8 +505,8 @@ pub(crate) mod tests {
             .unwrap_or(line.end)
     }
 
-    /// Resolves every range against the original `source`, as LSP specifies, and applies the
-    /// edits from the last start to the first.
+    /// Resolves every range against the original `source`, as LSP specifies,
+    /// and applies the edits from the last start to the first.
     pub(crate) fn apply_text_edits(source: &str, edits: &[lsp_types::TextEdit]) -> String {
         let mut resolved = edits
             .iter()
@@ -625,7 +626,8 @@ pub(crate) mod tests {
     pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Query.x{id,name}`);\nconst b = 1;\nconst c = iso(`field Query.y{id}`);\nfoo(c);\nconst d = iso(`field Query.z{a,b,c}`);\nexport default d;\n";
     pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Query.x {\n    id,\n    name,\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Query.y {\n    id,\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Query.z {\n    a,\n    b,\n    c,\n  }\n`);\nexport default d;\n";
 
-    /// Formats `buffer` as client 1's editor buffer, checks the edits, and returns the edited text.
+    /// Formats `buffer` as client 1's editor buffer, checks the edits, and
+    /// returns the edited text.
     fn formatted_buffer(db: &mut IsographDb<TestProfile>, buffer: &str) -> String {
         db.set_editor_buffer(client(), path(), SOURCE_FILE, buffer.to_owned());
         let edits = format_iso_literals(db, client(), path()).expect("edits");
@@ -633,7 +635,8 @@ pub(crate) mod tests {
         apply_text_edits(buffer, &edits)
     }
 
-    /// Asserts that `buffer` formats to `expected` and that `expected` formats to itself.
+    /// Asserts that `buffer` formats to `expected` and that `expected` formats
+    /// to itself.
     fn assert_formats_to(buffer: &str, expected: &str) {
         let mut db = db_with(String::new());
         assert_eq!(formatted_buffer(&mut db, buffer), expected);

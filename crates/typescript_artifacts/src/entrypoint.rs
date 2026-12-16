@@ -34,9 +34,10 @@ where
     )?)
 }
 
-/// The module `<E>/fields/<f>/entrypoint.ts` default-exports a function that runs the entrypoint's plan
-/// on the record that it receives. That function returns the value of the entrypoint's field,
-/// typed as a selection of that field without a selection set.
+/// The module `<E>/fields/<f>/entrypoint.ts` default-exports a function that
+/// runs the entrypoint's plan on the record that it receives. That function
+/// returns the value of the entrypoint's field, typed as a selection of that
+/// field without a selection set.
 pub(crate) fn entrypoint_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

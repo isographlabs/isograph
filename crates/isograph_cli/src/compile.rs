@@ -40,7 +40,8 @@ pub(crate) enum ProjectErrorsError {
     ListedPathWithoutText(RelativePathToSourceFile),
 }
 
-/// Assigning the new guard drops the previous guard, which cancels the pending compile timer.
+/// Assigning the new guard drops the previous guard, which cancels the pending
+/// compile timer.
 pub(crate) fn arm_compile_debounce<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {

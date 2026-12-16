@@ -41,8 +41,8 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// The artifacts are in this order: `iso.ts`, two files for each field, two files for each
-/// entrypoint, each record plan, and `tsconfig.json`.
+/// The artifacts are in this order: `iso.ts`, two files for each field, two
+/// files for each entrypoint, each record plan, and `tsconfig.json`.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -75,8 +75,8 @@ where
         .collect()
 }
 
-/// This function is a memo so that its result can be borrowed from the database like every
-/// other artifact.
+/// This function is a memo so that its result can be borrowed from the database
+/// like every other artifact.
 #[memo]
 fn tsconfig_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
