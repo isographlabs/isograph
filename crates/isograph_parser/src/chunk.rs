@@ -149,11 +149,11 @@ impl ChunkedLevel {
         self.0
             .iter()
             .map(|chunk| {
-                let slot = parse_one_chunk(
-                    chunk,
-                    parent.stream_chunk(&chunk.item),
+                let slot = parse_stream(
+                    &mut parent.stream_chunk(&chunk.item),
                     leftover,
                     &parse_item,
+                    || chunk.item.contents.clone(),
                 );
                 if slot.item.is_ok() {
                     parent
@@ -396,30 +396,25 @@ pub(crate) fn parse_one_chunk<'a, P>(
     parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
 ) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
     let slot = parse_stream(&mut stream, leftover, parse, || chunk.item.contents.clone());
-    match leftover {
-        Expectation::Separator(_) => slot,
-        _ => match slot.item {
-            Err(unparsed) => unparsed.wrap_err().with_span(slot.location),
-            Ok(parsed) => {
-                let extra = extra_plus_trailing_separator(
-                    parsed.extra,
-                    chunk.item.trailing_separator.as_ref(),
-                );
-                let location = match extra.as_ref() {
-                    None => slot.location,
-                    Some(extra) => {
-                        record_leftover_extra(stream.tokens(), extra.item.reference());
-                        Span::join(slot.location, extra.location)
-                    }
-                };
-                Slot {
-                    item: parsed.item,
-                    extra,
+    match slot.item {
+        Err(unparsed) => unparsed.wrap_err().with_span(slot.location),
+        Ok(parsed) => {
+            let extra =
+                extra_plus_trailing_separator(parsed.extra, chunk.item.trailing_separator.as_ref());
+            let location = match extra.as_ref() {
+                None => slot.location,
+                Some(extra) => {
+                    record_leftover_extra(stream.tokens(), extra.item.reference());
+                    Span::join(slot.location, extra.location)
                 }
-                .wrap_ok()
-                .with_span(location)
+            };
+            Slot {
+                item: parsed.item,
+                extra,
             }
-        },
+            .wrap_ok()
+            .with_span(location)
+        }
     }
 }
 
