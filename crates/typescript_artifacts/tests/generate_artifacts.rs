@@ -76,7 +76,7 @@ fn error_message(db: &IsographDb<TestProfile>) -> String {
 fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
     artifacts
         .iter()
-        .find(|(artifact_path, _)| artifact_path.0 == path)
+        .find(|(artifact_path, _)| artifact_path.as_str() == path)
         .map(|(_, text)| text.as_str())
         .expect("the test generated this artifact")
 }
@@ -105,7 +105,9 @@ fn tsconfig_json_is_upstreams_text_with_a_trailing_newline() {
 fn an_empty_project_prints_iso_ts_without_imports_or_overloads() {
     let artifacts = generated(&[]);
     assert!(
-        artifacts.iter().all(|(path, _)| !path.0.contains('/')),
+        artifacts
+            .iter()
+            .all(|(path, _)| !path.as_str().contains('/')),
         "an empty project has no file in a field's folder"
     );
     let iso = text_at(artifacts.as_slice(), "iso.ts");
@@ -304,7 +306,7 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
     artifacts
         .iter()
-        .map(|(path, _)| path.0.as_str())
+        .map(|(path, _)| path.as_str())
         .filter(|path| path.contains("/record_plans/"))
         .collect()
 }

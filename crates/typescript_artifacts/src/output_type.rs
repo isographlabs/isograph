@@ -66,7 +66,7 @@ where
             }),
         ],
     };
-    let path = ArtifactPath(artifact_path(field, OUTPUT_TYPE));
+    let path = ArtifactPath::try_from(artifact_path(field, OUTPUT_TYPE))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

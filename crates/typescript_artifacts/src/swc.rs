@@ -59,7 +59,7 @@ fn not_printed(module: &TypeScriptModule, error: impl std::fmt::Display) -> Diag
     Diagnostic::new(
         format!(
             "The generated artifact `{}` could not be printed: {error}",
-            module.path.0
+            module.path.as_str()
         ),
         None,
     )
