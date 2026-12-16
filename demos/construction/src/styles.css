@@ -103,10 +103,12 @@ button {
   color: inherit;
 }
 
-/* The page on the left and the log on the right. Each scrolls on its own. */
+/* The page on the left and the log on the right. Each scrolls on its own.
+   The log grows with a wide window, so that its longest entries fit on one
+   line. */
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 24rem;
+  grid-template-columns: minmax(0, 1fr) clamp(24rem, 35vw, 30rem);
   height: 100vh;
   height: 100dvh;
 }
@@ -804,6 +806,10 @@ button {
 }
 
 .log-entries {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+  column-gap: 0.5rem;
   flex: 1;
   min-height: 0;
   margin: 0;
@@ -814,11 +820,12 @@ button {
   font-size: 0.75rem;
 }
 
-/* The stamp is a column of fixed width, and the message is beside it. */
+/* Each entry is a row of the list's grid, so the times share one column as
+   wide as the widest time, and the messages line up beside it. */
 .log-entry {
   display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
-  gap: 0.5rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: 0.15rem 0.6rem 0.15rem 0.5rem;
   border-left: 0.25rem solid var(--kind);
   border-bottom: 1px solid var(--rule-soft);
@@ -826,6 +833,7 @@ button {
 
 .log-ms {
   color: var(--ink-soft);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
