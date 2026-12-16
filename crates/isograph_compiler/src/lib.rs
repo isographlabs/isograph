@@ -52,9 +52,9 @@ pub use selectable_for_path::{
     selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
 };
 pub use validation::{
-    DuplicateDefinitionError, DuplicateResponseName, MissingFieldArgument, SelectableKey,
-    SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownFieldArgument,
-    UnknownSelectableError, UnparsedTargetTypeError, ValidationError, VariableTypeMismatch,
-    iso_literal_validation_errors_in_file,
+    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
+    MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+    UnknownFieldArgument, UnknownSelectableError, UnparsedTargetTypeError, ValidationError,
+    VariableTypeMismatch, iso_literal_validation_errors_in_file,
 };
 pub use variable_type::{NonNullVariableType, VariableType};

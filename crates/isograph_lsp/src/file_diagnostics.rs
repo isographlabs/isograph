@@ -414,6 +414,37 @@ mod validation_tests {
         }
     }
 
+    #[test]
+    fn each_later_argument_definition_with_one_name_is_an_error_on_that_definition() {
+        let duplicate = || {
+            (
+                ValidationError::DuplicateArgumentDefinition(
+                    isograph_compiler::DuplicateArgumentDefinition {
+                        field: key("Owner", "x"),
+                        variable: "a".intern().to(),
+                    },
+                ),
+                "$a".to_owned(),
+            )
+        };
+        assert_eq!(
+            errors_in("iso(`field Owner.x($a: Int, $b: Int)`)", &[]),
+            vec![]
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.x($a: Int, $b: Int, $a: String)`)", &[]),
+            duplicate().wrap_vec()
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.x($a: Int, $a: Int, $a: Int)`)", &[]),
+            vec![duplicate(), duplicate()]
+        );
+        assert_eq!(
+            errors_in("iso(`field Owner.x($a: Int, $a Int)`)", &[]),
+            vec![]
+        );
+    }
+
     const ARGUMENT_FIELDS: (&str, &str) = (
         "src/Arguments.ts",
         "iso(`field Owner.limited($limit: Int!)`) iso(`field Owner.filtered($filter: Int)`) iso(`field Owner.tagged($tags: [String!]!)`)",
