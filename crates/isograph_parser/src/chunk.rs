@@ -124,13 +124,6 @@ impl Chunk {
         ChunkStream::from_nonempty(self.contents.reference(), text, tokens, errors)
     }
 
-    pub fn contents_span(&self) -> Span {
-        Span::join(
-            self.contents.first().location,
-            self.contents.last().location,
-        )
-    }
-
     pub(crate) fn first_item(&self) -> &WithSpan<ChunkContentItem> {
         self.contents.first()
     }
@@ -1053,12 +1046,11 @@ mod tests {
     }
 
     #[test]
-    fn contents_span_stops_at_the_last_content_item() {
+    fn a_chunk_has_its_boundary_comma_and_first_item() {
         let text = "{ foo, }";
         let tree = chunked(text);
         let interior = as_group(&tree.item.0[0].item).children.item.0.reference();
         let top = interior[0].item.reference();
-        assert_eq!(top.contents_span(), span_of(text, "foo"));
         assert_eq!(top.boundary_comma(), span_of(text, ",").wrap_some());
         assert_eq!(top.first_item().location, span_of(text, "foo"));
         match top.first_item().item.reference() {
