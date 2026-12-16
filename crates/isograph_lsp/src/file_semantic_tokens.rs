@@ -6,7 +6,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::lsp_semantic_tokens;
+use crate::semantic_tokens::lsp_semantic_tokens;
 
 #[memo]
 pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(

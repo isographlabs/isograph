@@ -124,7 +124,8 @@ pub fn start<TProfile: CompilationProfile>(
             })
         })?;
     let mut paths = Vec::new();
-    visit_dirs_skipping_isograph(
+    visit_dirs_skipping_isograph_from(
+        config_directory.reference(),
         config_directory.reference(),
         globs.reference(),
         &mut |entry| {
@@ -486,15 +487,6 @@ fn categorize_folder(
     } else {
         None
     }
-}
-
-fn visit_dirs_skipping_isograph(
-    dir: &Path,
-    globs: &ProjectGlobs,
-    cb: &mut dyn FnMut(&std::fs::DirEntry),
-) {
-    let config_directory = dir;
-    visit_dirs_skipping_isograph_from(dir, config_directory, globs, cb);
 }
 
 fn visit_dirs_skipping_isograph_from(

@@ -66,7 +66,6 @@ fn semantic_token_span_at(
 ) -> Option<Span> {
     tokens
         .iter()
-        .filter(|token| token.item != IsographSemanticToken::Comma)
         .filter_map(|token| token.location)
         .find(|span| span.contains(cursor))
 }
