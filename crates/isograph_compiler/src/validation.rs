@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use common_lang_types::{
     ArgumentName, DeserializationError, EntityName, EntityNameAndSelectableName,
@@ -12,7 +12,7 @@ use isograph_parser::{
     VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{DuplicateKey, Postfix, insert_if_unique};
 use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
@@ -340,16 +340,16 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
-        .scan(BTreeSet::new(), |seen, selection| {
+        .scan(BTreeMap::new(), |seen, selection| {
             let name = selection
                 .item
                 .reader_alias
                 .as_ref()
                 .unwrap_or(selection.item.name.reference());
-            (!seen.insert(name.item.0))
-                .to_option()
-                .map(|()| {
-                    ValidationError::DuplicateResponseName(DuplicateResponseName(name.item.0))
+            insert_if_unique(seen, name.item.0, name.location)
+                .err()
+                .map(|DuplicateKey(response_name)| {
+                    ValidationError::DuplicateResponseName(DuplicateResponseName(response_name))
                         .with_span(name.location)
                 })
                 .wrap_some()

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
 
 use common_lang_types::{
     ArgumentName, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
@@ -7,7 +6,7 @@ use common_lang_types::{
 };
 use isograph_parser::{IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, every_item};
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 
 use crate::schema::{
     DefinitionsError, LiteralContextOf, source_iso_literal_items, unique_definition,
@@ -142,13 +141,10 @@ fn reader_selection_set(
                 .reader_alias
                 .as_ref()
                 .map_or(selection.name.item.0, |alias| alias.item.0);
-            match selections.entry(alias) {
-                Entry::Vacant(vacant) => {
-                    vacant.insert(reader_selection(selection)?);
-                    selections.wrap_ok()
-                }
-                Entry::Occupied(_) => ReaderSelectionSetError::DuplicateAlias(alias).wrap_err(),
-            }
+            vacant_entry_if_unique(&mut selections, alias)
+                .map_err(|DuplicateKey(alias)| ReaderSelectionSetError::DuplicateAlias(alias))?
+                .insert(reader_selection(selection)?);
+            selections.wrap_ok()
         })
         .map(ReaderSelectionSet)
 }
@@ -367,6 +363,21 @@ mod tests {
     #[test]
     fn two_selections_of_one_field_that_differ_only_in_alias_are_two_selections() {
         assert_eq!(aliases_and_names("{ x: a, a }"), [("a", "a"), ("x", "a")]);
+    }
+
+    #[test]
+    fn a_duplicate_alias_is_the_error_when_the_duplicate_also_did_not_parse() {
+        let sources = "iso(`field Query.A { a, a { 42 } }`)";
+        let db = db_with(&[("src/a.ts", sources)]);
+        assert_eq!(
+            declaration_selection_set_of(db.reference(), key("Query", "A")),
+            Diagnostic::new(
+                "Two selections in the selection set of `Query.A` have the name or alias `a`."
+                    .to_owned(),
+                None
+            )
+            .wrap_err()
+        );
     }
 
     #[test]
