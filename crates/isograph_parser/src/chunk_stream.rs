@@ -63,26 +63,6 @@ impl<'a> TokenText<'a> {
     }
 }
 
-/// Records `token` at `closing` when dropped, so that the closing bracket is
-/// recorded on every exit from the parse function.
-struct RecordGroupClose<'c, 'a> {
-    cursor: &'c mut ItemCursor<'a>,
-    closing: Span,
-    token: IsographSemanticToken,
-}
-
-impl<'c, 'a> RecordGroupClose<'c, 'a> {
-    fn cursor(&mut self) -> &mut ItemCursor<'a> {
-        self.cursor
-    }
-}
-
-impl Drop for RecordGroupClose<'_, '_> {
-    fn drop(&mut self) {
-        self.cursor.record(self.token, self.closing);
-    }
-}
-
 pub(crate) struct ChunkStream<'a>(ItemCursor<'a>);
 
 impl<'a> ChunkStream<'a> {
@@ -214,14 +194,9 @@ impl<'a> ItemCursor<'a> {
                 let closing = group.closing.location;
                 let children = group.children.reference();
                 peek.commit(token);
-                let mut close = RecordGroupClose {
-                    cursor: self,
-                    closing,
-                    token,
-                };
-                parse_inside(close.cursor(), children)
-                    .with_span(location)
-                    .wrap_some()
+                let inside = parse_inside(self, children);
+                self.record(token, closing);
+                inside.with_span(location).wrap_some()
             }
             _ => None,
         }
