@@ -68,10 +68,13 @@ pub fn field_declaration_diagnostic(
 
 /// The selections are in the order the reader wrote them. Their names have not been checked
 /// against the schema.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelectionSet(pub Vec<ReaderSelection>);
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// Two selections are compared field by field, in the order in which the
+/// fields are declared here. A change of that order changes the names of the
+/// generated record plan files.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection {
     /// The reader reads the value under this name, which is the selection's alias or else its
     /// name.

@@ -4,7 +4,7 @@ import {
   user as Query__user__resolver,
 } from '../../../../HomePage';
 import { ProfilePage as Query__ProfilePage__resolver } from '../../../../ProfilePage';
-import User__record_plan__13baa8426a2e3175 from '../../../User/record_plans/13baa8426a2e3175';
+import User__record_plan__d318b1365ddf0c5b from '../../../User/record_plans/d318b1365ddf0c5b';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
@@ -14,7 +14,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     args: [],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: User__record_plan__13baa8426a2e3175,
+    nested: User__record_plan__d318b1365ddf0c5b,
   },
   {
     kind: 'ConstructDisposableOpaqueField',
@@ -23,7 +23,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     data: [
       {
         alias: 'user' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 1,
       },
     ],
   },
@@ -38,7 +38,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
       },
       {
         alias: 'user' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 0,
       },
     ],
   },
