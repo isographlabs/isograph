@@ -175,11 +175,11 @@ A field's declaration is already an ordered list of names with types, as a funct
 - Option (b) removes `$` from both, as `field User.Avatar(size: Int!)` and `Avatar(size)`. `parse_variable_declaration` requires an identifier where it requires `$` and an identifier today. In value position an identifier that is not `true`, `false` or `null` is a variable where it is an error today. `Dollar` has no reader left in `IsographLangTokenKind` and `NonBracketTokenKind`, so it is deleted and `$` becomes an error token. The semantic token `Variable` covers the name only, and the parser chooses between `BooleanOrNull` and `Variable` from the identifier's text. The messages of `MissingFieldArgument`, `UnknownFieldArgument`, `UndefinedVariable`, `VariableTypeMismatch` and `Expectation::VariableDeclaration` lose their `$`. The Babel and swc transforms do not read the list (section 6). The generated `iso.ts` matches a literal by the prefix `field User.Avatar`, which is unchanged.
 - Option (c) removes `$` from definitions and keeps it on variables. A reader of `Avatar($size)` then looks for a `$size` that no declaration writes. This doc does not consider it further.
 
-Option (b) breaks every literal that has a `$`. No demo has one, and the fixtures of the parser's and the compiler's tests do. Under (b) an argument definition named `true`, `false` or `null` can never be passed on as a variable, so validation reports such a definition. Under (b) a bare name in value position is taken, so a later literal kind that is a bare name, such as a GraphQL enum value (`ASC`), needs another form. i2 has no enum literal today.
+Option (b) breaks every literal that has a `$`. No demo has one, and the fixtures of the parser's and the compiler's tests do. Under (b) an argument definition named `true`, `false` or `null` can never be passed on as a variable, so validation reports such a definition. i2 has no enum literal and plans none, so a bare name in value position has no other reading.
 
 Under every option, two argument definitions of one field with the same name need a validation error, which does not exist today. A default stays a constant, as upstream requires at parse time (`parse_iso_literal.rs:767-792`). i2's parser accepts a variable in a default and validation does not report it; that gap is the one [execution-plan-arguments.md](execution-plan-arguments.md) lists, and it is unchanged here.
 
-This doc holds (b). The one function of `$` in GraphQL is to tell a variable from an enum value. i2 has no enum literal, `mental-model.md` already says "The `$` is syntax", and without it the declaration reads as the signature that the owner describes. The cost is the three reserved names and the closed route to bare enum literals. This is open question 1.
+This doc holds (b). The one function of `$` in GraphQL is to tell a variable from an enum value. i2 has no enum literal and plans none, `mental-model.md` already says "The `$` is syntax", and without it the declaration reads as the signature that the owner describes. The cost is the three reserved names.
 
 ## 2. What a selection passes
 
@@ -205,7 +205,7 @@ A separator is a comma or a line break, as today. In the `after` grammar the ide
 
 A bare name in argument position is ambiguous with no existing literal other than those three words. Today's parser reports every other identifier in value position as an error that expects a value. An object key is an identifier too, but it stands before a colon inside braces, and a variable never does. Braces inside the parentheses are an object literal and braces after them are the selection set, so `users({ first: 10 }) { name }` has one reading. Under (b) one token of lookahead, the colon, tells `shape: "round"` from `shape`. `Avatar()` passes no argument and is the same selection as `Avatar`, as today.
 
-Under (a) the parser gives `Selection.arguments` a list of values, of the shape that `ListLiteral` has for brackets. A directive keeps `ArgumentList` and `Argument`, because `directive_set` deserializes a directive's arguments by name with serde. The resolve nodes `ArgumentList`, `Argument` and `ArgumentNameWrapper` and the semantic token `Argument` then belong to directives only.
+Under (a) the parser gives `Selection.arguments` a list of values, of the shape that `ListLiteral` has for brackets. A directive's `arguments` holds the same list of values (see "Directives" below). `Argument` and `ArgumentNameWrapper`, their resolve nodes and the semantic token `Argument` then have no reader, and they are deleted.
 
 Validation under (a) pairs arguments with definitions by position. `UnknownFieldArgument` goes, and a new error reports a selection that passes more arguments than the field declares ("`User.Avatar` declares 1 argument, and this selection passes 2."). `MissingFieldArgument` stays for each definition that has no default and that the selection does not reach. `UndefinedVariable`, `VariableTypeMismatch` and `NullForNonNull` are unchanged. Nothing can pass one definition twice, so that error of [execution-plan-arguments.md](execution-plan-arguments.md) has no case.
 
@@ -215,7 +215,21 @@ Option (a) costs the name at the call site. `Connection(10, null, "abc")` does n
 
 Option (b) keeps both forms, keeps `Argument` in a selection, and adds the errors "a positional argument follows a named one" and "this selection passes `size` twice". Option (c) is not the owner's direction.
 
-This doc holds (a). A function in TypeScript has positional parameters and takes an object for named ones, and one form of call gives one form of step key. Directives keep their named arguments. These are open questions 2 and 8.
+This doc holds (a). A function in TypeScript has positional parameters and takes an object for named ones, and one form of call gives one form of step key. A directive's arguments are positional in the same way. This is open question 1.
+
+### Directives
+
+Upstream's directive arguments are named, and serde reads them by name. `@loadable(lazyLoadArtifact: true)` fills `LoadableDirectiveParameters { lazy_load_artifact }` (`../isograph/crates/isograph_lang_types/src/selection_directive_set.rs:39-44`, and the map of name to value at `../isograph/crates/isograph_lang_types/src/isograph_directives.rs:45`). This doc deviates. A directive's arguments are values in position, as a selection's are, so the language has one form of argument list.
+
+In i2 the one directive that validation accepts is `@disposable`, and it takes no argument. No literal outside the tests changes.
+
+- The parser gives `IsographFieldDirective.arguments` the same list of values that a selection holds.
+- `DirectiveDeserializer::deserialize_any` in `crates/isograph_compiler/src/directive_set.rs` gives serde a sequence, through `serde::de::value::SeqDeserializer`, where it gives serde a map of name to value today. serde's derived `Deserialize` for a struct with named fields accepts a sequence and fills the fields in the order of their declaration.
+- The order of the fields of a directive's parameters struct becomes the directive's interface, and `rename_all = "camelCase"` on a parameters struct has no reader. The directive set structs keep it, because the directives on one declaration stay a map from directive name to arguments.
+- A trailing field with `#[serde(default)]` is an argument that a literal can omit, which is the rule of section 3.
+- `SeqDeserializer::deserialize_any` reports the elements that the visitor did not take, so one argument too many is an error, as an unknown name is today under `deny_unknown_fields`. `@disposable(1)` is rejected as `@disposable(x: 1)` is today.
+- serde's messages for a sequence count the arguments. They do not name the parameter that is missing or that is one too many. This is open question 8.
+- `ValueDeserializer` rejects a variable, an object and a list, and that does not change. A directive with named options takes one object argument, as a selection does under (a), and `ValueDeserializer` then has to give serde a map for an object. No directive in i2 takes an argument, so nothing reads that, and this doc does not add it. Upstream's `@loadable(lazyLoadArtifact: true)` is `@loadable(true)` or `@loadable({ lazyLoadArtifact: true })` under this rule, and the change that adds such a directive chooses.
 
 ## 3. Optional arguments and defaults
 
@@ -228,7 +242,7 @@ Upstream lets a selection omit any argument whose definition has a default or a 
 
 Under (a) and (b) an omitted argument is never `undefined` in the field's function. The function receives a value at every declared position. Under (b) a definition has two ways to be omittable, and `(a: Int, b: Int)` accepts zero, one or two arguments.
 
-This doc holds (a). It has one rule, which is that an omitted argument is the declared default, and that is the rule i2's validation already has. This doc deviates from upstream's nullable rule for that reason. This is open question 4.
+This doc holds (a). It has one rule, which is that an omitted argument is the declared default, and that is the rule i2's validation already has. This doc deviates from upstream's nullable rule for that reason. This is open question 3.
 
 ## 4. What the field's function receives
 
@@ -242,7 +256,7 @@ Option (c) is the closest to "regular functions". The declared signature `Avatar
 
 Under (c), `context` and `item`, which [runtime/parameters.md](runtime/parameters.md) plans as properties of the object, stay properties of the object. The Babel and swc transforms replace `iso(...)(fn)` with `fn` and are not affected. Every generated `param_type.ts` changes by the removed line, and no function in `demos/construction` reads `parameters`.
 
-This doc holds (c). This is open question 3.
+This doc holds (c). This is open question 2.
 
 ## 5. The identity of a step, and aliases
 
@@ -255,7 +269,7 @@ The owner's two namespaces already have their places in i2.
 
 "Some sort of serialized arguments" is two things.
 
-- The step key is the pair of the `SelectableKey` and the list of values. The planner compares it structurally and serializes nothing. The key derives `Ord`, so that `ValuePositions` keeps a `BTreeMap`. The entries of an object value are sorted by key in it, so `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` are one step, as upstream's store key has it. Two entries with one key in an object literal need a validation error. This is open question 9.
+- The step key is the pair of the `SelectableKey` and the list of values. The planner compares it structurally and serializes nothing. The key derives `Ord`, so that `ValuePositions` keeps a `BTreeMap`. The entries of an object value are sorted by key in it, so `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` are one step, as upstream's store key has it. Two entries with one key in an object literal need a validation error. This is open question 7.
 - The text that is hashed into a record plan's file name writes the values where it writes argument names today. After the selection's name it writes `(`, the values separated by one space, and `)`, when the field declares at least one argument. An integer is its decimal digits. A string is a JSON string literal. `true`, `false` and `null` are those words. A variable is `$` and its position in the entrypoint's field (section 7). An object is `{key:value key:value}` with its keys sorted, and a list is `[value value]`. The example's `user` selection set is `{friends{Avatar($0)} large:Avatar(48) small:Avatar(32)}`. Two different keys have different texts, because a string is quoted and escaped and `$` occurs nowhere else.
 
 The selection sets in a `RecordPlanKey` are then the readers' selection sets with their arguments composed (section 7), as [execution-plan-arguments.md](execution-plan-arguments.md) plans with `ReaderSelectionSet<PlanArguments>`. `ReaderSelection` keeps its derived order, so a selection set is still sorted by alias first. The order of an argument list is the declared order. That order carries meaning, so the rule against source order does not apply to it.
@@ -279,7 +293,7 @@ const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
 
 `crates/swc_isograph_plugin/src/lib.rs` has the same expression in `OPERATION_REGEX`.
 
-This doc holds (a). An entrypoint is the field called on a record, so it has the field's signature after `record`, as the field's function has it after its object under 4(c). An entrypoint on a field without arguments takes `record` only, as today. [runtime/parameters.md](runtime/parameters.md) P5 plans a `context` parameter after the variables object. Under (a) it would stand between `record` and the arguments, because optional parameters are last. This is open question 5.
+This doc holds (a). An entrypoint is the field called on a record, so it has the field's signature after `record`, as the field's function has it after its object under 4(c). An entrypoint on a field without arguments takes `record` only, as today. [runtime/parameters.md](runtime/parameters.md) P5 plans a `context` parameter after the variables object. Under (a) it would stand between `record` and the arguments, because optional parameters are last. This is open question 4.
 
 ## 7. Variables, and where arguments are composed
 
@@ -291,7 +305,7 @@ Upstream composes in two places. For the merged selection set the compiler build
 
 Under (a) with a position, a record plan file is shared by every entrypoint in which the composed arguments are equal, which includes every plan without variables. Under section 3 and 6(a) the array has a value at every position, so a `Variable` has no default and no absent case.
 
-Option (a) has one new cost. A field can select itself through a field with `to` ([../past/recursive-record-plans.md](../past/recursive-record-plans.md)), and each step holds the key of the record plan below it. A field that reaches itself with an argument that wraps its own variable, `field Node.Tree(path: Path!) { children { Tree({ parent: path }) } }`, composes to a new step key at every level, so the worklist of `record_plan_keys` would never run out of new keys. Constants and bare variables cannot grow this way; only an object or list literal that contains a variable can. This is open question 6.
+Option (a) has one new cost. A field can select itself through a field with `to` ([../past/recursive-record-plans.md](../past/recursive-record-plans.md)), and each step holds the key of the record plan below it. A field that reaches itself with an argument that wraps its own variable, `field Node.Tree(path: Path!) { children { Tree({ parent: path }) } }`, composes to a new step key at every level, so the worklist of `record_plan_keys` would never run out of new keys. Constants and bare variables cannot grow this way; only an object or list literal that contains a variable can. This is open question 5.
 
 This doc holds (a) with positions. That restates decision 1 of [execution-plan-arguments.md](execution-plan-arguments.md) for positional arguments. `runPlan` already has one `variables` value per execution, and steps with equal arguments merge only if the arguments are composed before the plan is written.
 
@@ -305,9 +319,9 @@ Upstream has one list of argument definitions for a field of the schema and for 
 - Under 2(a) the plugin can instead provide one definition whose value is an object: `users({ first: 10, after: cursor })`. This has GraphQL's names, no order and optional entries, and the core holds no GraphQL knowledge. The field's function receives the object and writes the request. The core checks nothing inside the object until literals have types (section 2), where upstream checks every GraphQL argument's name and type.
 - Under 2(b) the selection is `users(first: 10, after: cursor)` and the core checks names as it does today. The named form then exists in the core for the sake of provided fields.
 
-A GraphQL enum value has no literal in i2. Under 1(b) it cannot be a bare name, so it is a string that the plugin's function writes without quotes, or a new literal form.
+A GraphQL enum value has no literal in i2. i2 plans no enum literal, so it is a string, which the plugin's function writes without quotes.
 
-This doc holds the object form under 2(a), because it is the only form that needs nothing from the core. This cannot be answered completely yet. It depends on the plugin interface, and on a rule that gives an object literal a type. This is open question 7.
+This doc holds the object form under 2(a), because it is the only form that needs nothing from the core. This cannot be answered completely yet. It depends on the plugin interface, and on a rule that gives an object literal a type. This is open question 6.
 
 ## 9. What this does to the two earlier docs
 
@@ -342,7 +356,7 @@ The decisions of [runtime/parameters.md](runtime/parameters.md) change as follow
 Upstream has no positional arguments. Each section above opens with upstream's behavior and its `path:line`. The held options relate to upstream as follows.
 
 - Section 1 deviates. Upstream requires `$` (`parse_iso_literal.rs:738` and `:599`).
-- Section 2 deviates. Upstream's arguments are named (`parse_iso_literal.rs:576-591`), and upstream reports a missing and an extra argument by name (`validate_use_of_arguments.rs:366-433`).
+- Section 2 deviates. Upstream's arguments are named (`parse_iso_literal.rs:576-591`), and upstream reports a missing and an extra argument by name (`validate_use_of_arguments.rs:366-433`). Upstream's directive arguments are named too (`isograph_directives.rs:45`).
 - Section 3 deviates for a nullable definition without a default (`validate_use_of_arguments.rs:380-381`) and matches upstream for a default.
 - Section 4 deviates. Upstream passes `parameters` by name in the one object (`reader.ts:53-55`). Upstream has a second function parameter for a component's props (`reader.ts:46-49`), which is the closest thing in upstream to 4(c).
 - Section 5 matches upstream in both namespaces (`validate_selection_sets.rs:76-87`, `isograph_schema.rs:29-33`) and deviates in the content of the key, which upstream writes with names in written order.
@@ -357,7 +371,8 @@ Upstream also requires that every declared variable is used by a selection (`val
 The language changes in these ways.
 
 - An argument definition and a variable have no `$`. `$` is not a token.
-- A selection's arguments are values in position, and a selection has no named arguments. A directive's arguments keep their names, so a selection and a directive no longer hold the same `Argument` type, which `mental-model.md` says they do.
+- A selection's arguments are values in position, and a selection has no named arguments. A directive's arguments are values in position too. A selection and a directive still hold one type of argument list, as `mental-model.md` says they do.
+- The order of the fields of a directive's parameters struct is the directive's interface. Today serde matches a directive's arguments to those fields by name.
 - An identifier in value position other than `true`, `false` and `null` is a variable. Today it is a parse error.
 - The order of a field's argument definitions is part of the field's interface. Reordering them changes the meaning of every selection of the field. Today the order has no effect.
 - An argument can be omitted only when no later argument is passed. Today any argument whose definition has a default can be omitted.
@@ -378,15 +393,14 @@ The runtime changes in these ways.
 
 ## Open questions
 
-1. The `$` (section 1). This doc removes it from definitions and variables. Removing it reserves `true`, `false` and `null` as names and leaves no bare-name form for a later enum literal. Keeping it costs nothing in the parser and keeps upstream's form.
-2. Named arguments (section 2). This doc removes them from selections, and an object literal is the named form. The alternative keeps `name: value` after the positional arguments and keeps the core's checks of names.
-3. What the function receives (section 4). This doc passes the arguments as the function's own parameters after the object. The alternatives are a tuple in `parameters` and today's object keyed by name.
-4. Omission (section 3). This doc allows it for trailing arguments only, and only for a definition with a default, so a nullable definition needs `= null` to be omittable. Upstream lets a nullable definition be omitted.
-5. The entrypoint (section 6). This doc gives it positional parameters after `record`. With a variables object the application names the arguments. Under the held option the planned `context` parameter has to stand before the arguments.
-6. A recursive field whose argument wraps its own variable in a list or an object (section 7). The options are a planner error for a selection on a cycle whose composed argument contains the variable inside a literal, and run-time composition for such steps only. This doc holds the error and has not designed its exact condition.
-7. Fields from a GraphQL schema (section 8). This doc holds one object argument. The answer is incomplete until the plugin interface exists and object literals have types.
-8. Directives (section 2). This doc leaves them unchanged, with named arguments that serde reads. The alternative makes directive arguments positional too and replaces the serde structs' field names with positions.
-9. Object entries in a step key (section 5). This doc sorts them by key, so the order of entries never makes two steps.
+1. Named arguments (section 2). This doc removes them from selections, and an object literal is the named form. The alternative keeps `name: value` after the positional arguments and keeps the core's checks of names.
+2. What the function receives (section 4). This doc passes the arguments as the function's own parameters after the object. The alternatives are a tuple in `parameters` and today's object keyed by name.
+3. Omission (section 3). This doc allows it for trailing arguments only, and only for a definition with a default, so a nullable definition needs `= null` to be omittable. Upstream lets a nullable definition be omitted.
+4. The entrypoint (section 6). This doc gives it positional parameters after `record`. With a variables object the application names the arguments. Under the held option the planned `context` parameter has to stand before the arguments.
+5. A recursive field whose argument wraps its own variable in a list or an object (section 7). The options are a planner error for a selection on a cycle whose composed argument contains the variable inside a literal, and run-time composition for such steps only. This doc holds the error and has not designed its exact condition.
+6. Fields from a GraphQL schema (section 8). This doc holds one object argument. The answer is incomplete until the plugin interface exists and object literals have types.
+7. Object entries in a step key (section 5). This doc sorts them by key, so the order of entries never makes two steps.
+8. The text of a directive's argument errors (section 2, "Directives"). This doc holds serde's messages for a sequence, which count the arguments and do not name a parameter. The alternative is a check in `directive_set` before deserialization, which repeats what each parameters struct declares.
 
 ## Changes in order
 
@@ -394,7 +408,7 @@ Each item ships on its own. Items 1 to 3 are prefactors, and they do not depend 
 
 1. Validation reports two argument definitions with one name.
 2. The parser reads argument definitions and variables without `$`, the messages follow, and validation reports a definition named `true`, `false` or `null`. Arguments keep their names in this step.
-3. A selection's arguments are a list of values. Validation matches by position, with the too-many-arguments error, the trailing-default error on a declaration and the error for two entries with one key in an object literal. `ReaderSelection.arguments` and the hashed text hold values. `mental-model.md` is updated in the same change. The planner still rejects arguments.
+3. A selection's arguments are a list of values. A directive's arguments are the same list, and `directive_set` gives serde a sequence. Validation matches by position, with the too-many-arguments error, the trailing-default error on a declaration and the error for two entries with one key in an object literal. `ReaderSelection.arguments` and the hashed text hold values. `mental-model.md` is updated in the same change. The planner still rejects arguments.
 4. The runtime calls a field with `(input, ...arguments)`, the `iso` types take the tuple, and `param_type.ts` loses `parameters`. Every step still has `args: []`.
 5. The planner keys steps by field and composed arguments, record plan keys hold composed selection sets, the printer writes `args` and `parameters_type.ts`, and the runtime reads a variable by position. This is [execution-plan-arguments.md](execution-plan-arguments.md), rewritten as section 9 says.
 6. The entrypoint takes its field's arguments after `record`.
