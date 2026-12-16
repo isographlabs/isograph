@@ -10,10 +10,7 @@ export type Result<T, E> =
       readonly error: E;
     };
 
-/**
- * Invariant:
- * Before the promise is resolved, value becomes non-null.
- */
+/** `result` is null until `promise` settles. */
 export type PromiseWrapper<T, E = unknown> = {
   readonly promise: Promise<T>;
   result: Result<T, E> | null;

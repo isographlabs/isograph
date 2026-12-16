@@ -224,8 +224,7 @@ enum StartSessionError {
     ReceiveClientId(#[from] crossbeam::channel::RecvError),
 }
 
-/// Runs the initialize handshake, sends `Started` to the event loop, and
-/// returns the `ClientId` that `handle` assigns.
+/// Returns the `ClientId` that `handle` assigns to this connection.
 fn start_session(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
@@ -299,8 +298,6 @@ enum InitializeError {
     ExpectedInitialized(Box<Message>),
 }
 
-/// Waits for `initialize`, answers it with `capabilities`, waits for
-/// `initialized`, and returns the initialize params.
 fn initialize(
     connection: &lsp_server::Connection,
     capabilities: serde_json::Value,

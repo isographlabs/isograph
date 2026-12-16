@@ -33,8 +33,8 @@ impl Span {
         self.start == self.end
     }
 
-    /// Converts a span relative to an iso literal into a span relative to the file.
-    /// `offset` is the literal's start in the file.
+    /// Converts a span relative to an iso literal into a span relative to the
+    /// file. `offset` is the literal's start in the file.
     pub fn with_offset(self, offset: u32) -> Self {
         Self::new(self.start + offset, self.end + offset)
     }
@@ -68,7 +68,8 @@ impl Span {
     }
 }
 
-/// An item and its location. A location of `()` means that the parse records no positions.
+/// An item and its location. A location of `()` means that the parse records
+/// no positions.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 pub struct WithGenericLocation<TItem, TLocation> {
     pub item: TItem,

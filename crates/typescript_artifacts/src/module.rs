@@ -44,7 +44,11 @@ pub(crate) enum TypeScriptItem {
     ExportedDeclaredConst(DeclaredConst),
     /// `export function <name><type_params>(<params>): <type>;`
     ExportedFunctionOverload(FunctionSignature),
-    /// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
+    /// ```ts
+    /// export function <name>(<params>): <type> {
+    ///   throw new Error("<message>");
+    /// }
+    /// ```
     ExportedThrowingFunction(ThrowingFunction),
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),

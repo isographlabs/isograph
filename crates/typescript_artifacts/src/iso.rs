@@ -98,7 +98,10 @@ struct Overload {
 }
 
 impl Overload {
-    /// `iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>): <returns>`
+    /// ```ts
+    /// iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>):
+    ///   <returns>
+    /// ```
     fn signature(self, imports: &mut ModuleImports) -> FunctionSignature {
         let literal_type = || TypeScriptType::reference(LITERAL_TYPE_PARAM);
         FunctionSignature {
@@ -164,7 +167,6 @@ fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -
     }
 }
 
-/// This order matches upstream's `sort_field_name`.
 /// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal
 /// that starts with `field User.bestFriend`, so the overload for
 /// `field User.bestFriendId` must come first.

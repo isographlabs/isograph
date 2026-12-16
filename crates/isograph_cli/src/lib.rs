@@ -64,12 +64,10 @@ struct Cli<TProfile: CompilationProfile> {
 
 #[derive(clap::Subcommand)]
 enum CliVerb<TProfile: CompilationProfile> {
-    /// start, restart, status, logs, stop, and the hidden daemon.
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
 
     /// Encode one IsographEvent as an LSP notification to the running daemon.
-    /// Not for typing: tests and CI.
     #[command(hide = true)]
     Send(SendArgs),
 
@@ -85,7 +83,8 @@ struct LspArgs {
     #[command(flatten)]
     pub id: ConfigFlag,
 
-    /// Ignored. vscode-languageclient appends this when the transport is stdio.
+    /// Ignored. `--stdio` is the LSP specification's flag for the stdio
+    /// transport, which this command always uses.
     #[arg(long, hide = true)]
     pub stdio: bool,
 }
