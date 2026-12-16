@@ -1,12 +1,10 @@
 export {
   applyDirectly,
-  type ArgumentName,
   type ConstructedField,
   executeEntrypoint,
   type ExecutionPlan,
   type NestedPlan,
   type SelectionName,
-  type VariableName,
 } from './executionPlan';
 export {
   getPromiseState,

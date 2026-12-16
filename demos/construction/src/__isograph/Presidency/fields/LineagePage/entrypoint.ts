@@ -5,6 +5,6 @@ import executionPlan from './execution_plan';
 import type { Presidency__LineagePage__output_type } from './output_type';
 
 export default (record: typeof Presidency__entity) =>
-  executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<
+  executeEntrypoint(executionPlan(), [], record) as ItemCleanupPair<
     Presidency__LineagePage__output_type
   >;

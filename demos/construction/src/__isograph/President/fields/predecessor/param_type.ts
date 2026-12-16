@@ -7,6 +7,5 @@ export type President__predecessor__param = {
       typeof President__number__constructed_field.noSelectionSet
     >;
   };
-  readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof President__entity;
 };
