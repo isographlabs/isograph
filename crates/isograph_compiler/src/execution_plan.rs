@@ -812,11 +812,11 @@ mod tests {
         assert_eq!(
             fields(user.steps.reference()).collect::<Vec<_>>(),
             [
-                key("User", "email"),
-                key("User", "name"),
                 key("User", "bestFriendId"),
                 key("User", "bestFriend"),
                 key("User", "friends"),
+                key("User", "name"),
+                key("User", "email"),
             ]
         );
     }
@@ -829,25 +829,25 @@ mod tests {
         assert_eq!(
             user.selection_sets,
             vec![
-                selections(vec![select("email", 0), select("name", 2)]),
                 selections(vec![
-                    select("name", 1),
-                    select("bestFriend", 4),
-                    select("friends", 5),
+                    select("bestFriend", 1),
+                    select("friends", 2),
+                    select("name", 3),
                 ]),
+                selections(vec![select("email", 5), select("name", 4)]),
             ]
         );
         assert_eq!(
             step(user.steps.reference(), key("User", "bestFriend")).data,
-            selections(vec![select("bestFriendId", 3)]).wrap_some()
+            selections(vec![select("bestFriendId", 0)]).wrap_some()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "Header")).data,
-            selections(vec![select("user", 0)]).wrap_some()
+            selections(vec![select("user", 1)]).wrap_some()
         );
         assert_eq!(
             step(plan.reference(), key("Query", "HomePage")).data,
-            selections(vec![select("Header", 2), select("user", 1)]).wrap_some()
+            selections(vec![select("Header", 2), select("user", 0)]).wrap_some()
         );
     }
 
@@ -954,7 +954,7 @@ mod tests {
         );
         assert_eq!(
             step(plan.reference(), key("Query", "Page")).data,
-            selections(vec![select("user", 0), select("other", 1)]).wrap_some()
+            selections(vec![select("other", 0), select("user", 1)]).wrap_some()
         );
     }
 
@@ -994,32 +994,18 @@ mod tests {
 
     #[test]
     fn a_field_selected_with_and_without_a_selection_set_fills_the_position_without_one_first() {
-        let cases = [
-            (
-                "iso(`field Query.Page { user, me: user { name } }`)",
-                selections(vec![select("user", 0), select("me", 1)]),
-            ),
-            (
-                "iso(`field Query.Page { me: user { name }, user }`)",
-                selections(vec![select("me", 1), select("user", 0)]),
-            ),
-        ];
-        for (page, data) in cases {
-            let db = db_with_user(page);
-            let plan = page_plan_in(db.reference());
-            let user = step(plan.reference(), key("Query", "user"));
-            assert!(to_target(user).selected_without_selection_set, "{page}");
-            assert_eq!(
-                nested_under(db.reference(), user),
-                opaque_user_name().reference(),
-                "{page}"
-            );
-            assert_eq!(
-                step(plan.reference(), key("Query", "Page")).data,
-                data.wrap_some(),
-                "{page}"
-            );
-        }
+        let db = db_with_user("iso(`field Query.Page { me: user { name }, user }`)");
+        let plan = page_plan_in(db.reference());
+        let user = step(plan.reference(), key("Query", "user"));
+        assert!(to_target(user).selected_without_selection_set);
+        assert_eq!(
+            nested_under(db.reference(), user),
+            opaque_user_name().reference()
+        );
+        assert_eq!(
+            step(plan.reference(), key("Query", "Page")).data,
+            selections(vec![select("me", 1), select("user", 0)]).wrap_some()
+        );
     }
 
     const USER_WITH_CARD_AND_BEST_FRIEND: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.name`) iso(`field User.email`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { email } }`)";
@@ -1093,8 +1079,8 @@ mod tests {
                 db.reference(),
                 "User",
                 &[
-                    declaration_selection_set_of(db.reference(), key("Query", "First")),
                     declaration_selection_set_of(db.reference(), key("Query", "Second")),
+                    declaration_selection_set_of(db.reference(), key("Query", "First")),
                 ],
             ),
         )
@@ -1103,8 +1089,8 @@ mod tests {
         assert_eq!(
             record.selection_sets,
             vec![
-                selections(vec![select("name", 0), select("email", 1)]),
-                selections(vec![select("email", 1)]),
+                selections(vec![select("email", 0)]),
+                selections(vec![select("email", 0), select("name", 1)]),
             ]
         );
     }
@@ -1144,27 +1130,24 @@ mod tests {
     }
 
     #[test]
-    fn two_readers_with_the_same_selections_in_another_order_get_two_selection_sets() {
+    fn two_readers_with_the_same_selections_in_another_order_share_one_selection_set() {
         let db = db_with_readers(
             "iso(`field Query.A { user { name, email } }`) iso(`field Query.B { user { email, name } }`) iso(`field Query.Page { A, B }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            vec![
-                selections(vec![select("email", 0), select("name", 1)]),
-                selections(vec![select("name", 1), select("email", 0)]),
-            ]
-            .reference()
+            selections(vec![select("email", 0), select("name", 1)])
+                .wrap_vec()
+                .reference()
         );
-        assert_eq!(
-            step(plan.reference(), key("Query", "A")).data,
-            selections(vec![select("user", 1)]).wrap_some()
-        );
-        assert_eq!(
-            step(plan.reference(), key("Query", "B")).data,
-            selections(vec![select("user", 0)]).wrap_some()
-        );
+        for reader in ["A", "B"] {
+            assert_eq!(
+                step(plan.reference(), key("Query", reader)).data,
+                selections(vec![select("user", 0)]).wrap_some(),
+                "{reader}"
+            );
+        }
     }
 
     #[test]

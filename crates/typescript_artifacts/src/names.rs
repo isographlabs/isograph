@@ -93,8 +93,8 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-/// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`: the selections in
-/// written order, an alias only when it differs from the name, and the names of the arguments
+/// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`:
+/// an alias only when it differs from the name, and the names of the arguments
 /// only when there are any.
 fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet) {
     text.push('{');

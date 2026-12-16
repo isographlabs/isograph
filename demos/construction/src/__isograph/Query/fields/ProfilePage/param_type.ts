@@ -12,11 +12,27 @@ export type Query__ProfilePage__param = {
     readonly Header: Query__Header__output_type;
     readonly user: ReturnType<
       typeof Query__user__constructed_field.readerSelectionSet<unknown, {
+        readonly bestFriend: ReturnType<
+          typeof User__bestFriend__constructed_field.readerSelectionSet<
+            unknown,
+            {
+              readonly email: ReturnType<
+                typeof User__email__constructed_field.noSelectionSet
+              >;
+              readonly name: ReturnType<
+                typeof User__name__constructed_field.noSelectionSet
+              >;
+            }
+          >
+        >;
         readonly email: ReturnType<
           typeof User__email__constructed_field.noSelectionSet
         >;
         readonly fullName: ReturnType<
           typeof User__name__constructed_field.noSelectionSet
+        >;
+        readonly hasBestFriend: ReturnType<
+          typeof User__bestFriend__constructed_field.noSelectionSet
         >;
         readonly shouted: ReturnType<
           typeof User__name__constructed_field.readerSelectionSet<unknown, {
@@ -31,22 +47,6 @@ export type Query__ProfilePage__param = {
               >
             >;
           }>
-        >;
-        readonly hasBestFriend: ReturnType<
-          typeof User__bestFriend__constructed_field.noSelectionSet
-        >;
-        readonly bestFriend: ReturnType<
-          typeof User__bestFriend__constructed_field.readerSelectionSet<
-            unknown,
-            {
-              readonly name: ReturnType<
-                typeof User__name__constructed_field.noSelectionSet
-              >;
-              readonly email: ReturnType<
-                typeof User__email__constructed_field.noSelectionSet
-              >;
-            }
-          >
         >;
       }>
     >;

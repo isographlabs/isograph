@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use common_lang_types::{
     ArgumentName, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName, SelectionName,
@@ -66,14 +68,13 @@ pub fn field_declaration_diagnostic(
     )
 }
 
-/// The selections are in the order the reader wrote them. Their names have not been checked
-/// against the schema.
+/// The names of the selections have not been checked against the schema.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet(pub Vec<ReaderSelection>);
+pub struct ReaderSelectionSet(pub BTreeSet<ReaderSelection>);
 
 /// Two selections are compared field by field, in the order in which the
-/// fields are declared here. A change of that order changes the names of the
-/// generated record plan files.
+/// fields are declared here, so a selection set is sorted by alias first. A
+/// change of that order changes the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection {
     /// The reader reads the value under this name, which is the selection's alias or else its
@@ -118,7 +119,7 @@ fn reader_selection_set(
         .0
         .iter()
         .map(|slot| reader_selection(slot.item.as_ref()?.item.item.reference()))
-        .collect::<Result<Vec<_>, _>>()
+        .collect::<Result<BTreeSet<_>, _>>()
         .map(ReaderSelectionSet)
 }
 
@@ -150,9 +151,12 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use common_lang_types::{
         ArgumentName, Diagnostic, DiagnosticResult, EntityName, SelectableName,
     };
+    use intern::Lookup;
     use intern::string_key::Intern;
     use prelude::Postfix;
 
@@ -208,7 +212,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "Page")),
-            ReaderSelectionSet(Vec::new()).wrap_some().wrap_ok()
+            ReaderSelectionSet(BTreeSet::new()).wrap_some().wrap_ok()
         );
     }
 
@@ -273,7 +277,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
-            ReaderSelectionSet(vec![
+            ReaderSelectionSet(BTreeSet::from([
                 ReaderSelection {
                     alias: "user".intern().to(),
                     name: "user".intern().to(),
@@ -286,9 +290,56 @@ mod tests {
                     arguments: Vec::new(),
                     selection_set: None,
                 },
-            ])
+            ]))
             .wrap_some()
             .wrap_ok()
         );
+    }
+
+    fn aliases_and_names(selection_set: &str) -> Vec<(&'static str, &'static str)> {
+        let sources = format!("iso(`field Query.A {selection_set}`)");
+        let db = db_with(&[("src/a.ts", sources.as_str())]);
+        declaration_selection_set_of(db.reference(), key("Query", "A"))
+            .expect("the fixture's selection set parses")
+            .expect("the fixture's field has a selection set")
+            .0
+            .iter()
+            .map(|selection| (selection.alias.lookup(), selection.name.lookup()))
+            .collect::<Vec<_>>()
+    }
+
+    #[test]
+    fn selections_written_in_another_order_are_equal_reader_selection_sets() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
+        )]);
+        let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
+        assert_eq!(
+            a.as_ref().map(|selection_set| selection_set.is_some()),
+            Ok(true)
+        );
+        assert_eq!(
+            a,
+            declaration_selection_set_of(db.reference(), key("Query", "B"))
+        );
+    }
+
+    #[test]
+    fn selections_are_sorted_by_alias_before_name() {
+        assert_eq!(
+            aliases_and_names("{ z: a, y: b }"),
+            [("y", "b"), ("z", "a")]
+        );
+    }
+
+    #[test]
+    fn two_selections_of_one_field_that_differ_only_in_alias_are_two_selections() {
+        assert_eq!(aliases_and_names("{ x: a, a }"), [("a", "a"), ("x", "a")]);
+    }
+
+    #[test]
+    fn a_selection_written_twice_is_one_selection() {
+        assert_eq!(aliases_and_names("{ a, a }"), [("a", "a")]);
     }
 }

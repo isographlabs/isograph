@@ -13,12 +13,6 @@ export type Query__FriendsPage__param = {
       typeof Query__user__constructed_field.readerSelectionSet<unknown, {
         readonly friends: ReturnType<
           typeof User__friends__constructed_field.readerSelectionSet<unknown, {
-            readonly name: ReturnType<
-              typeof User__name__constructed_field.noSelectionSet
-            >;
-            readonly email: ReturnType<
-              typeof User__email__constructed_field.noSelectionSet
-            >;
             readonly bestFriend: ReturnType<
               typeof User__bestFriend__constructed_field.readerSelectionSet<
                 unknown,
@@ -28,6 +22,12 @@ export type Query__FriendsPage__param = {
                   >;
                 }
               >
+            >;
+            readonly email: ReturnType<
+              typeof User__email__constructed_field.noSelectionSet
+            >;
+            readonly name: ReturnType<
+              typeof User__name__constructed_field.noSelectionSet
             >;
           }>
         >;
