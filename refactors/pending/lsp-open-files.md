@@ -1731,7 +1731,7 @@ fn format_iso_literals<THostLanguage: HostLanguage>(
 
 `refactors/pending/format-file-from-segments.md`: "Independent of lsp-open-files.md. Does not add `EditorBuffer`." becomes the ordering from open decision 2. Its `format_iso_literals` takes `client: ClientId` and reads `isograph_compiler::file_contents(db, client, path)`.
 
-`refactors/pending/lsp-diagnostics.md`: `report_diagnostics`, for each `ClientId` in `LiveSessions` whose `PublishDiagnosticsCap` is `Yes`, reads `file_literals(db, client, path)` over the disk paths and that client's editor buffer paths, and publishes that client's set to that client only. `didOpen` / `didChange` arm the debounce like `DiskChanged`.
+`refactors/past/lsp-diagnostics.md`: `report_diagnostics`, for each `ClientId` in `LiveSessions` whose `PublishDiagnosticsCap` is `Yes`, reads `file_literals(db, client, path)` over the disk paths and that client's editor buffer paths, and publishes that client's set to that client only. `didOpen` / `didChange` arm the debounce like `DiskChanged`.
 
 ## Optional change: `SendLspResponseEffect` is data
 

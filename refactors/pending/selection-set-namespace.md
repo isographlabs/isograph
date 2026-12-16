@@ -24,7 +24,7 @@ The outcome of question 13 of the first version of this doc follows from the rul
 - PR 1136 (`ad09d964c`) made `ReaderSelectionSet` a `BTreeMap<SelectionName, ReaderSelection>` keyed by alias, removed the `alias` field of `ReaderSelection`, added `DuplicateAliasError`, and changed the "SelectionSet" paragraph of `mental-model.md`.
 - PR 1137 (`6b033babe`) converted the seven class (b) `Vec`s that needed no decision: the results of `source_file_paths`, `editor_buffer_paths_of_client`, `entrypoint_keys`, `declared_field_keys` and `declared_entity_names` are `BTreeSet`s, `PlanSelectionSet` holds a `BTreeMap<SelectionName, ValueIndex>`, `ArtifactChanges.writes` is a `BTreeMap` and `ArtifactChanges.deletes` is a `BTreeSet`, and `References.references` is a `BTreeMap` from path to ranges.
 - PR 1138 (`647000009`) made `ImportClause::Named` a `BTreeMap<String, String>` from local name to imported name, `TypeScriptType::Object` a `BTreeMap<String, TypeScriptType>` and `Expression::Object` a `BTreeMap<String, Expression>`. `ImportSpecifier` became private to `imports.rs`. The first two stay. The third is what this doc reverses.
-- `refactors/pending/sorted-selection-sets.md` moved to `refactors/past` (`c53124f97`).
+- `refactors/past/sorted-selection-sets.md` moved to `refactors/past` (`c53124f97`).
 
 ## What the user writes and sees
 
@@ -582,9 +582,9 @@ All are in `crates/typescript_artifacts/tests/generate_artifacts.rs`.
 
 These docs are idle, and each is updated when work on it starts.
 
-- `refactors/pending/execution-plan-generation/05-typescript-artifacts.md`, `10-artifact-memos.md` and `04-execution-plan-model.md`, `refactors/pending/execution-plan-arguments.md` and `refactors/pending/execution-plan-runtime-types.md` write `ImportSpecifier` or `ReadonlyProperty` as they were before PR 1138.
-- `refactors/pending/execution-plan-arguments.md`, `refactors/pending/execution-plan-generation/04-execution-plan-model.md`, `10-artifact-memos.md` and `refactors/pending/language/load-plan-generation.md` write `ReaderSelection` with an `alias` field, which PR 1136 removed.
-- `refactors/pending/artifact-generation.md`, `refactors/pending/artifact-set-and-types.md`, `refactors/pending/watch-mode-fixture-tests.md` and `10-artifact-memos.md` write `ArtifactChanges` or the key memos with `Vec`s, which PR 1137 converted.
+- `refactors/past/execution-plan-generation/05-typescript-artifacts.md`, `10-artifact-memos.md` and `04-execution-plan-model.md`, `refactors/past/execution-plan-arguments.md` and `refactors/pending/execution-plan-runtime-types.md` write `ImportSpecifier` or `ReadonlyProperty` as they were before PR 1138.
+- `refactors/past/execution-plan-arguments.md`, `refactors/past/execution-plan-generation/04-execution-plan-model.md`, `10-artifact-memos.md` and `refactors/past/language/load-plan-generation.md` write `ReaderSelection` with an `alias` field, which PR 1136 removed.
+- `refactors/past/artifact-generation.md`, `refactors/past/artifact-set-and-types.md`, `refactors/pending/watch-mode-fixture-tests.md` and `10-artifact-memos.md` write `ArtifactChanges` or the key memos with `Vec`s, which PR 1137 converted.
 
 ## Changes in order
 
