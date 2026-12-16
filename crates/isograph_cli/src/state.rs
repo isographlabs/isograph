@@ -1310,18 +1310,18 @@ mod tests {
         );
         assert_eq!(
             state.db.editor_buffer_paths_of_client(client_1),
-            interned("src/x.ts").wrap_vec()
+            std::collections::BTreeSet::from([interned("src/x.ts")])
         );
         handle(&mut state, did_close(client_1, X_URI));
         assert_eq!(
             state.db.editor_buffer_paths_of_client(client_1),
-            Vec::<common_lang_types::RelativePathToSourceFile>::new()
+            std::collections::BTreeSet::new()
         );
         handle(&mut state, did_open(client_1, X_URI, "open"));
         handle(&mut state, ClientConnectionEvent::Gone(client_1).to());
         assert_eq!(
             state.db.editor_buffer_paths_of_client(client_1),
-            Vec::<common_lang_types::RelativePathToSourceFile>::new()
+            std::collections::BTreeSet::new()
         );
     }
 

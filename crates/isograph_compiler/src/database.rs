@@ -112,12 +112,12 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
 }
 
 /// Returns the source file paths on disk and the paths of `client`'s editor
-/// buffers, sorted.
+/// buffers.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Vec<RelativePathToSourceFile> {
+) -> BTreeSet<RelativePathToSourceFile> {
     let view = db.get_source_path_map();
     let map = view.tracked();
     map.disk
@@ -129,8 +129,6 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
                 .filter(|key| key.client == client)
                 .map(|key| key.path),
         )
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect()
 }
 
@@ -231,7 +229,10 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         }
     }
 
-    pub fn editor_buffer_paths_of_client(&self, client: ClientId) -> Vec<RelativePathToSourceFile> {
+    pub fn editor_buffer_paths_of_client(
+        &self,
+        client: ClientId,
+    ) -> BTreeSet<RelativePathToSourceFile> {
         self.get_source_path_map()
             .tracked()
             .editor_buffers
@@ -297,7 +298,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{BTreeSet, HashSet};
 
     use common_lang_types::{Diagnostic, RelativePathToArtifactFolder, RelativePathToSourceFile};
     use intern::string_key::Intern;
@@ -1042,7 +1043,7 @@ mod tests {
         );
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(1)),
-            Vec::<RelativePathToSourceFile>::new()
+            BTreeSet::new()
         );
     }
 
@@ -1051,7 +1052,7 @@ mod tests {
         let db = IsographDb::<TestProfile>::default();
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(1)),
-            Vec::<RelativePathToSourceFile>::new()
+            BTreeSet::new()
         );
     }
 
@@ -1061,7 +1062,7 @@ mod tests {
         db.insert_disk_file(intern_path("src/a.ts"), SOURCE_FILE, "disk".to_owned());
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(1)),
-            Vec::<RelativePathToSourceFile>::new()
+            BTreeSet::new()
         );
     }
 
@@ -1070,7 +1071,10 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         let a = intern_path("src/a.ts");
         db.set_editor_buffer(ClientId(1), a, SOURCE_FILE, "one".to_owned());
-        assert_eq!(db.editor_buffer_paths_of_client(ClientId(1)), a.wrap_vec());
+        assert_eq!(
+            db.editor_buffer_paths_of_client(ClientId(1)),
+            BTreeSet::from([a])
+        );
     }
 
     #[test]
@@ -1080,7 +1084,10 @@ mod tests {
         db.insert_disk_file(a, SOURCE_FILE, "disk".to_owned());
         db.set_editor_buffer(ClientId(1), a, SOURCE_FILE, "one".to_owned());
         db.set_editor_buffer(ClientId(1), a, SOURCE_FILE, "two".to_owned());
-        assert_eq!(db.editor_buffer_paths_of_client(ClientId(1)), a.wrap_vec());
+        assert_eq!(
+            db.editor_buffer_paths_of_client(ClientId(1)),
+            BTreeSet::from([a])
+        );
     }
 
     #[test]
@@ -1090,8 +1097,14 @@ mod tests {
         let b = intern_path("src/b.ts");
         db.set_editor_buffer(ClientId(1), a, SOURCE_FILE, "one".to_owned());
         db.set_editor_buffer(ClientId(2), b, SOURCE_FILE, "two".to_owned());
-        assert_eq!(db.editor_buffer_paths_of_client(ClientId(1)), a.wrap_vec());
-        assert_eq!(db.editor_buffer_paths_of_client(ClientId(2)), b.wrap_vec());
+        assert_eq!(
+            db.editor_buffer_paths_of_client(ClientId(1)),
+            BTreeSet::from([a])
+        );
+        assert_eq!(
+            db.editor_buffer_paths_of_client(ClientId(2)),
+            BTreeSet::from([b])
+        );
     }
 
     fn config(artifact_folder: Option<RelativePathToArtifactFolder>) -> CompilerConfig {

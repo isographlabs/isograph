@@ -77,14 +77,9 @@ pub struct NestedPlan {
     pub selection_sets: Vec<PlanSelectionSet>,
 }
 
+/// A map from the alias of each selection to the position of its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelectionSet(pub Vec<PlanSelection>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlanSelection {
-    pub alias: SelectionName,
-    pub value_index: ValueIndex,
-}
+pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
@@ -535,15 +530,13 @@ impl<'db> ValuePositions<'db> {
                         entity,
                         selectable: selection.name,
                     };
-                    PlanSelection {
-                        alias: alias.dereference(),
-                        value_index: match self.0[field.reference()].reference() {
-                            FieldPositions::Opaque(value_index) => value_index.dereference(),
-                            FieldPositions::To(positions) => {
-                                positions[selection.selection_set.as_ref().reference()]
-                            }
-                        },
-                    }
+                    let value_index = match self.0[field.reference()].reference() {
+                        FieldPositions::Opaque(value_index) => value_index.dereference(),
+                        FieldPositions::To(positions) => {
+                            positions[selection.selection_set.as_ref().reference()]
+                        }
+                    };
+                    (alias.dereference(), value_index)
                 })
                 .collect(),
         )
@@ -560,9 +553,8 @@ mod tests {
 
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
-        ExecutionPlanStepTarget, NestedPlan, PlanSelection, PlanSelectionSet, RecordPlanKey,
-        ToStep, ValueIndex, declared_field, entrypoint_execution_plan, nested_record_plan,
-        record_plan_keys,
+        ExecutionPlanStepTarget, NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex,
+        declared_field, entrypoint_execution_plan, nested_record_plan, record_plan_keys,
     };
     use crate::field_declaration::{ReaderSelectionSet, selectable_reader_selection_set};
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
@@ -630,15 +622,15 @@ mod tests {
         Diagnostic::new(message.to_owned(), None)
     }
 
-    fn select(alias: &str, value_index: usize) -> PlanSelection {
-        PlanSelection {
-            alias: alias.intern().to::<SelectionName>(),
-            value_index: ValueIndex(value_index),
-        }
+    fn select(alias: &str, value_index: usize) -> (SelectionName, ValueIndex) {
+        (
+            alias.intern().to::<SelectionName>(),
+            ValueIndex(value_index),
+        )
     }
 
-    fn selections(selections: Vec<PlanSelection>) -> PlanSelectionSet {
-        PlanSelectionSet(selections)
+    fn selections(selections: Vec<(SelectionName, ValueIndex)>) -> PlanSelectionSet {
+        PlanSelectionSet(selections.into_iter().collect())
     }
 
     fn opaque(

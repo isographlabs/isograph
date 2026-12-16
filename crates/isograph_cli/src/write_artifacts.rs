@@ -105,11 +105,10 @@ fn remove_empty_ancestors(folder: &Path, file: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use isograph_compiler::ArtifactPath;
-    use prelude::Postfix;
 
     use super::{read_artifact_files, write_artifacts};
     use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
@@ -184,11 +183,11 @@ mod tests {
         write_artifacts(WriteArtifactsEffect {
             folder: folder.clone(),
             changes: ArtifactChanges {
-                writes: vec![
+                writes: BTreeMap::from([
                     (path("iso.ts"), "new iso".to_owned()),
                     (path("Pet/fields/C/entrypoint.ts"), "c".to_owned()),
-                ],
-                deletes: path("Old/fields/B/entrypoint.ts").wrap_vec(),
+                ]),
+                deletes: BTreeSet::from([path("Old/fields/B/entrypoint.ts")]),
             },
         })
         .expect("the test folder is writable");

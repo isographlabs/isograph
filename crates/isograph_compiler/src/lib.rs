@@ -27,7 +27,7 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    NestedPlan, PlanSelection, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex, declared_field,
+    NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex, declared_field,
     entrypoint_execution_plan, nested_record_plan, record_plan_keys,
 };
 pub use field_declaration::{
