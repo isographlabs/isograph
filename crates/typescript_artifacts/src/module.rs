@@ -143,8 +143,9 @@ pub(crate) enum Expression {
     Boolean(BooleanLiteral),
     Null,
     Array(Vec<Expression>),
-    /// `{ <name>: <value>, ... }`. A key is the name of a property.
-    Object(BTreeMap<String, Expression>),
+    /// `{ <name>: <value>, ... }`. The properties print in the order of the
+    /// list, and a property named `kind` is the first of the list.
+    Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),
     /// `<callee>(<args>)`
@@ -159,6 +160,12 @@ pub(crate) enum Expression {
 pub(crate) enum BooleanLiteral {
     True,
     False,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ObjectProperty {
+    pub name: String,
+    pub value: Expression,
 }
 
 #[derive(Clone, Debug, PartialEq)]

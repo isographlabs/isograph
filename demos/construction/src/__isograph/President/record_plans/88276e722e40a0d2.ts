@@ -9,32 +9,26 @@ import President__record_plan__88276e722e40a0d2 from './88276e722e40a0d2';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
-  selectionSets: [
-    [
-      {
-        alias: 'PredecessorChain' as SelectionName,
-        valueIndex: 3,
-      },
-    ],
-  ],
   steps: [
     {
-      args: [],
-      data: null,
+      kind: 'ConstructField',
       field: President__name__resolver,
-      kind: 'ConstructField',
-      nested: null,
-      selectedWithoutSelectionSet: true,
-    },
-    {
       args: [],
       data: null,
-      field: President__number__resolver,
-      kind: 'ConstructField',
-      nested: null,
       selectedWithoutSelectionSet: true,
+      nested: null,
     },
     {
+      kind: 'ConstructField',
+      field: President__number__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: President__predecessor__resolver,
       args: [],
       data: [
         {
@@ -42,12 +36,12 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1,
         },
       ],
-      field: President__predecessor__resolver,
-      kind: 'ConstructDisposableField',
-      nested: President__record_plan__88276e722e40a0d2,
       selectedWithoutSelectionSet: false,
+      nested: President__record_plan__88276e722e40a0d2,
     },
     {
+      kind: 'ConstructOpaqueField',
+      field: President__PredecessorChain__resolver,
       args: [],
       data: [
         {
@@ -59,8 +53,14 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 2,
         },
       ],
-      field: President__PredecessorChain__resolver,
-      kind: 'ConstructOpaqueField',
     },
+  ],
+  selectionSets: [
+    [
+      {
+        alias: 'PredecessorChain' as SelectionName,
+        valueIndex: 3,
+      },
+    ],
   ],
 });

@@ -3,6 +3,16 @@ import { name as President__name__resolver } from '../../../HomePage';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: President__name__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+  ],
   selectionSets: [
     [
       {
@@ -10,15 +20,5 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 0,
       },
     ],
-  ],
-  steps: [
-    {
-      args: [],
-      data: null,
-      field: President__name__resolver,
-      kind: 'ConstructField',
-      nested: null,
-      selectedWithoutSelectionSet: true,
-    },
   ],
 });

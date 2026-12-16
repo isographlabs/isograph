@@ -413,11 +413,14 @@ fn expr(expression: &Expression) -> Box<Expr> {
             span: DUMMY_SP,
             props: properties
                 .iter()
-                .map(|(name, value)| {
+                .map(|property| {
                     PropOrSpread::Prop(
                         Prop::KeyValue(KeyValueProp {
-                            key: PropName::Ident(IdentName::new(name.as_str().into(), DUMMY_SP)),
-                            value: expr(value),
+                            key: PropName::Ident(IdentName::new(
+                                property.name.as_str().into(),
+                                DUMMY_SP,
+                            )),
+                            value: expr(property.value.reference()),
                         })
                         .boxed(),
                     )

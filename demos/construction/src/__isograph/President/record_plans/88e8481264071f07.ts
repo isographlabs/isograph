@@ -9,6 +9,45 @@ import President__record_plan__71ca518004934a0b from './71ca518004934a0b';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: President__name__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__number__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: President__predecessor__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'number' as SelectionName,
+          valueIndex: 1,
+        },
+      ],
+      selectedWithoutSelectionSet: false,
+      nested: President__record_plan__71ca518004934a0b,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__yearsInOffice__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+  ],
   selectionSets: [
     [
       {
@@ -24,44 +63,5 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 3,
       },
     ],
-  ],
-  steps: [
-    {
-      args: [],
-      data: null,
-      field: President__name__resolver,
-      kind: 'ConstructField',
-      nested: null,
-      selectedWithoutSelectionSet: true,
-    },
-    {
-      args: [],
-      data: null,
-      field: President__number__resolver,
-      kind: 'ConstructField',
-      nested: null,
-      selectedWithoutSelectionSet: true,
-    },
-    {
-      args: [],
-      data: [
-        {
-          alias: 'number' as SelectionName,
-          valueIndex: 1,
-        },
-      ],
-      field: President__predecessor__resolver,
-      kind: 'ConstructDisposableField',
-      nested: President__record_plan__71ca518004934a0b,
-      selectedWithoutSelectionSet: false,
-    },
-    {
-      args: [],
-      data: null,
-      field: President__yearsInOffice__resolver,
-      kind: 'ConstructField',
-      nested: null,
-      selectedWithoutSelectionSet: true,
-    },
   ],
 });

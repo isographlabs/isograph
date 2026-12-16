@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
@@ -13,8 +11,8 @@ use prelude::{ErrClone, Postfix};
 
 use crate::imports::{ModuleImports, RuntimeTypeName};
 use crate::module::{
-    ArrowFunction, AsExpression, BooleanLiteral, Expression, NullishAssign, TypeScriptItem,
-    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, BooleanLiteral, Expression, NullishAssign, ObjectProperty,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
     EXECUTION_PLAN, EXECUTION_PLAN_FILE, RECORD_PLAN, artifact_path, record_plan_file,
@@ -169,6 +167,8 @@ fn step_expression<TProfile: CompilationProfile>(
     };
     let field = imports.resolver(step.field);
     let common = [
+        property("kind", Expression::String(kind.to_owned())),
+        property("field", field),
         property("args", Expression::Array(Vec::new())),
         property(
             "data",
@@ -176,8 +176,6 @@ fn step_expression<TProfile: CompilationProfile>(
                 selection_set_expression(data, imports)
             }),
         ),
-        property("field", field),
-        property("kind", Expression::String(kind.to_owned())),
     ];
     let to = match step.target.reference() {
         ExecutionPlanStepTarget::Opaque => None,
@@ -186,8 +184,11 @@ fn step_expression<TProfile: CompilationProfile>(
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
 }
 
-fn property(name: &str, value: Expression) -> (String, Expression) {
-    (name.to_owned(), value)
+fn property(name: &str, value: Expression) -> ObjectProperty {
+    ObjectProperty {
+        name: name.to_owned(),
+        value,
+    }
 }
 
 /// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> }, ...]`
@@ -201,7 +202,7 @@ fn selection_set_expression(
             .iter()
             .map(|(alias, value_index)| {
                 let selection_name = imports.runtime_type(RuntimeTypeName::SelectionName);
-                Expression::Object(BTreeMap::from([
+                Expression::Object(vec![
                     property(
                         "alias",
                         Expression::As(
@@ -213,7 +214,7 @@ fn selection_set_expression(
                         ),
                     ),
                     property("valueIndex", Expression::Number(value_index.0)),
-                ]))
+                ])
             })
             .collect(),
     )
@@ -223,7 +224,7 @@ fn to_properties<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     to: &ToStep,
     imports: &mut ModuleImports,
-) -> impl Iterator<Item = (String, Expression)> + use<TProfile> {
+) -> impl Iterator<Item = ObjectProperty> + use<TProfile> {
     let selected_without_selection_set = if to.selected_without_selection_set {
         BooleanLiteral::True
     } else {
@@ -233,11 +234,11 @@ fn to_properties<TProfile: CompilationProfile>(
         imports.record_plan(record_plan_file(db, key))
     });
     [
-        property("nested", nested),
         property(
             "selectedWithoutSelectionSet",
             Expression::Boolean(selected_without_selection_set),
         ),
+        property("nested", nested),
     ]
     .into_iter()
 }
@@ -247,7 +248,11 @@ fn nested_expression<TProfile: CompilationProfile>(
     nested: &NestedPlan,
     imports: &mut ModuleImports,
 ) -> Expression {
-    Expression::Object(BTreeMap::from([
+    Expression::Object(vec![
+        property(
+            "steps",
+            plan_expression(db, nested.steps.reference(), imports),
+        ),
         property(
             "selectionSets",
             Expression::Array(
@@ -258,9 +263,5 @@ fn nested_expression<TProfile: CompilationProfile>(
                     .collect(),
             ),
         ),
-        property(
-            "steps",
-            plan_expression(db, nested.steps.reference(), imports),
-        ),
-    ]))
+    ])
 }

@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
@@ -65,7 +63,7 @@ where
             callee: imports.execute_entrypoint(),
             args: vec![
                 plan,
-                Expression::Object(BTreeMap::new()),
+                Expression::Object(Vec::new()),
                 Expression::Identifier(RECORD.to_owned()),
             ],
         }

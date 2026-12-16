@@ -436,43 +436,19 @@ fn a_named_import_whose_imported_name_is_its_local_name_has_no_as() {
 }
 
 #[test]
-fn the_properties_of_a_step_are_in_byte_order_of_their_names() {
+fn kind_is_the_first_property_of_a_step() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
-            export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
-            iso(`entrypoint Query.user`);
+            export const a = iso(`field Query.a`)(() => null);
+            iso(`entrypoint Query.a`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/user/execution_plan.ts");
+    let plan = text_at(artifacts.as_slice(), "Query/fields/a/execution_plan.ts");
     assert!(
-        without_whitespace(plan).contains(
-            "{args:[],data:null,field:Query__user__resolver,kind:'ConstructField',\
-             nested:null,selectedWithoutSelectionSet:true"
-        ),
+        without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
-    );
-}
-
-#[test]
-fn the_properties_of_a_record_plan_are_in_byte_order_of_their_names() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const Query = iso(`entity Query`)<null>();
-            export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Query.user to User`)(() => null);
-            export const Page = iso(`field Query.Page { user {} }`)(() => null);
-            iso(`entrypoint Query.Page`);
-        ",
-    )]);
-    let record_plans = record_plan_paths(artifacts.as_slice());
-    let record_plan = text_at(artifacts.as_slice(), record_plans[0]);
-    assert!(
-        position(record_plan, "selectionSets:") < position(record_plan, "steps:"),
-        "{record_plan}"
     );
 }
 
