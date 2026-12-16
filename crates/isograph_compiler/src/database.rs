@@ -310,11 +310,8 @@ mod tests {
         file_contents,
     };
     use crate::IncludeFile;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
 
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
     const OTHER_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Skip,
     };
@@ -330,30 +327,6 @@ mod tests {
             .keys()
             .copied()
             .collect()
-    }
-
-    #[test]
-    fn present_inserts_a_disk_file() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        state.insert_disk_file(path, SOURCE_FILE, "export const a = 1;\n".to_owned());
-        assert_eq!(
-            read(state.reference(), ClientId(1), path),
-            "export const a = 1;\n".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
-    fn a_second_present_replaces_contents() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        state.insert_disk_file(path, SOURCE_FILE, "first".to_owned());
-        state.insert_disk_file(path, SOURCE_FILE, "second".to_owned());
-        assert_eq!(
-            read(state.reference(), ClientId(1), path),
-            "second".to_owned().wrap_some()
-        );
-        assert_eq!(disk_file_paths(state.reference()), HashSet::from([path]));
     }
 
     #[test]
@@ -383,15 +356,6 @@ mod tests {
             "b".to_owned().wrap_some()
         );
         assert_eq!(disk_file_paths(state.reference()), HashSet::from([a, b]));
-    }
-
-    #[test]
-    fn absent_removes_a_disk_file() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        state.insert_disk_file(path, SOURCE_FILE, "export const a = 1;\n".to_owned());
-        state.remove_disk_file(path);
-        assert!(read(state.reference(), ClientId(1), path).is_none());
     }
 
     #[test]
@@ -450,24 +414,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_disk_files_from_path_removes_descendants_not_a_sibling_prefix() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let a = intern_path("src/a.ts");
-        let b = intern_path("src/b.ts");
-        let c = intern_path("src2/c.ts");
-        state.insert_disk_file(a, SOURCE_FILE, "a".to_owned());
-        state.insert_disk_file(b, SOURCE_FILE, "b".to_owned());
-        state.insert_disk_file(c, SOURCE_FILE, "c".to_owned());
-        state.remove_disk_files_from_path(intern_path("src"));
-        assert!(read(state.reference(), ClientId(1), a).is_none());
-        assert!(read(state.reference(), ClientId(1), b).is_none());
-        assert_eq!(
-            read(state.reference(), ClientId(1), c),
-            "c".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
     fn remove_disk_files_from_path_does_not_treat_a_filename_prefix_as_a_directory() {
         let mut state = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
@@ -502,17 +448,6 @@ mod tests {
         assert_eq!(
             read(db.reference(), ClientId(1), intern_path("src/a.ts")),
             None
-        );
-    }
-
-    #[test]
-    fn file_contents_falls_back_to_disk() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        db.insert_disk_file(path, SOURCE_FILE, "disk".to_owned());
-        assert_eq!(
-            read(db.reference(), ClientId(1), path),
-            "disk".to_owned().wrap_some()
         );
     }
 
@@ -968,6 +903,7 @@ mod tests {
             "second".to_owned().wrap_some()
         );
         assert_eq!(source_disk_paths(db.reference()), path.wrap_vec());
+        assert_eq!(disk_file_paths(db.reference()), HashSet::from([path]));
     }
 
     #[test]
@@ -992,6 +928,10 @@ mod tests {
         db.insert_disk_file(outside, SOURCE_FILE, "b".to_owned());
         db.remove_disk_files_from_path(intern_path("src"));
         assert!(read(db.reference(), ClientId(1), inside).is_none());
+        assert_eq!(
+            read(db.reference(), ClientId(1), outside),
+            "b".to_owned().wrap_some()
+        );
         assert_eq!(source_disk_paths(db.reference()), outside.wrap_vec());
     }
 
@@ -1063,17 +1003,6 @@ mod tests {
         assert_eq!(
             db.editor_buffer_paths_of_client(ClientId(1)),
             BTreeSet::new()
-        );
-    }
-
-    #[test]
-    fn editor_buffer_paths_of_client_returns_that_clients_editor_buffer_path() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let a = intern_path("src/a.ts");
-        db.set_editor_buffer(ClientId(1), a, SOURCE_FILE, "one".to_owned());
-        assert_eq!(
-            db.editor_buffer_paths_of_client(ClientId(1)),
-            BTreeSet::from([a])
         );
     }
 

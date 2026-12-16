@@ -207,26 +207,14 @@ mod tests {
     use span::{Span, WithSpanPostfix};
 
     use super::{ReferenceTarget, references_in_file};
-    use crate::test_profile::TestProfile;
-    use crate::{ClientId, FileMembership, IncludeFile, IsographDb, SelectableKey};
+    use crate::test_profile::{CLIENT, TestProfile, db_with};
+    use crate::{IsographDb, SelectableKey};
 
-    const CLIENT: ClientId = ClientId(1);
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
 
     fn path(s: &str) -> RelativePathToSourceFile {
         s.intern().to()
-    }
-
-    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        for (file, contents) in files {
-            db.insert_disk_file(path(file), SOURCE_FILE, contents.dereference().to_owned());
-        }
-        db
     }
 
     fn entity(name: &str) -> ReferenceTarget {

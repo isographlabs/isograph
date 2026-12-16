@@ -429,7 +429,7 @@ pub(crate) fn selectable_kind_of_declaration(
 mod tests {
     use std::collections::BTreeSet;
 
-    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
     use intern::string_key::Intern;
     use prelude::Postfix;
 
@@ -438,36 +438,8 @@ mod tests {
         entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
         selection_set_target,
     };
-    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
-    use crate::validation::{SelectableKey, UnparsedTargetTypeError};
-    use crate::{
-        ClientId, FileMembership, IncludeFile, IsographDb, iso_literal_parse_errors_in_file,
-    };
-
-    const CLIENT: ClientId = ClientId(1);
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
-
-    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        for (path, contents) in files {
-            db.insert_disk_file(
-                path.intern().to(),
-                SOURCE_FILE,
-                contents.dereference().to_owned(),
-            );
-        }
-        db
-    }
-
-    fn key(entity: &str, selectable: &str) -> SelectableKey {
-        SelectableKey {
-            entity: entity.intern().to::<EntityName>(),
-            selectable: selectable.intern().to::<SelectableName>(),
-        }
-    }
+    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
+    use crate::validation::UnparsedTargetTypeError;
 
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
@@ -490,16 +462,6 @@ mod tests {
 
     fn error(message: &str) -> Diagnostic {
         Diagnostic::new(message.to_owned(), None)
-    }
-
-    #[test]
-    fn a_to_type_that_does_not_parse_is_a_parse_error() {
-        let db = db_with(&[("src/a.ts", "iso(`field Query.a to [!]`)")]);
-        let parse_errors =
-            iso_literal_parse_errors_in_file(db.reference(), CLIENT, "src/a.ts".intern().to())
-                .as_ref()
-                .expect("the test inserted the file");
-        assert!(!parse_errors.is_empty());
     }
 
     #[test]
