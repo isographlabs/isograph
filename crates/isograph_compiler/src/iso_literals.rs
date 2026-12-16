@@ -106,7 +106,7 @@ pub fn text_through_last_iso_literal<TProfile: CompilationProfile>(
         .last()
         .map(|last| last.span().as_usize_range().end)
         .unwrap_or(0);
-    contents[..end].to_owned().wrap_some()
+    contents.get(..end)?.to_owned().wrap_some()
 }
 
 #[memo]
