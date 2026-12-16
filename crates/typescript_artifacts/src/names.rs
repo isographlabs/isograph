@@ -103,12 +103,12 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
         .0
         .iter()
         .enumerate()
-        .for_each(|(index, selection)| {
+        .for_each(|(index, (alias, selection))| {
             if index > 0 {
                 text.push(' ');
             }
-            if selection.alias.lookup() != selection.name.lookup() {
-                text.push_str(selection.alias.lookup());
+            if alias.lookup() != selection.name.lookup() {
+                text.push_str(alias.lookup());
                 text.push(':');
             }
             text.push_str(selection.name.lookup());
