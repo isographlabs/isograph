@@ -1,6 +1,6 @@
 # A selection's and a directive's arguments are values in position
 
-This is change 4 of [../positional-arguments.md](../positional-arguments.md). It ships after [03-no-dollar.md](03-no-dollar.md), which it is written against, and after [01-duplicate-argument-definitions.md](01-duplicate-argument-definitions.md). After it, `Avatar(48, size)` passes two values to the first two argument definitions of `User.Avatar`, a directive's arguments are a list of values too, and nothing in the language writes `name: value` outside an object literal. The planner still rejects a selection that passes arguments. [06-plan-arguments.md](06-plan-arguments.md) lifts that.
+This is change 4 of [../positional-arguments.md](../positional-arguments.md). It ships after [03-no-dollar.md](03-no-dollar.md), which it is written against, and after [01-duplicate-argument-definitions.md](../../past/positional-arguments/01-duplicate-argument-definitions.md). After it, `Avatar(48, size)` passes two values to the first two argument definitions of `User.Avatar`, a directive's arguments are a list of values too, and nothing in the language writes `name: value` outside an object literal. The planner still rejects a selection that passes arguments. [06-plan-arguments.md](06-plan-arguments.md) lifts that.
 
 ## What this doc rests on
 

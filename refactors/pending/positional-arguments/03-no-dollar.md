@@ -1,6 +1,6 @@
 # Argument definitions and variables have no `$`
 
-This is change 3 of [../positional-arguments.md](../positional-arguments.md). It ships after [01-duplicate-argument-definitions.md](01-duplicate-argument-definitions.md) and [02-no-default-values.md](02-no-default-values.md), which it is written against. After it, a field declares `(size: Int!)`, a variable is a bare name, and `$` is not part of the language. Arguments keep their names in this change, so a selection is `Avatar(size: size)`.
+This is change 3 of [../positional-arguments.md](../positional-arguments.md). It ships after [01-duplicate-argument-definitions.md](../../past/positional-arguments/01-duplicate-argument-definitions.md) and [02-no-default-values.md](02-no-default-values.md), which it is written against. After it, a field declares `(size: Int!)`, a variable is a bare name, and `$` is not part of the language. Arguments keep their names in this change, so a selection is `Avatar(size: size)`.
 
 ## What this doc rests on
 
