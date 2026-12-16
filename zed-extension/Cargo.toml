@@ -1,0 +1,17 @@
+[package]
+name = "isograph"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+
+# This crate is its own workspace. It compiles to wasm32-wasip2 only, and Zed
+# builds it by running cargo in this directory.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+prelude = { path = "../crates/prelude" }
+serde = { version = "1.0", features = ["derive"] }
+zed_extension_api = "0.7.0"
