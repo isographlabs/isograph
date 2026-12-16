@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use lsp_server::{Message, Request, RequestId};
-use lsp_types::notification::{Initialized, Notification};
+use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification};
 use lsp_types::request::{Initialize, Request as LspRequest, SemanticTokensFullRequest};
 use prelude::Postfix;
 
@@ -1211,4 +1211,50 @@ fn semantic_tokens_right_after_a_watch_start_see_the_boot_scan() {
         .expect("the boot scan interned this path");
     assert_eq!(tokens[0].token_type, KEYWORD);
     assert_eq!(tokens[0].length, 10);
+}
+
+#[test]
+fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: Initialized::METHOD.to_owned(),
+            params: serde_json::json!({}),
+        }),
+    );
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    write_message(
+        &mut stdin,
+        Message::Notification(lsp_server::Notification {
+            method: DidOpenTextDocument::METHOD.to_owned(),
+            params: serde_json::json!({
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "typescript",
+                    "version": 1,
+                    "text": CONTENTS
+                }
+            }),
+        }),
+    );
+    let id = RequestId::from(2);
+    write_message(
+        &mut stdin,
+        Message::Request(Request {
+            id: id.clone(),
+            method: SemanticTokensFullRequest::METHOD.to_owned(),
+            params: serde_json::json!({ "textDocument": { "uri": uri } }),
+        }),
+    );
+    let tokens = tokens_from_response(read_response(&mut stdout, id.reference()))
+        .expect("the test opened this document");
+    assert!(!tokens.is_empty());
+    drop(stdin);
+    child.wait().expect("the proxy exits");
 }
