@@ -29,14 +29,14 @@ string_key_newtype!(OutputTypeName);
 string_key_newtype!(InputTypeName);
 
 // A string that is supposed to be a typename (of some sort), but we haven't
-// confirmed that the type exists and is the proper type yet (e.g. input, object,
-// output, type with fields, etc.)
+// confirmed that the type exists and is the proper type yet (e.g. input,
+// object, output, type with fields, etc.)
 //
-// Client field parent types and field types are the only places where this should
-// be used.
+// Client field parent types and field types are the only places where this
+// should be used.
 //
-// It can also be used in error messages a sort of top type name type, i.e. any type name
-// can be converted into this type name.
+// It can also be used in error messages a sort of top type name type, i.e. any
+// type name can be converted into this type name.
 string_key_newtype!(EntityName);
 
 pub trait ExpectEntityToExist<T> {
@@ -63,7 +63,8 @@ string_key_newtype!(JavascriptName);
 
 // *Not* a GraphQL directive, @component or @eager or whatnot
 // This is really poorly named.
-// TODO we should have different types for field directives and fragment directives
+// TODO we should have different types for field directives and fragment
+// directives
 string_key_newtype!(IsographDirectiveName);
 
 string_key_newtype!(FieldArgumentName);

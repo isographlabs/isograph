@@ -38,8 +38,8 @@ use span::{Span, WithGenericLocation};
 /// Let's examine this. The `ScalarSelectableNamePath` has an inner field,
 /// pointing to the innermost identifier we are hovering on. Such an identifier
 /// can only show up in one place, as the name of a client scalar field.
-/// (Aliases are different types!) So, the parent is the ClientScalarSelectionPath
-/// directly.
+/// (Aliases are different types!) So, the parent is the
+/// ClientScalarSelectionPath directly.
 ///
 /// A ClientScalarSelection can have multiple parents, though — for example, it
 /// can appear in the selection set of a linked field or at the top level of
@@ -61,9 +61,9 @@ use span::{Span, WithGenericLocation};
 /// The actual logic lives in the implementation of `ResolvePosition::resolve`
 /// for each AST node. The implementation must behave as follows:
 /// - It must check whether each subnode contains the position, most often by
-///   calling `field.location.contains(position)`. When the child node containing the
-///   position is discovered, it must return the result of calling `.resolve()`
-///   on that child.
+///   calling `field.location.contains(position)`. When the child node
+///   containing the position is discovered, it must return the result of
+///   calling `.resolve()` on that child.
 /// - If no child contains the position, then the node is the resolution leaf
 ///   and returns its own variant of `ResolvedNode`.
 
@@ -81,8 +81,9 @@ pub trait ResolvePosition: Sized {
     where
         Self: 'a;
 
-    /// Called when we are sure that the node contains the cursor. i.e. the parent must check
-    /// self.field.location.contains(position) before calling .resolve().
+    /// Called when we are sure that the node contains the cursor. i.e. the
+    /// parent must check self.field.location.contains(position) before calling
+    /// .resolve().
     fn resolve<'a>(&'a self, parent: Self::Parent<'a>, position: Span) -> Self::ResolvedNode<'a>;
 
     fn path<'a, TParent: From<Self::Parent<'a>>>(
@@ -96,9 +97,9 @@ pub trait ResolvePosition: Sized {
     }
 }
 
-/// A located wrapper resolves as its item. The parent already checked the span before
-/// delegating, per this trait's convention, so the wrapper adds nothing but the field
-/// access.
+/// A located wrapper resolves as its item. The parent already checked the span
+/// before delegating, per this trait's convention, so the wrapper adds nothing
+/// but the field access.
 impl<T: ResolvePosition, TLocation> ResolvePosition for WithGenericLocation<T, TLocation> {
     type Parent<'a>
         = T::Parent<'a>
@@ -129,8 +130,8 @@ impl<T: ResolvePosition> ResolvePosition for Box<T> {
     }
 }
 
-/// A `Result` resolves as the side it holds. `Ok` receives the parent unchanged. `Err`
-/// receives the parent converted with `From`.
+/// A `Result` resolves as the side it holds. `Ok` receives the parent
+/// unchanged. `Err` receives the parent converted with `From`.
 impl<T, E> ResolvePosition for Result<T, E>
 where
     T: ResolvePosition + 'static,
@@ -255,7 +256,8 @@ mod test {
 
         let result = item.resolve((), Span::new(100, 100));
 
-        // It will still "match", even if we made a mistake and didn't check the span.
+        // It will still "match", even if we made a mistake and didn't check the
+        // span.
         assert!(matches!(result, TestResolvedNode::Parent(_)));
     }
 
