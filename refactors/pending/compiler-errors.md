@@ -1,6 +1,6 @@
 # The daemon compiles continuously; `isograph errors` shows the errors
 
-The compiler is not a separate process. It is work the daemon does while it runs. Every applied `DiskChanged` arms a compile debounce. When the debounce fires, `handle` computes the errors of every source file through the same memos the LSP uses, as read by the compiler's own `ClientId`, which never has an editor buffer, so it reads the disk view. The source files are the paths `source_file_paths(db, client)` lists from `source_path_map`; `handle` classified each path once, with `ProjectGlobs::membership`, when it applied the `DiskChanged` or the `didOpen`. Nothing is stored beyond memo results. After the errors, the same compile fire generates artifacts (refactors/pending/artifact-generation.md).
+The compiler is not a separate process. It is work the daemon does while it runs. Every applied `DiskChanged` arms a compile debounce. When the debounce fires, `handle` computes the errors of every source file through the same memos the LSP uses, as read by the compiler's own `ClientId`, which never has an editor buffer, so it reads the disk view. The source files are the paths `source_file_paths(db, client)` lists from `source_path_map`; `handle` classified each path once, with `ProjectGlobs::membership`, when it applied the `DiskChanged` or the `didOpen`. Nothing is stored beyond memo results. After the errors, the same compile fire generates artifacts (refactors/past/artifact-generation.md).
 
 `isograph errors` is a CLI verb. It starts the daemon if needed, connects to the LSP port like `isograph send`, performs the LSP initialize handshake, sends the custom request `isograph/errors`, prints one line per error, prints a count, and exits 1 if any error exists and 0 otherwise. `handle` answers `isograph/errors` synchronously from the memos, as the requesting connection's `ClientId` reads them, so the command never waits on the debounce. The CLI connection opens no buffers, so its answer is the disk view. `isograph errors --watch` keeps the connection open and prints the errors each time they change, through a server-to-client notification that `handle` returns after each compile.
 
@@ -782,7 +782,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
 }
 ```
 
-Artifact generation later added `artifact_folder` and `artifact_files` (refactors/pending/artifact-generation.md).
+Artifact generation later added `artifact_folder` and `artifact_files` (refactors/past/artifact-generation.md).
 
 `compiler_client` is minted once and never inserted into `live_sessions`. `set_editor_buffer` is called only by `didOpen` and `didChange` of a client in `live_sessions`, so no `EditorBuffer` has `compiler_client`, and `file_contents(db, compiler_client, path)` is always the `DiskFile`.
 

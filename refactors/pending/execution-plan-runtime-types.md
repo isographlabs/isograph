@@ -615,7 +615,7 @@ The demo's `execution_plan.ts` is regenerated, and the demo runs as before.
 
 ## Docs this doc amends
 
-- `execution-plan-generation/04-execution-plan-model.md`: "`execution_plan.ts`" and "The printer".
+- `refactors/past/execution-plan-generation/04-execution-plan-model.md`: "`execution_plan.ts`" and "The printer".
 - `../pico/plan-iso/i2/contracts.md` and `../pico/plan-iso/i2/construction-and-selection.md`, which state the plan format.
 
 ## Open questions

@@ -377,7 +377,7 @@ Upstream isograph has no watch test and no incremental test. Its only fixture te
 
 Two facts about current behavior shape the design.
 
-- The artifact set does not depend on the source files. `TProfile::HostLanguage::generate_artifacts()` takes no arguments (`crates/isograph_compiler/src/host_language.rs:81`) and the TypeScript implementation returns `iso.ts` and `tsconfig.json` (`crates/typescript_artifacts/src/lib.rs:19-28`). `refactors/pending/artifact-generation.md` changes that. Until it lands, the compiler errors are the only output that varies with the source.
+- The artifact set does not depend on the source files. `TProfile::HostLanguage::generate_artifacts()` takes no arguments (`crates/isograph_compiler/src/host_language.rs:81`) and the TypeScript implementation returns `iso.ts` and `tsconfig.json` (`crates/typescript_artifacts/src/lib.rs:19-28`). `refactors/past/artifact-generation.md` changes that. Until it lands, the compiler errors are the only output that varies with the source.
 - A compile runs only when the compile debounce timer fires, and only an applied `DiskChanged` arms that timer (`crates/isograph_cli/src/state.rs:338`). A daemon that boots on a directory with no matching source file never compiles.
 
 ## Design
@@ -1187,7 +1187,7 @@ Each change ships alone.
 - Whether test inputs are Rust values, as specified here, or `//- ` fixture files read with `include_str!`, which the rules permit as long as no expected output is checked in.
 - Whether the restart check boots on the same directory, as specified here, or builds a second directory and compares, as Relay does.
 - Whether to extract `boot_scan`, as specified here, or to have the harness call `watch::start` and drop the OS watcher that `start` creates.
-- Whether a daemon that boots on a directory with no source file should compile. Today it does not, so it writes no `iso.ts` and deletes no stale artifact, while `refactors/pending/artifact-generation.md` line 21 says the daemon generates every artifact after the boot scan. A module test for this case boots with `&[]` and asserts the chosen behavior. With today's behavior, the returned `Settled` has no errors, no written paths, and no deleted paths; that test was run in the copy of the repository and is left out of the list above until this is decided.
+- Whether a daemon that boots on a directory with no source file should compile. Today it does not, so it writes no `iso.ts` and deletes no stale artifact, while `refactors/past/artifact-generation.md` line 21 says the daemon generates every artifact after the boot scan. A module test for this case boots with `&[]` and asserts the chosen behavior. With today's behavior, the returned `Settled` has no errors, no written paths, and no deleted paths; that test was run in the copy of the repository and is left out of the list above until this is decided.
 - Whether `process_modify_event` should treat a data modification of a missing path as a removal, which changes production watcher behavior and deviates from upstream.
 - Whether the daemon should log "artifacts written" so that the end-to-end test can wait for the files.
 - Whether to build the module tests now, while the artifact set is constant and only the errors vary, or after `artifact-generation.md` lands and the restart check can also catch a stale or missing artifact.

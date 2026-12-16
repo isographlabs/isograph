@@ -152,7 +152,7 @@ This is mutable-state.md as written: the plan is static and constructed once, an
 
 - The load plan model has static edges in a fixed order, and needs no engine while construct-once holds.
 - Mutable state needs dynamic edges, because two of its three derived cells read data-dependent sets.
-- Store integration (`refactors/pending/runtime/store-integration.md`) did not exist when this was written. If it holds that a store change destroys and re-calls constructors, plan edges start carrying change, and the static forward pass above is the propagator. A schema field that reads store records follows links, and the links it follows depend on data, so record reads stay read-time dependencies, as upstream's visited-record sets are.
+- Store integration (`refactors/past/runtime/store-integration.md`) did not exist when this was written. If it holds that a store change destroys and re-calls constructors, plan edges start carrying change, and the static forward pass above is the propagator. A schema field that reads store records follows links, and the links it follows depend on data, so record reads stay read-time dependencies, as upstream's visited-record sets are.
 - Pagination uses per-plan static graphs linked dynamically, through `keyedItems`.
 - Parameters (`refactors/pending/runtime/parameters.md`) did not exist when this was written. A plan instance's variables are fixed by `loadEntrypoint(plan, variables)`, so a changed variable produces a new instance under a new key and adds no edge.
 

@@ -1757,7 +1757,7 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, &UnparsedC
 
 A `ReaderSelectionSet` is the set of what a field reads. For `Err` in the set or in any nested set, the two plain functions return that `Err` with `?`, and the memo returns `Err(Diagnostic)` built from `UnparsedSelectionError`. A `ReaderSelection` records only whether arguments were passed, so an argument that did not parse does not make the selection `Err`. A slot with leftover is `Ok` and its item is read, as today. `refactors/pending/slot-stages.md` covers leftover.
 
-A user observes no difference at this commit, because the memo has no production caller yet. Its planned callers are the artifact memos of `refactors/pending/execution-plan-generation/10-artifact-memos.md`. With them, a field whose selection set has a selection that did not parse produces no reader artifact. Without this change the artifact would omit the failed selection without any signal.
+A user observes no difference at this commit, because the memo has no production caller yet. Its planned callers are the artifact memos of `refactors/past/execution-plan-generation/10-artifact-memos.md`. With them, a field whose selection set has a selection that did not parse produces no reader artifact. Without this change the artifact would omit the failed selection without any signal.
 
 ### `directive_set`, `from_directives` and `DirectiveDeserializer` (`crates/isograph_compiler/src/directive_set.rs:41`, `:66`, `:78`)
 
