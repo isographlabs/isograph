@@ -159,7 +159,7 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
 }
 
 #[test]
-fn an_entrypoint_returns_what_a_selection_of_its_field_without_braces_reads() {
+fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_reads() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -246,7 +246,7 @@ fn the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_functi
 }
 
 #[test]
-fn data_is_null_without_braces_and_an_empty_record_with_empty_braces() {
+fn data_is_null_without_a_selection_set_and_an_empty_record_with_an_empty_selection_set() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "

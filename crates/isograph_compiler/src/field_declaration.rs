@@ -183,7 +183,7 @@ mod tests {
         }
     }
 
-    fn braces_of(
+    fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
     ) -> DiagnosticResult<Option<ReaderSelectionSet>> {
@@ -191,23 +191,26 @@ mod tests {
     }
 
     #[test]
-    fn a_field_without_braces_has_no_selection_set() {
+    fn a_field_declared_without_a_selection_set_has_none() {
         let db = db_with(&[("src/HomePage.tsx", DEMO)]);
-        assert_eq!(braces_of(db.reference(), key("User", "name")), Ok(None));
+        assert_eq!(
+            declaration_selection_set_of(db.reference(), key("User", "name")),
+            Ok(None)
+        );
     }
 
     #[test]
-    fn a_field_with_empty_braces_has_an_empty_selection_set() {
+    fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
         let sources = "iso(`entity Query`) iso(`field Query.Page {}`) iso(`entrypoint Query.Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            braces_of(db.reference(), key("Query", "Page")),
+            declaration_selection_set_of(db.reference(), key("Query", "Page")),
             ReaderSelectionSet(Vec::new()).wrap_some().wrap_ok()
         );
     }
 
     #[test]
-    fn equal_braces_at_two_positions_are_equal_selection_sets() {
+    fn equal_selection_sets_at_two_positions_are_equal_reader_selection_sets() {
         let db = db_with(&[
             (
                 "src/a.ts",
@@ -218,39 +221,45 @@ mod tests {
                 "\n\n   iso(`field   Query.B   {\n  user { name },\n  other\n}`)",
             ),
         ]);
-        let a = braces_of(db.reference(), key("Query", "A"));
-        assert_eq!(a.as_ref().map(|braces| braces.is_some()), Ok(true));
-        assert_eq!(a, braces_of(db.reference(), key("Query", "B")));
+        let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
+        assert_eq!(
+            a.as_ref().map(|selection_set| selection_set.is_some()),
+            Ok(true)
+        );
+        assert_eq!(
+            a,
+            declaration_selection_set_of(db.reference(), key("Query", "B"))
+        );
     }
 
     #[test]
     fn a_selection_that_did_not_parse_at_any_depth_is_an_error() {
-        for braces in [
+        for selection_set in [
             "{ 42 }",
             "{ user, 42 }",
             "{ user { 42 } }",
             "{ user { name { first, 42 } }, other }",
         ] {
-            let sources = format!("iso(`entity Query`) iso(`field Query.A {braces}`)");
+            let sources = format!("iso(`entity Query`) iso(`field Query.A {selection_set}`)");
             let db = db_with(&[("src/a.ts", sources.as_str())]);
             assert_eq!(
-                braces_of(db.reference(), key("Query", "A")),
+                declaration_selection_set_of(db.reference(), key("Query", "A")),
                 Diagnostic::new(
                     "A selection in the selection set of `Query.A` did not parse.".to_owned(),
                     None
                 )
                 .wrap_err(),
-                "{braces}"
+                "{selection_set}"
             );
         }
     }
 
     #[test]
-    fn an_argument_that_did_not_parse_makes_the_braces_err_and_leftover_keeps_the_selection() {
+    fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
         let sources = "iso(`entity Query`) iso(`field Query.A { user(id 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            braces_of(db.reference(), key("Query", "A")),
+            declaration_selection_set_of(db.reference(), key("Query", "A")),
             Diagnostic::new(
                 "A selection in the selection set of `Query.A` did not parse.".to_owned(),
                 None,
@@ -260,7 +269,7 @@ mod tests {
         let sources = "iso(`entity Query`) iso(`field Query.A { user(id: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
-            braces_of(db.reference(), key("Query", "A")),
+            declaration_selection_set_of(db.reference(), key("Query", "A")),
             ReaderSelectionSet(vec![
                 ReaderSelection {
                     alias: "user".intern().to(),
