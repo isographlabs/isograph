@@ -190,7 +190,7 @@ enum LspError {
     Clone(io::Error),
 }
 
-/// The resources that `perform` writes to.
+/// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
     args: &'a LspArgs,
     events: Sender<ProxyEvent>,
