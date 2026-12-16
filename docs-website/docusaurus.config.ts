@@ -9,17 +9,18 @@ lightTheme.plain.backgroundColor = 'rgba(0, 0, 0, 0.02)';
 
 // The URL of a deployment other than isograph.dev. Such a deployment is a
 // second copy of the site, and search engines must not index it.
-const alternateSiteUrl = process.env.DOCS_SITE_URL;
+const alternateSiteUrl =
+  process.env.DOCS_SITE_URL === '' ? undefined : process.env.DOCS_SITE_URL;
 
 const config: Config = {
   title: 'Isograph',
   tagline: 'Select your components like you select your data — with GraphQL!',
   favicon: 'img/isograph_logo.ico',
 
-  url: alternateSiteUrl || 'https://isograph.dev/',
+  url: alternateSiteUrl ?? 'https://isograph.dev/',
   baseUrl: '/',
   trailingSlash: true,
-  noIndex: Boolean(alternateSiteUrl),
+  noIndex: alternateSiteUrl !== undefined,
 
   organizationName: 'isographlabs',
   projectName: 'isograph',
