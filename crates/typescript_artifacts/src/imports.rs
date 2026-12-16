@@ -1,0 +1,225 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
+use intern::Lookup;
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
+};
+use prelude::{ErrClone, Postfix};
+
+use crate::TypeScriptLiteralContext;
+use crate::module::{
+    Expression, Import, ImportClause, ImportKind, ImportSpecifier, TypeScriptType,
+};
+use crate::names::{
+    RUNTIME, RecordPlanFile, record_plan_alias, record_plan_module_path, resolver_alias,
+};
+use crate::project::{field_export, source_from_artifact_folder};
+
+#[derive(Default)]
+pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ImportedName {
+    /// `import type { <name> } from '@isograph/runtime'`
+    RuntimeType(RuntimeTypeName),
+    Resolver(SelectableKey),
+    /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
+    RecordPlan(RecordPlanFile),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum RuntimeTypeName {
+    ExecutionPlan,
+    NestedPlan,
+    SelectionName,
+}
+
+impl RuntimeTypeName {
+    fn as_str(self) -> &'static str {
+        match self {
+            RuntimeTypeName::ExecutionPlan => "ExecutionPlan",
+            RuntimeTypeName::NestedPlan => "NestedPlan",
+            RuntimeTypeName::SelectionName => "SelectionName",
+        }
+    }
+}
+
+impl ModuleImports {
+    /// The identifier of the function of `field`.
+    pub(crate) fn resolver(&mut self, field: SelectableKey) -> Expression {
+        self.0.insert(ImportedName::Resolver(field));
+        Expression::Identifier(resolver_alias(field))
+    }
+
+    /// The identifier of the default export of `file`.
+    pub(crate) fn record_plan(&mut self, file: RecordPlanFile) -> Expression {
+        self.0.insert(ImportedName::RecordPlan(file));
+        Expression::Identifier(record_plan_alias(file))
+    }
+
+    /// The reference to the type `name` that `@isograph/runtime` exports.
+    pub(crate) fn runtime_type(&mut self, name: RuntimeTypeName) -> TypeScriptType {
+        self.0.insert(ImportedName::RuntimeType(name));
+        TypeScriptType::reference(name.as_str())
+    }
+
+    /// Returns the import statements that the module at `importer` needs for `self`.
+    /// Statements from packages come first and statements from relative modules after, and each
+    /// group is in byte order of the specifier. For one specifier, `import type` comes before
+    /// `import`, a default import comes before the named imports, and the named imports are in
+    /// byte order of their local names. Returns `Err` when an imported field has no exported
+    /// const, or when no relative path leads from the artifact folder to a source file.
+    pub(crate) fn statements<TProfile: CompilationProfile>(
+        self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        importer: &ArtifactPath,
+    ) -> DiagnosticResult<Vec<Import>>
+    where
+        TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    {
+        self.0
+            .into_iter()
+            .map(|name| imported_binding(db, client, importer, name))
+            .try_fold(
+                BTreeMap::<(ImportedModule, ImportKind), Bindings>::new(),
+                |mut statements, imported| {
+                    let imported = imported?;
+                    let bindings = statements
+                        .entry((imported.from, imported.kind))
+                        .or_default();
+                    match imported.binding {
+                        Binding::Default(local) => {
+                            bindings.defaults.insert(local);
+                        }
+                        Binding::Named(specifier) => {
+                            bindings
+                                .named
+                                .insert(specifier.local_name().to_owned(), specifier);
+                        }
+                    }
+                    statements.wrap_ok::<Diagnostic>()
+                },
+            )?
+            .into_iter()
+            .flat_map(|((from, kind), bindings)| {
+                let from = match from {
+                    ImportedModule::Package(package) => package.to_owned(),
+                    ImportedModule::Relative(specifier) => specifier,
+                };
+                let named = if bindings.named.is_empty() {
+                    None
+                } else {
+                    ImportClause::Named(bindings.named.into_values().collect()).wrap_some()
+                };
+                bindings
+                    .defaults
+                    .into_iter()
+                    .map(ImportClause::Default)
+                    .chain(named)
+                    .map(move |clause| Import {
+                        kind,
+                        clause,
+                        from: from.clone(),
+                    })
+            })
+            .collect::<Vec<_>>()
+            .wrap_ok()
+    }
+}
+
+/// The derived `Ord` orders import statements. Packages come before relative modules, and the
+/// specifiers of one variant are in byte order.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ImportedModule {
+    Package(&'static str),
+    Relative(String),
+}
+
+struct ImportedBinding {
+    from: ImportedModule,
+    kind: ImportKind,
+    binding: Binding,
+}
+
+enum Binding {
+    /// `import <local> from`
+    Default(String),
+    /// `import { <specifier> } from`
+    Named(ImportSpecifier),
+}
+
+#[derive(Default)]
+struct Bindings {
+    defaults: BTreeSet<String>,
+    named: BTreeMap<String, ImportSpecifier>,
+}
+
+fn imported_binding<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: &ArtifactPath,
+    name: ImportedName,
+) -> DiagnosticResult<ImportedBinding>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    match name {
+        ImportedName::RuntimeType(name) => ImportedBinding {
+            from: ImportedModule::Package(RUNTIME),
+            kind: ImportKind::Type,
+            binding: Binding::Named(ImportSpecifier::plain(name.as_str())),
+        }
+        .wrap_ok(),
+        ImportedName::Resolver(key) => {
+            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
+            ImportedBinding {
+                from: source_module(db, importer, export.path)?,
+                kind: ImportKind::Value,
+                binding: Binding::Named(ImportSpecifier::renamed(
+                    export.name.lookup(),
+                    resolver_alias(key),
+                )),
+            }
+            .wrap_ok()
+        }
+        ImportedName::RecordPlan(file) => ImportedBinding {
+            from: relative_module(importer, record_plan_module_path(file).as_str()),
+            kind: ImportKind::Value,
+            binding: Binding::Default(record_plan_alias(file)),
+        }
+        .wrap_ok(),
+    }
+}
+
+/// Returns the specifier with which the module at `importer` imports the module at `target`.
+/// `target` is a path from the artifact folder without an extension. The specifier is one `..`
+/// for each folder between the artifact folder and `importer`, followed by `target`.
+fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
+    let from_importer = importer
+        .0
+        .split('/')
+        .skip(1)
+        .map(|_| "..")
+        .chain(std::iter::once(target))
+        .collect::<Vec<_>>()
+        .join("/");
+    ImportedModule::Relative(if from_importer.starts_with("../") {
+        from_importer
+    } else {
+        format!("./{from_importer}")
+    })
+}
+
+fn source_module<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    importer: &ArtifactPath,
+    path: RelativePathToSourceFile,
+) -> DiagnosticResult<ImportedModule> {
+    relative_module(
+        importer,
+        source_from_artifact_folder(db, path).clone_err()?.as_str(),
+    )
+    .wrap_ok()
+}

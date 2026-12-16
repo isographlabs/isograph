@@ -18,9 +18,22 @@ impl CompilationProfile for TestProfile {
 
 const CLIENT: ClientId = ClientId(1);
 
+const HOME_PAGE: &str = "src/HomePage.tsx";
+
 const SOURCE_FILE: FileMembership = FileMembership {
     source_file: IncludeFile::Include,
 };
+
+const FOUR_KINDS: &str = "
+    export const Query = iso(`entity Query`)<null>();
+    export const User = iso(`entity User`)<null>();
+    export const a = iso(`field Query.a`)(() => null);
+    export const b = iso(`field Query.b @disposable`)(() => null);
+    export const c = iso(`field Query.c to User`)(() => null);
+    export const d = iso(`field Query.d to User @disposable`)(() => null);
+    export const Page = iso(`field Query.Page { a, b, c, d }`)(() => null);
+    iso(`entrypoint Query.Page`);
+";
 
 /// A database whose disk files are `files`, pairs of path and contents, and that has no
 /// config.
@@ -58,6 +71,13 @@ fn generated(files: &[(&str, &str)]) -> Vec<(ArtifactPath, String)> {
         .collect()
 }
 
+fn error_message(db: &IsographDb<TestProfile>) -> String {
+    TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
+        .expect_err("the test's project does not print")
+        .0
+        .message
+}
+
 fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
     artifacts
         .iter()
@@ -66,11 +86,226 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .expect("the test generated this artifact")
 }
 
+fn position(text: &str, needle: &str) -> usize {
+    text.find(needle)
+        .unwrap_or_else(|| panic!("the text contains {needle:?}:\n{text}"))
+}
+
 #[test]
 fn tsconfig_json_is_upstreams_text_with_a_trailing_newline() {
     let artifacts = generated(&[]);
     assert_eq!(
         text_at(artifacts.as_slice(), "tsconfig.json"),
         "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n"
+    );
+}
+
+#[test]
+fn target_and_disposability_decide_the_step_kind() {
+    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    for kind in [
+        "'ConstructOpaqueField'",
+        "'ConstructDisposableOpaqueField'",
+        "'ConstructField'",
+        "'ConstructDisposableField'",
+    ] {
+        assert!(plan.contains(kind), "{kind}\n{plan}");
+    }
+}
+
+#[test]
+fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
+    // `Query.Page` selects `c` and `d`, which are declared with `to`, only without braces.
+    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
+    assert!(plan.contains("nested: null"), "{plan}");
+    assert!(!plan.contains("selectionSets"), "{plan}");
+
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            export const name = iso(`field User.name`)(() => null);
+            export const Page = iso(`field Query.Page { user, name: user { name } }`)(() => null);
+            iso(`entrypoint Query.Page`);
+        ",
+    )]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    for expected in [
+        "selectedWithoutSelectionSet: true",
+        "nested: User__record_plan__",
+    ] {
+        assert!(plan.contains(expected), "{expected}\n{plan}");
+    }
+}
+
+fn record_plan_paths(artifacts: &[(ArtifactPath, String)]) -> Vec<&str> {
+    artifacts
+        .iter()
+        .map(|(path, _)| path.0.as_str())
+        .filter(|path| path.contains("/record_plans/"))
+        .collect()
+}
+
+#[test]
+fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            export const name = iso(`field User.name`)(() => null);
+            export const A = iso(`field Query.A { user { name } }`)(() => null);
+            export const B = iso(`field Query.B { user { name } }`)(() => null);
+            iso(`entrypoint Query.A`);
+            iso(`entrypoint Query.B`);
+        ",
+    )]);
+    let record_plans = record_plan_paths(artifacts.as_slice());
+    assert_eq!(record_plans.len(), 1, "{record_plans:?}");
+    let import = format!(
+        "from '../../../{}'",
+        record_plans[0].trim_end_matches(".ts")
+    );
+    for entrypoint in [
+        "Query/fields/A/execution_plan.ts",
+        "Query/fields/B/execution_plan.ts",
+    ] {
+        let plan = text_at(artifacts.as_slice(), entrypoint);
+        assert!(plan.contains(import.as_str()), "{import}\n{plan}");
+    }
+}
+
+#[test]
+fn a_program_without_a_nested_selection_set_has_no_record_plan_file() {
+    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
+    assert_eq!(record_plan_paths(artifacts.as_slice()), Vec::<&str>::new());
+}
+
+#[test]
+fn a_plan_has_no_comments() {
+    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    assert!(!plan.contains("//"), "{plan}");
+}
+
+#[test]
+fn a_plan_without_a_selection_does_not_import_selection_name() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Only = iso(`field Query.Only`)(() => null);
+            iso(`entrypoint Query.Only`);
+        ",
+    )]);
+    let plan = text_at(artifacts.as_slice(), "Query/fields/Only/execution_plan.ts");
+    assert!(!plan.contains("SelectionName"), "{plan}");
+    assert!(
+        plan.contains("import type { ExecutionPlan } from '@isograph/runtime';"),
+        "{plan}"
+    );
+}
+
+#[test]
+fn specifiers_keep_byte_order_by_local_name() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const User = iso(`entity User`)<null>();
+            export const bestFriend = iso(`field User.bestFriend`)(() => null);
+            export const bestFriendId = iso(`field User.bestFriendId`)(() => null);
+            export const Page = iso(`field User.Page { bestFriend, bestFriendId }`)(() => null);
+            iso(`entrypoint User.Page`);
+        ",
+    )]);
+    let plan = text_at(artifacts.as_slice(), "User/fields/Page/execution_plan.ts");
+    assert!(
+        position(plan, "bestFriendId as User__bestFriendId__resolver")
+            < position(plan, "bestFriend as User__bestFriend__resolver"),
+        "{plan}"
+    );
+}
+
+#[test]
+fn a_field_literal_that_is_not_exported_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            iso(`field Query.Only`)(() => null);
+            iso(`entrypoint Query.Only`);
+        ",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "The `field Query.Only` literal is not assigned to an exported const."
+    );
+}
+
+#[test]
+fn a_database_without_a_config_or_without_an_artifact_folder_is_an_error() {
+    let files = [(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Only = iso(`field Query.Only`)(() => null);
+            iso(`entrypoint Query.Only`);
+        ",
+    )];
+    let mut db = sources(files.as_slice());
+    assert_eq!(error_message(db.reference()), "The database has no config.");
+    db.set(CompilerConfig {
+        source_files: "src/**".to_owned().wrap_vec(),
+        artifact_folder: None,
+    });
+    assert_eq!(
+        error_message(db.reference()),
+        "The config has no `output_directory`."
+    );
+}
+
+#[test]
+fn a_source_file_with_no_path_from_the_artifact_folder_is_an_error() {
+    let files = [(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Only = iso(`field Query.Only`)(() => null);
+            iso(`entrypoint Query.Only`);
+        ",
+    )];
+    let mut db = sources(files.as_slice());
+    db.set(CompilerConfig {
+        source_files: "src/**".to_owned().wrap_vec(),
+        artifact_folder: "../generated"
+            .intern()
+            .to::<RelativePathToArtifactFolder>()
+            .wrap_some(),
+    });
+    assert_eq!(
+        error_message(db.reference()),
+        "The source file `src/HomePage.tsx` has no relative path from the artifact folder `../generated`."
+    );
+}
+
+#[test]
+fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Page = iso(`field Query.Page { nope }`)(() => null);
+            iso(`entrypoint Query.Page`);
+        ",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "Field `Query.nope` is not defined."
     );
 }

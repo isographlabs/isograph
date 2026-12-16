@@ -1,0 +1,114 @@
+//! The artifacts take every name from this module, so that two files that refer to the same
+//! thing use the same name.
+
+use common_lang_types::EntityName;
+use intern::Lookup;
+use isograph_compiler::{
+    CompilationProfile, IsographDb, ReaderSelectionSet, RecordPlanKey, SelectableKey,
+};
+use prelude::Postfix;
+use sha2::{Digest, Sha256};
+
+pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
+pub(crate) const RECORD_PLAN: &str = "recordPlan";
+pub(crate) const RUNTIME: &str = "@isograph/runtime";
+
+pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
+
+pub(crate) fn resolver_alias(key: SelectableKey) -> String {
+    format!("{}__{}__resolver", key.entity, key.selectable)
+}
+
+pub(crate) fn field_folder(key: SelectableKey) -> String {
+    format!("{}/fields/{}", key.entity, key.selectable)
+}
+
+/// Returns the path of the artifact `<stem>.ts` of `key`, relative to the artifact folder.
+pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
+    format!("{}/{stem}.ts", field_folder(key))
+}
+
+/// The file of one record plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct RecordPlanFile {
+    pub entity: EntityName,
+    /// The first 8 bytes of the SHA-256 of the text of the key, most significant byte first.
+    pub hash: u64,
+}
+
+pub(crate) fn record_plan_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    key: &RecordPlanKey,
+) -> RecordPlanFile {
+    RecordPlanFile {
+        entity: key.entity,
+        hash: Sha256::digest(text_for_hash(db, key))
+            .iter()
+            .take(8)
+            .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>()),
+    }
+}
+
+/// The name of the entity of `key`, then each selection set of `key` on its own line. Two keys
+/// that are not equal have different texts.
+fn text_for_hash<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    key: &RecordPlanKey,
+) -> String {
+    let mut text = key.entity.to_string();
+    key.nested_selection_sets
+        .iter()
+        .for_each(|nested_selection_set| {
+            text.push('\n');
+            push_selection_set_text(&mut text, nested_selection_set.lookup(db));
+        });
+    text
+}
+
+/// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`: the selections in
+/// written order, an alias only when it differs from the name, and the names of the arguments
+/// only when there are any.
+fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet) {
+    text.push('{');
+    selection_set
+        .0
+        .iter()
+        .enumerate()
+        .for_each(|(index, selection)| {
+            if index > 0 {
+                text.push(' ');
+            }
+            if selection.alias.lookup() != selection.name.lookup() {
+                text.push_str(selection.alias.lookup());
+                text.push(':');
+            }
+            text.push_str(selection.name.lookup());
+            if !selection.arguments.is_empty() {
+                text.push('(');
+                text.push_str(
+                    selection
+                        .arguments
+                        .iter()
+                        .map(|argument| argument.lookup())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .as_str(),
+                );
+                text.push(')');
+            }
+            if let Some(nested_selection_set) = selection.selection_set.as_ref() {
+                push_selection_set_text(text, nested_selection_set);
+            }
+        });
+    text.push('}');
+}
+
+/// The path is relative to the artifact folder and has no `.ts` extension. The name of the
+/// file is the hash as 16 hexadecimal digits.
+pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
+    format!("{}/record_plans/{:016x}", file.entity, file.hash)
+}
+
+pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
+    format!("{}__record_plan__{:016x}", file.entity, file.hash)
+}

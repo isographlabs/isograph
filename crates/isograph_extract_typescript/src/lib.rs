@@ -79,9 +79,9 @@ impl HostLanguage for TypeScriptHostLanguage {
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
-        _client: ClientId,
+        client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>> {
-        typescript_artifacts::generate_artifacts(db)
+        typescript_artifacts::generate_artifacts(db, client)
     }
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile {
