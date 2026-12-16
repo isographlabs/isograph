@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
@@ -536,10 +536,10 @@ impl<'db> ToSelected<'db> {
 enum FieldPositions<'db> {
     Opaque(ValueIndex),
     /// `None` is the key of the value of the field without a selection set.
-    To(HashMap<Option<&'db ReaderSelectionSet>, ValueIndex>),
+    To(BTreeMap<Option<&'db ReaderSelectionSet>, ValueIndex>),
 }
 
-struct ValuePositions<'db>(HashMap<SelectableKey, FieldPositions<'db>>);
+struct ValuePositions<'db>(BTreeMap<SelectableKey, FieldPositions<'db>>);
 
 impl<'db> ValuePositions<'db> {
     fn of(step_order: &IndexMap<SelectableKey, StepField<'db>>) -> Self {
@@ -560,7 +560,7 @@ impl<'db> ValuePositions<'db> {
                                 .map(|(offset, nested_selection_set)| {
                                     (nested_selection_set, ValueIndex(first + offset))
                                 })
-                                .collect::<HashMap<_, _>>();
+                                .collect::<BTreeMap<_, _>>();
                             *next += positions.len();
                             FieldPositions::To(positions)
                         }

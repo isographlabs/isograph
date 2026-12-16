@@ -279,7 +279,7 @@ fn start_session(
                     sender: connection.sender.clone(),
                     capabilities: params.capabilities,
                     published_diagnostics: crate::diagnostics::PublishedDiagnostics::default(),
-                    outstanding: std::collections::HashSet::new(),
+                    outstanding: std::collections::BTreeSet::new(),
                 },
                 assign,
             })

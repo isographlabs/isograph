@@ -44,11 +44,11 @@ pub struct LiveSession {
     pub sender: crossbeam::channel::Sender<lsp_server::Message>,
     pub capabilities: lsp_types::ClientCapabilities,
     pub published_diagnostics: crate::diagnostics::PublishedDiagnostics,
-    pub outstanding: std::collections::HashSet<lsp_server::RequestId>,
+    pub outstanding: std::collections::BTreeSet<lsp_server::RequestId>,
 }
 
 #[derive(Debug, Default)]
-pub struct LiveSessions(pub std::collections::HashMap<ClientId, LiveSession>);
+pub struct LiveSessions(pub std::collections::BTreeMap<ClientId, LiveSession>);
 
 pub struct BeforeCompute {
     client: ClientId,
