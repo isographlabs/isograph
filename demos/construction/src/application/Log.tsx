@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { logEntries, logKindLabels, subscribeToLog } from '../log';
+import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
 // The sidebar. Its list scrolls on its own, and a new entry scrolls it to
 // its end, so the newest entry is in view.
@@ -15,7 +15,18 @@ export function Log() {
   return (
     <aside className="log">
       <header className="log-header">
-        <h2 className="log-heading">The Courier’s Log</h2>
+        <div className="log-title">
+          <h2 className="log-heading">The Courier’s Log</h2>
+          <button
+            type="button"
+            className="step log-clear"
+            aria-label="Clear the log"
+            disabled={entries.length === 0}
+            onClick={clearLog}
+          >
+            Clear
+          </button>
+        </div>
         <p className="log-about">
           What the runtime does behind the page, as it happens. Times are in
           milliseconds since the page opened.

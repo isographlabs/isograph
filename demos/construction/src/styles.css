@@ -507,7 +507,8 @@ button {
   font-style: italic;
 }
 
-/* The Previous and Next buttons, on the paper under the wall. */
+/* The Previous and Next buttons, on the paper under the wall. The log's
+   Clear button has the same look at a smaller size. */
 .stepper {
   display: flex;
   align-items: center;
@@ -771,6 +772,20 @@ button {
 .log-header {
   padding: 0.9rem 1rem 0.7rem;
   border-bottom: 1px solid var(--ink);
+}
+
+.log-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Shorter than the heading's line, so that the row keeps its height. */
+.log-clear {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.6875rem;
+  line-height: 1.4;
 }
 
 .log-heading {

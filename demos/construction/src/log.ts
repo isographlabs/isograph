@@ -40,6 +40,15 @@ export function log(kind: LogKind, subject: string): void {
   // A new array on every entry: useSyncExternalStore compares snapshots by
   // identity.
   entries = [...entries, { ms, kind, subject }];
+  callListeners();
+}
+
+export function clearLog(): void {
+  entries = [];
+  callListeners();
+}
+
+function callListeners(): void {
   for (const listener of listeners) {
     listener();
   }
