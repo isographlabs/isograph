@@ -68,20 +68,47 @@ fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBu
         .boxed()
 }
 
+#[derive(Debug)]
+pub(crate) struct PathError {
+    pub path: PathBuf,
+    pub source: io::Error,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum WriteArtifactsError {
+    #[error("could not create {}: {}", .0.path.display(), .0.source)]
+    CreateFolder(PathError),
+    #[error("could not write {}: {}", .0.path.display(), .0.source)]
+    Write(PathError),
+    #[error("could not remove {}: {}", .0.path.display(), .0.source)]
+    Remove(PathError),
+}
+
 /// Every path that this function writes or removes is `effect.folder` joined
 /// with the segments of an `ArtifactPath`.
-pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> io::Result<()> {
+pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteArtifactsError> {
     let WriteArtifactsEffect { folder, changes } = effect;
     changes.writes.iter().try_for_each(|(path, text)| {
         let file = file_path(folder.reference(), path);
         if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::create_dir_all(parent).map_err(|source| {
+                WriteArtifactsError::CreateFolder(PathError {
+                    path: parent.to_owned(),
+                    source,
+                })
+            })?;
         }
-        std::fs::write(file, text)
+        std::fs::write(file.reference(), text)
+            .map_err(|source| WriteArtifactsError::Write(PathError { path: file, source }))
     })?;
     changes.deletes.iter().try_for_each(|path| {
         let file = file_path(folder.reference(), path);
-        std::fs::remove_file(file.reference())?;
+        std::fs::remove_file(file.reference()).map_err(|source| {
+            WriteArtifactsError::Remove(PathError {
+                path: file.clone(),
+                source,
+            })
+        })?;
         remove_empty_ancestors(folder.0.reference(), file.reference());
         ().wrap_ok()
     })
@@ -110,7 +137,7 @@ mod tests {
 
     use isograph_compiler::ArtifactPath;
 
-    use super::{read_artifact_files, write_artifacts};
+    use super::{PathError, WriteArtifactsError, read_artifact_files, write_artifacts};
     use crate::effect::{ArtifactChanges, WriteArtifactsEffect};
     use crate::state::{ArtifactFiles, ArtifactFolder};
 
@@ -212,5 +239,25 @@ mod tests {
                 .expect("the file beside the folder is still there"),
             "beside"
         );
+    }
+
+    #[test]
+    fn removing_a_file_that_is_already_gone_names_its_path() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+
+        let error = write_artifacts(WriteArtifactsEffect {
+            folder: folder.clone(),
+            changes: ArtifactChanges {
+                writes: BTreeMap::new(),
+                deletes: BTreeSet::from([path("Gone/fields/A/entrypoint.ts")]),
+            },
+        })
+        .expect_err("the test never wrote the file it removes");
+
+        let WriteArtifactsError::Remove(PathError { path: removed, .. }) = error else {
+            panic!("the error is a remove error: {error:?}");
+        };
+        assert_eq!(removed, folder.0.join("Gone/fields/A/entrypoint.ts"));
     }
 }
