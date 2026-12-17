@@ -92,10 +92,12 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should treat pointer as field', () => {
+  test('should reject a pointer literal', () => {
     const code = 'export const p = iso(`pointer Query.p to Pet { id }`)(f);';
 
-    expect(transformIn(code, project)).toBe('export const p = f;');
+    expect(() => transformIn(code, project)).toThrow(
+      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+    );
   });
 
   test('should transform an entrypoint in a module to an import', () => {
@@ -216,6 +218,22 @@ describe('Babel plugin Isograph', () => {
 
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Query.HomeRoute`);';
+
+    expect(() => transformIn(code, project)).toThrow(
+      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+    );
+  });
+
+  test('should reject an unknown keyword before field text', () => {
+    const code = 'export const p = iso(`unknown fieldx.y`)(f);';
+
+    expect(() => transformIn(code, project)).toThrow(
+      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+    );
+  });
+
+  test('should reject a keyword joined to the type', () => {
+    const code = 'export const p = iso(`fieldx.y`)(f);';
 
     expect(() => transformIn(code, project)).toThrow(
       'Malformed iso literal. I hope the iso compiler failed to accept this literal!',

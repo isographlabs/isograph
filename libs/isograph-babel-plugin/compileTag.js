@@ -12,11 +12,7 @@ const os = require('os');
  */
 function compileTag(t, path, config) {
   const callee = path.node.callee;
-  if (
-    t.isIdentifier(callee) &&
-    callee.name === 'iso' &&
-    path.node.arguments != null
-  ) {
+  if (t.isIdentifier(callee) && callee.name === 'iso') {
     const literal = parseIsoLiteral(path);
     if (literal.kind === 'entity') {
       const call = path.parentPath;
@@ -29,53 +25,49 @@ function compileTag(t, path, config) {
         );
       }
       call.replaceWith(call.scope.buildUndefinedNode());
-      return false;
+      return;
     }
     const { keyword, parentObjectEntityName, selectableName } = literal;
-    if (keyword === 'entrypoint') {
-      // This throws if the tag is invalid
-      compileImportStatement(
-        t,
-        path,
-        parentObjectEntityName,
-        selectableName,
-        'entrypoint',
-        config,
-      );
-    } else if (keyword === 'field' || keyword === 'pointer') {
-      if (t.isCallExpression(path.parentPath.node)) {
-        const firstArg = path.parentPath.node.arguments[0];
-        if (path.parentPath.node.arguments.length === 1 && firstArg != null) {
-          path.parentPath.replaceWith(firstArg);
+    switch (keyword) {
+      case 'entrypoint':
+        compileImportStatement(
+          t,
+          path,
+          parentObjectEntityName,
+          selectableName,
+          'entrypoint',
+          config,
+        );
+        break;
+      case 'field':
+        if (t.isCallExpression(path.parentPath.node)) {
+          const firstArg = path.parentPath.node.arguments[0];
+          if (path.parentPath.node.arguments.length === 1 && firstArg != null) {
+            path.parentPath.replaceWith(firstArg);
+          } else {
+            throw new Error(
+              'Invalid iso tag usage. The iso function should be passed at most one argument.',
+            );
+          }
         } else {
-          throw new Error(
-            'Invalid iso tag usage. The iso function should be passed at most one argument.',
+          path.replaceWith(
+            t.arrowFunctionExpression([t.identifier('x')], t.identifier('x')),
           );
         }
-      } else {
-        path.replaceWith(
-          t.arrowFunctionExpression([t.identifier('x')], t.identifier('x')),
-        );
-      }
-    } else {
-      throw new Error(
-        "Invalid iso tag usage. Expected 'entity', 'entrypoint', 'field' or 'pointer'.",
-      );
+        break;
     }
   }
-  return false;
 }
 
 const entityRegex = /^\s*entity\s+\S/;
 
 const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
-  '\\s*(entrypoint|field|pointer)\\s*([^\\.\\s]+)\\.([^\\s\\(]+)',
-  'm',
+  '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
 );
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'selectable', keyword: string, parentObjectEntityName: string, selectableName: string }}
+ * @returns {{ kind: 'entity' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -111,7 +103,7 @@ function parseIsoLiteral(path) {
   const selectableName = typeAndField?.[3];
 
   if (
-    keyword == null ||
+    (keyword !== 'entrypoint' && keyword !== 'field') ||
     parentObjectEntityName == null ||
     selectableName == null
   ) {
@@ -155,7 +147,7 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
     fileToArtifact = fileToArtifact.replace(/\\/g, '/');
   }
 
-  // If we do not have to traverse upward, e.g. if the resolver is in
+  // If we do not have to traverse upward, e.g. if the file is in
   // src/HomePage, and the artifact directory is src/, then fileToArtifact
   // will start with a /. require('/...') is not good, as that is treated
   // as an absolute path. It should instead be './...'. If the artifact
