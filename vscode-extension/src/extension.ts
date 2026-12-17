@@ -13,21 +13,21 @@ function workspaceRoot(): string {
 }
 
 export async function activate(extensionContext: ExtensionContext) {
-  isographExtensionContext =
-    await buildIsographExtensionContext(extensionContext);
+  const context = await buildIsographExtensionContext(extensionContext);
 
-  if (isographExtensionContext != null) {
-    isographExtensionContext.primaryOutputChannel.appendLine(
+  if (context != null) {
+    context.primaryOutputChannel.appendLine(
       'Starting the Isograph extension...',
     );
 
-    await createAndStartLanguageClient(isographExtensionContext);
+    const client = await createAndStartLanguageClient(context);
+    isographExtensionContext = { ...context, client };
   }
 }
 
 async function buildIsographExtensionContext(
   extensionContext: ExtensionContext,
-): Promise<IsographExtensionContext | null> {
+): Promise<Omit<IsographExtensionContext, 'client'> | null> {
   const config = getConfig();
 
   const primaryOutputChannel = window.createOutputChannel('Isograph');
@@ -48,7 +48,6 @@ async function buildIsographExtensionContext(
 
   if (binary != null) {
     return {
-      client: null,
       extensionContext,
       lspOutputChannel,
       primaryOutputChannel,
@@ -69,5 +68,5 @@ async function buildIsographExtensionContext(
 export function deactivate(): Thenable<void> | undefined {
   isographExtensionContext?.primaryOutputChannel.dispose();
 
-  return isographExtensionContext?.client?.stop();
+  return isographExtensionContext?.client.stop();
 }
