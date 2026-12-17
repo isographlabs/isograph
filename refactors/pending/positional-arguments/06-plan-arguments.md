@@ -1,6 +1,6 @@
 # The planner composes arguments, the printer writes them, and an entrypoint takes its field's arguments
 
-This is change 6 of [../positional-arguments.md](../positional-arguments.md), the last. It ships after [05-function-parameters.md](05-function-parameters.md). After it, a field that declares arguments can be selected and can be an entrypoint. The planner keys a step by its field and its arguments, a plan holds each argument as a constant or as a position in the entrypoint's arguments, the printer writes `args` and a tuple type per field, the generated entrypoint function takes the field's arguments after `record`, and the demo uses all of it.
+This is change 6 of [../positional-arguments.md](../positional-arguments.md), the last. It ships after [05-function-parameters.md](../../past/positional-arguments/05-function-parameters.md). After it, a field that declares arguments can be selected and can be an entrypoint. The planner keys a step by its field and its arguments, a plan holds each argument as a constant or as a position in the entrypoint's arguments, the printer writes `args` and a tuple type per field, the generated entrypoint function takes the field's arguments after `record`, and the demo uses all of it.
 
 The discussion doc listed the entrypoint as a change of its own. It is part of this change, because a plan holds a variable only when the entrypoint's field has arguments. Without the entrypoint's parameters, `PlanVariable`, the printing of a `Variable` and the `$<index>` of the hashed text would have no producer.
 

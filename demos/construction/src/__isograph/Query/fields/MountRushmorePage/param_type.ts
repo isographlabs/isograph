@@ -17,6 +17,5 @@ export type Query__MountRushmorePage__param = {
       >
     >;
   };
-  readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof Query__entity;
 };

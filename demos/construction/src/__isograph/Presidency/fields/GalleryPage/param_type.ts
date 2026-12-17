@@ -38,6 +38,5 @@ export type Presidency__GalleryPage__param = {
       >
     >;
   };
-  readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof Presidency__entity;
 };

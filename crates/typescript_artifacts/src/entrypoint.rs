@@ -63,7 +63,7 @@ where
             callee: imports.execute_entrypoint(),
             args: vec![
                 plan,
-                Expression::Object(Vec::new()),
+                Expression::Array(Vec::new()),
                 Expression::Identifier(RECORD.to_owned()),
             ],
         }

@@ -490,7 +490,7 @@ fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
 }
 
 #[test]
-fn an_entrypoint_passes_an_empty_object_of_variables() {
+fn an_entrypoint_passes_an_empty_list_of_variables() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -501,7 +501,7 @@ fn an_entrypoint_passes_an_empty_object_of_variables() {
     )]);
     let entrypoint = text_at(artifacts.as_slice(), "Query/fields/a/entrypoint.ts");
     assert!(
-        without_whitespace(entrypoint).contains("executeEntrypoint(executionPlan(),{},record)"),
+        without_whitespace(entrypoint).contains("executeEntrypoint(executionPlan(),[],record)"),
         "{entrypoint}"
     );
 }

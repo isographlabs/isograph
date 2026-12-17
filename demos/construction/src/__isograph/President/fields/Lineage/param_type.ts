@@ -15,6 +15,5 @@ export type President__Lineage__param = {
       >
     >;
   };
-  readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof President__entity;
 };

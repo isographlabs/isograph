@@ -17,6 +17,5 @@ export type President__Card__param = {
       typeof President__yearsInOffice__constructed_field.noSelectionSet
     >;
   };
-  readonly parameters: Record<PropertyKey, never>;
   readonly self: typeof President__entity;
 };
