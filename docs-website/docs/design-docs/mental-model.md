@@ -105,6 +105,23 @@ GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the s
 - Hoisting is per field. Under one entrypoint, `currentUser` can be hoisted while `otherField` still fetches for itself.
 - The core still has no network protocol. The hoisted step is the step of a provided selectable, and how that step receives what the compiler computes from the selections under it, such as query text, is the last open item of "Not designed yet" above.
 
+### Subscriptions and refetching
+
+The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the entity and the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. What is missing is a way for a plugin to receive part of the plan and emit something from it. One hook serves three GraphQL features:
+
+- A hoisted query receives the record plans under its step and emits query text and what the runtime needs to write the response into a store.
+- A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once and closes over its `data`, so a later payload reaches readers only through values they read during render: cells that the store writes, as in `refactors/pending/runtime/mutable-state.md`. The step unsubscribes in its cleanup.
+- A refetch field, upstream's `__refetch` (`../isograph/docs-website/docs/refetching.md`), refetches every field selected on its record in the merged plan, including fields that other readers selected. It needs the record plan that contains it, not the record plans under it, so the hook gives a provided field the record plan it is in as well as the ones under it.
+
+Without GraphQL, refetching needs no hook. The field declared with `to` that leads to a record holds `constructRecord`, which constructs that record's whole merged record plan, and `self` is arbitrary, so that field can put a refetch function on the record it constructs:
+
+```ts
+// a sketch, not code in the repository
+const self = { ...json, refetch: () => fetchAgain().then((next) => swap(constructRecord(next))) };
+```
+
+`swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. A field on the record that reads `self.refetch` gives any component on that record a refetch function. Pagination is the same pattern: the field calls `constructRecord` again for each new record and appends to a cell.
+
 ### Executing a plan on a server
 
 The same plan executed on a server is what GraphQL resolvers do: each field's function is a resolver, and the plan is the execution of the query. Not designed: which fields run on the server and which in the browser, how a constructed value crosses to the browser (a React component cannot be serialized), and when the cleanup of a server execution runs.
