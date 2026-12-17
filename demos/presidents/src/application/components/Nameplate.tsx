@@ -14,7 +14,7 @@ export const Nameplate = iso(`
     portraitCredit
   }
 `)(({ data }) => {
-  log('creating', 'President.Nameplate');
+  log('constructing', 'President.Nameplate');
   return function NameplateComponent() {
     return (
       <figcaption className="nameplate">

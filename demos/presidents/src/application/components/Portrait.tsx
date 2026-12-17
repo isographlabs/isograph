@@ -10,7 +10,7 @@ export const Portrait = iso(`
     portraitCredit
   }
 `)(({ data }) => {
-  log('creating', 'President.Portrait');
+  log('constructing', 'President.Portrait');
   return function PortraitComponent({ width }: { readonly width: number }) {
     return (
       <img

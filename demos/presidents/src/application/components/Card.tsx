@@ -12,7 +12,7 @@ export const Card = iso(`
     yearsInOffice
   }
 `)(({ data }) => {
-  log('creating', 'President.Card');
+  log('constructing', 'President.Card');
   return function CardComponent({ onSelect }: SelectProps) {
     return (
       <button

@@ -23,7 +23,7 @@ export const GalleryPage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Root.GalleryPage');
+  log('constructing', 'Root.GalleryPage');
   function Gallery({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     if (president == null) {

@@ -12,7 +12,7 @@ export const LineagePage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Root.LineagePage');
+  log('constructing', 'Root.LineagePage');
   function Line({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     return president == null ? (

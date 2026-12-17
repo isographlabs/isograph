@@ -16,7 +16,7 @@ export const Lineage = iso(`
     }
   }
 `)(({ data }): Component<SelectProps> => {
-  log('creating', 'President.Lineage');
+  log('constructing', 'President.Lineage');
   function Predecessor({ onSelect }: SelectProps) {
     const predecessor = readPromise(data.predecessor);
     return predecessor == null ? (

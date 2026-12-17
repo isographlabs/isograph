@@ -43,7 +43,6 @@
   --log-request-end: #3a661c;
   --log-request-cancelled: #8a5200;
   --log-request-failed: #a3221a;
-  --log-creating: #6a3799;
   --log-constructing: #0d655f;
   --log-destroying: #9c275b;
 }
@@ -79,7 +78,6 @@
     --log-request-end: #a9d46f;
     --log-request-cancelled: #f0bb5a;
     --log-request-failed: #f59082;
-    --log-creating: #cba6f5;
     --log-constructing: #62d1c6;
     --log-destroying: #f28fbb;
   }
@@ -845,10 +843,6 @@ button {
 
 .log-entry-request-failed {
   --kind: var(--log-request-failed);
-}
-
-.log-entry-creating {
-  --kind: var(--log-creating);
 }
 
 .log-entry-constructing {

@@ -6,7 +6,6 @@ export type LogKind =
   | 'request-end'
   | 'request-cancelled'
   | 'request-failed'
-  | 'creating'
   | 'constructing'
   | 'destroying';
 
@@ -23,7 +22,6 @@ export const logKindLabels: { readonly [K in LogKind]: string } = {
   'request-end': 'request end',
   'request-cancelled': 'request cancelled',
   'request-failed': 'request failed',
-  creating: 'creating',
   constructing: 'constructing',
   destroying: 'destroying',
 };

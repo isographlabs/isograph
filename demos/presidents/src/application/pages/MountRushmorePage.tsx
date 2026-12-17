@@ -20,7 +20,7 @@ export const MountRushmorePage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Root.MountRushmorePage');
+  log('constructing', 'Root.MountRushmorePage');
   const faces = [data.washington, data.jefferson, data.roosevelt, data.lincoln];
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     return (
