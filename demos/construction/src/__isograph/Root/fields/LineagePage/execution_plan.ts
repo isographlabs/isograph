@@ -1,13 +1,13 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
-import { GalleryPage as Query__GalleryPage__resolver } from '../../../../application/pages/GalleryPage';
-import { president as Query__president__resolver } from '../../../../data-layer/fields';
-import President__record_plan__5c3b712e12e8e079 from '../../../President/record_plans/5c3b712e12e8e079';
+import { LineagePage as Root__LineagePage__resolver } from '../../../../application/pages/LineagePage';
+import { president as Root__president__resolver } from '../../../../data-layer/fields';
+import President__record_plan__f1553f92da3fd43c from '../../../President/record_plans/f1553f92da3fd43c';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Query__president__resolver,
+    field: Root__president__resolver,
     args: [
       {
         kind: 'Variable',
@@ -16,11 +16,11 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__5c3b712e12e8e079,
+    nested: President__record_plan__f1553f92da3fd43c,
   },
   {
     kind: 'ConstructOpaqueField',
-    field: Query__GalleryPage__resolver,
+    field: Root__LineagePage__resolver,
     args: [
       {
         kind: 'Variable',

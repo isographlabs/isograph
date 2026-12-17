@@ -1,0 +1,3 @@
+import type { Int as Int__entity } from '../../../../data-layer/entities';
+
+export type Root__president__parameters = readonly [number: typeof Int__entity];

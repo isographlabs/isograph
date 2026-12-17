@@ -28,14 +28,14 @@ import type { President__portraitUrl__param } from './President/fields/portraitU
 import type { President__predecessor__param } from './President/fields/predecessor/param_type';
 import type { President__successor__param } from './President/fields/successor/param_type';
 import type { President__yearsInOffice__param } from './President/fields/yearsInOffice/param_type';
-import type entrypoint_Query__GalleryPage from './Query/fields/GalleryPage/entrypoint';
-import type { Query__GalleryPage__param } from './Query/fields/GalleryPage/param_type';
-import type entrypoint_Query__LineagePage from './Query/fields/LineagePage/entrypoint';
-import type { Query__LineagePage__param } from './Query/fields/LineagePage/param_type';
-import type entrypoint_Query__MountRushmorePage from './Query/fields/MountRushmorePage/entrypoint';
-import type { Query__MountRushmorePage__param } from './Query/fields/MountRushmorePage/param_type';
-import type { Query__president__param } from './Query/fields/president/param_type';
-import type { Query__president__parameters } from './Query/fields/president/parameters_type';
+import type entrypoint_Root__GalleryPage from './Root/fields/GalleryPage/entrypoint';
+import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
+import type entrypoint_Root__LineagePage from './Root/fields/LineagePage/entrypoint';
+import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
+import type entrypoint_Root__MountRushmorePage from './Root/fields/MountRushmorePage/entrypoint';
+import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
+import type { Root__president__param } from './Root/fields/president/param_type';
+import type { Root__president__parameters } from './Root/fields/president/parameters_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
 export function iso<T>(
@@ -48,22 +48,22 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity President', T>,
 ): Entity;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity Query', T>,
+  literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity String', T>,
 ): Entity;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entrypoint Query.GalleryPage', T>,
-): typeof entrypoint_Query__GalleryPage;
+  literal: T & MatchesWhitespaceAndString<'entrypoint Root.GalleryPage', T>,
+): typeof entrypoint_Root__GalleryPage;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entrypoint Query.LineagePage', T>,
-): typeof entrypoint_Query__LineagePage;
+  literal: T & MatchesWhitespaceAndString<'entrypoint Root.LineagePage', T>,
+): typeof entrypoint_Root__LineagePage;
 export function iso<T>(
   literal:
     & T
-    & MatchesWhitespaceAndString<'entrypoint Query.MountRushmorePage', T>,
-): typeof entrypoint_Query__MountRushmorePage;
+    & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
+): typeof entrypoint_Root__MountRushmorePage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): IdentityWithInputTo<Name__asString__param, typeof String__entity>;
@@ -113,40 +113,40 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.yearsInOffice', T>,
 ): IdentityWithInputTo<President__yearsInOffice__param, typeof String__entity>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.GalleryPage', T>,
-): IdentityWithInput<Query__GalleryPage__param>;
+  literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
+): IdentityWithInput<Root__GalleryPage__param>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.LineagePage', T>,
-): IdentityWithInput<Query__LineagePage__param>;
+  literal: T & MatchesWhitespaceAndString<'field Root.LineagePage', T>,
+): IdentityWithInput<Root__LineagePage__param>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.MountRushmorePage', T>,
+  literal: T & MatchesWhitespaceAndString<'field Root.MountRushmorePage', T>,
 ): CheckedArguments<
-  IdentityWithInput<Query__MountRushmorePage__param>,
+  IdentityWithInput<Root__MountRushmorePage__param>,
   | ArgumentMismatch<
     3,
-    Query__president__parameters[0],
+    Root__president__parameters[0],
     'president(3): 3 does not fit number'
   >
   | ArgumentMismatch<
     16,
-    Query__president__parameters[0],
+    Root__president__parameters[0],
     'president(16): 16 does not fit number'
   >
   | ArgumentMismatch<
     26,
-    Query__president__parameters[0],
+    Root__president__parameters[0],
     'president(26): 26 does not fit number'
   >
   | ArgumentMismatch<
     1,
-    Query__president__parameters[0],
+    Root__president__parameters[0],
     'president(1): 1 does not fit number'
   >
 >;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Query.president', T>,
+  literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): DisposableIdentityWithInputTo<
-  Query__president__param,
+  Root__president__param,
   typeof President__entity
 >;
 export function iso<T>(

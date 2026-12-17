@@ -809,12 +809,12 @@ mod generation_tests {
         let written = written_paths(changes.reference());
         for path in [
             "iso.ts",
-            "Query/fields/GalleryPage/execution_plan.ts",
-            "Query/fields/GalleryPage/entrypoint.ts",
-            "Query/fields/GalleryPage/parameters_type.ts",
-            "Query/fields/LineagePage/entrypoint.ts",
-            "Query/fields/president/parameters_type.ts",
-            "Query/fields/MountRushmorePage/entrypoint.ts",
+            "Root/fields/GalleryPage/execution_plan.ts",
+            "Root/fields/GalleryPage/entrypoint.ts",
+            "Root/fields/GalleryPage/parameters_type.ts",
+            "Root/fields/LineagePage/entrypoint.ts",
+            "Root/fields/president/parameters_type.ts",
+            "Root/fields/MountRushmorePage/entrypoint.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

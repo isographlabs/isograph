@@ -78,7 +78,7 @@ export const uppercase = iso(`
 // sets select it. So one constructed entrypoint requests no URL twice.
 
 export const president = iso(`
-  field Query.president(number: Int!) to President @disposable
+  field Root.president(number: Int!) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable<typeof President | null>(
     `/presidents/${number}`,
@@ -86,7 +86,7 @@ export const president = iso(`
   return [
     promisedRecord(wrapper),
     function cleanup() {
-      log('destroying', 'Query.president');
+      log('destroying', 'Root.president');
       cancel();
     },
   ];

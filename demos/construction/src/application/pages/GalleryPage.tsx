@@ -16,7 +16,7 @@ import { PendingStepper } from '../components/Stepper';
 // selections under it are made on that record. The page selects its
 // components by name. What each of them needs is written in its own file.
 export const GalleryPage = iso(`
-  field Query.GalleryPage(number: Int!) {
+  field Root.GalleryPage(number: Int!) {
     president(number) {
       TabTitle
       Portrait
@@ -31,7 +31,7 @@ export const GalleryPage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Query.GalleryPage');
+  log('creating', 'Root.GalleryPage');
   function Gallery({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     if (president == null) {

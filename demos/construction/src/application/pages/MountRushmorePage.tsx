@@ -13,7 +13,7 @@ import type { Component, SelectProps } from '../component';
 // face is read inside a boundary of its own, so a face appears when its own
 // request is answered.
 export const MountRushmorePage = iso(`
-  field Query.MountRushmorePage {
+  field Root.MountRushmorePage {
     washington: president(1) {
       Card
     }
@@ -28,7 +28,7 @@ export const MountRushmorePage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Query.MountRushmorePage');
+  log('creating', 'Root.MountRushmorePage');
   const faces = [data.washington, data.jefferson, data.roosevelt, data.lincoln];
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     return (

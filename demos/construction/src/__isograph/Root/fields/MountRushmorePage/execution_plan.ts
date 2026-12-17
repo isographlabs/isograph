@@ -1,13 +1,13 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
-import { MountRushmorePage as Query__MountRushmorePage__resolver } from '../../../../application/pages/MountRushmorePage';
-import { president as Query__president__resolver } from '../../../../data-layer/fields';
+import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../../application/pages/MountRushmorePage';
+import { president as Root__president__resolver } from '../../../../data-layer/fields';
 import President__record_plan__eb5bcbccb7c7ffeb from '../../../President/record_plans/eb5bcbccb7c7ffeb';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Query__president__resolver,
+    field: Root__president__resolver,
     args: [
       {
         kind: 'Literal',
@@ -20,7 +20,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
-    field: Query__president__resolver,
+    field: Root__president__resolver,
     args: [
       {
         kind: 'Literal',
@@ -33,7 +33,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
-    field: Query__president__resolver,
+    field: Root__president__resolver,
     args: [
       {
         kind: 'Literal',
@@ -46,7 +46,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
-    field: Query__president__resolver,
+    field: Root__president__resolver,
     args: [
       {
         kind: 'Literal',
@@ -59,7 +59,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructOpaqueField',
-    field: Query__MountRushmorePage__resolver,
+    field: Root__MountRushmorePage__resolver,
     args: [],
     data: [
       {

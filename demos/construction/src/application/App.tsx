@@ -9,9 +9,9 @@ import { Log } from './Log';
 // field's entity and then the field's arguments. It constructs the field and
 // everything it selects, and returns the field's value in a pair with a
 // cleanup.
-const loadGalleryPage = iso(`entrypoint Query.GalleryPage`);
-const loadLineagePage = iso(`entrypoint Query.LineagePage`);
-const loadMountRushmorePage = iso(`entrypoint Query.MountRushmorePage`);
+const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
+const loadLineagePage = iso(`entrypoint Root.LineagePage`);
+const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
 
 type Route =
   | { readonly kind: 'Gallery'; readonly number: number }
@@ -45,7 +45,7 @@ type LoadedRoute =
     };
 
 // Constructs the entrypoint of the route, which starts its first request. The
-// Query record is null. The Gallery and the Lineage declare the argument
+// Root record is null. The Gallery and the Lineage declare the argument
 // `number`, so their entrypoints take the number of the president on show
 // after the record.
 function load(route: Route): LoadedRoute {
