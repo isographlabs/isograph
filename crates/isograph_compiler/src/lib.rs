@@ -7,6 +7,7 @@ mod field_declaration;
 mod file_span;
 mod host_language;
 mod iso_literals;
+mod plan_error;
 mod references;
 mod schema;
 mod selectable_for_path;
@@ -26,9 +27,10 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex,
-    composed_selection_set, declared_field, entrypoint_arguments, entrypoint_execution_plan,
-    growing_argument_check, nested_record_plan, record_plan_keys,
+    GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, SelfSelectionError, ToStep,
+    UndeclaredVariableError, ValueIndex, VariableTypeMismatch, composed_selection_set,
+    declared_field, entrypoint_arguments, entrypoint_execution_plan, growing_argument_check,
+    nested_record_plan, plan_errors, record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, PlanVariable, ReaderSelection,
@@ -43,6 +45,10 @@ pub use iso_literals::{
     LiteralId, extract_iso_literals, iso_literal_extraction, iso_literal_host_errors_in_file,
     iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literal_by_id,
     parsed_iso_literals_in_file,
+};
+pub use plan_error::{
+    AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
+    SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
