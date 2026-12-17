@@ -286,6 +286,8 @@ An argument is a value. The first argument of a selection is passed to the first
 
 `user(id)` passes the variable `id` to the first argument definition of `Query.user`. `user(4)` passes a different value to the same definition.
 
+A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its argument definitions, so the function of `field User.Avatar(size: Int!)` can be written `({ data, parameters: [size] }) => ...`. A field without argument definitions receives an empty tuple.
+
 A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection.
 
 ## Selection

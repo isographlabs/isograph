@@ -15,5 +15,6 @@ export type President__Lineage__param = {
       >
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof President__entity;
 };

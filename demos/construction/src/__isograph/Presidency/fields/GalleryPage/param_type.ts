@@ -38,5 +38,6 @@ export type Presidency__GalleryPage__param = {
       >
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof Presidency__entity;
 };

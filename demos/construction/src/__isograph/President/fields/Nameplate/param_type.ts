@@ -29,5 +29,6 @@ export type President__Nameplate__param = {
       typeof President__yearsInOffice__constructed_field.noSelectionSet
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof President__entity;
 };

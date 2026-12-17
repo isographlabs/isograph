@@ -490,6 +490,22 @@ fn a_selection_set_with_one_selection_is_an_object_type_with_one_member() {
 }
 
 #[test]
+fn the_input_of_a_field_without_arguments_has_an_empty_tuple_of_parameters() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const a = iso(`field Query.a`)(() => null);
+        ",
+    )]);
+    let param_type = text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts");
+    assert!(
+        without_whitespace(param_type).contains("readonlyparameters:readonly[];"),
+        "{param_type}"
+    );
+}
+
+#[test]
 fn an_entrypoint_passes_an_empty_list_of_variables() {
     let artifacts = generated(&[(
         HOME_PAGE,
