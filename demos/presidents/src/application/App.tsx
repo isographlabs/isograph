@@ -6,11 +6,13 @@ import { Log } from './Log';
 const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
 const loadLineagePage = iso(`entrypoint Root.LineagePage`);
 const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
+const loadPresidentsPage = iso(`entrypoint Root.PresidentsPage`);
 
 type Route =
   | { readonly kind: 'Gallery'; readonly number: number }
   | { readonly kind: 'Lineage'; readonly number: number }
-  | { readonly kind: 'MountRushmore' };
+  | { readonly kind: 'MountRushmore' }
+  | { readonly kind: 'Presidents' };
 
 const tabs: ReadonlyArray<{
   readonly kind: Route['kind'];
@@ -19,6 +21,7 @@ const tabs: ReadonlyArray<{
   { kind: 'Gallery', label: 'Gallery' },
   { kind: 'Lineage', label: 'Lineage' },
   { kind: 'MountRushmore', label: 'Mount Rushmore' },
+  { kind: 'Presidents', label: 'All presidents' },
 ];
 
 type LoadedRoute =
@@ -35,6 +38,10 @@ type LoadedRoute =
   | {
       readonly kind: 'MountRushmore';
       readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
+    }
+  | {
+      readonly kind: 'Presidents';
+      readonly entrypoint: ReturnType<typeof loadPresidentsPage>;
     };
 
 function load(route: Route): LoadedRoute {
@@ -45,6 +52,8 @@ function load(route: Route): LoadedRoute {
       return { ...route, entrypoint: loadLineagePage(null, route.number) };
     case 'MountRushmore':
       return { ...route, entrypoint: loadMountRushmorePage(null) };
+    case 'Presidents':
+      return { ...route, entrypoint: loadPresidentsPage(null) };
   }
 }
 
@@ -55,6 +64,8 @@ function describe(route: Route): string {
       return `${route.kind}, No. ${route.number}`;
     case 'MountRushmore':
       return 'Mount Rushmore';
+    case 'Presidents':
+      return 'All presidents';
   }
 }
 
@@ -72,6 +83,8 @@ function pathOf(route: Route): string {
       return `#/lineage/${route.number}`;
     case 'MountRushmore':
       return '#/mount-rushmore';
+    case 'Presidents':
+      return '#/presidents';
   }
 }
 
@@ -79,6 +92,7 @@ const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
   ['gallery', 'Gallery'],
   ['lineage', 'Lineage'],
   ['mount-rushmore', 'MountRushmore'],
+  ['presidents', 'Presidents'],
 ]);
 
 function routeOf(hash: string): Route {
@@ -94,6 +108,7 @@ function routeOf(hash: string): Route {
         ? { kind, number: Number(number) }
         : initialRoute;
     case 'MountRushmore':
+    case 'Presidents':
       return number == null ? { kind } : initialRoute;
   }
 }
@@ -101,13 +116,16 @@ function routeOf(hash: string): Route {
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
+    case 'Presidents':
       return { kind };
     case 'Gallery':
     case 'Lineage':
       return {
         kind,
         number:
-          current.kind === 'MountRushmore' ? initialNumber : current.number,
+          current.kind === 'Gallery' || current.kind === 'Lineage'
+            ? current.number
+            : initialNumber,
       };
   }
 }

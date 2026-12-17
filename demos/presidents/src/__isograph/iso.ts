@@ -32,10 +32,16 @@ import type entrypoint_Root__LineagePage from './Root/fields/LineagePage/entrypo
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type entrypoint_Root__MountRushmorePage from './Root/fields/MountRushmorePage/entrypoint';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
+import type entrypoint_Root__PresidentsPage from './Root/fields/PresidentsPage/entrypoint';
+import type { Root__PresidentsPage__param } from './Root/fields/PresidentsPage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
 import type { Root__president__parameters } from './Root/fields/president/parameters_type';
+import type { Root__presidents__param } from './Root/fields/presidents/param_type';
+import type { Root__presidents__parameters } from './Root/fields/presidents/parameters_type';
+import type { Root__presidentsLink__param } from './Root/fields/presidentsLink/param_type';
+import type { Root__presidentsLink__parameters } from './Root/fields/presidentsLink/parameters_type';
 import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
@@ -65,6 +71,9 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entrypoint Root.PresidentsPage', T>,
+): typeof entrypoint_Root__PresidentsPage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): IdentityWithInputTo<Name__asString__param, typeof String__entity>;
@@ -136,12 +145,39 @@ export function iso<T>(
   >
 >;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.PresidentsPage', T>,
+): CheckedArguments<
+  IdentityWithInput<Root__PresidentsPage__param>,
+  | ArgumentMismatch<
+    10,
+    Root__presidents__parameters[0],
+    'presidents(10): 10 does not fit first'
+  >
+  | ArgumentMismatch<
+    10,
+    Root__presidentsLink__parameters[0],
+    'presidentsLink(10): 10 does not fit first'
+  >
+>;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
 ): DisposableIdentityWithInputTo<
   Root__predecessor__param,
+  typeof President__entity
+>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.presidentsLink', T>,
+): DisposableIdentityWithInputTo<
+  Root__presidentsLink__param,
+  typeof President__entity
+>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.presidents', T>,
+): DisposableIdentityWithInputTo<
+  Root__presidents__param,
   typeof President__entity
 >;
 export function iso<T>(

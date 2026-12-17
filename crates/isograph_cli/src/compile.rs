@@ -831,6 +831,10 @@ mod generation_tests {
                 ),
             ),
             (
+                "/tmp/proj/src/application/pages/PresidentsPage.tsx",
+                include_str!("../../../demos/presidents/src/application/pages/PresidentsPage.tsx"),
+            ),
+            (
                 "/tmp/proj/src/application/App.tsx",
                 include_str!("../../../demos/presidents/src/application/App.tsx"),
             ),
@@ -855,6 +859,9 @@ mod generation_tests {
             "Root/fields/successor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
             "Root/fields/MountRushmorePage/entrypoint.ts",
+            "Root/fields/PresidentsPage/entrypoint.ts",
+            "Root/fields/presidents/output_type.ts",
+            "Root/fields/presidentsLink/output_type.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }
