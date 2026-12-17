@@ -62,6 +62,42 @@ const initialNumber = 3;
 
 const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
 
+// GitHub Pages serves the page at one path only, so the route is in the
+// fragment.
+function pathOf(route: Route): string {
+  switch (route.kind) {
+    case 'Gallery':
+      return `#/gallery/${route.number}`;
+    case 'Lineage':
+      return `#/lineage/${route.number}`;
+    case 'MountRushmore':
+      return '#/mount-rushmore';
+  }
+}
+
+const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
+  ['gallery', 'Gallery'],
+  ['lineage', 'Lineage'],
+  ['mount-rushmore', 'MountRushmore'],
+]);
+
+function routeOf(hash: string): Route {
+  const [start, segment = '', number, ...rest] = hash.split('/');
+  const kind = kindOfSegment.get(segment);
+  if (start !== '#' || kind == null || rest.length > 0) {
+    return initialRoute;
+  }
+  switch (kind) {
+    case 'Gallery':
+    case 'Lineage':
+      return number != null && /^[1-9][0-9]*$/.test(number)
+        ? { kind, number: Number(number) }
+        : initialRoute;
+    case 'MountRushmore':
+      return number == null ? { kind } : initialRoute;
+  }
+}
+
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
@@ -76,9 +112,13 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   }
 }
 
-log('navigating', describe(initialRoute));
+function loadAddress(): LoadedRoute {
+  const route = routeOf(window.location.hash);
+  log('navigating', describe(route));
+  return load(route);
+}
 
-const initiallyLoaded = load(initialRoute);
+const initiallyLoaded = loadAddress();
 
 export function App() {
   const [loaded, setLoaded] = useState(initiallyLoaded);
@@ -88,9 +128,14 @@ export function App() {
   // in flight.
   useEffect(() => loaded.entrypoint[1], [loaded]);
 
+  useEffect(() => {
+    const onHashChange = (): void => setLoaded(loadAddress());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const navigate = (next: Route): void => {
-    log('navigating', describe(next));
-    setLoaded(load(next));
+    window.location.hash = pathOf(next);
   };
 
   const [Page] = loaded.entrypoint;
