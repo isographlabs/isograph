@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use isograph_compiler::ArtifactPath;
-use prelude::Postfix;
+
+use crate::identifier::{Identifier, PropertyName};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeScriptModule {
@@ -28,11 +29,12 @@ pub(crate) enum ImportKind {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ImportClause {
     /// `<local>`
-    Default(String),
+    Default(Identifier),
     /// `{ <specifier>, ... }`. A key is the local name of a specifier, and
-    /// its value is the imported name. A specifier prints as
-    /// `<imported> as <local>`, or as `<local>` when the two names are equal.
-    Named(BTreeMap<String, String>),
+    /// its value is the imported name, an export name of the module. A
+    /// specifier prints as `<imported> as <local>`, or as `<local>` when the
+    /// two names are equal.
+    Named(BTreeMap<Identifier, String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,28 +61,28 @@ pub(crate) enum TypeScriptItem {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
-    pub name: String,
+    pub name: Identifier,
     pub aliased: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DeclaredConst {
-    pub name: String,
+    pub name: Identifier,
     pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypedName {
-    pub name: String,
+    pub name: Identifier,
     pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypeParam(pub String);
+pub(crate) struct TypeParam(pub Identifier);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
-    pub name: String,
+    pub name: Identifier,
     pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
@@ -108,7 +110,7 @@ pub(crate) enum TypeScriptType {
     /// `A | B`
     Union(Vec<TypeScriptType>),
     /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
-    Object(BTreeMap<String, TypeScriptType>),
+    Object(BTreeMap<PropertyName, TypeScriptType>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
@@ -122,7 +124,7 @@ pub(crate) enum TypeScriptType {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TupleMember {
-    pub label: String,
+    pub label: Identifier,
     pub type_: TypeScriptType,
 }
 
@@ -137,15 +139,15 @@ pub(crate) enum TypeScriptKeyword {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeReference {
-    pub name: String,
+    pub name: Identifier,
     pub args: Vec<TypeScriptType>,
 }
 
 /// `typeof <first>.<rest...><args>`
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeofQuery {
-    pub first: String,
-    pub rest: Vec<String>,
+    pub first: Identifier,
+    pub rest: Vec<PropertyName>,
     pub args: Vec<TypeScriptType>,
 }
 
@@ -157,7 +159,7 @@ pub(crate) struct IndexedAccess {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expression {
-    Identifier(String),
+    Identifier(Identifier),
     String(String),
     Number(usize),
     /// A decimal integer, with `-` before a negative one.
@@ -186,7 +188,7 @@ pub(crate) enum BooleanLiteral {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ObjectProperty {
-    pub name: String,
+    pub name: PropertyName,
     pub value: Expression,
 }
 
@@ -213,33 +215,27 @@ pub(crate) struct ArrowFunction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NullishAssign {
-    pub target: String,
+    pub target: Identifier,
     pub value: Expression,
 }
 
 impl TypeScriptType {
-    pub(crate) fn reference(name: &str) -> Self {
+    pub(crate) fn reference(name: Identifier) -> Self {
         Self::Reference(TypeReference {
-            name: name.to_owned(),
+            name,
             args: Vec::new(),
         })
     }
 
-    pub(crate) fn generic(name: &str, args: Vec<TypeScriptType>) -> Self {
-        Self::Reference(TypeReference {
-            name: name.to_owned(),
-            args,
-        })
+    pub(crate) fn generic(name: Identifier, args: Vec<TypeScriptType>) -> Self {
+        Self::Reference(TypeReference { name, args })
     }
 
-    pub(crate) fn typeof_query(first: &str, rest: &[&str], args: Vec<TypeScriptType>) -> Self {
-        Self::TypeofQuery(TypeofQuery {
-            first: first.to_owned(),
-            rest: rest
-                .iter()
-                .map(|name| name.dereference().to_owned())
-                .collect(),
-            args,
-        })
+    pub(crate) fn typeof_query(
+        first: Identifier,
+        rest: Vec<PropertyName>,
+        args: Vec<TypeScriptType>,
+    ) -> Self {
+        Self::TypeofQuery(TypeofQuery { first, rest, args })
     }
 }

@@ -652,7 +652,7 @@ fn an_argument_named_as_a_reserved_word_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "`Query.a` declares an argument named `class`, which is a reserved word of TypeScript and cannot label an element of the tuple type of the field's arguments."
+        "`Query.a` declares an argument that cannot label an element of the tuple type of the field's arguments. `class` is a reserved word."
     );
 }
 

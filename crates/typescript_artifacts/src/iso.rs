@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use common_lang_types::{DiagnosticResult, EntityName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
@@ -13,6 +13,7 @@ use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ModuleImports, RuntimeTypeName};
 use crate::module::{
     BooleanLiteral, FunctionSignature, IndexedAccess, ThrowingFunction, TypeParam, TypeScriptItem,
@@ -68,39 +69,47 @@ where
                     &mut mismatches,
                 )?;
             }
-            field_overload(key.dereference(), declared, mismatches, &mut imports).wrap_ok()
+            field_overload(key.dereference(), declared, mismatches, &mut imports)
+                .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     overloads.extend(
         declared_entity_names(db, client)
             .iter()
-            .map(|entity| entity_overload(entity.dereference(), &mut imports)),
+            .map(|entity| entity_overload(entity.dereference(), &mut imports))
+            .collect::<Result<Vec<_>, IdentifierError>>()?,
     );
     overloads.extend(
         entrypoint_keys(db, client)
             .iter()
-            .map(|entrypoint| entrypoint_overload(entrypoint.dereference(), &mut imports)),
+            .map(|entrypoint| entrypoint_overload(entrypoint.dereference(), &mut imports))
+            .collect::<Result<Vec<_>, IdentifierError>>()?,
     );
     overloads.sort_by(|a, b| overload_order(a.literal.as_str(), b.literal.as_str()));
     let items = overloads
         .into_iter()
-        .map(|overload| TypeScriptItem::ExportedFunctionOverload(overload.signature(&mut imports)))
-        .chain(std::iter::once(TypeScriptItem::ExportedThrowingFunction(
-            ThrowingFunction {
+        .map(|overload| {
+            overload
+                .signature(&mut imports)
+                .map(TypeScriptItem::ExportedFunctionOverload)
+        })
+        .chain(std::iter::once(
+            TypeScriptItem::ExportedThrowingFunction(ThrowingFunction {
                 signature: FunctionSignature {
-                    name: ISO.to_owned(),
+                    name: Identifier::try_from(ISO)?,
                     type_params: Vec::new(),
                     params: TypedName {
-                        name: "_literal".to_owned(),
+                        name: Identifier::try_from("_literal")?,
                         type_: TypeScriptType::Keyword(TypeScriptKeyword::String),
                     }
                     .wrap_vec(),
                     return_type: TypeScriptType::Keyword(TypeScriptKeyword::Never),
                 },
                 message: UNEXPECTED_INVOCATION.to_owned(),
-            },
-        )))
-        .collect::<Vec<_>>();
+            })
+            .wrap_ok(),
+        ))
+        .collect::<Result<Vec<_>, IdentifierError>>()?;
     let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
@@ -120,24 +129,26 @@ impl Overload {
     /// iso<T>(literal: T & MatchesWhitespaceAndString<'<literal>', T>):
     ///   <returns>
     /// ```
-    fn signature(self, imports: &mut ModuleImports) -> FunctionSignature {
-        let literal_type = || TypeScriptType::reference(LITERAL_TYPE_PARAM);
+    fn signature(self, imports: &mut ModuleImports) -> Result<FunctionSignature, IdentifierError> {
+        let literal_type_param = Identifier::try_from(LITERAL_TYPE_PARAM)?;
+        let literal_type = || TypeScriptType::reference(literal_type_param.clone());
         FunctionSignature {
-            name: ISO.to_owned(),
-            type_params: TypeParam(LITERAL_TYPE_PARAM.to_owned()).wrap_vec(),
+            name: Identifier::try_from(ISO)?,
+            type_params: TypeParam(literal_type_param.clone()).wrap_vec(),
             params: TypedName {
-                name: "literal".to_owned(),
+                name: Identifier::try_from("literal")?,
                 type_: TypeScriptType::Intersection(vec![
                     literal_type(),
                     imports.generic_runtime_type(
                         RuntimeTypeName::MatchesWhitespaceAndString,
                         vec![TypeScriptType::StringLiteral(self.literal), literal_type()],
-                    ),
+                    )?,
                 ]),
             }
             .wrap_vec(),
             return_type: self.returns,
         }
+        .wrap_ok()
     }
 }
 
@@ -149,7 +160,7 @@ fn field_overload(
     declared: &DeclaredField,
     mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
-) -> Overload {
+) -> Result<Overload, IdentifierError> {
     let identity = match (declared.target, declared.directive_set) {
         (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
             RuntimeTypeName::IdentityWithInput
@@ -164,24 +175,25 @@ fn field_overload(
             RuntimeTypeName::DisposableIdentityWithInputTo
         }
     };
-    let param = imports.param_type(key);
+    let param = imports.param_type(key)?;
     let args = match declared.target {
         DeclaredFieldTarget::Opaque => param.wrap_vec(),
-        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)],
+        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)?],
     };
-    let identity = imports.generic_runtime_type(identity, args);
+    let identity = imports.generic_runtime_type(identity, args)?;
     let returns = if mismatches.is_empty() {
         identity
     } else {
         imports.generic_runtime_type(
             RuntimeTypeName::CheckedArguments,
             vec![identity, TypeScriptType::Union(mismatches)],
-        )
+        )?
     };
     Overload {
         literal: format!("field {}.{}", key.entity, key.selectable),
         returns,
     }
+    .wrap_ok()
 }
 
 /// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
@@ -216,7 +228,7 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
                 .zip(definitions.iter())
                 .enumerate()
                 .filter(|(_, (argument, _))| !matches!(argument, ArgumentValue::Variable(_)))
-                .for_each(|(position, (argument, definition))| {
+                .try_for_each(|(position, (argument, definition))| {
                     let mut message = String::new();
                     write_selection(selection, &mut message);
                     message.push_str(": ");
@@ -225,7 +237,7 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
                     message.push_str(definition.name.lookup());
                     let parameter = TypeScriptType::IndexedAccess(
                         IndexedAccess {
-                            object: imports.parameters_type(selected),
+                            object: imports.parameters_type(selected)?,
                             index: position,
                         }
                         .boxed(),
@@ -233,12 +245,13 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
                     mismatches.push(imports.generic_runtime_type(
                         RuntimeTypeName::ArgumentMismatch,
                         vec![
-                            argument_type(argument),
+                            argument_type(argument)?,
                             parameter,
                             TypeScriptType::StringLiteral(message),
                         ],
-                    ));
-                });
+                    )?);
+                    ().wrap_ok::<IdentifierError>()
+                })?;
         }
         if let Some(nested) = selection.selection_set.as_ref() {
             let target = selection_set_target(db, client, entity, selection.name)
@@ -250,7 +263,9 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
     })
 }
 
-fn argument_type(value: &ArgumentValue<VariableName>) -> TypeScriptType {
+fn argument_type(
+    value: &ArgumentValue<VariableName>,
+) -> Result<TypeScriptType, NotIdentifierNameError> {
     match value {
         ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
@@ -262,16 +277,24 @@ fn argument_type(value: &ArgumentValue<VariableName>) -> TypeScriptType {
             TypeScriptType::BooleanLiteral(BooleanLiteral::False)
         }
         ArgumentValue::Null => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        ArgumentValue::Object(entries) => TypeScriptType::Object(
-            entries
+        ArgumentValue::Object(entries) => {
+            return entries
                 .iter()
-                .map(|(key, entry)| (key.lookup().to_owned(), argument_type(entry)))
-                .collect(),
-        ),
+                .map(|(key, entry)| {
+                    (PropertyName::try_from(key.lookup())?, argument_type(entry)?).wrap_ok()
+                })
+                .collect::<Result<_, _>>()
+                .map(TypeScriptType::Object);
+        }
         ArgumentValue::List(items) => {
-            TypeScriptType::UnlabelledTuple(items.iter().map(argument_type).collect())
+            return items
+                .iter()
+                .map(argument_type)
+                .collect::<Result<_, _>>()
+                .map(TypeScriptType::UnlabelledTuple);
         }
     }
+    .wrap_ok()
 }
 
 /// `<name>(<argument>, ...)`, or `<name>` without arguments.
@@ -332,18 +355,26 @@ fn write_separated<T>(
     });
 }
 
-fn entity_overload(entity: EntityName, imports: &mut ModuleImports) -> Overload {
+fn entity_overload(
+    entity: EntityName,
+    imports: &mut ModuleImports,
+) -> Result<Overload, IdentifierError> {
     Overload {
         literal: format!("entity {entity}"),
-        returns: imports.runtime_type(RuntimeTypeName::Entity),
+        returns: imports.runtime_type(RuntimeTypeName::Entity)?,
     }
+    .wrap_ok()
 }
 
-fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -> Overload {
+fn entrypoint_overload(
+    entrypoint: SelectableKey,
+    imports: &mut ModuleImports,
+) -> Result<Overload, IdentifierError> {
     Overload {
         literal: format!("entrypoint {}.{}", entrypoint.entity, entrypoint.selectable),
-        returns: imports.entrypoint_type(entrypoint),
+        returns: imports.entrypoint_type(entrypoint)?,
     }
+    .wrap_ok()
 }
 
 /// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal

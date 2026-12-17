@@ -21,6 +21,7 @@ use swc_ecma_ast::{
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
 
+use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
     BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
     ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -71,7 +72,7 @@ fn import(import: &Import) -> ModuleItem {
         ImportClause::Default(local) => {
             swc_ecma_ast::ImportSpecifier::Default(ImportDefaultSpecifier {
                 span: DUMMY_SP,
-                local: ident(local.as_str()),
+                local: ident(local),
             })
             .wrap_vec()
         }
@@ -80,11 +81,15 @@ fn import(import: &Import) -> ModuleItem {
             .map(|(local, imported)| {
                 swc_ecma_ast::ImportSpecifier::Named(ImportNamedSpecifier {
                     span: DUMMY_SP,
-                    local: ident(local.as_str()),
-                    imported: if imported == local {
+                    local: ident(local),
+                    imported: if imported.as_str() == local.as_str() {
                         None
                     } else {
-                        ModuleExportName::Ident(ident(imported.as_str())).wrap_some()
+                        ModuleExportName::Ident(Ident::new_no_ctxt(
+                            imported.as_str().to(),
+                            DUMMY_SP,
+                        ))
+                        .wrap_some()
                     },
                     is_type_only: false,
                 })
@@ -104,8 +109,12 @@ fn import(import: &Import) -> ModuleItem {
     }))
 }
 
-fn ident(name: &str) -> Ident {
-    Ident::new_no_ctxt(name.to(), DUMMY_SP)
+fn ident(name: &Identifier) -> Ident {
+    Ident::new_no_ctxt(name.as_str().to(), DUMMY_SP)
+}
+
+fn ident_name(name: &PropertyName) -> IdentName {
+    IdentName::new(name.as_str().to(), DUMMY_SP)
 }
 
 fn string(value: &str) -> Str {
@@ -165,7 +174,7 @@ fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
     TsTypeAliasDecl {
         span: DUMMY_SP,
         declare: false,
-        id: ident(alias.name.as_str()),
+        id: ident(alias.name.reference()),
         type_params: None,
         type_ann: ts_type(alias.aliased.reference()),
     }
@@ -186,7 +195,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         }),
         TypeScriptType::Reference(reference) => TsType::TsTypeRef(TsTypeRef {
             span: DUMMY_SP,
-            type_name: TsEntityName::Ident(ident(reference.name.as_str())),
+            type_name: TsEntityName::Ident(ident(reference.name.reference())),
             type_params: type_args(reference.args.as_slice()),
         }),
         TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
@@ -221,7 +230,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     TsTypeElement::TsPropertySignature(TsPropertySignature {
                         span: DUMMY_SP,
                         readonly: true,
-                        key: Expr::Ident(ident(name.as_str())).boxed(),
+                        key: Expr::Ident(ident_name(name).to()).boxed(),
                         computed: false,
                         optional: false,
                         type_ann: type_annotation(type_).wrap_some(),
@@ -232,13 +241,13 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::TypeofQuery(query) => TsType::TsTypeQuery(TsTypeQuery {
             span: DUMMY_SP,
             expr_name: TsTypeQueryExpr::TsEntityName(query.rest.iter().fold(
-                TsEntityName::Ident(ident(query.first.as_str())),
+                TsEntityName::Ident(ident(query.first.reference())),
                 |left, right| {
                     TsEntityName::TsQualifiedName(
                         TsQualifiedName {
                             span: DUMMY_SP,
                             left,
-                            right: IdentName::new(right.as_str().to(), DUMMY_SP),
+                            right: ident_name(right),
                         }
                         .boxed(),
                     )
@@ -266,7 +275,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .map(|member| TsTupleElement {
                         span: DUMMY_SP,
                         label: Pat::Ident(BindingIdent {
-                            id: ident(member.label.as_str()),
+                            id: ident(member.label.reference()),
                             type_ann: None,
                         })
                         .wrap_some(),
@@ -338,7 +347,7 @@ fn integer_magnitude(magnitude: u64) -> Box<Expr> {
     Expr::Lit(Lit::Num(Number {
         span: DUMMY_SP,
         value: magnitude as f64,
-        raw: ident(magnitude.to_string().as_str()).sym.wrap_some(),
+        raw: magnitude.to_string().wrap_some().map(Postfix::to),
     }))
     .boxed()
 }
@@ -352,7 +361,7 @@ fn integer_literal(value: i64) -> Number {
     Number {
         span: DUMMY_SP,
         value: value as f64,
-        raw: ident(value.to_string().as_str()).sym.wrap_some(),
+        raw: value.to_string().wrap_some().map(Postfix::to),
     }
 }
 
@@ -377,7 +386,7 @@ fn declared_const(declared: &DeclaredConst) -> Decl {
             decls: VarDeclarator {
                 span: DUMMY_SP,
                 name: Pat::Ident(BindingIdent {
-                    id: ident(declared.name.as_str()),
+                    id: ident(declared.name.reference()),
                     type_ann: type_annotation(declared.type_.reference()).wrap_some(),
                 }),
                 init: None,
@@ -393,7 +402,7 @@ fn declared_const(declared: &DeclaredConst) -> Decl {
 /// followed by `body`, or followed by `;` when `body` is `None`.
 fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
     FnDecl {
-        ident: ident(signature.name.as_str()),
+        ident: ident(signature.name.reference()),
         declare: false,
         function: Function {
             params: signature
@@ -421,7 +430,7 @@ fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> F
 
 fn binding(name: &TypedName) -> BindingIdent {
     BindingIdent {
-        id: ident(name.name.as_str()),
+        id: ident(name.name.reference()),
         type_ann: type_annotation(name.type_.reference()).wrap_some(),
     }
 }
@@ -436,7 +445,7 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
             .iter()
             .map(|param| TsTypeParam {
                 span: DUMMY_SP,
-                name: ident(param.0.as_str()),
+                name: ident(param.0.reference()),
                 is_in: false,
                 is_out: false,
                 is_const: false,
@@ -456,7 +465,7 @@ fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
         arg: Expr::New(NewExpr {
             span: DUMMY_SP,
             ctxt: SyntaxContext::empty(),
-            callee: Expr::Ident(ident("Error")).boxed(),
+            callee: Expr::Ident(Ident::new_no_ctxt("Error".to(), DUMMY_SP)).boxed(),
             args: ExprOrSpread {
                 spread: None,
                 expr: Expr::Lit(Lit::Str(string(function.message.as_str()))).boxed(),
@@ -479,7 +488,7 @@ fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
 
 fn expr(expression: &Expression) -> Box<Expr> {
     match expression {
-        Expression::Identifier(name) => Expr::Ident(ident(name.as_str())),
+        Expression::Identifier(name) => Expr::Ident(ident(name)),
         Expression::String(value) => Expr::Lit(Lit::Str(string(value.as_str()))),
         Expression::Number(value) => Expr::Lit(Lit::Num(number(*value))),
         Expression::Integer(value) => {
@@ -517,10 +526,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 .map(|property| {
                     PropOrSpread::Prop(
                         Prop::KeyValue(KeyValueProp {
-                            key: PropName::Ident(IdentName::new(
-                                property.name.as_str().to(),
-                                DUMMY_SP,
-                            )),
+                            key: PropName::Ident(ident_name(property.name.reference())),
                             value: expr(property.value.reference()),
                         })
                         .boxed(),
@@ -558,7 +564,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                     Pat::Rest(RestPat {
                         span: DUMMY_SP,
                         dot3_token: DUMMY_SP,
-                        arg: Pat::Ident(ident(rest.name.as_str()).to()).boxed(),
+                        arg: Pat::Ident(ident(rest.name.reference()).to()).boxed(),
                         type_ann: type_annotation(rest.type_.reference()).wrap_some(),
                     })
                 }))
@@ -575,7 +581,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 span: DUMMY_SP,
                 op: AssignOp::NullishAssign,
                 left: AssignTarget::Simple(SimpleAssignTarget::Ident(BindingIdent {
-                    id: ident(assign.target.as_str()),
+                    id: ident(assign.target.reference()),
                     type_ann: None,
                 })),
                 right: expr(assign.value.reference()),

@@ -2,24 +2,27 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use common_lang_types::DiagnosticResult;
+use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
+    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableDeclaration,
+    SelectableNameWrapper, items_that_parsed,
 };
 use prelude::Postfix;
 use regex::Regex;
 use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
+use typescript_artifacts::{Identifier, IdentifierError};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum TypeScriptHostError {
     #[error("You must call the iso function with parentheses. \"iso`...`\" is not supported")]
     MissingParentheses,
@@ -35,6 +38,10 @@ pub enum TypeScriptHostError {
     MissingEntityExport { suggested_name: EntityNameWrapper },
     #[error("Isograph literals must be immediately called, and passed a function")]
     MissingAssociatedFunction,
+    #[error(
+        "{0} It cannot name an argument, because an argument name labels an element of the tuple type of the field's arguments."
+    )]
+    ReservedArgumentName(IdentifierError),
 }
 
 const EXTRACT_ISO_LITERAL_PATTERN: &str = r"(?<comment>// )?(export const (?<export_name>[^ ]+) =\s+)?iso(?<open_paren>\()?\s*`(?<literal>[^`]+)`,?\s*(?<close_paren>\))?(?<associated>\()?";
@@ -140,12 +147,40 @@ impl HostLanguage for TypeScriptHostLanguage {
             Ok(IsoLiteralItem::Entrypoint(_)) => (None, None),
             Err(_) => (None, None),
         };
+        let field_declaration = match parsed.item.as_ref().map(item_of) {
+            Ok(IsoLiteralItem::Selectable(selectable)) => selectable.wrap_some(),
+            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_)) | Err(_) => None,
+        };
         missing_parentheses
             .into_iter()
             .chain(missing_export)
             .chain(missing_associated_function)
+            .chain(field_declaration.into_iter().flat_map(|declaration| {
+                reserved_argument_name_errors(extraction.iso_literal_start_index, declaration)
+            }))
             .collect()
     }
+}
+
+fn reserved_argument_name_errors(
+    start: IsoLiteralStartIndex,
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = WithFileSpan<TypeScriptHostError>> + '_ {
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter_map(move |definition| {
+            let name = definition.item.name.reference();
+            Identifier::try_from(name.item.0.lookup())
+                .err()
+                .map(|error| {
+                    WithFileSpan::new(
+                        TypeScriptHostError::ReservedArgumentName(error),
+                        LiteralSpan(name.location).in_file(start),
+                    )
+                })
+        })
 }
 
 fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
@@ -422,6 +457,7 @@ mod memo_tests {
     };
     use prelude::Postfix;
     use span::Span;
+    use typescript_artifacts::{IdentifierError, ReservedWordError};
 
     use super::{
         AssociatedJsFunction, IsoCall, TypeScriptHostError, TypeScriptHostLanguage,
@@ -740,6 +776,22 @@ iso(`entrypoint Query.HomeRoute`)";
                     suggested_name: SelectableNameWrapper("fullName".intern().to()),
                 },
                 name_span(&extraction, "fullName")
+            )
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_reserved_argument_name_is_an_error_at_the_name() {
+        let (_db, _path, extraction, parsed) =
+            one_literal("export const a = iso(`field Root.a(class: Int, size: Int)`)(() => null)");
+        assert_eq!(
+            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
+            WithFileSpan::new(
+                TypeScriptHostError::ReservedArgumentName(IdentifierError::ReservedWord(
+                    ReservedWordError::Reserved("class".to_owned())
+                )),
+                name_span(&extraction, "class")
             )
             .wrap_vec()
         );

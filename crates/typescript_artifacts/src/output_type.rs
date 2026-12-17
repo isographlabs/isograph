@@ -6,6 +6,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::imports::{ModuleImports, RuntimeTypeName};
 use crate::module::{
     DeclaredConst, IndexedAccess, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -48,21 +49,21 @@ where
 {
     let declared = declared_field(db, client, field.entity, field.selectable).clone_err()?;
     let mut imports = ModuleImports::default();
-    let returned = resolver_return_type(field, declared.directive_set, &mut imports);
+    let returned = resolver_return_type(field, declared.directive_set, &mut imports)?;
     let items = match declared.target {
         DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
-            name: output_type_name(field),
+            name: output_type_name(field)?,
             aliased: returned,
         })
         .wrap_vec(),
         DeclaredFieldTarget::To(_) => vec![
             TypeScriptItem::DeclaredConst(DeclaredConst {
-                name: CONSTRUCTED_FIELD.to_owned(),
+                name: Identifier::try_from(CONSTRUCTED_FIELD)?,
                 type_: returned,
             }),
             TypeScriptItem::ExportedDeclaredConst(DeclaredConst {
-                name: constructed_field_name(field),
-                type_: checked_constructed_field(&mut imports),
+                name: constructed_field_name(field)?,
+                type_: checked_constructed_field(&mut imports)?,
             }),
         ],
     };
@@ -81,8 +82,11 @@ fn resolver_return_type(
     field: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
     imports: &mut ModuleImports,
-) -> TypeScriptType {
-    let returned = TypeScriptType::generic("ReturnType", imports.resolver_type(field).wrap_vec());
+) -> Result<TypeScriptType, IdentifierError> {
+    let returned = TypeScriptType::generic(
+        Identifier::try_from("ReturnType")?,
+        imports.resolver_type(field)?.wrap_vec(),
+    );
     match directive_set {
         SelectableDeclarationDirectiveSet::None(_) => returned,
         SelectableDeclarationDirectiveSet::Disposable(_) => TypeScriptType::IndexedAccess(
@@ -93,25 +97,29 @@ fn resolver_return_type(
             .boxed(),
         ),
     }
+    .wrap_ok()
 }
 
 /// `CheckedConstructedField<typeof constructedField, typeof
 /// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
 /// constructedField.readerSelectionSet<ConstructedOnRecord, object>>`
-fn checked_constructed_field(imports: &mut ModuleImports) -> TypeScriptType {
-    let on_record = imports.runtime_type(RuntimeTypeName::ConstructedOnRecord);
+fn checked_constructed_field(
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let on_record = imports.runtime_type(RuntimeTypeName::ConstructedOnRecord)?;
+    let constructed_field = Identifier::try_from(CONSTRUCTED_FIELD)?;
     imports.generic_runtime_type(
         RuntimeTypeName::CheckedConstructedField,
         vec![
-            TypeScriptType::typeof_query(CONSTRUCTED_FIELD, &[], Vec::new()),
+            TypeScriptType::typeof_query(constructed_field.clone(), Vec::new(), Vec::new()),
             TypeScriptType::typeof_query(
-                CONSTRUCTED_FIELD,
-                &["mergedSelectionSet"],
+                constructed_field.clone(),
+                PropertyName::try_from("mergedSelectionSet")?.wrap_vec(),
                 on_record.clone().wrap_vec(),
             ),
             TypeScriptType::typeof_query(
-                CONSTRUCTED_FIELD,
-                &["readerSelectionSet"],
+                constructed_field,
+                PropertyName::try_from("readerSelectionSet")?.wrap_vec(),
                 vec![
                     on_record,
                     TypeScriptType::Keyword(TypeScriptKeyword::Object),

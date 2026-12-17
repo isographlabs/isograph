@@ -1,3 +1,8 @@
+use crate::identifier::Identifier;
+use crate::imports::ModuleImports;
+use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
+use crate::names::{PARAMETERS_TYPE, artifact_path, parameters_type_name};
+use crate::{TypeScriptLiteralContext, printed};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
@@ -6,12 +11,6 @@ use isograph_compiler::{
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use swc_ecma_ast::EsReserved;
-
-use crate::imports::ModuleImports;
-use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
-use crate::names::{PARAMETERS_TYPE, artifact_path, parameters_type_name};
-use crate::{TypeScriptLiteralContext, printed};
 
 /// `None` when the field declares no argument.
 #[memo]
@@ -53,26 +52,22 @@ where
     let members = definitions
         .iter()
         .map(|definition| {
-            let name = definition.name.lookup();
-            // A generated file is a module, and a module is strict code.
-            if name.is_reserved() || name.is_reserved_in_strict_mode(true) {
-                return Diagnostic::new(
-                    format!(
-                        "`{field}` declares an argument named `{name}`, which is a reserved word of TypeScript and cannot label an element of the tuple type of the field's arguments."
-                    ),
-                    None,
-                )
-                .wrap_err();
-            }
             TupleMember {
-                label: name.to_owned(),
-                type_: imports.entity_type(definition.type_),
+                label: Identifier::try_from(definition.name.lookup()).map_err(|error| {
+                    Diagnostic::new(
+                        format!(
+                            "`{field}` declares an argument that cannot label an element of the tuple type of the field's arguments. {error}"
+                        ),
+                        None,
+                    )
+                })?,
+                type_: imports.entity_type(definition.type_)?,
             }
             .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        name: parameters_type_name(field),
+        name: parameters_type_name(field)?,
         aliased: TypeScriptType::Tuple(members),
     })
     .wrap_vec();
