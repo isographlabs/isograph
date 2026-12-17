@@ -1168,7 +1168,7 @@ mod tests {
                 "`Query.Page` declares variables, which execution plans do not support yet.",
             ),
             (
-                "iso(`field Query.Page { user(id: 1) }`)",
+                "iso(`field Query.Page { user(1) }`)",
                 "A selection of `Query.user` passes arguments, which execution plans do not support yet.",
             ),
         ];
@@ -1192,7 +1192,7 @@ mod tests {
     fn a_second_selection_of_a_field_that_passes_arguments_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field Query.Page { user, again: user(id: 1) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field Query.Page { user, again: user(1) }`)",
             ),
             message(
                 "A selection of `Query.user` passes arguments, which execution plans do not support yet."
@@ -1303,7 +1303,7 @@ mod tests {
     #[test]
     fn the_error_of_a_record_plan_two_levels_below_an_entrypoint_is_the_error_of_the_keys() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Query.Page { user { bestFriend { name(id: 1) } } }`) iso(`entrypoint Query.Page`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Query.Page { user { bestFriend { name(1) } } }`) iso(`entrypoint Query.Page`)",
         );
         assert_eq!(
             keys_of(db.reference()),

@@ -292,21 +292,17 @@ mod tests {
 
     #[test]
     fn arguments_parse_on_selections() {
-        let text = "pet(id: petId) { name(shouted: true) }";
+        let text = "pet(petId) { name(true) }";
         let (items, errors) = parsed_selections(
             text,
             &[
                 (IsographSemanticToken::FieldName, "pet"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "petId"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "name"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "shouted"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
@@ -318,7 +314,7 @@ mod tests {
             .arguments
             .as_ref()
             .expect("the fixture selects with arguments");
-        assert_eq!(outer.location, span_of(text, "(id: petId)"));
+        assert_eq!(outer.location, span_of(text, "(petId)"));
         let inner = as_selection(
             object
                 .selection_set
@@ -332,7 +328,7 @@ mod tests {
         .arguments
         .as_ref()
         .expect("the nested selection selects with arguments");
-        assert_eq!(inner.location, span_of(text, "(shouted: true)"));
+        assert_eq!(inner.location, span_of(text, "(true)"));
     }
 
     #[test]

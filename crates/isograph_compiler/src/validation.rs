@@ -1,15 +1,15 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    ArgumentName, DeserializationError, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
+    DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
+    SelectableName, SelectionName, ValueKeyName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
+    Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
     IsographFieldDirectiveList, ListTypeAnnotation, NonConstantValue, SelectableDeclaration,
-    Selection, SelectionSet, TypeAnnotation, UnionVariant, UnparsedChunkItems, VariableDeclaration,
-    VariableDeclarationList, every_item, items_that_parsed,
+    Selection, SelectionSet, Slot, TypeAnnotation, UnionVariant, UnparsedChunkItems,
+    VariableDeclaration, VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_if_unique};
@@ -46,7 +46,9 @@ pub enum ValidationError {
     #[error("Naming variables `true`, `false` or `null` is not allowed.")]
     LiteralArgumentName,
     #[error("{0}")]
-    UnknownFieldArgument(UnknownFieldArgument),
+    TooManyFieldArguments(TooManyFieldArguments),
+    #[error("This object has more than one entry named `{0}`.")]
+    DuplicateObjectKey(ValueKeyName),
     #[error("Expected non null input of type {}, found null", print_variable_type(.0))]
     NullForNonNull(Box<VariableType>),
     #[error("{0}")]
@@ -72,10 +74,11 @@ pub struct DuplicateArgumentDefinition {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares no variable `{argument}`.")]
-pub struct UnknownFieldArgument {
+#[error("Too many arguments: `{field}` takes {declared}, and this selection passes {passed}.")]
+pub struct TooManyFieldArguments {
     pub field: SelectableKey,
-    pub argument: ArgumentName,
+    pub declared: usize,
+    pub passed: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -111,6 +114,15 @@ pub struct UnparsedSelectionError(pub SelectableKey);
 pub struct DuplicateAliasError {
     pub field: SelectableKey,
     pub alias: SelectionName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error(
+    "A selection in the selection set of `{field}` passes an object with more than one entry named `{key}`."
+)]
+pub struct DuplicateObjectKeyError {
+    pub field: SelectableKey,
+    pub key: ValueKeyName,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
@@ -473,32 +485,26 @@ fn field_argument_errors<'a>(
     selection: &'a Selection,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let field_variables = declaration.variable_definitions.as_ref();
-    let unknown = declared_variables(field_variables)
+    let passed = argument_slots(selection.arguments.as_ref());
+    let too_many = declared_variables(field_variables)
         .ok()
         .into_iter()
         .flat_map(move |declared| {
-            selection
-                .arguments
-                .iter()
-                .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
-                .filter(move |argument| {
-                    declared.iter().all(|variable| {
-                        variable.item.name.item.0.lookup() != argument.item.name.item.0.lookup()
-                    })
+            let declared = declared.len();
+            passed.iter().skip(declared).map(move |argument| {
+                ValidationError::TooManyFieldArguments(TooManyFieldArguments {
+                    field,
+                    declared,
+                    passed: passed.len(),
                 })
-                .map(move |argument| {
-                    ValidationError::UnknownFieldArgument(UnknownFieldArgument {
-                        field,
-                        argument: argument.item.name.item.0,
-                    })
-                    .with_span(argument.item.name.location)
-                })
+                .with_span(argument.location)
+            })
         });
     missing_field_arguments(field, declaration, selection)
         .map(move |missing| {
             ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
         })
-        .chain(unknown)
+        .chain(too_many)
         .chain(argument_value_errors(
             field_variables,
             selection.arguments.as_ref(),
@@ -514,23 +520,20 @@ fn declared_variables(
     )
 }
 
-struct Scope(Vec<(VariableName, Option<VariableType>)>);
+type DefinitionSlot =
+    WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>;
+type ArgumentSlot = WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>;
 
-impl Scope {
-    fn of(variables: Option<&WithSpan<VariableDeclarationList>>) -> Self {
-        Scope(
-            variables
-                .iter()
-                .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .map(|variable| {
-                    (
-                        variable.item.name.item.0,
-                        variable_type(variable.item.type_.reference()),
-                    )
-                })
-                .collect(),
-        )
-    }
+fn definition_slots(variables: Option<&WithSpan<VariableDeclarationList>>) -> &[DefinitionSlot] {
+    variables
+        .map(|list| list.item.0.as_slice())
+        .unwrap_or_default()
+}
+
+fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot] {
+    arguments
+        .map(|list| list.item.0.as_slice())
+        .unwrap_or_default()
 }
 
 /// `field_variables` are the variables of the field that receives `arguments`.
@@ -538,23 +541,53 @@ fn argument_value_errors(
     field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
 ) -> Vec<WithSpan<ValidationError>> {
-    let declared = Scope::of(field_variables);
-    arguments
-        .into_iter()
-        .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
-        .flat_map(|argument| {
-            let expected = declared.0.iter().find_map(|(name, type_)| {
-                if name.lookup() == argument.item.name.item.0.lookup() {
-                    type_.as_ref()
-                } else {
-                    None
+    let definitions = definition_slots(field_variables);
+    let mut errors = Vec::new();
+    argument_slots(arguments)
+        .iter()
+        .enumerate()
+        .filter_map(|(index, argument)| (index, argument.item.as_ref().ok()?).wrap_some())
+        .for_each(|(index, argument)| {
+            let value = argument.item.item.0.reference();
+            untyped_value_errors(value, &mut |error| errors.push(error));
+            let expected = definitions
+                .get(index)
+                .and_then(|definition| definition.item.as_ref().ok())
+                .and_then(|definition| variable_type(definition.item.item.type_.reference()));
+            if let Some(expected) = expected {
+                errors.extend(value_errors(value, expected.reference()));
+            }
+        });
+    errors
+}
+
+/// Reports each object in `value` that has two entries of one key, which does
+/// not depend on the type of the position of `value`.
+fn untyped_value_errors(
+    value: &WithSpan<NonConstantValue>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    match value.item.reference() {
+        NonConstantValue::Variable(_)
+        | NonConstantValue::String(_)
+        | NonConstantValue::Integer(_)
+        | NonConstantValue::Boolean(_)
+        | NonConstantValue::Null(_) => {}
+        NonConstantValue::Object(object) => {
+            let mut seen = BTreeMap::new();
+            items_that_parsed(object.0.reference()).for_each(|entry| {
+                let name = entry.item.name.reference();
+                if let Err(DuplicateKey(key)) =
+                    insert_if_unique(&mut seen, name.item.0, name.location)
+                {
+                    report(ValidationError::DuplicateObjectKey(key).with_span(name.location));
                 }
+                untyped_value_errors(entry.item.value.reference(), report);
             });
-            expected
-                .into_iter()
-                .flat_map(|expected| value_errors(argument.item.value.reference(), expected))
-        })
-        .collect()
+        }
+        NonConstantValue::List(list) => items_that_parsed(list.0.reference())
+            .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
+    }
 }
 
 /// String, integer, boolean and object literals have no errors, because no rule
@@ -606,16 +639,13 @@ fn missing_field_arguments<'a>(
         .ok()
         .into_iter()
         .flat_map(move |passed| {
-            declaration
-                .variable_definitions
+            definition_slots(declaration.variable_definitions.as_ref())
                 .iter()
-                .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .map(|variable| variable.item.name.item.0)
-                .filter(move |name| {
-                    passed
-                        .iter()
-                        .all(|argument| argument.item.name.item.0.lookup() != name.lookup())
+                .skip(passed.len())
+                .filter_map(|definition| definition.item.as_ref().ok())
+                .map(move |definition| MissingFieldArgument {
+                    field,
+                    variable: definition.item.item.name.item.0,
                 })
-                .map(move |variable| MissingFieldArgument { field, variable })
         })
 }

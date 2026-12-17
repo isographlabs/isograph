@@ -4,8 +4,9 @@
 use common_lang_types::EntityName;
 use intern::Lookup;
 use isograph_compiler::{
-    CompilationProfile, IsographDb, ReaderSelectionSet, RecordPlanKey, SelectableKey,
+    ArgumentValue, CompilationProfile, IsographDb, ReaderSelectionSet, RecordPlanKey, SelectableKey,
 };
+use isograph_parser::Boolean;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -94,8 +95,8 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-/// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`:
-/// an alias only when it differs from the name, and the names of the arguments
+/// Appends `selection_set` as `{email friend:bestFriend(10 $after){name}}`:
+/// an alias only when it differs from the name, and the values of the arguments
 /// only when there are any.
 fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet) {
     text.push('{');
@@ -114,15 +115,7 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
             text.push_str(selection.name.lookup());
             if !selection.arguments.is_empty() {
                 text.push('(');
-                text.push_str(
-                    selection
-                        .arguments
-                        .iter()
-                        .map(|argument| argument.lookup())
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .as_str(),
-                );
+                push_separated(text, selection.arguments.iter(), push_argument_value_text);
                 text.push(')');
             }
             if let Some(nested_selection_set) = selection.selection_set.as_ref() {
@@ -130,6 +123,55 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
             }
         });
     text.push('}');
+}
+
+/// Calls `push` for each item, with one space between two items.
+fn push_separated<T>(
+    text: &mut String,
+    items: impl Iterator<Item = T>,
+    push: impl Fn(&mut String, T),
+) {
+    items.enumerate().for_each(|(index, item)| {
+        if index > 0 {
+            text.push(' ');
+        }
+        push(text, item);
+    });
+}
+
+/// Appends `value` as `48`, `"abc"`, `true`, `null`, `$size`,
+/// `{after:null first:10}` or `[1 2]`. A string is quoted and escaped, so no
+/// two values have one text.
+fn push_argument_value_text(text: &mut String, value: &ArgumentValue) {
+    match value {
+        ArgumentValue::Variable(name) => {
+            text.push('$');
+            text.push_str(name.lookup());
+        }
+        ArgumentValue::String(string) => {
+            text.push('"');
+            text.extend(string.lookup().escape_debug());
+            text.push('"');
+        }
+        ArgumentValue::Integer(integer) => text.push_str(integer.to_string().as_str()),
+        ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
+        ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
+        ArgumentValue::Null => text.push_str("null"),
+        ArgumentValue::Object(entries) => {
+            text.push('{');
+            push_separated(text, entries.iter(), |text, (key, entry)| {
+                text.push_str(key.lookup());
+                text.push(':');
+                push_argument_value_text(text, entry);
+            });
+            text.push('}');
+        }
+        ArgumentValue::List(items) => {
+            text.push('[');
+            push_separated(text, items.iter(), push_argument_value_text);
+            text.push(']');
+        }
+    }
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension. The

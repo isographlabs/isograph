@@ -364,13 +364,12 @@ mod tests {
 
     use super::*;
     use crate::{
-        ArgumentListParent, AstError, BracketError, BracketKind, ChunkContentItemParent,
-        DECLARATION_KEYWORD, Expectation, Found, IsographDirectiveNameWrapper,
-        IsographFieldDirectiveListParent, IsographResolutionNode, NamedTypeAnnotation,
-        NonBracketTokenKind, NullTypeAnnotation, OpenBracket, ParseError, Selection,
-        SelectionNameWrapper, SelectionSet, SelectionSetParent, Slot, TypeAnnotation,
-        TypeAnnotationParent, UnionTypeAnnotation, UnionVariant, UnparsedChunkItems,
-        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        AstError, BracketError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
+        Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
+        IsographResolutionNode, NamedTypeAnnotation, NonBracketTokenKind, NullTypeAnnotation,
+        OpenBracket, ParseError, Selection, SelectionNameWrapper, SelectionSet, SelectionSetParent,
+        Slot, TypeAnnotation, TypeAnnotationParent, UnionTypeAnnotation, UnionVariant,
+        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
         VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens, chunk, match_brackets,
         parsed_items::span_of, tokenize,
@@ -1300,7 +1299,7 @@ mod tests {
 
     #[test]
     fn a_loadable_selection_with_arguments_parses() {
-        let text = "field Query.Foo { bar @loadable(lazyLoadArtifact: true), baz }";
+        let text = "field Query.Foo { bar @loadable(true), baz }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1313,8 +1312,6 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "lazyLoadArtifact"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::FieldName, "baz"),
@@ -1332,7 +1329,7 @@ mod tests {
 
     #[test]
     fn several_directives_parse() {
-        let text = "field Query.Foo @a @b(x: 1) { bar @c @d }";
+        let text = "field Query.Foo @a @b(1) { bar @c @d }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1345,8 +1342,6 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "b"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "x"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
@@ -1395,7 +1390,7 @@ mod tests {
 
     #[test]
     fn a_directive_with_an_argument_error_reports_the_argument_error() {
-        let text = "field Query.Foo { bar @loadable(x: 99999999999999999999) }";
+        let text = "field Query.Foo { bar @loadable(99999999999999999999) }";
         let (_, errors) = parsed(
             text,
             &[
@@ -1408,8 +1403,6 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "x"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "99999999999999999999"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
@@ -3196,41 +3189,8 @@ mod tests {
     }
 
     #[test]
-    fn argument_names_resolve_through_the_selection() {
-        let text = "field Query.Foo { bar(id: x) }";
-        let (parse, _) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Variable, "x"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        match parse.resolve((), span_of(text, "id")) {
-            IsographResolutionNode::ArgumentNameWrapper(name) => {
-                match name.parent.parent.parent.parent {
-                    ArgumentListParent::Selection(selection) => {
-                        assert_eq!(selection.inner.name.location, span_of(text, "bar"));
-                    }
-                    parent => panic!("expected a selection argument list, got {parent:?}"),
-                }
-            }
-            node => panic!("expected the argument name, got {node:?}"),
-        }
-    }
-
-    #[test]
     fn a_variable_resolves_to_its_name_with_a_usage_parent() {
-        let text = "field Query.Foo { bar(id: x) }";
+        let text = "field Query.Foo { bar(x) }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3241,8 +3201,6 @@ mod tests {
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "bar"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "x"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
@@ -4389,7 +4347,7 @@ mod tests {
 
     #[test]
     fn a_selection_with_alias_arguments_directives_and_a_nested_set_parses() {
-        let text = "field Query.Foo { a: bar(id: id) @loadable { baz } }";
+        let text = "field Query.Foo { a: bar(id) @loadable { baz } }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4402,8 +4360,6 @@ mod tests {
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::FieldName, "bar"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "id"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
@@ -4551,7 +4507,7 @@ mod tests {
 
     #[test]
     fn an_entrypoint_directive_with_arguments_parses() {
-        let text = "entrypoint Query.foo @lazyLoad(x: 1)";
+        let text = "entrypoint Query.foo @lazyLoad(1)";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4562,8 +4518,6 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "x"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
@@ -4580,12 +4534,12 @@ mod tests {
             .as_ref()
             .expect("the fixture passes arguments");
         assert_eq!(arguments.item.0.len(), 1);
-        assert_eq!(arguments.location, span_of(text, "(x: 1)"));
+        assert_eq!(arguments.location, span_of(text, "(1)"));
     }
 
     #[test]
     fn a_field_directive_with_arguments_parses() {
-        let text = "field Query.Foo @component(x: 1) { bar }";
+        let text = "field Query.Foo @component(1) { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4596,8 +4550,6 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Argument, "x"),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
@@ -4617,7 +4569,7 @@ mod tests {
             .as_ref()
             .expect("the fixture passes arguments");
         assert_eq!(arguments.item.0.len(), 1);
-        assert_eq!(arguments.location, span_of(text, "(x: 1)"));
+        assert_eq!(arguments.location, span_of(text, "(1)"));
     }
 
     fn resolved_name(text: &str, span: Span) -> Option<String> {

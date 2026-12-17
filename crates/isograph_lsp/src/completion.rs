@@ -98,7 +98,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::ObjectLiteral(_)
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
-        | IsographResolutionNode::ArgumentNameWrapper(_)
         | IsographResolutionNode::ValueKeyNameWrapper(_)
         | IsographResolutionNode::VariableNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
@@ -319,7 +318,7 @@ mod tests {
     fn inside_a_literal_but_not_in_a_selection_set_is_empty() {
         for marked in [
             "iso(`fi|eld Pet.card { }`)",
-            "iso(`field Pet.card { name(x: 1|) }`)",
+            "iso(`field Pet.card { name(1|) }`)",
             "iso(`|field Pet.card { }`)",
             "iso(`field Pet.card|`)",
         ] {

@@ -11,7 +11,6 @@ pub enum IsographSemanticToken {
     GraphQLTypeName,
     DirectiveName,
     Variable,
-    Argument,
     Integer,
     String,
     BooleanOrNull,

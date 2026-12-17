@@ -334,7 +334,7 @@ fn lsp_type_index(token: IsographSemanticToken) -> u32 {
         IsographSemanticToken::Keyword => KEYWORD,
         IsographSemanticToken::Type => CLASS,
         IsographSemanticToken::FieldName => METHOD,
-        IsographSemanticToken::ObjectKey | IsographSemanticToken::Argument => TYPE_PARAMETER,
+        IsographSemanticToken::ObjectKey => TYPE_PARAMETER,
         IsographSemanticToken::GraphQLTypeName => TYPE,
         IsographSemanticToken::DirectiveName | IsographSemanticToken::At => DECORATOR,
         IsographSemanticToken::Variable => FUNCTION,
@@ -1156,10 +1156,6 @@ mod tests {
             DECORATOR
         );
         assert_eq!(lsp_type_index(IsographSemanticToken::Variable), FUNCTION);
-        assert_eq!(
-            lsp_type_index(IsographSemanticToken::Argument),
-            TYPE_PARAMETER
-        );
         assert_eq!(lsp_type_index(IsographSemanticToken::Integer), NUMBER);
         assert_eq!(lsp_type_index(IsographSemanticToken::String), STRING);
         assert_eq!(

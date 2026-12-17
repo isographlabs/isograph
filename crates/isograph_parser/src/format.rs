@@ -206,24 +206,24 @@ mod tests {
     #[test]
     fn empty_object_breaks() {
         assert_eq!(
-            formatted("field Query.x { user(arg: {}) }"),
-            "\n  field Query.x {\n    user(\n      arg: {\n      },\n    ),\n  }\n"
+            formatted("field Query.x { user({}) }"),
+            "\n  field Query.x {\n    user(\n      {\n      },\n    ),\n  }\n"
         );
     }
 
     #[test]
     fn empty_value_list_breaks() {
         assert_eq!(
-            formatted("field Query.x { foo(x: []) }"),
-            "\n  field Query.x {\n    foo(\n      x: [\n      ],\n    ),\n  }\n"
+            formatted("field Query.x { foo([]) }"),
+            "\n  field Query.x {\n    foo(\n      [\n      ],\n    ),\n  }\n"
         );
     }
 
     #[test]
     fn value_list_breaks() {
         assert_eq!(
-            formatted("field Query.x { foo(x: [1, 2]) }"),
-            "\n  field Query.x {\n    foo(\n      x: [\n        1,\n        2,\n      ],\n    ),\n  }\n"
+            formatted("field Query.x { foo([1, 2]) }"),
+            "\n  field Query.x {\n    foo(\n      [\n        1,\n        2,\n      ],\n    ),\n  }\n"
         );
     }
 
@@ -260,8 +260,8 @@ mod tests {
     #[test]
     fn nested_object_and_args_break() {
         assert_eq!(
-            formatted("field Query.x { user(arg: { b: true }, c: false) }"),
-            "\n  field Query.x {\n    user(\n      arg: {\n        b: true,\n      },\n      c: false,\n    ),\n  }\n"
+            formatted("field Query.x { user({ b: true }, false) }"),
+            "\n  field Query.x {\n    user(\n      {\n        b: true,\n      },\n      false,\n    ),\n  }\n"
         );
     }
 
@@ -288,10 +288,10 @@ mod tests {
 
     #[test]
     fn a_blank_line_after_a_comma_does_not_change_the_print() {
-        let pretty = formatted("field Pet.fullName @foo(bar: 123, baz: qux) { id }");
+        let pretty = formatted("field Pet.fullName @foo(123, qux) { id }");
         (0usize..=4).for_each(|spaces| {
             let src = format!(
-                "field Pet.fullName @foo(\n    bar: 123,\n    baz: qux,\n  ) {{\n    id,\n{}\n  }}",
+                "field Pet.fullName @foo(\n    123,\n    qux,\n  ) {{\n    id,\n{}\n  }}",
                 " ".repeat(spaces)
             );
             assert_eq!(formatted(&src), pretty, "spaces={spaces}");
