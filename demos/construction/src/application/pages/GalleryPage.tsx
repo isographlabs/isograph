@@ -2,7 +2,7 @@ import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { type ReactNode, Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { Component, PageProps, SelectProps } from '../component';
+import type { Component, SelectProps } from '../component';
 import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
 import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { PendingStepper } from '../components/Stepper';
@@ -31,7 +31,7 @@ export const GalleryPage = iso(`
   }
 `)(({ data }) => {
   log('creating', 'Presidency.GalleryPage');
-  function Gallery({ onSelect }: PageProps) {
+  function Gallery({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     if (president == null) {
       return <p className="blank">This page of the Almanack is blank.</p>;
@@ -68,7 +68,7 @@ export const GalleryPage = iso(`
       </>
     );
   }
-  return function GalleryPageComponent(props: PageProps) {
+  return function GalleryPageComponent(props: SelectProps) {
     return (
       <main className="gallery-page">
         <Suspense

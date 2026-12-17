@@ -10,9 +10,3 @@ export type SelectPresident = (number: number) => void;
 export type SelectProps = {
   readonly onSelect: SelectPresident;
 };
-
-/** The props of the page of every view. */
-export type PageProps = SelectProps & {
-  /** The number of the president on show. */
-  readonly selected: number;
-};

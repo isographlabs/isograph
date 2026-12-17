@@ -731,16 +731,6 @@ button {
   text-align: center;
 }
 
-.face-on-show {
-  margin-top: 0.4rem;
-  padding: 0.05rem 0.6rem;
-  background: var(--accent);
-  color: var(--paper);
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
 .colophon {
   margin-top: 1.5rem;
   padding-top: 0.75rem;

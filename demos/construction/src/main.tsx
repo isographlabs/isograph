@@ -6,8 +6,6 @@ const container = document.getElementById('root');
 if (container == null) {
   throw new Error('index.html has no #root element.');
 }
-// No React.StrictMode: in development it mounts, unmounts and remounts every
-// component, so App's effect would construct the entrypoint of the first tab,
-// destroy it and construct it again. This demo constructs an entrypoint once
-// each time its tab is selected.
+// No React.StrictMode: in development it runs every effect's cleanup once
+// after mounting, which would destroy the entrypoint of the route on show.
 createRoot(container).render(<App />);

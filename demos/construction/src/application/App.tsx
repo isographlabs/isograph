@@ -1,8 +1,6 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { Suspense, useLayoutEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import type { Component, PageProps } from './component';
 import { Log } from './Log';
 
 // An entrypoint names a field that the app constructs. The Babel plugin
@@ -14,71 +12,100 @@ const loadGalleryPage = iso(`entrypoint Presidency.GalleryPage`);
 const loadLineagePage = iso(`entrypoint Presidency.LineagePage`);
 const loadMountRushmorePage = iso(`entrypoint Query.MountRushmorePage`);
 
-type View = 'Gallery' | 'Lineage' | 'Mount Rushmore';
+type Route =
+  | { readonly kind: 'Gallery'; readonly number: number }
+  | { readonly kind: 'Lineage'; readonly number: number }
+  | { readonly kind: 'MountRushmore' };
 
-const views: ReadonlyArray<View> = ['Gallery', 'Lineage', 'Mount Rushmore'];
+const tabs: ReadonlyArray<{
+  readonly kind: Route['kind'];
+  readonly label: string;
+}> = [
+  { kind: 'Gallery', label: 'Gallery' },
+  { kind: 'Lineage', label: 'Lineage' },
+  { kind: 'MountRushmore', label: 'Mount Rushmore' },
+];
 
-// Each view constructs one entrypoint. A Presidency record is its number,
-// and the Query record is null.
-const constructPage: {
-  readonly [V in View]: (
-    number: number,
-  ) => ItemCleanupPair<Component<PageProps>>;
-} = {
-  Gallery: (number) => loadGalleryPage(number),
-  Lineage: (number) => loadLineagePage(number),
-  'Mount Rushmore': () => loadMountRushmorePage(null),
-};
+// A route with the value of its entrypoint and the entrypoint's cleanup.
+type LoadedRoute =
+  | {
+      readonly kind: 'Gallery';
+      readonly number: number;
+      readonly entrypoint: ReturnType<typeof loadGalleryPage>;
+    }
+  | {
+      readonly kind: 'Lineage';
+      readonly number: number;
+      readonly entrypoint: ReturnType<typeof loadLineagePage>;
+    }
+  | {
+      readonly kind: 'MountRushmore';
+      readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
+    };
 
-// What the app shows: the open view and the number of the president on show.
-type Showing = {
-  readonly view: View;
-  readonly number: number;
-};
+// Constructs the entrypoint of the route, which starts its first request. A
+// Presidency record is its number, and the Query record is null.
+function load(route: Route): LoadedRoute {
+  switch (route.kind) {
+    case 'Gallery':
+      return { ...route, entrypoint: loadGalleryPage(route.number) };
+    case 'Lineage':
+      return { ...route, entrypoint: loadLineagePage(route.number) };
+    case 'MountRushmore':
+      return { ...route, entrypoint: loadMountRushmorePage(null) };
+  }
+}
+
+function describe(route: Route): string {
+  switch (route.kind) {
+    case 'Gallery':
+    case 'Lineage':
+      return `${route.kind}, No. ${route.number}`;
+    case 'MountRushmore':
+      return 'Mount Rushmore';
+  }
+}
 
 // Thomas Jefferson is the third president.
-const initiallyShowing: Showing = { view: 'Gallery', number: 3 };
+const initialNumber = 3;
 
-const describe = ({ view, number }: Showing): string =>
-  view === 'Mount Rushmore' ? view : `${view}, No. ${number}`;
+const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
+
+// A tab to the Gallery or the Lineage keeps the president on show. From
+// Mount Rushmore, which shows no one president, it opens No. 3.
+function tabRoute(kind: Route['kind'], current: Route): Route {
+  switch (kind) {
+    case 'MountRushmore':
+      return { kind };
+    case 'Gallery':
+    case 'Lineage':
+      return {
+        kind,
+        number:
+          current.kind === 'MountRushmore' ? initialNumber : current.number,
+      };
+  }
+}
 
 // The first entry of the demo's log. `navigate` writes each later one.
-log('navigating', describe(initiallyShowing));
+log('navigating', describe(initialRoute));
 
-type ConstructedPage = {
-  readonly showing: Showing;
-  readonly Page: Component<PageProps>;
-};
+const initiallyLoaded = load(initialRoute);
 
 export function App() {
-  const [showing, setShowing] = useState(initiallyShowing);
-  const [constructed, setConstructed] = useState<ConstructedPage | null>(null);
+  const [loaded, setLoaded] = useState(initiallyLoaded);
 
-  // Constructs the entrypoint of what the app shows, which starts its first
-  // request. When `showing` changes, React runs the cleanup before it
-  // constructs the next entrypoint. The cleanup destroys every field that the
-  // entrypoint constructed and cancels each request still in flight. A layout
-  // effect runs before the browser paints, so the view is never painted
-  // empty between two pages.
-  useLayoutEffect(() => {
-    const [Page, cleanup] = constructPage[showing.view](showing.number);
-    setConstructed({ showing, Page });
-    return cleanup;
-  }, [showing]);
+  // When the next route replaces this one, the cleanup destroys every field
+  // that this route's entrypoint constructed and cancels each request still
+  // in flight.
+  useEffect(() => loaded.entrypoint[1], [loaded]);
 
-  // The log entry is written here and not in the effect, so that it comes
-  // before the entries that the cleanup writes.
-  const navigate = (next: Showing): void => {
-    if (next.view === showing.view && next.number === showing.number) {
-      return;
-    }
+  const navigate = (next: Route): void => {
     log('navigating', describe(next));
-    setShowing(next);
+    setLoaded(load(next));
   };
 
-  // In the render in which `showing` changes, `constructed` still holds the
-  // page of what was shown before. That page is not rendered.
-  const Page = constructed?.showing === showing ? constructed.Page : null;
+  const [Page] = loaded.entrypoint;
 
   return (
     <div className="app">
@@ -102,15 +129,15 @@ export function App() {
             </p>
           </header>
           <nav className="tabs">
-            {views.map((view) => (
+            {tabs.map(({ kind, label }) => (
               <button
-                key={view}
+                key={kind}
                 type="button"
                 className="tab"
-                disabled={view === showing.view}
-                onClick={() => navigate({ view, number: showing.number })}
+                disabled={kind === loaded.kind}
+                onClick={() => navigate(tabRoute(kind, loaded))}
               >
-                {view}
+                {label}
               </button>
             ))}
           </nav>
@@ -118,12 +145,9 @@ export function App() {
             {/* A page never suspends: what it reads suspends inside
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
-              {Page == null ? null : (
-                <Page
-                  selected={showing.number}
-                  onSelect={(number) => navigate({ view: 'Gallery', number })}
-                />
-              )}
+              <Page
+                onSelect={(number) => navigate({ kind: 'Gallery', number })}
+              />
             </Suspense>
           </div>
           <footer className="colophon">

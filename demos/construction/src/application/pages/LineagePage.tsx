@@ -2,7 +2,7 @@ import { readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { PageProps } from '../component';
+import type { SelectProps } from '../component';
 
 // The page of the Lineage view: the president on show, then every president
 // before him that the collection holds.
@@ -19,7 +19,7 @@ export const LineagePage = iso(`
   }
 `)(({ data }) => {
   log('creating', 'Presidency.LineagePage');
-  function Line({ onSelect }: PageProps) {
+  function Line({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     return president == null ? (
       <li className="blank">This page of the Almanack is blank.</li>
@@ -27,7 +27,7 @@ export const LineagePage = iso(`
       <president.Lineage onSelect={onSelect} />
     );
   }
-  return function LineagePageComponent(props: PageProps) {
+  return function LineagePageComponent(props: SelectProps) {
     return (
       <main className="lineage-page">
         <h2 className="headline">Who came before, and before that</h2>

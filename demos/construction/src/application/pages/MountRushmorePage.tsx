@@ -2,7 +2,7 @@ import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { Component, PageProps, SelectProps } from '../component';
+import type { Component, SelectProps } from '../component';
 
 // The page of the Mount Rushmore view: the four presidents carved on the
 // mountain.
@@ -15,16 +15,12 @@ import type { Component, PageProps, SelectProps } from '../component';
 export const MountRushmorePage = iso(`
   field Query.MountRushmorePage {
     mountRushmore {
-      number
       Card
     }
   }
 `)(({ data }) => {
   log('creating', 'Query.MountRushmorePage');
-  return function MountRushmorePageComponent({
-    selected,
-    onSelect,
-  }: PageProps) {
+  return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="mountain-page">
         <h2 className="headline">Four presidents, one mountain</h2>
@@ -42,7 +38,7 @@ export const MountRushmorePage = iso(`
                     <span className="face-pending">Still being carved…</span>
                   }
                 >
-                  <Face face={face} selected={selected} onSelect={onSelect} />
+                  <Face face={face} onSelect={onSelect} />
                 </Suspense>
               </li>
             ))}
@@ -55,11 +51,9 @@ export const MountRushmorePage = iso(`
 
 function Face({
   face,
-  selected,
   onSelect,
-}: PageProps & {
+}: SelectProps & {
   readonly face: PromiseWrapper<{
-    readonly number: number;
     readonly Card: Component<SelectProps>;
   } | null>;
 }) {
@@ -67,14 +61,7 @@ function Face({
   if (president == null) {
     return <span className="face-pending">Nothing is carved here.</span>;
   }
-  return (
-    <>
-      <president.Card onSelect={onSelect} />
-      {president.number === selected ? (
-        <span className="face-on-show">Now on show</span>
-      ) : null}
-    </>
-  );
+  return <president.Card onSelect={onSelect} />;
 }
 
 // The mountain behind the faces: a granite bluff, the cracks in it, the
