@@ -201,7 +201,7 @@ mod tests {
         DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
         directive_set, field_directive_set,
     };
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
     fn field_declaration(text: &str) -> SelectableDeclaration {
@@ -315,9 +315,7 @@ mod tests {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             "src/a.ts".intern().to(),
-            FileMembership {
-                source_file: IncludeFile::Include,
-            },
+            SOURCE_FILE,
             "iso(`entity Query`) iso(`entity User`) iso(`field Query.disposable to User @disposable`) iso(`field Query.plain to User`) iso(`field Query.updatable to User @updatable`)".to_owned(),
         );
         let set_of = |selectable: &str| {

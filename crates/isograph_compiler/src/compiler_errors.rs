@@ -59,16 +59,9 @@ mod tests {
     use span::WithSpan;
 
     use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{CLIENT, SOURCE_FILE, TestProfile};
     use crate::{
-        ClientId, FileMembership, IncludeFile, IsographDb, iso_literal_parse_errors_in_file,
-        iso_literal_validation_errors_in_file,
-    };
-
-    const CLIENT: ClientId = ClientId(1);
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
+        IsographDb, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
     };
 
     fn path() -> RelativePathToSourceFile {

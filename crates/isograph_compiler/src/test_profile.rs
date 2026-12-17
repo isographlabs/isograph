@@ -1,13 +1,15 @@
 use std::path::Path;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use intern::string_key::Intern;
 use prelude::Postfix;
 use thiserror::Error;
 
 use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
-use crate::{ArtifactPath, ClientId, IsographDb};
+use crate::validation::SelectableKey;
+use crate::{ArtifactPath, ClientId, FileMembership, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -86,3 +88,28 @@ pub(crate) const DEMO: &str = "
 
 /// The entrypoint of the project of [`DEMO`].
 pub(crate) const DEMO_ENTRYPOINT: &str = "iso(`entrypoint Query.HomePage`)";
+
+pub(crate) const CLIENT: ClientId = ClientId(1);
+
+pub(crate) const SOURCE_FILE: FileMembership = FileMembership {
+    source_file: IncludeFile::Include,
+};
+
+pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+    let mut db = IsographDb::<TestProfile>::default();
+    for (path, contents) in files {
+        db.insert_disk_file(
+            path.intern().to(),
+            SOURCE_FILE,
+            contents.dereference().to_owned(),
+        );
+    }
+    db
+}
+
+pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
+    SelectableKey {
+        entity: entity.intern().to::<EntityName>(),
+        selectable: selectable.intern().to::<SelectableName>(),
+    }
+}

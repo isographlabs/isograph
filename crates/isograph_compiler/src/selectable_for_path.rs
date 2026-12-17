@@ -90,10 +90,8 @@ mod tests {
     use span::Span;
 
     use super::{selectable_for_selectable_name_path, selectable_for_selection_path};
-    use crate::test_profile::TestProfile;
-    use crate::{ClientId, IsographDb, Selectable, entity_named, selectable_named};
-
-    const CLIENT: ClientId = ClientId(1);
+    use crate::test_profile::{CLIENT, TestProfile};
+    use crate::{IsographDb, Selectable, entity_named, selectable_named};
 
     fn walk_at(
         db: &IsographDb<TestProfile>,
