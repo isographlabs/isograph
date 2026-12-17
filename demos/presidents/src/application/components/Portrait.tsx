@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 
@@ -12,9 +13,13 @@ export const Portrait = iso(`
 `)(({ data }) => {
   log('constructing', 'President.Portrait');
   return function PortraitComponent({ width }: { readonly width: number }) {
+    // A browser paints a WebP that is still arriving from the top down. The
+    // portrait stays hidden until the whole image has loaded.
+    const [loaded, setLoaded] = useState(false);
     return (
       <img
-        className="portrait"
+        className={loaded ? 'portrait' : 'portrait portrait-loading'}
+        onLoad={() => setLoaded(true)}
         src={data.portraitUrl}
         alt={`Portrait of ${data.name}. ${data.portraitCredit}.`}
         width={width}
