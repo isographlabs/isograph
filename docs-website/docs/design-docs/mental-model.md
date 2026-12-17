@@ -80,6 +80,35 @@ Not designed yet:
 
 Until the plugin interface exists, no plugin provides an entity or a selectable, and iso literals are the only definitions.
 
+## Execution, fetching and hoisting
+
+This section records a direction. Nothing in it beyond the first subsection is implemented.
+
+### The default: a field fetches for itself
+
+Executing `entrypoint Root.HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
+
+1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
+2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
+3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name } | null>`. The runtime then calls the function of `HomePage` with `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
+4. When the response arrives, `currentUser` calls `constructRecord(user)`, which constructs `name` during that call, and the wrapper resolves.
+
+The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
+
+### Hoisting
+
+A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields read the value of the hoisted step instead of sending requests of their own.
+
+GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the entrypoint and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
+
+- Hoisting does not depend on GraphQL. A REST layer could hoist several requests into one call to a batch endpoint.
+- Hoisting is per field. Under one entrypoint, `currentUser` can be hoisted while `otherField` still fetches for itself.
+- The core still has no network protocol. The hoisted step is the step of a provided selectable, and how that step receives what the compiler computes from the selections under it, such as query text, is the last open item of "Not designed yet" above.
+
+### Executing a plan on a server
+
+The same plan executed on a server is what GraphQL resolvers do: each field's function is a resolver, and the plan is the execution of the query. Not designed: which fields run on the server and which in the browser, how a constructed value crosses to the browser (a React component cannot be serialized), and when the cleanup of a server execution runs.
+
 ## Type parameters
 
 The compiler is parameterized by two types. Method sets are TBD.
