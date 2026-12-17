@@ -18,6 +18,8 @@ export {
   wrapResolvedValue,
 } from './PromiseWrapper';
 export {
+  type ArgumentMismatch,
+  type CheckedArguments,
   type CheckedConstructedField,
   type ConstructedOnRecord,
   type DisposableIdentityWithInput,

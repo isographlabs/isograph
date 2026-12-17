@@ -193,6 +193,14 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             lit: TsLit::Str(string(text.as_str())),
         }),
+        TypeScriptType::IntegerLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Number(integer_literal(value.dereference())),
+        }),
+        TypeScriptType::BooleanLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Bool(boolean(value.dereference())),
+        }),
         TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
             TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
                 span: DUMMY_SP,
@@ -268,6 +276,22 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             })
             .boxed(),
         }),
+        TypeScriptType::UnlabelledTuple(types) => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: types
+                    .iter()
+                    .map(|type_| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: None,
+                        ty: ts_type(type_),
+                    })
+                    .collect(),
+            })
+            .boxed(),
+        }),
     }
     .boxed()
 }
@@ -317,6 +341,29 @@ fn integer_magnitude(magnitude: u64) -> Box<Expr> {
         raw: ident(magnitude.to_string().as_str()).sym.wrap_some(),
     }))
     .boxed()
+}
+
+/// The digits of `value`, with `-` before a negative one, as a literal type.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the printer writes `raw`, which holds every digit"
+)]
+fn integer_literal(value: i64) -> Number {
+    Number {
+        span: DUMMY_SP,
+        value: value as f64,
+        raw: ident(value.to_string().as_str()).sym.wrap_some(),
+    }
+}
+
+fn boolean(value: BooleanLiteral) -> Bool {
+    Bool {
+        span: DUMMY_SP,
+        value: match value {
+            BooleanLiteral::True => true,
+            BooleanLiteral::False => false,
+        },
+    }
 }
 
 /// `declare const <name>: <type>;`
@@ -448,13 +495,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 magnitude
             };
         }
-        Expression::Boolean(value) => Expr::Lit(Lit::Bool(Bool {
-            span: DUMMY_SP,
-            value: match value {
-                BooleanLiteral::True => true,
-                BooleanLiteral::False => false,
-            },
-        })),
+        Expression::Boolean(value) => Expr::Lit(Lit::Bool(boolean(value.dereference()))),
         Expression::Null => Expr::Lit(Lit::Null(Null { span: DUMMY_SP })),
         Expression::Array(elements) => Expr::Array(ArrayLit {
             span: DUMMY_SP,

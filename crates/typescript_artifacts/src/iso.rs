@@ -1,18 +1,22 @@
 use std::cmp::Ordering;
 
-use common_lang_types::{DiagnosticResult, EntityName};
+use common_lang_types::{DiagnosticResult, EntityName, VariableName};
+use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget, HostLanguage,
-    IsographDb, SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names,
-    declared_field, declared_field_keys, entrypoint_keys,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
+    HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
+    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
+    declared_field_keys, entrypoint_keys, field_argument_definitions,
+    selectable_reader_selection_set, selection_set_target,
 };
+use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::imports::{ModuleImports, RuntimeTypeName};
 use crate::module::{
-    FunctionSignature, ThrowingFunction, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType, TypedName,
+    BooleanLiteral, FunctionSignature, IndexedAccess, ThrowingFunction, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -50,7 +54,21 @@ where
         .iter()
         .map(|key| {
             let declared = declared_field(db, client, key.entity, key.selectable).clone_err()?;
-            field_overload(key.dereference(), declared, &mut imports).wrap_ok()
+            let mut mismatches = Vec::new();
+            if let Some(selection_set) =
+                selectable_reader_selection_set(db, client, key.entity, key.selectable)
+                    .clone_err()?
+            {
+                push_argument_mismatches(
+                    db,
+                    client,
+                    key.entity,
+                    selection_set,
+                    &mut imports,
+                    &mut mismatches,
+                )?;
+            }
+            field_overload(key.dereference(), declared, mismatches, &mut imports).wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     overloads.extend(
@@ -123,9 +141,13 @@ impl Overload {
     }
 }
 
+/// `mismatches` holds one `ArgumentMismatch` for each argument in the
+/// declaration selection set of the field that is not a variable. When it
+/// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
 fn field_overload(
     key: SelectableKey,
     declared: &DeclaredField,
+    mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Overload {
     let identity = match (declared.target, declared.directive_set) {
@@ -147,10 +169,167 @@ fn field_overload(
         DeclaredFieldTarget::Opaque => param.wrap_vec(),
         DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)],
     };
+    let identity = imports.generic_runtime_type(identity, args);
+    let returns = if mismatches.is_empty() {
+        identity
+    } else {
+        imports.generic_runtime_type(
+            RuntimeTypeName::CheckedArguments,
+            vec![identity, TypeScriptType::Union(mismatches)],
+        )
+    };
     Overload {
         literal: format!("field {}.{}", key.entity, key.selectable),
-        returns: imports.generic_runtime_type(identity, args),
+        returns,
     }
+}
+
+/// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
+/// argument that is not a variable, of each selection of `selection_set`, a
+/// selection set on `entity`, at any depth. `<argument>` is the type of the
+/// value, with `never` for a variable inside a list or an object, which
+/// every type accepts. `<parameter>` is the type of the parameter that the
+/// argument fills.
+fn push_argument_mismatches<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selection_set: &ReaderSelectionSet<VariableName>,
+    imports: &mut ModuleImports,
+    mismatches: &mut Vec<TypeScriptType>,
+) -> DiagnosticResult<()> {
+    selection_set.0.values().try_for_each(|selection| {
+        let selected = SelectableKey {
+            entity,
+            selectable: selection.name,
+        };
+        if selection
+            .arguments
+            .iter()
+            .any(|argument| !matches!(argument, ArgumentValue::Variable(_)))
+        {
+            let definitions =
+                field_argument_definitions(db, client, entity, selection.name).clone_err()?;
+            selection
+                .arguments
+                .iter()
+                .zip(definitions.iter())
+                .enumerate()
+                .filter(|(_, (argument, _))| !matches!(argument, ArgumentValue::Variable(_)))
+                .for_each(|(position, (argument, definition))| {
+                    let mut message = String::new();
+                    write_selection(selection, &mut message);
+                    message.push_str(": ");
+                    write_value(argument, &mut message);
+                    message.push_str(" does not fit ");
+                    message.push_str(definition.name.lookup());
+                    let parameter = TypeScriptType::IndexedAccess(
+                        IndexedAccess {
+                            object: imports.parameters_type(selected),
+                            index: position,
+                        }
+                        .boxed(),
+                    );
+                    mismatches.push(imports.generic_runtime_type(
+                        RuntimeTypeName::ArgumentMismatch,
+                        vec![
+                            argument_type(argument),
+                            parameter,
+                            TypeScriptType::StringLiteral(message),
+                        ],
+                    ));
+                });
+        }
+        if let Some(nested) = selection.selection_set.as_ref() {
+            let target = selection_set_target(db, client, entity, selection.name)
+                .clone_err()?
+                .dereference();
+            push_argument_mismatches(db, client, target, nested, imports, mismatches)?;
+        }
+        ().wrap_ok()
+    })
+}
+
+fn argument_type(value: &ArgumentValue<VariableName>) -> TypeScriptType {
+    match value {
+        ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
+        ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
+        ArgumentValue::Integer(integer) => TypeScriptType::IntegerLiteral(integer.dereference()),
+        ArgumentValue::Boolean(Boolean::True) => {
+            TypeScriptType::BooleanLiteral(BooleanLiteral::True)
+        }
+        ArgumentValue::Boolean(Boolean::False) => {
+            TypeScriptType::BooleanLiteral(BooleanLiteral::False)
+        }
+        ArgumentValue::Null => TypeScriptType::Keyword(TypeScriptKeyword::Null),
+        ArgumentValue::Object(entries) => TypeScriptType::Object(
+            entries
+                .iter()
+                .map(|(key, entry)| (key.lookup().to_owned(), argument_type(entry)))
+                .collect(),
+        ),
+        ArgumentValue::List(items) => {
+            TypeScriptType::UnlabelledTuple(items.iter().map(argument_type).collect())
+        }
+    }
+}
+
+/// `<name>(<argument>, ...)`, or `<name>` without arguments.
+fn write_selection(selection: &ReaderSelection<VariableName>, out: &mut String) {
+    out.push_str(selection.name.lookup());
+    if selection.arguments.is_empty() {
+        return;
+    }
+    out.push('(');
+    write_separated(selection.arguments.iter(), out, write_value);
+    out.push(')');
+}
+
+/// The value as an iso literal writes it.
+fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
+    match value {
+        ArgumentValue::Variable(name) => out.push_str(name.lookup()),
+        ArgumentValue::String(string) => {
+            out.push('"');
+            out.push_str(string.lookup());
+            out.push('"');
+        }
+        ArgumentValue::Integer(integer) => out.push_str(integer.to_string().as_str()),
+        ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
+        ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
+        ArgumentValue::Null => out.push_str("null"),
+        ArgumentValue::Object(entries) => {
+            if entries.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            out.push_str("{ ");
+            write_separated(entries.iter(), out, |(key, entry), out| {
+                out.push_str(key.lookup());
+                out.push_str(": ");
+                write_value(entry, out);
+            });
+            out.push_str(" }");
+        }
+        ArgumentValue::List(items) => {
+            out.push('[');
+            write_separated(items.iter(), out, write_value);
+            out.push(']');
+        }
+    }
+}
+
+fn write_separated<T>(
+    items: impl Iterator<Item = T>,
+    out: &mut String,
+    mut write: impl FnMut(T, &mut String),
+) {
+    items.enumerate().for_each(|(index, item)| {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        write(item, out);
+    });
 }
 
 fn entity_overload(entity: EntityName, imports: &mut ModuleImports) -> Overload {

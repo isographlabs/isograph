@@ -12,11 +12,14 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet, field_argument_definitions,
-    selectable_reader_selection_set,
+    ArgumentDefinition, ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
+    field_argument_definitions, selectable_reader_selection_set,
 };
 use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
 use crate::validation::{ArgumentCountError, SelectableKey};
+use crate::variable_type::{
+    NonNullVariableType, VariableType, print_variable_type, variable_type_satisfies,
+};
 use crate::{
     ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
 };
@@ -141,7 +144,9 @@ pub fn entrypoint_arguments<TProfile: CompilationProfile>(
 
 /// Returns the declaration selection set of `field entity.selectable` with
 /// every variable, at any depth, replaced by the item of `arguments` at the
-/// position of the variable's definition.
+/// position of the variable's definition. `Err` when the declared type of a
+/// variable does not fit the position that the variable fills in a
+/// selection that the planner plans.
 #[memo]
 pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -150,66 +155,254 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     selectable: SelectableName,
     arguments: Vec<ArgumentValue<PlanVariable>>,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable>>> {
+    let field = SelectableKey { entity, selectable };
     let definitions = field_argument_definitions(db, client, entity, selectable).clone_err()?;
-    let values = definitions
-        .iter()
-        .map(|definition| definition.name)
-        .zip(arguments.iter())
-        .collect::<BTreeMap<_, _>>();
+    let composition = Composition {
+        db,
+        client,
+        field,
+        received: definitions
+            .iter()
+            .zip(arguments.iter())
+            .map(|(definition, value)| {
+                (
+                    definition.name,
+                    Received {
+                        type_: definition.type_.reference(),
+                        value,
+                    },
+                )
+            })
+            .collect(),
+    };
     selectable_reader_selection_set(db, client, entity, selectable)
         .clone_err()?
         .as_ref()
-        .map(|selection_set| compose_selection_set(selection_set, values.reference()))
+        .map(|selection_set| {
+            compose_selection_set(
+                composition.reference(),
+                VariableCheck::On(entity),
+                selection_set,
+            )
+        })
         .transpose()
-        .map_err(|UndeclaredVariable(variable)| {
-            let field = SelectableKey { entity, selectable };
-            Diagnostic::new(
+        .map_err(|error| match error {
+            ComposeError::UndeclaredVariable(variable) => Diagnostic::new(
                 format!("`{field}` uses the variable `{variable}`, which it does not declare."),
                 None,
-            )
+            ),
+            ComposeError::VariableTypeMismatch(mismatch) => {
+                Diagnostic::new(mismatch.to_string(), None)
+            }
+            ComposeError::Lookup(diagnostic) => diagnostic,
         })
 }
 
-struct UndeclaredVariable(VariableName);
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{field}` passes the variable `{variable}`, of type `{}`, to `{selected}` at a position of type `{}`.",
+    print_variable_type(.variable_type),
+    print_variable_type(.expected)
+)]
+struct VariableTypeMismatch {
+    field: SelectableKey,
+    variable: VariableName,
+    variable_type: VariableType,
+    selected: SelectableKey,
+    expected: VariableType,
+}
 
-type ArgumentsByName<'a> = BTreeMap<VariableName, &'a ArgumentValue<PlanVariable>>;
+enum ComposeError {
+    UndeclaredVariable(VariableName),
+    VariableTypeMismatch(Box<VariableTypeMismatch>),
+    /// The declaration of a selected field did not derive.
+    Lookup(Diagnostic),
+}
 
-fn compose_selection_set(
+/// The field whose declaration selection set is composed, and the value and
+/// declared type of each of its variables.
+struct Composition<'a, TProfile: CompilationProfile> {
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    received: BTreeMap<VariableName, Received<'a>>,
+}
+
+struct Received<'a> {
+    type_: &'a VariableType,
+    value: &'a ArgumentValue<PlanVariable>,
+}
+
+/// Whether the variables that the selections of a selection set pass are
+/// compared with the types of the positions that they fill.
+#[derive(Clone, Copy)]
+enum VariableCheck {
+    /// The selection set is on this entity.
+    On(EntityName),
+    /// The selection set passes no variable, or it is under a field without
+    /// `to` and the planner reads none of its selections.
+    Skipped,
+}
+
+fn compose_selection_set<TProfile: CompilationProfile>(
+    composition: &Composition<'_, TProfile>,
+    check: VariableCheck,
     selection_set: &ReaderSelectionSet<VariableName>,
-    values: &ArgumentsByName<'_>,
-) -> Result<ReaderSelectionSet<PlanVariable>, UndeclaredVariable> {
+) -> Result<ReaderSelectionSet<PlanVariable>, ComposeError> {
     selection_set
         .0
         .iter()
         .map(|(alias, selection)| {
-            let composed = ReaderSelection {
-                name: selection.name,
-                arguments: selection
-                    .arguments
-                    .iter()
-                    .map(|argument| compose_value(argument, values))
-                    .collect::<Result<Vec<_>, _>>()?,
-                selection_set: selection
-                    .selection_set
-                    .as_ref()
-                    .map(|nested| compose_selection_set(nested, values))
-                    .transpose()?,
-            };
-            (alias.dereference(), composed).wrap_ok()
+            (
+                alias.dereference(),
+                compose_selection(composition, check, selection)?,
+            )
+                .wrap_ok()
         })
         .collect::<Result<BTreeMap<_, _>, _>>()
         .map(ReaderSelectionSet)
 }
 
-fn compose_value(
+fn compose_selection<TProfile: CompilationProfile>(
+    composition: &Composition<'_, TProfile>,
+    check: VariableCheck,
+    selection: &ReaderSelection<VariableName>,
+) -> Result<ReaderSelection<PlanVariable>, ComposeError> {
+    let db = composition.db;
+    let client = composition.client;
+    let selected = match check {
+        VariableCheck::On(entity) => SelectableKey {
+            entity,
+            selectable: selection.name,
+        }
+        .wrap_some(),
+        VariableCheck::Skipped => None,
+    };
+    let callee = selected
+        .filter(|_| {
+            selection
+                .arguments
+                .iter()
+                .find_map(first_variable)
+                .is_some()
+        })
+        .map(|selected| {
+            field_argument_definitions(db, client, selected.entity, selected.selectable)
+                .clone_err()
+                .map(|definitions| Callee {
+                    selected,
+                    definitions: definitions.as_slice(),
+                })
+        })
+        .transpose()
+        .map_err(ComposeError::Lookup)?;
+    let nested_check = match (selected, selection.selection_set.as_ref()) {
+        (Some(selected), Some(nested)) if selection_set_first_variable(nested).is_some() => {
+            match declared_field(db, client, selected.entity, selected.selectable)
+                .clone_err()
+                .map_err(ComposeError::Lookup)?
+                .target
+            {
+                DeclaredFieldTarget::Opaque => VariableCheck::Skipped,
+                DeclaredFieldTarget::To(target) => VariableCheck::On(target),
+            }
+        }
+        (Some(_) | None, Some(_) | None) => VariableCheck::Skipped,
+    };
+    ReaderSelection {
+        name: selection.name,
+        arguments: selection
+            .arguments
+            .iter()
+            .enumerate()
+            .map(|(position, argument)| {
+                let expected = callee.and_then(|callee| callee.expected(position));
+                compose_value(composition, argument, expected)
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        selection_set: selection
+            .selection_set
+            .as_ref()
+            .map(|nested| compose_selection_set(composition, nested_check, nested))
+            .transpose()?,
+    }
+    .wrap_ok()
+}
+
+/// The first variable that a selection of `selection_set` passes, at any
+/// depth.
+fn selection_set_first_variable(
+    selection_set: &ReaderSelectionSet<VariableName>,
+) -> Option<VariableName> {
+    selection_set.0.values().find_map(|selection| {
+        selection
+            .arguments
+            .iter()
+            .find_map(first_variable)
+            .or_else(|| {
+                selection
+                    .selection_set
+                    .as_ref()
+                    .and_then(selection_set_first_variable)
+            })
+    })
+}
+
+/// A field that a selection passes a variable to, and its argument
+/// definitions.
+#[derive(Clone, Copy)]
+struct Callee<'a> {
+    selected: SelectableKey,
+    definitions: &'a [ArgumentDefinition],
+}
+
+impl<'a> Callee<'a> {
+    /// `None` when the field declares no argument at `position`.
+    fn expected(self, position: usize) -> Option<Expected<'a>> {
+        Expected {
+            selected: self.selected,
+            type_: self.definitions.get(position)?.type_.reference(),
+        }
+        .wrap_some()
+    }
+}
+
+/// The type of the position that a value fills in the arguments of a
+/// selection of `selected`.
+#[derive(Clone, Copy)]
+struct Expected<'a> {
+    selected: SelectableKey,
+    type_: &'a VariableType,
+}
+
+fn compose_value<TProfile: CompilationProfile>(
+    composition: &Composition<'_, TProfile>,
     value: &ArgumentValue<VariableName>,
-    values: &ArgumentsByName<'_>,
-) -> Result<ArgumentValue<PlanVariable>, UndeclaredVariable> {
+    expected: Option<Expected<'_>>,
+) -> Result<ArgumentValue<PlanVariable>, ComposeError> {
     match value {
-        ArgumentValue::Variable(name) => values
-            .get(name)
-            .map(|value| ArgumentValue::clone(value))
-            .ok_or(UndeclaredVariable(name.dereference()))?,
+        ArgumentValue::Variable(name) => {
+            let received = composition
+                .received
+                .get(name)
+                .ok_or(ComposeError::UndeclaredVariable(name.dereference()))?;
+            if let Some(expected) = expected
+                && !variable_type_satisfies(received.type_, expected.type_)
+            {
+                return ComposeError::VariableTypeMismatch(
+                    VariableTypeMismatch {
+                        field: composition.field,
+                        variable: name.dereference(),
+                        variable_type: received.type_.clone(),
+                        selected: expected.selected,
+                        expected: expected.type_.clone(),
+                    }
+                    .boxed(),
+                )
+                .wrap_err();
+            }
+            ArgumentValue::clone(received.value)
+        }
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Integer(integer) => ArgumentValue::Integer(integer.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
@@ -217,15 +410,29 @@ fn compose_value(
         ArgumentValue::Object(entries) => ArgumentValue::Object(
             entries
                 .iter()
-                .map(|(key, entry)| (key.dereference(), compose_value(entry, values)?).wrap_ok())
+                .map(|(key, entry)| {
+                    (key.dereference(), compose_value(composition, entry, None)?).wrap_ok()
+                })
                 .collect::<Result<BTreeMap<_, _>, _>>()?,
         ),
-        ArgumentValue::List(items) => ArgumentValue::List(
-            items
-                .iter()
-                .map(|item| compose_value(item, values))
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
+        ArgumentValue::List(items) => {
+            let item_expected = expected.and_then(|expected| match expected.type_ {
+                VariableType::NonNull(NonNullVariableType::List(item_type))
+                | VariableType::Nullable(NonNullVariableType::List(item_type)) => Expected {
+                    selected: expected.selected,
+                    type_: item_type,
+                }
+                .wrap_some(),
+                VariableType::NonNull(NonNullVariableType::Named(_))
+                | VariableType::Nullable(NonNullVariableType::Named(_)) => None,
+            });
+            ArgumentValue::List(
+                items
+                    .iter()
+                    .map(|item| compose_value(composition, item, item_expected))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
     }
     .wrap_ok()
 }
@@ -1537,6 +1744,34 @@ mod tests {
             message("`Query.Page` uses the variable `missing`, which it does not declare.")
                 .wrap_err()
         );
+    }
+
+    fn plan_with_outer_argument(type_: &str) -> DiagnosticResult<ExecutionPlan> {
+        page_plan(
+            format!(
+                "iso(`entity Query`) iso(`field Query.leaf(c: Int!)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
+            )
+            .as_str(),
+        )
+    }
+
+    #[test]
+    fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
+        assert_eq!(
+            plan_with_outer_argument("Int"),
+            message(
+                "`Query.Outer` passes the variable `a`, of type `Int`, to `Query.leaf` at a position of type `Int!`."
+            )
+            .wrap_err()
+        );
+        assert_eq!(
+            plan_with_outer_argument("String!"),
+            message(
+                "`Query.Outer` passes the variable `a`, of type `String!`, to `Query.leaf` at a position of type `Int!`."
+            )
+            .wrap_err()
+        );
+        assert!(plan_with_outer_argument("Int!").is_ok());
     }
 
     #[test]
