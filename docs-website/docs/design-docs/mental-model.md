@@ -2,7 +2,7 @@
 
 The schema is a graph. An entity is a node. A selectable is a named pointer from an entity to a wrapper of an entity.
 
-There is one kind of entity and one kind of selectable. `User`, `String`, `Query`, and the result of `field User.Avatar` are all entities.
+There is one kind of entity and one kind of selectable. `User`, `String`, `Root`, and the result of `field User.Avatar` are all entities.
 
 The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
@@ -160,7 +160,7 @@ struct AnonymousEntity {
 }
 ```
 
-A named entity has a name such as `User`, `Query`, or `String`. The project declares some. A compiler plugin can provide others.
+A named entity has a name such as `User`, `Root`, or `String`. The project declares some. A compiler plugin can provide others.
 
 An anonymous entity is created by a selectable declaration with no `to` clause, for example `field Foo.Bar`. It has exactly one incoming selectable: the selectable that declaration defines. It has no name, so no other selectable can point at it.
 
@@ -197,7 +197,7 @@ struct Selectable {
 }
 ```
 
-It is identified by `(parent, name)`: `User.name`, `User.friends`, `User.Avatar`, `Query.HomePage`.
+It is identified by `(parent, name)`: `User.name`, `User.friends`, `User.Avatar`, `Root.HomePage`.
 
 Nested selections under a selection of this selectable are selections on the inner entity of `target`.
 
@@ -280,11 +280,11 @@ struct Directive {
 }
 ```
 
-An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it the same way: `field Query.HomePage(id: ID!)` defines `id` of type `ID`. A selection passes every argument that the selectable defines, in the order of the definitions.
+An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it the same way: `field Root.HomePage(id: ID!)` defines `id` of type `ID`. A selection passes every argument that the selectable defines, in the order of the definitions.
 
 An argument is a value. The first argument of a selection is passed to the first argument definition of the selectable, the second to the second, and so on. A value is a variable or a literal. A variable names an argument definition of the enclosing selectable declaration.
 
-`user(id)` passes the variable `id` to the first argument definition of `Query.user`. `user(4)` passes a different value to the same definition.
+`user(id)` passes the variable `id` to the first argument definition of `Root.user`. `user(4)` passes a different value to the same definition.
 
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its argument definitions, so the function of `field User.Avatar(size: Int!)` can be written `({ data, parameters: [size] }) => ...`. A field without argument definitions receives an empty tuple.
 
@@ -302,7 +302,7 @@ struct Selection {
 }
 ```
 
-`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Query.user` with one argument, the variable `id`. `user(4)` is a selection of the same selectable with a different argument value.
+`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Root.user` with one argument, the variable `id`. `user(4)` is a selection of the same selectable with a different argument value.
 
 ## SelectionSet
 
@@ -338,11 +338,11 @@ struct Entrypoint {
 `selectable` is a selectable of `entity`.
 
 ```text
-entrypoint Query.HomePage
+entrypoint Root.HomePage
 entrypoint User.Avatar
 ```
 
-The entity does not have to be `Query`. `Query` is an ordinary named entity. Any entity that has the selectable can host an entrypoint.
+The entity does not have to be `Root`. `Root` is an ordinary named entity. Any entity that has the selectable can host an entrypoint.
 
 An entrypoint does not create a selectable. It marks one that already exists.
 
@@ -351,10 +351,10 @@ An entrypoint does not create a selectable. It marks one that already exists.
 Every entity and selectable is declared in the project:
 
 ```text
-entity Query
+entity Root
 entity User
 
-field Query.viewer to User
+field Root.viewer to User
 
 field User.name
 
@@ -362,33 +362,33 @@ field User.Avatar {
   name
 }
 
-field Query.HomePage {
+field Root.HomePage {
   viewer {
     Avatar
   }
 }
 
-entrypoint Query.HomePage
+entrypoint Root.HomePage
 ```
 
-Named entities: `Query`, `User`.
+Named entities: `Root`, `User`.
 
-Anonymous entities: the result of `User.name`, the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
+Anonymous entities: the result of `User.name`, the result of `User.Avatar`, the result of `Root.HomePage`. Each has one incoming selectable.
 
 Selectables:
 
 ```text
-Query.viewer     ->  Union([Inner(User), Null])
+Root.viewer     ->  Union([Inner(User), Null])
 User.name        ->  name anonymous entity
 User.Avatar      ->  Avatar anonymous entity
-Query.HomePage   ->  HomePage anonymous entity
+Root.HomePage   ->  HomePage anonymous entity
 ```
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Query.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Query.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
+Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Entrypoint: entity `Query`, selectable `HomePage`.
+Entrypoint: entity `Root`, selectable `HomePage`.
 
 ## Example with a GraphQL plugin
 
