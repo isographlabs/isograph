@@ -61,14 +61,13 @@ mod tests {
 
     #[test]
     fn punctuation_and_sigils_are_their_kinds() {
-        let tokens = tokenized("@:!,");
+        let tokens = tokenized("@:,");
         let kinds = tokens.iter().map(|token| token.item).collect::<Vec<_>>();
         assert_eq!(
             kinds,
             vec![
                 IsographLangTokenKind::At,
                 IsographLangTokenKind::Colon,
-                IsographLangTokenKind::Exclamation,
                 IsographLangTokenKind::Comma,
             ]
         );

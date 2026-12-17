@@ -1,12 +1,12 @@
 # Mental model
 
-The schema is a graph. An entity is a node. A selectable is a named pointer from an entity to a wrapper of an entity.
+The schema is a graph. An entity is a node. A selectable is a named pointer from an entity to an entity.
 
 There is one kind of entity and one kind of selectable. `User`, `String`, `Root`, and the result of `field User.Avatar` are all entities.
 
 The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
-The building blocks are `Wrapper`, `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
+The building blocks are `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
 
 ## Layers
 
@@ -125,49 +125,6 @@ trait RuntimeFramework {}
 
 The code has one type parameter, `CompilationProfile`, whose only associated type is `HostLanguage`. The `NetworkProtocol` trait is deleted, and the list of sources is not implemented.
 
-## Wrapper
-
-A wrapper is a type former over an entity. Wrappers nest.
-
-```rust
-enum Wrapper<T> {
-    Inner(T),
-    List(Box<Wrapper<T>>),
-    Union(UnionWrapper<T>),
-}
-
-struct UnionWrapper<T>(pub Vec<WrapperVariant<T>>);
-
-enum WrapperVariant<T> {
-    Inner(T),
-    List(Box<Wrapper<T>>),
-    Null,
-}
-```
-
-`List` is `[W]`. `Union([W, Null])` is `W | null`. Schema types are not located. A selectable's target is a `Wrapper<EntityName>`; a generated type is the same structure over a host-language-neutral type.
-
-```text
-Foo
-Union([Foo, Null])
-[Foo]
-[Union([Foo, Null])]
-Union([[Foo], Null])
-```
-
-A GraphQL type annotation is a wrapper:
-
-```text
-Foo!      ->  Inner(Foo)
-Foo       ->  Union([Inner(Foo), Null])
-[Foo!]!   ->  List(Inner(Foo))
-[Foo]     ->  Union([List(Union([Inner(Foo), Null])), Null])
-[Foo!]    ->  Union([List(Inner(Foo)), Null])
-[Foo]!    ->  List(Union([Inner(Foo), Null]))
-```
-
-A selectable's target is a `Wrapper`. Nested selections select on the inner entity, not on the wrapper.
-
 ## Entity
 
 An entity is named or anonymous.
@@ -215,20 +172,20 @@ This defines the named entity `Friend`. A selectable declaration can point at it
 
 ## Selectable
 
-A selectable is a named pointer from an entity to a wrapper of an entity. The project declares some. A compiler plugin can provide others.
+A selectable is a named pointer from an entity to an entity. The project declares some. A compiler plugin can provide others.
 
 ```rust
 struct Selectable {
     parent: Entity,
     name: SelectableName,
-    target: Wrapper,
+    target: Entity,
     arguments: Vec<ArgumentDefinition>,
 }
 ```
 
 It is identified by `(parent, name)`: `User.name`, `User.friends`, `User.Avatar`, `Root.HomePage`.
 
-Nested selections under a selection of this selectable are selections on the inner entity of `target`.
+Nested selections under a selection of this selectable are selections on `target`.
 
 ## SelectableDeclaration
 
@@ -240,13 +197,15 @@ Every selectable declaration produces exactly one selectable. Not every selectab
 struct SelectableDeclaration {
     parent: NamedEntity,
     name: SelectableName,
-    to: Option<Wrapper>,
+    to: Option<EntityName>,
     arguments: Vec<ArgumentDefinition>,
     selection_set: Option<SelectionSet>,
 }
 ```
 
-If `to` is `None`, the declaration creates an anonymous entity and a selectable whose `target` is that entity (identity wrapper). If `to` is `Some(w)`, the declaration creates a selectable whose `target` is `w`. No new entity.
+If `to` is `None`, the declaration creates an anonymous entity and a selectable whose `target` is that entity. If `to` is `Some(name)`, the declaration creates a selectable whose `target` is the named entity `name`. No new entity.
+
+A type in iso, the type after `to` and the type of an argument definition, is an entity name. It has no list or non-null wrapper, and writing one is a parse error. Entities are opaque, and a wrapper would be the only place where the framework knew about null or arrays. A nullable or list type is an entity whose backing type the project declares, for example ``iso(`entity MaybeInt`)<number | null>()``.
 
 The selection set, when present, selects selectables of `parent`. It is what the declaration reads. It does not declare selectables of the target.
 
@@ -271,7 +230,7 @@ field User.bestFriend to User {
 }
 ```
 
-This creates the selectable `User.bestFriend` whose target is Union([Inner(User), Null]). The selection set selects selectables of the parent `User`. It is how the declaration computes which `User` to point at.
+This creates the selectable `User.bestFriend` whose target is `User`. The selection set selects selectables of the parent `User`. It is how the declaration computes which `User` to point at.
 
 ## Arguments
 
@@ -280,7 +239,7 @@ A selectable has argument definitions. A selection passes arguments to a selecta
 ```rust
 struct ArgumentDefinition {
     name: ArgumentName,
-    type_: Wrapper,
+    type_: EntityName,
 }
 
 enum ArgumentValue {
@@ -309,13 +268,13 @@ struct Directive {
 }
 ```
 
-An argument definition is a name and a type. A GraphQL field writes it as `name: Type`: `user(id: ID!)` defines `id` of type `ID`. A selectable declaration writes it the same way: `field Root.HomePage(id: ID!)` defines `id` of type `ID`. A selection passes every argument that the selectable defines, in the order of the definitions.
+An argument definition is a name and a type, and the type is an entity name. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: ID)` defines `id` of type `ID`. A GraphQL field writes it the same way, and a plugin that reads `user(id: ID!)` drops the non-null wrapper and defines `id` of type `ID`. TypeScript checks a literal argument against the backing type of the entity, so `null` is a literal that fits an entity backed by `number | null` and does not fit one backed by `number`. A selection passes every argument that the selectable defines, in the order of the definitions.
 
 An argument is a value. The first argument of a selection is passed to the first argument definition of the selectable, the second to the second, and so on. A value is a variable or a literal. A variable names an argument definition of the enclosing selectable declaration.
 
 `user(id)` passes the variable `id` to the first argument definition of `Root.user`. `user(4)` passes a different value to the same definition.
 
-A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its argument definitions, so the function of `field User.Avatar(size: Int!)` can be written `({ data, parameters: [size] }) => ...`. A field without argument definitions receives an empty tuple.
+A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its argument definitions, so the function of `field User.Avatar(size: Int)` can be written `({ data, parameters: [size] }) => ...`. A field without argument definitions receives an empty tuple.
 
 A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection.
 
@@ -407,7 +366,7 @@ Anonymous entities: the result of `User.name`, the result of `User.Avatar`, the 
 Selectables:
 
 ```text
-Root.viewer     ->  Union([Inner(User), Null])
+Root.viewer     ->  User
 User.name        ->  name anonymous entity
 User.Avatar      ->  Avatar anonymous entity
 Root.HomePage   ->  HomePage anonymous entity
@@ -445,7 +404,7 @@ field User.Avatar {
   name
 }
 
-field Query.HomePage(id: ID!) {
+field Query.HomePage(id: ID) {
   user(id) {
     Avatar
     friends {
@@ -464,11 +423,13 @@ Anonymous entities from in-project selectable declarations: the result of `User.
 Selectables the plugin provides:
 
 ```text
-Query.user       ->  Union([Inner(User), Null])
-User.id          ->  Inner(ID)
-User.name        ->  Inner(String)
-User.friends     ->  List(Inner(User))
+Query.user       ->  User
+User.id          ->  ID
+User.name        ->  String
+User.friends     ->  User
 ```
+
+The plugin maps the type of a GraphQL field to the entity that the type names and drops the list and non-null wrappers: `[User!]!` maps to `User`.
 
 Selectables from in-project declarations:
 
@@ -477,7 +438,7 @@ User.Avatar      ->  Avatar anonymous entity
 Query.HomePage   ->  HomePage anonymous entity
 ```
 
-`Query.user` has argument definition `id: ID`. `Query.HomePage` has argument definition `id: ID!`.
+`Query.user` has argument definition `id: ID`. `Query.HomePage` has argument definition `id: ID`.
 
 Selections inside `User.Avatar`: `name`.
 

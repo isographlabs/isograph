@@ -7,9 +7,9 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_parser::{
     Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    IsographFieldDirectiveList, ListTypeAnnotation, NonConstantValue, SelectableDeclaration,
-    Selection, SelectionSet, Slot, TypeAnnotation, UnionVariant, UnparsedChunkItems,
-    VariableDeclaration, VariableDeclarationList, every_item, items_that_parsed,
+    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
+    Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_if_unique};
@@ -21,7 +21,6 @@ use crate::schema::{
     DefinitionsError, DuplicateSelectableError, entity_definitions, selectable_definitions,
     selectable_kind_of_declaration,
 };
-use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
@@ -50,8 +49,6 @@ pub enum ValidationError {
     TooManyFieldArguments(TooManyFieldArguments),
     #[error("This object has more than one entry named `{0}`.")]
     DuplicateObjectKey(ValueKeyName),
-    #[error("Expected non null input of type {}, found null", print_variable_type(.0))]
-    NullForNonNull(Box<VariableType>),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
 }
@@ -109,10 +106,6 @@ pub enum DuplicateDefinitionError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{}.{}` has no target to select into.", .0.entity, .0.selectable)]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("The `to` type of `{0}` did not parse.")]
-pub struct UnparsedTargetTypeError(pub SelectableKey);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
@@ -250,10 +243,9 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 .wrap_some(),
                 Ok(_) | Err(DefinitionsError::Undefined) => None,
             };
-            let targets = declaration.target_type.iter().flat_map(move |target_type| {
-                named_types(target_type.item.reference())
-                    .filter_map(move |name| pointer_target_error(db, client, name))
-            });
+            let targets = declaration
+                .target_type
+                .and_then(|target_type| pointer_target_error(db, client, target_type));
             duplicate
                 .into_iter()
                 .chain(duplicate_argument_definition_errors(
@@ -333,34 +325,6 @@ fn pointer_target_error<TProfile: CompilationProfile>(
         }
         Ok(_) | Err(DefinitionsError::Duplicated) => None,
     }
-}
-
-type NamedTypes<'a> = Box<dyn Iterator<Item = WithSpan<EntityNameWrapper>> + 'a>;
-
-/// The named types are in source order.
-fn named_types(annotation: &TypeAnnotation) -> NamedTypes<'_> {
-    match annotation {
-        TypeAnnotation::Named(named) => std::iter::once(named.name).boxed(),
-        TypeAnnotation::List(list) => list_named_types(list),
-        TypeAnnotation::Union(union) => union
-            .0
-            .iter()
-            .flat_map(|variant| -> NamedTypes<'_> {
-                match variant.item.reference() {
-                    UnionVariant::Named(named) => std::iter::once(named.name).boxed(),
-                    UnionVariant::List(list) => list_named_types(list),
-                    UnionVariant::Null(_) => std::iter::empty().boxed(),
-                }
-            })
-            .boxed(),
-    }
-}
-
-fn list_named_types(list: &ListTypeAnnotation) -> NamedTypes<'_> {
-    list.inner
-        .iter()
-        .flat_map(|inner| named_types(inner.item.reference()))
-        .boxed()
 }
 
 fn entrypoint_declaration_error<TProfile: CompilationProfile>(
@@ -455,12 +419,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                     .with_span(nested.location),
                 )
                 .boxed(),
-                // The target type in the field's declaration did not parse, and
-                // the declaration already has an error for that.
-                (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
-                (Some(nested), Some(Ok(target))) => {
-                    selection_set_errors(db, client, nested, target)
-                }
+                (Some(nested), Some(target)) => selection_set_errors(db, client, nested, target),
             };
             arguments.chain(nested).boxed()
         }
@@ -514,10 +473,7 @@ fn field_argument_errors<'a>(
             ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
         })
         .chain(too_many)
-        .chain(argument_value_errors(
-            field_variables,
-            selection.arguments.as_ref(),
-        ))
+        .chain(argument_value_errors(selection.arguments.as_ref()))
 }
 
 fn declared_variables(
@@ -545,33 +501,17 @@ fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot]
         .unwrap_or_default()
 }
 
-/// `field_variables` are the variables of the field that receives `arguments`.
 fn argument_value_errors(
-    field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
 ) -> Vec<WithSpan<ValidationError>> {
-    let definitions = definition_slots(field_variables);
     let mut errors = Vec::new();
-    argument_slots(arguments)
-        .iter()
-        .enumerate()
-        .filter_map(|(index, argument)| (index, argument.item.as_ref().ok()?).wrap_some())
-        .for_each(|(index, argument)| {
-            let value = argument.item.item.0.reference();
-            untyped_value_errors(value, &mut |error| errors.push(error));
-            let expected = definitions
-                .get(index)
-                .and_then(|definition| definition.item.as_ref().ok())
-                .and_then(|definition| variable_type(definition.item.item.type_.reference()));
-            if let Some(expected) = expected {
-                errors.extend(value_errors(value, expected.reference()));
-            }
-        });
+    items_that_parsed(argument_slots(arguments)).for_each(|argument| {
+        untyped_value_errors(argument.item.0.reference(), &mut |error| errors.push(error));
+    });
     errors
 }
 
-/// Reports each object in `value` that has two entries of one key, which does
-/// not depend on the type of the position of `value`.
+/// Reports each object in `value` that has two entries of one key.
 fn untyped_value_errors(
     value: &WithSpan<NonConstantValue>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
@@ -596,38 +536,6 @@ fn untyped_value_errors(
         }
         NonConstantValue::List(list) => items_that_parsed(list.0.reference())
             .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
-    }
-}
-
-/// String, integer, boolean and object literals have no errors, because no rule
-/// says which entity such a literal belongs to.
-fn value_errors<'a>(
-    value: &'a WithSpan<NonConstantValue>,
-    expected: &'a VariableType,
-) -> ValidationErrors<'a> {
-    match value.item.reference() {
-        NonConstantValue::Null(_) => match expected {
-            VariableType::Nullable(_) => std::iter::empty().boxed(),
-            VariableType::NonNull(_) => std::iter::once(
-                ValidationError::NullForNonNull(expected.clone().boxed()).with_span(value.location),
-            )
-            .boxed(),
-        },
-        NonConstantValue::List(list) => match expected {
-            VariableType::NonNull(NonNullVariableType::List(item_type))
-            | VariableType::Nullable(NonNullVariableType::List(item_type)) => {
-                items_that_parsed(list.0.reference())
-                    .flat_map(move |item| value_errors(item.item.value.reference(), item_type))
-                    .boxed()
-            }
-            VariableType::NonNull(NonNullVariableType::Named(_))
-            | VariableType::Nullable(NonNullVariableType::Named(_)) => std::iter::empty().boxed(),
-        },
-        NonConstantValue::Variable(_)
-        | NonConstantValue::String(_)
-        | NonConstantValue::Integer(_)
-        | NonConstantValue::Boolean(_)
-        | NonConstantValue::Object(_) => std::iter::empty().boxed(),
     }
 }
 

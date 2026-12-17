@@ -528,8 +528,9 @@ const ARGUMENTS: &str = "
     export const Query = iso(`entity Query`)<null>();
     export const User = iso(`entity User`)<null>();
     export const Int = iso(`entity Int`)<number>();
-    export const a = iso(`field Query.a(ids: [Int!], size: Int!)`)(() => null);
-    export const c = iso(`field Query.c(id: Int!) to User`)(() => null);
+    export const ID = iso(`entity ID`)<string>();
+    export const a = iso(`field Query.a(id: ID, size: Int)`)(() => null);
+    export const c = iso(`field Query.c(id: Int) to User`)(() => null);
     export const plain = iso(`field Query.plain`)(() => null);
 ";
 
@@ -539,7 +540,7 @@ fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
     let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
     assert!(
         without_whitespace(parameters).contains(
-            "exporttypeQuery__a__parameters=readonly[ids:ReadonlyArray<typeofInt__entity>|null,size:typeofInt__entity"
+            "exporttypeQuery__a__parameters=readonly[id:typeofID__entity,size:typeofInt__entity,]"
         ),
         "{parameters}"
     );
@@ -567,8 +568,9 @@ fn the_overload_of_a_field_that_passes_a_literal_checks_it_against_the_parameter
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(size: Int!, tags: [Int!]!)`)(() => null);
-            export const Page = iso(`field Query.Page(n: Int!) { a(n, [n, \"x\"]) }`)(() => null);
+            export const Tags = iso(`entity Tags`)<ReadonlyArray<number>>();
+            export const a = iso(`field Query.a(size: Int, tags: Tags)`)(() => null);
+            export const Page = iso(`field Query.Page(n: Int) { a(n, [n, \"x\"]) }`)(() => null);
         ",
     )]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
@@ -583,7 +585,7 @@ fn plan_of_page(page: &str) -> String {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(value: Int!)`)(() => null);
+            export const a = iso(`field Query.a(value: Int)`)(() => null);
             export const Page = iso(`{page}`)(() => null);
             iso(`entrypoint Query.Page`);
         "
@@ -598,7 +600,7 @@ fn plan_of_page(page: &str) -> String {
 #[test]
 fn a_step_prints_each_kind_of_argument_value() {
     let plan = plan_of_page(
-        "field Query.Page(x: Int!) { a({ b: true, f: false, i: 1, l: [x], n: null, s: \"text\" }) }",
+        "field Query.Page(x: Int) { a({ b: true, f: false, i: 1, l: [x], n: null, s: \"text\" }) }",
     );
     for expected in [
         "args:[{kind:'Object',value:[['b',{kind:'Literal',value:true",
@@ -625,7 +627,7 @@ fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(size: Int!)`)(() => null);
+            export const a = iso(`field Query.a(size: Int)`)(() => null);
             iso(`entrypoint Query.a`);
         ",
     )]);
@@ -645,7 +647,7 @@ fn an_argument_named_as_a_reserved_word_is_an_error() {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(class: Int!)`)(() => null);
+            export const a = iso(`field Query.a(class: Int)`)(() => null);
         ",
     )]);
     assert_eq!(
@@ -663,7 +665,7 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
             export const User = iso(`entity User`)<null>();
             export const Int = iso(`entity Int`)<number>();
             export const user = iso(`field Query.user to User`)(() => null);
-            export const name = iso(`field User.name(length: Int!)`)(() => null);
+            export const name = iso(`field User.name(length: Int)`)(() => null);
             export const A = iso(`field Query.A { user { name(1) } }`)(() => null);
             export const B = iso(`field Query.B { user { name(2) } }`)(() => null);
             iso(`entrypoint Query.A`);

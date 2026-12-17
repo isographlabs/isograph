@@ -39,7 +39,7 @@ Next, select that field loadably.
 import { iso } from '@iso';
 
 export const PetDetailDeferredRouteComponent = iso(`
-  field Query.PetCheckinListRoute($id: ID!) @component {
+  field Query.PetCheckinListRoute($id: ID) @component {
     pet(id: $id) {
       PetCheckinsCardList @loadable(lazyLoadArtifact: true)
     }

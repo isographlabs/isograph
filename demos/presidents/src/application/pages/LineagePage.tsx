@@ -5,7 +5,7 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(number: Int!) {
+  field Root.LineagePage(number: Int) {
     president(number) {
       TabTitle
       Lineage

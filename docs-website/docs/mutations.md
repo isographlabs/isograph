@@ -14,7 +14,7 @@ First, define a client field on the `Mutation` object that calls the mutation yo
 
 ```jsx
 export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams!) {
+  field Mutation.SetTagline($input: SetPetTaglineParams) {
     set_pet_tagline(input: $input) {
       pet {
         tagline
@@ -91,7 +91,7 @@ For the second method, we can modify the mutation field as follows:
 
 ```jsx
 export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams!) @component {
+  field Mutation.SetTagline($input: SetPetTaglineParams) @component {
     set_pet_tagline(input: $input) {
       pet {
         tagline
@@ -114,7 +114,7 @@ Now, we can use this! Modify the `PetTaglineCardComponent` component as follows:
 
 ```jsx
 export const setTagline = iso(`
-  field Mutation.SetTagline($input: SetPetTaglineParams!) @component {
+  field Mutation.SetTagline($input: SetPetTaglineParams) @component {
     set_pet_tagline(input: $input) {
       pet {
         tagline

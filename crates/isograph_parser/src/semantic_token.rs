@@ -23,7 +23,6 @@ pub enum IsographSemanticToken {
     Error,
     Description,
     At,
-    Exclamation,
     Comma,
 }
 
@@ -50,7 +49,6 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
         SplitToken::NonBracket(
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon
-            | NonBracketTokenKind::Exclamation
             | NonBracketTokenKind::Identifier
             | NonBracketTokenKind::FloatLiteral
             | NonBracketTokenKind::Period

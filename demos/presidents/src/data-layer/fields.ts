@@ -56,7 +56,7 @@ export const uppercase = iso(`
 });
 
 export const president = iso(`
-  field Root.president(number: Int!) to President @disposable
+  field Root.president(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable<typeof President | null>(
     `/presidents/${number}`,

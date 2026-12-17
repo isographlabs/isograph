@@ -191,9 +191,8 @@ mod validation_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsographDb, NonNullVariableType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-        UnknownEntityError, UnknownSelectableError, ValidationError, VariableType,
-        iso_literal_validation_errors_in_file,
+        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -339,7 +338,7 @@ mod validation_tests {
 
     #[test]
     fn each_argument_past_the_last_definition_is_an_error_on_that_argument() {
-        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Int!)`)");
+        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Int)`)");
         assert_eq!(
             errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
             vec![too_many("whole", 1, 3, "2"), too_many("whole", 1, 3, "3")]
@@ -358,7 +357,7 @@ mod validation_tests {
     fn too_many_arguments_are_not_reported_while_a_declared_variable_does_not_parse() {
         let fields = (
             "src/Fields.ts",
-            "iso(`field Owner.whole(x: Int!)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int!, y Int!)`) iso(`field Owner.failed(y Int!)`)",
+            "iso(`field Owner.whole(x: Int)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int, y Int)`) iso(`field Owner.failed(y Int)`)",
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { whole(1, 2) }`)", &[fields]),
@@ -389,7 +388,7 @@ mod validation_tests {
                 "both".to_owned(),
             )
         };
-        let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int!, y: Int!)`)");
+        let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int, y: Int)`)");
         assert_eq!(
             errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
             vec![]
@@ -461,49 +460,16 @@ mod validation_tests {
         assert_eq!(errors_in("iso(`field Owner.x(a: Int)`)", &[]), vec![]);
     }
 
-    const ARGUMENT_FIELDS: (&str, &str) = (
-        "src/Arguments.ts",
-        "iso(`field Owner.limited(limit: Int!)`) iso(`field Owner.filtered(filter: Int)`) iso(`field Owner.tagged(tags: [String!]!)`)",
-    );
+    const ARGUMENT_FIELDS: (&str, &str) =
+        ("src/Arguments.ts", "iso(`field Owner.limited(limit: Int)`)");
 
-    /// Returns the validation errors of
-    /// `field Owner.x(n: Int!, maybe: Int, s: String!)` with the selection
+    /// Returns the validation errors of `field Owner.x` with the selection
     /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
     fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
         errors_in(
-            format!("iso(`field Owner.x(n: Int!, maybe: Int, s: String!) {{ {body} }}`)").as_str(),
+            format!("iso(`field Owner.x {{ {body} }}`)").as_str(),
             &[ARGUMENT_FIELDS],
         )
-    }
-
-    fn named(name: &str) -> NonNullVariableType {
-        NonNullVariableType::Named(entity(name))
-    }
-
-    #[test]
-    fn null_in_a_non_null_position_is_an_error_on_the_null() {
-        assert_eq!(
-            argument_value_errors("limited(null)"),
-            (
-                ValidationError::NullForNonNull(VariableType::NonNull(named("Int")).boxed()),
-                "null".to_owned()
-            )
-                .wrap_vec()
-        );
-        assert_eq!(argument_value_errors("filtered(null)"), vec![]);
-    }
-
-    #[test]
-    fn a_list_literal_in_a_list_position_is_checked_item_by_item() {
-        assert_eq!(argument_value_errors("tagged([])"), vec![]);
-        assert_eq!(
-            argument_value_errors("tagged([\"a\", null])"),
-            (
-                ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
-                "null".to_owned()
-            )
-                .wrap_vec()
-        );
     }
 
     #[test]
@@ -584,24 +550,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_selection_set_under_a_field_whose_to_type_did_not_parse_is_no_validation_error() {
-        let query = "iso(`entity Query`) iso(`field Query.a to [!]`)";
-        assert_eq!(
-            errors_in(
-                "iso(`field Query.x { a { id } }`)",
-                &[("src/Query.ts", query)]
-            ),
-            vec![]
-        );
-        assert_eq!(
-            errors_of(&db_with(&[("src/Query.ts", query)]), "src/Query.ts", query),
-            vec![]
-        );
-    }
-
-    #[test]
     fn a_selection_through_to_selects_on_the_target() {
-        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner! { id }`) iso(`field Pet.id`)";
+        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner { id }`) iso(`field Pet.id`)";
         assert_eq!(
             errors_in(
                 "iso(`field Pet.card { owner { displayName, nope } }`)",
@@ -749,11 +699,11 @@ mod validation_tests {
             ),
             (
                 "src/Pet.ts",
-                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner! { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
-                "export const card = iso(`field Pet.card(id: ID!) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
+                "export const card = iso(`field Pet.card(id: ID) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
             ),
         ];
         let db = db_with(&files);

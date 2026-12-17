@@ -42,10 +42,6 @@ pub enum IsographLangTokenKind {
     #[display("end of file")]
     EndOfFile,
 
-    #[token("!")]
-    #[display("exclamation mark ('!')")]
-    Exclamation,
-
     // IntegerPart:    -?(0|[1-9][0-9]*)
     // FractionalPart: \\.[0-9]+
     // ExponentPart:   [eE][+-]?[0-9]+

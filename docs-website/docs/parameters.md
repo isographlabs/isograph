@@ -6,7 +6,7 @@ Unlike in GraphQL, there are no global variables (yet!) in Isograph. Instead, al
 
 ```jsx
 export const PetDetailDeferredRouteComponent = iso(`
-  field Query.PetDetailRoute($id: ID!) @component {
+  field Query.PetDetailRoute($id: ID) @component {
     pet(id: $id) {
       PetDetail
     }
@@ -22,7 +22,7 @@ The parameters with which a client field was read can be accessed as part of tha
 
 ```jsx
 export const PetDetailDeferredRouteComponent = iso(`
-  field Query.PetDetailRoute($id: ID!) @component {
+  field Query.PetDetailRoute($id: ID) @component {
     pet(id: $id) {
       PetDetail
     }
@@ -40,7 +40,7 @@ Parameters can be omitted in isograph literals from loadably selected client fie
 ```jsx
 export const BlogItem = iso(`
   field BlogItem.BlogItemDisplay @component {
-    # Assume that BlogItemMoreDetail accepts an includeImages: Boolean! parameter
+    # Assume that BlogItemMoreDetail accepts an includeImages: Boolean parameter
     # that we are skipping here, which is allowed because the field is selected
     # loadably:
     BlogItemMoreDetail @loadable(lazyLoadArtifact: true)

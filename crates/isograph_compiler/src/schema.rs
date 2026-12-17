@@ -11,9 +11,8 @@ use prelude::{ErrClone, Postfix};
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{
     DuplicateDefinitionError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    UnknownEntityError, UnparsedTargetTypeError,
+    UnknownEntityError,
 };
-use crate::wrapper::wrapper_of_type_annotation;
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
@@ -37,12 +36,12 @@ pub struct Selectable {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
     Opaque,
-    /// The entity is the first entity that the type after `to` names.
-    To(Result<EntityName, UnparsedTargetTypeError>),
+    /// The entity that the type after `to` names.
+    To(EntityName),
 }
 
 impl SelectableKind {
-    pub fn target_entity(self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
+    pub fn target_entity(self) -> Option<EntityName> {
         match self {
             SelectableKind::Opaque => None,
             SelectableKind::To(target) => target.wrap_some(),
@@ -51,7 +50,7 @@ impl SelectableKind {
 }
 
 impl Selectable {
-    pub fn target_entity(&self) -> Option<Result<EntityName, UnparsedTargetTypeError>> {
+    pub fn target_entity(&self) -> Option<EntityName> {
         self.kind.target_entity()
     }
 }
@@ -175,8 +174,7 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
                 .to_string(),
                 None,
             )
-        })?
-        .map_err(|error| Diagnostic::new(error.to_string(), None))
+        })
 }
 
 #[memo]
@@ -398,14 +396,7 @@ pub(crate) fn selectable_kind_of_declaration(
 ) -> SelectableKind {
     match declaration.target_type.as_ref() {
         None => SelectableKind::Opaque,
-        Some(target_type) => SelectableKind::To(
-            wrapper_of_type_annotation(target_type.item.reference())
-                .and_then(|wrapper| wrapper.inner_values().next().copied())
-                .ok_or(UnparsedTargetTypeError(SelectableKey {
-                    entity: declaration.parent_type.item.0,
-                    selectable: declaration.name.item.0,
-                })),
-        ),
+        Some(target_type) => SelectableKind::To(target_type.item.0),
     }
 }
 
@@ -423,13 +414,11 @@ mod tests {
         selection_set_target,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
-    use crate::validation::UnparsedTargetTypeError;
 
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
         iso(`field Query.plain`)
-        iso(`field Query.user to [User!]`)
-        iso(`field Query.a to [!]`)
+        iso(`field Query.user to User`)
     ";
 
     fn kind_of(selectable: &str) -> DiagnosticResult<SelectableKind> {
@@ -453,11 +442,7 @@ mod tests {
         assert_eq!(kind_of("plain"), SelectableKind::Opaque.wrap_ok());
         assert_eq!(
             kind_of("user"),
-            SelectableKind::To("User".intern().to::<EntityName>().wrap_ok()).wrap_ok()
-        );
-        assert_eq!(
-            kind_of("a"),
-            SelectableKind::To(UnparsedTargetTypeError(key("Query", "a")).wrap_err()).wrap_ok()
+            SelectableKind::To("User".intern().to::<EntityName>()).wrap_ok()
         );
         assert_eq!(
             kind_of("missing"),
@@ -474,10 +459,6 @@ mod tests {
         assert_eq!(
             selection_set_target_of("plain"),
             error("Field `Query.plain` has no target to select into.").wrap_err()
-        );
-        assert_eq!(
-            selection_set_target_of("a"),
-            error("The `to` type of `Query.a` did not parse.").wrap_err()
         );
         assert_eq!(
             selection_set_target_of("missing"),

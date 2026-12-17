@@ -10,10 +10,9 @@ use crate::{
     Argument, ArgumentListPath, ArgumentSlotPath, AstError, BracketItem, BracketToken, Bracketed,
     CloseBracket, Expectation, Found, IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode,
     IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
-    ListTypeAnnotationPath, MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry,
-    ObjectEntrySlotPath, ObjectLiteralPath, OpenBracket, Selection, SelectionSetPath,
-    SelectionSlotPath, SplitToken, VariableDeclaration, VariableDeclarationListPath,
-    VariableDeclarationSlotPath,
+    MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
+    ObjectLiteralPath, OpenBracket, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
+    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath,
     chunk_stream::{ChunkStream, ItemCursor},
     leftover_token,
 };
@@ -123,20 +122,6 @@ impl Chunk {
     ) -> ChunkStream<'a> {
         ChunkStream::from_nonempty(self.contents.reference(), text, tokens, errors)
     }
-
-    pub(crate) fn first_item(&self) -> &WithSpan<ChunkContentItem> {
-        self.contents.first()
-    }
-
-    pub fn boundary_comma(&self) -> Option<Span> {
-        let separator = self.trailing_separator.as_ref()?;
-        separator
-            .item
-            .0
-            .iter()
-            .find(|token| token.item == SeparatorToken::Comma)
-            .map(|token| token.location)
-    }
 }
 
 impl ChunkedLevel {
@@ -175,9 +160,7 @@ pub struct UnparsedChunkItems(
 );
 
 /// Under a `*Slot` variant, the unparsed items are the leftover after a parsed
-/// item. Under `ListTypeAnnotation`, they are the leftover of a list type's
-/// interior, or the whole interior when it did not parse. Under every other
-/// variant, they are a chunk that did not parse.
+/// item. Under every other variant, they are a chunk that did not parse.
 #[derive(Debug, derive_more::From)]
 pub enum UnparsedChunkItemsParent<'a> {
     #[from(skip)]
@@ -193,7 +176,6 @@ pub enum UnparsedChunkItemsParent<'a> {
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
     ListLiteral(ListLiteralPath<'a>),
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
-    ListTypeAnnotation(ListTypeAnnotationPath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
@@ -242,42 +224,6 @@ pub fn items_that_parsed<T, E>(
         .map(|parsed| parsed.item.reference())
 }
 
-fn separator_as_content(token: WithSpan<SeparatorToken>) -> WithSpan<ChunkContentItem> {
-    let kind = match token.item {
-        SeparatorToken::Comma => NonBracketTokenKind::Comma,
-        SeparatorToken::LineBreak => NonBracketTokenKind::LineBreak,
-    };
-    ChunkContentItem::NonBracket(NonBracketToken(kind)).with_span(token.location)
-}
-
-fn extra_plus_trailing_separator(
-    extra: Option<WithSpan<UnparsedChunkItems>>,
-    trailing_separator: Option<&WithSpan<ChunkSeparator>>,
-) -> Option<WithSpan<UnparsedChunkItems>> {
-    let Some(separator) = trailing_separator else {
-        return extra;
-    };
-    let added = separator.item.0.iter().copied().map(separator_as_content);
-    match extra {
-        Some(extra) => {
-            let mut items = extra.item.0;
-            items.extend(added);
-            let location = Span::join(extra.location, separator.location);
-            UnparsedChunkItems(items).with_span(location).wrap_some()
-        }
-        None => {
-            let NonEmpty { head, tail } = separator.item.0.clone();
-            let items = NonEmpty {
-                head: separator_as_content(head),
-                tail: tail.into_iter().map(separator_as_content).collect(),
-            };
-            UnparsedChunkItems(items)
-                .with_span(separator.location)
-                .wrap_some()
-        }
-    }
-}
-
 fn record_leftover_item(
     tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
     item: &WithSpan<ChunkContentItem>,
@@ -312,10 +258,7 @@ fn record_leftover_item(
     }
 }
 
-pub(crate) fn record_leftover_chunk(
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-    chunk: &Chunk,
-) {
+fn record_leftover_chunk(tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>, chunk: &Chunk) {
     for item in chunk.contents.iter() {
         record_leftover_item(tokens, item);
     }
@@ -385,35 +328,6 @@ pub(crate) fn parse_stream<'a, P>(
             let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
             record_leftover_extra(stream.tokens(), unparsed.reference());
             unparsed.wrap_err().with_span(location)
-        }
-    }
-}
-
-pub(crate) fn parse_one_chunk<'a, P>(
-    chunk: &'a WithSpan<Chunk>,
-    mut stream: ChunkStream<'a>,
-    leftover: Expectation,
-    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
-) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
-    let slot = parse_stream(&mut stream, leftover, parse, || chunk.item.contents.clone());
-    match slot.item {
-        Err(unparsed) => unparsed.wrap_err().with_span(slot.location),
-        Ok(parsed) => {
-            let extra =
-                extra_plus_trailing_separator(parsed.extra, chunk.item.trailing_separator.as_ref());
-            let location = match extra.as_ref() {
-                None => slot.location,
-                Some(extra) => {
-                    record_leftover_extra(stream.tokens(), extra.item.reference());
-                    Span::join(slot.location, extra.location)
-                }
-            };
-            Slot {
-                item: parsed.item,
-                extra,
-            }
-            .wrap_ok()
-            .with_span(location)
         }
     }
 }
@@ -1038,32 +952,6 @@ mod tests {
             );
             assert_eq!(tree.location, Span::from_usize(0, text.len()));
         }
-    }
-
-    #[test]
-    fn a_chunk_has_its_boundary_comma_and_first_item() {
-        let text = "{ foo, }";
-        let tree = chunked(text);
-        let interior = as_group(&tree.item.0[0].item).children.item.0.reference();
-        let top = interior[0].item.reference();
-        assert_eq!(top.boundary_comma(), span_of(text, ",").wrap_some());
-        assert_eq!(top.first_item().location, span_of(text, "foo"));
-        match top.first_item().item.reference() {
-            ChunkContentItem::NonBracket(token) => {
-                assert_eq!(token.0, NonBracketTokenKind::Identifier);
-            }
-            other => panic!("expected the identifier, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_chunk_without_a_comma_has_no_boundary_comma() {
-        let text = "{ foo\nbar }";
-        let tree = chunked(text);
-        let interior = as_group(&tree.item.0[0].item).children.item.0.reference();
-        assert_eq!(interior.len(), 2);
-        assert_eq!(interior[0].item.boundary_comma(), None);
-        assert_eq!(interior[1].item.boundary_comma(), None);
     }
 
     #[test]

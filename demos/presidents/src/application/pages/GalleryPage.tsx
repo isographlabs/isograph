@@ -7,7 +7,7 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(number: Int!) {
+  field Root.GalleryPage(number: Int) {
     president(number) {
       TabTitle
       Portrait

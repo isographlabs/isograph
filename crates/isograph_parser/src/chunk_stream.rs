@@ -243,10 +243,6 @@ impl<'a> ItemCursor<'a> {
         self.consume_group_if(kind, token, parse_inside).ok_or(())
     }
 
-    pub(crate) fn record_leftover_chunk(&mut self, chunk: &Chunk) {
-        crate::record_leftover_chunk(self.tokens, chunk);
-    }
-
     pub(crate) fn text(&self) -> &'a str {
         self.text
     }

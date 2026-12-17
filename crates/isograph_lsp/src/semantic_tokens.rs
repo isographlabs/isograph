@@ -345,7 +345,6 @@ fn lsp_type_index(token: IsographSemanticToken) -> u32 {
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
         | IsographSemanticToken::Bracket
-        | IsographSemanticToken::Exclamation
         | IsographSemanticToken::Comma => OPERATOR,
         IsographSemanticToken::Error => COMMENT,
     }
