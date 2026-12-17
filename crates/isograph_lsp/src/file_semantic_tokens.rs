@@ -1,11 +1,9 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, parsed_iso_literals_in_file,
-    text_through_last_iso_literal,
-};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, parsed_iso_literals_in_file};
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::line_index::iso_literal_line_index;
 use crate::semantic_tokens::lsp_semantic_tokens;
 
 #[memo]
@@ -15,9 +13,9 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::SemanticToken>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
-    let page_content = text_through_last_iso_literal(db, client, path).as_ref()?;
+    let index = iso_literal_line_index(db, client, path).as_ref()?;
     lsp_semantic_tokens(
-        page_content,
+        index,
         literals.iter().map(|(extraction, parsed)| {
             (extraction.iso_literal_start_index, parsed.tokens.as_slice())
         }),

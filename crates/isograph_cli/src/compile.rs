@@ -158,7 +158,7 @@ fn file_reports<'a, TProfile: CompilationProfile, TError: std::fmt::Display>(
     let located = if errors.is_empty() {
         None
     } else {
-        let line_index = isograph_lsp::line_index(db, client, path)
+        let line_index = isograph_lsp::iso_literal_line_index(db, client, path)
             .as_ref()
             .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
         let absolute = crate::adapter::absolute_path(db, path)

@@ -95,21 +95,6 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub fn text_through_last_iso_literal<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-) -> Option<String> {
-    let extractions = extract_iso_literals(db, client, path).as_ref()?;
-    let contents = file_contents(db, client, path).as_ref()?;
-    let end = extractions
-        .last()
-        .map(|last| last.span().as_usize_range().end)
-        .unwrap_or(0);
-    contents.get(..end)?.to_owned().wrap_some()
-}
-
-#[memo]
 pub fn iso_literal_extraction<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,

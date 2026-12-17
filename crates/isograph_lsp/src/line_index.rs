@@ -1,7 +1,9 @@
 use std::ops::ControlFlow;
 
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents};
+use isograph_compiler::{
+    ClientId, CompilationProfile, IsographDb, extract_iso_literals, file_contents,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
@@ -56,19 +58,9 @@ impl LineIndex {
             0 => 0,
             n => self.breaks[n - 1].after,
         };
-        let first = self
-            .wide_chars
-            .partition_point(|wide| wide.start < line_start);
-        let last = self
-            .wide_chars
-            .partition_point(|wide| wide.start + u32::from(wide.utf8_len) <= offset);
-        let narrowed = self.wide_chars[first..last]
-            .iter()
-            .map(|wide| u32::from(wide.utf8_len - wide.utf16_len))
-            .sum::<u32>();
         lsp_types::Position {
             line: line as u32,
-            character: offset - line_start - narrowed,
+            character: self.utf16_len(Span::new(line_start, offset)),
         }
     }
 
@@ -120,16 +112,55 @@ impl LineIndex {
                 .map(|()| offset + remaining),
         }
     }
+
+    /// Returns the number of UTF-16 code units of the text in `span`.
+    pub(crate) fn utf16_len(&self, span: Span) -> u32 {
+        let first = self
+            .wide_chars
+            .partition_point(|wide| wide.start < span.start);
+        let last = self
+            .wide_chars
+            .partition_point(|wide| wide.start + u32::from(wide.utf8_len) <= span.end);
+        let narrowed = self.wide_chars[first..last]
+            .iter()
+            .map(|wide| u32::from(wide.utf8_len - wide.utf16_len))
+            .sum::<u32>();
+        span.len() - narrowed
+    }
+
+    pub(crate) fn is_ascii(&self) -> bool {
+        self.wide_chars.is_empty()
+    }
+
+    pub(crate) fn len(&self) -> u32 {
+        self.len
+    }
+
+    /// Returns whether `offset` is the end of the text or the first byte of a
+    /// char, as `str::is_char_boundary` does.
+    pub(crate) fn is_char_boundary(&self, offset: u32) -> bool {
+        let before = self.wide_chars.partition_point(|wide| wide.start < offset);
+        offset <= self.len
+            && self.wide_chars[..before]
+                .last()
+                .is_none_or(|wide| wide.start + u32::from(wide.utf8_len) <= offset)
+    }
 }
 
+/// The index of the file text from its start through the end of the last iso
+/// literal interior. An edit after that interior leaves the index equal.
 #[memo]
-pub fn line_index<TProfile: CompilationProfile>(
+pub fn iso_literal_line_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<LineIndex> {
+    let extractions = extract_iso_literals(db, client, path).as_ref()?;
     let contents = file_contents(db, client, path).as_ref()?;
-    LineIndex::new(contents).wrap_some()
+    let end = extractions
+        .last()
+        .map_or(0, |last| last.span().as_usize_range().end);
+    LineIndex::new(contents.get(..end)?).wrap_some()
 }
 
 pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
@@ -138,7 +169,9 @@ pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<u32> {
-    line_index(db, client, path).as_ref()?.byte_offset(position)
+    iso_literal_line_index(db, client, path)
+        .as_ref()?
+        .byte_offset(position)
 }
 
 /// Counts `\n`, `\r` and `\r\n` as one line break each, as
@@ -166,11 +199,19 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 
 #[cfg(test)]
 mod tests {
+    use common_lang_types::RelativePathToSourceFile;
+    use intern::string_key::Intern;
+    use isograph_compiler::{ClientId, FileMembership, IncludeFile, IsographDb};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
-    use super::{LineBreak, LineIndex, line_breaks};
+    use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
+    use crate::test_profile::TestProfile;
+
+    const SOURCE_FILE: FileMembership = FileMembership {
+        source_file: IncludeFile::Include,
+    };
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }
@@ -317,5 +358,93 @@ mod tests {
                     "offset {offset}"
                 );
             });
+    }
+
+    fn client() -> ClientId {
+        ClientId(1)
+    }
+
+    fn path() -> RelativePathToSourceFile {
+        "src/a.ts".intern().to()
+    }
+
+    fn index_through(contents: &str, interior: &str) -> LineIndex {
+        let end = contents
+            .find(interior)
+            .expect("the fixture contains the interior")
+            + interior.len();
+        LineIndex::new(&contents[..end])
+    }
+
+    #[test]
+    fn missing_disk_file_has_no_iso_literal_line_index() {
+        let db = IsographDb::<TestProfile>::default();
+        assert!(iso_literal_line_index(db.reference(), client(), path()).is_none());
+    }
+
+    #[test]
+    fn file_with_no_iso_has_the_index_of_empty_text() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file(path(), SOURCE_FILE, "export const Foo = 1;".to_owned());
+        assert_eq!(
+            iso_literal_line_index(db.reference(), client(), path()),
+            LineIndex::new("").wrap_some().reference()
+        );
+    }
+
+    #[test]
+    fn iso_literal_line_index_stops_at_the_interior_end() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`);\nconst y = 1;\n";
+        db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
+        assert_eq!(
+            iso_literal_line_index(db.reference(), client(), path()),
+            index_through(contents, "entrypoint Query.HomeRoute")
+                .wrap_some()
+                .reference()
+        );
+    }
+
+    #[test]
+    fn two_literals_stop_at_the_second_interior_end() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let contents = "iso(`entrypoint Query.A`)\niso(`entrypoint Query.B`)\nconst y = 1;\n";
+        db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
+        assert_eq!(
+            iso_literal_line_index(db.reference(), client(), path()),
+            index_through(contents, "entrypoint Query.B")
+                .wrap_some()
+                .reference()
+        );
+    }
+
+    #[test]
+    fn append_after_the_last_literal_keeps_iso_literal_line_index() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`)";
+        db.insert_disk_file(path(), SOURCE_FILE, contents.to_owned());
+        let before = iso_literal_line_index(db.reference(), client(), path()).clone();
+        db.insert_disk_file(
+            path(),
+            SOURCE_FILE,
+            contents.to_owned() + "\nconst y = 1;\n",
+        );
+        assert_eq!(
+            iso_literal_line_index(db.reference(), client(), path()),
+            before.reference()
+        );
+    }
+
+    #[test]
+    fn remove_disk_file_clears_iso_literal_line_index() {
+        let mut db = IsographDb::<TestProfile>::default();
+        db.insert_disk_file(
+            path(),
+            SOURCE_FILE,
+            "iso(`entrypoint Query.HomeRoute`)".to_owned(),
+        );
+        assert!(iso_literal_line_index(db.reference(), client(), path()).is_some());
+        db.remove_disk_file(path());
+        assert!(iso_literal_line_index(db.reference(), client(), path()).is_none());
     }
 }
