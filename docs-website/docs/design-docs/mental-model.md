@@ -184,7 +184,7 @@ struct EntityDeclaration {
 }
 ```
 
-```text
+```iso
 entity Friend
 ```
 
@@ -231,7 +231,7 @@ The selection set, when present, selects selectables of `parent`. It is what the
 
 An iso selectable declaration with no `to`:
 
-```text
+```iso
 field User.Avatar {
   name
   avatarUrl
@@ -242,7 +242,7 @@ This creates an anonymous entity and the selectable `User.Avatar` pointing at it
 
 An iso selectable declaration with `to`:
 
-```text
+```iso
 field User.bestFriend to User {
   friends {
     id
@@ -345,7 +345,7 @@ struct Entrypoint {
 
 `selectable` is a selectable of `entity`.
 
-```text
+```iso
 entrypoint Root.HomePage
 entrypoint User.Avatar
 ```
@@ -358,7 +358,7 @@ An entrypoint does not create a selectable. It marks one that already exists.
 
 Every entity and selectable is declared in the project:
 
-```text
+```iso
 entity Root
 entity User
 
@@ -419,7 +419,7 @@ scalar String
 
 In-project iso:
 
-```text
+```iso
 field User.Avatar {
   name
 }
