@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn sequential_search_skips_an_unrecorded_occurrence() {
-        let text = "Pet!!";
+        let text = "Pet,,";
         let actual = [
             WithGenericLocation::new(
                 IsographSemanticToken::GraphQLTypeName,
@@ -79,7 +79,7 @@ mod tests {
             actual.as_slice(),
             &[
                 (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Content, "!"),
+                (IsographSemanticToken::Content, ","),
             ],
         );
     }

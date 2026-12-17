@@ -8,7 +8,7 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { PendingStepper } from '../components/Stepper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(number: Int!) {
+  field Root.GalleryPage(number: Int) {
     president(number) {
       TabTitle
       Portrait

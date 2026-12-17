@@ -40,7 +40,7 @@ export const Newsfeed = iso(`
 });
 
 export const NewsfeedPaginationComponent = iso(`
-  field Viewer.NewsfeedPaginationComponent($skip: Int!, $limit: Int!) {
+  field Viewer.NewsfeedPaginationComponent($skip: Int, $limit: Int) {
     newsfeed(skip: $skip, limit: $limit) {
       NewsfeedItem
     }

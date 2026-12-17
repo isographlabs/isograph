@@ -64,7 +64,6 @@ fn selectable_hover_markdown(selectable: &Selectable) -> String {
         .unwrap_or_default();
     let target = selectable
         .target_entity()
-        .and_then(Result::ok)
         .map(|target| format!(": **{target}**"))
         .unwrap_or_default();
     format!(
@@ -466,9 +465,9 @@ mod tests {
             description: description.map(|description| description.intern().to()),
             definition: definition(),
             kind: match target {
-                Some(target) => isograph_compiler::SelectableKind::To(
-                    target.intern().to::<EntityName>().wrap_ok(),
-                ),
+                Some(target) => {
+                    isograph_compiler::SelectableKind::To(target.intern().to::<EntityName>())
+                }
                 None => isograph_compiler::SelectableKind::Opaque,
             },
         }
@@ -505,25 +504,6 @@ mod tests {
         );
         assert_eq!(
             selectable_hover_markdown(pet_owner(None, None).reference()),
-            "field **Pet.owner**"
-        );
-    }
-
-    #[test]
-    fn selectable_hover_of_a_field_whose_to_type_did_not_parse_names_no_target() {
-        let owner = pet_owner(None, None);
-        let unparsed = isograph_compiler::Selectable {
-            kind: isograph_compiler::SelectableKind::To(
-                isograph_compiler::UnparsedTargetTypeError(isograph_compiler::SelectableKey {
-                    entity: owner.parent_entity,
-                    selectable: owner.name,
-                })
-                .wrap_err(),
-            ),
-            ..owner
-        };
-        assert_eq!(
-            selectable_hover_markdown(unparsed.reference()),
             "field **Pet.owner**"
         );
     }

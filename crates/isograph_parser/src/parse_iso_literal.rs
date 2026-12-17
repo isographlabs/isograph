@@ -8,9 +8,9 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
     AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD, Expectation, Found,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken,
-    NamedTypeAnnotationPath, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, chunk,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
+    NonBracketTokenKind, ParseError, SelectionSet, Slot, UnparsedChunkItems,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath, chunk,
     consume_directives, consume_selection_set, consume_variable_declaration_list,
     intern_block_string_value, match_brackets, parse_stream, parse_type_annotation, tokenize,
 };
@@ -65,7 +65,7 @@ pub struct SelectableDeclaration {
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
-    pub target_type: Option<WithSpan<TypeAnnotation>>,
+    pub target_type: Option<WithSpan<EntityNameWrapper>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
@@ -96,7 +96,7 @@ pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
-    NamedTypeAnnotation(NamedTypeAnnotationPath<'a>),
+    VariableDeclaration(VariableDeclarationPath<'a>),
 }
 
 #[derive(Debug)]
@@ -311,7 +311,7 @@ fn parse_selectable_declaration(
 
 fn consume_to_target(
     cursor: &mut ItemCursor<'_>,
-) -> Result<Option<WithSpan<TypeAnnotation>>, WithSpan<AstError>> {
+) -> Result<Option<WithSpan<EntityNameWrapper>>, WithSpan<AstError>> {
     let peek = cursor.peek();
     let Some(peek) = peek else {
         return None.wrap_ok();
@@ -360,16 +360,15 @@ mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
     use resolve_position::ResolvePosition;
-    use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
+    use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
     use super::*;
     use crate::{
         AstError, BracketError, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD,
         Expectation, Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
-        IsographResolutionNode, NamedTypeAnnotation, NonBracketTokenKind, NullTypeAnnotation,
-        OpenBracket, ParseError, Selection, SelectionNameWrapper, SelectionSet, SelectionSetParent,
-        Slot, TypeAnnotation, TypeAnnotationParent, UnionTypeAnnotation, UnionVariant,
-        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        IsographResolutionNode, NonBracketTokenKind, OpenBracket, ParseError, Selection,
+        SelectionNameWrapper, SelectionSet, SelectionSetParent, Slot, UnparsedChunkItems,
+        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
         VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens, chunk, match_brackets,
         parsed_items::span_of, tokenize,
@@ -2098,78 +2097,6 @@ mod tests {
         assert_eq!(as_selectable(parse.reference()).target_type, None);
     }
 
-    fn named_union_member(name: &str, span: Span) -> WithOptionalSpan<UnionVariant> {
-        WithGenericLocation::new(
-            UnionVariant::Named(NamedTypeAnnotation {
-                name: EntityNameWrapper(name.intern().to()).with_span(span),
-            }),
-            span.wrap_some(),
-        )
-    }
-
-    #[test]
-    fn an_empty_union_has_no_members() {
-        let union = UnionTypeAnnotation(vec![]);
-        assert_eq!(union.0.len(), 0);
-    }
-
-    #[test]
-    fn a_one_member_union_is_a_named_type() {
-        let span = Span::new(0, 3);
-        let union = UnionTypeAnnotation(named_union_member("Foo", span).wrap_vec());
-        assert_eq!(union.0.len(), 1);
-        match union.0[0].item.reference() {
-            UnionVariant::Named(named) => {
-                assert_eq!(named.name.item, EntityNameWrapper("Foo".intern().to()));
-                assert_eq!(named.name.location, span);
-            }
-            variant => panic!("expected Named, got {variant:?}"),
-        }
-        assert_eq!(union.0[0].location, span.wrap_some());
-    }
-
-    #[test]
-    fn a_one_member_union_can_be_only_null() {
-        let union = UnionTypeAnnotation(
-            WithGenericLocation::new(UnionVariant::Null(NullTypeAnnotation), None).wrap_vec(),
-        );
-        assert_eq!(union.0.len(), 1);
-        assert!(matches!(
-            union.0[0].item,
-            UnionVariant::Null(NullTypeAnnotation)
-        ));
-        assert_eq!(union.0[0].location, None);
-    }
-
-    #[test]
-    fn a_three_member_union_keeps_order() {
-        let foo = Span::new(0, 3);
-        let bar = Span::new(4, 7);
-        let union = UnionTypeAnnotation(vec![
-            named_union_member("Foo", foo),
-            named_union_member("Bar", bar),
-            WithGenericLocation::new(UnionVariant::Null(NullTypeAnnotation), None),
-        ]);
-        assert_eq!(union.0.len(), 3);
-        match union.0[0].item.reference() {
-            UnionVariant::Named(named) => {
-                assert_eq!(named.name.item, EntityNameWrapper("Foo".intern().to()));
-            }
-            variant => panic!("expected Named Foo, got {variant:?}"),
-        }
-        match union.0[1].item.reference() {
-            UnionVariant::Named(named) => {
-                assert_eq!(named.name.item, EntityNameWrapper("Bar".intern().to()));
-            }
-            variant => panic!("expected Named Bar, got {variant:?}"),
-        }
-        assert!(matches!(
-            union.0[2].item,
-            UnionVariant::Null(NullTypeAnnotation)
-        ));
-        assert_eq!(union.0[2].location, None);
-    }
-
     #[test]
     fn a_field_with_to_parses_the_target_type() {
         let text = "field Pet.BestFriend to Owner { id }";
@@ -2199,30 +2126,13 @@ mod tests {
             .as_ref()
             .expect("the fixture writes to Owner");
         assert_eq!(target.location, span_of(text, "Owner"));
-        match target.item.reference() {
-            TypeAnnotation::Union(union) => {
-                assert_eq!(union.0.len(), 2);
-                match union.0[0].item.reference() {
-                    UnionVariant::Named(named) => {
-                        assert_eq!(named.name.location, span_of(text, "Owner"));
-                    }
-                    variant => panic!("expected Named, got {variant:?}"),
-                }
-                assert_eq!(union.0[0].location, span_of(text, "Owner").wrap_some());
-                assert!(matches!(
-                    union.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(union.0[1].location, None);
-            }
-            annotation => panic!("expected Union, got {annotation:?}"),
-        }
+        assert_eq!(target.item, EntityNameWrapper("Owner".intern().to()));
         assert_eq!(selections(selection_set_of(declaration)).len(), 1);
     }
 
     #[test]
     fn a_full_field_parses_in_order() {
-        let text = "field Pet.Owner(limit: Int) to Person! \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person \"the owner\" { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2237,7 +2147,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Keyword, "to"),
                 (IsographSemanticToken::GraphQLTypeName, "Person"),
-                (IsographSemanticToken::Exclamation, "!"),
                 (IsographSemanticToken::Description, "\"the owner\""),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "name"),
@@ -2251,613 +2160,11 @@ mod tests {
             declaration
                 .target_type
                 .as_ref()
-                .expect("the fixture writes to Person!")
+                .expect("the fixture writes to Person")
                 .location,
             span_of(text, "Person")
         );
         assert!(declaration.description.is_some());
-    }
-
-    #[test]
-    fn a_to_target_accepts_every_type_annotation_form() {
-        for (text, target) in [
-            ("field Query.Foo to Pet { id }", "Pet"),
-            ("field Query.Foo to Pet! { id }", "Pet"),
-            ("field Query.Foo to [Pet] { id }", "[Pet]"),
-            ("field Query.Foo to [Pet!]! { id }", "[Pet!]"),
-            ("field Query.Foo to [[Pet]] { id }", "[[Pet]]"),
-        ] {
-            let expected_tokens: &[(IsographSemanticToken, &str)] = if text.contains("[[") {
-                &[
-                    (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
-                    (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
-                    (IsographSemanticToken::Keyword, "to"),
-                    (IsographSemanticToken::GraphQLTypeName, "["),
-                    (IsographSemanticToken::GraphQLTypeName, "["),
-                    (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                    (IsographSemanticToken::GraphQLTypeName, "]"),
-                    (IsographSemanticToken::GraphQLTypeName, "]"),
-                    (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, "id"),
-                    (IsographSemanticToken::Brace, "}"),
-                ]
-            } else if text.contains("[Pet!]!") {
-                &[
-                    (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
-                    (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
-                    (IsographSemanticToken::Keyword, "to"),
-                    (IsographSemanticToken::GraphQLTypeName, "["),
-                    (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                    (IsographSemanticToken::Exclamation, "!"),
-                    (IsographSemanticToken::GraphQLTypeName, "]"),
-                    (IsographSemanticToken::Exclamation, "!"),
-                    (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, "id"),
-                    (IsographSemanticToken::Brace, "}"),
-                ]
-            } else if text.contains('[') {
-                &[
-                    (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
-                    (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
-                    (IsographSemanticToken::Keyword, "to"),
-                    (IsographSemanticToken::GraphQLTypeName, "["),
-                    (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                    (IsographSemanticToken::GraphQLTypeName, "]"),
-                    (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, "id"),
-                    (IsographSemanticToken::Brace, "}"),
-                ]
-            } else if text.contains('!') {
-                &[
-                    (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
-                    (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
-                    (IsographSemanticToken::Keyword, "to"),
-                    (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                    (IsographSemanticToken::Exclamation, "!"),
-                    (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, "id"),
-                    (IsographSemanticToken::Brace, "}"),
-                ]
-            } else {
-                &[
-                    (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
-                    (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
-                    (IsographSemanticToken::Keyword, "to"),
-                    (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                    (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, "id"),
-                    (IsographSemanticToken::Brace, "}"),
-                ]
-            };
-            let (parse, errors) = parsed(text, expected_tokens);
-            assert_eq!(errors, vec![], "for literal {text:?}");
-            assert_eq!(
-                as_selectable(parse.reference())
-                    .target_type
-                    .as_ref()
-                    .expect("the fixture writes a target")
-                    .location,
-                span_of(text, target),
-                "for literal {text:?}",
-            );
-        }
-    }
-
-    #[test]
-    fn a_bracketed_target_is_a_list_annotation() {
-        let text = "field Query.Friends to [Pet!]! { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Friends"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes a list target");
-        assert_eq!(target.location, span_of(text, "[Pet!]"));
-        match target.item.reference() {
-            TypeAnnotation::List(list) => {
-                let inner = list.inner.as_ref().expect("the list holds a type");
-                match inner.item.reference() {
-                    TypeAnnotation::Named(named) => {
-                        assert_eq!(named.name.location, span_of(text, "Pet"));
-                    }
-                    annotation => panic!("expected a named inner type, got {annotation:?}"),
-                }
-            }
-            annotation => panic!("expected a list target, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_named_target_without_bang_is_a_union_with_null() {
-        let text = "field Query.Foo to Pet { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to Pet");
-        assert_eq!(target.location, span_of(text, "Pet"));
-        match target.item.reference() {
-            TypeAnnotation::Union(union) => {
-                assert_eq!(union.0.len(), 2);
-                match union.0[0].item.reference() {
-                    UnionVariant::Named(named) => {
-                        assert_eq!(named.name.location, span_of(text, "Pet"));
-                    }
-                    variant => panic!("expected Named, got {variant:?}"),
-                }
-                assert_eq!(union.0[0].location, span_of(text, "Pet").wrap_some());
-                assert!(matches!(
-                    union.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(union.0[1].location, None);
-            }
-            annotation => panic!("expected Union, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_named_target_with_bang_is_not_null_wrapped() {
-        let text = "field Query.Foo to Pet! { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to Pet!");
-        assert_eq!(target.location, span_of(text, "Pet"));
-        match target.item.reference() {
-            TypeAnnotation::Named(named) => {
-                assert_eq!(named.name.location, span_of(text, "Pet"));
-            }
-            annotation => panic!("expected Named, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_list_target_maps_graphql_nullability() {
-        let text = "field Query.Foo to [Pet] { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to [Pet]");
-        match target.item.reference() {
-            TypeAnnotation::Union(outer) => {
-                assert_eq!(outer.0.len(), 2);
-                match outer.0[0].item.reference() {
-                    UnionVariant::List(list) => {
-                        let inner = list.inner.as_ref().expect("the list holds a type");
-                        match inner.item.reference() {
-                            TypeAnnotation::Union(elem) => {
-                                assert_eq!(elem.0.len(), 2);
-                                assert!(matches!(elem.0[0].item, UnionVariant::Named(_)));
-                                assert!(matches!(
-                                    elem.0[1].item,
-                                    UnionVariant::Null(NullTypeAnnotation)
-                                ));
-                                assert_eq!(elem.0[1].location, None);
-                            }
-                            annotation => panic!("expected Union element, got {annotation:?}"),
-                        }
-                    }
-                    variant => panic!("expected List, got {variant:?}"),
-                }
-                assert!(matches!(
-                    outer.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(outer.0[1].location, None);
-            }
-            annotation => panic!("expected Union list, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_non_null_list_of_non_null_named_is_list_of_named() {
-        let text = "field Query.Foo to [Pet!]! { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to [Pet!]!");
-        match target.item.reference() {
-            TypeAnnotation::List(list) => {
-                let inner = list.inner.as_ref().expect("the list holds a type");
-                assert!(matches!(inner.item, TypeAnnotation::Named(_)));
-                assert_eq!(inner.location, span_of(text, "Pet"));
-            }
-            annotation => panic!("expected List, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_second_bang_is_leftover() {
-        let text = "field Query.Foo to Pet!! { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Content, "!"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "id"),
-                (IsographSemanticToken::Bracket, "}"),
-            ],
-        );
-        as_selectable(parse.reference());
-        let second_bang = Span::new(
-            span_of(text, "Pet!!").start + 4,
-            span_of(text, "Pet!!").start + 5,
-        );
-        assert_eq!(
-            errors,
-            expected(
-                EndOfDeclaration,
-                Found::Token(NonBracketTokenKind::Exclamation)
-            )
-            .with_span(second_bang)
-            .wrap_vec(),
-        );
-    }
-
-    #[test]
-    fn a_variable_type_without_bang_is_a_union_with_null() {
-        let text = "field Query.Foo(x: ID) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "x"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        match declared.type_.item.reference() {
-            TypeAnnotation::Union(union) => {
-                assert_eq!(union.0.len(), 2);
-                assert!(matches!(union.0[0].item, UnionVariant::Named(_)));
-                assert!(matches!(
-                    union.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(union.0[1].location, None);
-            }
-            annotation => panic!("expected Union, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_variable_type_with_bang_is_not_null_wrapped() {
-        let text = "field Query.Foo(x: ID!) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "x"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        match declared.type_.item.reference() {
-            TypeAnnotation::Named(_) => {}
-            annotation => panic!("expected Named, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_nested_list_target_is_a_union_at_every_layer() {
-        let text = "field Query.Foo to [[Pet]] { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to [[Pet]]");
-        match target.item.reference() {
-            TypeAnnotation::Union(outer) => {
-                assert_eq!(outer.0.len(), 2);
-                match outer.0[0].item.reference() {
-                    UnionVariant::List(outer_list) => {
-                        let mid = outer_list
-                            .inner
-                            .as_ref()
-                            .expect("the outer list holds a type");
-                        match mid.item.reference() {
-                            TypeAnnotation::Union(mid_union) => {
-                                assert_eq!(mid_union.0.len(), 2);
-                                match mid_union.0[0].item.reference() {
-                                    UnionVariant::List(inner_list) => {
-                                        let elem = inner_list
-                                            .inner
-                                            .as_ref()
-                                            .expect("the inner list holds a type");
-                                        match elem.item.reference() {
-                                            TypeAnnotation::Union(elem_union) => {
-                                                assert_eq!(elem_union.0.len(), 2);
-                                                assert!(matches!(
-                                                    elem_union.0[0].item,
-                                                    UnionVariant::Named(_)
-                                                ));
-                                                assert!(matches!(
-                                                    elem_union.0[1].item,
-                                                    UnionVariant::Null(NullTypeAnnotation)
-                                                ));
-                                                assert_eq!(elem_union.0[1].location, None);
-                                            }
-                                            annotation => {
-                                                panic!("expected Union named, got {annotation:?}")
-                                            }
-                                        }
-                                    }
-                                    variant => panic!("expected inner List, got {variant:?}"),
-                                }
-                                assert!(matches!(
-                                    mid_union.0[1].item,
-                                    UnionVariant::Null(NullTypeAnnotation)
-                                ));
-                                assert_eq!(mid_union.0[1].location, None);
-                            }
-                            annotation => {
-                                panic!("expected Union around inner List, got {annotation:?}")
-                            }
-                        }
-                    }
-                    variant => panic!("expected outer List, got {variant:?}"),
-                }
-                assert!(matches!(
-                    outer.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(outer.0[1].location, None);
-            }
-            annotation => panic!("expected Union around outer List, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_nullable_list_of_non_null_named() {
-        let text = "field Query.Foo to [Pet!] { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to [Pet!]");
-        match target.item.reference() {
-            TypeAnnotation::Union(outer) => {
-                assert_eq!(outer.0.len(), 2);
-                match outer.0[0].item.reference() {
-                    UnionVariant::List(list) => {
-                        let inner = list.inner.as_ref().expect("the list holds a type");
-                        assert!(matches!(inner.item, TypeAnnotation::Named(_)));
-                    }
-                    variant => panic!("expected List, got {variant:?}"),
-                }
-                assert!(matches!(
-                    outer.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(outer.0[1].location, None);
-            }
-            annotation => panic!("expected Union list, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn a_non_null_list_of_nullable_named() {
-        let text = "field Query.Foo to [Pet]! { id }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let target = as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes to [Pet]!");
-        match target.item.reference() {
-            TypeAnnotation::List(list) => {
-                let inner = list.inner.as_ref().expect("the list holds a type");
-                match inner.item.reference() {
-                    TypeAnnotation::Union(elem) => {
-                        assert_eq!(elem.0.len(), 2);
-                        assert!(matches!(elem.0[0].item, UnionVariant::Named(_)));
-                        assert!(matches!(
-                            elem.0[1].item,
-                            UnionVariant::Null(NullTypeAnnotation)
-                        ));
-                        assert_eq!(elem.0[1].location, None);
-                    }
-                    annotation => panic!("expected Union element, got {annotation:?}"),
-                }
-            }
-            annotation => panic!("expected List, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn an_empty_list_target_fails_as_a_type() {
-        let text = "field Query.Foo to [] { id }";
-        let interior = span_of(text, "[]").start + 1;
-        assert_no_declaration(
-            text,
-            expected(Expectation::TypeAnnotation, Found::EndOfChunk),
-            Span::new(interior, interior),
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "id"),
-                (IsographSemanticToken::Bracket, "}"),
-            ],
-        );
     }
 
     #[test]
@@ -3022,22 +2329,8 @@ mod tests {
         }
         match parse.resolve((), span_of(text, "Owner")) {
             IsographResolutionNode::EntityNameWrapper(name) => match name.parent {
-                EntityNameWrapperParent::NamedTypeAnnotation(named) => match named.parent {
-                    TypeAnnotationParent::Union(union) => {
-                        let union = union.as_ref();
-                        assert!(matches!(
-                            union.inner.0[1].item,
-                            UnionVariant::Null(NullTypeAnnotation)
-                        ));
-                        assert_eq!(union.inner.0[1].location, None);
-                        match union.parent.reference() {
-                            TypeAnnotationParent::SelectableDeclaration(_) => {}
-                            parent => panic!("expected the field as type parent, got {parent:?}"),
-                        }
-                    }
-                    parent => panic!("expected Union, got {parent:?}"),
-                },
-                parent => panic!("expected a named type annotation, got {parent:?}"),
+                EntityNameWrapperParent::SelectableDeclaration(_) => {}
+                parent => panic!("expected the field as type parent, got {parent:?}"),
             },
             node => panic!("expected the type name leaf, got {node:?}"),
         }
@@ -3502,7 +2795,7 @@ mod tests {
 
     #[test]
     fn a_multi_line_variable_list_parses_in_the_demo_style() {
-        let text = "field Query.PetCheckinListRoute(\n  id: ID !\n) {\n  pets\n}";
+        let text = "field Query.PetCheckinListRoute(\n  id: ID\n) {\n  pets\n}";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3514,7 +2807,6 @@ mod tests {
                 (IsographSemanticToken::Variable, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Exclamation, "!"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "pets"),
@@ -3527,54 +2819,8 @@ mod tests {
         let declared = as_declared(variables.item.0[0].item.reference());
         assert_eq!(declared.name.item, VariableNameWrapper("id".intern().to()));
         assert_eq!(declared.name.location, span_of(text, "id"));
-        match declared.type_.item.reference() {
-            TypeAnnotation::Named(named) => {
-                assert_eq!(named.name.location, span_of(text, "ID"));
-                assert_eq!(declared.type_.location, span_of(text, "ID"));
-            }
-            annotation => panic!("expected a named type, got {annotation:?}"),
-        }
-    }
-
-    #[test]
-    fn list_types_nest_with_non_null_markers() {
-        let text = "field Query.Foo(pets: [Pet!]!) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "pets"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Exclamation, "!"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        assert_eq!(declared.type_.location, span_of(text, "[Pet!]"));
-        let list = match declared.type_.item.reference() {
-            TypeAnnotation::List(list) => list.as_ref(),
-            annotation => panic!("expected a list type, got {annotation:?}"),
-        };
-        let inner = list.inner.as_ref().expect("the list holds an element type");
-        match inner.item.reference() {
-            TypeAnnotation::Named(named) => {
-                assert_eq!(named.name.location, span_of(text, "Pet"));
-                assert_eq!(inner.location, span_of(text, "Pet"));
-            }
-            annotation => panic!("expected the named element type, got {annotation:?}"),
-        }
+        assert_eq!(declared.type_.item, EntityNameWrapper("ID".intern().to()));
+        assert_eq!(declared.type_.location, span_of(text, "ID"));
     }
 
     #[test]
@@ -3617,103 +2863,8 @@ mod tests {
     }
 
     #[test]
-    fn a_final_comma_inside_a_list_type_is_end_of_type() {
-        let text = "field Query.Foo(pets: [Pet,]) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "pets"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Content, ","),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        assert_eq!(
-            errors,
-            expected(Expectation::EndOfType, Found::Token(Comma))
-                .with_span(span_of(text, ","))
-                .wrap_vec(),
-        );
-    }
-
-    #[test]
-    fn a_line_break_inside_a_list_type_does_not_attach_bang() {
-        let text = "field Query.Foo(pets: [Pet\n!]) { bar }";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
-                (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "pets"),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::Content, "!"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        let declared = as_declared(variables_of(parse.reference()).item.0[0].item.reference());
-        match declared.type_.item.reference() {
-            TypeAnnotation::Union(outer) => {
-                assert_eq!(outer.0.len(), 2);
-                match outer.0[0].item.reference() {
-                    UnionVariant::List(list) => {
-                        let inner = list.inner.as_ref().expect("chunk 0 parsed Pet");
-                        match inner.item.reference() {
-                            TypeAnnotation::Union(elem) => {
-                                assert!(matches!(elem.0[0].item, UnionVariant::Named(_)));
-                                assert_eq!(elem.0[0].location, span_of(text, "Pet").wrap_some());
-                                assert!(matches!(
-                                    elem.0[1].item,
-                                    UnionVariant::Null(NullTypeAnnotation)
-                                ));
-                                assert_eq!(elem.0[1].location, None);
-                            }
-                            annotation => panic!("expected Union element, got {annotation:?}"),
-                        }
-                    }
-                    variant => panic!("expected List, got {variant:?}"),
-                }
-                assert!(matches!(
-                    outer.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(outer.0[1].location, None);
-            }
-            annotation => panic!("expected Union list, got {annotation:?}"),
-        }
-        assert!(errors.iter().any(|error| {
-            error.item
-                == expected(
-                    Expectation::EndOfType,
-                    Found::Token(NonBracketTokenKind::Exclamation),
-                )
-                && error.location == span_of(text, "!")
-        }));
-    }
-
-    #[test]
     fn type_names_resolve_through_their_annotation_ancestry() {
-        let text = "field Query.Foo(pets: [Pet]) { bar }";
+        let text = "field Query.Foo(pets: Pet) { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3724,9 +2875,7 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Variable, "pets"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "["),
                 (IsographSemanticToken::GraphQLTypeName, "Pet"),
-                (IsographSemanticToken::GraphQLTypeName, "]"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "bar"),
@@ -3734,40 +2883,12 @@ mod tests {
             ],
         );
         match parse.resolve((), span_of(text, "Pet")) {
-            IsographResolutionNode::EntityNameWrapper(name) => {
-                let named = match name.parent.reference() {
-                    EntityNameWrapperParent::NamedTypeAnnotation(named) => named,
-                    parent => panic!("expected a named type annotation, got {parent:?}"),
-                };
-                let inner_union = match named.parent.reference() {
-                    TypeAnnotationParent::Union(union) => union.as_ref(),
-                    parent => panic!("expected Union around Named, got {parent:?}"),
-                };
-                assert!(matches!(
-                    inner_union.inner.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(inner_union.inner.0[1].location, None);
-                let list = match inner_union.parent.reference() {
-                    TypeAnnotationParent::List(list) => list.as_ref(),
-                    parent => panic!("expected a list parent, got {parent:?}"),
-                };
-                let outer_union = match list.parent.reference() {
-                    TypeAnnotationParent::Union(union) => union.as_ref(),
-                    parent => panic!("expected Union around List, got {parent:?}"),
-                };
-                assert!(matches!(
-                    outer_union.inner.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(outer_union.inner.0[1].location, None);
-                match outer_union.parent.reference() {
-                    TypeAnnotationParent::Variable(variable) => {
-                        assert_eq!(variable.inner.name.location, span_of(text, "pets"));
-                    }
-                    parent => panic!("expected the declared variable, got {parent:?}"),
+            IsographResolutionNode::EntityNameWrapper(name) => match name.parent {
+                EntityNameWrapperParent::VariableDeclaration(variable) => {
+                    assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                 }
-            }
+                parent => panic!("expected the declared variable, got {parent:?}"),
+            },
             node => panic!("expected the type name leaf, got {node:?}"),
         }
         match parse.resolve((), span_of(text, "pets")) {
@@ -3782,9 +2903,9 @@ mod tests {
     }
 
     #[test]
-    fn a_bang_resolves_to_the_variable_declaration() {
-        let text = "field Query.Foo(id: ID!) { bar }";
-        let (parse, _) = parsed(
+    fn a_non_null_or_list_type_is_a_parse_error() {
+        let text = "field Query.Foo(a: Int!, b: [Int]) { bar }";
+        let (parse, errors) = parsed(
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
@@ -3792,22 +2913,38 @@ mod tests {
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::FieldName, "Foo"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (IsographSemanticToken::Variable, "a"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
-                (IsographSemanticToken::Exclamation, "!"),
+                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (IsographSemanticToken::Error, "!"),
+                (IsographSemanticToken::Variable, "b"),
+                (IsographSemanticToken::Colon, ":"),
+                (IsographSemanticToken::Bracket, "["),
+                (IsographSemanticToken::Content, "Int"),
+                (IsographSemanticToken::Bracket, "]"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::FieldName, "bar"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        match parse.resolve((), span_of(text, "!")) {
-            IsographResolutionNode::VariableDeclaration(declaration) => {
-                assert_eq!(declaration.inner.name.location, span_of(text, "id"));
-            }
-            node => panic!("expected the variable declaration, got {node:?}"),
-        }
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| (error.item.to_string(), error.location))
+                .collect::<Vec<_>>(),
+            vec![
+                (
+                    "Expected a comma, a line break, or ')', found error.".to_owned(),
+                    span_of(text, "!")
+                ),
+                (
+                    "Expected an entity name, like 'Int', found a group opened by '['.".to_owned(),
+                    span_of(text, "[Int]")
+                ),
+            ]
+        );
+        assert!(as_selectable(parse.reference()).selection_set.is_some());
     }
 
     #[test]
@@ -3896,7 +3033,7 @@ mod tests {
 
     #[test]
     fn a_full_header_includes_directives() {
-        let text = "field Pet.Owner(limit: Int) to Person! @updatable \"the owner\" { name }";
+        let text = "field Pet.Owner(limit: Int) to Person @updatable \"the owner\" { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3911,7 +3048,6 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Keyword, "to"),
                 (IsographSemanticToken::GraphQLTypeName, "Person"),
-                (IsographSemanticToken::Exclamation, "!"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
                 (IsographSemanticToken::Description, "\"the owner\""),
@@ -4064,7 +3200,7 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a variable declaration, like 'id: ID!', found error.".to_owned(),
+                "Expected a variable declaration, like 'id: ID', found error.".to_owned(),
                 span_of(text, "$")
             )
                 .wrap_vec()
@@ -4225,29 +3361,13 @@ mod tests {
             as_selectable(parse.reference()).name.location,
             span_of(text, "Foo")
         );
-        match as_selectable(parse.reference())
-            .target_type
-            .as_ref()
-            .expect("the fixture writes a target")
-            .item
-            .reference()
-        {
-            TypeAnnotation::Union(union) => {
-                assert_eq!(union.0.len(), 2);
-                match union.0[0].item.reference() {
-                    UnionVariant::Named(named) => {
-                        assert_eq!(named.name.item, EntityNameWrapper("to".intern().to()));
-                    }
-                    variant => panic!("expected Named, got {variant:?}"),
-                }
-                assert!(matches!(
-                    union.0[1].item,
-                    UnionVariant::Null(NullTypeAnnotation)
-                ));
-                assert_eq!(union.0[1].location, None);
-            }
-            annotation => panic!("expected Union, got {annotation:?}"),
-        }
+        assert_eq!(
+            as_selectable(parse.reference())
+                .target_type
+                .as_ref()
+                .map(|target| target.item),
+            EntityNameWrapper("to".intern().to()).wrap_some()
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ import { log } from '../../log';
 import type { SelectProps } from '../component';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(number: Int!) {
+  field Root.LineagePage(number: Int) {
     president(number) {
       TabTitle
       Lineage

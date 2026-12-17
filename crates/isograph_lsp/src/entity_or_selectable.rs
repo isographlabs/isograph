@@ -89,9 +89,6 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
-        | IsographResolutionNode::NamedTypeAnnotation(_)
-        | IsographResolutionNode::ListTypeAnnotation(_)
-        | IsographResolutionNode::UnionTypeAnnotation(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
@@ -131,7 +128,7 @@ mod tests {
             parent_entity: "Pet".intern().to(),
             description: None,
             definition: selectable_definition,
-            kind: SelectableKind::To("User".intern().to::<EntityName>().wrap_ok()),
+            kind: SelectableKind::To("User".intern().to::<EntityName>()),
         });
         assert_eq!(entity.definition(), entity_definition);
         assert_eq!(selectable.definition(), selectable_definition);

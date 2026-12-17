@@ -1934,7 +1934,7 @@ mod tests {
         assert_eq!(hover_on_disk(&text, 0, column(&text, ") iso")), None);
     }
 
-    const DECLARED: &str = "iso(`field Pet.x(id: ID!) { id }`)";
+    const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
     const ENTRYPOINT_QUERY_X: &str = "iso(`entrypoint Query.X`)";
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";

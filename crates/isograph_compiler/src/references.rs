@@ -1,8 +1,7 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
-    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, ListTypeAnnotation,
-    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, UnionVariant,
-    items_that_parsed,
+    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, Selection,
+    SelectionSet, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -79,9 +78,9 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// In `field E.x(v: T) to U { .. }`, returns `E`, every entity in `T` and `U`,
-/// and then the references in the selections. The selections are walked only
-/// when `E` resolves.
+/// In `field E.x(v: T) to U { .. }`, returns `E`, `T`, `U`, and then the
+/// references in the selections. The selections are walked only when `E`
+/// resolves.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -91,11 +90,8 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .flat_map(|variable| type_annotation_references(variable.item.type_.item.reference()));
-    let target = declaration
-        .target_type
-        .iter()
-        .flat_map(|target| type_annotation_references(target.item.reference()));
+        .map(|variable| entity_reference(variable.item.type_));
+    let target = declaration.target_type.map(entity_reference);
     let selections = declaration
         .selection_set
         .iter()
@@ -111,29 +107,6 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .chain(variables)
         .chain(target)
         .chain(selections)
-        .boxed()
-}
-
-fn type_annotation_references(annotation: &TypeAnnotation) -> ReferenceIter<'_> {
-    match annotation {
-        TypeAnnotation::Named(named) => std::iter::once(entity_reference(named.name)).boxed(),
-        TypeAnnotation::List(list) => list_type_annotation_references(list),
-        TypeAnnotation::Union(union) => union
-            .0
-            .iter()
-            .flat_map(|variant| match variant.item.reference() {
-                UnionVariant::Named(named) => std::iter::once(entity_reference(named.name)).boxed(),
-                UnionVariant::List(list) => list_type_annotation_references(list),
-                UnionVariant::Null(_) => std::iter::empty().boxed(),
-            })
-            .boxed(),
-    }
-}
-
-fn list_type_annotation_references(list: &ListTypeAnnotation) -> ReferenceIter<'_> {
-    list.inner
-        .iter()
-        .flat_map(|inner| type_annotation_references(inner.item.reference()))
         .boxed()
 }
 
@@ -258,8 +231,8 @@ mod tests {
     #[test]
     fn entity_names_outside_declarations_are_entity_references() {
         let contents = "iso(`entity Pet`) iso(`entrypoint Query.Home`) \
-                        iso(`field Pet.x(id: ID, ids: [Key!]) to [Owner]`) \
-                        iso(`field Pet.y to Pet!`) iso(`field Pet.z to [Pet!]!`)";
+                        iso(`field Pet.x(id: ID, ids: Key) to Owner`) \
+                        iso(`field Pet.y to Pet`) iso(`field Pet.z to Pet`)";
         assert_eq!(
             references_beside(&[], contents),
             vec![

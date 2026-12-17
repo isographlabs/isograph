@@ -47,7 +47,6 @@ pub enum Expectation {
     ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
-    EndOfType,
 }
 
 impl fmt::Display for Expectation {
@@ -69,12 +68,11 @@ impl fmt::Display for Expectation {
             ),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::VariableDeclaration => {
-                write!(f, "a variable declaration, like 'id: ID!'")
+                write!(f, "a variable declaration, like 'id: ID'")
             }
             Expectation::TypeAnnotation => {
-                write!(f, "a type, like 'String', 'String!', or '[String]'")
+                write!(f, "an entity name, like 'Int'")
             }
-            Expectation::EndOfType => write!(f, "the end of the type"),
         }
     }
 }
@@ -187,13 +185,12 @@ mod tests {
         );
         assert_eq!(
             Expectation::VariableDeclaration.to_string(),
-            "a variable declaration, like 'id: ID!'",
+            "a variable declaration, like 'id: ID'",
         );
         assert_eq!(
             Expectation::TypeAnnotation.to_string(),
-            "a type, like 'String', 'String!', or '[String]'",
+            "an entity name, like 'Int'",
         );
-        assert_eq!(Expectation::EndOfType.to_string(), "the end of the type");
         assert_eq!(
             Expectation::Separator(BracketKind::Brace).to_string(),
             "a comma, a line break, or '}'",

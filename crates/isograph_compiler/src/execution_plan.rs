@@ -17,9 +17,6 @@ use crate::field_declaration::{
 };
 use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
 use crate::validation::{ArgumentCountError, SelectableKey};
-use crate::variable_type::{
-    NonNullVariableType, VariableType, print_variable_type, variable_type_satisfies,
-};
 use crate::{
     ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
 };
@@ -168,7 +165,7 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
                 (
                     definition.name,
                     Received {
-                        type_: definition.type_.reference(),
+                        type_: definition.type_,
                         value,
                     },
                 )
@@ -200,16 +197,14 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`{field}` passes the variable `{variable}`, of type `{}`, to `{selected}` at a position of type `{}`.",
-    print_variable_type(.variable_type),
-    print_variable_type(.expected)
+    "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
 )]
 struct VariableTypeMismatch {
     field: SelectableKey,
     variable: VariableName,
-    variable_type: VariableType,
+    variable_type: EntityName,
     selected: SelectableKey,
-    expected: VariableType,
+    expected: EntityName,
 }
 
 enum ComposeError {
@@ -229,7 +224,7 @@ struct Composition<'a, TProfile: CompilationProfile> {
 }
 
 struct Received<'a> {
-    type_: &'a VariableType,
+    type_: EntityName,
     value: &'a ArgumentValue<PlanVariable>,
 }
 
@@ -358,10 +353,10 @@ struct Callee<'a> {
 
 impl<'a> Callee<'a> {
     /// `None` when the field declares no argument at `position`.
-    fn expected(self, position: usize) -> Option<Expected<'a>> {
+    fn expected(self, position: usize) -> Option<Expected> {
         Expected {
             selected: self.selected,
-            type_: self.definitions.get(position)?.type_.reference(),
+            type_: self.definitions.get(position)?.type_,
         }
         .wrap_some()
     }
@@ -370,15 +365,15 @@ impl<'a> Callee<'a> {
 /// The type of the position that a value fills in the arguments of a
 /// selection of `selected`.
 #[derive(Clone, Copy)]
-struct Expected<'a> {
+struct Expected {
     selected: SelectableKey,
-    type_: &'a VariableType,
+    type_: EntityName,
 }
 
 fn compose_value<TProfile: CompilationProfile>(
     composition: &Composition<'_, TProfile>,
     value: &ArgumentValue<VariableName>,
-    expected: Option<Expected<'_>>,
+    expected: Option<Expected>,
 ) -> Result<ArgumentValue<PlanVariable>, ComposeError> {
     match value {
         ArgumentValue::Variable(name) => {
@@ -387,15 +382,15 @@ fn compose_value<TProfile: CompilationProfile>(
                 .get(name)
                 .ok_or(ComposeError::UndeclaredVariable(name.dereference()))?;
             if let Some(expected) = expected
-                && !variable_type_satisfies(received.type_, expected.type_)
+                && received.type_ != expected.type_
             {
                 return ComposeError::VariableTypeMismatch(
                     VariableTypeMismatch {
                         field: composition.field,
                         variable: name.dereference(),
-                        variable_type: received.type_.clone(),
+                        variable_type: received.type_,
                         selected: expected.selected,
-                        expected: expected.type_.clone(),
+                        expected: expected.type_,
                     }
                     .boxed(),
                 )
@@ -415,24 +410,12 @@ fn compose_value<TProfile: CompilationProfile>(
                 })
                 .collect::<Result<BTreeMap<_, _>, _>>()?,
         ),
-        ArgumentValue::List(items) => {
-            let item_expected = expected.and_then(|expected| match expected.type_ {
-                VariableType::NonNull(NonNullVariableType::List(item_type))
-                | VariableType::Nullable(NonNullVariableType::List(item_type)) => Expected {
-                    selected: expected.selected,
-                    type_: item_type,
-                }
-                .wrap_some(),
-                VariableType::NonNull(NonNullVariableType::Named(_))
-                | VariableType::Nullable(NonNullVariableType::Named(_)) => None,
-            });
-            ArgumentValue::List(
-                items
-                    .iter()
-                    .map(|item| compose_value(composition, item, item_expected))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
-        }
+        ArgumentValue::List(items) => ArgumentValue::List(
+            items
+                .iter()
+                .map(|item| compose_value(composition, item, None))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
     }
     .wrap_ok()
 }
@@ -532,9 +515,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
         .dereference()
     {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(
-            target.map_err(|error| Diagnostic::new(error.to_string(), None))?,
-        ),
+        SelectableKind::To(target) => DeclaredFieldTarget::To(target),
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?
@@ -1676,7 +1657,7 @@ mod tests {
     #[test]
     fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID!) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1692,7 +1673,7 @@ mod tests {
     #[test]
     fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.leaf(c: Int!)`) iso(`field Query.Inner(b: Int!) { leaf(b) }`) iso(`field Query.Outer(a: Int!) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
+            "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Inner(b: Int) { leaf(b) }`) iso(`field Query.Outer(a: Int) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1708,7 +1689,7 @@ mod tests {
 
     #[test]
     fn the_field_of_an_entrypoint_receives_each_argument_of_the_entrypoint_at_its_position() {
-        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Int!, b: Int!)`)")
+        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Int, b: Int)`)")
             .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
@@ -1726,7 +1707,7 @@ mod tests {
     #[test]
     fn two_objects_with_the_same_entries_in_another_order_are_one_step() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter!) to User`) iso(`field Query.Page { a: user({ x: 1, y: 2 }), b: user({ y: 2, x: 1 }) }`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user({ x: 1, y: 2 }), b: user({ y: 2, x: 1 }) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1739,7 +1720,7 @@ mod tests {
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID!) to User`) iso(`field Query.Page { user(missing) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)",
             ),
             message("`Query.Page` uses the variable `missing`, which it does not declare.")
                 .wrap_err()
@@ -1749,7 +1730,7 @@ mod tests {
     fn plan_with_outer_argument(type_: &str) -> DiagnosticResult<ExecutionPlan> {
         page_plan(
             format!(
-                "iso(`entity Query`) iso(`field Query.leaf(c: Int!)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
+                "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
             )
             .as_str(),
         )
@@ -1758,27 +1739,20 @@ mod tests {
     #[test]
     fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
         assert_eq!(
-            plan_with_outer_argument("Int"),
+            plan_with_outer_argument("String"),
             message(
-                "`Query.Outer` passes the variable `a`, of type `Int`, to `Query.leaf` at a position of type `Int!`."
+                "`Query.Outer` passes the variable `a`, of type `String`, to `Query.leaf` at a position of type `Int`."
             )
             .wrap_err()
         );
-        assert_eq!(
-            plan_with_outer_argument("String!"),
-            message(
-                "`Query.Outer` passes the variable `a`, of type `String!`, to `Query.leaf` at a position of type `Int!`."
-            )
-            .wrap_err()
-        );
-        assert!(plan_with_outer_argument("Int!").is_ok());
+        assert!(plan_with_outer_argument("Int").is_ok());
     }
 
     #[test]
     fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID!) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
             ),
             message("An argument definition of `Query.user` did not parse.").wrap_err()
         );
@@ -1793,7 +1767,7 @@ mod tests {
     #[test]
     fn a_field_that_selects_itself_with_its_own_argument_has_one_record_plan_key() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(path: Path!) { children { Tree(path) } }`)"),
+            tree_keys("iso(`field Node.Tree(path: Path) { children { Tree(path) } }`)"),
             Ok(1)
         );
     }
@@ -1801,7 +1775,7 @@ mod tests {
     #[test]
     fn a_field_that_selects_itself_with_its_argument_inside_a_list_is_an_error() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(path: Path!) { children { Tree([path]) } }`)"),
+            tree_keys("iso(`field Node.Tree(path: Path) { children { Tree([path]) } }`)"),
             message(
                 "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list or an object."
             )
@@ -1813,7 +1787,7 @@ mod tests {
     fn a_field_that_reaches_itself_through_another_field_with_a_larger_argument_is_an_error() {
         assert_eq!(
             tree_keys(
-                "iso(`field Node.Tree(path: Path!) { children { Branch({ parent: path }) } }`) iso(`field Node.Branch(path: Path!) { Tree(path) }`)"
+                "iso(`field Node.Tree(path: Path) { children { Branch({ parent: path }) } }`) iso(`field Node.Branch(path: Path) { Tree(path) }`)"
             ),
             message(
                 "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Branch` with `path` inside a list or an object, which selects `Node.Tree`."

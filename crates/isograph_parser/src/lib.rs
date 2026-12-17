@@ -62,17 +62,14 @@ pub use selections::{
 pub use semantic_token::IsographSemanticToken;
 pub(crate) use semantic_token::leftover_token;
 pub use variables::{
-    ListTypeAnnotation, ListTypeAnnotationPath, NamedTypeAnnotation, NamedTypeAnnotationPath,
-    NullTypeAnnotation, NullTypeAnnotationPath, TypeAnnotation, TypeAnnotationParent,
-    UnionTypeAnnotation, UnionTypeAnnotationPath, UnionVariant, VariableDeclaration,
-    VariableDeclarationList, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath,
+    VariableDeclaration, VariableDeclarationList, VariableDeclarationListPath,
+    VariableDeclarationPath, VariableDeclarationSlotPath,
 };
 
 pub(crate) use arguments::{consume_argument_list, parse_name_colon, require_interned_identifier};
 #[cfg(test)]
 pub(crate) use chunk::chunk_level;
-pub(crate) use chunk::{chunk, parse_one_chunk, parse_stream, record_leftover_chunk};
+pub(crate) use chunk::{chunk, parse_stream};
 pub(crate) use directives::consume_directives;
 pub(crate) use matched_brackets::{BracketItem, Bracketed, MatchedBrackets, match_brackets};
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};

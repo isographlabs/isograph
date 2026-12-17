@@ -51,8 +51,6 @@ impl Formatted {
             .expect("only Comma is recorded with location None");
         let lexeme = &text[span.as_usize_range()];
         let role = token.item;
-        // The `[` of a list type has the role `GraphQLTypeName`, so
-        // `list_indent` returns `Neither` for it.
         let list = list_indent(role, lexeme);
         // A closing bracket gets the indent of the line that holds its opening
         // bracket, as in `foo: {\n}`.
@@ -224,14 +222,6 @@ mod tests {
         assert_eq!(
             formatted("field Query.x { foo([1, 2]) }"),
             "\n  field Query.x {\n    foo(\n      [\n        1,\n        2,\n      ],\n    ),\n  }\n"
-        );
-    }
-
-    #[test]
-    fn type_list_stays_glued() {
-        assert_eq!(
-            formatted("field Query.x(y: [Foo!]) { id }"),
-            "\n  field Query.x(\n    y: [Foo!],\n  ) {\n    id,\n  }\n"
         );
     }
 

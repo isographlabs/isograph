@@ -2,16 +2,14 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    NonNullVariableType, SelectableKey, VariableType, field_argument_definitions,
+    SelectableKey, field_argument_definitions,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use swc_ecma_ast::EsReserved;
 
 use crate::imports::ModuleImports;
-use crate::module::{
-    TupleMember, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
-};
+use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
 use crate::names::{PARAMETERS_TYPE, artifact_path, parameters_type_name};
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -68,7 +66,7 @@ where
             }
             TupleMember {
                 label: name.to_owned(),
-                type_: argument_type(definition.type_.reference(), &mut imports),
+                type_: imports.entity_type(definition.type_),
             }
             .wrap_ok()
         })
@@ -85,28 +83,4 @@ where
         items,
     }
     .wrap_ok()
-}
-
-/// `typeof <E>__entity` for a named type, `ReadonlyArray<...>` for a list,
-/// and `... | null` for a nullable type.
-fn argument_type(variable_type: &VariableType, imports: &mut ModuleImports) -> TypeScriptType {
-    match variable_type {
-        VariableType::NonNull(non_null) => non_null_argument_type(non_null, imports),
-        VariableType::Nullable(non_null) => TypeScriptType::Union(vec![
-            non_null_argument_type(non_null, imports),
-            TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        ]),
-    }
-}
-
-fn non_null_argument_type(
-    variable_type: &NonNullVariableType,
-    imports: &mut ModuleImports,
-) -> TypeScriptType {
-    match variable_type {
-        NonNullVariableType::Named(entity) => imports.entity_type(entity.dereference()),
-        NonNullVariableType::List(inner) => {
-            TypeScriptType::generic("ReadonlyArray", argument_type(inner, imports).wrap_vec())
-        }
-    }
 }

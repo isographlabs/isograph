@@ -13,8 +13,6 @@ mod selectable_for_path;
 #[cfg(test)]
 mod test_profile;
 mod validation;
-mod variable_type;
-mod wrapper;
 
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
@@ -60,7 +58,6 @@ pub use selectable_for_path::{
 pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
     MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, UnparsedTargetTypeError,
-    ValidationError, iso_literal_validation_errors_in_file,
+    TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, ValidationError,
+    iso_literal_validation_errors_in_file,
 };
-pub use variable_type::{NonNullVariableType, VariableType};

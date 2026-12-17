@@ -20,7 +20,6 @@ use crate::validation::{
     DuplicateAliasError, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
-use crate::variable_type::{VariableType, variable_type};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,13 +113,13 @@ pub struct PlanVariable(pub usize);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: VariableType,
+    pub type_: EntityName,
 }
 
 /// Returns the argument definitions of `field entity.selectable` in the
 /// order of the declaration. `Err` when the field is not defined exactly
-/// once, when a definition or its type did not parse, or when two
-/// definitions have one name.
+/// once, when a definition did not parse, or when two definitions have one
+/// name.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -150,20 +149,11 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
             )
         })?
         .into_iter()
-        .map(|definition| {
-            let name = definition.item.name.item.0;
-            ArgumentDefinition {
-                name,
-                type_: variable_type(definition.item.type_.reference()).ok_or_else(|| {
-                    Diagnostic::new(
-                        format!("The type of the argument `{name}` of `{key}` did not parse."),
-                        None,
-                    )
-                })?,
-            }
-            .wrap_ok::<Diagnostic>()
+        .map(|definition| ArgumentDefinition {
+            name: definition.item.name.item.0,
+            type_: definition.item.type_.item.0,
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     definitions
         .iter()
         .try_fold(BTreeMap::new(), |mut seen, definition| {
@@ -329,7 +319,6 @@ mod tests {
     };
     use crate::test_profile::{DEMO, TestProfile};
     use crate::validation::SelectableKey;
-    use crate::variable_type::{NonNullVariableType, VariableType};
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
     const CLIENT: ClientId = ClientId(1);
@@ -372,26 +361,23 @@ mod tests {
 
     #[test]
     fn the_argument_definitions_of_a_field_are_in_the_order_of_its_declaration() {
-        let named = |name: &str| NonNullVariableType::Named(name.intern().to());
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int!, ids: [ID!])`)"),
+            argument_definitions_of("iso(`field Query.a(size: Int, ids: ID)`)"),
             vec![
                 ArgumentDefinition {
                     name: "size".intern().to(),
-                    type_: VariableType::NonNull(named("Int")),
+                    type_: "Int".intern().to(),
                 },
                 ArgumentDefinition {
                     name: "ids".intern().to(),
-                    type_: VariableType::Nullable(NonNullVariableType::List(
-                        VariableType::NonNull(named("ID")).boxed()
-                    )),
+                    type_: "ID".intern().to(),
                 },
             ]
             .wrap_ok()
         );
         assert_eq!(argument_definitions_of("iso(`field Query.a`)"), Ok(vec![]));
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int!, size: ID!)`)"),
+            argument_definitions_of("iso(`field Query.a(size: Int, size: ID)`)"),
             Diagnostic::new("`Query.a` declares `size` more than once.".to_owned(), None)
                 .wrap_err()
         );
