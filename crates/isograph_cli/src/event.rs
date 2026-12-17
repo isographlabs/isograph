@@ -60,6 +60,12 @@ pub struct AfterCompute {
     id: lsp_server::RequestId,
 }
 
+impl AfterCompute {
+    pub fn client(&self) -> ClientId {
+        self.client
+    }
+}
+
 impl LiveSessions {
     pub fn reply(&mut self, client: ClientId, id: lsp_server::RequestId) -> Option<BeforeCompute> {
         let session = self.0.get_mut(&client)?;

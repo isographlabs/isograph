@@ -841,7 +841,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn shutdown_is_method_not_found_and_does_not_quit() {
+    async fn shutdown_is_answered_with_null_and_does_not_quit() {
         let (port, mut event_rx) = listen_and_reply().await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
@@ -857,10 +857,8 @@ mod tests {
         let Message::Response(response) = read_message(&mut reader) else {
             panic!("a request is answered with a response");
         };
-        assert_eq!(
-            response.error.expect("an error").code,
-            ErrorCode::MethodNotFound as i32
-        );
+        assert!(response.error.is_none(), "{response:?}");
+        assert_eq!(response.result, None, "a null result decodes as None");
         write_message(&mut writer, Message::Notification(hello_world()));
         let _started = take_started(&mut event_rx).await;
         assert!(matches!(

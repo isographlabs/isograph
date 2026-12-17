@@ -109,11 +109,18 @@ fn handle_client_connection<TProfile: CompilationProfile>(
             .wrap_vec()
         }
         ClientConnectionEvent::Gone(client) => {
-            state.live_sessions.0.remove(&client);
-            state.db.remove_editor_buffers_of_client(client);
+            end_session(state, client);
             no_effects()
         }
     }
+}
+
+fn end_session<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    client: ClientId,
+) {
+    state.live_sessions.0.remove(&client);
+    state.db.remove_editor_buffers_of_client(client);
 }
 
 fn dispatch_lsp<TProfile: CompilationProfile>(
@@ -150,6 +157,11 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     let Some(after) = state.live_sessions.before_compute(before) else {
         return no_effects();
     };
+    if incoming.request.method
+        == <lsp_types::request::Shutdown as lsp_types::request::Request>::METHOD
+    {
+        return shut_down(state, after);
+    }
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
@@ -199,6 +211,20 @@ fn send_lsp_response(
         crate::effect::SendLspResponseEffect { send }.boxed(),
     )
     .wrap_vec()
+}
+
+fn shut_down<TProfile: CompilationProfile>(
+    state: &mut IsographState<TProfile>,
+    after: crate::event::AfterCompute,
+) -> Vec<IsographEffect> {
+    let client = after.client();
+    let effects = send_lsp_response(
+        &mut state.live_sessions,
+        after,
+        serde_json::Value::Null.wrap_ok(),
+    );
+    end_session(state, client);
+    effects
 }
 
 fn method_not_found(
@@ -1246,6 +1272,33 @@ mod tests {
             read(state.reference(), client_2, "src/x.ts"),
             "two".to_owned().wrap_some()
         );
+    }
+
+    #[test]
+    fn shutdown_drops_the_clients_buffers_and_its_diagnostics() {
+        let mut state = with_disk_x();
+        let (client_1, rx_1) = diagnostics_client(&mut state);
+        let (client_2, _rx_2) = diagnostics_client(&mut state);
+        let one = TestClient {
+            client: client_1,
+            rx: rx_1,
+        };
+        let armed = handle(&mut state, did_open(one.client, X_URI, BROKEN));
+        published(fire(&mut state, armed), one.rx.reference());
+        let result = request_result(
+            &mut state,
+            one.reference(),
+            lsp_types::request::Shutdown::METHOD,
+            serde_json::Value::Null,
+        );
+        assert_eq!(result, serde_json::Value::Null);
+        assert_eq!(
+            read(state.reference(), one.client, "src/x.ts"),
+            "disk".to_owned().wrap_some()
+        );
+        let armed = handle(&mut state, did_open(client_2, X_URI, BROKEN));
+        let effects = fire(&mut state, armed);
+        assert!(published(effects, one.rx.reference()).is_empty());
     }
 
     #[test]
