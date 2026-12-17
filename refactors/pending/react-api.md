@@ -19,38 +19,53 @@ A claim about React or about React Router carries a link when the documentation 
 The generated file of an entrypoint exports a function. That function is everything an application has.
 
 ```ts
-// from demos/presidents/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts
-export default (record: typeof Presidency__entity) =>
-  executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<
-    Presidency__GalleryPage__output_type
+// from demos/presidents/src/__isograph/Root/fields/GalleryPage/entrypoint.ts
+export default (
+  record: typeof Root__entity,
+  ...parameters: Root__GalleryPage__parameters
+) =>
+  executeEntrypoint(executionPlan(), parameters, record) as ItemCleanupPair<
+    Root__GalleryPage__output_type
   >;
 ```
 
-The demo calls it in an effect and keeps the value in component state.
+The demo calls it outside React and keeps the pair in component state. `load` calls the entrypoint of a route (`demos/presidents/src/application/App.tsx:40-49`). The entrypoint of the first address is executed when the module is evaluated, and the entrypoint of every later address in the `hashchange` listener, before the listener sets state. An effect calls the cleanup of the pair before.
 
 ```tsx
 // from demos/presidents/src/application/App.tsx
-  const [showing, setShowing] = useState(initiallyShowing);
-  const [constructed, setConstructed] = useState<ConstructedPage | null>(null);
+function loadAddress(): LoadedRoute {
+  const route = routeOf(window.location.hash);
+  log('navigating', describe(route));
+  return load(route);
+}
+
+const initiallyLoaded = loadAddress();
+
+export function App() {
+  const [loaded, setLoaded] = useState(initiallyLoaded);
+
+  // When the next route replaces this one, the cleanup destroys every field
+  // that this route's entrypoint constructed and cancels each request still
+  // in flight.
+  useEffect(() => loaded.entrypoint[1], [loaded]);
 
   useEffect(() => {
-    const [Page, cleanup] = constructPage[showing.view](showing.number);
-    setConstructed({ showing, Page });
-    return cleanup;
-  }, [showing]);
+    const onHashChange = (): void => setLoaded(loadAddress());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   ...
-  const Page = constructed?.showing === showing ? constructed.Page : null;
+  const [Page] = loaded.entrypoint;
 ```
 
-Three properties of that code are the reason for this doc.
+The render in which the route changes has the page, and the new execution starts before the cleanup of the old one runs, because the execution happens before React renders. These properties of that code are the reason for this doc. Question 1 for the owner asks whether they still are.
 
-- The render in which `showing` changes has no page (`demos/presidents/src/application/App.tsx:77-79`). The page arrives in a second render.
-- `React.StrictMode` runs every effect, its cleanup and the effect again on mount ([React docs](https://react.dev/reference/react/StrictMode)), so the entrypoint would be executed twice. The demo turns Strict Mode off for that reason (`demos/presidents/src/main.tsx:9-12`).
-- Every application has to write the effect, the state and the comparison of `constructed.showing` with `showing`.
+- `React.StrictMode` runs every effect's cleanup once after mounting ([React docs](https://react.dev/reference/react/StrictMode)), so the effect would destroy the execution of the route on show while its page stays on screen. The demo turns Strict Mode off for that reason (`demos/presidents/src/main.tsx:9-11`).
+- Every application writes the state that holds the route with its pair, the type of that state (`LoadedRoute`, `demos/presidents/src/application/App.tsx:24-38`), the effect that calls the cleanup, and the execution of the first value outside React.
 
 `@isograph/disposable-types` exports `ParentCache` and `CacheItem` (`libs/isograph-disposable-types/src/index.ts:30-31`). Nothing in i2 reads them.
 
-No field in the repository declares an argument yet. [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) gives the generated function its final shape, `(record, ...parameters)`, in which `parameters` has the field's tuple type. That doc plans to turn the demo's pages into fields that take the president's number as an argument, so that the demo calls `loadGalleryPage(null, number)`. This doc is written against the demo as it is now, in which the number is the record of a `Presidency`. The hooks take the generated function of either shape without a change (section 8).
+The demo's pages are fields on `Root`, whose backing type is `null` (`demos/presidents/src/data-layer/entities.ts:3`). `Root.GalleryPage` and `Root.LineagePage` declare the argument `number`, so their entrypoints take the record `null` and then the number. `Root.MountRushmorePage` declares no argument, so its entrypoint takes the record alone.
 
 ## What the application writes
 
@@ -67,88 +82,68 @@ createRoot(container).render(
 );
 ```
 
-A component passes the entrypoint and the entrypoint's parameters to `useLazyReference`. The hook returns the value. The first parameter is the record.
+A component passes the entrypoint and the entrypoint's parameters to `useLazyReference`. The hook returns the value. The first parameter is the record, and the arguments follow it.
 
 ```tsx
 // from src/GalleryRoute.tsx, a file of an application
-// `GalleryPage` is a field on Presidency, and a Presidency record is a
-// number. The record is the value after the entrypoint.
-export function GalleryRoute({ selected, onSelect }: PageProps) {
+// `GalleryPage` is a field on Root that declares the argument `number`. The
+// Root record is null, and the argument follows it.
+export function GalleryRoute({
+  number,
+  onSelect,
+}: { readonly number: number } & SelectProps) {
   const GalleryPage = useLazyReference(
-    iso(`entrypoint Presidency.GalleryPage`),
-    selected,
+    iso(`entrypoint Root.GalleryPage`),
+    null,
+    number,
   );
-  return <GalleryPage selected={selected} onSelect={onSelect} />;
+  return <GalleryPage onSelect={onSelect} />;
 }
 
-// `MountRushmorePage` is a field on Query, and the Query record is null.
-export function MountRushmoreRoute({ selected, onSelect }: PageProps) {
+// `MountRushmorePage` declares no argument.
+export function MountRushmoreRoute({ onSelect }: SelectProps) {
   const MountRushmorePage = useLazyReference(
-    iso(`entrypoint Query.MountRushmorePage`),
+    iso(`entrypoint Root.MountRushmorePage`),
     null,
   );
-  return <MountRushmorePage selected={selected} onSelect={onSelect} />;
+  return <MountRushmorePage onSelect={onSelect} />;
 }
 ```
 
-The two components above compile against the demo's generated files as they are today. The demo's own `App` keeps its table of one function per view and passes a function of that table to the hook (section "The demo").
+The two components above compile against the demo's generated files. The demo's own `App` passes its function `load` and the route to the hook (section "The demo").
 
-The snippets from here to the heading "From a route" compile against stand-ins for generated files that the compiler does not write yet, because no field in the repository declares an argument. A stand-in entrypoint has the type that [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) states: the record, then a rest parameter with the field's tuple type.
-
-The field `Query.GalleryPage(number: Int!)` declares one argument. The argument follows the record.
-
-```tsx
-// from src/GalleryRoute.tsx, a file of an application
-export function GalleryRoute({ selected, onSelect }: PageProps) {
-  const GalleryPage = useLazyReference(
-    iso(`entrypoint Query.GalleryPage`),
-    null,
-    selected,
-  );
-  return <GalleryPage selected={selected} onSelect={onSelect} />;
-}
-```
-
-The value has the type that the field returns. It does not have to be a component.
+The value has the type that the field returns. It does not have to be a component. `Root.presidentCount` here and `Root.SearchPage` below are not fields of the demo. The snippets that use them compile against stand-ins with the type that the compiler writes for such a field: the record, then a rest parameter with the field's tuple type.
 
 ```tsx
 // from src/PresidentCount.tsx, a file of an application
 export function PresidentCount() {
-  const count = useLazyReference(iso(`entrypoint Query.presidentCount`), null);
+  const count = useLazyReference(iso(`entrypoint Root.presidentCount`), null);
   return <p>{count ?? 'unknown'}</p>;
 }
 ```
 
-TypeScript rejects a missing record, a missing argument, an extra argument, an argument of the wrong type, a record of the wrong entity and an object-literal argument with a property that the parameter's type does not have.
+TypeScript rejects a missing record, a missing argument, an extra argument, an argument of the wrong type, a record of the wrong entity and an object-literal argument with a property that the parameter's type does not have. Every call but the last compiles against the demo's generated files.
 
 ```tsx
 // from src/TypeErrors.tsx, a file of an application
   // @ts-expect-error The argument is missing.
-  useLazyReference(iso(`entrypoint Query.GalleryPage`), null);
+  useLazyReference(iso(`entrypoint Root.GalleryPage`), null);
   // @ts-expect-error The argument has the wrong type.
-  useLazyReference(iso(`entrypoint Query.GalleryPage`), null, 'three');
+  useLazyReference(iso(`entrypoint Root.GalleryPage`), null, 'three');
   // @ts-expect-error There is one argument too many.
-  useLazyReference(iso(`entrypoint Query.GalleryPage`), null, 3, 4);
-  // @ts-expect-error The record is not a Query record.
-  useLazyReference(iso(`entrypoint Query.GalleryPage`), 3, 3);
-  useLazyReference(iso(`entrypoint Query.SearchPage`), null, {
+  useLazyReference(iso(`entrypoint Root.GalleryPage`), null, 3, 4);
+  // @ts-expect-error The record is not a Root record.
+  useLazyReference(iso(`entrypoint Root.GalleryPage`), 3, 3);
+  // @ts-expect-error The record is not a Root record.
+  useLazyReference(iso(`entrypoint Root.MountRushmorePage`), 3);
+  // @ts-expect-error The record is missing.
+  useLazyReference(iso(`entrypoint Root.MountRushmorePage`));
+  useLazyReference(iso(`entrypoint Root.SearchPage`), null, {
     party: 'Whig',
     century: 19,
     // @ts-expect-error Filter has no property `extra`.
     extra: 1,
   });
-```
-
-These three compile against the demo's generated files as they are today.
-
-```tsx
-// from src/TypeErrors.tsx, a file of an application
-  // @ts-expect-error The record is not a Presidency record.
-  useLazyReference(iso(`entrypoint Presidency.GalleryPage`), null);
-  // @ts-expect-error The record is not a Query record.
-  useLazyReference(iso(`entrypoint Query.MountRushmorePage`), 3);
-  // @ts-expect-error The record is missing.
-  useLazyReference(iso(`entrypoint Presidency.GalleryPage`));
 ```
 
 `useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the same parameters as the entrypoint, the record first. The demo's new field `President.LineageButton` is the example (section "The demo" has the file).
@@ -176,7 +171,7 @@ These three compile against the demo's generated files as they are today.
 
 ### From a route
 
-A route's parameter becomes a parameter of the entrypoint. The API names no router. React Router's data router is the example here, and section 12 states which properties of the API the example relies on. The snippets compile against the types of `react-router` 7.18.7 and the stand-in for `entrypoint Query.GalleryPage`.
+A route's parameter becomes a parameter of the entrypoint. The API names no router. React Router's data router is the example here, and section 12 states which properties of the API the example relies on. The snippets compile against the types of `react-router` 7.18.7 and the demo's `entrypoint Root.GalleryPage`.
 
 The route's component calls the hook with the number from the URL. React Router keeps the component mounted while only the parameter changes (tested), and the hook executes the entrypoint for the new number and destroys the execution of the old number.
 
@@ -189,16 +184,11 @@ function GalleryRoute() {
   const number = Number(useParams().number);
   const navigate = useNavigate();
   const GalleryPage = useLazyReference(
-    iso(`entrypoint Query.GalleryPage`),
+    iso(`entrypoint Root.GalleryPage`),
     null,
     number,
   );
-  return (
-    <GalleryPage
-      selected={number}
-      onSelect={(next) => navigate(`/gallery/${next}`)}
-    />
-  );
+  return <GalleryPage onSelect={(next) => navigate(`/gallery/${next}`)} />;
 }
 
 export const routerWithHook = createBrowserRouter([
@@ -222,7 +212,7 @@ export const environment = createIsographEnvironment();
 function galleryLoader({ params, request }: LoaderFunctionArgs): null {
   const release = loadEntrypoint(
     environment,
-    iso(`entrypoint Query.GalleryPage`),
+    iso(`entrypoint Root.GalleryPage`),
     null,
     Number(params.number),
   );
@@ -234,8 +224,9 @@ export const routerWithLoader = createBrowserRouter([
   {
     path: '/gallery/:number',
     loader: galleryLoader,
-    // Without this, a revalidation runs the loader again for the page that
-    // is on screen, and that execution is destroyed 5 seconds later.
+    // Without this, a revalidation more than 5 seconds after the navigation
+    // runs the loader again for the page that is on screen, which executes
+    // the entrypoint again and destroys that execution 5 seconds later.
     shouldRevalidate: ({ currentParams, nextParams }) =>
       currentParams.number !== nextParams.number,
     Component: GalleryRoute,
