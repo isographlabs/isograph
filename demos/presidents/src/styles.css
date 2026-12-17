@@ -168,6 +168,7 @@ button {
   justify-content: center;
   gap: 0.25rem;
   padding: 0.4rem 0;
+  border-top: 3px double var(--ink);
   border-bottom: 1px solid var(--ink);
 }
 
@@ -716,7 +717,7 @@ button {
   filter: var(--face-filter);
   mix-blend-mode: var(--face-blend);
   mask-image: radial-gradient(
-    ellipse 50% 50% at 50% 44%,
+    ellipse 46% 46% at 50% 46%,
     #000 45%,
     transparent 100%
   );
@@ -897,6 +898,9 @@ button {
 
   /* A name that wraps in a narrow flank does not change the wall's height. */
   .flank .card-name {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
     min-height: 2.4em;
   }
 
@@ -912,7 +916,8 @@ button {
 
   .faces {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding-top: 2.5rem;
+    padding-top: 5rem;
+    --frame-width: min(100%, 7.5rem);
   }
 
   .face:nth-child(n) {
@@ -953,5 +958,13 @@ button {
 
   .log-about {
     display: none;
+  }
+
+  .log-header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .log-heading {
+    font-size: 1.1rem;
   }
 }
