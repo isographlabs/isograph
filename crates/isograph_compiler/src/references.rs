@@ -337,7 +337,7 @@ mod tests {
             ("src/lost.ts", "iso(`field Pet.lost to Gone { id }`)"),
         ];
         assert_eq!(
-            references_beside(&files, contents),
+            references_beside(files.reference(), contents),
             vec![
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "plain"), "plain"),
@@ -354,7 +354,7 @@ mod tests {
         let contents = "iso(`field Pet.x { id }`)";
         assert_eq!(
             references_beside(&[("src/Pet.ts", PET), ("src/Pet2.ts", PET)], contents),
-            vec![named(entity("Pet"), "Pet")]
+            named(entity("Pet"), "Pet").wrap_vec()
         );
     }
 

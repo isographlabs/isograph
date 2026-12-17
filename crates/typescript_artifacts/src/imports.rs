@@ -40,7 +40,7 @@ enum ImportedName {
     RecordPlan(RecordPlanFile),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 pub(crate) enum RuntimeTypeName {
     CheckedConstructedField,
     ConstructedOnRecord,
@@ -53,24 +53,6 @@ pub(crate) enum RuntimeTypeName {
     MatchesWhitespaceAndString,
     NestedPlan,
     SelectionName,
-}
-
-impl RuntimeTypeName {
-    fn as_str(self) -> &'static str {
-        match self {
-            RuntimeTypeName::CheckedConstructedField => "CheckedConstructedField",
-            RuntimeTypeName::ConstructedOnRecord => "ConstructedOnRecord",
-            RuntimeTypeName::DisposableIdentityWithInput => "DisposableIdentityWithInput",
-            RuntimeTypeName::DisposableIdentityWithInputTo => "DisposableIdentityWithInputTo",
-            RuntimeTypeName::Entity => "Entity",
-            RuntimeTypeName::ExecutionPlan => "ExecutionPlan",
-            RuntimeTypeName::IdentityWithInput => "IdentityWithInput",
-            RuntimeTypeName::IdentityWithInputTo => "IdentityWithInputTo",
-            RuntimeTypeName::MatchesWhitespaceAndString => "MatchesWhitespaceAndString",
-            RuntimeTypeName::NestedPlan => "NestedPlan",
-            RuntimeTypeName::SelectionName => "SelectionName",
-        }
-    }
 }
 
 impl ModuleImports {
@@ -89,7 +71,7 @@ impl ModuleImports {
     /// The reference to the type `name` that `@isograph/runtime` exports.
     pub(crate) fn runtime_type(&mut self, name: RuntimeTypeName) -> TypeScriptType {
         self.0.insert(ImportedName::RuntimeType(name));
-        TypeScriptType::reference(name.as_str())
+        TypeScriptType::reference(name.to())
     }
 
     /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
@@ -99,7 +81,7 @@ impl ModuleImports {
         args: Vec<TypeScriptType>,
     ) -> TypeScriptType {
         self.0.insert(ImportedName::RuntimeType(name));
-        TypeScriptType::generic(name.as_str(), args)
+        TypeScriptType::generic(name.to(), args)
     }
 
     /// The identifier of the default export of the `execution_plan.ts` of
@@ -298,7 +280,7 @@ where
     match name {
         ImportedName::RuntimeType(name) => named_type(
             ImportedModule::Package(RUNTIME),
-            ImportSpecifier::plain(name.as_str()),
+            ImportSpecifier::plain(name.to()),
         ),
         ImportedName::ExecuteEntrypoint => ImportedBinding {
             from: ImportedModule::Package(RUNTIME),

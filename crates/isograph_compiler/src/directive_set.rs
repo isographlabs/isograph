@@ -220,14 +220,14 @@ mod tests {
     }
 
     fn declaration_directives(directives: &str) -> IsographFieldDirectiveList {
-        field_declaration(&format!("field Query.user to User {directives}"))
+        field_declaration(format!("field Query.user to User {directives}").reference())
             .directive_set
             .expect("the fixture writes a directive list")
             .item
     }
 
     fn selection_directives(directives: &str) -> IsographFieldDirectiveList {
-        field_declaration(&format!("field Query.Foo {{ bar {directives} }}"))
+        field_declaration(format!("field Query.Foo {{ bar {directives} }}").reference())
             .selection_set
             .expect("the fixture writes a selection set")
             .item
@@ -252,8 +252,10 @@ mod tests {
         ]
         .into_iter()
         .filter(|directives| {
-            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
-                .is_ok()
+            directive_set::<SelectableDeclarationDirectiveSet>(
+                declaration_directives(directives).reference(),
+            )
+            .is_ok()
         })
         .collect::<Vec<&str>>();
         assert_eq!(accepted, Vec::<&str>::new());
@@ -261,15 +263,18 @@ mod tests {
 
     #[test]
     fn loadable_is_not_the_empty_set() {
-        assert!(directive_set::<EmptyDirectiveSet>(&selection_directives("@loadable")).is_err());
+        assert!(
+            directive_set::<EmptyDirectiveSet>(selection_directives("@loadable").reference())
+                .is_err()
+        );
     }
 
     #[test]
     fn disposable_on_a_field_declaration_is_the_disposable_set() {
         assert_eq!(
-            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(
-                "@disposable"
-            )),
+            directive_set::<SelectableDeclarationDirectiveSet>(
+                declaration_directives("@disposable").reference()
+            ),
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
                 .wrap_ok()
         );
@@ -278,9 +283,9 @@ mod tests {
     #[test]
     fn disposable_with_an_empty_argument_list_is_the_disposable_set() {
         assert_eq!(
-            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(
-                "@disposable()"
-            )),
+            directive_set::<SelectableDeclarationDirectiveSet>(
+                declaration_directives("@disposable()").reference()
+            ),
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
                 .wrap_ok()
         );
@@ -296,8 +301,10 @@ mod tests {
         ]
         .into_iter()
         .filter(|directives| {
-            directive_set::<SelectableDeclarationDirectiveSet>(&declaration_directives(directives))
-                .is_ok()
+            directive_set::<SelectableDeclarationDirectiveSet>(
+                declaration_directives(directives).reference(),
+            )
+            .is_ok()
         })
         .collect::<Vec<&str>>();
         assert_eq!(accepted, Vec::<&str>::new());

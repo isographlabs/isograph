@@ -172,7 +172,7 @@ fn entrypoint_overload(entrypoint: SelectableKey, imports: &mut ModuleImports) -
 /// `field User.bestFriendId` must come first.
 fn overload_order(a: &str, b: &str) -> Ordering {
     if a.starts_with(b) || b.starts_with(a) {
-        b.len().cmp(&a.len())
+        b.len().cmp(a.len().reference())
     } else {
         a.cmp(b)
     }

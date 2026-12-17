@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use isograph_compiler::ArtifactPath;
+use prelude::Postfix;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeScriptModule {
@@ -215,7 +216,10 @@ impl TypeScriptType {
     pub(crate) fn typeof_query(first: &str, rest: &[&str], args: Vec<TypeScriptType>) -> Self {
         Self::TypeofQuery(TypeofQuery {
             first: first.to_owned(),
-            rest: rest.iter().map(|name| (*name).to_owned()).collect(),
+            rest: rest
+                .iter()
+                .map(|name| name.dereference().to_owned())
+                .collect(),
             args,
         })
     }

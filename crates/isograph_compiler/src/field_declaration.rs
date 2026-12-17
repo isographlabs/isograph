@@ -225,7 +225,7 @@ mod tests {
         let db = db_with(&[("src/HomePage.tsx", DEMO)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("President", "name")),
-            Ok(None)
+            None.wrap_ok()
         );
     }
 
@@ -254,7 +254,7 @@ mod tests {
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
         assert_eq!(
             a.as_ref().map(|selection_set| selection_set.is_some()),
-            Ok(true)
+            true.wrap_ok()
         );
         assert_eq!(
             a,
@@ -344,7 +344,7 @@ mod tests {
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
         assert_eq!(
             a.as_ref().map(|selection_set| selection_set.is_some()),
-            Ok(true)
+            true.wrap_ok()
         );
         assert_eq!(
             a,

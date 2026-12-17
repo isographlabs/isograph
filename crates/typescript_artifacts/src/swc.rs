@@ -36,7 +36,7 @@ pub(crate) fn print(module: &TypeScriptModule) -> String {
             .collect(),
         shebang: None,
     };
-    let source_map: Lrc<SourceMap> = Lrc::default();
+    let source_map = Lrc::<SourceMap>::default();
     let mut buffer = Vec::new();
     {
         let mut writer = JsWriter::new(source_map.clone(), "\n", &mut buffer, None);
@@ -93,13 +93,13 @@ fn import(import: &Import) -> ModuleItem {
 }
 
 fn ident(name: &str) -> Ident {
-    Ident::new_no_ctxt(name.into(), DUMMY_SP)
+    Ident::new_no_ctxt(name.to(), DUMMY_SP)
 }
 
 fn string(value: &str) -> Str {
     Str {
         span: DUMMY_SP,
-        value: value.into(),
+        value: value.to(),
         raw: None,
     }
 }
@@ -218,7 +218,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                         TsQualifiedName {
                             span: DUMMY_SP,
                             left,
-                            right: IdentName::new(right.as_str().into(), DUMMY_SP),
+                            right: IdentName::new(right.as_str().to(), DUMMY_SP),
                         }
                         .boxed(),
                     )
@@ -417,7 +417,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                     PropOrSpread::Prop(
                         Prop::KeyValue(KeyValueProp {
                             key: PropName::Ident(IdentName::new(
-                                property.name.as_str().into(),
+                                property.name.as_str().to(),
                                 DUMMY_SP,
                             )),
                             value: expr(property.value.reference()),
