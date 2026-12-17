@@ -243,11 +243,11 @@ It does not split. The address types have no reader without the resolver, and th
 pub enum PlanError {
     /// An error that only the planner finds. It is shown at its address.
     #[error("{}", .0.item)]
+    #[from(skip)]
     Addressed(Box<WithAddress<AddressedPlanError>>),
     /// A declaration that the planner reads has an error, which the
     /// declaration's parse or validation reports at its own span.
     #[error("{0}")]
-    #[from]
     InvalidDeclaration(InvalidDeclarationError),
 }
 
@@ -323,7 +323,7 @@ impl From<PlanError> for Diagnostic {
 }
 ```
 
-`From<PlanError> for Diagnostic` lets `typescript_artifacts` keep `entrypoint_execution_plan(..).clone_err()?`, `nested_record_plan(..).clone_err()?` and `record_plan_keys(..).clone_err()?` in its `DiagnosticResult` functions, as `artifacts.rs` does for `InvalidArtifactPathError`. The `Diagnostic` of `generate_artifacts` keeps the same message, so the log line reads as before.
+`derive_more::From` gives `From<InvalidDeclarationError>`, so `.map_err(InvalidDeclarationError::Lookup)?` returns a `PlanError`. `Addressed` is `#[from(skip)]`, because thiserror rejects `#[from]` on a variant. `From<PlanError> for Diagnostic` lets `typescript_artifacts` keep `entrypoint_execution_plan(..).clone_err()?`, `nested_record_plan(..).clone_err()?` and `record_plan_keys(..).clone_err()?` in its `DiagnosticResult` functions, as `artifacts.rs` does for `InvalidArtifactPathError`. The `Diagnostic` of `generate_artifacts` keeps the same message, so the log line reads as before.
 
 `PlanError` is `Hash` so that `walk_plans` can hold an `IndexSet<PlanError>`. That adds `Hash` to the derives of `ArgumentCountError` (`validation.rs`), `VariableTypeMismatch` and `GrowingArgumentError` (`execution_plan.rs`).
 
@@ -564,7 +564,7 @@ fn compose_value<TProfile: CompilationProfile>(
                     steps.push(ValueStep::Entry(key.dereference()));
                     let composed = compose_value(composition, place, steps, entry, None);
                     steps.pop();
-                    (key.dereference(), composed?).wrap_ok()
+                    (key.dereference(), composed?).wrap_ok::<PlanError>()
                 })
                 .collect::<Result<BTreeMap<_, _>, _>>()?,
         ),
@@ -807,20 +807,24 @@ fn walk_plans<TProfile: CompilationProfile>(
     let growing = growing_argument_check(db, client).as_ref();
     if let Err(error) = growing {
         walked.errors.insert(PlanError::Addressed(
-            error
-                .clone()
-                .map(|growing| AddressedPlanError::GrowingArgument(growing.boxed()))
-                .boxed(),
+            WithAddress::new(
+                AddressedPlanError::GrowingArgument(error.item.clone().boxed()),
+                error.location.clone(),
+            )
+            .boxed(),
         ));
     }
-    entrypoint_keys(db, client).iter().for_each(|entrypoint| {
-        match entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable) {
+    entrypoint_keys(db, client)
+        .iter()
+        .map(|entrypoint| {
+            entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)
+        })
+        .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {
                 walked.errors.insert(error.clone());
             }
-        }
-    });
+        });
     if growing.is_ok() {
         let mut planned = 0;
         while let Some(key) = walked.keys.get_index(planned).cloned() {
