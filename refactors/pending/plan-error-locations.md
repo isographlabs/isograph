@@ -6,7 +6,7 @@ Today an error of an execution plan reaches nobody. `generate_artifacts` in `cra
 
 This doc makes each error that only the planner finds carry an address: the field whose declaration holds the error, the aliases from that declaration's selection set to the selection, and for a value, the argument's position and the steps into an object or a list. A memo resolves the address to a `FileSpan` in the declaring file when a file's errors are read. `compiler_errors_in_file` includes those errors, so the editor shows them at the span and the compile counts them before it generates artifacts. It also makes the one artifact error that has a site in a literal, a TypeScript reserved word as an argument name, a host error of that literal.
 
-The code planned against is `origin/args/08-string-literal` at `e5f79b060` (PR #1188), which holds #1180 (the variable type check of the plan) on top of `origin/i2` at `1f233efff`, which holds #1145 (arguments in the planner). Every `// from` path is a path at `e5f79b060` unless it says new.
+The code planned against is `i2` at `92c735769`, which holds #1145 (arguments in the planner), #1180 (the variable type check of the plan) and #1188. Every `// from` path and every line number is at `92c735769` unless it says new.
 
 ## Open questions
 
@@ -60,7 +60,7 @@ i2 deviates in where the planner's own errors are found. Upstream validates ever
 
 ## Every site
 
-On `e5f79b060` `crates/isograph_compiler/src` has 20 production calls of `Diagnostic::new(.., None)` and 12 in tests. The earlier count of 26 was 15 production and 11 test calls on an older `origin/i2`. `crates/typescript_artifacts/src` has 6 production calls. For each: what it reports, the address or the located error that already reports it, and where the user sees it after this doc.
+On `92c735769` `crates/isograph_compiler/src` has 20 production calls of `Diagnostic::new(.., None)` and 12 in tests. The earlier count of 26 was 15 production and 11 test calls on an older `origin/i2`. `crates/typescript_artifacts/src` has 6 production calls. For each: what it reports, the address or the located error that already reports it, and where the user sees it after this doc.
 
 Errors that only the planner finds. Each gets an address and is shown in the editor at the resolved span.
 
@@ -140,7 +140,7 @@ The cost that grows is the scan in `field_declaration`. After this doc every fie
 
 ## Change 1: a TypeScript reserved word as an argument name is a host error at the name
 
-Target: `i2`. It touches no code of #1180.
+Target: `i2`.
 
 ### `is_reserved_word`
 
@@ -231,7 +231,7 @@ fn reserved_argument_name_errors(
 
 ## Change 2: plan errors carry an address, and `compiler_errors_in_file` shows them at its span
 
-Target: stacked on #1188, because it changes `VariableTypeMismatch` and `compose_value` from #1180. The first line of its PR body is "Stacked on #1188.".
+Target: `i2`.
 
 It does not split. The address types have no reader without the resolver, and the resolver has no input without the addresses.
 
@@ -1282,6 +1282,6 @@ pub use plan_error::{
 ## Changes in order
 
 1. A TypeScript reserved word as an argument name is a host error at the name. Target `i2`.
-2. Plan errors carry an address, and `compiler_errors_in_file` shows them at its span. Stacked on #1188.
+2. Plan errors carry an address, and `compiler_errors_in_file` shows them at its span. Target `i2`.
 
 The two changes do not depend on each other.
