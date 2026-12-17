@@ -6,6 +6,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::identifier::Identifier;
 use crate::imports::ModuleImports;
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
@@ -52,10 +53,10 @@ where
         .clone_err()?
         .dereference();
     let mut imports = ModuleImports::default();
-    let record_type = imports.entity_type(entrypoint.entity);
+    let record_type = imports.entity_type(entrypoint.entity)?;
     let plan = Expression::Call(
         CallExpression {
-            callee: imports.execution_plan(entrypoint),
+            callee: imports.execution_plan(entrypoint)?,
             args: Vec::new(),
         }
         .boxed(),
@@ -68,26 +69,30 @@ where
     } else {
         (
             TypedName {
-                name: PARAMETERS.to_owned(),
-                type_: imports.parameters_type(entrypoint),
+                name: Identifier::try_from(PARAMETERS)?,
+                type_: imports.parameters_type(entrypoint)?,
             }
             .wrap_some(),
-            Expression::Identifier(PARAMETERS.to_owned()),
+            Expression::Identifier(Identifier::try_from(PARAMETERS)?),
         )
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: imports.execute_entrypoint(),
-            args: vec![plan, arguments, Expression::Identifier(RECORD.to_owned())],
+            callee: imports.execute_entrypoint()?,
+            args: vec![
+                plan,
+                arguments,
+                Expression::Identifier(Identifier::try_from(RECORD)?),
+            ],
         }
         .boxed(),
     );
-    let item_type = type_without_selection_set(entrypoint, kind, &mut imports);
-    let result_type = imports.item_cleanup_pair(item_type);
+    let item_type = type_without_selection_set(entrypoint, kind, &mut imports)?;
+    let result_type = imports.item_cleanup_pair(item_type)?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: TypedName {
-                name: RECORD.to_owned(),
+                name: Identifier::try_from(RECORD)?,
                 type_: record_type,
             }
             .wrap_vec(),

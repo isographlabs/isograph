@@ -2678,6 +2678,7 @@ name = "typescript_artifacts"
 version = "0.5.3"
 dependencies = [
  "common_lang_types",
+ "derive_more",
  "dprint-plugin-typescript",
  "intern",
  "isograph_compiler",
@@ -2692,6 +2693,7 @@ dependencies = [
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_codegen",
+ "thiserror 1.0.69",
  "tracing",
 ]
 

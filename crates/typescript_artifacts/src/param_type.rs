@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
@@ -10,6 +10,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::ModuleImports;
 use crate::module::{
     TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
@@ -58,15 +59,15 @@ where
     {
         TypeScriptType::Tuple(Vec::new())
     } else {
-        imports.parameters_type(field)
+        imports.parameters_type(field)?
     };
-    let self_type = imports.entity_type(field.entity);
+    let self_type = imports.entity_type(field.entity)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        name: param_type_name(field),
+        name: param_type_name(field)?,
         aliased: TypeScriptType::Object(BTreeMap::from([
-            property("data", data_type),
-            property("parameters", parameters_type),
-            property("self", self_type),
+            property("data", data_type)?,
+            property("parameters", parameters_type)?,
+            property("self", self_type)?,
         ])),
     })
     .wrap_vec();
@@ -87,7 +88,7 @@ fn object_type<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     if selection_set.0.is_empty() {
-        return empty_object().wrap_ok();
+        return empty_object().map_err(Diagnostic::from);
     }
     TypeScriptType::Object(
         selection_set
@@ -98,25 +99,29 @@ fn object_type<TProfile: CompilationProfile>(
                     alias.lookup(),
                     selected_type(db, client, parent, selection, imports)?,
                 )
-                .wrap_ok()
+                .map_err(Diagnostic::from)
             })
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
     .wrap_ok()
 }
 
-fn empty_object() -> TypeScriptType {
+fn empty_object() -> Result<TypeScriptType, IdentifierError> {
     TypeScriptType::generic(
-        "Record",
+        Identifier::try_from("Record")?,
         vec![
-            TypeScriptType::reference("PropertyKey"),
+            TypeScriptType::reference(Identifier::try_from("PropertyKey")?),
             TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ],
     )
+    .wrap_ok()
 }
 
-fn property(name: &str, type_: TypeScriptType) -> (String, TypeScriptType) {
-    (name.to_owned(), type_)
+fn property(
+    name: &str,
+    type_: TypeScriptType,
+) -> Result<(PropertyName, TypeScriptType), NotIdentifierNameError> {
+    (PropertyName::try_from(name)?, type_).wrap_ok()
 }
 
 fn selected_type<TProfile: CompilationProfile>(
@@ -138,7 +143,7 @@ fn selected_type<TProfile: CompilationProfile>(
                 .dereference(),
             imports,
         )
-        .wrap_ok(),
+        .map_err(Diagnostic::from),
         Some(nested) => {
             let nested_type = object_type(
                 db,
@@ -156,8 +161,8 @@ fn selected_type<TProfile: CompilationProfile>(
                     TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
                     nested_type,
                 ],
-            ))
-            .wrap_ok()
+            )?)
+            .map_err(Diagnostic::from)
         }
     }
 }
@@ -166,15 +171,15 @@ pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,
     imports: &mut ModuleImports,
-) -> TypeScriptType {
+) -> Result<TypeScriptType, IdentifierError> {
     match kind {
         SelectableKind::Opaque => imports.output_type(field),
         SelectableKind::To(_) => {
-            return_type(imports.constructed_field_function(field, "noSelectionSet", Vec::new()))
+            return_type(imports.constructed_field_function(field, "noSelectionSet", Vec::new())?)
         }
     }
 }
 
-fn return_type(function: TypeScriptType) -> TypeScriptType {
-    TypeScriptType::generic("ReturnType", function.wrap_vec())
+fn return_type(function: TypeScriptType) -> Result<TypeScriptType, IdentifierError> {
+    TypeScriptType::generic(Identifier::try_from("ReturnType")?, function.wrap_vec()).wrap_ok()
 }
