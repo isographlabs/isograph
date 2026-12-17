@@ -1,8 +1,8 @@
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { Component, SelectProps } from '../component';
+import type { SelectProps } from '../component';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage {
@@ -38,7 +38,15 @@ export const MountRushmorePage = iso(`
                 <Suspense
                   fallback={<span className="face-pending">Loading…</span>}
                 >
-                  <Face face={face} onSelect={onSelect} />
+                  <ReadPromiseWrapper wrapper={face}>
+                    {(president) =>
+                      president == null ? (
+                        <span className="face-pending">No such president.</span>
+                      ) : (
+                        <president.Card onSelect={onSelect} />
+                      )
+                    }
+                  </ReadPromiseWrapper>
                 </Suspense>
               </li>
             ))}
@@ -48,21 +56,6 @@ export const MountRushmorePage = iso(`
     );
   };
 });
-
-function Face({
-  face,
-  onSelect,
-}: SelectProps & {
-  readonly face: PromiseWrapper<{
-    readonly Card: Component<SelectProps>;
-  } | null>;
-}) {
-  const president = readPromise(face);
-  if (president == null) {
-    return <span className="face-pending">No such president.</span>;
-  }
-  return <president.Card onSelect={onSelect} />;
-}
 
 // The mountain behind the faces: a granite bluff, the cracks in it, the
 // slope of broken rock below, and a row of pines.

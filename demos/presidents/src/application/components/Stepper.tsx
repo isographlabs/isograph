@@ -1,8 +1,8 @@
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { Suspense, useEffect } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
   field Root.Stepper(number: Int!) {
@@ -19,15 +19,25 @@ export const Stepper = iso(`
     return (
       <div className="stepper">
         <Suspense fallback={<StepButton direction="previous" step={null} />}>
-          <Step
-            direction="previous"
-            neighbour={data.previous}
-            onSelect={onSelect}
-          />
+          <ReadPromiseWrapper wrapper={data.previous}>
+            {(previous) => (
+              <StepButton
+                direction="previous"
+                step={previous == null ? null : () => onSelect(previous.number)}
+              />
+            )}
+          </ReadPromiseWrapper>
         </Suspense>
         <span className="stepper-hint">or the ← and → keys</span>
         <Suspense fallback={<StepButton direction="next" step={null} />}>
-          <Step direction="next" neighbour={data.next} onSelect={onSelect} />
+          <ReadPromiseWrapper wrapper={data.next}>
+            {(next) => (
+              <StepButton
+                direction="next"
+                step={next == null ? null : () => onSelect(next.number)}
+              />
+            )}
+          </ReadPromiseWrapper>
         </Suspense>
       </div>
     );
@@ -45,23 +55,6 @@ const keys: { readonly [D in Direction]: string } = {
   previous: 'ArrowLeft',
   next: 'ArrowRight',
 };
-
-function Step({
-  direction,
-  neighbour,
-  onSelect,
-}: SelectProps & {
-  readonly direction: Direction;
-  readonly neighbour: PromiseWrapper<{ readonly number: number } | null>;
-}) {
-  const number = readPromise(neighbour)?.number;
-  return (
-    <StepButton
-      direction={direction}
-      step={number == null ? null : () => onSelect(number)}
-    />
-  );
-}
 
 function StepButton({
   direction,

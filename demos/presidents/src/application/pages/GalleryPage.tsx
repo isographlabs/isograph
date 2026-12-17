@@ -1,10 +1,10 @@
-import { type PromiseWrapper, readPromise } from '@isograph/runtime';
 import { type ReactNode, Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { Component, SelectProps } from '../component';
+import type { SelectProps } from '../component';
 import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
 import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
+import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
   field Root.GalleryPage(number: Int!) {
@@ -23,25 +23,6 @@ export const GalleryPage = iso(`
   }
 `)(({ data }) => {
   log('constructing', 'Root.GalleryPage');
-  function OnShow() {
-    const president = readPromise(data.president);
-    if (president == null) {
-      return (
-        <>
-          <EmptyFrame>No such president.</EmptyFrame>
-          <BlankNameplate />
-        </>
-      );
-    }
-    return (
-      <>
-        <Frame>
-          <president.Portrait width={272} />
-        </Frame>
-        <president.Nameplate />
-      </>
-    );
-  }
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     return (
       <main className="gallery-page">
@@ -55,11 +36,19 @@ export const GalleryPage = iso(`
                 </CardPlaceholder>
               }
             >
-              <Neighbour
-                neighbour={data.predecessor}
-                onSelect={onSelect}
-                none={<NoPredecessor />}
-              />
+              <ReadPromiseWrapper wrapper={data.predecessor}>
+                {(predecessor) =>
+                  predecessor == null ? (
+                    <CardPlaceholder>
+                      <EmptyFrame>
+                        <NoPredecessor />
+                      </EmptyFrame>
+                    </CardPlaceholder>
+                  ) : (
+                    <predecessor.Card onSelect={onSelect} />
+                  )
+                }
+              </ReadPromiseWrapper>
             </Suspense>
           </section>
           <figure className="hero">
@@ -71,7 +60,23 @@ export const GalleryPage = iso(`
                 </>
               }
             >
-              <OnShow />
+              <ReadPromiseWrapper wrapper={data.president}>
+                {(president) =>
+                  president == null ? (
+                    <>
+                      <EmptyFrame>No such president.</EmptyFrame>
+                      <BlankNameplate />
+                    </>
+                  ) : (
+                    <>
+                      <Frame>
+                        <president.Portrait width={272} />
+                      </Frame>
+                      <president.Nameplate />
+                    </>
+                  )
+                }
+              </ReadPromiseWrapper>
             </Suspense>
           </figure>
           <section className="flank">
@@ -83,11 +88,19 @@ export const GalleryPage = iso(`
                 </CardPlaceholder>
               }
             >
-              <Neighbour
-                neighbour={data.successor}
-                onSelect={onSelect}
-                none={<NotInCollection />}
-              />
+              <ReadPromiseWrapper wrapper={data.successor}>
+                {(successor) =>
+                  successor == null ? (
+                    <CardPlaceholder>
+                      <EmptyFrame>
+                        <NotInCollection />
+                      </EmptyFrame>
+                    </CardPlaceholder>
+                  ) : (
+                    <successor.Card onSelect={onSelect} />
+                  )
+                }
+              </ReadPromiseWrapper>
             </Suspense>
           </section>
         </div>
@@ -108,25 +121,5 @@ function CardPlaceholder({ children }: { readonly children: ReactNode }) {
       <span className="card-name">&nbsp;</span>
       <span className="card-meta">&nbsp;</span>
     </span>
-  );
-}
-
-function Neighbour({
-  neighbour,
-  onSelect,
-  none,
-}: SelectProps & {
-  readonly neighbour: PromiseWrapper<{
-    readonly Card: Component<SelectProps>;
-  } | null>;
-  readonly none: ReactNode;
-}) {
-  const president = readPromise(neighbour);
-  return president == null ? (
-    <CardPlaceholder>
-      <EmptyFrame>{none}</EmptyFrame>
-    </CardPlaceholder>
-  ) : (
-    <president.Card onSelect={onSelect} />
   );
 }
