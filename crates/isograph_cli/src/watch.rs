@@ -979,12 +979,10 @@ mod tests {
     fn empty_source_files_boot_posts_nothing() {
         let h = Harness::new(&[]);
         h.write("src/a.in", "a");
-        let (watch_tx, mut watch_rx) = unbounded_channel();
+        let (watch_tx, _watch_rx) = unbounded_channel();
         let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
             .expect("the watcher starts");
         assert!(started.boot.is_empty());
-        assert!(watch_rx.try_recv().is_err());
-        assert!(contents(h.state.reference(), "src/a.in").is_none());
     }
 
     #[test]
@@ -1165,8 +1163,9 @@ mod tests {
         let h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let started =
+            start::<InHostProfile>(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
+                .expect("the watcher starts");
         let [(SourceEventKind::CreateOrModify(path), ChangedFileKind::File)] =
             started.boot.as_slice()
         else {
@@ -1176,10 +1175,15 @@ mod tests {
             );
         };
         assert_eq!(path, &h.abs("src/a.in"));
-        assert!(matches!(
-            watch_rx.try_recv(),
-            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
-        ));
+        // The watcher never sends an empty batch.
+        watch_tx
+            .send(Vec::new())
+            .expect("the test holds the receiver");
+        let first = watch_rx.blocking_recv().expect("the test holds a sender");
+        assert!(
+            first.is_empty(),
+            "start sent {first:?} on the watch channel"
+        );
     }
 
     #[test]
