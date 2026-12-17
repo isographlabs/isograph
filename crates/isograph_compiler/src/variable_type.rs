@@ -75,3 +75,25 @@ fn print_non_null_variable_type(variable_type: &NonNullVariableType) -> String {
         NonNullVariableType::List(inner) => format!("[{}]", print_variable_type(inner)),
     }
 }
+
+/// Whether a value of type `supplied` can fill a position of type `expected`:
+/// the entity names are equal, the lists nest alike, and a nullable value
+/// does not fill a non-null position.
+pub(crate) fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> bool {
+    match (supplied, expected) {
+        (VariableType::Nullable(_), VariableType::NonNull(_)) => false,
+        (
+            VariableType::NonNull(supplied) | VariableType::Nullable(supplied),
+            VariableType::NonNull(expected) | VariableType::Nullable(expected),
+        ) => match (supplied, expected) {
+            (NonNullVariableType::Named(supplied), NonNullVariableType::Named(expected)) => {
+                supplied == expected
+            }
+            (NonNullVariableType::List(supplied), NonNullVariableType::List(expected)) => {
+                variable_type_satisfies(supplied, expected)
+            }
+            (NonNullVariableType::Named(_), NonNullVariableType::List(_))
+            | (NonNullVariableType::List(_), NonNullVariableType::Named(_)) => false,
+        },
+    }
+}
