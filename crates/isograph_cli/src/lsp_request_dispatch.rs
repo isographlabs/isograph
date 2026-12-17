@@ -102,6 +102,8 @@ mod test {
         request::{GotoDefinition, HoverRequest, Request},
     };
 
+    use prelude::Postfix;
+
     use super::LSPRequestDispatch;
     use crate::event::LspRequest;
     use isograph_compiler::ClientId;
@@ -114,18 +116,19 @@ mod test {
             LspRequest {
                 client: ClientId(1),
                 request: lsp_server::Request {
-                    id: "id".to_string().into(),
+                    id: "id".to_string().to(),
                     method: "textDocument/definition".to_string(),
                     params: serde_json::to_value(TextDocumentPositionParams {
                         text_document: TextDocumentIdentifier {
-                            uri: Uri::from_str("https://example.net").unwrap(),
+                            uri: Uri::from_str("https://example.net")
+                                .expect("the literal is a valid URI"),
                         },
                         position: Position {
                             line: 0,
                             character: 0,
                         },
                     })
-                    .unwrap(),
+                    .expect("TextDocumentPositionParams serializes to JSON"),
                 },
             },
             &state,
@@ -148,7 +151,7 @@ mod test {
     ) -> LSPRuntimeResult<<HoverRequest as Request>::Result> {
         state.store(1, Ordering::Relaxed);
 
-        Ok(None)
+        None.wrap_ok()
     }
 
     fn goto_definition_handler(
@@ -158,6 +161,6 @@ mod test {
     ) -> LSPRuntimeResult<<GotoDefinition as Request>::Result> {
         state.store(2, Ordering::Relaxed);
 
-        Ok(None)
+        None.wrap_ok()
     }
 }

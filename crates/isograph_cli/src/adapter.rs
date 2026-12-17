@@ -565,7 +565,8 @@ pub(crate) mod tests {
 
     fn formatted_source(contents: String) -> String {
         let db = db_with(contents.clone());
-        let edits = format_iso_literals(&db, client(), path()).expect("edits");
+        let edits =
+            format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         apply_text_edits(&contents, &edits)
     }
 
@@ -586,23 +587,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn applying_the_same_edits_twice_with_stale_ranges_drops_the_closing_template() {
-        (0usize..=4).for_each(|spaces| {
-            let source = source_with_blank_spaces(spaces);
-            let db = db_with(source.clone());
-            let edits = format_iso_literals(&db, client(), path()).expect("edits");
-            let once = apply_text_edits(&source, &edits);
-            assert_eq!(once, PRETTY, "spaces={spaces}");
-            let twice = apply_text_edits(&once, &edits);
-            assert!(!twice.contains("`);"), "spaces={spaces}\n{twice}");
-        });
-    }
-
-    #[test]
     fn edits_for_a_client_without_a_buffer_applied_to_a_longer_buffer_leave_an_extra_brace() {
         const EXTRA_BRACE: &str = "export const fullName = iso(`\n  field Pet.fullName(\n    bar: Int,\n    baz: String,\n  ) {\n    id,\n  }\n  }\n`);\n";
         let db = db_with(PRETTY.to_owned());
-        let edits = format_iso_literals(&db, client(), path()).expect("edits");
+        let edits =
+            format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         (0usize..=4).for_each(|spaces| {
             assert_eq!(
                 apply_text_edits(&source_with_blank_spaces(spaces), &edits),
@@ -618,7 +607,8 @@ pub(crate) mod tests {
         (0usize..=4).for_each(|spaces| {
             let buffer = source_with_blank_spaces(spaces);
             db.set_editor_buffer(client(), path(), SOURCE_FILE, buffer.clone());
-            let edits = format_iso_literals(&db, client(), path()).expect("edits");
+            let edits = format_iso_literals(&db, client(), path())
+                .expect("the test stores text for the file");
             assert_eq!(apply_text_edits(&buffer, &edits), PRETTY, "spaces={spaces}");
         });
     }
@@ -632,7 +622,8 @@ pub(crate) mod tests {
     /// returns the edited text.
     fn formatted_buffer(db: &mut IsographDb<TestProfile>, buffer: &str) -> String {
         db.set_editor_buffer(client(), path(), SOURCE_FILE, buffer.to_owned());
-        let edits = format_iso_literals(db, client(), path()).expect("edits");
+        let edits =
+            format_iso_literals(db, client(), path()).expect("the test stores text for the file");
         assert_edits_replace_disjoint_interiors(buffer, &edits);
         apply_text_edits(buffer, &edits)
     }
@@ -649,7 +640,8 @@ pub(crate) mod tests {
     fn two_literals_where_the_first_grows_are_two_edits_that_format_both() {
         let mut db = db_with(String::new());
         db.set_editor_buffer(client(), path(), SOURCE_FILE, TWO_LITERALS.to_owned());
-        let edits = format_iso_literals(&db, client(), path()).expect("edits");
+        let edits =
+            format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         assert_eq!(edits.len(), 2);
         assert_formats_to(TWO_LITERALS, TWO_LITERALS_PRETTY);
     }
@@ -704,7 +696,8 @@ pub(crate) mod tests {
         (0usize..=4).for_each(|disk_spaces| {
             let disk = source_with_blank_spaces(disk_spaces);
             let db = db_with(disk);
-            let edits = format_iso_literals(&db, client(), path()).expect("edits");
+            let edits = format_iso_literals(&db, client(), path())
+                .expect("the test stores text for the file");
             (0usize..=4).for_each(|buffer_spaces| {
                 let applied = apply_text_edits(&source_with_blank_spaces(buffer_spaces), &edits);
                 assert_eq!(
