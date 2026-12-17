@@ -3,7 +3,7 @@
 import { iso } from '../__isograph/iso';
 
 /** The root. It has no data of its own. */
-export const Query = iso(`entity Query`)<null>();
+export const Root = iso(`entity Root`)<null>();
 
 /** A president, backed by the record that the endpoint answers with. */
 export const President = iso(`entity President`)<{

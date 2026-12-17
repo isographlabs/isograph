@@ -1,4 +1,4 @@
-import type { Query as Query__entity } from '../../../../data-layer/entities';
+import type { Root as Root__entity } from '../../../../data-layer/entities';
 import type { President__Card__output_type } from '../../../President/fields/Card/output_type';
 import type { President__Nameplate__output_type } from '../../../President/fields/Nameplate/output_type';
 import type { President__Portrait__output_type } from '../../../President/fields/Portrait/output_type';
@@ -6,13 +6,13 @@ import type { President__Stepper__output_type } from '../../../President/fields/
 import type { President__TabTitle__output_type } from '../../../President/fields/TabTitle/output_type';
 import type { President__predecessor__constructed_field } from '../../../President/fields/predecessor/output_type';
 import type { President__successor__constructed_field } from '../../../President/fields/successor/output_type';
-import type { Query__president__constructed_field } from '../../../Query/fields/president/output_type';
-import type { Query__GalleryPage__parameters } from './parameters_type';
+import type { Root__president__constructed_field } from '../../../Root/fields/president/output_type';
+import type { Root__GalleryPage__parameters } from './parameters_type';
 
-export type Query__GalleryPage__param = {
+export type Root__GalleryPage__param = {
   readonly data: {
     readonly president: ReturnType<
-      typeof Query__president__constructed_field.readerSelectionSet<unknown, {
+      typeof Root__president__constructed_field.readerSelectionSet<unknown, {
         readonly Nameplate: President__Nameplate__output_type;
         readonly Portrait: President__Portrait__output_type;
         readonly Stepper: President__Stepper__output_type;
@@ -36,6 +36,6 @@ export type Query__GalleryPage__param = {
       }>
     >;
   };
-  readonly parameters: Query__GalleryPage__parameters;
-  readonly self: typeof Query__entity;
+  readonly parameters: Root__GalleryPage__parameters;
+  readonly self: typeof Root__entity;
 };
