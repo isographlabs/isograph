@@ -1,4 +1,6 @@
 import type {
+  ArgumentMismatch,
+  CheckedArguments,
   DisposableIdentityWithInput,
   DisposableIdentityWithInputTo,
   Entity,
@@ -33,6 +35,7 @@ import type { Query__LineagePage__param } from './Query/fields/LineagePage/param
 import type entrypoint_Query__MountRushmorePage from './Query/fields/MountRushmorePage/entrypoint';
 import type { Query__MountRushmorePage__param } from './Query/fields/MountRushmorePage/param_type';
 import type { Query__president__param } from './Query/fields/president/param_type';
+import type { Query__president__parameters } from './Query/fields/president/parameters_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
 export function iso<T>(
@@ -117,7 +120,29 @@ export function iso<T>(
 ): IdentityWithInput<Query__LineagePage__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.MountRushmorePage', T>,
-): IdentityWithInput<Query__MountRushmorePage__param>;
+): CheckedArguments<
+  IdentityWithInput<Query__MountRushmorePage__param>,
+  | ArgumentMismatch<
+    3,
+    Query__president__parameters[0],
+    'president(3): 3 does not fit number'
+  >
+  | ArgumentMismatch<
+    16,
+    Query__president__parameters[0],
+    'president(16): 16 does not fit number'
+  >
+  | ArgumentMismatch<
+    26,
+    Query__president__parameters[0],
+    'president(26): 26 does not fit number'
+  >
+  | ArgumentMismatch<
+    1,
+    Query__president__parameters[0],
+    'president(1): 1 does not fit number'
+  >
+>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Query.president', T>,
 ): DisposableIdentityWithInputTo<

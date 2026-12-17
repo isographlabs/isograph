@@ -99,6 +99,10 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
+    /// A decimal integer, with `-` before a negative one.
+    IntegerLiteral(i64),
+    /// `true` or `false`
+    BooleanLiteral(BooleanLiteral),
     /// `A & B`
     Intersection(Vec<TypeScriptType>),
     /// `A | B`
@@ -112,6 +116,8 @@ pub(crate) enum TypeScriptType {
     /// `readonly [<label>: <type>, ...]`. The members are in the order of
     /// the argument definitions, which is data.
     Tuple(Vec<TupleMember>),
+    /// `readonly [<type>, ...]`
+    UnlabelledTuple(Vec<TypeScriptType>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
