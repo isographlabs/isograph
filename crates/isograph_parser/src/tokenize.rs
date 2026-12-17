@@ -11,7 +11,7 @@ pub(crate) fn tokenize(literal: &str) -> impl Iterator<Item = WithSpan<IsographL
     let mut lexer = IsographLangTokenKind::lexer(literal);
     std::iter::from_fn(move || {
         let kind = lexer.next()?;
-        let kind = lexer.extras.error_token.take().unwrap_or(kind);
+        let kind = lexer.extras.0.take().unwrap_or(kind);
         kind.with_span(lexer.span().to()).wrap_some()
     })
 }

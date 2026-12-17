@@ -26,22 +26,21 @@ use crate::{
 /// The top-level definitions and extensions of one schema file, in source
 /// order. Each one parses or fails independently of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParsedSchema {
-    pub definitions:
-        Vec<Result<WithSpan<TypeSystemDefinitionOrExtension>, WithSpan<DefinitionError>>>,
-}
+pub struct ParsedSchema(
+    pub Vec<Result<WithSpan<TypeSystemDefinitionOrExtension>, WithSpan<DefinitionError>>>,
+);
 
 pub fn parse_schema(text: &str) -> ParsedSchema {
     let items = tokenize(text);
     let mut cursor = TokenCursor::new(items.as_slice(), text);
-    ParsedSchema {
-        definitions: std::iter::from_fn(|| {
+    ParsedSchema(
+        std::iter::from_fn(|| {
             (!cursor.at_end())
                 .to_option()
                 .map(|()| parse_definition_or_extension_or_skip(&mut cursor))
         })
         .collect(),
-    }
+    )
 }
 
 /// The span that wraps a `DefinitionError` runs from the first token of the
@@ -1781,7 +1780,7 @@ mod tests {
     type Entry = Result<WithSpan<TypeSystemDefinitionOrExtension>, WithSpan<DefinitionError>>;
 
     fn entries(text: &str) -> Vec<Entry> {
-        parse_schema(text).definitions
+        parse_schema(text).0
     }
 
     fn only_entry(text: &str) -> Entry {

@@ -2,9 +2,7 @@ use logos::{Lexer, Logos};
 use prelude::Postfix;
 
 #[derive(Default)]
-pub struct TokenKindExtras {
-    pub(crate) error_token: Option<GraphQLTokenKind>,
-}
+pub struct TokenKindExtras(pub(crate) Option<GraphQLTokenKind>);
 
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, derive_more::Display)]
 #[logos(extras = TokenKindExtras)]
@@ -174,7 +172,7 @@ fn lex_string(lexer: &mut Lexer<'_, GraphQLTokenKind>) -> bool {
                 return match first_error {
                     None => true,
                     Some(kind) => {
-                        lexer.extras.error_token = kind.wrap_some();
+                        lexer.extras.0 = kind.wrap_some();
                         false
                     }
                 };
@@ -213,7 +211,7 @@ fn lex_string(lexer: &mut Lexer<'_, GraphQLTokenKind>) -> bool {
 
 fn fail_with(lexer: &mut Lexer<'_, GraphQLTokenKind>, n: usize, kind: GraphQLTokenKind) -> bool {
     lexer.bump(n);
-    lexer.extras.error_token = kind.wrap_some();
+    lexer.extras.0 = kind.wrap_some();
     false
 }
 

@@ -16,10 +16,7 @@ enum TestResolvedNode<'a> {
     resolved_node = TestResolvedNode<'a>,
     on_unmatched_span = from_path
 )]
-struct Slot {
-    #[resolve_field]
-    item: Option<WithSpan<Child>>,
-}
+struct Slot(#[resolve_field] Option<WithSpan<Child>>);
 
 #[derive(Debug, ResolvePosition)]
 #[resolve_position(
@@ -48,16 +45,14 @@ impl<'a> From<SlotPath<'a>> for TestResolvedNode<'a> {
 #[test]
 fn from_path_unmatched_span_uses_the_from_impl() {
     let list = List(
-        Slot {
-            item: Child.with_span(Span::new(0, 2)).wrap_some(),
-        }
-        .with_span(Span::new(0, 8))
-        .wrap_vec(),
+        Slot(Child.with_span(Span::new(0, 2)).wrap_some())
+            .with_span(Span::new(0, 8))
+            .wrap_vec(),
     );
 
     match list.resolve((), Span::new(4, 5)) {
         TestResolvedNode::Slot(path) => {
-            assert!(path.inner.item.is_some());
+            assert!(path.inner.0.is_some());
         }
         node => panic!("expected the slot, got {node:?}"),
     }
@@ -66,11 +61,9 @@ fn from_path_unmatched_span_uses_the_from_impl() {
 #[test]
 fn from_path_matched_field_descends_into_the_child() {
     let list = List(
-        Slot {
-            item: Child.with_span(Span::new(0, 4)).wrap_some(),
-        }
-        .with_span(Span::new(0, 4))
-        .wrap_vec(),
+        Slot(Child.with_span(Span::new(0, 4)).wrap_some())
+            .with_span(Span::new(0, 4))
+            .wrap_vec(),
     );
 
     match list.resolve((), Span::new(1, 2)) {
