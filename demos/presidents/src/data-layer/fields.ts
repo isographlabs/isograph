@@ -71,7 +71,7 @@ export const president = iso(`
 });
 
 export const predecessorOf = iso(`
-  field Root.predecessor(number: Int!) to President @disposable
+  field Root.predecessor(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable<typeof President | null>(
     `/presidents/${number}/predecessor`,
@@ -86,7 +86,7 @@ export const predecessorOf = iso(`
 });
 
 export const successorOf = iso(`
-  field Root.successor(number: Int!) to President @disposable
+  field Root.successor(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable<typeof President | null>(
     `/presidents/${number}/successor`,
