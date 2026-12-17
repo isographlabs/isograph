@@ -240,6 +240,6 @@
     "**/swc_isograph_plugin.wasm": true,
   },
   "editor.rename.enablePreview": false,
-  "isograph.rootDirectory": "./demos/construction",
+  "isograph.rootDirectory": "./demos/presidents",
   "isograph.pathToIsograph": "../../target/debug/isograph"
 }

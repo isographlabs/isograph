@@ -17,7 +17,7 @@ The question "is this value an A or a B" is the predicate. The framework has no 
 ## What the user writes
 
 ```tsx
-// from demos/construction/src/HomePage.tsx, an example; the demo is not changed by this doc
+// from demos/presidents/src/HomePage.tsx, an example; the demo is not changed by this doc
 type ByName = { readonly kind: 'name' };
 type ByEmail = { readonly kind: 'email' };
 export const ContactBy = iso(`entity ContactBy`)<ByName | ByEmail>();
@@ -53,7 +53,7 @@ The union of A or B is the backing type of the entity `ContactBy`, which only th
 The second example nests. Its first selection of `Contact` is inside a condition, inside the selection set of a field with `to`, and it passes the parameter on. Its second selection of `Contact` passes a literal.
 
 ```tsx
-// from demos/construction/src/HomePage.tsx, an example; the demo is not changed by this doc
+// from demos/presidents/src/HomePage.tsx, an example; the demo is not changed by this doc
 export const FriendsPage = iso(`
   field Query.FriendsPage(by: ContactBy!) {
     viewer {

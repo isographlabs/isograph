@@ -5,8 +5,8 @@
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
-    "build": "docusaurus build && pnpm build-construction-demo",
-    "build-construction-demo": "pnpm --workspace-root compile-libs && pnpm --filter construction-demo exec vite build --base=/demos/presidents/ --outDir=../../docs-website/build/demos/presidents --emptyOutDir",
+    "build": "docusaurus build && pnpm build-presidents-demo",
+    "build-presidents-demo": "pnpm --workspace-root compile-libs && pnpm --filter presidents-demo exec vite build --base=/demos/presidents/ --outDir=../../docs-website/build/demos/presidents --emptyOutDir",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",

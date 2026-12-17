@@ -209,13 +209,13 @@ Zed starts the command that the extension returns in the worktree root (Zed `cra
 
 The consequences are these.
 
-- A user who opens the root of this repository gets no language features in `demos/construction`, because no config exists at or above the root. The owner was told to open `demos/construction` as the Zed project. The VS Code form of the same workaround is checked in.
+- A user who opens the root of this repository gets no language features in `demos/presidents`, because no config exists at or above the root. The owner was told to open `demos/presidents` as the Zed project. The VS Code form of the same workaround is checked in.
 - A repository with two configs gets one of them at most.
 - In a folder with no config, `isograph lsp` writes `no isograph.config.json, isograph.config.js, or isograph.config.ts at or above <folder>` to stderr and exits with status 1. Zed starts the server for every project that has a JavaScript or TypeScript file when `isograph` is on the `PATH`, so every such project without a config has an `isograph` server that fails to start.
 
 ```jsonc
 // from .vscode/settings.json
-  "isograph.rootDirectory": "./demos/construction",
+  "isograph.rootDirectory": "./demos/presidents",
   "isograph.pathToIsograph": "../../target/debug/isograph"
 ```
 
@@ -1907,7 +1907,7 @@ The root `.vscode/settings.json` drops the workaround. `languageClient.ts` resol
 
 ```jsonc
 // from .vscode/settings.json
-  "isograph.rootDirectory": "./demos/construction",
+  "isograph.rootDirectory": "./demos/presidents",
   "isograph.pathToIsograph": "../../target/debug/isograph"
 ```
 
@@ -1918,7 +1918,7 @@ The root `.vscode/settings.json` drops the workaround. `languageClient.ts` resol
   "isograph.pathToIsograph": "target/debug/isograph"
 ```
 
-`demos/construction/.vscode/settings.json` is unchanged, so opening `demos/construction` alone still works.
+`demos/presidents/.vscode/settings.json` is unchanged, so opening `demos/presidents` alone still works.
 
 ### Zed
 

@@ -51,12 +51,12 @@ jobs:
       - name: Test the runtime
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/runtime test
-      - name: Typecheck the construction demo
+      - name: Typecheck the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
-        run: pnpm --filter construction-demo typecheck
-      - name: Build the construction demo
+        run: pnpm --filter presidents-demo typecheck
+      - name: Build the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
-        run: pnpm --filter construction-demo build
+        run: pnpm --filter presidents-demo build
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test

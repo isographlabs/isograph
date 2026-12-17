@@ -125,7 +125,7 @@ pub enum NonNullVariableType {
 }
 ```
 
-Nothing reads whether a `to` type is nullable or a list. The compiler keeps one entity name (`SelectableKind::To`, `crates/isograph_compiler/src/schema.rs:37`). The generated `iso` overload passes that entity's backing type as `TRecord` (`crates/typescript_artifacts/src/iso.rs:123`). At run time a `to` field returns a `ConstructedField` (`libs/isograph-runtime/src/executionPlan.ts:161`), and the field's own function calls `constructRecord` once for each record that it has. In the construction demo `field Presidency.president to President` leads to one record that may be absent, and `field Query.mountRushmore to President` leads to a list of records, and both write the same `to` type (`demos/construction/src/data-layer/fields.ts:81`, `:138`).
+Nothing reads whether a `to` type is nullable or a list. The compiler keeps one entity name (`SelectableKind::To`, `crates/isograph_compiler/src/schema.rs:37`). The generated `iso` overload passes that entity's backing type as `TRecord` (`crates/typescript_artifacts/src/iso.rs:123`). At run time a `to` field returns a `ConstructedField` (`libs/isograph-runtime/src/executionPlan.ts:161`), and the field's own function calls `constructRecord` once for each record that it has. In the presidents demo `field Presidency.president to President` leads to one record that may be absent, and `field Query.mountRushmore to President` leads to a list of records, and both write the same `to` type (`demos/presidents/src/data-layer/fields.ts:81`, `:138`).
 
 ## The grammar
 
@@ -750,7 +750,7 @@ Upstream tags every record. A `Link` carries `__typename` (`isograph/libs/isogra
 
 This doc holds (b).
 
-The earlier objection to (b) was that a member must be known when the field returns, and a field's backing data is usually a `PromiseWrapper` at that time. That objection does not apply to the runtime in the repository. A `to` field returns a `ConstructedField`, and the field's own function calls `constructRecord(record)` when it has the record (`libs/isograph-runtime/src/executionPlan.ts:161`). The demo's helper `constructWhenArrived` calls it after the promise resolves (`demos/construction/src/data-layer/promisedRecord.ts:53`). The member is needed when `constructRecord` runs, and at that time the record is a resolved value that a type guard can test. The remaining constraint is on the field's author: a field whose target is a union calls `constructRecord` with a value that the members' type guards can test.
+The earlier objection to (b) was that a member must be known when the field returns, and a field's backing data is usually a `PromiseWrapper` at that time. That objection does not apply to the runtime in the repository. A `to` field returns a `ConstructedField`, and the field's own function calls `constructRecord(record)` when it has the record (`libs/isograph-runtime/src/executionPlan.ts:161`). The demo's helper `constructWhenArrived` calls it after the promise resolves (`demos/presidents/src/data-layer/promisedRecord.ts:53`). The member is needed when `constructRecord` runs, and at that time the record is a resolved value that a type guard can test. The remaining constraint is on the field's author: a field whose target is a union calls `constructRecord` with a value that the members' type guards can test.
 
 (b) also uses one mechanism for a parameter and for a record. The test is a condition on steps and on reader selections, which conditional-selections.md already designs for a user-written predicate. When no type guard accepts a record, no guarded step runs and no property is written. When two type guards accept a record, both guarded blocks run. Neither case throws.
 
@@ -926,7 +926,7 @@ A script counted the types that tracked files write today, outside `relay-crates
 
 - The files write 102 types after `to`: 72 are written `T`, 9 are written `T!`, and 21 are written with brackets.
 - The files write 74 types of parameters: 35 are written `T`, 30 are written `T!`, and 9 are written with brackets.
-- The count by file is `crates/isograph_parser/src/parse_iso_literal.rs` 48, `crates/isograph_lsp/src/file_diagnostics.rs` 20, `crates/isograph_compiler/src/execution_plan.rs` 14, `crates/isograph_compiler/src/references.rs` 9, `crates/isograph_compiler/src/test_profile.rs` 8, `crates/isograph_parser/src/format.rs` 8, `demos/construction/src/data-layer/fields.ts` 11, `crates/typescript_artifacts/tests/generate_artifacts.rs` 8, `crates/isograph_lsp/src/definition.rs` 7, `docs-website/docs/design-docs/mental-model.md` 7, `crates/isograph_cli/src/adapter.rs` 6, `crates/isograph_compiler/src/schema.rs` 5, `crates/isograph_compiler/src/directive_set.rs` 4, `crates/isograph_lsp/src/completion.rs` 4, `crates/isograph_cli/src/state.rs` 2, `crates/isograph_parser/src/parse_error.rs` 2, `crates/swc_isograph_plugin/tests/transform.rs` 1, `libs/isograph-babel-plugin/BabelPluginIsograph.test.js` 1, and 11 in five pages of `docs-website/docs` that describe upstream's product (`parameters.md`, `pagination.md`, `mutations.md`, `data-driven-dependencies.md`, `how-isograph-works/one-pager.md`).
+- The count by file is `crates/isograph_parser/src/parse_iso_literal.rs` 48, `crates/isograph_lsp/src/file_diagnostics.rs` 20, `crates/isograph_compiler/src/execution_plan.rs` 14, `crates/isograph_compiler/src/references.rs` 9, `crates/isograph_compiler/src/test_profile.rs` 8, `crates/isograph_parser/src/format.rs` 8, `demos/presidents/src/data-layer/fields.ts` 11, `crates/typescript_artifacts/tests/generate_artifacts.rs` 8, `crates/isograph_lsp/src/definition.rs` 7, `docs-website/docs/design-docs/mental-model.md` 7, `crates/isograph_cli/src/adapter.rs` 6, `crates/isograph_compiler/src/schema.rs` 5, `crates/isograph_compiler/src/directive_set.rs` 4, `crates/isograph_lsp/src/completion.rs` 4, `crates/isograph_cli/src/state.rs` 2, `crates/isograph_parser/src/parse_error.rs` 2, `crates/swc_isograph_plugin/tests/transform.rs` 1, `libs/isograph-babel-plugin/BabelPluginIsograph.test.js` 1, and 11 in five pages of `docs-website/docs` that describe upstream's product (`parameters.md`, `pagination.md`, `mutations.md`, `data-driven-dependencies.md`, `how-isograph-works/one-pager.md`).
 
 The rewrite of a parameter's type is mechanical.
 
@@ -942,7 +942,7 @@ Int         Int | Null
 
 The rewrite of a `to` type keeps the entity name and drops everything else: `to Pet`, `to Pet!`, `to [Pet!]!` and `to [Pet]` all become `to Pet`.
 
-- The construction demo writes eleven `to` types in `demos/construction/src/data-layer/fields.ts` and no parameter type. All eleven are a bare name (`to President`, `to Name`, `to String`, `to Int`), and none changes.
+- The presidents demo writes eleven `to` types in `demos/presidents/src/data-layer/fields.ts` and no parameter type. All eleven are a bare name (`to President`, `to Name`, `to String`, `to Int`), and none changes.
 - The tests that assert the old AST or the old conversion are rewritten against the new one. `to_clauses_convert_structurally` (`crates/isograph_compiler/src/wrapper.rs:110`) asserts conversions of parameter types instead, because a `to` type no longer converts to a list or a union. The parser tests that assert `GraphQLTypeName` for `[` assert it for `<`.
 - `mental-model.md` changes in three places. In "Wrapper", "`List` is `[W]`" becomes "`List` is `Array<W>`", and "`Union([W, Null])` is `W | null`" becomes "`Union([W, Null])` is `W | Null`". The block under "A GraphQL type annotation is a wrapper" is replaced by the six rows above with their wrappers, under the sentence "An iso type is a wrapper". The sentences "A selectable's target is a `Wrapper<EntityName>`" and "A selectable's target is a `Wrapper`" become "A selectable's target is an entity. A parameter's type is a `Wrapper<EntityName>`", and the target of `User.bestFriend` is written `User`.
 - The five upstream pages of `docs-website/docs` are not rewritten. They describe upstream's language, including `$` and defaults.
@@ -1021,15 +1021,15 @@ The earlier version of this doc had these questions.
 - It lands after the six positional-arguments changes, and it edits `ArgumentDefinition`, `field_argument_definitions` and `argument_type` as the section "Order relative to positional arguments" states.
 - The user sees this: `field Pet.avatar(size: Int, tags: Array<String> | Null) to Image` parses. `size: Int!` is a parse error. `to Array<Image>` is the error of `TargetTypeError::Array`. `entity Null` is the error of `ReservedEntityName`. A hover or an error that prints a type prints it in the new syntax.
 - The tests cover the parse of each row of the migration list; each error of the prototype's list; resolution of a position on a name, on `|` and on `<`; the format of `a: Array<Int | Null> | Null` and of a type with two type arguments; each `TypeAnnotationError` and each `TargetTypeError`; `ReservedEntityName`; `UnknownEntity` for a name in a parameter's type; the degenerate cases `Array<>`, `Null` alone and a union of one name written twice.
-- The verification is `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p prelude pending_docs`, `pnpm -C demos/construction typecheck`, and `grep -rn "Exclamation" crates/isograph_parser crates/isograph_lsp` returns nothing.
+- The verification is `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p prelude pending_docs`, `pnpm -C demos/presidents typecheck`, and `grep -rn "Exclamation" crates/isograph_parser crates/isograph_lsp` returns nothing.
 
 ### 3. Type guards and the test of a parameter
 
 - This change adds `@discriminated`, `EntityDeclarationDirectiveSet`, `entity_directive_set`, the TypeScript types, the transform change, the two host errors, the test `if Name(argument) { } else { }`, narrowing, `TestOfNonVariant` and `EntityWithoutTypeGuard`.
 - It lands after conditional-selections.md's condition exists in the plan and in the runtime. That doc is updated first, as the section "Consequences for conditional-selections.md" lists.
-- The verification is `cargo test --workspace`, `pnpm -C demos/construction typecheck`, and the Babel and SWC plugin tests.
+- The verification is `cargo test --workspace`, `pnpm -C demos/presidents typecheck`, and the Babel and SWC plugin tests.
 
 ### 4. A union after `to`
 
 - This change makes `SelectableKind::To` hold a non-empty list of entities, deletes `TargetTypeError::Union`, adds `self`, and reports a selection outside every test under a union target.
-- The verification is `cargo test --workspace` and `pnpm -C demos/construction typecheck`.
+- The verification is `cargo test --workspace` and `pnpm -C demos/presidents typecheck`.

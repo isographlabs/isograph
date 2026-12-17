@@ -2,7 +2,7 @@
 
 Status: under discussion. Not approved for implementation.
 
-This doc builds on `refactors/past/runtime/construction.md` (REST) as implemented by `libs/isograph-runtime/src/loadPlan.ts` and `demos/construction/src`. `loadEntrypoint` constructs every node of a load plan once, synchronously, and knows nothing about time. Fields decide what to do with time. Render reads and does no side effects. A list is handled inside one field. This doc keeps all of that and adds change: event handlers, mutation responses, refetches, pagination and subscriptions write values after construction.
+This doc builds on `refactors/past/runtime/construction.md` (REST) as implemented by `libs/isograph-runtime/src/loadPlan.ts` and `demos/presidents/src`. `loadEntrypoint` constructs every node of a load plan once, synchronously, and knows nothing about time. Fields decide what to do with time. Render reads and does no side effects. A list is handled inside one field. This doc keeps all of that and adds change: event handlers, mutation responses, refetches, pagination and subscriptions write values after construction.
 
 Upstream paths are under `../isograph/libs/isograph-react/src` unless they name another directory.
 
@@ -53,7 +53,7 @@ export function retain<T>(node: Derived<T>): () => void {
 ```
 
 ```tsx
-// from demos/construction/src/cells.ts (new). A library at the tier of promiseHelpers.ts: loadEntrypoint does not import it.
+// from demos/presidents/src/cells.ts (new). A library at the tier of promiseHelpers.ts: loadEntrypoint does not import it.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { batch, type Derived, derived, retain, type Source, source, subscribe } from '@isograph/puchi';
 import { getPromiseState, type PromiseState, type PromiseWrapper } from '@isograph/runtime';
@@ -164,7 +164,7 @@ export function keyedItems<V>(
 The page shows the signed-in user `u1`, the best friend `u2` with a friend button, a count of friends friended this session, and the friends list (page 1 is `u2`, `u3`, `u4`) where each row has an avatar and a friend button. `u2` appears twice: as the best friend and as the first row. Clicking either `u2` button flips both buttons and the count, because both read the same keyed source. "Load more" fetches page 2 (`u5`, `u6`) and appends two rows; the three existing rows keep their components and do not refetch.
 
 ```ts
-// from demos/construction/src/users.ts (new). The record table (decision 6) and the session state (decision 7).
+// from demos/presidents/src/users.ts (new). The record table (decision 6) and the session state (decision 7).
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { type Source, source } from '@isograph/puchi';
 import { keyedCells } from './cells';
@@ -216,7 +216,7 @@ export function receiveUser(json: UserJson): void {
 ```
 
 ```tsx
-// from demos/construction/src/User.tsx. Before: `type User = PromiseWrapper<UserJson | null>`, and each `to User`
+// from demos/presidents/src/User.tsx. Before: `type User = PromiseWrapper<UserJson | null>`, and each `to User`
 // field returned fetchDisposable(url). After: the entity is backed by the record, and the `to User` fields go
 // through fetchUser.
 
@@ -297,7 +297,7 @@ export const hasBeenFriendedInSession = ({ self }: { readonly self: User }): Ite
 ```
 
 ```tsx
-// from demos/construction/src/friends.tsx. Before: friends ran the item plan once per id in u.friendIds and returned
+// from demos/presidents/src/friends.tsx. Before: friends ran the item plan once per id in u.friendIds and returned
 // a resolved array. After: the ids are a cell (page 1 from json, then each loaded page), and keyedItems reconciles.
 
 /** The value of a friend's item plan: the union of every selector's selection set under `friends` (decision 10). */
@@ -395,7 +395,7 @@ function Count({ cell }: { readonly cell: Derived<number> }) {
 ```
 
 ```tsx
-// from demos/construction/src/HomePage.tsx. The literal gains FriendButton on the best friend, the friend row's
+// from demos/presidents/src/HomePage.tsx. The literal gains FriendButton on the best friend, the friend row's
 // FriendButton, and friendedCount; data's type gains the matching keys.
 //   user { Avatar bestFriend { Avatar FriendButton } friends { FriendAvatar FriendButton } friendedCount }
 <main>
@@ -461,7 +461,7 @@ function Count({ cell }: { readonly cell: Derived<number> }) {
 ```
 
 ```ts
-// from demos/construction/src/promiseHelpers.ts. FakeUser becomes UserJson (it gains `id`); u1's page 1 is u2, u3, u4;
+// from demos/presidents/src/promiseHelpers.ts. FakeUser becomes UserJson (it gains `id`); u1's page 1 is u2, u3, u4;
 // u6 is new. respond() answers the page and befriend URLs. Its return type widens to the union of the bodies.
 const users: { readonly [id: string]: UserJson } = {
   u1: { id: 'u1', avatarUrl: avatarDataUri('#777777', 'u1'), bestFriendId: 'u2', friendIds: ['u2', 'u3', 'u4'] },

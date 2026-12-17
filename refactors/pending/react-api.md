@@ -9,7 +9,7 @@ A claim about React or about React Router carries a link when the documentation 
 ## Words
 
 - An execution is one call of an entrypoint's generated function. The call constructs the entrypoint's field on a record and returns `[value, cleanup]`.
-- The value is what the entrypoint's field returns. The framework does not inspect it. In the construction demo the value of every entrypoint is a React component.
+- The value is what the entrypoint's field returns. The framework does not inspect it. In the presidents demo the value of every entrypoint is a React component.
 - The cleanup destroys the execution. It calls the cleanup of every field that the execution constructed.
 - The parameters of an entrypoint are the record of the field's entity and then the field's arguments in declared order ([positional-arguments.md](../past/positional-arguments.md) section 6). An entrypoint on a field without arguments has one parameter, the record.
 - A list is an entrypoint function followed by the parameters of one call of it. Section 4 defines when two lists are equal.
@@ -19,7 +19,7 @@ A claim about React or about React Router carries a link when the documentation 
 The generated file of an entrypoint exports a function. That function is everything an application has.
 
 ```ts
-// from demos/construction/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts
+// from demos/presidents/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts
 export default (record: typeof Presidency__entity) =>
   executeEntrypoint(executionPlan(), {}, record) as ItemCleanupPair<
     Presidency__GalleryPage__output_type
@@ -29,7 +29,7 @@ export default (record: typeof Presidency__entity) =>
 The demo calls it in an effect and keeps the value in component state.
 
 ```tsx
-// from demos/construction/src/application/App.tsx
+// from demos/presidents/src/application/App.tsx
   const [showing, setShowing] = useState(initiallyShowing);
   const [constructed, setConstructed] = useState<ConstructedPage | null>(null);
 
@@ -44,8 +44,8 @@ The demo calls it in an effect and keeps the value in component state.
 
 Three properties of that code are the reason for this doc.
 
-- The render in which `showing` changes has no page (`demos/construction/src/application/App.tsx:77-79`). The page arrives in a second render.
-- `React.StrictMode` runs every effect, its cleanup and the effect again on mount ([React docs](https://react.dev/reference/react/StrictMode)), so the entrypoint would be executed twice. The demo turns Strict Mode off for that reason (`demos/construction/src/main.tsx:9-12`).
+- The render in which `showing` changes has no page (`demos/presidents/src/application/App.tsx:77-79`). The page arrives in a second render.
+- `React.StrictMode` runs every effect, its cleanup and the effect again on mount ([React docs](https://react.dev/reference/react/StrictMode)), so the entrypoint would be executed twice. The demo turns Strict Mode off for that reason (`demos/presidents/src/main.tsx:9-12`).
 - Every application has to write the effect, the state and the comparison of `constructed.showing` with `showing`.
 
 `@isograph/disposable-types` exports `ParentCache` and `CacheItem` (`libs/isograph-disposable-types/src/index.ts:30-31`). Nothing in i2 reads them.
@@ -57,7 +57,7 @@ No field in the repository declares an argument yet. [positional-arguments/06-pl
 The application creates one environment and renders one provider.
 
 ```tsx
-// from demos/construction/src/main.tsx
+// from demos/presidents/src/main.tsx
 const environment = createIsographEnvironment();
 
 createRoot(container).render(
@@ -154,7 +154,7 @@ These three compile against the demo's generated files as they are today.
 `useImperativeReference` executes the entrypoint when the application calls `load`. `load` takes the same parameters as the entrypoint, the record first. The demo's new field `President.LineageButton` is the example (section "The demo" has the file).
 
 ```tsx
-// from demos/construction/src/application/components/LineageButton.tsx
+// from demos/presidents/src/application/components/LineageButton.tsx
     const { state, load } = useImperativeReference(
       iso(`entrypoint President.Lineage`),
     );
@@ -408,7 +408,7 @@ The tests showed these properties. The first three hold with and without `React.
 A render that does not commit produces no event that a hook can observe. React keeps no state of a render that suspended before it mounted ("React does not preserve any state for renders that got suspended before they were able to mount for the first time", [React docs](https://react.dev/reference/react/Suspense#caveats)). The timer stands in for that missing event. These are its costs.
 
 - A component that calls `useLazyReference` has to commit within 5 seconds of the render that executed. If it commits later, the commit finds the cache empty, executes the entrypoint again and renders again with the second value (`../isograph/libs/isograph-react-disposable-state/src/useCachedResponsivePrecommitValue.ts:89-103`). This path was read in the code and was not tested.
-- A render that stays suspended for more than 5 seconds before it commits loses its execution. That render is a first render, or a render inside a transition, in which React keeps the committed content on screen ("It only waits long enough to avoid hiding already revealed content", [React docs](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding)). When React retries a first render, the hook executes again (tested). The case that fails is a cleanup that cancels the request that the render waits for. The demo's `fetchDisposable` cancels, and the promise of a cancelled request never settles (`demos/construction/src/data-layer/fakeEndpoint.ts:168-172`). In a transition to a page that needed 6 seconds, the hook destroyed the new execution after 5 seconds, React did not retry, and the new page did not appear in the 60 seconds that the test observed. With a cancelled promise that rejects, React retried, the hook executed again, and the request started again every 5 seconds and never ended (tested). An application avoids these cases when the component that calls `useLazyReference` commits without waiting for data. Two shapes give that. In the first, the value is a component that renders its own `Suspense` boundaries around what it reads, as each page of the demo does (`demos/construction/src/application/pages/GalleryPage.tsx:75-93`). Each execution returns a new component (section 10), so the boundaries inside it are new, and a transition does not wait for a new boundary ([React docs](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding)). A caller of such a page committed at once inside a transition, and a load of 6 seconds completed (tested). In the second, the caller renders a `Suspense` boundary around the value with a `key` that changes with the parameters ([React docs](https://react.dev/reference/react/Suspense#resetting-suspense-boundaries-on-navigation)). A caller with a keyed boundary committed at once, and a load of 6 seconds completed (tested). This is open question 13.
+- A render that stays suspended for more than 5 seconds before it commits loses its execution. That render is a first render, or a render inside a transition, in which React keeps the committed content on screen ("It only waits long enough to avoid hiding already revealed content", [React docs](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding)). When React retries a first render, the hook executes again (tested). The case that fails is a cleanup that cancels the request that the render waits for. The demo's `fetchDisposable` cancels, and the promise of a cancelled request never settles (`demos/presidents/src/data-layer/fakeEndpoint.ts:168-172`). In a transition to a page that needed 6 seconds, the hook destroyed the new execution after 5 seconds, React did not retry, and the new page did not appear in the 60 seconds that the test observed. With a cancelled promise that rejects, React retried, the hook executed again, and the request started again every 5 seconds and never ended (tested). An application avoids these cases when the component that calls `useLazyReference` commits without waiting for data. Two shapes give that. In the first, the value is a component that renders its own `Suspense` boundaries around what it reads, as each page of the demo does (`demos/presidents/src/application/pages/GalleryPage.tsx:75-93`). Each execution returns a new component (section 10), so the boundaries inside it are new, and a transition does not wait for a new boundary ([React docs](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding)). A caller of such a page committed at once inside a transition, and a load of 6 seconds completed (tested). In the second, the caller renders a `Suspense` boundary around the value with a `key` that changes with the parameters ([React docs](https://react.dev/reference/react/Suspense#resetting-suspense-boundaries-on-navigation)). A caller with a keyed boundary committed at once, and a load of 6 seconds completed (tested). This is open question 13.
 - A discarded render delays a cleanup by up to 5 seconds. Under Strict Mode, React calls a component function twice in development ([React docs](https://react.dev/reference/react/StrictMode)), and the second call takes a temporary retain that no commit replaces. When the component moves to another execution within 5 seconds of that render, the cleanup of the first execution runs when the timer fires (tested).
 - The value 5000 is a constant. `ParentCache` accepts an option for it (`libs/isograph-disposable-types/src/ParentCache.ts:30`). Upstream passes none (`../isograph/libs/isograph-react/src/core/cache.ts:43`), and this doc passes none. This is open question 9.
 
@@ -422,7 +422,7 @@ Upstream executes during render (`../isograph/libs/isograph-react/src/react/useL
 
 This doc holds (B), which is upstream's behavior. (A) changes the hook's return type for every caller and doubles every request in development. (C) leaks.
 
-(B) has one more consequence. The functions of the entrypoint's fields run during a React render. A field function must not synchronously cause a state update of a mounted component. When a field function notifies a `useSyncExternalStore` subscriber during the render of another component, React logs "Cannot update a component while rendering a different component" (tested). The demo's `log` calls its listeners synchronously (`demos/construction/src/log.ts:43`), and `Log` subscribes to it with `useSyncExternalStore` (`demos/construction/src/application/Log.tsx:7`). Section "The demo" changes `log` to notify its listeners in a microtask. Starting a request, creating a promise and creating a component inside a field function are not state updates and need no change.
+(B) has one more consequence. The functions of the entrypoint's fields run during a React render. A field function must not synchronously cause a state update of a mounted component. When a field function notifies a `useSyncExternalStore` subscriber during the render of another component, React logs "Cannot update a component while rendering a different component" (tested). The demo's `log` calls its listeners synchronously (`demos/presidents/src/log.ts:43`), and `Log` subscribes to it with `useSyncExternalStore` (`demos/presidents/src/application/Log.tsx:7`). Section "The demo" changes `log` to notify its listeners in a microtask. Starting a request, creating a promise and creating a component inside a field function are not state updates and need no change.
 
 Under (B), inside `startTransition`, the page of the old execution stays on screen until the page of the new execution can commit, the new execution starts during the transition's render, and the old execution's cleanup runs after the commit (tested with a page that needed 2 seconds). Section 2 states what happens when the new page needs more than 5 seconds.
 
@@ -441,7 +441,7 @@ This doc holds (b). The identity of an execution is the list of the entrypoint f
 These are the consequences.
 
 - A changed primitive argument (`3` to `4`) is a different list. The hook executes the entrypoint with the new parameters during that render. The new execution starts before the old execution's cleanup runs, and the cleanup runs after the commit (tested). Two executions are alive between the render and the commit.
-- A field whose cleanup writes a value that another execution also writes has to tolerate that order. The demo's `President.TabTitle` sets `document.title` when it is constructed, and its cleanup sets the title back (`demos/construction/src/application/components/TabTitle.ts:19-25`). When the cleanup of the old execution runs after the `TabTitle` of the new execution was constructed, the tab shows the title without a name. In the demo the new `TabTitle` is constructed when a request has ended, and the old cleanup runs at the commit, so the name stays. Under Strict Mode the old cleanup can run 5 seconds late (section 2), and the name of the president on show then disappeared from the title (tested).
+- A field whose cleanup writes a value that another execution also writes has to tolerate that order. The demo's `President.TabTitle` sets `document.title` when it is constructed, and its cleanup sets the title back (`demos/presidents/src/application/components/TabTitle.ts:19-25`). When the cleanup of the old execution runs after the `TabTitle` of the new execution was constructed, the tab shows the title without a name. In the demo the new `TabTitle` is constructed when a request has ended, and the old cleanup runs at the commit, so the name stays. Under Strict Mode the old cleanup can run 5 seconds late (section 2), and the name of the president on show then disappeared from the title (tested).
 - An argument that is a new object or array on every render is a different list on every render. Three renders with an object literal as the argument are three executions (tested). The caller passes the same object on every render with `useMemo` or a module constant.
 
 ```tsx
@@ -454,7 +454,7 @@ These are the consequences.
   );
 ```
 
-- The entrypoint function is the same function on every render. Each transform replaces `iso(...)` of an entrypoint with a reference to the default export of `entrypoint.ts`, as a hoisted import or as a `require` call (`libs/isograph-babel-plugin/compileTag.js:35-44`, `crates/swc_isograph_plugin/src/lib.rs:347-372`). A module is evaluated once, so the export is one function. A function that the application wraps around an entrypoint has to be the same function on every render as well. The demo's table `constructPage` is created once at module scope (`demos/construction/src/application/App.tsx:23-31`). A wrapper that is created inside a component is a new function on every render, and so a new list.
+- The entrypoint function is the same function on every render. Each transform replaces `iso(...)` of an entrypoint with a reference to the default export of `entrypoint.ts`, as a hoisted import or as a `require` call (`libs/isograph-babel-plugin/compileTag.js:35-44`, `crates/swc_isograph_plugin/src/lib.rs:347-372`). A module is evaluated once, so the export is one function. A function that the application wraps around an entrypoint has to be the same function on every render as well. The demo's table `constructPage` is created once at module scope (`demos/presidents/src/application/App.tsx:23-31`). A wrapper that is created inside a component is a new function on every render, and so a new list.
 - Two components share an execution only while the `ParentCache` holds it. The cache holds an execution from the render that executed until the last temporary retain is replaced at a commit or expires. Two components that render with equal lists in one pass get one execution, and a component that mounts after the first one committed gets a second execution (tested). Upstream has the same property. An application that needs one execution for two components calls the hook in their common parent and passes the value down. This is open question 12.
 - Each distinct list of primitive values keeps one node in the environment's map for the environment's lifetime. The node holds an empty `ParentCache` after the cleanup. A node that is reached through an object or a function is held weakly and is collected with that object. Upstream also keeps one `ParentCache` per key and never removes it (`../isograph/libs/isograph-react/src/core/cache.ts:42-46`). `ParentCache` has no notification that it became empty (`libs/isograph-disposable-types/src/ParentCache.ts:28-29`).
 
@@ -541,7 +541,7 @@ The five hooks are ported into the workspace. The alternative is a dependency on
 
 Upstream carries four type parameters through `IsographEntrypoint` (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:19-30`) and extracts the variables type with `ExtractParameters<TReadFromStore>`.
 
-In i2 the entrypoint is a function, and its type states everything. Today that type is `(record: typeof Presidency__entity) => ItemCleanupPair<Presidency__GalleryPage__output_type>` (`demos/construction/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts:7-10`). [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) adds a rest parameter with the field's tuple type.
+In i2 the entrypoint is a function, and its type states everything. Today that type is `(record: typeof Presidency__entity) => ItemCleanupPair<Presidency__GalleryPage__output_type>` (`demos/presidents/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts:7-10`). [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) adds a rest parameter with the field's tuple type.
 
 ```ts
 // from src/__isograph/Query/fields/ProfilePage/entrypoint.ts, the example of positional-arguments/06-plan-arguments.md
@@ -554,7 +554,7 @@ export default (
   >;
 ```
 
-`iso.ts` has one overload per entrypoint literal that returns `typeof` the generated function (`demos/construction/src/__isograph/iso.ts:57-71`). The hook's signature has two type parameters.
+`iso.ts` has one overload per entrypoint literal that returns `typeof` the generated function (`demos/presidents/src/__isograph/iso.ts:57-71`). The hook's signature has two type parameters.
 
 - `TParameters extends ReadonlyArray<unknown>` is the tuple of the function's parameters, the record included. TypeScript infers it from the entrypoint.
 - `TValue` is the type inside `ItemCleanupPair`. It is the hook's return type.
@@ -578,7 +578,7 @@ When [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06
 
 Upstream wraps a component field in a component that reads the store and subscribes (`../isograph/libs/isograph-react/src/react/useResult.ts:29-36`), and `FragmentRenderer` renders it with `additionalProps`.
 
-In i2 a component is a value like any other. The field's function returns a function, and the application renders it: `const Page = useLazyReference(...); return <Page />;`. Render props are the component's own parameters, as `selected` and `onSelect` are for the demo's pages (`demos/construction/src/application/component.ts:14-18`). No `FragmentRenderer` is needed.
+In i2 a component is a value like any other. The field's function returns a function, and the application renders it: `const Page = useLazyReference(...); return <Page />;`. Render props are the component's own parameters, as `selected` and `onSelect` are for the demo's pages (`demos/presidents/src/application/component.ts:14-18`). No `FragmentRenderer` is needed.
 
 Each execution runs the field's function again and gets a new function. React treats a different function at the same position as a different component type, unmounts the old subtree and mounts a new one. After an argument change the page of the first execution unmounted and the page of the second mounted (tested). State inside the old page is lost. That behavior is decided. A different argument value is a different execution, and everything is constructed again.
 
@@ -1039,10 +1039,10 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 
 The before snippets are the demo at `e9b4eec78`, which has no router and no field with an argument. Two other pieces of work change the same files: [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) turns the president's number into an argument, and the demo's router, which is separate work, moves `showing` into the URL. Neither changes what this section does. After them the hook call is the one of section "From a route".
 
-This is `demos/construction/src/main.tsx` before the change.
+This is `demos/presidents/src/main.tsx` before the change.
 
 ```tsx
-// from demos/construction/src/main.tsx
+// from demos/presidents/src/main.tsx
 import { createRoot } from 'react-dom/client';
 import { App } from './application/App';
 import './styles.css';
@@ -1061,7 +1061,7 @@ createRoot(container).render(<App />);
 This is the file after the change.
 
 ```tsx
-// from demos/construction/src/main.tsx
+// from demos/presidents/src/main.tsx
 import {
   createIsographEnvironment,
   IsographEnvironmentProvider,
@@ -1091,10 +1091,10 @@ createRoot(container).render(
 
 Strict Mode stays off, for a different reason than today. The hook executes once under Strict Mode. The delayed cleanup of section 2 would put a view's `destroying` entries up to 5 seconds after the click that left the view, and it would let the cleanup of the old view's `TabTitle` run after the new view's `TabTitle` was constructed (section 4). This is open question 8.
 
-This is `demos/construction/src/application/App.tsx` before the change, from its imports to the page. The snippet leaves out the JSX of the header and of the navigation bar, which does not change.
+This is `demos/presidents/src/application/App.tsx` before the change, from its imports to the page. The snippet leaves out the JSX of the header and of the navigation bar, which does not change.
 
 ```tsx
-// from demos/construction/src/application/App.tsx
+// from demos/presidents/src/application/App.tsx
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
@@ -1192,7 +1192,7 @@ export function App() {
 This is the file after the change. The lines from `const loadGalleryPage` to the first `log` call do not change, and the snippet leaves them out.
 
 ```tsx
-// from demos/construction/src/application/App.tsx
+// from demos/presidents/src/application/App.tsx
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { useLazyReference } from '@isograph/react';
 import { Suspense, useState } from 'react';
@@ -1236,10 +1236,10 @@ export function App() {
 
 `App` passes a function of `constructPage` to the hook, and `showing.number` as that function's one parameter. The table is created once at module scope, so each of its functions is the same function on every render (section 4). The hook's type parameters are `[number: number]` and `Component<PageProps>`. The record of each generated entrypoint is written inside the table's functions, where it is written today.
 
-This is the end of `log` in `demos/construction/src/log.ts` before the change.
+This is the end of `log` in `demos/presidents/src/log.ts` before the change.
 
 ```ts
-// from demos/construction/src/log.ts
+// from demos/presidents/src/log.ts
   entries = [...entries, { ms, kind, subject }];
   callListeners();
 }
@@ -1248,7 +1248,7 @@ This is the end of `log` in `demos/construction/src/log.ts` before the change.
 This is it after the change.
 
 ```ts
-// from demos/construction/src/log.ts
+// from demos/presidents/src/log.ts
   entries = [...entries, { ms, kind, subject }];
   // An entry can be written during a React render, and React does not allow
   // a listener to update one component during the render of another. The
@@ -1261,9 +1261,9 @@ This is it after the change.
 
 With the `log` of today and the `App` above, React logged "Cannot update a component (`%s`) while rendering a different component (`%s`)" (tested). With the `log` above it logged nothing (tested).
 
-`demos/construction/package.json` gains the dependency `"@isograph/react": "workspace:*"`.
+`demos/presidents/package.json` gains the dependency `"@isograph/react": "workspace:*"`.
 
-`docs-website/docs/construction-demo.md:23` says "One effect constructs the entrypoint of the open view and returns its cleanup, so React destroys the old entrypoint before it constructs the next one." After this change `App` constructs the entrypoint of the open view with `useLazyReference` during render, and the hook destroys the old entrypoint after React has committed the new one. The sentence changes to say so.
+`docs-website/docs/presidents-demo.md:23` says "One effect constructs the entrypoint of the open view and returns its cleanup, so React destroys the old entrypoint before it constructs the next one." After this change `App` constructs the entrypoint of the open view with `useLazyReference` during render, and the hook destroys the old entrypoint after React has committed the new one. The sentence changes to say so.
 
 The user sees these differences in the demo.
 
@@ -1272,10 +1272,10 @@ The user sees these differences in the demo.
 
 ### `useImperativeReference` in the demo
 
-The Gallery gains a button under the Previous and Next buttons. A click executes the entrypoint `President.Lineage` on the record of the president on show, and the line of the presidents before him takes the button's place. `President.Lineage` is the field that the Lineage view already renders (`demos/construction/src/application/components/Lineage.tsx:16-24`). This is the new file.
+The Gallery gains a button under the Previous and Next buttons. A click executes the entrypoint `President.Lineage` on the record of the president on show, and the line of the presidents before him takes the button's place. `President.Lineage` is the field that the Lineage view already renders (`demos/presidents/src/application/components/Lineage.tsx:16-24`). This is the new file.
 
 ```tsx
-// from demos/construction/src/application/components/LineageButton.tsx
+// from demos/presidents/src/application/components/LineageButton.tsx
 import { useImperativeReference } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -1315,10 +1315,10 @@ export const LineageButton = iso(`
 });
 ```
 
-`demos/construction/src/application/pages/GalleryPage.tsx` selects the field and renders it.
+`demos/presidents/src/application/pages/GalleryPage.tsx` selects the field and renders it.
 
 ```tsx
-// from demos/construction/src/application/pages/GalleryPage.tsx
+// from demos/presidents/src/application/pages/GalleryPage.tsx
       Nameplate
       Stepper
       LineageButton
@@ -1330,7 +1330,7 @@ export const LineageButton = iso(`
 
 The file is the application layer's first use of `self`. The record goes from the field's function to `load` and is not read. Whether the demo gets this field is open question 16.
 
-The test `the_construction_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler (`crates/isograph_cli/src/compile.rs:742-816`). Its list gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it.
+The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler (`crates/isograph_cli/src/compile.rs:742-816`). Its list gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it.
 
 The compiler then writes `__isograph/President/fields/Lineage/entrypoint.ts` and `execution_plan.ts`, the directory `__isograph/President/fields/LineageButton`, the record plan file `__isograph/President/record_plans/c48db8949ebfcc21.ts` in place of `122bf137eb3cbe81.ts`, and new versions of `__isograph/Presidency/fields/GalleryPage/execution_plan.ts`, `__isograph/Presidency/fields/GalleryPage/param_type.ts` and `__isograph/iso.ts`. A run of the compiler on a copy of the demo with these edits reported no error and wrote those files, and the copy typechecks.
 
@@ -1340,7 +1340,7 @@ The test of the demo's `App` showed these (tested). A click on "Show who came be
 
 - `App.tsx` constructs the entrypoint of what it shows during render through `useLazyReference`. Today it constructs it in an effect and holds the page in component state.
 - The render in which `showing` changes has the page. Today it has none.
-- On a navigation the new entrypoint is constructed before the old cleanup runs, and both executions are alive between the render and the commit. Today the old cleanup runs first (`demos/construction/src/application/App.tsx:57-65`). The order of the log's entries and the sentence at `docs-website/docs/construction-demo.md:23` change with it.
+- On a navigation the new entrypoint is constructed before the old cleanup runs, and both executions are alive between the render and the commit. Today the old cleanup runs first (`demos/presidents/src/application/App.tsx:57-65`). The order of the log's entries and the sentence at `docs-website/docs/presidents-demo.md:23` change with it.
 - The functions of the fields of an entrypoint that `useLazyReference` executes run during a React render. Today they run in an effect.
 - `log` notifies its listeners in a microtask. Today it notifies them synchronously.
 - `main.tsx` creates an environment at module level and renders a provider. Its comment about Strict Mode states a different reason.
@@ -1426,7 +1426,7 @@ These commands verify it.
 
 This change adds `libs/isograph-react` with `core/IsographEnvironment.ts`, `core/getOrCreateCacheForEntrypoint.ts`, `react/IsographEnvironmentProvider.tsx`, `react/useLazyReference.ts`, `react/useLazyReference.test.tsx` and an `index.ts` without the exports of `useImperativeReference` and of `loadEntrypoint`. It adds the CI and pre-commit steps for the package.
 
-The demo changes as section "The demo" shows for `main.tsx`, `application/App.tsx`, `log.ts` and `package.json`. `docs-website/docs/construction-demo.md:23` changes its sentence about the order.
+The demo changes as section "The demo" shows for `main.tsx`, `application/App.tsx`, `log.ts` and `package.json`. `docs-website/docs/presidents-demo.md:23` changes its sentence about the order.
 
 These commands verify it.
 
@@ -1434,28 +1434,28 @@ These commands verify it.
 - `pnpm compile-libs`
 - `pnpm --filter @isograph/react test`
 - `pnpm --filter @isograph/react tsc`
-- `pnpm --filter construction-demo typecheck`
-- `pnpm --filter construction-demo build`
+- `pnpm --filter presidents-demo typecheck`
+- `pnpm --filter presidents-demo build`
 - `pnpm run lint --deny-warnings`
-- `pnpm --filter construction-demo dev`, then in the browser: the Gallery shows its page, the log starts with `navigating to Gallery, No. 3`, a click on Next lists the `request start` and `creating` entries of president 4 before the `destroying` entries of president 3, and the browser console has no React warning.
+- `pnpm --filter presidents-demo dev`, then in the browser: the Gallery shows its page, the log starts with `navigating to Gallery, No. 3`, a click on Next lists the `request start` and `creating` entries of president 4 before the `destroying` entries of president 3, and the browser console has no React warning.
 
 ### 3. `useImperativeReference`, and the demo's `LineageButton`
 
 This change adds `react/useImperativeReference.ts`, `react/useImperativeReference.test.tsx` and the three exports in `index.ts`.
 
-The demo changes as section "The demo" shows: the new file `application/components/LineageButton.tsx`, the selection and the element in `application/pages/GalleryPage.tsx`, and the entry in the test of `crates/isograph_cli/src/compile.rs`. The compiler regenerates `demos/construction/src/__isograph`.
+The demo changes as section "The demo" shows: the new file `application/components/LineageButton.tsx`, the selection and the element in `application/pages/GalleryPage.tsx`, and the entry in the test of `crates/isograph_cli/src/compile.rs`. The compiler regenerates `demos/presidents/src/__isograph`.
 
 These commands verify it.
 
-- `cargo build -p ts_graphql_react_isograph_cli`, then `target/debug/isograph start --config demos/construction/isograph.config.json`, then `target/debug/isograph logs --config demos/construction/isograph.config.json` until it prints a line with `compiled`, then `target/debug/isograph stop --config demos/construction/isograph.config.json`. `git status` then lists the generated files that section "The demo" names.
-- `cargo test -p isograph_cli the_construction_demo_has_no_errors_and_generates_its_artifacts`
+- `cargo build -p ts_graphql_react_isograph_cli`, then `target/debug/isograph start --config demos/presidents/isograph.config.json`, then `target/debug/isograph logs --config demos/presidents/isograph.config.json` until it prints a line with `compiled`, then `target/debug/isograph stop --config demos/presidents/isograph.config.json`. `git status` then lists the generated files that section "The demo" names.
+- `cargo test -p isograph_cli the_presidents_demo_has_no_errors_and_generates_its_artifacts`
 - `pnpm compile-libs`
 - `pnpm --filter @isograph/react test`
 - `pnpm --filter @isograph/react tsc`
-- `pnpm --filter construction-demo typecheck`
-- `pnpm --filter construction-demo build`
+- `pnpm --filter presidents-demo typecheck`
+- `pnpm --filter presidents-demo build`
 - `pnpm run lint --deny-warnings`
-- `pnpm --filter construction-demo dev`, then in the browser: the Gallery shows the button "Show who came before", a click lists `request start /presidents/3/predecessor` and the requests of the presidents before in the log and shows the line of cards, and a click on Mount Rushmore lists `destroying President.predecessor` once for each president of the line.
+- `pnpm --filter presidents-demo dev`, then in the browser: the Gallery shows the button "Show who came before", a click lists `request start /presidents/3/predecessor` and the requests of the presidents before in the log and shows the line of cards, and a click on Mount Rushmore lists `destroying President.predecessor` once for each president of the line.
 
 ### 4. `loadEntrypoint`, and loaders on the demo's routes
 
@@ -1468,7 +1468,7 @@ These commands verify it.
 - `pnpm compile-libs`
 - `pnpm --filter @isograph/react test`
 - `pnpm --filter @isograph/react tsc`
-- `pnpm --filter construction-demo typecheck`
-- `pnpm --filter construction-demo build`
+- `pnpm --filter presidents-demo typecheck`
+- `pnpm --filter presidents-demo build`
 - `pnpm run lint --deny-warnings`
-- `pnpm --filter construction-demo dev`, then in the browser: the log of a navigation is the same as after change 2, the address bar shows the route of the view, the browser's back button returns to the view before, and two clicks on Next in quick succession leave one page on screen and write `request cancelled` for each request of the page that was skipped.
+- `pnpm --filter presidents-demo dev`, then in the browser: the log of a navigation is the same as after change 2, the address bar shows the route of the view, the browser's back button returns to the view before, and two clicks on Next in quick succession leave one page on screen and write `request cancelled` for each request of the page that was skipped.

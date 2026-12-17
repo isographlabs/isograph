@@ -175,4 +175,4 @@ This doc introduces no `bool`, no panic construct, no shared-state primitive and
 
 1. The parser accepts type parameters on `entity` and `field` declarations. The verification is `cargo test -p isograph_parser`.
 2. The compiler resolves a name to `TypeReference`, checks the rules of the section "Validation", and substitutes at each selection. The verification is `cargo test --workspace`.
-3. The generated types apply a generic entity's backing type. The verification is `cargo test -p typescript_artifacts` and `pnpm -C demos/construction typecheck`.
+3. The generated types apply a generic entity's backing type. The verification is `cargo test -p typescript_artifacts` and `pnpm -C demos/presidents typecheck`.

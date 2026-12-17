@@ -119,7 +119,7 @@ export function App() {
               <span>An Isograph demonstration</span>
               <a
                 className="source-link"
-                href="https://github.com/isographlabs/isograph/tree/i2/demos/construction/src"
+                href="https://github.com/isographlabs/isograph/tree/i2/demos/presidents/src"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -159,7 +159,7 @@ export function App() {
             memory, after a short random delay. The portraits are in the public
             domain, and{' '}
             <a
-              href="https://github.com/isographlabs/isograph/blob/i2/demos/construction/CREDITS.md"
+              href="https://github.com/isographlabs/isograph/blob/i2/demos/presidents/CREDITS.md"
               target="_blank"
               rel="noreferrer"
             >

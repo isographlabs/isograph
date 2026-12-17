@@ -38,8 +38,8 @@ COPYFILE_DISABLE=1 tar -czf /path/to/isograph/docs-website/vendor/pico-demos.tar
 
 The Docusaurus build extracts the archive and adds static social preview tags to the demo pages. The gallery and these tags use the titles and descriptions from `src/data/picoDemos.ts`.
 
-### Construction demo
+### Presidents demo
 
-`pnpm build` compiles the libraries in `libs/`, then builds `demos/construction` with Vite into `build/demos/construction`, with `/demos/construction/` as the base of its asset URLs. The production build serves the demo at `/demos/construction/`. The page `docs/construction-demo.md` links to it. `pnpm start` does not build or serve the demo, so that link leads to a missing page there.
+`pnpm build` compiles the libraries in `libs/`, then builds `demos/presidents` with Vite into `build/demos/presidents`, with `/demos/presidents/` as the base of its asset URLs. The production build serves the demo at `/demos/presidents/`. The page `docs/presidents-demo.md` links to it. `pnpm start` does not build or serve the demo, so that link leads to a missing page there.
 
 Run `pnpm build && pnpm serve` in `docs-website` to preview the demos and documentation together.

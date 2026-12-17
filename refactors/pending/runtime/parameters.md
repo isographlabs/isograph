@@ -20,7 +20,7 @@ Open, each with the option this doc holds:
 - P2. Where arguments are composed into the plan's variables: (a) by the compiler, once per load plan node, (b) by the runtime at each nesting level. Held: (a). Upstream does (b) (`generateChildVariableMap`, `../isograph/libs/core/read.ts:465`, called at `:563`, `:573`, `:681`). A load plan is flat (`loadPlan.ts:11`), so there are no levels at runtime to compose along, and deduplication compares the `args` of two nodes, which only works when every node's `args` are in the plan's variables. i2 already composes this way for query text (`crates/isograph_compiler/src/merged_selection.rs:653`).
 - P3. Unused declared variables: (a) allowed, (b) an error. Held: (a). Upstream rejects a variable no selection uses (`../isograph/crates/isograph_schema/src/validate_use_of_arguments.rs:300`). In construction the field body reads `parameters`: `Query.userById($id)` has no selection set and `User.Avatar($size)` reads `size` only in its body; upstream's rule rejects both.
 - P4. Absent variables with defaults: (a) the compiler writes a default into each `Variable` argument and the runtime uses it when the variable is absent, (b) an absent variable omits the argument, as `loadPlan.ts:154` does today. Held: (a). Upstream does (b) and relies on the GraphQL server to apply defaults (`read.ts:479`). A source-declared field has no server, so under (b) `FriendAvatar($size: Int = 32)` would see no `size` while its generated type says `number`.
-- P5. Inputs that are not variables: (a) explicit arguments everywhere, (b) a context object in the field input, `({ data, parameters, self, context })`, (c) module imports, (d) a module the compiler generates from config, (e) values carried on records (`self`). Held: (b). Upstream keeps the network function and the store on an environment object (`../isograph/libs/core/IsographEnvironment.ts:73-93`), handed down through React context (`../isograph/libs/react/IsographEnvironmentProvider.tsx:6-34`); resolvers do not receive it (`../isograph/libs/core/reader.ts:53-55`) because upstream resolvers never fetch. i2 fields fetch (`demos/construction/src/User.tsx`, `userById`), so they need what upstream keeps on the environment. (a) fails because arguments are JSON (`FieldParameters`, `loadPlan.ts:37`), so a function cannot be one, and every field between the root and a fetching field would declare and forward it. (c) and (d) hold one value per process, so two loads with different fetch functions (parallel tests, two server-side renders) cannot coexist; (d) is (c) with the module path moved into config. (e) makes every `to` field copy the services into its target's backing data and mixes services into every entity's backing type.
+- P5. Inputs that are not variables: (a) explicit arguments everywhere, (b) a context object in the field input, `({ data, parameters, self, context })`, (c) module imports, (d) a module the compiler generates from config, (e) values carried on records (`self`). Held: (b). Upstream keeps the network function and the store on an environment object (`../isograph/libs/core/IsographEnvironment.ts:73-93`), handed down through React context (`../isograph/libs/react/IsographEnvironmentProvider.tsx:6-34`); resolvers do not receive it (`../isograph/libs/core/reader.ts:53-55`) because upstream resolvers never fetch. i2 fields fetch (`demos/presidents/src/User.tsx`, `userById`), so they need what upstream keeps on the environment. (a) fails because arguments are JSON (`FieldParameters`, `loadPlan.ts:37`), so a function cannot be one, and every field between the root and a fetching field would declare and forward it. (c) and (d) hold one value per process, so two loads with different fetch functions (parallel tests, two server-side renders) cannot coexist; (d) is (c) with the module path moved into config. (e) makes every `to` field copy the services into its target's backing data and mixes services into every entity's backing type.
 - P6. Context lifetime: (a) one object per load, which the caller builds from its app-wide and per-load parts, (b) two inputs, an app-wide environment and per-load options. Held: (a). Upstream has (b): an environment created once per app (`../isograph/demos/pet-demo/pages/_app.tsx:68`) and fetch options per load (`../isograph/libs/react/useLazyReference.ts:32-34`). The runtime reads neither; it passes the object through. (b) adds a second field input and a second configured type for a split that only the caller makes.
 - P7. The context's type: (a) one project type named in `isograph.config.json`, (b) a type the runtime defines, (c) per entrypoint, the intersection of what each reached field declares. Held: (a). Upstream has (b) (`IsographEnvironment.ts:73-93`). Under (b) the runtime would name a fetch function, a store and a policy, while the construction runtime knows nothing about fetching. Under (c) every field must annotate its own context type, and a conflict between two fields is reported at the entrypoint call, not at either field. Under (a) the generated param type gives `context` its type the way upstream's generated `param_type.ts` gives `parameters` its type (`../isograph/demos/pet-demo/src/components/__isograph/Query/PetDetailRoute/param_type.ts:31`), so the user writes no annotation.
 - P8. An abort signal in the context: (a) none, (b) one signal per load. Held: (a). A load's cleanup already calls every field's cleanup in reverse (`loadPlan.ts:74`). A field that calls `fetch` creates its own `AbortController` and aborts it in its cleanup. A load-wide signal is a second cancellation path that fires without running any cleanup. Upstream cancels through the request's dispose function (`read.ts:349-357`), not a signal.
@@ -35,7 +35,7 @@ Open, each with the option this doc holds:
 ### The literals
 
 ```tsx
-// from demos/construction/src/context.ts (new). The project's context type, named in isograph.config.json.
+// from demos/presidents/src/context.ts (new). The project's context type, named in isograph.config.json.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper } from '@isograph/runtime';
 
@@ -46,7 +46,7 @@ export type Context = {
 ```
 
 ```json
-// from demos/construction/isograph.config.json
+// from demos/presidents/isograph.config.json
 {
   "source_files": ["src/**/*.tsx"],
   "output_directory": "src",
@@ -73,7 +73,7 @@ pub struct ContextTypeConfig {
 ```
 
 ```tsx
-// from demos/construction/src/User.tsx, after. Each field receives `context`; no field imports a fetch function.
+// from demos/presidents/src/User.tsx, after. Each field receives `context`; no field imports a fetch function.
 export const user = iso(`
   field Query.user to User
 `)(({ context }) => context.fetchJson<UserJson | null>('/user'));
@@ -131,7 +131,7 @@ export const FriendAvatar = iso(`
 ```
 
 ```tsx
-// from demos/construction/src/friends.tsx, after. `item` closes over the load's variables and context (P11); the
+// from demos/presidents/src/friends.tsx, after. `item` closes over the load's variables and context (P11); the
 // list field passes only the element. The `to Array<User>` signature is iso-type-annotations.md's. FriendList renders
 // `<friend.FriendAvatar />`, and `Friend.FriendAvatar` is `Component<{}>`.
 export const friends = iso(`
@@ -149,7 +149,7 @@ export const friends = iso(`
 ```
 
 ```tsx
-// from demos/construction/src/HomePage.tsx, after. `$friendAvatarSize` reaches FriendAvatar only because the literal
+// from demos/presidents/src/HomePage.tsx, after. `$friendAvatarSize` reaches FriendAvatar only because the literal
 // passes it (P1). The entrypoint may omit it; the default applies (P4).
 export const HomePage = iso(`
   field Query.HomePage($friendAvatarSize: Int = 32) {
@@ -172,7 +172,7 @@ export const HomePage = iso(`
 ```
 
 ```tsx
-// from demos/construction/src/App.tsx, after. The caller builds the context per load (P6). A test passes fakes the
+// from demos/presidents/src/App.tsx, after. The caller builds the context per load (P6). A test passes fakes the
 // same way.
 useEffect(() => {
   const [value, cleanup] = loadHomePage({}, { fetchJson: fetchDisposable, fetchImage: fetchImageDisposable });

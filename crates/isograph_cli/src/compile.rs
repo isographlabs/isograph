@@ -742,60 +742,58 @@ mod generation_tests {
     }
 
     #[test]
-    fn the_construction_demo_has_no_errors_and_generates_its_artifacts() {
+    fn the_presidents_demo_has_no_errors_and_generates_its_artifacts() {
         let mut state = state();
         for (path, contents) in [
             (
                 "/tmp/proj/src/data-layer/entities.ts",
-                include_str!("../../../demos/construction/src/data-layer/entities.ts"),
+                include_str!("../../../demos/presidents/src/data-layer/entities.ts"),
             ),
             (
                 "/tmp/proj/src/data-layer/fields.ts",
-                include_str!("../../../demos/construction/src/data-layer/fields.ts"),
+                include_str!("../../../demos/presidents/src/data-layer/fields.ts"),
             ),
             (
                 "/tmp/proj/src/application/components/Portrait.tsx",
-                include_str!("../../../demos/construction/src/application/components/Portrait.tsx"),
+                include_str!("../../../demos/presidents/src/application/components/Portrait.tsx"),
             ),
             (
                 "/tmp/proj/src/application/components/Card.tsx",
-                include_str!("../../../demos/construction/src/application/components/Card.tsx"),
+                include_str!("../../../demos/presidents/src/application/components/Card.tsx"),
             ),
             (
                 "/tmp/proj/src/application/components/Nameplate.tsx",
-                include_str!(
-                    "../../../demos/construction/src/application/components/Nameplate.tsx"
-                ),
+                include_str!("../../../demos/presidents/src/application/components/Nameplate.tsx"),
             ),
             (
                 "/tmp/proj/src/application/components/Stepper.tsx",
-                include_str!("../../../demos/construction/src/application/components/Stepper.tsx"),
+                include_str!("../../../demos/presidents/src/application/components/Stepper.tsx"),
             ),
             (
                 "/tmp/proj/src/application/components/TabTitle.ts",
-                include_str!("../../../demos/construction/src/application/components/TabTitle.ts"),
+                include_str!("../../../demos/presidents/src/application/components/TabTitle.ts"),
             ),
             (
                 "/tmp/proj/src/application/components/Lineage.tsx",
-                include_str!("../../../demos/construction/src/application/components/Lineage.tsx"),
+                include_str!("../../../demos/presidents/src/application/components/Lineage.tsx"),
             ),
             (
                 "/tmp/proj/src/application/pages/GalleryPage.tsx",
-                include_str!("../../../demos/construction/src/application/pages/GalleryPage.tsx"),
+                include_str!("../../../demos/presidents/src/application/pages/GalleryPage.tsx"),
             ),
             (
                 "/tmp/proj/src/application/pages/LineagePage.tsx",
-                include_str!("../../../demos/construction/src/application/pages/LineagePage.tsx"),
+                include_str!("../../../demos/presidents/src/application/pages/LineagePage.tsx"),
             ),
             (
                 "/tmp/proj/src/application/pages/MountRushmorePage.tsx",
                 include_str!(
-                    "../../../demos/construction/src/application/pages/MountRushmorePage.tsx"
+                    "../../../demos/presidents/src/application/pages/MountRushmorePage.tsx"
                 ),
             ),
             (
                 "/tmp/proj/src/application/App.tsx",
-                include_str!("../../../demos/construction/src/application/App.tsx"),
+                include_str!("../../../demos/presidents/src/application/App.tsx"),
             ),
         ] {
             present(&mut state, path, contents);

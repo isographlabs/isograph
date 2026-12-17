@@ -2,7 +2,7 @@
 
 Status: speculative. Nothing here is planned or built.
 
-This doc compares Pico (`libs/pico-js`), where a derived node's dependencies are whatever its computation read on its last run, with a static-deps engine, where each node's dependencies are fixed when the node is created, as a load plan already fixes them (`parentRecord` and `selects`, `libs/isograph-runtime/src/loadPlan.ts`). It builds on `refactors/past/runtime/construction.md`, `loadPlan.ts`, `demos/construction/src`, and `refactors/pending/runtime/mutable-state.md`.
+This doc compares Pico (`libs/pico-js`), where a derived node's dependencies are whatever its computation read on its last run, with a static-deps engine, where each node's dependencies are fixed when the node is created, as a load plan already fixes them (`parentRecord` and `selects`, `libs/isograph-runtime/src/loadPlan.ts`). It builds on `refactors/past/runtime/construction.md`, `loadPlan.ts`, `demos/presidents/src`, and `refactors/pending/runtime/mutable-state.md`.
 
 Upstream isograph has no dependency graph. The reader walk records every record it visits (`../isograph/libs/isograph-react/src/core/read.ts:155-158`), and `callSubscriptions` re-reads each fragment subscription whose visited records overlap the records a response wrote (`core/subscribe.ts:63-109`). Upstream dependencies are therefore read-time dependencies at record granularity.
 
@@ -11,7 +11,7 @@ Measurements cited below come from `../pico/plan-iso/pico/` and `../pico/pico-js
 ## The two shapes
 
 ```ts
-// from demos/construction/src/User.tsx (sketch, not built): Avatar's plan node as a Pico derived node. Each read links
+// from demos/presidents/src/User.tsx (sketch, not built): Avatar's plan node as a Pico derived node. Each read links
 // an edge, which the next run reuses by position (libs/pico-js/src/graph/read.ts).
 const avatar = createDerivedNode((caller) =>
   Avatar({ data: { avatarUrl: readDerived(caller, avatarUrlNode) }, parameters: {}, self: readDerived(caller, userNode) }),
@@ -75,7 +75,7 @@ The best measured gain from skipping per-read bookkeeping is 8% at 16 fixed inpu
 
 The measurement used Node 24.18 (no pointer compression; Chrome compresses pointers, which roughly halves these sizes), the production build, 200,000 retained nodes, and `heapUsed` after two forced collections. Three runs gave identical figures. A source node takes 56 B. A derived node with its closure takes 224 B before its first run. Each edge a run links, to a source or to a derived node, takes 64 B.
 
-Static edges live once per plan in `PlanDependents`, so a plan instance pays one value slot and one state byte per node and nothing per edge. The friend item plan (`demos/construction/src/__isograph/User/friends/load_plan.ts`) has 5 nodes and 7 edges (4 `parentRecord`, 3 `selects`). As Pico nodes, one friend costs about 5 × 224 + 7 × 64 = 1,568 B on Node; as a static instance it costs a 5-slot array and 5 bytes. That difference scales with list length and with pagination.
+Static edges live once per plan in `PlanDependents`, so a plan instance pays one value slot and one state byte per node and nothing per edge. The friend item plan (`demos/presidents/src/__isograph/User/friends/load_plan.ts`) has 5 nodes and 7 edges (4 `parentRecord`, 3 `selects`). As Pico nodes, one friend costs about 5 × 224 + 7 × 64 = 1,568 B on Node; as a static instance it costs a 5-slot array and 5 bytes. That difference scales with list length and with pagination.
 
 ### Order and heights
 
@@ -92,7 +92,7 @@ Pico's `src` is 2,152 lines (1,191 in `graph/`). The sketch above, plus `constru
 Of the three derived cells in `mutable-state.md`, one has a fixed read set:
 
 ```ts
-// from refactors/pending/runtime/mutable-state.md (demos/construction/src/friends.tsx, User.tsx)
+// from refactors/pending/runtime/mutable-state.md (demos/presidents/src/friends.tsx, User.tsx)
 derivedDisposable(() => [...record.json().friendIds, ...pages().flat()]); // ids: always json, pages. Static.
 derivedDisposable(() => {
   const loaded = state(); // hasBeenFriendedInSession: the second cell's identity is data, known only once the record loads

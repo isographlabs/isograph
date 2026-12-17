@@ -27,7 +27,7 @@ const sidebars: SidebarsConfig = {
     'parameters',
     'faq',
     { type: 'link', label: 'Pico', href: '/pico/' },
-    'construction-demo',
+    'presidents-demo',
     {
       type: 'category',
       label: 'How Isograph works',

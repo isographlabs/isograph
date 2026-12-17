@@ -35,7 +35,7 @@ The user sees the properties of a step in the order `kind`, `field`, `args`, `da
 Before:
 
 ```ts
-// from demos/construction/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
+// from demos/presidents/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { asString as Name__asString__resolver } from '../../../HomePage';
 import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/8422564c4e44ff90';
@@ -66,7 +66,7 @@ export default (): NestedPlan => (recordPlan ??= {
 After:
 
 ```ts
-// from demos/construction/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
+// from demos/presidents/src/__isograph/Name/record_plans/38e06ebe44aad386.ts
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { asString as Name__asString__resolver } from '../../../HomePage';
 import String__record_plan__8422564c4e44ff90 from '../../String/record_plans/8422564c4e44ff90';

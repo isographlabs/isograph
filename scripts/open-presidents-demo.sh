@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 extension_dir="$repo_root/vscode-extension"
-demo_dir="$repo_root/demos/construction"
+demo_dir="$repo_root/demos/presidents"
 mac_code="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
 
 if command -v code >/dev/null 2>&1; then
@@ -11,12 +11,12 @@ if command -v code >/dev/null 2>&1; then
 elif [[ -x "$mac_code" ]]; then
   code_cli="$mac_code"
 else
-  echo "open-construction-demo: VS Code CLI not found. Looked for 'code' on PATH and $mac_code." >&2
+  echo "open-presidents-demo: VS Code CLI not found. Looked for 'code' on PATH and $mac_code." >&2
   exit 1
 fi
 
 if [[ ! -x "$extension_dir/node_modules/.bin/esbuild" ]]; then
-  echo "open-construction-demo: $extension_dir/node_modules/.bin/esbuild is missing. Run 'npm install' in $extension_dir." >&2
+  echo "open-presidents-demo: $extension_dir/node_modules/.bin/esbuild is missing. Run 'npm install' in $extension_dir." >&2
   exit 1
 fi
 
