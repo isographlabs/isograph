@@ -11,16 +11,20 @@ export type Result<T, E> =
     };
 
 /**
- * Invariant:
- * Before the promise is resolved, value becomes non-null.
+ * When `result` is non-null, `promise` settles with it. When a callback that is
+ * attached to `promise` after the wrapper exists runs, `result` is non-null.
  */
 export type PromiseWrapper<T, E = any> = {
   readonly promise: Promise<T>;
+  readonly result: Result<T, E> | null;
+};
+
+type MutablePromiseWrapper<T, E> = PromiseWrapper<T, E> & {
   result: Result<T, E> | null;
 };
 
 export interface PromiseWrapperOk<T, E = any> extends PromiseWrapper<T, E> {
-  result: {
+  readonly result: {
     readonly kind: 'Ok';
     readonly value: T;
   };
@@ -30,14 +34,15 @@ export function wrapPromise<T>(
   promise: Promise<T>,
 ): PromiseWrapper<T, unknown> {
   // TODO confirm suspense works if the promise is already resolved.
-  const wrapper: PromiseWrapper<T, any> = { promise, result: null };
-  promise
-    .then((v) => {
-      wrapper.result = { kind: 'Ok', value: v };
-    })
-    .catch((e) => {
-      wrapper.result = { kind: 'Err', error: e };
-    });
+  const wrapper: MutablePromiseWrapper<T, unknown> = { promise, result: null };
+  promise.then(
+    (value) => {
+      wrapper.result = { kind: 'Ok', value };
+    },
+    (error: unknown) => {
+      wrapper.result = { kind: 'Err', error };
+    },
+  );
   return wrapper;
 }
 
@@ -54,11 +59,10 @@ export function wrapResolvedValue<T>(value: T): PromiseWrapperOk<T, never> {
 export function readPromise<T, E>(p: PromiseWrapper<T, E>): T {
   const { result } = p;
   if (result != null) {
-    const resultKind = result;
-    if (resultKind.kind === 'Ok') {
-      return resultKind.value;
+    if (result.kind === 'Ok') {
+      return result.value;
     } else {
-      throw resultKind.error;
+      throw result.error;
     }
   }
 
