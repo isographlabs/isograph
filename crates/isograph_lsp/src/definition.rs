@@ -23,8 +23,8 @@ mod tests {
     };
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DefinitionLocation, FileMembership, IncludeFile, IsographDb, SelectableKey,
-        UnparsedTargetTypeError, entity_named, selectable_named, selectable_target,
+        ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
+        SelectableKey, UnparsedTargetTypeError, entity_named, selectable_named, selectable_target,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -99,7 +99,7 @@ mod tests {
             .expect("the fixture contains the needle");
         DefinitionLocation {
             path: path(file),
-            span: Span::from_usize(start, start + needle.len()),
+            span: FileSpan(Span::from_usize(start, start + needle.len())),
         }
     }
 

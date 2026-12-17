@@ -23,8 +23,9 @@ use crate::schema::{
 };
 use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, SelectableDeclarationDirectiveSet,
-    directive_set, field_declaration, parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, LiteralSpan,
+    SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
+    field_declaration, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -132,24 +133,25 @@ pub struct SelectableKey {
     pub selectable: SelectableName,
 }
 
-/// The error spans are byte offsets in the file.
 #[memo]
 pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ValidationError>>> {
+) -> Option<Vec<WithFileSpan<ValidationError>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
         .flat_map(|(extraction, parsed)| {
-            let offset = extraction.iso_literal_start_index.0 as u32;
+            let start = extraction.iso_literal_start_index;
             parsed
                 .item
                 .as_ref()
-                .map(|parse| item_validation_errors(db, client, parse.item.item.item.reference()))
-                .unwrap_or_else(|_| std::iter::empty().boxed())
-                .map(move |error| error.item.with_span(error.location.with_offset(offset)))
+                .into_iter()
+                .flat_map(|parse| {
+                    item_validation_errors(db, client, parse.item.item.item.reference())
+                })
+                .map(move |error| error.map_location(|location| location.in_file(start)))
         })
         .collect::<Vec<_>>()
         .wrap_some()
@@ -157,13 +159,12 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
 
 type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
 
-/// The error spans are byte offsets in the literal.
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     item: &'a IsoLiteralItem,
-) -> ValidationErrors<'a> {
-    match item {
+) -> impl Iterator<Item = WithLiteralSpan<ValidationError>> + 'a {
+    let errors: ValidationErrors<'a> = match item {
         IsoLiteralItem::Entity(declaration) => duplicate_entity_error(db, client, declaration.name)
             .into_iter()
             .chain(directive_set_error::<EmptyDirectiveSet>(
@@ -185,7 +186,8 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 ))
                 .boxed()
         }
-    }
+    };
+    errors.map(|error| error.map_location(LiteralSpan))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -382,7 +384,6 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     }
 }
 
-/// The error spans are byte offsets in the literal.
 fn validate_selection_set<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,

@@ -2,10 +2,9 @@ use common_lang_types::RelativePathToSourceFile;
 use isograph_parser::ParseError;
 use pico_macros::memo;
 use prelude::Postfix;
-use span::WithSpan;
 
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, ValidationError,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, ValidationError, WithFileSpan,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_validation_errors_in_file,
 };
@@ -23,13 +22,12 @@ pub enum CompilerError<THostError: std::fmt::Display> {
 pub type ProfileCompilerError<TProfile> =
     CompilerError<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::Error>;
 
-/// The spans of the errors are relative to the file.
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ProfileCompilerError<TProfile>>>> {
+) -> Option<Vec<WithFileSpan<ProfileCompilerError<TProfile>>>> {
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
@@ -56,12 +54,12 @@ mod tests {
     use intern::string_key::Intern;
     use isograph_parser::{AstError, ParseError};
     use prelude::Postfix;
-    use span::WithSpan;
 
     use super::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
     use crate::test_profile::{CLIENT, SOURCE_FILE, TestProfile};
     use crate::{
-        IsographDb, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
+        IsographDb, WithFileSpan, iso_literal_parse_errors_in_file,
+        iso_literal_validation_errors_in_file,
     };
 
     fn path() -> RelativePathToSourceFile {
@@ -70,7 +68,7 @@ mod tests {
 
     fn errors(
         db: &IsographDb<TestProfile>,
-    ) -> Option<Vec<WithSpan<ProfileCompilerError<TestProfile>>>> {
+    ) -> Option<Vec<WithFileSpan<ProfileCompilerError<TestProfile>>>> {
         compiler_errors_in_file(db, CLIENT, path()).clone()
     }
 

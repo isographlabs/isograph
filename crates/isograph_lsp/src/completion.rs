@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralId, Selectable,
-    entity_for_selection_set_path, extract_iso_literals, parsed_iso_literal_by_id,
+    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralId, LiteralSpan,
+    Selectable, entity_for_selection_set_path, extract_iso_literals, parsed_iso_literal_by_id,
     selectables_for_entity,
 };
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
-use span::Span;
 
 use crate::line_index::byte_offset_at_lsp_position;
 
@@ -23,40 +22,37 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     before_caret
         .and_then(|span| {
             let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-            completion_items(db, client, resolve_offset(parsed, span)?)
+            completion_items(db, client, resolve_offset(parsed, span.0)?)
         })
         .unwrap_or_default()
         .wrap_some()
 }
 
 /// Returns the literal whose interior contains the caret at `position`,
-/// counting the end of the interior, and the span of the char before the caret
-/// relative to that interior. The span is `None` when the caret is at the start
-/// of the interior.
+/// counting the end of the interior, and the span of the char before the caret.
+/// The span is `None` when the caret is at the start of the interior.
 fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, Option<Span>)> {
+) -> Option<(LiteralId, Option<LiteralSpan>)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
     let extractions = extract_iso_literals(db, client, path).as_ref()?;
     extractions
         .iter()
         .enumerate()
         .find_map(|(index, extraction)| {
-            let within = offset.checked_sub(extraction.iso_literal_start_index.0 as u32)?;
-            let before = extraction.iso_literal_text.get(..within as usize)?;
+            let character = offset
+                .in_literal(extraction.iso_literal_start_index)?
+                .char_before(extraction.iso_literal_text.as_str())?;
             (
                 LiteralId {
                     client,
                     path,
                     index,
                 },
-                before
-                    .chars()
-                    .next_back()
-                    .map(|character| Span::new(within - character.len_utf8() as u32, within)),
+                character,
             )
                 .wrap_some()
         })

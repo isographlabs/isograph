@@ -1,11 +1,10 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, Entity, IsographDb, LiteralId, Selectable, extract_iso_literals,
-    iso_literal_extraction, parsed_iso_literal_by_id,
+    ClientId, CompilationProfile, Entity, FileSpan, IsographDb, LiteralId, LiteralSpan, Selectable,
+    extract_iso_literals, iso_literal_extraction, parsed_iso_literal_by_id,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
-use span::Span;
 
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
@@ -79,9 +78,9 @@ pub(crate) fn resolved_position_at_lsp_position<'db, TProfile: CompilationProfil
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, IsographResolutionNode<'db>, Span)> {
+) -> Option<(LiteralId, IsographResolutionNode<'db>, LiteralSpan)> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
-    (literal_id, resolve_offset(parsed, cursor)?, cursor).wrap_some()
+    (literal_id, resolve_offset(parsed, cursor.0)?, cursor).wrap_some()
 }
 
 fn ast_at_lsp_position<TProfile: CompilationProfile>(
@@ -89,7 +88,7 @@ fn ast_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, &ParsedIsoLiteral, Span)> {
+) -> Option<(LiteralId, &ParsedIsoLiteral, LiteralSpan)> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     (
         literal_id,
@@ -99,44 +98,39 @@ fn ast_at_lsp_position<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// `span` is relative to the interior of `literal_id`.
 pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
-    span: Span,
-) -> Option<Span> {
+    span: LiteralSpan,
+) -> Option<FileSpan> {
     let extraction = iso_literal_extraction(db, literal_id).as_ref()?;
-    span.with_offset(extraction.iso_literal_start_index.0 as u32)
-        .wrap_some()
+    span.in_file(extraction.iso_literal_start_index).wrap_some()
 }
 
 /// Returns the literal whose interior contains `position`, and the span of the
-/// char under `position` relative to that interior.
+/// char under `position`.
 pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, Span)> {
+) -> Option<(LiteralId, LiteralSpan)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
     let extractions = extract_iso_literals(db, client, path).as_ref()?;
     extractions
         .iter()
         .enumerate()
         .find_map(|(index, extraction)| {
-            let within = offset.checked_sub(extraction.iso_literal_start_index.0 as u32)?;
-            let character = extraction
-                .iso_literal_text
-                .get(within as usize..)?
-                .chars()
-                .next()?;
+            let character = offset
+                .in_literal(extraction.iso_literal_start_index)?
+                .char_after(extraction.iso_literal_text.as_str())?;
             (
                 LiteralId {
                     client,
                     path,
                     index,
                 },
-                Span::new(within, within + character.len_utf8() as u32),
+                character,
             )
                 .wrap_some()
         })
@@ -147,7 +141,9 @@ mod tests {
     use crate::test_profile::TestProfile;
     use common_lang_types::{EntityName, RelativePathToSourceFile};
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, IsographDb, LiteralId, parsed_iso_literal};
+    use isograph_compiler::{
+        ClientId, FileSpan, IsographDb, LiteralId, LiteralSpan, parsed_iso_literal,
+    };
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
@@ -186,6 +182,7 @@ mod tests {
         position: Position,
     ) -> Option<(LiteralId, Span)> {
         iso_literal_at_lsp_position(db, client(), path, position)
+            .map(|(literal_id, LiteralSpan(span))| (literal_id, span))
     }
 
     fn index(path: RelativePathToSourceFile, index: usize) -> LiteralId {
@@ -458,7 +455,7 @@ mod tests {
     fn definition() -> isograph_compiler::DefinitionLocation {
         isograph_compiler::DefinitionLocation {
             path: intern_path("src/Pet.ts"),
-            span: Span::new(0, 3),
+            span: FileSpan(Span::new(0, 3)),
         }
     }
 

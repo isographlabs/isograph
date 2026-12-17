@@ -5,11 +5,10 @@ use std::time::Duration;
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, compiler_errors_in_file,
-    source_file_paths,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, WithFileSpan,
+    compiler_errors_in_file, source_file_paths,
 };
 use prelude::Postfix;
-use span::WithSpan;
 
 use crate::adapter::MissingWorkingDirectory;
 use crate::effect::{ArtifactChanges, IsographEffect, WriteArtifactsEffect, no_effects};
@@ -153,7 +152,7 @@ fn file_reports<'a, TProfile: CompilationProfile, TError: std::fmt::Display>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-    errors: &'a [WithSpan<TError>],
+    errors: &'a [WithFileSpan<TError>],
 ) -> Result<impl Iterator<Item = CompilerErrorReport> + 'a, ProjectErrorsError> {
     let located = if errors.is_empty() {
         None

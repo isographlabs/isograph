@@ -5,14 +5,14 @@ use common_lang_types::DiagnosticResult;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
 };
 use prelude::Postfix;
 use regex::Regex;
-use span::{Span, WithSpanPostfix};
+use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
 
@@ -94,17 +94,21 @@ impl HostLanguage for TypeScriptHostLanguage {
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<span::WithSpan<TypeScriptHostError>> {
+    ) -> Vec<WithFileSpan<TypeScriptHostError>> {
         let span = extraction.span();
         let missing_parentheses = match extraction.context.call {
-            IsoCall::TaggedTemplate => TypeScriptHostError::MissingParentheses
-                .with_span(span)
-                .wrap_some(),
+            IsoCall::TaggedTemplate => {
+                WithFileSpan::new(TypeScriptHostError::MissingParentheses, span).wrap_some()
+            }
             IsoCall::FunctionCall => None,
         };
         let unless_exported =
             |error: TypeScriptHostError, name: Span| match extraction.context.const_export_name {
-                None => error.with_span(name.with_offset(span.start)).wrap_some(),
+                None => WithFileSpan::new(
+                    error,
+                    LiteralSpan(name).in_file(extraction.iso_literal_start_index),
+                )
+                .wrap_some(),
                 Some(_) => None,
             };
         let (missing_export, missing_associated_function) = match parsed.item.as_ref().map(item_of)
@@ -117,9 +121,10 @@ impl HostLanguage for TypeScriptHostLanguage {
                     selectable.name.location,
                 ),
                 match extraction.context.associated_js_function {
-                    AssociatedJsFunction::Absent => TypeScriptHostError::MissingAssociatedFunction
-                        .with_span(span)
-                        .wrap_some(),
+                    AssociatedJsFunction::Absent => {
+                        WithFileSpan::new(TypeScriptHostError::MissingAssociatedFunction, span)
+                            .wrap_some()
+                    }
                     AssociatedJsFunction::Present => None,
                 },
             ),
@@ -406,17 +411,17 @@ mod memo_tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex,
-        IsographDb, LiteralId, extract_iso_literals, iso_literal_extraction,
-        iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
-        parsed_iso_literals_in_file,
+        ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
+        IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, WithFileSpan,
+        extract_iso_literals, iso_literal_extraction, iso_literal_host_errors_in_file,
+        iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literals_in_file,
     };
     use isograph_parser::{
         AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
         ParsedIsoLiteral, SelectableNameWrapper, UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
-    use span::{Span, WithSpanPostfix};
+    use span::Span;
 
     use super::{
         AssociatedJsFunction, IsoCall, TypeScriptHostError, TypeScriptHostLanguage,
@@ -460,13 +465,16 @@ mod memo_tests {
         name.intern().to()
     }
 
-    fn name_span(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>, name: &str) -> Span {
-        let start = extraction.span().start as usize
+    fn name_span(
+        extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>,
+        name: &str,
+    ) -> FileSpan {
+        let start = extraction.iso_literal_start_index.0
             + extraction
                 .iso_literal_text
                 .find(name)
                 .expect("the fixture names it");
-        Span::from_usize(start, start + name.len())
+        FileSpan(Span::from_usize(start, start + name.len()))
     }
 
     fn one_literal(
@@ -700,8 +708,7 @@ iso(`entrypoint Query.HomeRoute`)";
         let (_db, _path, extraction, parsed) = one_literal("iso`entrypoint Query.HomeRoute`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            TypeScriptHostError::MissingParentheses
-                .with_span(extraction.span())
+            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
                 .wrap_vec()
         );
     }
@@ -728,10 +735,12 @@ iso(`entrypoint Query.HomeRoute`)";
         let (_db, _path, extraction, parsed) = one_literal("iso(`field Pet.fullName { id }`)(");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            TypeScriptHostError::MissingExport {
-                suggested_name: SelectableNameWrapper("fullName".intern().to()),
-            }
-            .with_span(name_span(&extraction, "fullName"))
+            WithFileSpan::new(
+                TypeScriptHostError::MissingExport {
+                    suggested_name: SelectableNameWrapper("fullName".intern().to()),
+                },
+                name_span(&extraction, "fullName")
+            )
             .wrap_vec()
         );
     }
@@ -742,10 +751,12 @@ iso(`entrypoint Query.HomeRoute`)";
             one_literal("iso(`entity User`)<{ readonly id: string }>()");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            TypeScriptHostError::MissingEntityExport {
-                suggested_name: EntityNameWrapper("User".intern().to()),
-            }
-            .with_span(name_span(&extraction, "User"))
+            WithFileSpan::new(
+                TypeScriptHostError::MissingEntityExport {
+                    suggested_name: EntityNameWrapper("User".intern().to()),
+                },
+                name_span(&extraction, "User")
+            )
             .wrap_vec()
         );
     }
@@ -763,9 +774,11 @@ iso(`entrypoint Query.HomeRoute`)";
             one_literal("export const fullName = iso(`field Pet.fullName { id }`)");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            TypeScriptHostError::MissingAssociatedFunction
-                .with_span(extraction.span())
-                .wrap_vec()
+            WithFileSpan::new(
+                TypeScriptHostError::MissingAssociatedFunction,
+                extraction.span()
+            )
+            .wrap_vec()
         );
     }
 
@@ -783,12 +796,14 @@ iso(`entrypoint Query.HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
             vec![
-                TypeScriptHostError::MissingParentheses.with_span(span),
-                TypeScriptHostError::MissingExport {
-                    suggested_name: SelectableNameWrapper("fullName".intern().to()),
-                }
-                .with_span(name_span(&extraction, "fullName")),
-                TypeScriptHostError::MissingAssociatedFunction.with_span(span),
+                WithFileSpan::new(TypeScriptHostError::MissingParentheses, span),
+                WithFileSpan::new(
+                    TypeScriptHostError::MissingExport {
+                        suggested_name: SelectableNameWrapper("fullName".intern().to()),
+                    },
+                    name_span(&extraction, "fullName")
+                ),
+                WithFileSpan::new(TypeScriptHostError::MissingAssociatedFunction, span),
             ]
         );
     }
@@ -832,8 +847,7 @@ iso(`entrypoint Query.HomeRoute`)";
         let (db, path, extraction, _parsed) = one_literal(source);
         assert_eq!(
             iso_literal_host_errors_in_file(&db, client(), path).clone(),
-            TypeScriptHostError::MissingParentheses
-                .with_span(extraction.span())
+            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
                 .wrap_vec()
                 .wrap_some()
         );
@@ -858,8 +872,7 @@ iso(`entrypoint Query.HomeRoute`)";
         let (db, path, extraction, parsed) = one_literal("iso`entrypoint`");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            TypeScriptHostError::MissingParentheses
-                .with_span(extraction.span())
+            WithFileSpan::new(TypeScriptHostError::MissingParentheses, extraction.span())
                 .wrap_vec()
         );
         assert!(
@@ -1171,11 +1184,14 @@ iso(`entrypoint Query.HomeRoute`)";
         assert!(parsed_iso_literals_in_file(&db, client(), path).is_none());
     }
 
-    fn shifted_parse_errors(text: &str, offset: u32) -> Vec<span::WithSpan<ParseError>> {
+    fn shifted_parse_errors(
+        text: &str,
+        start: IsoLiteralStartIndex,
+    ) -> Vec<WithFileSpan<ParseError>> {
         parse_iso_literal(text)
             .errors
             .into_iter()
-            .map(|error| error.item.with_span(error.location.with_offset(offset)))
+            .map(|error| error.map_location(|location| LiteralSpan(location).in_file(start)))
             .collect()
     }
 
@@ -1205,7 +1221,7 @@ iso(`entrypoint Query.HomeRoute`)";
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, "iso(`entrypoint`)");
-        let expected = shifted_parse_errors("entrypoint", "iso(`".len() as u32);
+        let expected = shifted_parse_errors("entrypoint", IsoLiteralStartIndex("iso(`".len()));
         assert!(!expected.is_empty());
         assert_eq!(
             iso_literal_parse_errors_in_file(&db, client(), path).as_ref(),
@@ -1228,13 +1244,15 @@ iso(`entrypoint Query.HomeRoute`)";
             .expect("the test interned this path");
         assert!(!before.is_empty());
         assert_eq!(
+            before,
+            shifted_parse_errors("entrypoint", IsoLiteralStartIndex("iso(`".len()))
+        );
+        assert_eq!(
             after,
-            before
-                .into_iter()
-                .map(|error| error
-                    .item
-                    .with_span(error.location.with_offset(prefix.len() as u32)))
-                .collect::<Vec<_>>()
+            shifted_parse_errors(
+                "entrypoint",
+                IsoLiteralStartIndex(prefix.len() + "iso(`".len())
+            )
         );
     }
 
@@ -1249,8 +1267,8 @@ iso(`entrypoint Query.HomeRoute`)";
             path,
             format!("{first}{separator}iso(` `)").as_str(),
         );
-        let second_start = (first.len() + separator.len() + "iso(`".len()) as u32;
-        let expected = shifted_parse_errors("entrypoint", "iso(`".len() as u32)
+        let second_start = IsoLiteralStartIndex(first.len() + separator.len() + "iso(`".len());
+        let expected = shifted_parse_errors("entrypoint", IsoLiteralStartIndex("iso(`".len()))
             .into_iter()
             .chain(shifted_parse_errors(" ", second_start))
             .collect::<Vec<_>>();

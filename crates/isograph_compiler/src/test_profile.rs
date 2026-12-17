@@ -46,7 +46,7 @@ impl HostLanguage for TestHostLanguage {
     fn literal_errors(
         _extraction: &IsoLiteralExtraction<Self>,
         _parsed: &isograph_parser::ParsedIsoLiteral,
-    ) -> Vec<span::WithSpan<Self::Error>> {
+    ) -> Vec<crate::WithFileSpan<Self::Error>> {
         Vec::new()
     }
 

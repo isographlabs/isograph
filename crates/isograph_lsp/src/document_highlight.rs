@@ -1,6 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, LiteralId, parsed_iso_literal_by_id,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
+    parsed_iso_literal_by_id,
 };
 use isograph_parser::IsographSemanticToken;
 use prelude::Postfix;
@@ -38,12 +39,14 @@ fn token_span_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<TokenUnderCursor<Span>> {
+) -> Option<TokenUnderCursor<FileSpan>> {
     let (literal_id, token) = literal_token_at_lsp_position(db, client, path, position)?;
     match token {
-        TokenUnderCursor::Token(span) => {
-            TokenUnderCursor::Token(file_span_of_literal_span(db, literal_id, span)?)
-        }
+        TokenUnderCursor::Token(span) => TokenUnderCursor::Token(file_span_of_literal_span(
+            db,
+            literal_id,
+            LiteralSpan(span),
+        )?),
         TokenUnderCursor::BetweenTokens => TokenUnderCursor::BetweenTokens,
     }
     .wrap_some()
@@ -57,7 +60,7 @@ fn literal_token_at_lsp_position<TProfile: CompilationProfile>(
 ) -> Option<(LiteralId, TokenUnderCursor<Span>)> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    let token = semantic_token_span_at(&parsed.tokens, cursor)
+    let token = semantic_token_span_at(&parsed.tokens, cursor.0)
         .map_or(TokenUnderCursor::BetweenTokens, TokenUnderCursor::Token);
     (literal_id, token).wrap_some()
 }

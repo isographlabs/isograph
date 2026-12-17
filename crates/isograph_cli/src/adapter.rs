@@ -822,7 +822,7 @@ pub(crate) mod tests {
         let start = PET.find("owner").expect("the fixture names owner") as u32;
         isograph_compiler::DefinitionLocation {
             path: "src/Pet.ts".intern().to(),
-            span: span::Span::new(start, start + "owner".len() as u32),
+            span: isograph_compiler::FileSpan(span::Span::new(start, start + "owner".len() as u32)),
         }
     }
 

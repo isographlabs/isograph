@@ -7,7 +7,6 @@ use common_lang_types::{
 use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::Span;
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{
@@ -16,8 +15,8 @@ use crate::validation::{
 };
 use crate::wrapper::wrapper_of_type_annotation;
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, parsed_iso_literals_in_file,
-    source_file_paths,
+    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
+    LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,11 +59,10 @@ impl Selectable {
 pub type LiteralContextOf<TProfile> =
     <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::LiteralContext;
 
-/// `span` holds byte offsets from the start of the file at `path`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefinitionLocation {
     pub path: RelativePathToSourceFile,
-    pub span: Span,
+    pub span: FileSpan,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -311,10 +309,8 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
                     name: entity_name,
                     definition: DefinitionLocation {
                         path: source_item.path,
-                        span: declaration
-                            .name
-                            .location
-                            .with_offset(source_item.literal_start),
+                        span: LiteralSpan(declaration.name.location)
+                            .in_file(source_item.literal_start),
                     },
                 }),
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
@@ -347,10 +343,9 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// `literal_start` is the byte offset of the literal in the file at `path`.
 pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext> {
     pub path: RelativePathToSourceFile,
-    pub literal_start: u32,
+    pub literal_start: IsoLiteralStartIndex,
     pub item: &'db IsoLiteralItem,
     pub context: &'db TLiteralContext,
 }
@@ -367,7 +362,7 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
             .filter_map(move |(extraction, parsed)| match parsed.item.reference() {
                 Ok(parse) => SourceIsoLiteralItem {
                     path: path.dereference(),
-                    literal_start: extraction.iso_literal_start_index.0 as u32,
+                    literal_start: extraction.iso_literal_start_index,
                     item: parse.item.item.item.reference(),
                     context: extraction.context.reference(),
                 }
@@ -379,7 +374,7 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
 
 pub(crate) fn selectable_of_declaration(
     path: RelativePathToSourceFile,
-    literal_start: u32,
+    literal_start: IsoLiteralStartIndex,
     declaration: &SelectableDeclaration,
 ) -> Selectable {
     let name = declaration.name.item.0;
@@ -393,7 +388,7 @@ pub(crate) fn selectable_of_declaration(
         kind: selectable_kind_of_declaration(declaration),
         definition: DefinitionLocation {
             path,
-            span: declaration.name.location.with_offset(literal_start),
+            span: LiteralSpan(declaration.name.location).in_file(literal_start),
         },
     }
 }

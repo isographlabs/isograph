@@ -2,7 +2,8 @@ use std::ops::ControlFlow;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, extract_iso_literals, file_contents,
+    ClientId, CompilationProfile, FileOffset, FileSpan, IsographDb, extract_iso_literals,
+    file_contents,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -50,7 +51,7 @@ impl LineIndex {
 
     /// Returns the 0-based line of `offset`, and the number of UTF-16 code
     /// units from the start of that line to `offset`.
-    pub fn position(&self, offset: u32) -> lsp_types::Position {
+    pub fn position(&self, FileOffset(offset): FileOffset) -> lsp_types::Position {
         let line = self
             .breaks
             .partition_point(|line_break| line_break.after <= offset);
@@ -60,21 +61,21 @@ impl LineIndex {
         };
         lsp_types::Position {
             line: line as u32,
-            character: self.utf16_len(Span::new(line_start, offset)),
+            character: self.utf16_len(FileSpan(Span::new(line_start, offset))),
         }
     }
 
-    pub fn range(&self, span: Span) -> lsp_types::Range {
+    pub fn range(&self, FileSpan(span): FileSpan) -> lsp_types::Range {
         lsp_types::Range {
-            start: self.position(span.start),
-            end: self.position(span.end),
+            start: self.position(FileOffset(span.start)),
+            end: self.position(FileOffset(span.end)),
         }
     }
 
     /// Returns `None` when the line is past the last line, when the column is
     /// past the end of the line, or when the column falls between the two code
     /// units of a surrogate pair.
-    pub fn byte_offset(&self, position: lsp_types::Position) -> Option<u32> {
+    pub fn byte_offset(&self, position: lsp_types::Position) -> Option<FileOffset> {
         let line = position.line as usize;
         let line_start = match line {
             0 => 0,
@@ -111,10 +112,11 @@ impl LineIndex {
                 .to_option()
                 .map(|()| offset + remaining),
         }
+        .map(FileOffset)
     }
 
     /// Returns the number of UTF-16 code units of the text in `span`.
-    pub(crate) fn utf16_len(&self, span: Span) -> u32 {
+    pub(crate) fn utf16_len(&self, FileSpan(span): FileSpan) -> u32 {
         let first = self
             .wide_chars
             .partition_point(|wide| wide.start < span.start);
@@ -159,7 +161,7 @@ pub fn iso_literal_line_index<TProfile: CompilationProfile>(
     let contents = file_contents(db, client, path).as_ref()?;
     let end = extractions
         .last()
-        .map_or(0, |last| last.span().as_usize_range().end);
+        .map_or(0, |last| last.span().0.as_usize_range().end);
     LineIndex::new(contents.get(..end)?).wrap_some()
 }
 
@@ -168,7 +170,7 @@ pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<u32> {
+) -> Option<FileOffset> {
     iso_literal_line_index(db, client, path)
         .as_ref()?
         .byte_offset(position)
@@ -201,7 +203,9 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, FileMembership, IncludeFile, IsographDb};
+    use isograph_compiler::{
+        ClientId, FileMembership, FileOffset, FileSpan, IncludeFile, IsographDb,
+    };
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
@@ -218,7 +222,9 @@ mod tests {
     }
 
     fn byte_offset(text: &str, line: u32, character: u32) -> Option<u32> {
-        LineIndex::new(text).byte_offset(at(line, character))
+        LineIndex::new(text)
+            .byte_offset(at(line, character))
+            .map(|FileOffset(offset)| offset)
     }
 
     #[test]
@@ -305,36 +311,36 @@ mod tests {
 
     #[test]
     fn position_of_empty_text_is_zero_zero() {
-        assert_eq!(LineIndex::new("").position(0), at(0, 0));
+        assert_eq!(LineIndex::new("").position(FileOffset(0)), at(0, 0));
     }
 
     #[test]
     fn position_after_each_line_break_is_the_next_line() {
-        assert_eq!(LineIndex::new("a\nb").position(2), at(1, 0));
-        assert_eq!(LineIndex::new("a\r\nb").position(3), at(1, 0));
-        assert_eq!(LineIndex::new("a\rb").position(2), at(1, 0));
+        assert_eq!(LineIndex::new("a\nb").position(FileOffset(2)), at(1, 0));
+        assert_eq!(LineIndex::new("a\r\nb").position(FileOffset(3)), at(1, 0));
+        assert_eq!(LineIndex::new("a\rb").position(FileOffset(2)), at(1, 0));
     }
 
     #[test]
     fn position_between_cr_and_lf_is_on_the_first_line() {
-        assert_eq!(LineIndex::new("a\r\nb").position(2), at(0, 2));
+        assert_eq!(LineIndex::new("a\r\nb").position(FileOffset(2)), at(0, 2));
     }
 
     #[test]
     fn position_counts_utf16_units_of_wide_chars_before_it() {
-        assert_eq!(LineIndex::new("é.").position(2), at(0, 1));
-        assert_eq!(LineIndex::new("😀.").position(4), at(0, 2));
+        assert_eq!(LineIndex::new("é.").position(FileOffset(2)), at(0, 1));
+        assert_eq!(LineIndex::new("😀.").position(FileOffset(4)), at(0, 2));
     }
 
     #[test]
     fn position_ignores_wide_chars_on_earlier_lines() {
-        assert_eq!(LineIndex::new("😀\nab").position(6), at(1, 1));
+        assert_eq!(LineIndex::new("😀\nab").position(FileOffset(6)), at(1, 1));
     }
 
     #[test]
     fn range_across_a_line_break() {
         assert_eq!(
-            LineIndex::new("ab\ncd").range(Span::new(1, 4)),
+            LineIndex::new("ab\ncd").range(FileSpan(Span::new(1, 4))),
             lsp_types::Range {
                 start: at(0, 1),
                 end: at(1, 1),
@@ -353,8 +359,8 @@ mod tests {
             .filter(|offset| *offset != between_cr_and_lf)
             .for_each(|offset| {
                 assert_eq!(
-                    index.byte_offset(index.position(offset)),
-                    offset.wrap_some(),
+                    index.byte_offset(index.position(FileOffset(offset))),
+                    FileOffset(offset).wrap_some(),
                     "offset {offset}"
                 );
             });

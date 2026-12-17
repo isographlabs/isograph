@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, ReferenceTarget,
-    parsed_iso_literal_by_id, references_in_file, source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
+    ReferenceTarget, parsed_iso_literal_by_id, references_in_file, source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
-use span::Span;
 
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
@@ -45,10 +44,10 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     literal_id: LiteralId,
-    cursor: Span,
+    cursor: LiteralSpan,
 ) -> Option<EntityOrSelectable> {
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor)?.reference())?.ok()
+    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())?.ok()
 }
 
 fn references_to<TProfile: CompilationProfile>(
