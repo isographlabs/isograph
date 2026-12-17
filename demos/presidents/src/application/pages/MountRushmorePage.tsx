@@ -4,14 +4,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 
-// The page of the Mount Rushmore view: the four presidents carved on the
-// mountain, from left to right.
-//
-// The page declares no argument, so its entrypoint takes the record only. It
-// selects `president` four times, each time with a constant and under an
-// alias. Each selection is a step of its own and sends its own request. Each
-// face is read inside a boundary of its own, so a face appears when its own
-// request is answered.
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage {
     washington: president(1) {
@@ -33,10 +25,10 @@ export const MountRushmorePage = iso(`
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="mountain-page">
-        <h2 className="headline">Four presidents, one mountain</h2>
+        <h2 className="headline">Mount Rushmore</h2>
         <p className="standfirst">
-          Each face is a request of its own and appears when its answer arrives.
-          Choose a face to put that president on show.
+          Each face is a separate request. Select a face to open it in the
+          Gallery.
         </p>
         <div className="mountain">
           <Mountain />
@@ -44,9 +36,7 @@ export const MountRushmorePage = iso(`
             {faces.map((face, index) => (
               <li key={index} className="face">
                 <Suspense
-                  fallback={
-                    <span className="face-pending">Still being carved…</span>
-                  }
+                  fallback={<span className="face-pending">Loading…</span>}
                 >
                   <Face face={face} onSelect={onSelect} />
                 </Suspense>
@@ -69,7 +59,7 @@ function Face({
 }) {
   const president = readPromise(face);
   if (president == null) {
-    return <span className="face-pending">Nothing is carved here.</span>;
+    return <span className="face-pending">No such president.</span>;
   }
   return <president.Card onSelect={onSelect} />;
 }

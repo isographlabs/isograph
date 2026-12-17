@@ -1,11 +1,7 @@
-// The entities of the data layer. An entity is declared with its backing
-// type: the type of the value that a field on the entity receives as `self`.
 import { iso } from '../__isograph/iso';
 
-/** The root. It has no data of its own. */
 export const Root = iso(`entity Root`)<null>();
 
-/** A president, backed by the record that the endpoint answers with. */
 export const President = iso(`entity President`)<{
   readonly number: number;
   readonly name: string;

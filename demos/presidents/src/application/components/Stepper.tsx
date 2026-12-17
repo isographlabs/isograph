@@ -4,12 +4,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 
-// The Previous and Next buttons under the portrait on show.
-//
-// `previous` and `next` are aliases: the Stepper reads `data.previous`, not
-// `data.predecessor`. The Gallery page selects `predecessor` too, with
-// another selection set. The predecessor is still requested once, and each
-// of the two readers gets the object for its own selection set.
 export const Stepper = iso(`
   field President.Stepper {
     previous: predecessor {

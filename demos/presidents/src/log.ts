@@ -1,6 +1,5 @@
-// The demo's log, which the app shows beside the page. Each entry is stamped
-// with the milliseconds since this module was evaluated, which is when the
-// app's script started.
+// Each entry is stamped with the milliseconds since this module was
+// evaluated.
 export type LogKind =
   | 'navigating'
   | 'request-start'
@@ -18,7 +17,6 @@ export type LogEntry = {
   readonly subject: string;
 };
 
-// The words that an entry of each kind starts with.
 export const logKindLabels: { readonly [K in LogKind]: string } = {
   navigating: 'navigating to',
   'request-start': 'request start',

@@ -1,21 +1,3 @@
-// What the pointer fields of this data layer return.
-//
-// A field declared with `to` leads from its record to records of another
-// entity. Its function returns an object of three functions:
-// - `noSelectionSet` returns what a reader gets that selected the field
-//   without a selection set.
-// - `mergedSelectionSet` is called once if any reader selected the field
-//   with a selection set. It receives `constructRecord`, which constructs
-//   the fields selected on one record and returns them with their cleanup,
-//   and it calls `constructRecord` on each record that the field leads to.
-// - `readerSelectionSet` is called once per reader that selected the field
-//   with a selection set. It receives what `mergedSelectionSet` returned and
-//   that reader's `read` function, and returns the same structure with each
-//   record's constructed fields replaced by the reader's object.
-//
-// The runtime calls these functions and knows nothing else about the field.
-// That a record arrives later or can be null is decided here: this layer
-// leads to its records through PromiseWrapper.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   mapPromiseWrapper,
@@ -42,7 +24,6 @@ const constructWhenArrived =
       ),
     );
 
-/** A wrapper of the reader's object, or of null when the record is null. */
 const readWhenArrived = <C, T extends object>(
   constructed: PromiseWrapper<C | null>,
   read: (constructedRecord: C) => T,

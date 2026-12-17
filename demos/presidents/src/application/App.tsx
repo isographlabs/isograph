@@ -3,12 +3,6 @@ import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import { Log } from './Log';
 
-// An entrypoint names a field that the app constructs. The Babel plugin
-// replaces each of these calls with an import of the function that the
-// compiler generated for that field. The function takes a record of the
-// field's entity and then the field's arguments. It constructs the field and
-// everything it selects, and returns the field's value in a pair with a
-// cleanup.
 const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
 const loadLineagePage = iso(`entrypoint Root.LineagePage`);
 const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
@@ -27,7 +21,6 @@ const tabs: ReadonlyArray<{
   { kind: 'MountRushmore', label: 'Mount Rushmore' },
 ];
 
-// A route with the value of its entrypoint and the entrypoint's cleanup.
 type LoadedRoute =
   | {
       readonly kind: 'Gallery';
@@ -44,10 +37,6 @@ type LoadedRoute =
       readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
     };
 
-// Constructs the entrypoint of the route, which starts its first request. The
-// Root record is null. The Gallery and the Lineage declare the argument
-// `number`, so their entrypoints take the number of the president on show
-// after the record.
 function load(route: Route): LoadedRoute {
   switch (route.kind) {
     case 'Gallery':
@@ -69,13 +58,10 @@ function describe(route: Route): string {
   }
 }
 
-// Thomas Jefferson is the third president.
 const initialNumber = 3;
 
 const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
 
-// A tab to the Gallery or the Lineage keeps the president on show. From
-// Mount Rushmore, which shows no one president, it opens No. 3.
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
@@ -90,7 +76,6 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   }
 }
 
-// The first entry of the demo's log. `navigate` writes each later one.
 log('navigating', describe(initialRoute));
 
 const initiallyLoaded = load(initialRoute);
@@ -116,7 +101,7 @@ export function App() {
         <div className="sheet">
           <header className="masthead">
             <p className="masthead-ears">
-              <span>An Isograph demonstration</span>
+              <span>Isograph demo</span>
               <a
                 className="source-link"
                 href="https://github.com/isographlabs/isograph/tree/i2/demos/presidents/src"
@@ -126,10 +111,7 @@ export function App() {
                 Source
               </a>
             </p>
-            <h1 className="masthead-title">The Presidential Almanack</h1>
-            <p className="masthead-tagline">
-              Every fact fetched fresh, each time you turn the page
-            </p>
+            <h1 className="masthead-title">Presidents</h1>
           </header>
           <nav className="tabs">
             {tabs.map(({ kind, label }) => (
@@ -154,18 +136,17 @@ export function App() {
             </Suspense>
           </div>
           <footer className="colophon">
-            No couriers were dispatched. Nothing on this page goes over the
-            network: every request in the log is answered from a table in
-            memory, after a short random delay. The portraits are in the public
-            domain, and{' '}
+            Nothing goes over the network. Each request is answered from a table
+            in memory after a random delay. The portraits are in the public
+            domain; see{' '}
             <a
               href="https://github.com/isographlabs/isograph/blob/i2/demos/presidents/CREDITS.md"
               target="_blank"
               rel="noreferrer"
             >
               the credits
-            </a>{' '}
-            name their painters.
+            </a>
+            .
           </footer>
         </div>
       </div>

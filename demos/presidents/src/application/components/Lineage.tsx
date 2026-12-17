@@ -5,11 +5,6 @@ import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 import { NoPredecessor } from './NoPredecessor';
 
-// A component that selects itself. It renders one president's card, then the
-// Lineage of that president's predecessor, which renders the Lineage of its
-// own predecessor. Each predecessor is a request, sent when the president
-// after it has arrived. The line ends where the endpoint answers null.
-//
 // TypeScript infers a field's type from its function, and `data` here holds
 // this same field on another record. The annotation of the return type
 // breaks that circle.
@@ -38,11 +33,7 @@ export const Lineage = iso(`
         <li className="lineage-link">
           <data.Card onSelect={onSelect} />
         </li>
-        <Suspense
-          fallback={
-            <li className="lineage-pending">Sending for the one before…</li>
-          }
-        >
+        <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
           <Predecessor onSelect={onSelect} />
         </Suspense>
       </>

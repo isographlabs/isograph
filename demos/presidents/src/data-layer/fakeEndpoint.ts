@@ -1,6 +1,3 @@
-// A fake endpoint. The demo sends nothing over the network: `fetchDisposable`
-// answers each request from the table below after a random delay, and writes
-// the start and the end of each request to the demo's log.
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import { log } from '../log';
@@ -49,10 +46,7 @@ type FakePresident = {
   readonly portraitCredit: string;
 };
 
-/**
- * The endpoint's collection: the presidencies from 1 to 37, each with a
- * painted portrait. `CREDITS.md` lists the source of each portrait.
- */
+/** `CREDITS.md` lists the source of each portrait. */
 const presidents: ReadonlyArray<FakePresident> = [
   {
     number: 1,
@@ -324,11 +318,8 @@ type Route = {
   readonly answer: (parameter: number) => FakePresident | null;
 };
 
-/**
- * The endpoint's routes. Each answers null when the collection has no such
- * president. A predecessor or a successor is a request for the relationship:
- * the caller does not compute the other president's number.
- */
+// A predecessor or a successor is a request for the relationship: the caller
+// does not compute the other president's number.
 const routes: ReadonlyArray<Route> = [
   { pattern: /^\/presidents\/(\d+)$/, answer: presidentWithNumber },
   {
@@ -353,11 +344,7 @@ function respond(url: string): FakePresident | null {
 
 const randomDelayMs = (): number => 300 + Math.random() * 700;
 
-/**
- * A fake fetch. It starts the request now, and the wrapper resolves with the
- * endpoint's answer after a random delay. The cleanup cancels the request if
- * it has not ended. The wrapper of a cancelled request never settles.
- */
+/** The wrapper of a cancelled request never settles. */
 export function fetchDisposable<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {

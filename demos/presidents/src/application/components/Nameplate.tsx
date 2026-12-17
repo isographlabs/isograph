@@ -2,10 +2,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import { ordinal } from '../ordinal';
 
-// `name` leads to a Name record, so a selection set can go under it.
-// `asString` leads from the name to a String, and `uppercase` is a field on
-// String. `Portrait` selects the same `name` with no selection set and gets
-// the string.
 export const Nameplate = iso(`
   field President.Nameplate {
     name {

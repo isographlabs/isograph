@@ -14,7 +14,7 @@ export function Log() {
     <aside className="log">
       <header className="log-header">
         <div className="log-title">
-          <h2 className="log-heading">The Courier’s Log</h2>
+          <h2 className="log-heading">Log</h2>
           <button
             type="button"
             className="step log-clear"
@@ -26,8 +26,8 @@ export function Log() {
           </button>
         </div>
         <p className="log-about">
-          What the runtime does behind the page, as it happens. Times are in
-          milliseconds since the page opened.
+          Requests and the fields the runtime constructs and destroys. Times are
+          in milliseconds since the page opened.
         </p>
       </header>
       <ol className="log-entries" ref={list}>

@@ -6,7 +6,6 @@ export type Component<TProps> = (props: TProps) => ReactNode;
 /** Puts the president with that number on show in the Gallery. */
 export type SelectPresident = (number: number) => void;
 
-/** The props of a component that can put a president on show. */
 export type SelectProps = {
   readonly onSelect: SelectPresident;
 };

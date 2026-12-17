@@ -4,8 +4,6 @@ import type { SelectProps } from '../component';
 import { ordinal } from '../ordinal';
 import { Frame } from './Frame';
 
-// `Card` selects `Portrait` by name. It does not know what `Portrait`
-// selects, and `data.Portrait` is a component, not Portrait's data.
 export const Card = iso(`
   field President.Card {
     Portrait
@@ -20,7 +18,7 @@ export const Card = iso(`
       <button
         type="button"
         className="card"
-        title={`Put ${data.name} on show`}
+        title={`Show ${data.name}`}
         onClick={() => onSelect(data.number)}
       >
         <Frame>

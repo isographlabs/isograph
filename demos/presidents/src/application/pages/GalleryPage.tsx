@@ -7,14 +7,6 @@ import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
 import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { PendingStepper } from '../components/Stepper';
 
-// The page of the Gallery view: one president on show, between the president
-// before and the president after.
-//
-// The page declares the argument `number`, so its entrypoint takes the number
-// of the president on show after the record. `president(number)` passes that
-// number on to the field that leads to the president's record, and the
-// selections under it are made on that record. The page selects its
-// components by name. What each of them needs is written in its own file.
 export const GalleryPage = iso(`
   field Root.GalleryPage(number: Int!) {
     president(number) {
@@ -35,7 +27,7 @@ export const GalleryPage = iso(`
   function Gallery({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     if (president == null) {
-      return <p className="blank">This page of the Almanack is blank.</p>;
+      return <p className="blank">No such president.</p>;
     }
     return (
       <>
@@ -77,9 +69,7 @@ export const GalleryPage = iso(`
             <>
               <Wall
                 before={<PendingFrame>&nbsp;</PendingFrame>}
-                picture={
-                  <PendingFrame>The courier is on his way…</PendingFrame>
-                }
+                picture={<PendingFrame>Loading…</PendingFrame>}
                 after={<PendingFrame>&nbsp;</PendingFrame>}
               />
               <PendingStepper />
@@ -93,7 +83,6 @@ export const GalleryPage = iso(`
   };
 });
 
-// The wall of the gallery: three places for pictures and one for the plate.
 // The places keep their sizes while their contents load.
 function Wall({
   before,
@@ -125,7 +114,7 @@ function Wall({
 }
 
 function AskingFrame() {
-  return <PendingFrame>A courier has gone to ask…</PendingFrame>;
+  return <PendingFrame>Loading…</PendingFrame>;
 }
 
 function Neighbour({

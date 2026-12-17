@@ -1,24 +1,9 @@
-// The fields of the data layer. The application selects them by name. It
-// does not import this file, and it does not know which of these fields
-// send a request.
-//
-// A field's function receives `self`, the backing value of the record that
-// the field is constructed on, `data`, the object for the field's own
-// selection set, and `parameters`, the tuple of the field's arguments.
-// `promisedRecord.ts` states what a field declared with `to` returns. A field
-// declared `@disposable` returns a pair of that and a cleanup, which the
-// runtime calls when the entrypoint is destroyed.
 import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import type { President } from './entities';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
-
-// The fields that read a value off their record. The record that such a
-// field leads to exists already, so `applyDirectly(value, record)` gives a
-// reader without a selection set the value, and a reader with one its object
-// for the record.
 
 export const number = iso(`
   field President.number to Int
@@ -69,13 +54,6 @@ export const uppercase = iso(`
   const uppercased = self.toUpperCase();
   return applyDirectly(uppercased, uppercased);
 });
-
-// The fields that send a request for the record they lead to. The fields
-// selected under one of them are constructed when its request is answered,
-// and nothing is constructed when the answer is null.
-//
-// The runtime constructs a field once on a record, however many selection
-// sets select it. So one constructed entrypoint requests no URL twice.
 
 export const president = iso(`
   field Root.president(number: Int!) to President @disposable

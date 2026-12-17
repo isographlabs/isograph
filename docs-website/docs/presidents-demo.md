@@ -1,6 +1,6 @@
 # Presidents demo
 
-The [presidents demo](pathname:///demos/presidents/) is a React app, "The Presidential Almanack", that shows painted portraits of the U.S. presidents from George Washington to Richard Nixon. It runs on the Isograph runtime and on the files that the Isograph compiler generates from the app's iso literals. The [mental model](./design-docs/mental-model.md) defines the terms used on this page.
+The [presidents demo](pathname:///demos/presidents/) is a React app that shows painted portraits of the U.S. presidents from George Washington to Richard Nixon. It runs on the Isograph runtime and on the files that the Isograph compiler generates from the app's iso literals. The [mental model](./design-docs/mental-model.md) defines the terms used on this page.
 
 ## What the demo shows
 
