@@ -22,7 +22,7 @@ use swc_core::{
 use thiserror::Error;
 
 static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\s*(entrypoint|field|pointer)\s*([^\.\s]+)\.([^\s\(]+)")
+    Regex::new(r"^\s*(?:(?<entrypoint>entrypoint)|field)\s+([^\.\s]+)\.([^\s\(]+)")
         .expect("OPERATION_REGEX is a valid regex")
 });
 
@@ -162,7 +162,7 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'entrypoint', 'field' or 'pointer'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'.")]
     InvalidIsoKeyword,
 
     #[error(
@@ -230,7 +230,7 @@ impl IsographImport {
 enum IsoLiteral {
     /// `entity Owner`: its call, `iso(...)<BackingType>()`, is replaced with `undefined`.
     Entity,
-    /// `field Type.name` or `pointer Type.name`: its call is replaced with the call's argument.
+    /// `field Type.name`: its call is replaced with the call's argument.
     Field,
     /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
     Entrypoint(EntrypointLiteral),
@@ -242,14 +242,13 @@ impl IsoLiteral {
             return IsoLiteral::Entity.wrap_some();
         }
         let capture_group = OPERATION_REGEX.captures(text)?;
-        match &capture_group[1] {
-            "entrypoint" => IsoLiteral::Entrypoint(EntrypointLiteral {
+        match capture_group.name("entrypoint") {
+            Some(_) => IsoLiteral::Entrypoint(EntrypointLiteral {
                 field_type: capture_group[2].to_string(),
                 field_name: capture_group[3].to_string(),
             })
             .wrap_some(),
-            "field" | "pointer" => IsoLiteral::Field.wrap_some(),
-            _ => None,
+            None => IsoLiteral::Field.wrap_some(),
         }
     }
 }
