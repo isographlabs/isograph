@@ -2,5 +2,6 @@ import type { StringEntity as String__entity } from '../../../../data-layer/enti
 
 export type String__uppercase__param = {
   readonly data: null;
+  readonly parameters: readonly [];
   readonly self: typeof String__entity;
 };

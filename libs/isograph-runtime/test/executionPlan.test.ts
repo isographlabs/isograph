@@ -19,6 +19,7 @@ beforeEach(() => {
 
 type Input = {
   readonly data: { readonly [alias: string]: unknown } | null;
+  readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
 };
 
@@ -44,13 +45,9 @@ function deferred<T>(): {
 
 /** A field declared without `to`. */
 const opaque =
-  (
-    name: string,
-    value: (input: Input, ...parameters: ReadonlyArray<unknown>) => unknown,
-  ) =>
-  (input: Input, ...parameters: ReadonlyArray<unknown>) => {
+  (name: string, value: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
-    return value(input, ...parameters);
+    return value(input);
   };
 
 /** A record whose name the log can show. */
@@ -302,7 +299,7 @@ describe('executeEntrypoint', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
-          field: opaque('a', (_input, ...parameters) => parameters),
+          field: opaque('a', ({ parameters }) => parameters),
           args: [
             { kind: 'Variable', index: 0 },
             { kind: 'Literal', value: 3 },
@@ -320,11 +317,11 @@ describe('executeEntrypoint', () => {
       expect(value).toEqual(['value', 3, 'text', { key: 'value' }, ['value']]);
     });
 
-    test('a field of a step without arguments receives the input only', () => {
+    test('a field of a step without arguments receives empty parameters', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructOpaqueField',
-          field: opaque('a', (_input, ...parameters) => parameters),
+          field: opaque('a', ({ parameters }) => parameters),
           args: [],
           data: null,
         },

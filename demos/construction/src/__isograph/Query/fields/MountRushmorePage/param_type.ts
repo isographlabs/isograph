@@ -17,5 +17,6 @@ export type Query__MountRushmorePage__param = {
       >
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof Query__entity;
 };

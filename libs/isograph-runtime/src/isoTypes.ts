@@ -15,49 +15,33 @@ export type MatchesWhitespaceAndString<TString extends string, T> =
  * type of the entity that the field points to. The return types of the three
  * functions are inferred from the field's function.
  */
-export type IdentityWithInputTo<
-  TInput,
-  TRecord,
-  TParameters extends ReadonlyArray<unknown> = readonly [],
-> = <TConstructedField extends ConstructedField<TRecord>>(
-  field: (input: TInput, ...parameters: TParameters) => TConstructedField,
-) => (input: TInput, ...parameters: TParameters) => TConstructedField;
+export type IdentityWithInputTo<TInput, TRecord> = <
+  TConstructedField extends ConstructedField<TRecord>,
+>(
+  field: (input: TInput) => TConstructedField,
+) => (input: TInput) => TConstructedField;
 
 /** The type of `iso` for a field declared with `to` and `@disposable`. */
-export type DisposableIdentityWithInputTo<
-  TInput,
-  TRecord,
-  TParameters extends ReadonlyArray<unknown> = readonly [],
-> = <TConstructedField extends ConstructedField<TRecord>>(
-  field: (
-    input: TInput,
-    ...parameters: TParameters
-  ) => ItemCleanupPair<TConstructedField>,
-) => (
-  input: TInput,
-  ...parameters: TParameters
-) => ItemCleanupPair<TConstructedField>;
+export type DisposableIdentityWithInputTo<TInput, TRecord> = <
+  TConstructedField extends ConstructedField<TRecord>,
+>(
+  field: (input: TInput) => ItemCleanupPair<TConstructedField>,
+) => (input: TInput) => ItemCleanupPair<TConstructedField>;
 
 /**
  * The type of `iso` for a field declared without `to`. The type of the field's
  * value is inferred from its function.
  */
-export type IdentityWithInput<
-  TInput,
-  TParameters extends ReadonlyArray<unknown> = readonly [],
-> = <TValue>(
-  field: (input: TInput, ...parameters: TParameters) => TValue,
-) => (input: TInput, ...parameters: TParameters) => TValue;
+export type IdentityWithInput<TInput> = <TValue>(
+  field: (input: TInput) => TValue,
+) => (input: TInput) => TValue;
 
 /**
  * The type of `iso` for a field declared without `to` and with `@disposable`.
  */
-export type DisposableIdentityWithInput<
-  TInput,
-  TParameters extends ReadonlyArray<unknown> = readonly [],
-> = <TValue>(
-  field: (input: TInput, ...parameters: TParameters) => ItemCleanupPair<TValue>,
-) => (input: TInput, ...parameters: TParameters) => ItemCleanupPair<TValue>;
+export type DisposableIdentityWithInput<TInput> = <TValue>(
+  field: (input: TInput) => ItemCleanupPair<TValue>,
+) => (input: TInput) => ItemCleanupPair<TValue>;
 
 /**
  * The type of `iso` for an entity. The const it is assigned to has the entity's

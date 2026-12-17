@@ -57,6 +57,7 @@ where
         name: param_type_name(field),
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type),
+            property("parameters", TypeScriptType::EmptyTuple),
             property("self", self_type),
         ])),
     })

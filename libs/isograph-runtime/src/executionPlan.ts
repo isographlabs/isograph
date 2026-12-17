@@ -25,7 +25,7 @@ type ExecutionPlanStep =
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
-  readonly field: FieldFn<never, never, never>;
+  readonly field: FieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -38,7 +38,7 @@ type ConstructFieldStep = {
  */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
-  readonly field: DisposableFieldFn<never, never, never>;
+  readonly field: DisposableFieldFn<never, never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly selectedWithoutSelectionSet: boolean;
@@ -51,7 +51,7 @@ type ConstructDisposableFieldStep = {
  */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
-  readonly field: OpaqueFieldFn<never, never>;
+  readonly field: OpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -62,7 +62,7 @@ type ConstructOpaqueFieldStep = {
  */
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
-  readonly field: DisposableOpaqueFieldFn<never, never>;
+  readonly field: DisposableOpaqueFieldFn<never>;
   readonly args: Args;
   readonly data: SelectionSet | null;
 };
@@ -115,6 +115,7 @@ type Variables = ReadonlyArray<unknown>;
 
 type FieldInput = {
   readonly data: { readonly [alias: SelectionName]: unknown } | null;
+  readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
 };
 
@@ -182,35 +183,21 @@ export const applyDirectly = <V, R>(
 // the field through the same type with `FieldInput` as the input type. For a
 // field declared with `to`, `TConstructed` is `never` on the step and `unknown`
 // at the call, where the executor passes the result of `mergedSelectionSet` to
-// `readerSelectionSet`. The same holds for the type of the parameters.
+// `readerSelectionSet`.
 
-type FieldFn<
-  TInput,
-  TParameters extends ReadonlyArray<unknown>,
-  TConstructed,
-> = (
+type FieldFn<TInput, TConstructed> = (
   input: TInput,
-  ...parameters: TParameters
 ) => ConstructedField<unknown, TConstructed>;
 
-type DisposableFieldFn<
-  TInput,
-  TParameters extends ReadonlyArray<unknown>,
-  TConstructed,
-> = (
+type DisposableFieldFn<TInput, TConstructed> = (
   input: TInput,
-  ...parameters: TParameters
 ) => ItemCleanupPair<ConstructedField<unknown, TConstructed>>;
 
-type OpaqueFieldFn<TInput, TParameters extends ReadonlyArray<unknown>> = (
-  input: TInput,
-  ...parameters: TParameters
-) => unknown;
+type OpaqueFieldFn<TInput> = (input: TInput) => unknown;
 
-type DisposableOpaqueFieldFn<
-  TInput,
-  TParameters extends ReadonlyArray<unknown>,
-> = (input: TInput, ...parameters: TParameters) => ItemCleanupPair<unknown>;
+type DisposableOpaqueFieldFn<TInput> = (
+  input: TInput,
+) => ItemCleanupPair<unknown>;
 
 export function executeEntrypoint(
   plan: ExecutionPlan,
@@ -236,14 +223,14 @@ function runPlan(
   for (const step of plan) {
     const input: FieldInput = {
       data: step.data == null ? null : selectionData(step.data, values),
+      parameters: substitute(step.args, variables),
       self: record,
     };
-    const parameters = substitute(step.args, variables);
     switch (step.kind) {
       case 'ConstructField': {
-        const constructedField = (
-          step.field as FieldFn<FieldInput, ReadonlyArray<unknown>, unknown>
-        )(input, ...parameters);
+        const constructedField = (step.field as FieldFn<FieldInput, unknown>)(
+          input,
+        );
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
         }
@@ -261,12 +248,8 @@ function runPlan(
       }
       case 'ConstructDisposableField': {
         const [constructedField, cleanup] = (
-          step.field as DisposableFieldFn<
-            FieldInput,
-            ReadonlyArray<unknown>,
-            unknown
-          >
-        )(input, ...parameters);
+          step.field as DisposableFieldFn<FieldInput, unknown>
+        )(input);
         cleanups.push(cleanup);
         if (step.selectedWithoutSelectionSet) {
           values.push(constructedField.noSelectionSet());
@@ -284,21 +267,13 @@ function runPlan(
         break;
       }
       case 'ConstructOpaqueField': {
-        values.push(
-          (step.field as OpaqueFieldFn<FieldInput, ReadonlyArray<unknown>>)(
-            input,
-            ...parameters,
-          ),
-        );
+        values.push((step.field as OpaqueFieldFn<FieldInput>)(input));
         break;
       }
       case 'ConstructDisposableOpaqueField': {
         const [value, cleanup] = (
-          step.field as DisposableOpaqueFieldFn<
-            FieldInput,
-            ReadonlyArray<unknown>
-          >
-        )(input, ...parameters);
+          step.field as DisposableOpaqueFieldFn<FieldInput>
+        )(input);
         cleanups.push(cleanup);
         values.push(value);
         break;

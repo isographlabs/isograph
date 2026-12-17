@@ -12,10 +12,10 @@ use swc_ecma_ast::{
     ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
     PropOrSpread, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
     TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsPropertySignature, TsQualifiedName, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement,
-    TsTypeLit, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
-    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, VarDecl, VarDeclKind,
-    VarDeclarator,
+    TsPropertySignature, TsQualifiedName, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
+    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
+    TsUnionType, VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -244,6 +244,15 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             index_type: TsType::TsLitType(TsLitType {
                 span: DUMMY_SP,
                 lit: TsLit::Number(number(access.index)),
+            })
+            .boxed(),
+        }),
+        TypeScriptType::EmptyTuple => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: Vec::new(),
             })
             .boxed(),
         }),

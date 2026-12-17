@@ -26,5 +26,6 @@ export type President__Stepper__param = {
       >
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof President__entity;
 };

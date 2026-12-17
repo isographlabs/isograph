@@ -15,5 +15,6 @@ export type President__Portrait__param = {
       typeof President__portraitUrl__constructed_field.noSelectionSet
     >;
   };
+  readonly parameters: readonly [];
   readonly self: typeof President__entity;
 };

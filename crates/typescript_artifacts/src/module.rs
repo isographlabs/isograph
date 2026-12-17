@@ -109,6 +109,8 @@ pub(crate) enum TypeScriptType {
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
     IndexedAccess(Box<IndexedAccess>),
+    /// `readonly []`
+    EmptyTuple,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
