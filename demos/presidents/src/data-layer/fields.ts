@@ -70,6 +70,36 @@ export const president = iso(`
   ];
 });
 
+export const predecessorOf = iso(`
+  field Root.predecessor(number: Int!) to President @disposable
+`)(({ parameters: [number] }) => {
+  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
+    `/presidents/${number}/predecessor`,
+  );
+  return [
+    promisedRecord(wrapper),
+    function cleanup() {
+      log('destroying', 'Root.predecessor');
+      cancel();
+    },
+  ];
+});
+
+export const successorOf = iso(`
+  field Root.successor(number: Int!) to President @disposable
+`)(({ parameters: [number] }) => {
+  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
+    `/presidents/${number}/successor`,
+  );
+  return [
+    promisedRecord(wrapper),
+    function cleanup() {
+      log('destroying', 'Root.successor');
+      cancel();
+    },
+  ];
+});
+
 export const predecessor = iso(`
   field President.predecessor to President @disposable {
     number
@@ -82,23 +112,6 @@ export const predecessor = iso(`
     promisedRecord(wrapper),
     function cleanup() {
       log('destroying', 'President.predecessor');
-      cancel();
-    },
-  ];
-});
-
-export const successor = iso(`
-  field President.successor to President @disposable {
-    number
-  }
-`)(({ data }) => {
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
-    `/presidents/${data.number}/successor`,
-  );
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', 'President.successor');
       cancel();
     },
   ];

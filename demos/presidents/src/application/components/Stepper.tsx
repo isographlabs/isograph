@@ -5,16 +5,16 @@ import { log } from '../../log';
 import type { SelectProps } from '../component';
 
 export const Stepper = iso(`
-  field President.Stepper {
-    previous: predecessor {
+  field Root.Stepper(number: Int!) {
+    previous: predecessor(number) {
       number
     }
-    next: successor {
+    next: successor(number) {
       number
     }
   }
 `)(({ data }) => {
-  log('constructing', 'President.Stepper');
+  log('constructing', 'Root.Stepper');
   return function StepperComponent({ onSelect }: SelectProps) {
     return (
       <div className="stepper">
@@ -33,17 +33,6 @@ export const Stepper = iso(`
     );
   };
 });
-
-/** The Stepper's place while the president on show has not arrived. */
-export function PendingStepper() {
-  return (
-    <div className="stepper">
-      <StepButton direction="previous" step={null} />
-      <span className="stepper-hint">or the ← and → keys</span>
-      <StepButton direction="next" step={null} />
-    </div>
-  );
-}
 
 type Direction = 'previous' | 'next';
 

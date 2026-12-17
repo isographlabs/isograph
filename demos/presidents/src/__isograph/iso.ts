@@ -19,14 +19,12 @@ import type { President__Card__param } from './President/fields/Card/param_type'
 import type { President__Lineage__param } from './President/fields/Lineage/param_type';
 import type { President__Nameplate__param } from './President/fields/Nameplate/param_type';
 import type { President__Portrait__param } from './President/fields/Portrait/param_type';
-import type { President__Stepper__param } from './President/fields/Stepper/param_type';
 import type { President__TabTitle__param } from './President/fields/TabTitle/param_type';
 import type { President__name__param } from './President/fields/name/param_type';
 import type { President__number__param } from './President/fields/number/param_type';
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__predecessor__param } from './President/fields/predecessor/param_type';
-import type { President__successor__param } from './President/fields/successor/param_type';
 import type { President__yearsInOffice__param } from './President/fields/yearsInOffice/param_type';
 import type entrypoint_Root__GalleryPage from './Root/fields/GalleryPage/entrypoint';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
@@ -34,8 +32,11 @@ import type entrypoint_Root__LineagePage from './Root/fields/LineagePage/entrypo
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type entrypoint_Root__MountRushmorePage from './Root/fields/MountRushmorePage/entrypoint';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
+import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
+import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
 import type { Root__president__parameters } from './Root/fields/president/parameters_type';
+import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
 export function iso<T>(
@@ -80,9 +81,6 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Portrait', T>,
 ): IdentityWithInput<President__Portrait__param>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.Stepper', T>,
-): IdentityWithInput<President__Stepper__param>;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.TabTitle', T>,
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
@@ -101,12 +99,6 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
 ): DisposableIdentityWithInputTo<
   President__predecessor__param,
-  typeof President__entity
->;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.successor', T>,
-): DisposableIdentityWithInputTo<
-  President__successor__param,
   typeof President__entity
 >;
 export function iso<T>(
@@ -144,9 +136,24 @@ export function iso<T>(
   >
 >;
 export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
+): IdentityWithInput<Root__Stepper__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
+): DisposableIdentityWithInputTo<
+  Root__predecessor__param,
+  typeof President__entity
+>;
+export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): DisposableIdentityWithInputTo<
   Root__president__param,
+  typeof President__entity
+>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Root.successor', T>,
+): DisposableIdentityWithInputTo<
+  Root__successor__param,
   typeof President__entity
 >;
 export function iso<T>(
