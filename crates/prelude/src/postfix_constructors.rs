@@ -1,5 +1,5 @@
-//! Clippy cannot ban `Ok`/`Err`/`Some` constructors (`disallowed-methods` is methods,
-//! not enum variants). This walk is the enforcement.
+//! Clippy cannot ban `Ok`/`Err`/`Some` constructors (`disallowed-methods` is
+//! methods, not enum variants). This walk is the enforcement.
 
 use std::fs;
 use std::path::{Path, PathBuf};

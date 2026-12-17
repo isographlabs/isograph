@@ -21,7 +21,8 @@ impl<'a> VisitMut for GenericReplacer<'a> {
                 {
                     let ident = type_path.path.segments[0].ident.reference();
 
-                    // If we have a mapping for this identifier, replace the entire type
+                    // If we have a mapping for this identifier, replace the
+                    // entire type
                     if let Some(syn::GenericArgument::Type(replacement_type)) =
                         self.generics_map.get(ident)
                     {

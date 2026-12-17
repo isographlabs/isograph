@@ -479,9 +479,10 @@ fn generate_enum_arm(
         };
     }
 
-    // An unannotated payload delegates with the parent unchanged, which requires the
-    // payload's Parent type to equal the enum's. The payload implements ResolvePosition
-    // itself; a located wrapper delegates through the blanket impl in resolve_position.
+    // An unannotated payload delegates with the parent unchanged, which
+    // requires the payload's Parent type to equal the enum's. The payload
+    // implements ResolvePosition itself; a located wrapper delegates through
+    // the blanket impl in resolve_position.
     match (parent_variant, parent_from) {
         (None, None) => quote! {
             #enum_name::#variant_name(inner) => inner.resolve(parent, position)
@@ -629,8 +630,8 @@ enum ResolveFieldInfoTypeWrapper {
 
 /// How an emission builds the value it passes as the child's parent.
 enum ParentConstruction {
-    /// Bare `#[resolve_field]`: the child's `Parent` type is the container's own
-    /// path, and `self.path(parent)` is passed unwrapped.
+    /// Bare `#[resolve_field]`: the child's `Parent` type is the container's
+    /// own path, and `self.path(parent)` is passed unwrapped.
     ContainerPath,
     /// `#[parent_variant(V)]`: the child's `Parent` type is an
     /// enum, and the parent value is wrapped in its variant `V`.
@@ -738,7 +739,8 @@ fn parse_parent_from(attr: &syn::Attribute) -> Result<(), proc_macro2::TokenStre
     }
 }
 
-// Attempts to extract the single generic type from angle bracketed path arguments, e.g. X<Inner>
+// Attempts to extract the single generic type from angle bracketed path
+// arguments, e.g. X<Inner>
 fn extract_single_generic_type(segment: &syn::PathSegment) -> Option<&syn::Type> {
     match segment.arguments.reference() {
         syn::PathArguments::AngleBracketed(args) => args.args.first().and_then(|arg| {
@@ -791,8 +793,8 @@ fn parse_resolve_field_type(
                 );
             }
             "WithGenericLocation" => {
-                // NOTE: It has to be a WithGenericLocation<T, EmbeddedLocation> for
-                // this to work.
+                // NOTE: It has to be a WithGenericLocation<T, EmbeddedLocation>
+                // for this to work.
                 return handle_case(
                     last_segment,
                     generics_map,
