@@ -1,7 +1,7 @@
 import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { MountRushmorePage as Query__MountRushmorePage__resolver } from '../../../../application/pages/MountRushmorePage';
 import { mountRushmore as Query__mountRushmore__resolver } from '../../../../data-layer/fields';
-import President__record_plan__081a59fdf5f4cc9f from '../../../President/record_plans/081a59fdf5f4cc9f';
+import President__record_plan__eb5bcbccb7c7ffeb from '../../../President/record_plans/eb5bcbccb7c7ffeb';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
@@ -11,7 +11,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     args: [],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__081a59fdf5f4cc9f,
+    nested: President__record_plan__eb5bcbccb7c7ffeb,
   },
   {
     kind: 'ConstructOpaqueField',
