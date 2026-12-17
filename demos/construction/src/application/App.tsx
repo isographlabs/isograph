@@ -6,10 +6,11 @@ import { Log } from './Log';
 // An entrypoint names a field that the app constructs. The Babel plugin
 // replaces each of these calls with an import of the function that the
 // compiler generated for that field. The function takes a record of the
-// field's entity, constructs the field and everything it selects, and
-// returns the field's value in a pair with a cleanup.
-const loadGalleryPage = iso(`entrypoint Presidency.GalleryPage`);
-const loadLineagePage = iso(`entrypoint Presidency.LineagePage`);
+// field's entity and then the field's arguments. It constructs the field and
+// everything it selects, and returns the field's value in a pair with a
+// cleanup.
+const loadGalleryPage = iso(`entrypoint Query.GalleryPage`);
+const loadLineagePage = iso(`entrypoint Query.LineagePage`);
 const loadMountRushmorePage = iso(`entrypoint Query.MountRushmorePage`);
 
 type Route =
@@ -43,14 +44,16 @@ type LoadedRoute =
       readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
     };
 
-// Constructs the entrypoint of the route, which starts its first request. A
-// Presidency record is its number, and the Query record is null.
+// Constructs the entrypoint of the route, which starts its first request. The
+// Query record is null. The Gallery and the Lineage declare the argument
+// `number`, so their entrypoints take the number of the president on show
+// after the record.
 function load(route: Route): LoadedRoute {
   switch (route.kind) {
     case 'Gallery':
-      return { ...route, entrypoint: loadGalleryPage(route.number) };
+      return { ...route, entrypoint: loadGalleryPage(null, route.number) };
     case 'Lineage':
-      return { ...route, entrypoint: loadLineagePage(route.number) };
+      return { ...route, entrypoint: loadLineagePage(null, route.number) };
     case 'MountRushmore':
       return { ...route, entrypoint: loadMountRushmorePage(null) };
   }

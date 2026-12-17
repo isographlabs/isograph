@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
-    SelectionName,
+    SelectionName, VariableName,
 };
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
@@ -11,13 +12,13 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ReaderSelectionSet, field_declaration_diagnostic, selectable_reader_selection_set,
+    ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet, field_argument_definitions,
+    selectable_reader_selection_set,
 };
-use crate::schema::{entrypoint_keys, selectable_kind};
-use crate::validation::SelectableKey;
+use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
+use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
-    field_declaration,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,9 +42,19 @@ pub struct ExecutionPlan(pub Vec<ExecutionPlanStep>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlanStep {
     pub field: SelectableKey,
+    /// One value for each argument definition of `field`, in order.
+    pub arguments: Vec<ArgumentValue<PlanVariable>>,
     pub directive_set: SelectableDeclarationDirectiveSet,
     pub data: Option<PlanSelectionSet>,
     pub target: ExecutionPlanStepTarget,
+}
+
+/// The identity of a step in the plan of one record. The arguments are
+/// borrowed from the composed selection set that selects the field.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct StepKey<'db> {
+    field: SelectableKey,
+    arguments: &'db [ArgumentValue<PlanVariable>],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,7 +79,7 @@ pub struct ToStep {
 pub struct RecordPlanKey {
     pub entity: EntityName,
     /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
-    pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet>>,
+    pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,16 +105,129 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     selectable: SelectableName,
 ) -> DiagnosticResult<ExecutionPlan> {
     let mut step_order = IndexMap::new();
+    let arguments = entrypoint_arguments(db, client, entity, selectable).clone_err()?;
     insert_selection(
         db,
         client,
         &mut step_order,
         &mut Vec::new(),
-        SelectableKey { entity, selectable },
+        StepKey {
+            field: SelectableKey { entity, selectable },
+            arguments: arguments.as_slice(),
+        },
         None,
     )?;
     let positions = ValuePositions::of(step_order.reference());
     steps(db, step_order, positions.reference()).wrap_ok()
+}
+
+/// Returns the arguments with which the plan of `entrypoint entity.selectable`
+/// calls the entrypoint's field: the entrypoint's own arguments, in order.
+#[memo]
+pub fn entrypoint_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>> {
+    field_argument_definitions(db, client, entity, selectable)
+        .clone_err()?
+        .iter()
+        .enumerate()
+        .map(|(index, _)| ArgumentValue::Variable(PlanVariable(index)))
+        .collect::<Vec<_>>()
+        .wrap_ok()
+}
+
+/// Returns the declaration selection set of `field entity.selectable` with
+/// every variable, at any depth, replaced by the item of `arguments` at the
+/// position of the variable's definition.
+#[memo]
+pub fn composed_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+    arguments: Vec<ArgumentValue<PlanVariable>>,
+) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable>>> {
+    let definitions = field_argument_definitions(db, client, entity, selectable).clone_err()?;
+    let values = definitions
+        .iter()
+        .map(|definition| definition.name)
+        .zip(arguments.iter())
+        .collect::<BTreeMap<_, _>>();
+    selectable_reader_selection_set(db, client, entity, selectable)
+        .clone_err()?
+        .as_ref()
+        .map(|selection_set| compose_selection_set(selection_set, values.reference()))
+        .transpose()
+        .map_err(|UndeclaredVariable(variable)| {
+            let field = SelectableKey { entity, selectable };
+            Diagnostic::new(
+                format!("`{field}` uses the variable `{variable}`, which it does not declare."),
+                None,
+            )
+        })
+}
+
+struct UndeclaredVariable(VariableName);
+
+type ArgumentsByName<'a> = BTreeMap<VariableName, &'a ArgumentValue<PlanVariable>>;
+
+fn compose_selection_set(
+    selection_set: &ReaderSelectionSet<VariableName>,
+    values: &ArgumentsByName<'_>,
+) -> Result<ReaderSelectionSet<PlanVariable>, UndeclaredVariable> {
+    selection_set
+        .0
+        .iter()
+        .map(|(alias, selection)| {
+            let composed = ReaderSelection {
+                name: selection.name,
+                arguments: selection
+                    .arguments
+                    .iter()
+                    .map(|argument| compose_value(argument, values))
+                    .collect::<Result<Vec<_>, _>>()?,
+                selection_set: selection
+                    .selection_set
+                    .as_ref()
+                    .map(|nested| compose_selection_set(nested, values))
+                    .transpose()?,
+            };
+            (alias.dereference(), composed).wrap_ok()
+        })
+        .collect::<Result<BTreeMap<_, _>, _>>()
+        .map(ReaderSelectionSet)
+}
+
+fn compose_value(
+    value: &ArgumentValue<VariableName>,
+    values: &ArgumentsByName<'_>,
+) -> Result<ArgumentValue<PlanVariable>, UndeclaredVariable> {
+    match value {
+        ArgumentValue::Variable(name) => values
+            .get(name)
+            .map(|value| ArgumentValue::clone(value))
+            .ok_or(UndeclaredVariable(name.dereference()))?,
+        ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
+        ArgumentValue::Integer(integer) => ArgumentValue::Integer(integer.dereference()),
+        ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
+        ArgumentValue::Null => ArgumentValue::Null,
+        ArgumentValue::Object(entries) => ArgumentValue::Object(
+            entries
+                .iter()
+                .map(|(key, entry)| (key.dereference(), compose_value(entry, values)?).wrap_ok())
+                .collect::<Result<BTreeMap<_, _>, _>>()?,
+        ),
+        ArgumentValue::List(items) => ArgumentValue::List(
+            items
+                .iter()
+                .map(|item| compose_value(item, values))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    }
+    .wrap_ok()
 }
 
 /// Inserts `key` into `step_order` after the fields that its declaration
@@ -117,45 +241,56 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
+    step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
-    key: SelectableKey,
-    nested_selection_set: Option<&'db ReaderSelectionSet>,
+    key: StepKey<'db>,
+    nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
 ) -> DiagnosticResult<()> {
     if let Some(field) = step_order.get_mut(key.reference()) {
         field.selected.add_selection(nested_selection_set);
         return ().wrap_ok();
     }
-    if let Some(position) = entered.iter().position(|field| field == key.reference()) {
+    let field = key.field;
+    if let Some(position) = entered
+        .iter()
+        .position(|entered| entered == field.reference())
+    {
         let path = std::iter::once(" selects")
             .chain(std::iter::repeat(", which selects"))
             .zip(
                 entered
                     .iter()
                     .skip(position + 1)
-                    .chain(std::iter::once(key.reference())),
+                    .chain(std::iter::once(field.reference())),
             )
             .map(|(verb, selected)| format!("{verb} `{selected}`"))
             .collect::<String>();
         return Diagnostic::new(
-            format!("`{key}` selects itself on the same record: `{key}`{path}."),
+            format!("`{field}` selects itself on the same record: `{field}`{path}."),
             None,
         )
         .wrap_err();
     }
-    let declared = declared_field_without_variables(db, client, key)?;
-    let declaration_selection_set =
-        selectable_reader_selection_set(db, client, key.entity, key.selectable)
-            .clone_err()?
-            .as_ref();
+    let declared = declared_field(db, client, field.entity, field.selectable)
+        .clone_err()?
+        .dereference();
+    let declaration_selection_set = composed_selection_set(
+        db,
+        client,
+        field.entity,
+        field.selectable,
+        key.arguments.to_vec(),
+    )
+    .clone_err()?
+    .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
-        entered.push(key);
+        entered.push(field);
         insert_selection_set(
             db,
             client,
             step_order,
             entered,
-            key.entity,
+            field.entity,
             declaration_selection_set,
         )?;
         entered.pop();
@@ -169,35 +304,6 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         },
     );
     ().wrap_ok()
-}
-
-/// Returns the declaration of `key`, or `Err` when the field declares
-/// variables, which execution plans do not support yet.
-fn declared_field_without_variables<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<DeclaredField> {
-    let declared = declared_field(db, client, key.entity, key.selectable)
-        .clone_err()?
-        .dereference();
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: key.entity,
-        selectable_name: key.selectable,
-    };
-    match field_declaration(db, client, field)
-        .as_ref()
-        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
-        .declaration
-        .variable_definitions
-    {
-        None => declared.wrap_ok(),
-        Some(_) => Diagnostic::new(
-            format!("`{key}` declares variables, which execution plans do not support yet."),
-            None,
-        )
-        .wrap_err(),
-    }
 }
 
 /// Returns the target and directive set of `field entity.selectable`. `Err`
@@ -238,21 +344,28 @@ pub fn declared_field<TProfile: CompilationProfile>(
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    step_order: &mut IndexMap<SelectableKey, StepField<'db>>,
+    step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
     entity: EntityName,
-    selection_set: &'db ReaderSelectionSet,
+    selection_set: &'db ReaderSelectionSet<PlanVariable>,
 ) -> DiagnosticResult<()> {
     selection_set.0.values().try_for_each(|selection| {
         let key = SelectableKey {
             entity,
             selectable: selection.name,
         };
-        if !selection.arguments.is_empty() {
+        let declared = field_argument_definitions(db, client, key.entity, key.selectable)
+            .clone_err()?
+            .len();
+        let passed = selection.arguments.len();
+        if passed != declared {
             return Diagnostic::new(
-                format!(
-                    "A selection of `{key}` passes arguments, which execution plans do not support yet."
-                ),
+                ArgumentCountError {
+                    field: key,
+                    declared,
+                    passed,
+                }
+                .to_string(),
                 None,
             )
             .wrap_err();
@@ -262,27 +375,31 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             client,
             step_order,
             entered,
-            key,
+            StepKey {
+                field: key,
+                arguments: selection.arguments.as_slice(),
+            },
             selection.selection_set.as_ref(),
         )
     })
 }
 
-fn steps<TProfile: CompilationProfile>(
+fn steps<'db, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    step_order: IndexMap<SelectableKey, StepField<'_>>,
-    positions: &ValuePositions<'_>,
+    step_order: IndexMap<StepKey<'db>, StepField<'db>>,
+    positions: &ValuePositions<'db>,
 ) -> ExecutionPlan {
     ExecutionPlan(
         step_order
             .into_iter()
             .map(|(key, field)| ExecutionPlanStep {
-                field: key,
+                field: key.field,
+                arguments: key.arguments.to_vec(),
                 directive_set: field.directive_set,
                 data: field
                     .declaration_selection_set
                     .map(|declaration_selection_set| {
-                        positions.plan_selection_set(key.entity, declaration_selection_set)
+                        positions.plan_selection_set(key.field.entity, declaration_selection_set)
                     }),
                 target: step_target(db, field.selected),
             })
@@ -373,6 +490,9 @@ pub fn record_plan_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> DiagnosticResult<Vec<RecordPlanKey>> {
+    growing_argument_check(db, client)
+        .as_ref()
+        .map_err(|error| Diagnostic::new(error.to_string(), None))?;
     let mut keys = IndexSet::new();
     entrypoint_keys(db, client)
         .iter()
@@ -392,6 +512,171 @@ pub fn record_plan_keys<TProfile: CompilationProfile>(
     keys.into_iter().collect::<Vec<_>>().wrap_ok()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list or an object{}.",
+    route_text(.route)
+)]
+pub struct GrowingArgumentError {
+    pub field: SelectableKey,
+    pub selected: SelectableKey,
+    pub variable: VariableName,
+    /// The fields after `selected` on the way back to `field`, which is the
+    /// last one. The route is empty when `selected` is `field`.
+    pub route: Vec<SelectableKey>,
+}
+
+fn route_text(route: &[SelectableKey]) -> String {
+    route
+        .iter()
+        .map(|field| format!(", which selects `{field}`"))
+        .collect::<String>()
+}
+
+/// A selection in the declaration of a field, at any depth.
+struct FieldSelection {
+    selected: SelectableKey,
+    /// The first variable that an argument of the selection holds inside a
+    /// list or an object.
+    wrapped_variable: Option<VariableName>,
+}
+
+/// `Err` when the declaration of a field selects a field that reaches the
+/// first field, with a variable inside a list or an object. Each level of
+/// such a recursion passes a larger argument, so its record plans have no
+/// end.
+#[memo]
+pub fn growing_argument_check<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Result<(), GrowingArgumentError> {
+    let selections = declared_field_keys(db, client)
+        .iter()
+        .map(|field| {
+            let mut selections = Vec::new();
+            if let Ok(Some(selection_set)) =
+                selectable_reader_selection_set(db, client, field.entity, field.selectable)
+            {
+                push_field_selections(db, client, field.entity, selection_set, &mut selections);
+            }
+            (field.dereference(), selections)
+        })
+        .collect::<BTreeMap<_, _>>();
+    let growing = selections
+        .iter()
+        .flat_map(|(field, field_selections)| {
+            field_selections
+                .iter()
+                .map(move |selection| (field, selection))
+        })
+        .find_map(|(field, selection)| {
+            let variable = selection.wrapped_variable?;
+            GrowingArgumentError {
+                field: field.dereference(),
+                selected: selection.selected,
+                variable,
+                route: route(
+                    selections.reference(),
+                    selection.selected,
+                    field.dereference(),
+                )?,
+            }
+            .wrap_some()
+        });
+    match growing {
+        Some(error) => error.wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+/// Pushes one item for each selection of `selection_set`, a selection set on
+/// `entity`, at any depth.
+fn push_field_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selection_set: &ReaderSelectionSet<VariableName>,
+    selections: &mut Vec<FieldSelection>,
+) {
+    selection_set.0.values().for_each(|selection| {
+        selections.push(FieldSelection {
+            selected: SelectableKey {
+                entity,
+                selectable: selection.name,
+            },
+            wrapped_variable: wrapped_variable(selection.arguments.as_slice()),
+        });
+        if let Some(nested) = selection.selection_set.as_ref()
+            && let Ok(target) = selection_set_target(db, client, entity, selection.name)
+        {
+            push_field_selections(db, client, target.dereference(), nested, selections);
+        }
+    });
+}
+
+/// The first variable that stands inside a list or an object of `arguments`.
+/// A variable that is itself an argument is not inside one.
+fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<VariableName> {
+    arguments.iter().find_map(|argument| match argument {
+        ArgumentValue::Variable(_)
+        | ArgumentValue::String(_)
+        | ArgumentValue::Integer(_)
+        | ArgumentValue::Boolean(_)
+        | ArgumentValue::Null => None,
+        ArgumentValue::Object(entries) => entries.values().find_map(first_variable),
+        ArgumentValue::List(items) => items.iter().find_map(first_variable),
+    })
+}
+
+/// The first variable of `value`, at any depth.
+fn first_variable(value: &ArgumentValue<VariableName>) -> Option<VariableName> {
+    match value {
+        ArgumentValue::Variable(name) => name.dereference().wrap_some(),
+        ArgumentValue::String(_)
+        | ArgumentValue::Integer(_)
+        | ArgumentValue::Boolean(_)
+        | ArgumentValue::Null => None,
+        ArgumentValue::Object(entries) => entries.values().find_map(first_variable),
+        ArgumentValue::List(items) => items.iter().find_map(first_variable),
+    }
+}
+
+/// The fields after `from` on a shortest chain of selections that leads from
+/// `from` to `to`. The last one is `to`, and the list is empty when `from` is
+/// `to`. `None` when no chain of selections leads to `to`.
+fn route(
+    selections: &BTreeMap<SelectableKey, Vec<FieldSelection>>,
+    from: SelectableKey,
+    to: SelectableKey,
+) -> Option<Vec<SelectableKey>> {
+    // Each field that the search reached, with the field whose declaration
+    // selects it. `from` has no entry.
+    let mut reached_from = BTreeMap::new();
+    let mut queue = VecDeque::from([from]);
+    while let Some(field) = queue.pop_front() {
+        if field == to {
+            let mut route =
+                std::iter::successors(field.wrap_some(), |field| reached_from.get(field).copied())
+                    .take_while(|field| field != from.reference())
+                    .collect::<Vec<_>>();
+            route.reverse();
+            return route.wrap_some();
+        }
+        selections
+            .get(field.reference())
+            .into_iter()
+            .flatten()
+            .filter(|selection| selection.selected != from)
+            .for_each(|selection| {
+                if let Entry::Vacant(vacant) = reached_from.entry(selection.selected) {
+                    vacant.insert(field);
+                    queue.push_back(selection.selected);
+                }
+            });
+    }
+    None
+}
+
 impl ExecutionPlan {
     /// The key that each step of a field with a nested selection set holds, in
     /// step order.
@@ -407,7 +692,7 @@ impl ExecutionPlan {
 
 struct StepField<'db> {
     directive_set: SelectableDeclarationDirectiveSet,
-    declaration_selection_set: Option<&'db ReaderSelectionSet>,
+    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
     selected: Selected<'db>,
 }
 
@@ -419,7 +704,7 @@ enum Selected<'db> {
 struct ToSelected<'db> {
     target: EntityName,
     selected_without_selection_set: bool,
-    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet>,
+    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable>>,
 }
 
 impl<'db> Selected<'db> {
@@ -427,7 +712,7 @@ impl<'db> Selected<'db> {
     /// Such a selection reads the one value of the field.
     fn first_selection(
         target: DeclaredFieldTarget,
-        nested_selection_set: Option<&'db ReaderSelectionSet>,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
     ) -> Self {
         match target {
             DeclaredFieldTarget::Opaque => Selected::Opaque,
@@ -439,7 +724,10 @@ impl<'db> Selected<'db> {
         }
     }
 
-    fn add_selection(&mut self, nested_selection_set: Option<&'db ReaderSelectionSet>) {
+    fn add_selection(
+        &mut self,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+    ) {
         match self {
             Selected::Opaque => {}
             Selected::To(to) => to.add_selection(nested_selection_set),
@@ -448,7 +736,10 @@ impl<'db> Selected<'db> {
 }
 
 impl<'db> ToSelected<'db> {
-    fn add_selection(&mut self, nested_selection_set: Option<&'db ReaderSelectionSet>) {
+    fn add_selection(
+        &mut self,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+    ) {
         match nested_selection_set {
             None => self.selected_without_selection_set = true,
             Some(nested_selection_set) => {
@@ -461,7 +752,7 @@ impl<'db> ToSelected<'db> {
     /// in order. `None` stands for the value of the field without a selection
     /// set, and `Some` stands for the value read through that nested selection
     /// set.
-    fn values(&self) -> impl Iterator<Item = Option<&'db ReaderSelectionSet>> + '_ {
+    fn values(&self) -> impl Iterator<Item = Option<&'db ReaderSelectionSet<PlanVariable>>> + '_ {
         let without_selection_set = if self.selected_without_selection_set {
             None.wrap_some()
         } else {
@@ -479,13 +770,13 @@ impl<'db> ToSelected<'db> {
 enum FieldPositions<'db> {
     Opaque(ValueIndex),
     /// `None` is the key of the value of the field without a selection set.
-    To(BTreeMap<Option<&'db ReaderSelectionSet>, ValueIndex>),
+    To(BTreeMap<Option<&'db ReaderSelectionSet<PlanVariable>>, ValueIndex>),
 }
 
-struct ValuePositions<'db>(BTreeMap<SelectableKey, FieldPositions<'db>>);
+struct ValuePositions<'db>(BTreeMap<StepKey<'db>, FieldPositions<'db>>);
 
 impl<'db> ValuePositions<'db> {
-    fn of(step_order: &IndexMap<SelectableKey, StepField<'db>>) -> Self {
+    fn of(step_order: &IndexMap<StepKey<'db>, StepField<'db>>) -> Self {
         ValuePositions(
             step_order
                 .iter()
@@ -519,18 +810,21 @@ impl<'db> ValuePositions<'db> {
     fn plan_selection_set(
         &self,
         entity: EntityName,
-        selection_set: &ReaderSelectionSet,
+        selection_set: &'db ReaderSelectionSet<PlanVariable>,
     ) -> PlanSelectionSet {
         PlanSelectionSet(
             selection_set
                 .0
                 .iter()
                 .map(|(alias, selection)| {
-                    let field = SelectableKey {
-                        entity,
-                        selectable: selection.name,
+                    let key = StepKey {
+                        field: SelectableKey {
+                            entity,
+                            selectable: selection.name,
+                        },
+                        arguments: selection.arguments.as_slice(),
                     };
-                    let value_index = match self.0[field.reference()].reference() {
+                    let value_index = match self.0[key.reference()].reference() {
                         FieldPositions::Opaque(value_index) => value_index.dereference(),
                         FieldPositions::To(positions) => {
                             positions[selection.selection_set.as_ref().reference()]
@@ -554,9 +848,10 @@ mod tests {
     use super::{
         DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep,
         ExecutionPlanStepTarget, NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex,
-        declared_field, entrypoint_execution_plan, nested_record_plan, record_plan_keys,
+        composed_selection_set, declared_field, entrypoint_execution_plan, nested_record_plan,
+        record_plan_keys,
     };
-    use crate::field_declaration::{ReaderSelectionSet, selectable_reader_selection_set};
+    use crate::field_declaration::{ArgumentValue, PlanVariable, ReaderSelectionSet};
     use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
     use crate::validation::SelectableKey;
     use crate::{
@@ -640,6 +935,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            arguments: Vec::new(),
             directive_set,
             data,
             target: ExecutionPlanStepTarget::Opaque,
@@ -654,6 +950,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            arguments: Vec::new(),
             directive_set,
             data,
             target: ExecutionPlanStepTarget::To(to),
@@ -715,7 +1012,7 @@ mod tests {
     fn record_plan_key(
         db: &IsographDb<TestProfile>,
         entity: &str,
-        nested_selection_sets: &[&ReaderSelectionSet],
+        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable>],
     ) -> RecordPlanKey {
         RecordPlanKey {
             entity: entity.intern().to(),
@@ -971,8 +1268,8 @@ mod tests {
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
-    ) -> &ReaderSelectionSet {
-        selectable_reader_selection_set(db, CLIENT, field.entity, field.selectable)
+    ) -> &ReaderSelectionSet<PlanVariable> {
+        composed_selection_set(db, CLIENT, field.entity, field.selectable, Vec::new())
             .clone_err()
             .expect("the fixture defines the field once")
             .as_ref()
@@ -1160,42 +1457,131 @@ mod tests {
         );
     }
 
-    #[test]
-    fn unsupported_constructs_are_field_errors() {
-        let cases = [
-            (
-                "iso(`field Query.Page(id: ID!) { user }`)",
-                "`Query.Page` declares variables, which execution plans do not support yet.",
-            ),
-            (
-                "iso(`field Query.Page { user(1) }`)",
-                "A selection of `Query.user` passes arguments, which execution plans do not support yet.",
-            ),
-        ];
-        for (page, error) in cases {
-            assert_eq!(
-                page_plan(
-                    [
-                        "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`)",
-                        page,
-                    ]
-                    .join(" ")
-                    .as_str(),
-                ),
-                message(error).wrap_err(),
-                "{page}"
-            );
-        }
+    fn fields_and_arguments(
+        plan: &ExecutionPlan,
+    ) -> Vec<(SelectableKey, Vec<ArgumentValue<PlanVariable>>)> {
+        plan.0
+            .iter()
+            .map(|step| (step.field, step.arguments.clone()))
+            .collect::<Vec<_>>()
     }
 
     #[test]
-    fn a_second_selection_of_a_field_that_passes_arguments_is_an_error() {
+    fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID!) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            fields_and_arguments(plan.reference()),
+            vec![
+                (key("Query", "user"), ArgumentValue::Integer(1).wrap_vec()),
+                (key("Query", "user"), ArgumentValue::Integer(2).wrap_vec()),
+                (key("Query", "Page"), vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`field Query.leaf(c: Int!)`) iso(`field Query.Inner(b: Int!) { leaf(b) }`) iso(`field Query.Outer(a: Int!) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            fields_and_arguments(plan.reference()),
+            vec![
+                (key("Query", "leaf"), ArgumentValue::Integer(7).wrap_vec()),
+                (key("Query", "Inner"), ArgumentValue::Integer(7).wrap_vec()),
+                (key("Query", "Outer"), ArgumentValue::Integer(7).wrap_vec()),
+                (key("Query", "Page"), vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_field_of_an_entrypoint_receives_each_argument_of_the_entrypoint_at_its_position() {
+        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Int!, b: Int!)`)")
+            .expect("the fixture's plan derives");
+        assert_eq!(
+            fields_and_arguments(plan.reference()),
+            (
+                key("Query", "Page"),
+                vec![
+                    ArgumentValue::Variable(PlanVariable(0)),
+                    ArgumentValue::Variable(PlanVariable(1)),
+                ]
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn two_objects_with_the_same_entries_in_another_order_are_one_step() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter!) to User`) iso(`field Query.Page { a: user({ x: 1, y: 2 }), b: user({ y: 2, x: 1 }) }`)",
+        )
+        .expect("the fixture's plan derives");
+        assert_eq!(
+            fields(plan.reference()).collect::<Vec<_>>(),
+            vec![key("Query", "user"), key("Query", "Page")]
+        );
+    }
+
+    #[test]
+    fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user to User`) iso(`field Query.Page { user, again: user(1) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID!) to User`) iso(`field Query.Page { user(missing) }`)",
+            ),
+            message("`Query.Page` uses the variable `missing`, which it does not declare.")
+                .wrap_err()
+        );
+    }
+
+    #[test]
+    fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
+        assert_eq!(
+            page_plan(
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID!) to User`) iso(`field Query.Page { user(1) }`)",
+            ),
+            message("An argument definition of `Query.user` did not parse.").wrap_err()
+        );
+    }
+
+    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree(1) } }`) iso(`entrypoint Query.Page`)";
+
+    fn tree_keys(fields: &str) -> DiagnosticResult<usize> {
+        keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
+    }
+
+    #[test]
+    fn a_field_that_selects_itself_with_its_own_argument_has_one_record_plan_key() {
+        assert_eq!(
+            tree_keys("iso(`field Node.Tree(path: Path!) { children { Tree(path) } }`)"),
+            Ok(1)
+        );
+    }
+
+    #[test]
+    fn a_field_that_selects_itself_with_its_argument_inside_a_list_is_an_error() {
+        assert_eq!(
+            tree_keys("iso(`field Node.Tree(path: Path!) { children { Tree([path]) } }`)"),
+            message(
+                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list or an object."
+            )
+            .wrap_err()
+        );
+    }
+
+    #[test]
+    fn a_field_that_reaches_itself_through_another_field_with_a_larger_argument_is_an_error() {
+        assert_eq!(
+            tree_keys(
+                "iso(`field Node.Tree(path: Path!) { children { Branch({ parent: path }) } }`) iso(`field Node.Branch(path: Path!) { Tree(path) }`)"
             ),
             message(
-                "A selection of `Query.user` passes arguments, which execution plans do not support yet."
+                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Branch` with `path` inside a list or an object, which selects `Node.Tree`."
             )
             .wrap_err()
         );
@@ -1205,7 +1591,6 @@ mod tests {
     fn a_broken_field_the_entrypoint_does_not_reach_does_not_fail_the_plan() {
         let unreached = [
             "iso(`field Query.Other @updatable`)",
-            "iso(`field Query.Other(id: ID!)`)",
             "iso(`field Query.Other { nope }`)",
         ];
         for other in unreached {
@@ -1307,10 +1692,8 @@ mod tests {
         );
         assert_eq!(
             keys_of(db.reference()),
-            message(
-                "A selection of `User.name` passes arguments, which execution plans do not support yet."
-            )
-            .wrap_err()
+            message("Wrong number of arguments: `User.name` takes 0, and a selection passes 1.")
+                .wrap_err()
         );
     }
 }

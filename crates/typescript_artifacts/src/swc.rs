@@ -1,4 +1,4 @@
-//! This is the only module that uses the swc crates.
+//! This is the only module that builds the swc AST and prints it.
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use prelude::Postfix;
@@ -10,12 +10,13 @@ use swc_ecma_ast::{
     Function, FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier,
     ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
     ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
-    PropOrSpread, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
+    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
     TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsPropertySignature, TsQualifiedName, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
-    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, VarDecl, VarDeclKind, VarDeclarator,
+    TsPropertySignature, TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl,
+    TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam,
+    TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
+    TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -247,12 +248,23 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             })
             .boxed(),
         }),
-        TypeScriptType::EmptyTuple => TsType::TsTypeOperator(TsTypeOperator {
+        TypeScriptType::Tuple(members) => TsType::TsTypeOperator(TsTypeOperator {
             span: DUMMY_SP,
             op: TsTypeOperatorOp::ReadOnly,
             type_ann: TsType::TsTupleType(TsTupleType {
                 span: DUMMY_SP,
-                elem_types: Vec::new(),
+                elem_types: members
+                    .iter()
+                    .map(|member| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: Pat::Ident(BindingIdent {
+                            id: ident(member.label.as_str()),
+                            type_ann: None,
+                        })
+                        .wrap_some(),
+                        ty: ts_type(member.type_.reference()),
+                    })
+                    .collect(),
             })
             .boxed(),
         }),
@@ -290,6 +302,21 @@ fn number(value: usize) -> Number {
         value: value as f64,
         raw: None,
     }
+}
+
+/// The digits of `magnitude`. `raw` holds them, so that an integer above
+/// 2^53 prints with the digits that the literal wrote.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the printer writes `raw`, which holds every digit"
+)]
+fn integer_magnitude(magnitude: u64) -> Box<Expr> {
+    Expr::Lit(Lit::Num(Number {
+        span: DUMMY_SP,
+        value: magnitude as f64,
+        raw: ident(magnitude.to_string().as_str()).sym.wrap_some(),
+    }))
+    .boxed()
 }
 
 /// `declare const <name>: <type>;`
@@ -408,6 +435,19 @@ fn expr(expression: &Expression) -> Box<Expr> {
         Expression::Identifier(name) => Expr::Ident(ident(name.as_str())),
         Expression::String(value) => Expr::Lit(Lit::Str(string(value.as_str()))),
         Expression::Number(value) => Expr::Lit(Lit::Num(number(*value))),
+        Expression::Integer(value) => {
+            let magnitude = integer_magnitude(value.unsigned_abs());
+            return if value.is_negative() {
+                Expr::Unary(UnaryExpr {
+                    span: DUMMY_SP,
+                    op: UnaryOp::Minus,
+                    arg: magnitude,
+                })
+                .boxed()
+            } else {
+                magnitude
+            };
+        }
         Expression::Boolean(value) => Expr::Lit(Lit::Bool(Bool {
             span: DUMMY_SP,
             value: match value {
@@ -473,6 +513,14 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 .params
                 .iter()
                 .map(|param| Pat::Ident(binding(param)))
+                .chain(arrow.rest.as_ref().map(|rest| {
+                    Pat::Rest(RestPat {
+                        span: DUMMY_SP,
+                        dot3_token: DUMMY_SP,
+                        arg: Pat::Ident(ident(rest.name.as_str()).to()).boxed(),
+                        type_ann: type_annotation(rest.type_.reference()).wrap_some(),
+                    })
+                }))
                 .collect(),
             body: ArrowFunctionBody::Expr(expr(arrow.body.reference())).boxed(),
             is_async: false,

@@ -11,14 +11,14 @@ import type { SelectProps } from '../component';
 // selects itself on each predecessor, so the page does not say how long the
 // line is.
 export const LineagePage = iso(`
-  field Presidency.LineagePage {
-    president {
+  field Query.LineagePage(number: Int!) {
+    president(number) {
       TabTitle
       Lineage
     }
   }
 `)(({ data }) => {
-  log('creating', 'Presidency.LineagePage');
+  log('creating', 'Query.LineagePage');
   function Line({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     return president == null ? (

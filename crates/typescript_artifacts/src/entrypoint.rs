@@ -1,7 +1,7 @@
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-    selectable_kind,
+    field_argument_definitions, selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -16,6 +16,7 @@ use crate::param_type::type_without_selection_set;
 use crate::{TypeScriptLiteralContext, printed};
 
 const RECORD: &str = "record";
+const PARAMETERS: &str = "parameters";
 
 #[memo]
 pub(crate) fn entrypoint_artifact<TProfile: CompilationProfile>(
@@ -35,9 +36,10 @@ where
 }
 
 /// The module `<E>/fields/<f>/entrypoint.ts` default-exports a function that
-/// runs the entrypoint's plan on the record that it receives. That function
-/// returns the value of the entrypoint's field, typed as a selection of that
-/// field without a selection set.
+/// runs the entrypoint's plan on the record that it receives, with the
+/// arguments of the entrypoint's field that it receives after the record.
+/// That function returns the value of the entrypoint's field, typed as a
+/// selection of that field without a selection set.
 pub(crate) fn entrypoint_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -58,14 +60,25 @@ where
         }
         .boxed(),
     );
+    let definitions =
+        field_argument_definitions(db, client, entrypoint.entity, entrypoint.selectable)
+            .clone_err()?;
+    let (rest, arguments) = if definitions.is_empty() {
+        (None, Expression::Array(Vec::new()))
+    } else {
+        (
+            TypedName {
+                name: PARAMETERS.to_owned(),
+                type_: imports.parameters_type(entrypoint),
+            }
+            .wrap_some(),
+            Expression::Identifier(PARAMETERS.to_owned()),
+        )
+    };
     let executed = Expression::Call(
         CallExpression {
             callee: imports.execute_entrypoint(),
-            args: vec![
-                plan,
-                Expression::Array(Vec::new()),
-                Expression::Identifier(RECORD.to_owned()),
-            ],
+            args: vec![plan, arguments, Expression::Identifier(RECORD.to_owned())],
         }
         .boxed(),
     );
@@ -78,6 +91,7 @@ where
                 type_: record_type,
             }
             .wrap_vec(),
+            rest,
             return_type: None,
             body: Expression::As(
                 AsExpression {

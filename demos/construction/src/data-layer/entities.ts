@@ -5,9 +5,6 @@ import { iso } from '../__isograph/iso';
 /** The root. It has no data of its own. */
 export const Query = iso(`entity Query`)<null>();
 
-/** A presidency, backed by its number. George Washington's is 1. */
-export const Presidency = iso(`entity Presidency`)<number>();
-
 /** A president, backed by the record that the endpoint answers with. */
 export const President = iso(`entity President`)<{
   readonly number: number;

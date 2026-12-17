@@ -12,7 +12,7 @@ field Pet.avatar(size: Int!, tags: [String!], fallback: Image) to Image
 field Pet.avatar(size: Int, tags: Array<String> | Null, fallback: Image | Null) to Image
 ```
 
-The examples write a parameter without `$`, as [positional-arguments.md](../positional-arguments.md) decides. At `942c79c21` the parser still requires `$size`. The snippets marked "from" are the code at `942c79c21`.
+The examples write a parameter without `$`, as [positional-arguments.md](../../past/positional-arguments.md) decides. At `942c79c21` the parser still requires `$size`. The snippets marked "from" are the code at `942c79c21`.
 
 The check that a passed value is acceptable for a parameter's type is [argument-type-checks.md](argument-type-checks.md). User-declared generic entities are [generic-entities.md](generic-entities.md).
 

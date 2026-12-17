@@ -24,7 +24,7 @@ export const Card = iso(`
         onClick={() => onSelect(data.number)}
       >
         <Frame>
-          <data.Portrait />
+          <data.Portrait width={136} />
         </Frame>
         <span className="card-name">{data.name}</span>
         <span className="card-meta">

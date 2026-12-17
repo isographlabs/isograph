@@ -14,9 +14,9 @@
 //   record's constructed fields replaced by the reader's object.
 //
 // The runtime calls these functions and knows nothing else about the field.
-// That a record arrives later, can be null, or is one of several is decided
-// here: this layer leads to its records through PromiseWrapper.
-import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+// That a record arrives later or can be null is decided here: this layer
+// leads to its records through PromiseWrapper.
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   mapPromiseWrapper,
   type PromiseWrapper,
@@ -64,28 +64,4 @@ export const promisedRecord = <R>(wrapper: PromiseWrapper<R | null>) => ({
   noSelectionSet: () => isRecord(wrapper),
   mergedSelectionSet: constructWhenArrived(wrapper),
   readerSelectionSet: readWhenArrived,
-});
-
-/**
- * The three functions of a field that leads to several records, each through
- * a wrapper of its own. A reader gets a list with one entry per record, each
- * what `promisedRecord` gives for one record.
- */
-export const promisedRecords = <R>(
-  wrappers: ReadonlyArray<PromiseWrapper<R | null>>,
-) => ({
-  noSelectionSet: () => wrappers.map(isRecord),
-  mergedSelectionSet: <C>(
-    constructRecord: (record: R) => ItemCleanupPair<C>,
-  ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C | null>>> =>
-    joinCleanups(
-      ...wrappers.map((wrapper) =>
-        constructWhenArrived(wrapper)(constructRecord),
-      ),
-    ),
-  readerSelectionSet: <C, T extends object>(
-    constructed: ReadonlyArray<PromiseWrapper<C | null>>,
-    read: (constructedRecord: C) => T,
-  ): ReadonlyArray<PromiseWrapper<T | null>> =>
-    constructed.map((wrapper) => readWhenArrived(wrapper, read)),
 });

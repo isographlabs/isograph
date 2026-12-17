@@ -7,6 +7,7 @@ mod module;
 mod names;
 mod output_type;
 mod param_type;
+mod parameters_type;
 mod project;
 mod swc;
 
@@ -41,8 +42,9 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// The artifacts are in this order: `iso.ts`, two files for each field, two
-/// files for each entrypoint, each record plan, and `tsconfig.json`.
+/// The artifacts are in this order: `iso.ts`, the files of each field, two
+/// files for each entrypoint, each record plan, and `tsconfig.json`. A field
+/// has two files, and a third when it declares an argument.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -52,9 +54,19 @@ where
 {
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
         [
-            param_type::param_type_artifact(db, client, key.entity, key.selectable),
-            output_type::output_type_artifact(db, client, key.entity, key.selectable),
+            param_type::param_type_artifact(db, client, key.entity, key.selectable)
+                .clone_err()
+                .wrap_some(),
+            parameters_type::parameters_type_artifact(db, client, key.entity, key.selectable)
+                .clone_err()
+                .map(Option::as_ref)
+                .transpose(),
+            output_type::output_type_artifact(db, client, key.entity, key.selectable)
+                .clone_err()
+                .wrap_some(),
         ]
+        .into_iter()
+        .flatten()
     });
     let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
         [
@@ -66,11 +78,13 @@ where
         .clone_err()?
         .iter()
         .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
-    std::iter::once(iso::iso_artifact(db, client))
+    std::iter::once(iso::iso_artifact(db, client).clone_err())
         .chain(fields)
-        .chain(entrypoints)
-        .chain(record_plans)
-        .map(|artifact| artifact.clone_err())
+        .chain(
+            entrypoints
+                .chain(record_plans)
+                .map(|artifact| artifact.clone_err()),
+        )
         .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
         .collect()
 }
