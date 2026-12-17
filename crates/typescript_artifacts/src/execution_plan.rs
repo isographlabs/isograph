@@ -50,7 +50,7 @@ where
 {
     let plan = entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)
         .clone_err()?;
-    let path = ArtifactPath(artifact_path(entrypoint, EXECUTION_PLAN_FILE));
+    let path = ArtifactPath::try_from(artifact_path(entrypoint, EXECUTION_PLAN_FILE))?;
     let mut imports = ModuleImports::default();
     let type_ = imports.runtime_type(RuntimeTypeName::ExecutionPlan);
     let value = plan_expression(db, plan, &mut imports);
@@ -86,10 +86,10 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
-    let path = ArtifactPath(format!(
+    let path = ArtifactPath::try_from(format!(
         "{}.ts",
         record_plan_module_path(record_plan_file(db, key))
-    ));
+    ))?;
     let mut imports = ModuleImports::default();
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan);
     let value = nested_expression(db, record_plan, &mut imports);

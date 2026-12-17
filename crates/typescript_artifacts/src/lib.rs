@@ -71,7 +71,7 @@ where
         .chain(entrypoints)
         .chain(record_plans)
         .map(|artifact| artifact.clone_err())
-        .chain(std::iter::once(tsconfig_artifact(db).wrap_ok()))
+        .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
         .collect()
 }
 
@@ -80,11 +80,12 @@ where
 #[memo]
 fn tsconfig_artifact<TProfile: CompilationProfile>(
     _db: &IsographDb<TProfile>,
-) -> (ArtifactPath, String) {
+) -> DiagnosticResult<(ArtifactPath, String)> {
     (
-        ArtifactPath("tsconfig.json".to_owned()),
+        ArtifactPath::try_from("tsconfig.json".to_owned())?,
         TSCONFIG_JSON.to_owned(),
     )
+        .wrap_ok()
 }
 
 fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {

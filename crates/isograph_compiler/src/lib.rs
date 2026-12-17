@@ -16,7 +16,7 @@ mod validation;
 mod variable_type;
 mod wrapper;
 
-pub use artifacts::ArtifactPath;
+pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
 pub use database::{
     ClientId, CompilerConfig, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb,

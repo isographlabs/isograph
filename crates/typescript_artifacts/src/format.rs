@@ -33,7 +33,7 @@ pub(crate) fn formatted(
     text: String,
 ) -> DiagnosticResult<String> {
     format_text(FormatTextOptions {
-        path: Path::new(path.0.as_str()),
+        path: Path::new(path.as_str()),
         extension: None,
         text: text.as_str().to(),
         config: configuration,
@@ -44,7 +44,7 @@ pub(crate) fn formatted(
         Diagnostic::new(
             format!(
                 "The generated artifact `{}` could not be formatted: {error}",
-                path.0
+                path.as_str()
             ),
             None,
         )

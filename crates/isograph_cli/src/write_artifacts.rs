@@ -17,17 +17,16 @@ pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
                     .components()
                     .map(|component| component.as_os_str().to_str())
                     .collect::<Option<Vec<&str>>>()?;
+                let path = ArtifactPath::try_from(segments.join("/"))
+                    .map_err(|error| tracing::warn!(%error, "could not list an artifact"))
+                    .ok()?;
                 let file = folder.0.join(relative.reference());
                 let bytes = std::fs::read(file.reference())
                     .map_err(|error| {
                         tracing::warn!(%error, path = %file.display(), "could not read an artifact")
                     })
                     .ok()?;
-                (
-                    ArtifactPath(segments.join("/")),
-                    String::from_utf8_lossy(bytes.as_slice()).into_owned(),
-                )
-                    .wrap_some()
+                (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_some()
             })
             .collect(),
     )
@@ -115,7 +114,7 @@ pub(crate) fn write_artifacts(effect: WriteArtifactsEffect) -> Result<(), WriteA
 }
 
 fn file_path(folder: &ArtifactFolder, path: &ArtifactPath) -> PathBuf {
-    path.0
+    path.as_str()
         .split('/')
         .fold(folder.0.clone(), |joined, segment| joined.join(segment))
 }
@@ -142,7 +141,8 @@ mod tests {
     use crate::state::{ArtifactFiles, ArtifactFolder};
 
     fn path(text: &str) -> ArtifactPath {
-        ArtifactPath(text.to_owned())
+        ArtifactPath::try_from(text.to_owned())
+            .expect("a test path has no empty, `.` or `..` segment")
     }
 
     fn write(root: &Path, relative: &str, text: &str) {

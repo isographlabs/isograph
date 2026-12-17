@@ -556,11 +556,11 @@ mod generation_tests {
     }
 
     fn written_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.writes.keys().map(|path| path.0.as_str()).collect()
+        changes.writes.keys().map(|path| path.as_str()).collect()
     }
 
     fn deleted_paths(changes: &ArtifactChanges) -> Vec<&str> {
-        changes.deletes.iter().map(|path| path.0.as_str()).collect()
+        changes.deletes.iter().map(|path| path.as_str()).collect()
     }
 
     #[test]
@@ -659,7 +659,7 @@ mod generation_tests {
         let iso = changes(&mut generated)
             .writes
             .into_iter()
-            .find(|(path, _)| path.0 == "iso.ts")
+            .find(|(path, _)| path.as_str() == "iso.ts")
             .expect("the fire writes iso.ts");
 
         let mut state = state();
@@ -668,7 +668,11 @@ mod generation_tests {
             &mut state,
             InternalEvent::ArtifactFilesRead(ArtifactFiles(BTreeMap::from([
                 iso,
-                (ArtifactPath("Old/x.ts".to_owned()), "stale".to_owned()),
+                (
+                    ArtifactPath::try_from("Old/x.ts".to_owned())
+                        .expect("the test path has no empty, `.` or `..` segment"),
+                    "stale".to_owned(),
+                ),
             ])))
             .to(),
         );

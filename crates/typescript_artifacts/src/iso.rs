@@ -83,7 +83,7 @@ where
             },
         )))
         .collect::<Vec<_>>();
-    let path = ArtifactPath(ISO_TS.to_owned());
+    let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

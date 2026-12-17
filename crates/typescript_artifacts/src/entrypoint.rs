@@ -90,7 +90,7 @@ where
         .boxed(),
     ))
     .wrap_vec();
-    let path = ArtifactPath(artifact_path(entrypoint, ENTRYPOINT));
+    let path = ArtifactPath::try_from(artifact_path(entrypoint, ENTRYPOINT))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,
