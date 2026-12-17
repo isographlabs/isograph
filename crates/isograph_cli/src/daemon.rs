@@ -70,12 +70,16 @@ async fn serve<TProfile: CompilationProfile>(
             return;
         }
     };
-    if let Err(e) = std::fs::write(port_path.reference(), format!("{port}\n")) {
-        tracing::error!(
-            error = %e,
-            path = %port_path.display(),
-            "could not write the event socket port"
-        );
+    let Some(nonzero_port) = std::num::NonZeroU16::new(port) else {
+        tracing::error!("the bound lsp socket has port 0");
+        return;
+    };
+    let port_file = crate::discover::PortFile {
+        port: nonzero_port,
+        pid: std::process::id(),
+    };
+    if let Err(e) = crate::discover::write_port_file(port_path.reference(), port_file) {
+        tracing::error!(error = %e, "could not write the port file");
         return;
     }
     tracing::info!(config = %config_path.display(), port, "isograph daemon up");
