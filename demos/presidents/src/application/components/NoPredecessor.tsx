@@ -1,5 +1,5 @@
 export function NoPredecessor() {
-  return <>None</>;
+  return <>Someone had to be first</>;
 }
 
 export function NotInCollection() {
