@@ -6,7 +6,7 @@ Today an error of an execution plan reaches nobody. `generate_artifacts` in `cra
 
 This doc makes each error that only the planner finds carry an address: the field whose declaration holds the error, the aliases from that declaration's selection set to the selection, and for a value, the argument's position and the steps into an object or a list. A memo resolves the address to a `FileSpan` in the declaring file when a file's errors are read. `compiler_errors_in_file` includes those errors, so the editor shows them at the span and the compile counts them before it generates artifacts. It also makes the one artifact error that has a site in a literal, a TypeScript reserved word as an argument name, a host error of that literal.
 
-The code planned against is `i2` at `92c735769`, which holds #1145 (arguments in the planner), #1180 (the variable type check of the plan) and #1188. Every `// from` path and every line number is at `92c735769` unless it says new.
+The code planned against is `args/09-no-type-wrappers` at `926300acb` (PR #1190), on top of `i2` with #1145 (arguments in the planner), #1180 (the variable type check of the plan) and #1188. In #1190 an iso type is an entity name: an argument definition's type and a `to` target have no list or non-null wrapper, and the planner's variable check compares entity names. Every `// from` path and every line number is at `926300acb` unless it says new.
 
 ## Decisions
 
@@ -28,7 +28,7 @@ The owner left the shape of spans and addresses to the implementer ("i have no o
 
 ```ts
 export const LineagePage = iso(`
-  field Root.LineagePage(number: Int!) {
+  field Root.LineagePage(number: Int) {
     president(numbr) { TabTitle }
   }
 `)(({ data }) => null);
@@ -43,11 +43,11 @@ After this doc, with `src/Lineage.ts` open, the editor underlines `numbr` on lin
 The other errors of the planner are placed the same way:
 
 - `field User.a { b }` and `field User.b { a }`, with an entrypoint whose plan reaches `a` before `b`: "`User.a` selects itself on the same record: `User.a` selects `User.b`, which selects `User.a`." is shown on `a` inside `field User.b { a }`, the selection where the walk reached `User.a` again. A plan that reaches `b` first shows the error of `User.b` on `b` inside `field User.a { b }`.
-- `field Root.Outer(a: Int) { leaf(a) }` with `field Root.leaf(c: Int!)`: "`Root.Outer` passes the variable `a`, of type `Int`, to `Root.leaf` at a position of type `Int!`." is shown on `a` in `leaf(a)`.
-- `field Node.Tree(path: Path!) { children { Tree([path]) } }`: the growing argument error is shown on `path` inside `[path]`.
+- `field Root.Outer(a: String) { leaf(a) }` with `field Root.leaf(c: Int)`: "`Root.Outer` passes the variable `a`, of type `String`, to `Root.leaf` at a position of type `Int`." is shown on `a` in `leaf(a)`.
+- `field Node.Tree(path: Path) { children { Tree([path]) } }`: the growing argument error is shown on `path` inside `[path]`.
 - `user({ id: missing })`: the undeclared variable is shown on `missing` inside the object.
 
-`` export const a = iso(`field Root.a(class: Int!)`)(() => null) ``: today the log has "`Root.a` declares an argument named `class`, which is a reserved word of TypeScript and cannot label an element of the tuple type of the field's arguments." After change 1 the editor underlines `class` with "`class` is a reserved word of TypeScript and cannot name an argument, because it labels an element of the tuple type of the field's arguments."
+`` export const a = iso(`field Root.a(class: Int)`)(() => null) ``: today the log has "`Root.a` declares an argument named `class`, which is a reserved word of TypeScript and cannot label an element of the tuple type of the field's arguments." After change 1 the editor underlines `class` with "`class` is a reserved word of TypeScript and cannot name an argument, because it labels an element of the tuple type of the field's arguments."
 
 ## Upstream
 
@@ -58,35 +58,32 @@ The other errors of the planner are placed the same way:
 - Artifacts are generated only after `validate_entire_schema` returns `Ok` (`../isograph/crates/artifact_content/src/generate_artifacts.rs:106`). That memo collects every validation error of the project (`../isograph/crates/isograph_schema/src/validate.rs:32-79`).
 - The LSP publishes `validate_entire_schema`'s errors after each debounce (`../isograph/crates/isograph_lsp/src/server.rs:208-221`), grouped by the path of each location, and drops a diagnostic without an embedded location ("TODO don't do this", `../isograph/crates/isograph_lsp/src/diagnostic_notification.rs:48-51`).
 
-i2 deviates in where the planner's own errors are found. Upstream validates every question the merger could ask before merging, and the merger panics. i2 does not panic on user input (AGENTS.md, Panic and UnexpectedError), and the planner answers questions that no per-literal validation asks: whether a field reaches itself on one record, whether a variable is declared, whether its type fits the position it fills, and whether an argument grows on each level of a recursion. The planner reads `ReaderSelectionSet`, which has no spans, so it cannot build a location. It records an address, and a memo turns the address into a span. i2 follows upstream in two points: the plan holds no locations (`ReaderSelectionSet` and `RecordPlanKey` keep comparing equal for equal selection sets written in different places), and a diagnostic without a location is not published.
+i2 deviates in where the planner's own errors are found. Upstream validates every question the merger could ask before merging, and the merger panics. i2 does not panic on user input (AGENTS.md, Panic and UnexpectedError), and the planner answers questions that no per-literal validation asks: whether a field reaches itself on one record, whether a variable is declared, whether its entity is the entity of the position it fills, and whether an argument grows on each level of a recursion. The planner reads `ReaderSelectionSet`, which has no spans, so it cannot build a location. It records an address, and a memo turns the address into a span. i2 follows upstream in two points: the plan holds no locations (`ReaderSelectionSet` and `RecordPlanKey` keep comparing equal for equal selection sets written in different places), and a diagnostic without a location is not published.
 
 ## Every site
 
-On `92c735769` `crates/isograph_compiler/src` has 20 production calls of `Diagnostic::new(.., None)` and 12 in tests. The earlier count of 26 was 15 production and 11 test calls on an older `origin/i2`. `crates/typescript_artifacts/src` has 6 production calls. For each: what it reports, the address or the located error that already reports it, and where the user sees it after this doc.
+On `926300acb` `crates/isograph_compiler/src` has 16 production calls of `Diagnostic::new(.., None)` and 11 in tests. The earlier count of 26 was 15 production and 11 test calls on an older `origin/i2`; #1145 and #1180 added production calls, and #1190 deleted the four that reported a type that did not parse. `crates/typescript_artifacts/src` has 6 production calls. For each: what it reports, the address or the located error that already reports it, and where the user sees it after this doc.
 
 Errors that only the planner finds. Each gets an address and is shown in the editor at the resolved span.
 
-- `execution_plan.rs:190`, `ComposeError::UndeclaredVariable`: address `Argument` (the composed field, the aliases to the selection, the argument's position, the steps to the variable). Shown on the variable.
-- `execution_plan.rs:195`, `ComposeError::VariableTypeMismatch`: address `Argument`, as above. Shown on the variable.
-- `execution_plan.rs:475`, the self-selection in `insert_selection`: address `Selection` (the last field of `entered`, whose declaration selection set holds the selection, and the selection's alias). Shown on the selection's name.
-- `execution_plan.rs:702`, `GrowingArgumentError` in `record_plan_keys`: address `Argument` (the field, the aliases to the selection, the argument's position, the steps to the variable inside the list or object). Shown on the variable.
+- `execution_plan.rs:187`, `ComposeError::UndeclaredVariable`: address `Argument` (the composed field, the aliases to the selection, the argument's position, the steps to the variable). Shown on the variable.
+- `execution_plan.rs:192`, `ComposeError::VariableTypeMismatch`: address `Argument`, as above, with no steps, because only a variable that is itself an argument is compared. Shown on the variable.
+- `execution_plan.rs:458`, the self-selection in `insert_selection`: address `Selection` (the last field of `entered`, whose declaration selection set holds the selection, and the selection's alias). Shown on the selection's name.
+- `execution_plan.rs:683`, `GrowingArgumentError` in `record_plan_keys`: address `Argument` (the field, the aliases to the selection, the argument's position, the steps to the variable inside the list or object). Shown on the variable.
 
 Errors that re-report a located error. Each becomes `InvalidDeclarationError` in the planner or stays a `Diagnostic` of its lookup memo. The located error is shown in the editor already.
 
-- `execution_plan.rs:536`, `declared_field`'s `UnparsedTargetTypeError`: the type after `to` has a parse error (`wrapper_of_type_annotation` returns `None` only when a list's inner type is missing).
-- `execution_plan.rs:569`, `ArgumentCountError`: validation's `MissingFieldArgument` at the selection's name or `TooManyFieldArguments` at each extra argument (`validation.rs` `field_argument_errors`). Both fire whenever every argument and every definition parsed, which `ReaderSelectionSet` and `field_argument_definitions` require. Inside a selection set under a field whose `to` entity is not defined, validation does not descend, and `UnknownEntity` at that `to` is the located error.
-- `field_declaration.rs:67`, `field_declaration_diagnostic`: `UnknownSelectable` at the selection's or entrypoint's name, or `DuplicateDefinition` at each declaration's name.
-- `field_declaration.rs:147`, an argument definition did not parse: the parse error of that slot (`parse_stream` reports every slot that does not parse, `crates/isograph_parser/src/chunk.rs:380`).
-- `field_declaration.rs:158`, an argument type did not parse: `variable_type` returns `None` only for a list without an inner type, a parse error. The parser writes every union as one type and the `null` it adds for a type without `!` (`parse_type_annotation`, `crates/isograph_parser/src/variables.rs:173-196`), so the union case of `variable_type` does not come from source.
-- `field_declaration.rs:172`, two definitions with one name: `DuplicateArgumentDefinition` at the later name.
-- `field_declaration.rs:208`, `ReaderSelectionSetError`: `Unparsed` is a parse error, `DuplicateAlias` is `DuplicateResponseName`, `DuplicateObjectKey` is validation's `DuplicateObjectKey`.
+- `execution_plan.rs:550`, `ArgumentCountError`: validation's `MissingFieldArgument` at the selection's name or `TooManyFieldArguments` at each extra argument (`validation.rs` `field_argument_errors`). Both fire whenever every argument and every definition parsed, which `ReaderSelectionSet` and `field_argument_definitions` require. Inside a selection set under a field whose `to` entity is not defined, validation does not descend, and `UnknownEntity` at that `to` is the located error.
+- `field_declaration.rs:66`, `field_declaration_diagnostic`: `UnknownSelectable` at the selection's or entrypoint's name, or `DuplicateDefinition` at each declaration's name.
+- `field_declaration.rs:146`, an argument definition did not parse: the parse error of that slot (`parse_stream` reports every slot that does not parse, `crates/isograph_parser/src/chunk.rs:323`).
+- `field_declaration.rs:162`, two definitions with one name: `DuplicateArgumentDefinition` at the later name.
+- `field_declaration.rs:198`, `ReaderSelectionSetError`: `Unparsed` is a parse error, `DuplicateAlias` is `DuplicateResponseName`, `DuplicateObjectKey` is validation's `DuplicateObjectKey`.
 - `directive_set.rs:75`, `field_directive_set`: `UnparsedArgument` is a parse error, `Deserialization` is validation's `DirectiveSet` at the directive list.
-- `schema.rs:120`, `entity_definition_diagnostic`: `UnknownEntity` or `DuplicateDefinition::Entity`.
-- `schema.rs:170`, `selection_set_target`'s `SelectionSetOnFieldWithoutTarget`: validation reports it at the nested selection set.
-- `schema.rs:179`, `selection_set_target`'s `UnparsedTargetTypeError`: a parse error.
-- `selectable_for_path.rs:56` and `:65`: the same two errors as `schema.rs:170` and `:179`, returned to hover, definition and completion, which show nothing for an `Err`. Not a diagnostic.
+- `schema.rs:119`, `entity_definition_diagnostic`: `UnknownEntity` or `DuplicateDefinition::Entity`.
+- `schema.rs:169`, `selection_set_target`'s `SelectionSetOnFieldWithoutTarget`: validation reports it at the nested selection set.
+- `selectable_for_path.rs:54`: the same error as `schema.rs:169`, returned to hover, definition and completion, which show nothing for an `Err`. Not a diagnostic.
 - `typescript_artifacts/src/project.rs:40` and `:66`, a literal not assigned to an exported const: the host errors `MissingEntityExport` and `MissingExport` at the name.
-- `typescript_artifacts/src/parameters_type.rs:61`, a reserved word as an argument name: after change 1, the host error `ReservedArgumentName` at the definition's name.
+- `typescript_artifacts/src/parameters_type.rs:59`, a reserved word as an argument name: after change 1, the host error `ReservedArgumentName` at the definition's name.
 
 Errors with no site in a literal. They stay log lines of the compile.
 
@@ -95,7 +92,7 @@ Errors with no site in a literal. They stay log lines of the compile.
 - `typescript_artifacts/src/project.rs:91`, a source file with no relative path from the artifact folder: the config.
 - `typescript_artifacts/src/format.rs:44` and `swc.rs:60`: a generated module that dprint or swc cannot format or print.
 
-The 12 test calls build expected values. The execution plan tests change with change 2. The others are unchanged.
+The 11 test calls build expected values. The execution plan tests change with change 2. The others are unchanged.
 
 ## Opaque diagnostics or typed errors
 
@@ -142,7 +139,7 @@ The cost that grows is the scan in `field_declaration`. After this doc every fie
 
 ## Change 1: a TypeScript reserved word as an argument name is a host error at the name
 
-Target: `i2`.
+Target: stacked on #1190, which rewrites `parameters_type.rs`. The first line of its PR body is "Stacked on #1190.".
 
 ### `is_reserved_word`
 
@@ -229,11 +226,11 @@ fn reserved_argument_name_errors(
 
 ### Tests
 
-- `crates/isograph_extract_typescript/src/lib.rs`: `a_reserved_argument_name_is_an_error_at_the_name`. The literal `field Root.a(class: Int!, size: Int!)` has one `ReservedArgumentName(class)` at the file span of `class`.
+- `crates/isograph_extract_typescript/src/lib.rs`: `a_reserved_argument_name_is_an_error_at_the_name`. The literal `field Root.a(class: Int, size: Int)` has one `ReservedArgumentName(class)` at the file span of `class`.
 
 ## Change 2: plan errors carry an address, and `compiler_errors_in_file` shows them at its span
 
-Target: `i2`.
+Target: stacked on #1190, which rewrites `compose_value` and `VariableTypeMismatch`. The first line of its PR body is "Stacked on #1190.".
 
 It does not split. The address types have no reader without the resolver, and the resolver has no input without the addresses.
 
@@ -328,7 +325,7 @@ impl From<PlanError> for Diagnostic {
 
 `From<PlanError> for Diagnostic` lets `typescript_artifacts` keep `entrypoint_execution_plan(..).clone_err()?`, `nested_record_plan(..).clone_err()?` and `record_plan_keys(..).clone_err()?` in its `DiagnosticResult` functions, as `artifacts.rs` does for `InvalidArtifactPathError`. The `Diagnostic` of `generate_artifacts` keeps the same message, so the log line reads as before.
 
-`PlanError` is `Hash` so that `walk_plans` can hold an `IndexSet<PlanError>`. That adds `Hash` to the derives of `VariableType` and `NonNullVariableType` (`variable_type.rs`), `ArgumentCountError` (`validation.rs`), `VariableTypeMismatch` and `GrowingArgumentError` (`execution_plan.rs`).
+`PlanError` is `Hash` so that `walk_plans` can hold an `IndexSet<PlanError>`. That adds `Hash` to the derives of `ArgumentCountError` (`validation.rs`), `VariableTypeMismatch` and `GrowingArgumentError` (`execution_plan.rs`).
 
 ### The error structs
 
@@ -362,7 +359,7 @@ pub struct UndeclaredVariableError {
 }
 ```
 
-`SelfSelectionError` writes the text that `insert_selection` builds inline at `execution_plan.rs:465-479`, from the same fields. `UndeclaredVariableError` writes the text of `execution_plan.rs:191`. `VariableTypeMismatch` becomes `pub` with `pub` fields and its text unchanged. `GrowingArgumentError` is unchanged except for `Hash`.
+`SelfSelectionError` writes the text that `insert_selection` builds inline at `execution_plan.rs:448-462`, from the same fields. `UndeclaredVariableError` writes the text of `execution_plan.rs:188`. `VariableTypeMismatch` becomes `pub` with `pub` fields and its text unchanged. `GrowingArgumentError` is unchanged except for `Hash`.
 
 The field in `UndeclaredVariableError`, `VariableTypeMismatch` and `GrowingArgumentError` is also the field of the error's address. The messages keep naming it, because the compile's log prints the message without the span. One expression builds both, in `compose_value` and `growing_argument_check`.
 
@@ -525,7 +522,7 @@ fn compose_value<TProfile: CompilationProfile>(
     place: ArgumentPlace<'_>,
     steps: &mut Vec<ValueStep>,
     value: &ArgumentValue<VariableName>,
-    expected: Option<Expected<'_>>,
+    expected: Option<Expected>,
 ) -> Result<ArgumentValue<PlanVariable>, PlanError> {
     match value {
         ArgumentValue::Variable(name) => {
@@ -539,7 +536,7 @@ fn compose_value<TProfile: CompilationProfile>(
                 )
             })?;
             if let Some(expected) = expected
-                && !variable_type_satisfies(received.type_, expected.type_)
+                && received.type_ != expected.type_
             {
                 return place
                     .error(
@@ -548,9 +545,9 @@ fn compose_value<TProfile: CompilationProfile>(
                             VariableTypeMismatch {
                                 field: composition.field,
                                 variable: name.dereference(),
-                                variable_type: received.type_.clone(),
+                                variable_type: received.type_,
                                 selected: expected.selected,
-                                expected: expected.type_.clone(),
+                                expected: expected.type_,
                             }
                             .boxed(),
                         ),
@@ -571,21 +568,18 @@ fn compose_value<TProfile: CompilationProfile>(
                 })
                 .collect::<Result<BTreeMap<_, _>, _>>()?,
         ),
-        ArgumentValue::List(items) => {
-            // item_expected unchanged
-            ArgumentValue::List(
-                items
-                    .iter()
-                    .enumerate()
-                    .map(|(index, item)| {
-                        steps.push(ValueStep::Item(index));
-                        let composed = compose_value(composition, place, steps, item, item_expected);
-                        steps.pop();
-                        composed
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
-        }
+        ArgumentValue::List(items) => ArgumentValue::List(
+            items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    steps.push(ValueStep::Item(index));
+                    let composed = compose_value(composition, place, steps, item, None);
+                    steps.pop();
+                    composed
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
     }
     .wrap_ok()
 }
@@ -1262,12 +1256,12 @@ pub use plan_error::{
 - `a_self_selection_is_placed_on_the_selection_in_the_field_that_the_walk_was_in`: `Page { First }`, `First { Second }`, `Second { Second }`. The error's address is `Selection` with field `Second`, no parents and alias `Second`.
 - `an_undeclared_variable_inside_an_object_is_placed_at_its_entry`: `Page { a: user({ id: missing }) }`. The address is `Argument` with field `Page`, alias `a`, position 0 and steps `[Entry(id)]`.
 - `an_undeclared_variable_in_a_nested_selection_set_has_the_aliases_of_its_parents`: `Page { u: user(1) { f: friend(missing) } }`. The parents are `[u]` and the alias is `f`.
-- `a_growing_argument_is_placed_at_the_variable_inside_the_list`: `Tree(path: Path!) { children { Tree([path]) } }`. The address is `Argument` with field `Tree`, parents `[children]`, alias `Tree`, position 0, steps `[Item(0)]`.
+- `a_growing_argument_is_placed_at_the_variable_inside_the_list`: `Tree(path: Path) { children { Tree([path]) } }`. The address is `Argument` with field `Tree`, parents `[children]`, alias `Tree`, position 0, steps `[Item(0)]`.
 - `plan_errors_holds_the_error_of_each_failing_entrypoint`: two entrypoints, each with an undeclared variable. `plan_errors` holds both. `record_plan_keys` is the first.
 
 `crates/isograph_compiler/src/plan_error.rs`:
 
-- `an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it`: `src/a.ts` holds the entities, `field Query.user(id: ID!)` and `entrypoint Query.Page`; `src/b.ts` holds `field Query.Page { user(missing) }`. `plan_errors_in_file` of `src/b.ts` is the error at the file span of `missing`. Of `src/a.ts` it is empty.
+- `an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it`: `src/a.ts` holds the entities, `field Query.user(id: ID)` and `entrypoint Query.Page`; `src/b.ts` holds `field Query.Page { user(missing) }`. `plan_errors_in_file` of `src/b.ts` is the error at the file span of `missing`. Of `src/a.ts` it is empty.
 - `a_self_selection_is_at_the_name_of_the_selection`: the file span of the second `Second` in `field Query.Second { Second }`.
 - `a_variable_inside_a_list_inside_an_object_is_at_the_variable`: `user({ ids: [1, missing] })`, the span of `missing`.
 - `an_argument_count_error_is_not_placed`: `Page { name(1) }` with `field Query.name`. `plan_errors` holds `InvalidDeclaration(ArgumentCount(..))` and `plan_errors_in_file` is empty. `compiler_errors_in_file` holds the one `TooManyFieldArguments` at `1`.
@@ -1283,7 +1277,7 @@ pub use plan_error::{
 
 ## Changes in order
 
-1. A TypeScript reserved word as an argument name is a host error at the name. Target `i2`.
-2. Plan errors carry an address, and `compiler_errors_in_file` shows them at its span. Target `i2`.
+1. A TypeScript reserved word as an argument name is a host error at the name. Stacked on #1190.
+2. Plan errors carry an address, and `compiler_errors_in_file` shows them at its span. Stacked on #1190.
 
 The two changes do not depend on each other.
