@@ -194,7 +194,7 @@ fn step_expression<TProfile: CompilationProfile>(
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
 }
 
-/// `{ kind: 'Literal', value: 48 }`, `{ kind: 'String', value: 'abc' }`,
+/// `{ kind: 'Literal', value: 48 }`, `{ kind: 'Literal', value: 'abc' }`,
 /// `{ kind: 'Variable', index: 0 }`,
 /// `{ kind: 'Object', value: [['first', ...]] }` or
 /// `{ kind: 'List', value: [...] }`.
@@ -210,7 +210,7 @@ fn argument_value_expression(value: &ArgumentValue<PlanVariable>) -> Expression 
             tagged("Variable", "index", Expression::Number(variable.0))
         }
         ArgumentValue::String(string) => tagged(
-            "String",
+            "Literal",
             "value",
             Expression::String(string.lookup().to_owned()),
         ),

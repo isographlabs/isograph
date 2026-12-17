@@ -103,8 +103,10 @@ type Selection = {
  */
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: number }
-  | { readonly kind: 'Literal'; readonly value: number | boolean | null }
-  | { readonly kind: 'String'; readonly value: string }
+  | {
+      readonly kind: 'Literal';
+      readonly value: string | number | boolean | null;
+    }
   | {
       readonly kind: 'Object';
       readonly value: ReadonlyArray<readonly [string, ArgumentValue]>;
@@ -336,7 +338,6 @@ function argumentValue(value: ArgumentValue, variables: Variables): unknown {
     case 'Variable':
       return variables[value.index];
     case 'Literal':
-    case 'String':
       return value.value;
     case 'Object':
       return Object.fromEntries(
