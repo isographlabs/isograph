@@ -20,11 +20,12 @@ use crate::validation::{
     DuplicateAliasError, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
     pub path: RelativePathToSourceFile,
+    pub literal_start: IsoLiteralStartIndex,
     pub context: TLiteralContext,
     pub declaration: SelectableDeclaration,
 }
@@ -47,6 +48,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 .to_option()
                 .map(|()| FieldDeclaration {
                     path: source_item.path,
+                    literal_start: source_item.literal_start,
                     context: source_item.context.clone(),
                     declaration: declaration.clone(),
                 }),

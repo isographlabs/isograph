@@ -80,6 +80,45 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_error_is_published_at_the_selection_in_the_declaring_file() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let schema = intern_path("src/a.ts");
+        let page = intern_path("src/b.ts");
+        db.insert_disk_file(
+            schema,
+            SOURCE_FILE,
+            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: ID) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
+        );
+        db.insert_disk_file(
+            page,
+            SOURCE_FILE,
+            "export const Page = iso(`field Query.Page {\n  user(missing)\n}`)(() => null)"
+                .to_owned(),
+        );
+        let diagnostics = lsp_diagnostics_for_file(&db, client(), page)
+            .clone()
+            .expect("the test interned this path");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.range))
+                .collect::<Vec<_>>(),
+            (
+                "`Query.Page` uses the variable `missing`, which it does not declare.",
+                lsp_types::Range::new(
+                    lsp_types::Position::new(1, 7),
+                    lsp_types::Position::new(1, 14)
+                )
+            )
+                .wrap_vec()
+        );
+        assert_eq!(
+            lsp_diagnostics_for_file(&db, client(), schema).clone(),
+            Vec::new().wrap_some()
+        );
+    }
+
+    #[test]
     fn file_with_no_literals_has_empty_diagnostics() {
         assert_eq!(diagnostics_of("const a = 1;"), Vec::new());
     }

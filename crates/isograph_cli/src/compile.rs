@@ -198,6 +198,7 @@ mod tests {
     const BROKEN: &str = "iso(`entrypoint`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
+    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: ID)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -367,6 +368,28 @@ mod tests {
                     lsp_types::Position::new(0, start + 4)
                 ),
                 message: unknown_selectable_message("Query", "nope"),
+            }
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn project_errors_include_a_plan_error_with_its_absolute_path_and_range() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/a.ts", UNDECLARED_VARIABLE);
+        let start = UNDECLARED_VARIABLE
+            .find("missing")
+            .expect("the fixture passes missing") as u32;
+        assert_eq!(
+            errors(state.reference()),
+            CompilerErrorReport {
+                path: PathBuf::from("/tmp/proj/src/a.ts"),
+                range: lsp_types::Range::new(
+                    lsp_types::Position::new(0, start),
+                    lsp_types::Position::new(0, start + 7)
+                ),
+                message: "`Query.Page` uses the variable `missing`, which it does not declare."
+                    .to_owned(),
             }
             .wrap_vec()
         );
@@ -709,6 +732,22 @@ mod generation_tests {
             &mut state,
             "/tmp/proj/src/Home.ts",
             HOME_ROUTE.replace("{ id }", "{ nope }").as_str(),
+        );
+        assert!(fire(&mut state).is_empty());
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        assert_eq!(
+            written_paths(changes(&mut state).reference()),
+            ARTIFACT_FILES
+        );
+    }
+
+    #[test]
+    fn a_plan_error_writes_nothing_until_it_is_fixed() {
+        let mut state = state();
+        present(
+            &mut state,
+            "/tmp/proj/src/Home.ts",
+            HOME_ROUTE.replace("{ id }", "{ id(missing) }").as_str(),
         );
         assert!(fire(&mut state).is_empty());
         present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);

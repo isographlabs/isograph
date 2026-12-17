@@ -79,7 +79,7 @@ pub struct TooManyFieldArguments {
     pub passed: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("Wrong number of arguments: `{field}` takes {declared}, and a selection passes {passed}.")]
 pub struct ArgumentCountError {
     pub field: SelectableKey,
