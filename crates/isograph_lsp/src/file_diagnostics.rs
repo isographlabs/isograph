@@ -1,8 +1,9 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, compiler_errors_in_file};
+use isograph_compiler::{
+    ClientId, CompilationProfile, FileSpan, IsographDb, compiler_errors_in_file,
+};
 use pico_macros::memo;
 use prelude::Postfix;
-use span::Span;
 
 use crate::{LineIndex, iso_literal_line_index};
 
@@ -26,7 +27,11 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-fn diagnostic(line_index: &LineIndex, location: Span, message: String) -> lsp_types::Diagnostic {
+fn diagnostic(
+    line_index: &LineIndex,
+    location: FileSpan,
+    message: String,
+) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
         range: line_index.range(location),
         severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
@@ -257,7 +262,7 @@ mod validation_tests {
             .map(|error| {
                 (
                     error.item,
-                    contents[error.location.as_usize_range()].to_owned(),
+                    contents[error.location.0.as_usize_range()].to_owned(),
                 )
             })
             .collect()
@@ -550,7 +555,7 @@ mod validation_tests {
             .expect("the test inserted src/a.ts")
             .into_iter()
             .filter(|error| matches!(error.item, ValidationError::DuplicateObjectKey(_)))
-            .map(|error| (error.item, error.location.start as usize))
+            .map(|error| (error.item, error.location.0.start as usize))
             .collect::<Vec<_>>();
         assert_eq!(
             duplicates,

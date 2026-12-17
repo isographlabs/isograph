@@ -2,10 +2,9 @@ use common_lang_types::RelativePathToSourceFile;
 use isograph_parser::{ParseError, ParsedIsoLiteral, parse_iso_literal};
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
 
 use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction};
-use crate::{ClientId, IsographDb, file_contents};
+use crate::{ClientId, IsographDb, LiteralSpan, WithFileSpan, file_contents};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct LiteralId {
@@ -56,36 +55,33 @@ pub fn parsed_iso_literals_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The spans of the errors are relative to the file.
 #[memo]
 pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ParseError>>> {
+) -> Option<Vec<WithFileSpan<ParseError>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
         .flat_map(|(extraction, parsed)| {
-            let offset = extraction.iso_literal_start_index.0 as u32;
+            let start = extraction.iso_literal_start_index;
             parsed.errors.iter().map(move |error| {
                 error
-                    .item
                     .clone()
-                    .with_span(error.location.with_offset(offset))
+                    .map_location(|location| LiteralSpan(location).in_file(start))
             })
         })
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-/// The spans of the errors are relative to the file.
 #[memo]
 pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<<TProfile::HostLanguage as HostLanguage>::Error>>> {
+) -> Option<Vec<WithFileSpan<<TProfile::HostLanguage as HostLanguage>::Error>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()

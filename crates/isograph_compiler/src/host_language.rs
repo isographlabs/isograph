@@ -3,9 +3,8 @@ use std::path::Path;
 
 use common_lang_types::DiagnosticResult;
 use isograph_parser::ParsedIsoLiteral;
-use span::WithSpan;
 
-use crate::{ArtifactPath, ClientId, IsographDb};
+use crate::{ArtifactPath, ClientId, FileSpan, IsographDb, LiteralSpan, WithFileSpan};
 
 /// The byte offset of the iso literal's text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -48,11 +47,9 @@ impl<THostLanguage: HostLanguage> Debug for IsoLiteralExtraction<THostLanguage> 
 }
 
 impl<THostLanguage: HostLanguage> IsoLiteralExtraction<THostLanguage> {
-    pub fn span(&self) -> span::Span {
-        span::Span::from_usize(
-            self.iso_literal_start_index.0,
-            self.iso_literal_start_index.0 + self.iso_literal_text.len(),
-        )
+    pub fn span(&self) -> FileSpan {
+        LiteralSpan(span::Span::from_usize(0, self.iso_literal_text.len()))
+            .in_file(self.iso_literal_start_index)
     }
 }
 
@@ -70,11 +67,10 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
-    /// The spans of the returned errors are relative to the file.
     fn literal_errors(
         extraction: &IsoLiteralExtraction<Self>,
         parsed: &ParsedIsoLiteral,
-    ) -> Vec<WithSpan<Self::Error>>;
+    ) -> Vec<WithFileSpan<Self::Error>>;
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,

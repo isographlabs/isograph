@@ -9,8 +9,9 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKey, entity_named,
-    parsed_iso_literals_in_file, selectable_named, selectable_target,
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
+    WithLiteralSpan, entity_named, parsed_iso_literals_in_file, selectable_named,
+    selectable_target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,29 +20,24 @@ pub enum ReferenceTarget {
     Selectable(SelectableKey),
 }
 
-/// The spans are relative to the file. The name in a declaration is not a
-/// reference to the declared item.
+/// The name in a declaration is not a reference to the declared item.
 #[memo]
 pub fn references_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<WithSpan<ReferenceTarget>>> {
+) -> Option<Vec<WithFileSpan<ReferenceTarget>>> {
     let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
     literals
         .iter()
         .flat_map(|(extraction, parsed)| {
-            let offset = extraction.iso_literal_start_index.0 as u32;
+            let start = extraction.iso_literal_start_index;
             parsed
                 .item
                 .as_ref()
-                .map(|parse| item_references(db, client, parse.item.item.item.reference()))
-                .unwrap_or_else(|_| std::iter::empty().boxed())
-                .map(move |reference| {
-                    reference
-                        .item
-                        .with_span(reference.location.with_offset(offset))
-                })
+                .into_iter()
+                .flat_map(|parse| item_references(db, client, parse.item.item.item.reference()))
+                .map(move |reference| reference.map_location(|location| location.in_file(start)))
         })
         .collect::<Vec<_>>()
         .wrap_some()
@@ -49,19 +45,19 @@ pub fn references_in_file<TProfile: CompilationProfile>(
 
 type ReferenceIter<'a> = Box<dyn Iterator<Item = WithSpan<ReferenceTarget>> + 'a>;
 
-/// The spans are relative to the literal.
 fn item_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     item: &'a IsoLiteralItem,
-) -> ReferenceIter<'a> {
-    match item {
+) -> impl Iterator<Item = WithLiteralSpan<ReferenceTarget>> + 'a {
+    let references: ReferenceIter<'a> = match item {
         IsoLiteralItem::Entity(_) => std::iter::empty().boxed(),
         IsoLiteralItem::Entrypoint(declaration) => entrypoint_references(declaration).boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_references(db, client, declaration)
         }
-    }
+    };
+    references.map(|reference| reference.map_location(LiteralSpan))
 }
 
 /// In `entrypoint E.x`, returns `E` and then `E.x`.
@@ -208,7 +204,7 @@ mod tests {
 
     use super::{ReferenceTarget, references_in_file};
     use crate::test_profile::{CLIENT, TestProfile, db_with};
-    use crate::{IsographDb, SelectableKey};
+    use crate::{FileSpan, IsographDb, SelectableKey};
 
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
@@ -241,7 +237,7 @@ mod tests {
             .map(|reference| {
                 (
                     reference.item,
-                    &contents[reference.location.as_usize_range()],
+                    &contents[reference.location.0.as_usize_range()],
                 )
             })
     }
@@ -293,9 +289,12 @@ mod tests {
         assert_eq!(
             references_in_file(db.reference(), CLIENT, path("src/x.ts")).clone(),
             vec![
-                entity("Pet").with_span(Span::from_usize(start_of("Pet.x"), start_of("Pet.x") + 3)),
+                entity("Pet")
+                    .with_span(Span::from_usize(start_of("Pet.x"), start_of("Pet.x") + 3))
+                    .map_location(FileSpan),
                 selectable("Pet", "id")
-                    .with_span(Span::from_usize(start_of("id"), start_of("id") + 2)),
+                    .with_span(Span::from_usize(start_of("id"), start_of("id") + 2))
+                    .map_location(FileSpan),
             ]
             .wrap_some()
         );

@@ -105,7 +105,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile};
     use intern::string_key::Intern;
-    use isograph_compiler::{DefinitionLocation, Entity, Selectable, SelectableKind};
+    use isograph_compiler::{DefinitionLocation, Entity, FileSpan, Selectable, SelectableKind};
     use prelude::Postfix;
     use span::Span;
 
@@ -114,7 +114,7 @@ mod tests {
     fn location(path: &str, start: u32, end: u32) -> DefinitionLocation {
         DefinitionLocation {
             path: path.intern().to::<RelativePathToSourceFile>(),
-            span: Span::new(start, end),
+            span: FileSpan(Span::new(start, end)),
         }
     }
 

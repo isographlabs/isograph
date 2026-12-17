@@ -1,8 +1,8 @@
-use isograph_compiler::IsoLiteralStartIndex;
+use isograph_compiler::{FileSpan, IsoLiteralStartIndex, LiteralSpan, WithFileSpan};
 use isograph_parser::IsographSemanticToken;
 use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
-use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
+use span::{Span, WithOptionalSpan};
 
 use crate::line_index::{LineBreak, LineIndex};
 
@@ -20,7 +20,7 @@ pub fn lsp_semantic_tokens<'a>(
 ) -> Vec<lsp_types::SemanticToken> {
     let cursor = LineCursor::new(index);
     if index.is_ascii() {
-        lsp_semantic_tokens_with(index, cursor, literals, |span| span.len())
+        lsp_semantic_tokens_with(index, cursor, literals, |FileSpan(span)| span.len())
     } else {
         lsp_semantic_tokens_with(index, cursor, literals, |span| index.utf16_len(span))
     }
@@ -36,7 +36,7 @@ fn lsp_semantic_tokens_with<'a>(
             &'a [WithOptionalSpan<IsographSemanticToken>],
         ),
     >,
-    utf16_len: impl Fn(Span) -> u32,
+    utf16_len: impl Fn(FileSpan) -> u32,
 ) -> Vec<lsp_types::SemanticToken> {
     let mut previous_token_end = 0u32;
     let mut last_start = LastStart { line: 0, offset: 0 };
@@ -48,14 +48,14 @@ fn lsp_semantic_tokens_with<'a>(
         for token in file_tokens(offset, tokens) {
             let span = token.location;
             cursor = cursor.check_span(index, span, previous_token_end);
-            previous_token_end = span.end;
+            previous_token_end = span.0.end;
             token_pieces(cursor, span, |piece| {
                 encoded.push(lsp_semantic_token(
                     token.item, piece, last_start, &utf16_len,
                 ));
                 last_start = LastStart {
                     line: piece.line,
-                    offset: piece.span.start,
+                    offset: piece.span.0.start,
                 };
             });
         }
@@ -64,18 +64,14 @@ fn lsp_semantic_tokens_with<'a>(
 }
 
 fn file_tokens(
-    offset: IsoLiteralStartIndex,
+    start: IsoLiteralStartIndex,
     tokens: &[WithOptionalSpan<IsographSemanticToken>],
-) -> impl Iterator<Item = WithSpan<IsographSemanticToken>> {
-    let offset = offset.0 as u32;
+) -> impl Iterator<Item = WithFileSpan<IsographSemanticToken>> {
     tokens
         .iter()
         .filter(|token| token.item != IsographSemanticToken::Comma)
         .filter_map(move |token| {
-            token
-                .item
-                .with_span(token.location?.with_offset(offset))
-                .wrap_some()
+            WithFileSpan::new(token.item, LiteralSpan(token.location?).in_file(start)).wrap_some()
         })
 }
 
@@ -85,17 +81,17 @@ struct Piece {
     /// The line number, counted from 0.
     line: u32,
     line_start: u32,
-    span: Span,
+    span: FileSpan,
 }
 
 /// Calls `emit` with each piece of the token at `span`, first line first.
 /// `cursor` is the line of `span.start`. A line on which the span covers only
 /// the line break has no piece. Panics if the token has no piece.
-fn token_pieces(cursor: LineCursor<'_>, span: Span, mut emit: impl FnMut(Piece)) {
+fn token_pieces(cursor: LineCursor<'_>, span: FileSpan, mut emit: impl FnMut(Piece)) {
     let piece_count = match cursor.current_line_break() {
-        Some(line_break) if line_break.start < span.end => {
+        Some(line_break) if line_break.start < span.0.end => {
             std::iter::successors(cursor.wrap_some(), LineCursor::next_line)
-                .take_while(|line| line.line_start < span.end)
+                .take_while(|line| line.line_start < span.0.end)
                 .filter_map(|line| line.piece(span))
                 .inspect(|piece| emit(piece.dereference()))
                 .count()
@@ -111,8 +107,8 @@ fn token_pieces(cursor: LineCursor<'_>, span: Span, mut emit: impl FnMut(Piece))
     assert!(
         piece_count > 0,
         "semantic token span {}..{} contains no text to highlight",
-        span.start,
-        span.end,
+        span.0.start,
+        span.0.end,
     );
 }
 
@@ -127,7 +123,7 @@ fn lsp_semantic_token(
     token: IsographSemanticToken,
     piece: Piece,
     last_start: LastStart,
-    utf16_len: impl Fn(Span) -> u32,
+    utf16_len: impl Fn(FileSpan) -> u32,
 ) -> lsp_types::SemanticToken {
     let delta_line = piece.line - last_start.line;
     let delta_start_origin = match delta_line {
@@ -136,7 +132,7 @@ fn lsp_semantic_token(
     };
     lsp_types::SemanticToken {
         delta_line,
-        delta_start: utf16_len(Span::new(delta_start_origin, piece.span.start)),
+        delta_start: utf16_len(FileSpan(Span::new(delta_start_origin, piece.span.0.start))),
         length: utf16_len(piece.span),
         token_type: lsp_type_index(token),
         token_modifiers_bitset: 0,
@@ -198,7 +194,7 @@ impl<'a> LineCursor<'a> {
     }
 
     #[inline]
-    fn piece(&self, span: Span) -> Option<Piece> {
+    fn piece(&self, FileSpan(span): FileSpan) -> Option<Piece> {
         let start = span.start.max(self.line_start);
         let end = self
             .current_line_break()
@@ -206,7 +202,7 @@ impl<'a> LineCursor<'a> {
         (start < end).to_option().map(|()| Piece {
             line: self.line,
             line_start: self.line_start,
-            span: Span::new(start, end),
+            span: FileSpan(Span::new(start, end)),
         })
     }
 
@@ -215,7 +211,12 @@ impl<'a> LineCursor<'a> {
     // With `#[inline]`, LLVM keeps this method as a call that returns the line
     // through memory.
     #[inline(always)]
-    fn check_span(self, index: &LineIndex, span: Span, previous_token_end: u32) -> Self {
+    fn check_span(
+        self,
+        index: &LineIndex,
+        FileSpan(span): FileSpan,
+        previous_token_end: u32,
+    ) -> Self {
         assert!(
             span.end >= span.start,
             "semantic token span {}..{} is inverted",

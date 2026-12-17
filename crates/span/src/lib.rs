@@ -33,12 +33,6 @@ impl Span {
         self.start == self.end
     }
 
-    /// Converts a span relative to an iso literal into a span relative to the
-    /// file. `offset` is the literal's start in the file.
-    pub fn with_offset(self, offset: u32) -> Self {
-        Self::new(self.start + offset, self.end + offset)
-    }
-
     pub fn from_usize(start: usize, end: usize) -> Self {
         Self::new(u32::try_from(start).unwrap(), u32::try_from(end).unwrap())
     }

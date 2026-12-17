@@ -4,6 +4,7 @@ mod database;
 mod directive_set;
 mod execution_plan;
 mod field_declaration;
+mod file_span;
 mod host_language;
 mod iso_literals;
 mod references;
@@ -33,6 +34,9 @@ pub use execution_plan::{
 pub use field_declaration::{
     ArgumentValue, FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
     field_declaration_diagnostic, selectable_reader_selection_set,
+};
+pub use file_span::{
+    FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
 };
 pub use host_language::*;
 pub use iso_literals::{
