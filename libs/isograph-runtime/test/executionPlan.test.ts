@@ -302,7 +302,7 @@ describe('executeEntrypoint', () => {
           args: [
             { kind: 'Variable', index: 0 },
             { kind: 'Literal', value: 3 },
-            { kind: 'String', value: 'text' },
+            { kind: 'Literal', value: 'text' },
             {
               kind: 'Object',
               value: [['key', { kind: 'Variable', index: 0 }]],

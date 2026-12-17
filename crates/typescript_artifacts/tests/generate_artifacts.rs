@@ -606,7 +606,7 @@ fn a_step_prints_each_kind_of_argument_value() {
         "['i',{kind:'Literal',value:1",
         "['l',{kind:'List',value:[{kind:'Variable',index:0",
         "['n',{kind:'Literal',value:null",
-        "['s',{kind:'String',value:'text'",
+        "['s',{kind:'Literal',value:'text'",
     ] {
         assert!(plan.contains(expected), "{expected}\n{plan}");
     }
