@@ -47,15 +47,6 @@ pub enum ValidationError {
     LiteralArgumentName,
     #[error("{0}")]
     UnknownFieldArgument(UnknownFieldArgument),
-    #[error("This variable is not defined: {0}")]
-    UndefinedVariable(VariableName),
-    #[error(
-        "Mismatched type. Received {}, with type {}, expected {}.",
-        .0.variable,
-        print_variable_type(.0.variable_type.reference()),
-        print_variable_type(.0.expected.reference())
-    )]
-    VariableTypeMismatch(Box<VariableTypeMismatch>),
     #[error("Expected non null input of type {}, found null", print_variable_type(.0))]
     NullForNonNull(Box<VariableType>),
     #[error("{0}")]
@@ -78,13 +69,6 @@ pub struct MissingFieldArgument {
 pub struct DuplicateArgumentDefinition {
     pub field: SelectableKey,
     pub variable: VariableName,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VariableTypeMismatch {
-    pub variable: VariableName,
-    pub variable_type: VariableType,
-    pub expected: VariableType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -266,7 +250,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                             validate_selection_set(
                                 db,
                                 client,
-                                declaration.variable_definitions.as_ref(),
                                 entity,
                                 selection_set.item.reference(),
                             )
@@ -391,7 +374,6 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
 fn validate_selection_set<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection_set: &'a SelectionSet,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
@@ -413,14 +395,13 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
         })
         .flatten();
     duplicates.chain(selections().flat_map(move |selection| {
-        validate_selection(db, client, variables, parent, selection.item.reference())
+        validate_selection(db, client, parent, selection.item.reference())
     }))
 }
 
 fn validate_selection<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
     parent: EntityName,
     selection: &'a Selection,
 ) -> ValidationErrors<'a> {
@@ -440,7 +421,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed(),
         Ok(declaration) => {
             let declaration = declaration.declaration.reference();
-            let arguments = field_argument_errors(variables, key, declaration, selection);
+            let arguments = field_argument_errors(key, declaration, selection);
             let nested: ValidationErrors<'a> = match (
                 selection.selection_set.as_ref(),
                 selectable_kind_of_declaration(declaration).target_entity(),
@@ -457,7 +438,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                 // the declaration already has an error for that.
                 (Some(_), Some(Err(_))) => std::iter::empty().boxed(),
                 (Some(nested), Some(Ok(target))) => {
-                    selection_set_errors(db, client, variables, nested, target)
+                    selection_set_errors(db, client, nested, target)
                 }
             };
             arguments.chain(nested).boxed()
@@ -475,21 +456,18 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
 fn selection_set_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
     nested: &'a WithSpan<SelectionSet>,
     target: EntityName,
 ) -> ValidationErrors<'a> {
     match entity_definitions(db, client, target) {
         Ok(_) | Err(DefinitionsError::Duplicated) => {
-            validate_selection_set(db, client, variables, target, nested.item.reference()).boxed()
+            validate_selection_set(db, client, target, nested.item.reference()).boxed()
         }
         Err(DefinitionsError::Undefined) => std::iter::empty().boxed(),
     }
 }
 
-/// `variables` are the variables of the declaration that contains `selection`.
 fn field_argument_errors<'a>(
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
     field: SelectableKey,
     declaration: &'a SelectableDeclaration,
     selection: &'a Selection,
@@ -524,7 +502,6 @@ fn field_argument_errors<'a>(
         .chain(argument_value_errors(
             field_variables,
             selection.arguments.as_ref(),
-            variables,
         ))
 }
 
@@ -556,16 +533,12 @@ impl Scope {
     }
 }
 
-/// `field_variables` are the variables of the field that receives `arguments`,
-/// and `variables` are the variables of the declaration that contains the
-/// selection.
+/// `field_variables` are the variables of the field that receives `arguments`.
 fn argument_value_errors(
     field_variables: Option<&WithSpan<VariableDeclarationList>>,
     arguments: Option<&WithSpan<ArgumentList>>,
-    variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> Vec<WithSpan<ValidationError>> {
     let declared = Scope::of(field_variables);
-    let scope = Scope::of(variables);
     arguments
         .into_iter()
         .flat_map(|arguments| items_that_parsed(arguments.item.0.reference()))
@@ -577,68 +550,20 @@ fn argument_value_errors(
                     None
                 }
             });
-            expected.into_iter().flat_map(|expected| {
-                value_errors(scope.reference(), argument.item.value.reference(), expected)
-            })
+            expected
+                .into_iter()
+                .flat_map(|expected| value_errors(argument.item.value.reference(), expected))
         })
         .collect()
-}
-
-fn variable_type_satisfies(supplied: &VariableType, expected: &VariableType) -> bool {
-    match (supplied, expected) {
-        (VariableType::Nullable(_), VariableType::NonNull(_)) => false,
-        (
-            VariableType::NonNull(supplied) | VariableType::Nullable(supplied),
-            VariableType::NonNull(expected) | VariableType::Nullable(expected),
-        ) => match (supplied, expected) {
-            (NonNullVariableType::Named(supplied), NonNullVariableType::Named(expected)) => {
-                supplied == expected
-            }
-            (NonNullVariableType::List(supplied), NonNullVariableType::List(expected)) => {
-                variable_type_satisfies(supplied, expected)
-            }
-            (NonNullVariableType::Named(_), NonNullVariableType::List(_))
-            | (NonNullVariableType::List(_), NonNullVariableType::Named(_)) => false,
-        },
-    }
 }
 
 /// String, integer, boolean and object literals have no errors, because no rule
 /// says which entity such a literal belongs to.
 fn value_errors<'a>(
-    scope: &'a Scope,
     value: &'a WithSpan<NonConstantValue>,
     expected: &'a VariableType,
 ) -> ValidationErrors<'a> {
     match value.item.reference() {
-        NonConstantValue::Variable(variable) => {
-            let name = variable.0;
-            match scope.0.iter().find(|(declared, _)| *declared == name) {
-                None => std::iter::once(
-                    ValidationError::UndefinedVariable(name).with_span(value.location),
-                )
-                .boxed(),
-                Some((_, None)) => std::iter::empty().boxed(),
-                Some((_, Some(variable_type))) => {
-                    if variable_type_satisfies(variable_type, expected) {
-                        std::iter::empty().boxed()
-                    } else {
-                        std::iter::once(
-                            ValidationError::VariableTypeMismatch(
-                                VariableTypeMismatch {
-                                    variable: name,
-                                    variable_type: variable_type.clone(),
-                                    expected: expected.clone(),
-                                }
-                                .boxed(),
-                            )
-                            .with_span(value.location),
-                        )
-                        .boxed()
-                    }
-                }
-            }
-        }
         NonConstantValue::Null(_) => match expected {
             VariableType::Nullable(_) => std::iter::empty().boxed(),
             VariableType::NonNull(_) => std::iter::once(
@@ -650,15 +575,14 @@ fn value_errors<'a>(
             VariableType::NonNull(NonNullVariableType::List(item_type))
             | VariableType::Nullable(NonNullVariableType::List(item_type)) => {
                 items_that_parsed(list.0.reference())
-                    .flat_map(move |item| {
-                        value_errors(scope, item.item.value.reference(), item_type)
-                    })
+                    .flat_map(move |item| value_errors(item.item.value.reference(), item_type))
                     .boxed()
             }
             VariableType::NonNull(NonNullVariableType::Named(_))
             | VariableType::Nullable(NonNullVariableType::Named(_)) => std::iter::empty().boxed(),
         },
-        NonConstantValue::String(_)
+        NonConstantValue::Variable(_)
+        | NonConstantValue::String(_)
         | NonConstantValue::Integer(_)
         | NonConstantValue::Boolean(_)
         | NonConstantValue::Object(_) => std::iter::empty().boxed(),

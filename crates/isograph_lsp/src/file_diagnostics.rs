@@ -188,7 +188,7 @@ mod validation_tests {
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
         IsographDb, NonNullVariableType, SelectableKey, SelectionSetOnFieldWithoutTargetError,
         UnknownEntityError, UnknownSelectableError, ValidationError, VariableType,
-        VariableTypeMismatch, iso_literal_validation_errors_in_file,
+        iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -469,46 +469,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_variable_the_enclosing_declaration_does_not_declare_is_an_error_on_its_use() {
-        assert_eq!(argument_value_errors("limited(limit: n)"), vec![]);
-        assert_eq!(
-            argument_value_errors("limited(limit: missing)"),
-            (
-                ValidationError::UndefinedVariable("missing".intern().to()),
-                "missing".to_owned()
-            )
-                .wrap_vec()
-        );
-    }
-
-    #[test]
-    fn a_variable_whose_type_the_position_does_not_accept_is_an_error_on_its_use() {
-        let mismatch = |variable: &str, variable_type: VariableType| {
-            (
-                ValidationError::VariableTypeMismatch(
-                    VariableTypeMismatch {
-                        variable: variable.intern().to(),
-                        variable_type,
-                        expected: VariableType::NonNull(named("Int")),
-                    }
-                    .boxed(),
-                ),
-                variable.to_owned(),
-            )
-        };
-        assert_eq!(
-            argument_value_errors("limited(limit: maybe)"),
-            mismatch("maybe", VariableType::Nullable(named("Int"))).wrap_vec()
-        );
-        assert_eq!(
-            argument_value_errors("limited(limit: s)"),
-            mismatch("s", VariableType::NonNull(named("String"))).wrap_vec()
-        );
-        assert_eq!(argument_value_errors("filtered(filter: n)"), vec![]);
-        assert_eq!(argument_value_errors("filtered(filter: maybe)"), vec![]);
-    }
-
-    #[test]
     fn null_in_a_non_null_position_is_an_error_on_the_null() {
         assert_eq!(
             argument_value_errors("limited(limit: null)"),
@@ -525,28 +485,41 @@ mod validation_tests {
     fn a_list_literal_in_a_list_position_is_checked_item_by_item() {
         assert_eq!(argument_value_errors("tagged(tags: [])"), vec![]);
         assert_eq!(
-            argument_value_errors("tagged(tags: [s, missing, null, n])"),
-            vec![
-                (
-                    ValidationError::UndefinedVariable("missing".intern().to()),
-                    "missing".to_owned()
-                ),
-                (
-                    ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
-                    "null".to_owned()
-                ),
-                (
-                    ValidationError::VariableTypeMismatch(
-                        VariableTypeMismatch {
-                            variable: "n".intern().to(),
-                            variable_type: VariableType::NonNull(named("Int")),
-                            expected: VariableType::NonNull(named("String")),
-                        }
-                        .boxed()
-                    ),
-                    "n".to_owned()
-                ),
-            ]
+            argument_value_errors("tagged(tags: [\"a\", null])"),
+            (
+                ValidationError::NullForNonNull(VariableType::NonNull(named("String")).boxed()),
+                "null".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_undeclared_variable_has_no_diagnostic_and_its_selection_has_a_hover() {
+        let contents = "export const x = iso(`field Owner.x { limited(limit: missing) }`)(() => 1)";
+        let db = db_with(&[
+            ("src/Owner.ts", OWNER),
+            ARGUMENT_FIELDS,
+            ("src/a.ts", contents),
+        ]);
+        assert_eq!(
+            lsp_diagnostics_for_file(&db, client(), path("src/a.ts")).clone(),
+            Vec::new().wrap_some()
+        );
+        let limited = lsp_types::Position::new(
+            0,
+            contents
+                .find("limited")
+                .expect("the fixture selects limited") as u32,
+        );
+        assert_eq!(
+            hover_for_position(&db, client(), path("src/a.ts"), limited).map(|hover| {
+                match hover.contents {
+                    lsp_types::HoverContents::Markup(markup) => markup.value,
+                    contents => panic!("expected markup contents, got {contents:?}"),
+                }
+            }),
+            "field **Owner.limited**".to_owned().wrap_some()
         );
     }
 
