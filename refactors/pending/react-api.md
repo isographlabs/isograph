@@ -74,7 +74,7 @@ The application creates one environment and renders one provider.
 ```tsx
 // from demos/presidents/src/main.tsx
 const environment = createIsographEnvironment();
-
+...
 createRoot(container).render(
   <IsographEnvironmentProvider environment={environment}>
     <App />
@@ -1043,7 +1043,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 
 ## The demo
 
-The before snippets are the demo at `e9b4eec78`, which has no router and no field with an argument. Two other pieces of work change the same files: [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) turns the president's number into an argument, and the demo's router, which is separate work, moves `showing` into the URL. Neither changes what this section does. After them the hook call is the one of section "From a route".
+The before snippets are the demo at `0c8ccf3f1`.
 
 This is `demos/presidents/src/main.tsx` before the change.
 
@@ -1057,10 +1057,8 @@ const container = document.getElementById('root');
 if (container == null) {
   throw new Error('index.html has no #root element.');
 }
-// No React.StrictMode: in development it mounts, unmounts and remounts every
-// component, so App's effect would construct the entrypoint of the first tab,
-// destroy it and construct it again. This demo constructs an entrypoint once
-// each time its tab is selected.
+// No React.StrictMode: in development it runs every effect's cleanup once
+// after mounting, which would destroy the entrypoint of the route on show.
 createRoot(container).render(<App />);
 ```
 
@@ -1085,8 +1083,8 @@ if (container == null) {
 const environment = createIsographEnvironment();
 // No React.StrictMode: in development it calls every component function
 // twice, and the second call of a first render retains what the entrypoint
-// constructed for 5 seconds. A view that is left within those 5 seconds
-// would be destroyed when they end, and this demo's log shows a view being
+// constructed for 5 seconds. A route that is left within those 5 seconds
+// would be destroyed when they end, and this demo's log shows a route being
 // destroyed when the next one is shown.
 createRoot(container).render(
   <IsographEnvironmentProvider environment={environment}>
@@ -1095,152 +1093,180 @@ createRoot(container).render(
 );
 ```
 
-Strict Mode stays off, for a different reason than today. The hook executes once under Strict Mode. The delayed cleanup of section 2 would put a view's `destroying` entries up to 5 seconds after the click that left the view, and it would let the cleanup of the old view's `TabTitle` run after the new view's `TabTitle` was constructed (section 4). This is open question 8.
+Strict Mode stays off, for a different reason than today. The hook executes once under Strict Mode. The delayed cleanup of section 2 would put a route's `destroying` entries up to 5 seconds after the click that left the route, and it would let the cleanup of the old route's `TabTitle` run after the new route's `TabTitle` was constructed (section 4). This is open question 8.
 
-This is `demos/presidents/src/application/App.tsx` before the change, from its imports to the page. The snippet leaves out the JSX of the header and of the navigation bar, which does not change.
+This is `demos/presidents/src/application/App.tsx` before the change. The snippet leaves out `Route`, `tabs`, `describe`, `initialNumber`, `initialRoute`, `pathOf`, `kindOfSegment`, `routeOf`, `tabRoute`, `navigate` and the JSX of the header, which do not change.
 
 ```tsx
 // from demos/presidents/src/application/App.tsx
-import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import type { Component, PageProps } from './component';
 import { Log } from './Log';
 
-// An entrypoint names a field that the app constructs. The Babel plugin
-// replaces each of these calls with an import of the function that the
-// compiler generated for that field. The function takes a record of the
-// field's entity, constructs the field and everything it selects, and
-// returns the field's value in a pair with a cleanup.
-const loadGalleryPage = iso(`entrypoint Presidency.GalleryPage`);
-const loadLineagePage = iso(`entrypoint Presidency.LineagePage`);
-const loadMountRushmorePage = iso(`entrypoint Query.MountRushmorePage`);
+const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
+const loadLineagePage = iso(`entrypoint Root.LineagePage`);
+const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
+...
+type LoadedRoute =
+  | {
+      readonly kind: 'Gallery';
+      readonly number: number;
+      readonly entrypoint: ReturnType<typeof loadGalleryPage>;
+    }
+  | {
+      readonly kind: 'Lineage';
+      readonly number: number;
+      readonly entrypoint: ReturnType<typeof loadLineagePage>;
+    }
+  | {
+      readonly kind: 'MountRushmore';
+      readonly entrypoint: ReturnType<typeof loadMountRushmorePage>;
+    };
 
-type View = 'Gallery' | 'Lineage' | 'Mount Rushmore';
+function load(route: Route): LoadedRoute {
+  switch (route.kind) {
+    case 'Gallery':
+      return { ...route, entrypoint: loadGalleryPage(null, route.number) };
+    case 'Lineage':
+      return { ...route, entrypoint: loadLineagePage(null, route.number) };
+    case 'MountRushmore':
+      return { ...route, entrypoint: loadMountRushmorePage(null) };
+  }
+}
+...
+function loadAddress(): LoadedRoute {
+  const route = routeOf(window.location.hash);
+  log('navigating', describe(route));
+  return load(route);
+}
 
-const views: ReadonlyArray<View> = ['Gallery', 'Lineage', 'Mount Rushmore'];
-
-// Each view constructs one entrypoint. A Presidency record is its number,
-// and the Query record is null.
-const constructPage: {
-  readonly [V in View]: (
-    number: number,
-  ) => ItemCleanupPair<Component<PageProps>>;
-} = {
-  Gallery: (number) => loadGalleryPage(number),
-  Lineage: (number) => loadLineagePage(number),
-  'Mount Rushmore': () => loadMountRushmorePage(null),
-};
-
-// What the app shows: the open view and the number of the president on show.
-type Showing = {
-  readonly view: View;
-  readonly number: number;
-};
-
-// Thomas Jefferson is the third president.
-const initiallyShowing: Showing = { view: 'Gallery', number: 3 };
-
-const describe = ({ view, number }: Showing): string =>
-  view === 'Mount Rushmore' ? view : `${view}, No. ${number}`;
-
-// The first entry of the demo's log. `navigate` writes each later one.
-log('navigating', describe(initiallyShowing));
-
-type ConstructedPage = {
-  readonly showing: Showing;
-  readonly Page: Component<PageProps>;
-};
+const initiallyLoaded = loadAddress();
 
 export function App() {
-  const [showing, setShowing] = useState(initiallyShowing);
-  const [constructed, setConstructed] = useState<ConstructedPage | null>(null);
+  const [loaded, setLoaded] = useState(initiallyLoaded);
 
-  // Constructs the entrypoint of what the app shows, which starts its first
-  // request. When `showing` changes, React runs the cleanup before it
-  // constructs the next entrypoint. The cleanup destroys every field that the
-  // entrypoint constructed and cancels each request still in flight.
+  // When the next route replaces this one, the cleanup destroys every field
+  // that this route's entrypoint constructed and cancels each request still
+  // in flight.
+  useEffect(() => loaded.entrypoint[1], [loaded]);
+
   useEffect(() => {
-    const [Page, cleanup] = constructPage[showing.view](showing.number);
-    setConstructed({ showing, Page });
-    return cleanup;
-  }, [showing]);
+    const onHashChange = (): void => setLoaded(loadAddress());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
-  // The log entry is written here and not in the effect, so that it comes
-  // before the entries that the cleanup writes.
-  const navigate = (next: Showing): void => {
-    if (next.view === showing.view && next.number === showing.number) {
-      return;
-    }
-    log('navigating', describe(next));
-    setShowing(next);
+  const navigate = (next: Route): void => {
+    window.location.hash = pathOf(next);
   };
 
-  // In the render in which `showing` changes, `constructed` still holds the
-  // page of what was shown before. That page is not rendered.
-  const Page = constructed?.showing === showing ? constructed.Page : null;
-
-  return (
-    ...
+  const [Page] = loaded.entrypoint;
+  ...
+          <nav className="tabs">
+            {tabs.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                className="tab"
+                disabled={kind === loaded.kind}
+                onClick={() => navigate(tabRoute(kind, loaded))}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="view">
             {/* A page never suspends: what it reads suspends inside
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
-              {Page == null ? null : (
-                <Page
-                  selected={showing.number}
-                  onSelect={(number) => navigate({ view: 'Gallery', number })}
-                />
-              )}
+              <Page
+                onSelect={(number) => navigate({ kind: 'Gallery', number })}
+              />
             </Suspense>
 ```
 
-This is the file after the change. The lines from `const loadGalleryPage` to the first `log` call do not change, and the snippet leaves them out.
+This is the file after the change, with the same parts left out.
 
 ```tsx
 // from demos/presidents/src/application/App.tsx
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { useLazyReference } from '@isograph/react';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import type { Component, PageProps } from './component';
+import type { Component, SelectProps } from './component';
 import { Log } from './Log';
+
+const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
+const loadLineagePage = iso(`entrypoint Root.LineagePage`);
+const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
 ...
-// The first entry of the demo's log. `navigate` writes each later one.
-log('navigating', describe(initiallyShowing));
+function load(route: Route): ItemCleanupPair<Component<SelectProps>> {
+  switch (route.kind) {
+    case 'Gallery':
+      return loadGalleryPage(null, route.number);
+    case 'Lineage':
+      return loadLineagePage(null, route.number);
+    case 'MountRushmore':
+      return loadMountRushmorePage(null);
+  }
+}
+...
+function routeAtAddress(): Route {
+  const route = routeOf(window.location.hash);
+  log('navigating', describe(route));
+  return route;
+}
+
+const initialAddress = routeAtAddress();
 
 export function App() {
-  const [showing, setShowing] = useState(initiallyShowing);
+  const [route, setRoute] = useState(initialAddress);
 
-  // Constructs the entrypoint of what the app shows, during the render in
-  // which `showing` changes, which starts its first request. After that
-  // render commits, the hook calls the cleanup of what was shown before. The
-  // cleanup destroys every field that the entrypoint constructed and cancels
-  // each request still in flight.
-  const Page = useLazyReference(constructPage[showing.view], showing.number);
+  // Constructs the entrypoint of the route during the render in which the
+  // route changes. After that render commits, the hook calls the cleanup of
+  // the route before, which destroys every field that its entrypoint
+  // constructed and cancels each request still in flight.
+  const Page = useLazyReference(load, route);
 
-  const navigate = (next: Showing): void => {
-    if (next.view === showing.view && next.number === showing.number) {
-      return;
-    }
-    log('navigating', describe(next));
-    setShowing(next);
+  useEffect(() => {
+    const onHashChange = (): void => setRoute(routeAtAddress());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigate = (next: Route): void => {
+    window.location.hash = pathOf(next);
   };
 
-  return (
-    ...
+  ...
+          <nav className="tabs">
+            {tabs.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                className="tab"
+                disabled={kind === route.kind}
+                onClick={() => navigate(tabRoute(kind, route))}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="view">
             {/* A page never suspends: what it reads suspends inside
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
               <Page
-                selected={showing.number}
-                onSelect={(number) => navigate({ view: 'Gallery', number })}
+                onSelect={(number) => navigate({ kind: 'Gallery', number })}
               />
             </Suspense>
 ```
 
-`App` passes a function of `constructPage` to the hook, and `showing.number` as that function's one parameter. The table is created once at module scope, so each of its functions is the same function on every render (section 4). The hook's type parameters are `[number: number]` and `Component<PageProps>`. The record of each generated entrypoint is written inside the table's functions, where it is written today.
+`App` holds the route in state and passes `load` and the route to the hook. `load` is declared once at module scope, so it is the same function on every render (section 4). The hook's type parameters are `[route: Route]` and `Component<SelectProps>`. The record of each generated entrypoint is written inside `load`, where it is written today. `load` returns the pair, typed `ItemCleanupPair<Component<SelectProps>>`, so `LoadedRoute` has no reader and is deleted. `loadAddress` no longer loads and becomes `routeAtAddress`, and `initiallyLoaded` becomes `initialAddress` (question 2 for the owner).
+
+The route is a position of the list, so the hook compares it by identity (section 4). `useState` returns the same `Route` object on every render until the `hashchange` listener sets another one. `routeOf` returns a new object for each address that names a route, so each change of the address executes the entrypoint of the route at the new address, as today. An address that names no route resolves to the module constant `initialRoute` (`demos/presidents/src/application/App.tsx:84-99`), so a change from one such address to another passes an equal list and executes nothing. Today it executes the entrypoint again.
 
 This is the end of `log` in `demos/presidents/src/log.ts` before the change.
 
@@ -1265,20 +1291,29 @@ This is it after the change.
 
 `clearLog` keeps its synchronous call of `callListeners`, because it runs in a click handler.
 
-With the `log` of today and the `App` above, React logged "Cannot update a component (`%s`) while rendering a different component (`%s`)" (tested). With the `log` above it logged nothing (tested).
+Under the hook, the fields of the entrypoint call `log` during the render of `App`, and the synchronous call of the listener that `Log` subscribed with `useSyncExternalStore` updates `Log` during that render. React then logs "Cannot update a component (`%s`) while rendering a different component (`%s`)" (section 3). Today no field runs during a render, because the entrypoint executes in the `hashchange` listener or at module evaluation.
 
 `demos/presidents/package.json` gains the dependency `"@isograph/react": "workspace:*"`.
 
-`docs-website/docs/presidents-demo.md:23` says "One effect constructs the entrypoint of the open view and returns its cleanup, so React destroys the old entrypoint before it constructs the next one." After this change `App` constructs the entrypoint of the open view with `useLazyReference` during render, and the hook destroys the old entrypoint after React has committed the new one. The sentence changes to say so.
+This is the sentence of `docs-website/docs/presidents-demo.md:23` about the state and the effect before the change.
 
-The user sees these differences in the demo.
+```md
+<!-- from docs-website/docs/presidents-demo.md -->
+The app's state is a `Route`, a discriminated union of the three views, together with that route's entrypoint. The route is the fragment of the page's URL: `#/gallery/3`, `#/lineage/3` or `#/mount-rushmore`, and an address that names no route opens No. 3 in the Gallery. `pathOf` and `routeOf` convert between the two. `navigate` sets the fragment, and the `hashchange` listener constructs the entrypoint of the route at the new address, so a step, the back and forward buttons and a pasted link all load a route the same way. An effect runs the cleanup of the previous route's entrypoint once the next one replaces it.
+```
 
-- The page of a view is in the first render after the click. Today one render without a page comes first.
-- The log of a navigation lists `navigating to`, then the `request start` and `creating` entries of the new view, then the `destroying` and `request cancelled` entries of the old view. Today the entries of the old view come first. A test that rendered the demo's `App` showed this order for a step from president 3 to president 4: `navigating to Gallery, No. 4`, `request start /presidents/4`, `creating Presidency.GalleryPage`, `destroying President.TabTitle`, `destroying President.predecessor`, `destroying President.successor`, `destroying Presidency.president`.
+This is it after the change.
+
+```md
+<!-- from docs-website/docs/presidents-demo.md -->
+The app's state is a `Route`, a discriminated union of the three views. The route is the fragment of the page's URL: `#/gallery/3`, `#/lineage/3` or `#/mount-rushmore`, and an address that names no route opens No. 3 in the Gallery. `pathOf` and `routeOf` convert between the two. `navigate` sets the fragment, and the `hashchange` listener sets the route at the new address, so a step, the back and forward buttons and a pasted link all change the route the same way. `useLazyReference` from `@isograph/react` constructs the route's entrypoint during the render in which the route changes, and it runs the cleanup of the previous route's entrypoint after React has committed the next one.
+```
+
+The user sees no difference in the page or in the order of the log's entries. The entries of the first address's requests and fields are written during the first render of `App`. Today they are written when `App.tsx` is evaluated, before `createRoot`. By the order of the steps in `demos/presidents/src/__isograph/Root/fields/GalleryPage/execution_plan.ts` and the reverse order of `disposeInReverse` (`libs/isograph-runtime/src/executionPlan.ts:354-358`), a step from president 3 to president 4 whose requests had ended writes these entries, today and after the change: `navigating to Gallery, No. 4`, `request start /presidents/4/successor`, `request start /presidents/4/predecessor`, `constructing Root.Stepper`, `request start /presidents/4`, `constructing Root.GalleryPage`, `destroying President.TabTitle`, `destroying Root.president`, `destroying Root.predecessor`, `destroying Root.successor`. This order was read from the code and not observed in a browser.
 
 ### `useImperativeReference` in the demo
 
-The Gallery gains a button under the Previous and Next buttons. A click executes the entrypoint `President.Lineage` on the record of the president on show, and the line of the presidents before him takes the button's place. `President.Lineage` is the field that the Lineage view already renders (`demos/presidents/src/application/components/Lineage.tsx:16-24`). This is the new file.
+The Gallery gains a button under the Previous and Next buttons. A click executes the entrypoint `President.Lineage` on the record of the president on show, and the line of the presidents before him takes the button's place. `President.Lineage` is the field that the Lineage page already renders (`demos/presidents/src/application/components/Lineage.tsx:11-18`). This is the new file.
 
 ```tsx
 // from demos/presidents/src/application/components/LineageButton.tsx
@@ -1287,9 +1322,9 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 
-// A button under the portrait on show. A click constructs the entrypoint
-// `President.Lineage` on this president's record, and the line of the
-// presidents before him appears in the button's place.
+// A button under the Previous and Next buttons. A click constructs the
+// entrypoint `President.Lineage` on this president's record, and the line of
+// the presidents before him appears in the button's place.
 //
 // The function does not read `self`, the president's record. It passes the
 // record to the entrypoint, whose field is on President too. The line is an
@@ -1298,7 +1333,7 @@ import type { SelectProps } from '../component';
 export const LineageButton = iso(`
   field President.LineageButton
 `)(({ self }) => {
-  log('creating', 'President.LineageButton');
+  log('constructing', 'President.LineageButton');
   return function LineageButtonComponent({ onSelect }: SelectProps) {
     const { state, load } = useImperativeReference(
       iso(`entrypoint President.Lineage`),
@@ -1321,41 +1356,69 @@ export const LineageButton = iso(`
 });
 ```
 
-`demos/presidents/src/application/pages/GalleryPage.tsx` selects the field and renders it.
+`demos/presidents/src/application/pages/GalleryPage.tsx` selects the field under `president(number)` and renders it under the Stepper. `Stepper` is a field on `Root`, and `LineageButton` is a field on `President`, so the button is read from `data.president` in a `Suspense` boundary of its own (question 7 for the owner). This is the file before the change.
 
 ```tsx
 // from demos/presidents/src/application/pages/GalleryPage.tsx
+    president(number) {
+      TabTitle
+      Portrait
       Nameplate
-      Stepper
-      LineageButton
-      number
+    }
   ...
-        <president.Stepper onSelect={onSelect} />
-        <president.LineageButton onSelect={onSelect} />
+        <data.Stepper onSelect={onSelect} />
+      </main>
+```
+
+This is it after the change.
+
+```tsx
+// from demos/presidents/src/application/pages/GalleryPage.tsx
+    president(number) {
+      TabTitle
+      Portrait
+      Nameplate
+      LineageButton
+    }
+  ...
+        <data.Stepper onSelect={onSelect} />
+        <Suspense fallback={null}>
+          <ReadPromiseWrapper wrapper={data.president}>
+            {(president) =>
+              president == null ? null : (
+                <president.LineageButton onSelect={onSelect} />
+              )
+            }
+          </ReadPromiseWrapper>
+        </Suspense>
+      </main>
 ```
 
 The file is the application layer's first use of `self`. The record goes from the field's function to `load` and is not read. Whether the demo gets this field is open question 16.
 
-The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler (`crates/isograph_cli/src/compile.rs:742-816`). Its list gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it.
+The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler and asserts that it writes some of the generated files (`crates/isograph_cli/src/compile.rs:784-861`). Its list of source files gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it. Its list of written files does not change (question 6 for the owner).
 
-The compiler then writes `__isograph/President/fields/Lineage/entrypoint.ts` and `execution_plan.ts`, the directory `__isograph/President/fields/LineageButton`, the record plan file `__isograph/President/record_plans/c48db8949ebfcc21.ts` in place of `122bf137eb3cbe81.ts`, and new versions of `__isograph/Presidency/fields/GalleryPage/execution_plan.ts`, `__isograph/Presidency/fields/GalleryPage/param_type.ts` and `__isograph/iso.ts`. A run of the compiler on a copy of the demo with these edits reported no error and wrote those files, and the copy typechecks.
+The compiler then writes `__isograph/President/fields/Lineage/entrypoint.ts` and `execution_plan.ts`, the directory `__isograph/President/fields/LineageButton` with `output_type.ts` and `param_type.ts`, the record plan file `__isograph/President/record_plans/2a799f6e51b9e1e4.ts` in place of `b208e66aff3fa33c.ts`, and new versions of `__isograph/Root/fields/GalleryPage/execution_plan.ts`, `__isograph/Root/fields/GalleryPage/param_type.ts` and `__isograph/iso.ts`. A run of the compiler on a copy of the demo with the edits of this section reported `compiled errors=0` and wrote those files. The copy typechecks with a stand-in for `@isograph/react` that declares the signatures of section "The exported surface of `@isograph/react`".
 
-The test of the demo's `App` showed these (tested). A click on "Show who came before" for president 4 started `/presidents/4/predecessor` and then the requests of presidents 3, 2 and 1, and the list appeared. A change of view afterwards wrote `destroying President.predecessor` four times for the line, after the `request start` entries of the new view.
+By the code of `President.Lineage` and `President.predecessor` (`demos/presidents/src/data-layer/fields.ts:103-118`), a click on "Show who came before" for president 4 starts `/presidents/4/predecessor`, then `/presidents/3/predecessor`, `/presidents/2/predecessor` and `/presidents/1/predecessor`, each when the record before it has arrived, and the list appears. A change of route afterwards writes `destroying President.predecessor` four times for the line. This was read from the code and not observed in a browser.
 
 ## Properties this changes
 
-- `App.tsx` constructs the entrypoint of what it shows during render through `useLazyReference`. Today it constructs it in an effect and holds the page in component state.
-- The render in which `showing` changes has the page. Today it has none.
-- On a navigation the new entrypoint is constructed before the old cleanup runs, and both executions are alive between the render and the commit. Today the old cleanup runs first (`demos/presidents/src/application/App.tsx:57-65`). The order of the log's entries and the sentence at `docs-website/docs/presidents-demo.md:23` change with it.
-- The functions of the fields of an entrypoint that `useLazyReference` executes run during a React render. Today they run in an effect.
+- `App.tsx` constructs the entrypoint of the route on show during render through `useLazyReference`. Today it constructs it in the `hashchange` listener and, for the first address, when the module is evaluated, and it holds the pair in component state.
+- The functions of the fields of an entrypoint that `useLazyReference` executes run during a React render. Today they run in the `hashchange` listener or at module evaluation.
+- `LoadedRoute` and the effect that calls the cleanup are deleted. `load` returns the pair, `loadAddress` becomes `routeAtAddress` and returns the route, and `initiallyLoaded` becomes `initialAddress`.
+- A change from one address that names no route to another executes nothing. Today it executes the entrypoint of the Gallery of No. 3 again.
 - `log` notifies its listeners in a microtask. Today it notifies them synchronously.
 - `main.tsx` creates an environment at module level and renders a provider. Its comment about Strict Mode states a different reason.
+- The sentence at `docs-website/docs/presidents-demo.md:23` about the state and the effect describes the hook.
 - The demo depends on `@isograph/react`. The Gallery gains a button, the application layer gains the field `President.LineageButton`, which is its first use of `self`, and `President.Lineage` becomes an entrypoint as well as a selected field.
 - `ParentCache` and `CacheItem` get their first reader. Their code does not change.
-- `@isograph/react` exports a function that runs outside a component, `loadEntrypoint`. With change 4, `const environment` moves from the demo's `main.tsx` to a module of its own, and each route of the demo with a parameter gains a loader and a `shouldRevalidate`. The routes do not exist at `e9b4eec78`.
-- The workspace gains the packages `@isograph/react` and `@isograph/react-disposable-state`. `react`, `react-dom`, `@types/react`, `@testing-library/react`, `happy-dom`, `react-test-renderer` and `@types/react-test-renderer` become dev dependencies of library packages. Today only the demo depends on React.
+- `@isograph/react` exports a function that runs outside a component, `loadEntrypoint`. With change 4, `const environment` moves from the demo's `main.tsx` to a module of its own, and the code of the demo that starts a navigation calls `loadEntrypoint` (question 4 for the owner).
+- The workspace gains the packages `@isograph/react` and `@isograph/react-disposable-state`. `react`, `react-dom`, `@types/react`, `@testing-library/react`, `happy-dom`, `react-test-renderer` and `@types/react-test-renderer` become dev dependencies of library packages. Today no package in `libs` depends on React. The demo and the docs website do.
 - `.github/workflows/js.yml` and `.pre-commit-config.yaml` gain a test step and a typecheck step for each new package.
 - An application that imports `@isograph/react` needs TypeScript 5.4 or later, because of `NoInfer`.
+
+The page after a navigation, the render in which it first appears, and the order of the log's entries do not change. Today the demo already executes the new entrypoint before the render and runs the old cleanup after the commit.
 
 The compiler, every generated file's format, both transforms, `@isograph/runtime` and the code of `@isograph/disposable-types` keep every property they have.
 
