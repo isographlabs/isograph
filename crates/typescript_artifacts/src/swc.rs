@@ -1,5 +1,6 @@
 //! This is the only module that uses the swc crates.
 
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use prelude::Postfix;
 use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
@@ -25,7 +26,7 @@ use crate::module::{
     TypeScriptType, TypedName,
 };
 
-pub(crate) fn print(module: &TypeScriptModule) -> String {
+pub(crate) fn print(module: &TypeScriptModule) -> DiagnosticResult<String> {
     let swc_module = Module {
         span: DUMMY_SP,
         body: module
@@ -49,9 +50,19 @@ pub(crate) fn print(module: &TypeScriptModule) -> String {
         };
         emitter
             .emit_module(swc_module.reference())
-            .expect("writing to a Vec does not fail");
+            .map_err(|error| not_printed(module, error))?;
     }
-    String::from_utf8(buffer).expect("swc_ecma_codegen writes UTF-8")
+    String::from_utf8(buffer).map_err(|error| not_printed(module, error))
+}
+
+fn not_printed(module: &TypeScriptModule, error: impl std::fmt::Display) -> Diagnostic {
+    Diagnostic::new(
+        format!(
+            "The generated artifact `{}` could not be printed: {error}",
+            module.path.0
+        ),
+        None,
+    )
 }
 
 fn import(import: &Import) -> ModuleItem {

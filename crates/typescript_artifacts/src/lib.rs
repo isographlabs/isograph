@@ -91,7 +91,7 @@ fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)>
     let text = format::formatted(
         format::configuration().reference(),
         module.path.reference(),
-        swc::print(module.reference()),
+        swc::print(module.reference())?,
     )?;
     (module.path, text).wrap_ok()
 }
