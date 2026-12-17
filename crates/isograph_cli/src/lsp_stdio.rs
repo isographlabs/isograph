@@ -1,12 +1,16 @@
-use std::io::{self, Write, copy};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::ops::ControlFlow;
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 
+use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
 use crate::discover::DiscoverError;
+use crate::lsp_frame::Frame;
+use crate::lsp_proxy::{Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle};
 
 #[derive(Debug, thiserror::Error)]
 enum LspError {
@@ -16,42 +20,61 @@ enum LspError {
     CurrentExe(io::Error),
     #[error("could not spawn isograph start: {0}")]
     Spawn(io::Error),
+    #[error("isograph start failed: {0}")]
+    Start(ExitStatus),
     #[error("{0}")]
     Port(#[from] crate::discover::PortError),
     #[error("could not clone the stream: {0}")]
     Clone(io::Error),
 }
 
-struct FlushStdout(io::Stdout);
-
-impl Write for FlushStdout {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.0.write(buf)?;
-        self.0.flush()?;
-        n.wrap_ok()
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
-    }
+/// The streams the proxy writes to, and what a reconnect needs.
+struct ProxyIo<'a> {
+    args: &'a LspArgs,
+    events: Sender<ProxyEvent>,
+    stdout: io::Stdout,
+    daemon: TcpStream,
 }
 
 #[expect(clippy::print_stderr)]
 pub fn run(args: &LspArgs) -> ExitCode {
-    match start_daemon(args) {
+    let (daemon, from_daemon) = match connect(args) {
+        Ok(pair) => pair,
+        Err(LspError::Start(status)) => return exit_from_status(status),
         Err(e) => {
             eprintln!("{e}");
-            ExitCode::FAILURE
+            return ExitCode::FAILURE;
         }
-        Ok(status) if !status.success() => exit_from_status(status),
-        Ok(_) => match connect_pair(args) {
-            Err(e) => {
-                eprintln!("{e}");
-                ExitCode::FAILURE
-            }
-            Ok((to_daemon, from_daemon)) => copy_stdio(to_daemon, from_daemon),
+    };
+    let (events, received) = crossbeam::channel::unbounded();
+    let editor_events = events.clone();
+    thread::spawn(move || {
+        read_stream(
+            io::stdin().lock(),
+            ProxyEvent::Editor,
+            editor_events.reference(),
+        )
+    });
+    spawn_daemon_reader(from_daemon, events.clone());
+    run_event_loop(
+        received.reference(),
+        ProxyIo {
+            args,
+            events,
+            stdout: io::stdout(),
+            daemon,
         },
+    )
+}
+
+/// Runs `isograph start` and connects to the daemon it reports. Returns the
+/// stream to write to and the stream to read from.
+fn connect(args: &LspArgs) -> Result<(TcpStream, TcpStream), LspError> {
+    let status = start_daemon(args)?;
+    if !status.success() {
+        return LspError::Start(status).wrap_err();
     }
+    connect_pair(args)
 }
 
 fn start_daemon(args: &LspArgs) -> Result<ExitStatus, LspError> {
@@ -86,11 +109,100 @@ fn exit_from_status(status: ExitStatus) -> ExitCode {
     }
 }
 
-fn copy_stdio(mut to_daemon: TcpStream, mut from_daemon: TcpStream) -> ! {
+fn exit_code(error: &LspError) -> ExitCode {
+    match error {
+        LspError::Start(status) => exit_from_status(status.dereference()),
+        LspError::Discover(_)
+        | LspError::CurrentExe(_)
+        | LspError::Spawn(_)
+        | LspError::Port(_)
+        | LspError::Clone(_) => ExitCode::FAILURE,
+    }
+}
+
+fn spawn_daemon_reader(stream: TcpStream, events: Sender<ProxyEvent>) {
     thread::spawn(move || {
-        let _ = copy(&mut io::stdin(), &mut to_daemon);
-        std::process::exit(0);
+        read_stream(
+            BufReader::new(stream),
+            ProxyEvent::Daemon,
+            events.reference(),
+        )
     });
-    let _ = copy(&mut from_daemon, &mut FlushStdout(io::stdout()));
-    std::process::exit(0);
+}
+
+/// Sends each message read from `reader`, then `Ended` or `Failed`.
+fn read_stream(
+    mut reader: impl BufRead,
+    event: fn(StreamEvent) -> ProxyEvent,
+    events: &Sender<ProxyEvent>,
+) {
+    let end = loop {
+        match Frame::read(&mut reader) {
+            Ok(Some(frame)) => {
+                if events.send(event(StreamEvent::Message(frame))).is_err() {
+                    return;
+                }
+            }
+            Ok(None) => break StreamEvent::Ended,
+            Err(error) => break StreamEvent::Failed(error),
+        }
+    };
+    let _ = events.send(event(end));
+}
+
+/// Every reader thread ends by sending `Ended` or `Failed`, and the editor's
+/// `Ended` and `Failed` exit, so the channel does not close while this runs.
+fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo<'_>) -> ExitCode {
+    let mut state = ProxyState::default();
+    received
+        .iter()
+        .try_for_each(|event| {
+            handle(&mut state, event)
+                .into_iter()
+                .try_for_each(|effect| perform(&mut io, effect))
+        })
+        .break_value()
+        .unwrap_or(ExitCode::SUCCESS)
+}
+
+#[expect(clippy::print_stderr)]
+fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
+    match effect {
+        ProxyEffect::WriteEditor(outgoing) => match write(&mut io.stdout, outgoing) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(ExitCode::SUCCESS),
+        },
+        ProxyEffect::WriteDaemon(outgoing) => {
+            // A failed write means the connection closed, and the daemon reader
+            // reports the close.
+            let _ = write(&mut io.daemon, outgoing);
+            ControlFlow::Continue(())
+        }
+        ProxyEffect::Reconnect => match connect(io.args) {
+            Ok((daemon, from_daemon)) => {
+                spawn_daemon_reader(from_daemon, io.events.clone());
+                io.daemon = daemon;
+                ControlFlow::Continue(())
+            }
+            Err(error) => {
+                eprintln!("reconnecting to the isograph daemon: {error}");
+                ControlFlow::Break(exit_code(error.reference()))
+            }
+        },
+        ProxyEffect::Report(error) => {
+            eprintln!("{error}");
+            ControlFlow::Continue(())
+        }
+        ProxyEffect::Exit(code) => ControlFlow::Break(code),
+    }
+}
+
+fn write(writer: &mut impl Write, outgoing: Outgoing) -> io::Result<()> {
+    match outgoing {
+        Outgoing::Forwarded(bytes) => {
+            writer.write_all(bytes.as_slice())?;
+            writer.flush()
+        }
+        Outgoing::Composed(message) => message.write(writer),
+    }
 }

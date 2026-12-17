@@ -1,5 +1,5 @@
 use std::{
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufReader},
     net::TcpStream,
     ops::ControlFlow,
     thread,
@@ -11,6 +11,8 @@ use lsp_types::notification::{Exit, Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
 use tracing::{debug, warn};
+
+use crate::lsp_frame::{ReadMessageError, read_message};
 
 #[derive(Debug)]
 pub enum IsographEventNotification {}
@@ -27,67 +29,6 @@ fn socket_transport(
     let (writer_sender, writer) = make_write(stream);
     let io_threads = make_io_threads(reader, writer);
     (writer_sender, reader_receiver, io_threads).wrap_ok()
-}
-
-#[derive(Debug, thiserror::Error)]
-enum ReadMessageError {
-    #[error("{0}")]
-    Io(#[from] io::Error),
-    #[error("malformed header: {0:?}")]
-    MalformedHeader(String),
-    #[error("invalid Content-Length: {0}")]
-    ContentLength(std::num::ParseIntError),
-    #[error("no Content-Length")]
-    NoContentLength,
-    #[error("the stream ended before the end of the body")]
-    TruncatedBody,
-    #[error("malformed LSP payload: {0}")]
-    Payload(serde_json::Error),
-}
-
-/// Returns `None` at the end of the stream.
-fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>, ReadMessageError> {
-    let Some(size) = read_content_length(reader)? else {
-        return None.wrap_ok();
-    };
-    let mut body_reader = reader.take(size);
-    let mut body = Vec::new();
-    body_reader.read_to_end(&mut body)?;
-    if body_reader.limit() > 0 {
-        return ReadMessageError::TruncatedBody.wrap_err();
-    }
-    serde_json::from_slice::<Message>(body.as_slice())
-        .map(Postfix::wrap_some)
-        .map_err(ReadMessageError::Payload)
-}
-
-/// Returns `None` at the end of the stream.
-fn read_content_length(reader: &mut impl BufRead) -> Result<Option<u64>, ReadMessageError> {
-    let mut size = None;
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 {
-            return None.wrap_ok();
-        }
-        let Some(header) = line.strip_suffix("\r\n") else {
-            return ReadMessageError::MalformedHeader(line).wrap_err();
-        };
-        if header.is_empty() {
-            return size
-                .ok_or(ReadMessageError::NoContentLength)
-                .map(Postfix::wrap_some);
-        }
-        let Some((name, value)) = header.split_once(": ") else {
-            return ReadMessageError::MalformedHeader(header.to_owned()).wrap_err();
-        };
-        if name.eq_ignore_ascii_case("Content-Length") {
-            size = value
-                .parse::<u64>()
-                .map_err(ReadMessageError::ContentLength)?
-                .wrap_some();
-        }
-    }
 }
 
 fn make_reader(
