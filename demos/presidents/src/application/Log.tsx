@@ -26,8 +26,9 @@ export function Log() {
           </button>
         </div>
         <p className="log-about">
-          Requests and the fields the runtime constructs and destroys. Times are
-          in milliseconds since the page opened.
+          Requests and the fields the runtime constructs and destroys. Nothing
+          goes over the network: each request is answered from a table in memory
+          after a random delay. Times are in milliseconds since the page opened.
         </p>
       </header>
       <ol className="log-entries" ref={list}>

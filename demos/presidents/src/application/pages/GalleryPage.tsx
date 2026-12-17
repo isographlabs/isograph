@@ -48,7 +48,13 @@ export const GalleryPage = iso(`
         <div className="wall">
           <section className="flank">
             <h3 className="flank-label">Preceded by</h3>
-            <Suspense fallback={<PendingFrame>Loading…</PendingFrame>}>
+            <Suspense
+              fallback={
+                <CardPlaceholder>
+                  <PendingFrame>Loading…</PendingFrame>
+                </CardPlaceholder>
+              }
+            >
               <Neighbour
                 neighbour={data.predecessor}
                 onSelect={onSelect}
@@ -70,7 +76,13 @@ export const GalleryPage = iso(`
           </figure>
           <section className="flank">
             <h3 className="flank-label">Succeeded by</h3>
-            <Suspense fallback={<PendingFrame>Loading…</PendingFrame>}>
+            <Suspense
+              fallback={
+                <CardPlaceholder>
+                  <PendingFrame>Loading…</PendingFrame>
+                </CardPlaceholder>
+              }
+            >
               <Neighbour
                 neighbour={data.successor}
                 onSelect={onSelect}
@@ -89,6 +101,16 @@ function BlankNameplate() {
   return <figcaption className="nameplate nameplate-blank" />;
 }
 
+function CardPlaceholder({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="card card-placeholder">
+      {children}
+      <span className="card-name">&nbsp;</span>
+      <span className="card-meta">&nbsp;</span>
+    </span>
+  );
+}
+
 function Neighbour({
   neighbour,
   onSelect,
@@ -101,7 +123,9 @@ function Neighbour({
 }) {
   const president = readPromise(neighbour);
   return president == null ? (
-    <EmptyFrame>{none}</EmptyFrame>
+    <CardPlaceholder>
+      <EmptyFrame>{none}</EmptyFrame>
+    </CardPlaceholder>
   ) : (
     <president.Card onSelect={onSelect} />
   );

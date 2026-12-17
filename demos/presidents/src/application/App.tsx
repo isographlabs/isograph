@@ -147,14 +147,24 @@ export function App() {
           <header className="masthead">
             <p className="masthead-ears">
               <span>Isograph demo</span>
-              <a
-                className="source-link"
-                href="https://github.com/isographlabs/isograph/tree/i2/demos/presidents/src"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Source
-              </a>
+              <span className="masthead-links">
+                <a
+                  className="source-link"
+                  href="https://github.com/isographlabs/isograph/blob/i2/demos/presidents/CREDITS.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Credits
+                </a>
+                <a
+                  className="source-link"
+                  href="https://github.com/isographlabs/isograph/tree/i2/demos/presidents/src"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Source
+                </a>
+              </span>
             </p>
             <h1 className="masthead-title">Presidents</h1>
           </header>
@@ -180,19 +190,6 @@ export function App() {
               />
             </Suspense>
           </div>
-          <footer className="colophon">
-            Nothing goes over the network. Each request is answered from a table
-            in memory after a random delay. The portraits are in the public
-            domain; see{' '}
-            <a
-              href="https://github.com/isographlabs/isograph/blob/i2/demos/presidents/CREDITS.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              the credits
-            </a>
-            .
-          </footer>
         </div>
       </div>
       <Log />
