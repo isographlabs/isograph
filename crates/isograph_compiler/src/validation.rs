@@ -18,7 +18,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionsError, entity_definitions, selectable_definitions, selectable_kind_of_declaration,
+    DefinitionsError, DuplicateSelectableError, entity_definitions, selectable_definitions,
+    selectable_kind_of_declaration,
 };
 use crate::variable_type::{NonNullVariableType, VariableType, print_variable_type, variable_type};
 use crate::{
@@ -105,8 +106,8 @@ pub struct UnknownSelectableError(pub SelectableKey);
 pub enum DuplicateDefinitionError {
     #[error("Entity `{0}` is defined more than once.")]
     Entity(EntityName),
-    #[error("Field `{}.{}` is defined more than once.", .0.entity, .0.selectable)]
-    Selectable(SelectableKey),
+    #[error("{0}")]
+    Selectable(DuplicateSelectableError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -236,11 +237,11 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 selectable: declaration.name.item.0,
             };
             let duplicate = match selectable_definitions(db, client, key.entity, key.selectable) {
-                Err(DefinitionsError::Duplicated) => {
-                    ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(key))
-                        .with_span(declaration.name.location)
-                        .wrap_some()
-                }
+                Err(DefinitionsError::Duplicated) => ValidationError::DuplicateDefinition(
+                    DuplicateDefinitionError::Selectable(DuplicateSelectableError(key)),
+                )
+                .with_span(declaration.name.location)
+                .wrap_some(),
                 Ok(_) | Err(DefinitionsError::Undefined) => None,
             };
             let targets = declaration.target_type.iter().flat_map(move |target_type| {
