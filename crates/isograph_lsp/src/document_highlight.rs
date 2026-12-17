@@ -7,7 +7,7 @@ use prelude::Postfix;
 use span::{Span, WithOptionalSpan};
 
 use crate::hover::{file_span_of_literal_span, iso_literal_at_lsp_position};
-use crate::line_index::line_index;
+use crate::line_index::iso_literal_line_index;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenUnderCursor<TLocation> {
@@ -23,9 +23,11 @@ pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<TokenUnderCursor<lsp_types::Range>> {
     match token_span_at_lsp_position(db, client, path, position)? {
-        TokenUnderCursor::Token(span) => {
-            TokenUnderCursor::Token(line_index(db, client, path).as_ref()?.range(span))
-        }
+        TokenUnderCursor::Token(span) => TokenUnderCursor::Token(
+            iso_literal_line_index(db, client, path)
+                .as_ref()?
+                .range(span),
+        ),
         TokenUnderCursor::BetweenTokens => TokenUnderCursor::BetweenTokens,
     }
     .wrap_some()

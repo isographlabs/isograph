@@ -4,7 +4,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
-use crate::{LineIndex, line_index};
+use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
@@ -18,7 +18,7 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }
-    let line_index = line_index(db, client, path).as_ref()?;
+    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     errors
         .iter()
         .map(|error| diagnostic(line_index, error.location, error.item.to_string()))

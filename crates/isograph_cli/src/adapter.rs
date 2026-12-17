@@ -79,7 +79,7 @@ fn definition_lsp_location<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<lsp_types::Location> {
     let uri = uri_for_path(db, definition.path)
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    let line_index = isograph_lsp::line_index(db, client, definition.path)
+    let line_index = isograph_lsp::iso_literal_line_index(db, client, definition.path)
         .as_ref()
         .ok_or_else(|| {
             LSPRuntimeError::UnexpectedError(format!(
@@ -397,9 +397,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::TextEdit>> {
     let literals = isograph_compiler::parsed_iso_literals_in_file(db, client, path).as_ref()?;
-    let page_content =
-        isograph_compiler::text_through_last_iso_literal(db, client, path).as_ref()?;
-    let line_index = isograph_lsp::LineIndex::new(page_content);
+    let line_index = isograph_lsp::iso_literal_line_index(db, client, path).as_ref()?;
     literals
         .iter()
         .filter_map(|(extraction, parsed)| {
@@ -817,7 +815,7 @@ pub(crate) mod tests {
         );
     }
 
-    const PET: &str = "const Pet = {\n  owner: null,\n};\n";
+    const PET: &str = "iso(`\n  field Pet.owner { id }\n`)\n";
 
     /// The definition of `owner` in `src/Pet.ts`, whose text on disk is `PET`.
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
@@ -851,7 +849,7 @@ pub(crate) mod tests {
                 uri: "file:///tmp/proj/src/Pet.ts"
                     .parse::<lsp_types::Uri>()
                     .expect("the fixture URI parses"),
-                range: line_range(1, 2, 7),
+                range: line_range(1, 12, 17),
             }
             .wrap_ok()
         );
@@ -867,8 +865,8 @@ pub(crate) mod tests {
             definition_lsp_location(db.reference(), client, owner_definition())
                 .map(|location| location.range)
         };
-        assert_eq!(range_for(client()), line_range(2, 1, 6).wrap_ok());
-        assert_eq!(range_for(ClientId(2)), line_range(1, 2, 7).wrap_ok());
+        assert_eq!(range_for(client()), line_range(2, 11, 16).wrap_ok());
+        assert_eq!(range_for(ClientId(2)), line_range(1, 12, 17).wrap_ok());
     }
 
     #[test]

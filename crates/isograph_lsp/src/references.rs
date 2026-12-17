@@ -11,7 +11,7 @@ use span::Span;
 
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
-use crate::line_index::line_index;
+use crate::line_index::iso_literal_line_index;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
@@ -76,7 +76,7 @@ fn references_in_file_to<TProfile: CompilationProfile>(
     target: ReferenceTarget,
 ) -> Option<Vec<lsp_types::Range>> {
     let references = references_in_file(db, client, path).as_ref()?;
-    let line_index = line_index(db, client, path).as_ref()?;
+    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     let ranges = references
         .iter()
         .filter(|reference| reference.item == target)

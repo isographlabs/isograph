@@ -409,7 +409,7 @@ mod memo_tests {
         ClientId, CompilationProfile, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex,
         IsographDb, LiteralId, extract_iso_literals, iso_literal_extraction,
         iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
-        parsed_iso_literals_in_file, text_through_last_iso_literal,
+        parsed_iso_literals_in_file,
     };
     use isograph_parser::{
         AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
@@ -1169,84 +1169,6 @@ iso(`entrypoint Query.HomeRoute`)";
         assert!(parsed_iso_literals_in_file(&db, client(), path).is_some());
         db.remove_disk_file(path);
         assert!(parsed_iso_literals_in_file(&db, client(), path).is_none());
-    }
-
-    fn through_last(contents: &str, interior: &str) -> String {
-        let end = contents
-            .find(interior)
-            .expect("the fixture contains the interior")
-            + interior.len();
-        contents[..end].to_owned()
-    }
-
-    #[test]
-    fn missing_disk_file_has_no_text_through_last_iso_literal() {
-        let db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        assert!(text_through_last_iso_literal(&db, client(), path).is_none());
-    }
-
-    #[test]
-    fn present_file_with_no_iso_has_empty_text_through_last_iso_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "export const Foo = 1;");
-        let text = text_through_last_iso_literal(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(text, "");
-    }
-
-    #[test]
-    fn text_through_last_iso_literal_stops_at_the_interior_end() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`);\nconst y = 1;\n";
-        intern_file(&mut db, path, contents);
-        let text = text_through_last_iso_literal(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(text, &through_last(contents, "entrypoint Query.HomeRoute"));
-        assert!(!text.ends_with('`'));
-    }
-
-    #[test]
-    fn two_literals_stop_at_the_second_interior_end() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        let contents = "iso(`entrypoint Query.A`)\niso(`entrypoint Query.B`)\nconst y = 1;\n";
-        intern_file(&mut db, path, contents);
-        let text = text_through_last_iso_literal(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(text, &through_last(contents, "entrypoint Query.B"));
-    }
-
-    #[test]
-    fn append_after_the_last_literal_keeps_text_through_last_iso_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        let contents = "export const Home = iso(`entrypoint Query.HomeRoute`)";
-        intern_file(&mut db, path, contents);
-        let before = text_through_last_iso_literal(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path")
-            .clone();
-        intern_file(&mut db, path, &(contents.to_owned() + "\nconst y = 1;\n"));
-        let after = text_through_last_iso_literal(&db, client(), path)
-            .as_ref()
-            .expect("the test interned this path");
-        assert_eq!(&before, after);
-    }
-
-    #[test]
-    fn remove_disk_file_clears_text_through_last_iso_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`entrypoint Query.HomeRoute`)");
-        assert!(text_through_last_iso_literal(&db, client(), path).is_some());
-        db.remove_disk_file(path);
-        assert!(text_through_last_iso_literal(&db, client(), path).is_none());
     }
 
     fn shifted_parse_errors(text: &str, offset: u32) -> Vec<span::WithSpan<ParseError>> {

@@ -8,7 +8,7 @@ use prelude::Postfix;
 use span::Span;
 
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
-use crate::line_index::{byte_offset_at_lsp_position, line_index};
+use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 
 /// The range of the hover is the char under `position`.
 pub fn hover_for_position<TProfile: CompilationProfile>(
@@ -25,7 +25,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
             kind: lsp_types::MarkupKind::Markdown,
             value,
         }),
-        range: line_index(db, client, path)
+        range: iso_literal_line_index(db, client, path)
             .as_ref()?
             .range(span)
             .wrap_some(),

@@ -6,11 +6,11 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::line_index::{LineBreak, LineIndex};
 
-/// `literals` holds every iso literal interior in `page_content`, in source
-/// order, with the start of the interior in the file. The spans of a literal's
-/// tokens are relative to its interior.
+/// `literals` holds every iso literal interior in the text of `index`, in
+/// source order, with the start of the interior in the file. The spans of a
+/// literal's tokens are relative to its interior.
 pub fn lsp_semantic_tokens<'a>(
-    page_content: &str,
+    index: &LineIndex,
     literals: impl IntoIterator<
         Item = (
             IsoLiteralStartIndex,
@@ -18,20 +18,17 @@ pub fn lsp_semantic_tokens<'a>(
         ),
     >,
 ) -> Vec<lsp_types::SemanticToken> {
-    let index = LineIndex::new(page_content);
-    let cursor = LineCursor::new(index.reference());
-    if page_content.is_ascii() {
-        lsp_semantic_tokens_with(page_content, cursor, literals, |span| span.len())
+    let cursor = LineCursor::new(index);
+    if index.is_ascii() {
+        lsp_semantic_tokens_with(index, cursor, literals, |span| span.len())
     } else {
-        lsp_semantic_tokens_with(page_content, cursor, literals, |span| {
-            page_content[span.as_usize_range()].encode_utf16().count() as u32
-        })
+        lsp_semantic_tokens_with(index, cursor, literals, |span| index.utf16_len(span))
     }
 }
 
 /// `utf16_len` returns the number of UTF-16 code units of the text in a span.
 fn lsp_semantic_tokens_with<'a>(
-    text: &str,
+    index: &LineIndex,
     mut cursor: LineCursor<'_>,
     literals: impl IntoIterator<
         Item = (
@@ -50,7 +47,7 @@ fn lsp_semantic_tokens_with<'a>(
         encoded.reserve(tokens.len());
         for token in file_tokens(offset, tokens) {
             let span = token.location;
-            cursor = cursor.check_span(text, span, previous_token_end);
+            cursor = cursor.check_span(index, span, previous_token_end);
             previous_token_end = span.end;
             token_pieces(cursor, span, |piece| {
                 encoded.push(lsp_semantic_token(
@@ -218,7 +215,7 @@ impl<'a> LineCursor<'a> {
     // With `#[inline]`, LLVM keeps this method as a call that returns the line
     // through memory.
     #[inline(always)]
-    fn check_span(self, text: &str, span: Span, previous_token_end: u32) -> Self {
+    fn check_span(self, index: &LineIndex, span: Span, previous_token_end: u32) -> Self {
         assert!(
             span.end >= span.start,
             "semantic token span {}..{} is inverted",
@@ -232,16 +229,16 @@ impl<'a> LineCursor<'a> {
             span.end,
             previous_token_end,
         );
-        let at_start = self.check_offset(text, span.start);
-        at_start.check_offset(text, span.end);
+        let at_start = self.check_offset(index, span.start);
+        at_start.check_offset(index, span.end);
         at_start
     }
 
     /// Returns the line that holds `offset`. Panics unless a token can start or
     /// end at `offset`.
     #[inline]
-    fn check_offset(self, text: &str, offset: u32) -> Self {
-        let len = text.len() as u32;
+    fn check_offset(self, index: &LineIndex, offset: u32) -> Self {
+        let len = index.len();
         assert!(
             offset <= len,
             "byte {} is out of range for a document of length {}",
@@ -249,7 +246,7 @@ impl<'a> LineCursor<'a> {
             len,
         );
         assert!(
-            text.is_char_boundary(offset as usize),
+            index.is_char_boundary(offset),
             "byte {} is not a char boundary",
             offset,
         );
@@ -362,9 +359,9 @@ mod tests {
     use span::{Span, WithGenericLocation, WithOptionalSpan};
 
     use super::{
-        CLASS, COMMENT, DECORATOR, FUNCTION, KEYWORD, METHOD, NUMBER, OPERATOR, PARAMETER,
-        PROPERTY, STRING, TYPE, TYPE_PARAMETER, VARIABLE, lsp_semantic_tokens, lsp_type_index,
-        semantic_token_legend,
+        CLASS, COMMENT, DECORATOR, FUNCTION, KEYWORD, LineIndex, METHOD, NUMBER, OPERATOR,
+        PARAMETER, PROPERTY, STRING, TYPE, TYPE_PARAMETER, VARIABLE, lsp_semantic_tokens,
+        lsp_type_index, semantic_token_legend,
     };
 
     fn encoded(source: &str) -> Vec<SemanticToken> {
@@ -383,7 +380,10 @@ mod tests {
         tokens: &[WithOptionalSpan<IsographSemanticToken>],
         page_content: &str,
     ) -> Vec<SemanticToken> {
-        lsp_semantic_tokens(page_content, [(IsoLiteralStartIndex(0), tokens)])
+        lsp_semantic_tokens(
+            LineIndex::new(page_content).reference(),
+            [(IsoLiteralStartIndex(0), tokens)],
+        )
     }
 
     fn start_of(page_content: &str, interior: &str) -> IsoLiteralStartIndex {
@@ -424,7 +424,7 @@ mod tests {
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
-            source.reference(),
+            LineIndex::new(source.as_str()).reference(),
             [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
         );
         assert_eq!(lsp[0].delta_line, 0);
@@ -441,7 +441,7 @@ mod tests {
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
-            source.reference(),
+            LineIndex::new(source.as_str()).reference(),
             [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
         );
         assert_eq!(lsp[0].delta_line, 1);
@@ -457,7 +457,7 @@ mod tests {
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
-            source.reference(),
+            LineIndex::new(source.as_str()).reference(),
             [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
         );
         assert_eq!(prefix.len(), 16);
@@ -480,7 +480,7 @@ mod tests {
         let parsed_a = parse_iso_literal(first);
         let parsed_b = parse_iso_literal(second);
         let lsp = lsp_semantic_tokens(
-            source,
+            LineIndex::new(source).reference(),
             [
                 (
                     IsoLiteralStartIndex(first_start),
@@ -516,7 +516,7 @@ mod tests {
         let parsed_a = parse_iso_literal(first);
         let parsed_b = parse_iso_literal(second);
         let lsp = lsp_semantic_tokens(
-            source,
+            LineIndex::new(source).reference(),
             [
                 (
                     IsoLiteralStartIndex(first_start),
@@ -540,7 +540,7 @@ mod tests {
         let interior = "entrypoint Query.HomeRoute";
         let parsed = parse_iso_literal(interior);
         let lsp = lsp_semantic_tokens(
-            page_content,
+            LineIndex::new(page_content).reference(),
             [(start_of(page_content, interior), parsed.tokens.as_slice())],
         );
         assert_eq!(lsp[0].delta_line, 0);
@@ -558,12 +558,12 @@ mod tests {
         let interior = "entrypoint Query.HomeRoute";
         let parsed = parse_iso_literal(interior);
         let without_prefix = lsp_semantic_tokens(
-            original,
+            LineIndex::new(original).reference(),
             [(start_of(original, interior), parsed.tokens.as_slice())],
         );
         let page_content = format!("const x = 1;\n{original}");
         let lsp = lsp_semantic_tokens(
-            page_content.as_str(),
+            LineIndex::new(page_content.as_str()).reference(),
             [(
                 start_of(page_content.as_str(), interior),
                 parsed.tokens.as_slice(),
@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn empty_literals_encodes_empty() {
-        let lsp = lsp_semantic_tokens("export const Home = 1;", []);
+        let lsp = lsp_semantic_tokens(LineIndex::new("export const Home = 1;").reference(), []);
         assert_eq!(lsp.len(), 0);
     }
 
@@ -1109,7 +1109,7 @@ mod tests {
         let parsed_a = parse_iso_literal(first);
         let parsed_b = parse_iso_literal(second);
         lsp_semantic_tokens(
-            source,
+            LineIndex::new(source).reference(),
             [
                 (
                     IsoLiteralStartIndex(second_start),
