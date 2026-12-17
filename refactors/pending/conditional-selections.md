@@ -4,7 +4,7 @@ This doc is under discussion. Nothing here is implemented, and this doc changes 
 
 The owner set the requirement in these words: "We should have a doc that essentially allows us to do if statements in the literals and select things conditionally. You might imagine that you have an input which is some sort of union of A or B, and if we pass A, then we want to fetch name, and if we pass B, then we want to fetch email." About the mechanism the owner said: "No, it would be doing it at runtime", and "We just construct the name field, which is just a constructor, if it matches some predicate."
 
-Four positions stand and are not reopened here. Arguments are positional and have no `$` ([positional-arguments.md](positional-arguments.md)). A selection set is a namespace of aliases without duplicates ([selection-set-namespace.md](selection-set-namespace.md)). The runtime and the generated code know nothing about the values that fields return, and the model has no network protocol (`AGENTS.md`, "Invariants"). An invalid construct breaks only what depends on it (`AGENTS.md`, "Validate on demand"). Every literal in this doc is written in the syntax that [positional-arguments.md](positional-arguments.md) holds.
+Four positions stand and are not reopened here. Arguments are positional and have no `$` ([positional-arguments.md](../past/positional-arguments.md)). A selection set is a namespace of aliases without duplicates ([selection-set-namespace.md](selection-set-namespace.md)). The runtime and the generated code know nothing about the values that fields return, and the model has no network protocol (`AGENTS.md`, "Invariants"). An invalid construct breaks only what depends on it (`AGENTS.md`, "Validate on demand"). Every literal in this doc is written in the syntax that [positional-arguments.md](../past/positional-arguments.md) holds.
 
 ## The model
 
@@ -94,11 +94,11 @@ pub struct ReaderSelection {
 }
 ```
 
-`runPlan` in `libs/isograph-runtime/src/executionPlan.ts` runs every step of a plan, and `selectionData` gives a reader's object every alias of its selection set. The planner rejects a field that declares variables (`declared_field_without_variables` in `crates/isograph_compiler/src/execution_plan.rs`). A condition that reads a parameter therefore reaches a plan only after change 5 of [positional-arguments.md](positional-arguments.md).
+`runPlan` in `libs/isograph-runtime/src/executionPlan.ts` runs every step of a plan, and `selectionData` gives a reader's object every alias of its selection set. The planner rejects a field that declares variables (`declared_field_without_variables` in `crates/isograph_compiler/src/execution_plan.rs`). A condition that reads a parameter therefore reaches a plan only after change 5 of [positional-arguments.md](../past/positional-arguments.md).
 
 ## The plan and the runtime
 
-A condition is one call of a predicate and the result that the call must have. Its arguments are composed by the compiler exactly as the arguments of a step are (section 7 of [positional-arguments.md](positional-arguments.md)), so each is a constant or a position in the entrypoint's field, and a condition means the same thing in every record plan of one execution. A guard is a list of alternatives, and each alternative is a list of conditions. A guard holds when every condition of at least one alternative has its expected result. `null` is the guard that always holds.
+A condition is one call of a predicate and the result that the call must have. Its arguments are composed by the compiler exactly as the arguments of a step are (section 7 of [positional-arguments.md](../past/positional-arguments.md)), so each is a constant or a position in the entrypoint's field, and a condition means the same thing in every record plan of one execution. A guard is a list of alternatives, and each alternative is a list of conditions. A guard holds when every condition of at least one alternative has its expected result. `null` is the guard that always holds.
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, after: the new types, and the property that every step type and `Selection` gain
@@ -135,7 +135,7 @@ type Guard = ReadonlyArray<ReadonlyArray<Condition>> | null;
 },
 ```
 
-The runtime gains these lines. `substitute` returns a list here, as it does after change 5 of [positional-arguments.md](positional-arguments.md).
+The runtime gains these lines. `substitute` returns a list here, as it does after change 5 of [positional-arguments.md](../past/positional-arguments.md).
 
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, after
@@ -185,7 +185,7 @@ In the compiler, `ExecutionPlanStep` gains `guard: Guard`, and `PlanSelectionSet
 
 `expected` is a `bool`, and `AGENTS.md` asks that each one is raised. Its two cases are that the predicate must return `true`, for a selection in an `if` block, and that it must return `false`, for a selection in an `else` block. It is compared with the boolean that the predicate returns and has no other meaning. This is open question 3.
 
-A record plan key keeps its shape, the entity and the composed selection sets. One key covers every outcome of every predicate. The text that is hashed into the file name of a record plan writes the guard after the selection. It writes `?`, then the alternatives separated by `|`, the conditions of one alternative separated by `&`, and each condition as the predicate's name and its arguments in the form of section 5 of [positional-arguments.md](positional-arguments.md), with `!` before a condition whose expected result is `false`. The nested selection set of `friends` in the second example is `{Contact($0)?isByName($0)}`. The characters `?`, `|`, `&` and `!` occur nowhere else outside a quoted string, so two different keys have different texts. Sorting needs no rule of its own, because `Guard` and `Condition` derive `Ord`.
+A record plan key keeps its shape, the entity and the composed selection sets. One key covers every outcome of every predicate. The text that is hashed into the file name of a record plan writes the guard after the selection. It writes `?`, then the alternatives separated by `|`, the conditions of one alternative separated by `&`, and each condition as the predicate's name and its arguments in the form of section 5 of [positional-arguments.md](../past/positional-arguments.md), with `!` before a condition whose expected result is `false`. The nested selection set of `friends` in the second example is `{Contact($0)?isByName($0)}`. The characters `?`, `|`, `&` and `!` occur nowhere else outside a quoted string, so two different keys have different texts. Sorting needs no rule of its own, because `Guard` and `Condition` derive `Ord`.
 
 A predicate is called once for each guard that names it, on each record. The alternative is a table of conditions per execution, evaluated once. This doc holds the repeated call, because it adds no state to the runtime, and it requires that a predicate is a pure function of its arguments.
 
@@ -286,7 +286,7 @@ pub struct Condition {
 }
 ```
 
-`SelectionArguments` is the list of values that change 3 of [positional-arguments.md](positional-arguments.md) gives a selection. In a record plan key the arguments are composed. The three types derive what `ReaderSelection` derives today.
+`SelectionArguments` is the list of values that change 3 of [positional-arguments.md](../past/positional-arguments.md) gives a selection. In a record plan key the arguments are composed. The three types derive what `ReaderSelection` derives today.
 
 Under (b) the value of the map is a selection for each of the two results of one condition, at any depth of nesting, so the map's value becomes a tree of conditions with selections at the leaves. The steps do not change, because `name` and `email` are two steps under either option.
 
@@ -340,11 +340,11 @@ For the running example `data` is `{ readonly name: ... } | { readonly email: ..
 
 The type is as exact as the type guard. A guard that claims `by is ByName` and returns `true` for a `ByEmail` gives a type that the object does not have, as it would for any narrowing in the user's own code.
 
-This doc holds (b). The function's signature in the example depends on open question 2 of [positional-arguments.md](positional-arguments.md), and nothing else in this section does. This is open question 5.
+This doc holds (b). The function's signature in the example depends on open question 2 of [positional-arguments.md](../past/positional-arguments.md), and nothing else in this section does. This is open question 5.
 
 ## 5. The step key
 
-The step key of [positional-arguments.md](positional-arguments.md) (section 5) is the field and its composed arguments.
+The step key of [positional-arguments.md](../past/positional-arguments.md) (section 5) is the field and its composed arguments.
 
 - If the guard is part of the key, `name` under `isByName(by)` and `name` without a condition are two steps. When the predicate holds, the function of `User.name` is called twice on one record. A field that fetches sends two requests, and the two readers hold two values.
 - If the guard is not part of the key, the two selections are one step, and the guard of the step is the union of the alternatives of the two.
@@ -364,7 +364,7 @@ A selection that has a nested selection set can stand inside a condition, and a 
 
 ## 7. A field that selects itself, and `@disposable`
 
-A field can select itself under a condition through a field with `to`, as `field User.Tree(mode: Mode!) { name, if isExpanded(mode) { friends { Tree(mode) } } }`. The record plan key of `friends` reaches itself, as in [../past/recursive-record-plans.md](../past/recursive-record-plans.md), and the plan is finite. The condition has the same arguments on every record, so it holds on all of them or on none. The recursion still ends by data. A recursion that ends by a condition on a parameter needs an argument that changes at each level, and an argument is a variable or a literal. The one form that changes is a literal that wraps the variable, which is open question 5 of [positional-arguments.md](positional-arguments.md) and has no finite set of record plan keys.
+A field can select itself under a condition through a field with `to`, as `field User.Tree(mode: Mode!) { name, if isExpanded(mode) { friends { Tree(mode) } } }`. The record plan key of `friends` reaches itself, as in [../past/recursive-record-plans.md](../past/recursive-record-plans.md), and the plan is finite. The condition has the same arguments on every record, so it holds on all of them or on none. The recursion still ends by data. A recursion that ends by a condition on a parameter needs an argument that changes at each level, and an argument is a variable or a literal. The one form that changes is a literal that wraps the variable, which is open question 5 of [positional-arguments.md](../past/positional-arguments.md) and has no finite set of record plan keys.
 
 A field that selects itself on the same record stays an error when the selection is under a condition. The walk does not know the result of a predicate, and the steps of one record need one order.
 
@@ -434,7 +434,7 @@ The runtime changes in these ways.
 
 ## Changes in order
 
-Each item ships on its own. Items 1 and 2 need changes 1 to 3 of [positional-arguments.md](positional-arguments.md) for their syntax, and item 3 needs its change 5.
+Each item ships on its own. Items 1 and 2 need changes 1 to 3 of [positional-arguments.md](../past/positional-arguments.md) for their syntax, and item 3 needs its change 5.
 
 1. The parser reads `predicate` declarations and `if` blocks. The formatter, the semantic tokens, resolve, hover and go to definition follow, and the two transforms accept a `predicate` literal. The generated `iso.ts` has the overload of a predicate. Validation reports the errors of section 2 and counts the selections inside blocks when it reports two selections under one alias. The planner rejects a selection under a condition, as it rejects arguments today.
 2. `ReaderSelection` holds its conditions, and `param_type.ts` gives a selection under a condition an optional property.

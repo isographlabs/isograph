@@ -10,16 +10,17 @@ use isograph_parser::{
     SelectionSet, every_item,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
+use prelude::{DuplicateKey, Postfix, insert_if_unique, vacant_entry_if_unique};
 
 use crate::schema::{
     DefinitionsError, DuplicateSelectableError, LiteralContextOf, source_iso_literal_items,
     unique_definition,
 };
 use crate::validation::{
-    DuplicateAliasError, DuplicateDefinitionError, DuplicateObjectKeyError, SelectableKey,
-    UnknownSelectableError, UnparsedSelectionError,
+    DuplicateAliasError, DuplicateArgumentDefinition, DuplicateDefinitionError,
+    DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
+use crate::variable_type::{VariableType, variable_type};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,29 +80,108 @@ pub fn field_declaration_diagnostic(
 /// writes, or else its name. The names of the selections have not been checked
 /// against the schema.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet(pub BTreeMap<SelectionName, ReaderSelection>);
+pub struct ReaderSelectionSet<TVariable>(pub BTreeMap<SelectionName, ReaderSelection<TVariable>>);
 
 /// Two selection sets are compared pair by pair, alias first, and two
 /// selections are compared field by field, in the order in which the fields are
 /// declared here. A change of that order changes the order of the selection
 /// sets under a field with `to`, and so the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelection {
+pub struct ReaderSelection<TVariable> {
     pub name: SelectableName,
-    pub arguments: Vec<ArgumentValue>,
-    pub selection_set: Option<ReaderSelectionSet>,
+    pub arguments: Vec<ArgumentValue<TVariable>>,
+    pub selection_set: Option<ReaderSelectionSet<TVariable>>,
 }
 
 /// A value that a selection passes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ArgumentValue {
-    Variable(VariableName),
+pub enum ArgumentValue<TVariable> {
+    Variable(TVariable),
     String(StringLiteralValue),
     Integer(i64),
     Boolean(Boolean),
     Null,
-    Object(BTreeMap<ValueKeyName, ArgumentValue>),
-    List(Vec<ArgumentValue>),
+    Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
+    List(Vec<ArgumentValue<TVariable>>),
+}
+
+/// A position in the arguments of the entrypoint whose plan holds the
+/// variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PlanVariable(pub usize);
+
+/// One argument definition of a field, in the position of its declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArgumentDefinition {
+    pub name: VariableName,
+    pub type_: VariableType,
+}
+
+/// Returns the argument definitions of `field entity.selectable` in the
+/// order of the declaration. `Err` when the field is not defined exactly
+/// once, when a definition or its type did not parse, or when two
+/// definitions have one name.
+#[memo]
+pub fn field_argument_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: entity,
+        selectable_name: selectable,
+    };
+    let key = SelectableKey { entity, selectable };
+    let definitions = field_declaration(db, client, field)
+        .as_ref()
+        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
+        .declaration
+        .variable_definitions
+        .as_ref()
+        .map_or_else(
+            || Vec::new().wrap_ok(),
+            |list| every_item(list.item.0.reference()),
+        )
+        .map_err(|_| {
+            Diagnostic::new(
+                format!("An argument definition of `{key}` did not parse."),
+                None,
+            )
+        })?
+        .into_iter()
+        .map(|definition| {
+            let name = definition.item.name.item.0;
+            ArgumentDefinition {
+                name,
+                type_: variable_type(definition.item.type_.reference()).ok_or_else(|| {
+                    Diagnostic::new(
+                        format!("The type of the argument `{name}` of `{key}` did not parse."),
+                        None,
+                    )
+                })?,
+            }
+            .wrap_ok::<Diagnostic>()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    definitions
+        .iter()
+        .try_fold(BTreeMap::new(), |mut seen, definition| {
+            insert_if_unique(&mut seen, definition.name, ()).map_err(
+                |DuplicateKey(variable)| {
+                    Diagnostic::new(
+                        DuplicateArgumentDefinition {
+                            field: key,
+                            variable,
+                        }
+                        .to_string(),
+                        None,
+                    )
+                },
+            )?;
+            seen.wrap_ok::<Diagnostic>()
+        })?;
+    definitions.wrap_ok()
 }
 
 #[memo]
@@ -110,7 +190,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
     selectable: SelectableName,
-) -> DiagnosticResult<Option<ReaderSelectionSet>> {
+) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
     let field = EntityNameAndSelectableName {
         parent_entity_name: entity,
         selectable_name: selectable,
@@ -148,7 +228,7 @@ enum ReaderSelectionSetError {
 
 fn reader_selection_set(
     selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet, ReaderSelectionSetError> {
+) -> Result<ReaderSelectionSet<VariableName>, ReaderSelectionSetError> {
     selection_set
         .0
         .iter()
@@ -172,7 +252,9 @@ fn reader_selection_set(
         .map(ReaderSelectionSet)
 }
 
-fn reader_selection(selection: &Selection) -> Result<ReaderSelection, ReaderSelectionSetError> {
+fn reader_selection(
+    selection: &Selection,
+) -> Result<ReaderSelection<VariableName>, ReaderSelectionSetError> {
     ReaderSelection {
         name: selection.name.item.0.unchecked_conversion(),
         arguments: selection
@@ -195,7 +277,9 @@ fn reader_selection(selection: &Selection) -> Result<ReaderSelection, ReaderSele
     .wrap_ok()
 }
 
-fn argument_value(value: &NonConstantValue) -> Result<ArgumentValue, ReaderSelectionSetError> {
+fn argument_value(
+    value: &NonConstantValue,
+) -> Result<ArgumentValue<VariableName>, ReaderSelectionSetError> {
     match value {
         NonConstantValue::Variable(variable) => ArgumentValue::Variable(variable.0),
         NonConstantValue::String(string) => ArgumentValue::String(string.0),
@@ -216,7 +300,7 @@ fn argument_value(value: &NonConstantValue) -> Result<ArgumentValue, ReaderSelec
 
 fn object_entries(
     object: &ObjectLiteral,
-) -> Result<BTreeMap<ValueKeyName, ArgumentValue>, ReaderSelectionSetError> {
+) -> Result<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>, ReaderSelectionSetError> {
     every_item(object.0.reference())
         .map_err(|_| ReaderSelectionSetError::Unparsed)?
         .into_iter()
@@ -232,16 +316,20 @@ fn object_entries(
 mod tests {
     use std::collections::BTreeMap;
 
-    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+    use common_lang_types::{
+        Diagnostic, DiagnosticResult, EntityName, SelectableName, VariableName,
+    };
     use intern::Lookup;
     use intern::string_key::Intern;
     use prelude::Postfix;
 
     use super::{
-        ArgumentValue, ReaderSelection, ReaderSelectionSet, selectable_reader_selection_set,
+        ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionSet,
+        field_argument_definitions, selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile};
     use crate::validation::SelectableKey;
+    use crate::variable_type::{NonNullVariableType, VariableType};
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
     const CLIENT: ClientId = ClientId(1);
@@ -272,8 +360,41 @@ mod tests {
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
-    ) -> DiagnosticResult<Option<ReaderSelectionSet>> {
+    ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
         selectable_reader_selection_set(db, CLIENT, field.entity, field.selectable).clone()
+    }
+
+    fn argument_definitions_of(sources: &str) -> DiagnosticResult<Vec<ArgumentDefinition>> {
+        let db = db_with(&[("src/a.ts", sources)]);
+        let field = key("Query", "a");
+        field_argument_definitions(db.reference(), CLIENT, field.entity, field.selectable).clone()
+    }
+
+    #[test]
+    fn the_argument_definitions_of_a_field_are_in_the_order_of_its_declaration() {
+        let named = |name: &str| NonNullVariableType::Named(name.intern().to());
+        assert_eq!(
+            argument_definitions_of("iso(`field Query.a(size: Int!, ids: [ID!])`)"),
+            vec![
+                ArgumentDefinition {
+                    name: "size".intern().to(),
+                    type_: VariableType::NonNull(named("Int")),
+                },
+                ArgumentDefinition {
+                    name: "ids".intern().to(),
+                    type_: VariableType::Nullable(NonNullVariableType::List(
+                        VariableType::NonNull(named("ID")).boxed()
+                    )),
+                },
+            ]
+            .wrap_ok()
+        );
+        assert_eq!(argument_definitions_of("iso(`field Query.a`)"), Ok(vec![]));
+        assert_eq!(
+            argument_definitions_of("iso(`field Query.a(size: Int!, size: ID!)`)"),
+            Diagnostic::new("`Query.a` declares `size` more than once.".to_owned(), None)
+                .wrap_err()
+        );
     }
 
     #[test]
@@ -381,7 +502,7 @@ mod tests {
 
     /// Returns the arguments of the one selection of `field Query.A`, whose
     /// selection set is `selection_set`.
-    fn arguments_of(selection_set: &str) -> DiagnosticResult<Vec<ArgumentValue>> {
+    fn arguments_of(selection_set: &str) -> DiagnosticResult<Vec<ArgumentValue<VariableName>>> {
         let sources = format!("iso(`field Query.A {selection_set}`)");
         let db = db_with(&[("src/a.ts", sources.as_str())]);
         declaration_selection_set_of(db.reference(), key("Query", "A")).map(|selection_set| {

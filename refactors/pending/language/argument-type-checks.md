@@ -18,7 +18,7 @@ Expected input of type String, found an integer literal.
 Mismatched type. Received by, with type ByName | ByEmail, expected ByName. ByName does not accept ByEmail.
 ```
 
-The types are written in the syntax of [iso-type-annotations.md](iso-type-annotations.md). The examples write parameters and arguments without `$` and in position, as [positional-arguments.md](../positional-arguments.md) decides. The snippets marked "from" are the code at `942c79c21`, where a parameter is `$size` and an argument is `size: $size`.
+The types are written in the syntax of [iso-type-annotations.md](iso-type-annotations.md). The examples write parameters and arguments without `$` and in position, as [positional-arguments.md](../../past/positional-arguments.md) decides. The snippets marked "from" are the code at `942c79c21`, where a parameter is `$size` and an argument is `size: $size`.
 
 ## Decided by the owner
 

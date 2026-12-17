@@ -5,21 +5,31 @@ import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 
 // The page of the Mount Rushmore view: the four presidents carved on the
-// mountain.
+// mountain, from left to right.
 //
-// The page is a field on Query, the root, so its entrypoint takes no number.
-// `mountRushmore` leads to several records. `Card` is constructed once on
-// each of them, and `data.mountRushmore` is a list with one promise per
-// president. Each is read inside a boundary of its own, so a face appears
-// when its own request is answered.
+// The page declares no argument, so its entrypoint takes the record only. It
+// selects `president` four times, each time with a constant and under an
+// alias. Each selection is a step of its own and sends its own request. Each
+// face is read inside a boundary of its own, so a face appears when its own
+// request is answered.
 export const MountRushmorePage = iso(`
   field Query.MountRushmorePage {
-    mountRushmore {
+    washington: president(1) {
+      Card
+    }
+    jefferson: president(3) {
+      Card
+    }
+    roosevelt: president(26) {
+      Card
+    }
+    lincoln: president(16) {
       Card
     }
   }
 `)(({ data }) => {
   log('creating', 'Query.MountRushmorePage');
+  const faces = [data.washington, data.jefferson, data.roosevelt, data.lincoln];
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="mountain-page">
@@ -31,7 +41,7 @@ export const MountRushmorePage = iso(`
         <div className="mountain">
           <Mountain />
           <ol className="faces">
-            {data.mountRushmore.map((face, index) => (
+            {faces.map((face, index) => (
               <li key={index} className="face">
                 <Suspense
                   fallback={

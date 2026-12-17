@@ -316,9 +316,6 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
 ];
 
-/** The numbers of the presidents on Mount Rushmore, from left to right. */
-const mountRushmore: ReadonlyArray<number> = [1, 3, 26, 16];
-
 const presidentWithNumber = (number: number): FakePresident | null =>
   presidents.find((president) => president.number === number) ?? null;
 
@@ -341,13 +338,6 @@ const routes: ReadonlyArray<Route> = [
   {
     pattern: /^\/presidents\/(\d+)\/successor$/,
     answer: (number) => presidentWithNumber(number + 1),
-  },
-  {
-    pattern: /^\/mount-rushmore\/(\d+)$/,
-    answer: (face) => {
-      const number = mountRushmore[face - 1];
-      return number == null ? null : presidentWithNumber(number);
-    },
   },
 ];
 

@@ -10,13 +10,14 @@ import { PendingStepper } from '../components/Stepper';
 // The page of the Gallery view: one president on show, between the president
 // before and the president after.
 //
-// The page is a field on Presidency, so its entrypoint takes the number of a
-// presidency. `president` leads from that number to the president's record,
-// and the selections under it are made on that record. The page selects its
+// The page declares the argument `number`, so its entrypoint takes the number
+// of the president on show after the record. `president(number)` passes that
+// number on to the field that leads to the president's record, and the
+// selections under it are made on that record. The page selects its
 // components by name. What each of them needs is written in its own file.
 export const GalleryPage = iso(`
-  field Presidency.GalleryPage {
-    president {
+  field Query.GalleryPage(number: Int!) {
+    president(number) {
       TabTitle
       Portrait
       Nameplate
@@ -30,7 +31,7 @@ export const GalleryPage = iso(`
     }
   }
 `)(({ data }) => {
-  log('creating', 'Presidency.GalleryPage');
+  log('creating', 'Query.GalleryPage');
   function Gallery({ onSelect }: SelectProps) {
     const president = readPromise(data.president);
     if (president == null) {
@@ -50,7 +51,7 @@ export const GalleryPage = iso(`
           }
           picture={
             <Frame>
-              <president.Portrait />
+              <president.Portrait width={272} />
             </Frame>
           }
           plate={<president.Nameplate />}

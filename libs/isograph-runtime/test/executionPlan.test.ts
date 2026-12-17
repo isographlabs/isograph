@@ -170,8 +170,7 @@ const list =
 
 /**
  * A field declared with `to` that points to a list of records, each of which
- * arrives later, as the construction demo's `mountRushmore` does. A
- * reader without a selection set gets the list's length.
+ * arrives later. A reader without a selection set gets the list's length.
  */
 const listOfPromised =
   <R>(name: string, records: ReadonlyArray<Promise<R>>) =>

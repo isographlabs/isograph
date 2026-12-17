@@ -11,9 +11,10 @@ use crate::TypeScriptLiteralContext;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, ENTRYPOINT, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE,
-    ITEM_CLEANUP_PAIR, OUTPUT_TYPE, PARAM_TYPE, RESOLVER, RUNTIME, RecordPlanFile, artifact_module,
-    constructed_field_name, entity_alias, entrypoint_import_name, output_type_name,
-    param_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
+    ITEM_CLEANUP_PAIR, OUTPUT_TYPE, PARAM_TYPE, PARAMETERS_TYPE, RESOLVER, RUNTIME, RecordPlanFile,
+    artifact_module, constructed_field_name, entity_alias, entrypoint_import_name,
+    output_type_name, param_type_name, parameters_type_name, record_plan_alias,
+    record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -34,6 +35,7 @@ enum ImportedName {
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
     ParamType(SelectableKey),
+    ParametersType(SelectableKey),
     ExecutionPlan(SelectableKey),
     Entrypoint(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
@@ -107,6 +109,12 @@ impl ModuleImports {
     pub(crate) fn param_type(&mut self, field: SelectableKey) -> TypeScriptType {
         self.0.insert(ImportedName::ParamType(field));
         TypeScriptType::reference(param_type_name(field).as_str())
+    }
+
+    /// The type that the `parameters_type.ts` of `field` exports.
+    pub(crate) fn parameters_type(&mut self, field: SelectableKey) -> TypeScriptType {
+        self.0.insert(ImportedName::ParametersType(field));
+        TypeScriptType::reference(parameters_type_name(field).as_str())
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
@@ -327,6 +335,10 @@ where
         ImportedName::ParamType(key) => named_type(
             artifact(key, PARAM_TYPE),
             ImportSpecifier::plain(param_type_name(key).as_str()),
+        ),
+        ImportedName::ParametersType(key) => named_type(
+            artifact(key, PARAMETERS_TYPE),
+            ImportSpecifier::plain(parameters_type_name(key).as_str()),
         ),
         ImportedName::ExecutionPlan(key) => ImportedBinding {
             from: artifact(key, EXECUTION_PLAN_FILE),

@@ -11,7 +11,7 @@ A claim about React or about React Router carries a link when the documentation 
 - An execution is one call of an entrypoint's generated function. The call constructs the entrypoint's field on a record and returns `[value, cleanup]`.
 - The value is what the entrypoint's field returns. The framework does not inspect it. In the construction demo the value of every entrypoint is a React component.
 - The cleanup destroys the execution. It calls the cleanup of every field that the execution constructed.
-- The parameters of an entrypoint are the record of the field's entity and then the field's arguments in declared order ([positional-arguments.md](positional-arguments.md) section 6). An entrypoint on a field without arguments has one parameter, the record.
+- The parameters of an entrypoint are the record of the field's entity and then the field's arguments in declared order ([positional-arguments.md](../past/positional-arguments.md) section 6). An entrypoint on a field without arguments has one parameter, the record.
 - A list is an entrypoint function followed by the parameters of one call of it. Section 4 defines when two lists are equal.
 
 ## Today
@@ -50,7 +50,7 @@ Three properties of that code are the reason for this doc.
 
 `@isograph/disposable-types` exports `ParentCache` and `CacheItem` (`libs/isograph-disposable-types/src/index.ts:30-31`). Nothing in i2 reads them.
 
-No field in the repository declares an argument yet. [positional-arguments/06-plan-arguments.md](positional-arguments/06-plan-arguments.md) gives the generated function its final shape, `(record, ...parameters)`, in which `parameters` has the field's tuple type. That doc plans to turn the demo's pages into fields that take the president's number as an argument, so that the demo calls `loadGalleryPage(null, number)`. This doc is written against the demo as it is now, in which the number is the record of a `Presidency`. The hooks take the generated function of either shape without a change (section 8).
+No field in the repository declares an argument yet. [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) gives the generated function its final shape, `(record, ...parameters)`, in which `parameters` has the field's tuple type. That doc plans to turn the demo's pages into fields that take the president's number as an argument, so that the demo calls `loadGalleryPage(null, number)`. This doc is written against the demo as it is now, in which the number is the record of a `Presidency`. The hooks take the generated function of either shape without a change (section 8).
 
 ## What the application writes
 
@@ -93,7 +93,7 @@ export function MountRushmoreRoute({ selected, onSelect }: PageProps) {
 
 The two components above compile against the demo's generated files as they are today. The demo's own `App` keeps its table of one function per view and passes a function of that table to the hook (section "The demo").
 
-The snippets from here to the heading "From a route" compile against stand-ins for generated files that the compiler does not write yet, because no field in the repository declares an argument. A stand-in entrypoint has the type that [positional-arguments/06-plan-arguments.md](positional-arguments/06-plan-arguments.md) states: the record, then a rest parameter with the field's tuple type.
+The snippets from here to the heading "From a route" compile against stand-ins for generated files that the compiler does not write yet, because no field in the repository declares an argument. A stand-in entrypoint has the type that [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) states: the record, then a rest parameter with the field's tuple type.
 
 The field `Query.GalleryPage(number: Int!)` declares one argument. The argument follows the record.
 
@@ -458,7 +458,7 @@ These are the consequences.
 - Two components share an execution only while the `ParentCache` holds it. The cache holds an execution from the render that executed until the last temporary retain is replaced at a commit or expires. Two components that render with equal lists in one pass get one execution, and a component that mounts after the first one committed gets a second execution (tested). Upstream has the same property. An application that needs one execution for two components calls the hook in their common parent and passes the value down. This is open question 12.
 - Each distinct list of primitive values keeps one node in the environment's map for the environment's lifetime. The node holds an empty `ParentCache` after the cleanup. A node that is reached through an object or a function is held weakly and is collected with that object. Upstream also keeps one `ParentCache` per key and never removes it (`../isograph/libs/isograph-react/src/core/cache.ts:42-46`). `ParentCache` has no notification that it became empty (`libs/isograph-disposable-types/src/ParentCache.ts:28-29`).
 
-[runtime/parameters.md](runtime/parameters.md) P5 plans a `context` input of a field. [positional-arguments.md](positional-arguments.md) section 6 neither adds it nor reserves a place for it. If `context` becomes a parameter of the generated function, `useLazyReference` passes it through and compares it like every other position, so the application passes the same context object on every render, and the signature of the hook does not change. `IsographEnvironment` is not that context.
+[runtime/parameters.md](runtime/parameters.md) P5 plans a `context` input of a field. [positional-arguments.md](../past/positional-arguments.md) section 6 neither adds it nor reserves a place for it. If `context` becomes a parameter of the generated function, `useLazyReference` passes it through and compares it like every other position, so the application passes the same context object on every render, and the signature of the hook does not change. `IsographEnvironment` is not that context.
 
 ## 5. The lazy form and the imperative form
 
@@ -541,7 +541,7 @@ The five hooks are ported into the workspace. The alternative is a dependency on
 
 Upstream carries four type parameters through `IsographEntrypoint` (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:19-30`) and extracts the variables type with `ExtractParameters<TReadFromStore>`.
 
-In i2 the entrypoint is a function, and its type states everything. Today that type is `(record: typeof Presidency__entity) => ItemCleanupPair<Presidency__GalleryPage__output_type>` (`demos/construction/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts:7-10`). [positional-arguments/06-plan-arguments.md](positional-arguments/06-plan-arguments.md) adds a rest parameter with the field's tuple type.
+In i2 the entrypoint is a function, and its type states everything. Today that type is `(record: typeof Presidency__entity) => ItemCleanupPair<Presidency__GalleryPage__output_type>` (`demos/construction/src/__isograph/Presidency/fields/GalleryPage/entrypoint.ts:7-10`). [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) adds a rest parameter with the field's tuple type.
 
 ```ts
 // from src/__isograph/Query/fields/ProfilePage/entrypoint.ts, the example of positional-arguments/06-plan-arguments.md
@@ -572,7 +572,7 @@ This design changes no generated file and neither transform. The hooks and `load
 
 The hooks and `loadEntrypoint` accept every function that returns an `ItemCleanupPair`. No type marks a generated entrypoint, and nothing checks at run time that the function is one. The demo's `App` passes a function of its own table, which calls a generated entrypoint (section "The demo").
 
-When [positional-arguments/06-plan-arguments.md](positional-arguments/06-plan-arguments.md) lands, the generated function gains parameters, and the hooks type them without a change.
+When [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) lands, the generated function gains parameters, and the hooks type them without a change.
 
 ## 10. Components as values, and remount
 
@@ -1037,7 +1037,7 @@ The list covers every export of `../isograph/libs/isograph-react/src/index.ts:1-
 
 ## The demo
 
-The before snippets are the demo at `e9b4eec78`, which has no router and no field with an argument. Two other pieces of work change the same files: [positional-arguments/06-plan-arguments.md](positional-arguments/06-plan-arguments.md) turns the president's number into an argument, and the demo's router, which is separate work, moves `showing` into the URL. Neither changes what this section does. After them the hook call is the one of section "From a route".
+The before snippets are the demo at `e9b4eec78`, which has no router and no field with an argument. Two other pieces of work change the same files: [positional-arguments/06-plan-arguments.md](../past/positional-arguments/06-plan-arguments.md) turns the president's number into an argument, and the demo's router, which is separate work, moves `showing` into the URL. Neither changes what this section does. After them the hook call is the one of section "From a route".
 
 This is `demos/construction/src/main.tsx` before the change.
 

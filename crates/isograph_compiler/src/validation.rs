@@ -83,6 +83,14 @@ pub struct TooManyFieldArguments {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("Wrong number of arguments: `{field}` takes {declared}, and a selection passes {passed}.")]
+pub struct ArgumentCountError {
+    pub field: SelectableKey,
+    pub declared: usize,
+    pub passed: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Entity `{0}` is not defined.")]
 pub struct UnknownEntityError(pub EntityName);
 

@@ -524,6 +524,138 @@ fn an_entrypoint_passes_an_empty_list_of_variables() {
     );
 }
 
+const ARGUMENTS: &str = "
+    export const Query = iso(`entity Query`)<null>();
+    export const User = iso(`entity User`)<null>();
+    export const Int = iso(`entity Int`)<number>();
+    export const a = iso(`field Query.a(ids: [Int!], size: Int!)`)(() => null);
+    export const c = iso(`field Query.c(id: Int!) to User`)(() => null);
+    export const plain = iso(`field Query.plain`)(() => null);
+";
+
+#[test]
+fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
+    let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
+    let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
+    assert!(
+        without_whitespace(parameters).contains(
+            "exporttypeQuery__a__parameters=readonly[ids:ReadonlyArray<typeofInt__entity>|null,size:typeofInt__entity"
+        ),
+        "{parameters}"
+    );
+    assert!(
+        artifacts
+            .iter()
+            .all(|(path, _)| path.as_str() != "Query/fields/plain/parameters_type.ts")
+    );
+}
+
+#[test]
+fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
+    let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
+    let param_type = text_at(artifacts.as_slice(), "Query/fields/a/param_type.ts");
+    assert!(
+        without_whitespace(param_type).contains("readonlyparameters:Query__a__parameters;"),
+        "{param_type}"
+    );
+}
+
+fn plan_of_page(page: &str) -> String {
+    let source = format!(
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Int = iso(`entity Int`)<number>();
+            export const a = iso(`field Query.a(value: Int!)`)(() => null);
+            export const Page = iso(`{page}`)(() => null);
+            iso(`entrypoint Query.Page`);
+        "
+    );
+    let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
+    without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Query/fields/Page/execution_plan.ts",
+    ))
+}
+
+#[test]
+fn a_step_prints_each_kind_of_argument_value() {
+    let plan = plan_of_page(
+        "field Query.Page(x: Int!) { a({ b: true, f: false, i: 1, l: [x], n: null, s: \"text\" }) }",
+    );
+    for expected in [
+        "args:[{kind:'Object',value:[['b',{kind:'Literal',value:true",
+        "['f',{kind:'Literal',value:false",
+        "['i',{kind:'Literal',value:1",
+        "['l',{kind:'List',value:[{kind:'Variable',index:0",
+        "['n',{kind:'Literal',value:null",
+        "['s',{kind:'String',value:'text'",
+    ] {
+        assert!(plan.contains(expected), "{expected}\n{plan}");
+    }
+}
+
+#[test]
+fn a_negative_integer_argument_is_printed_with_its_sign() {
+    let plan = plan_of_page("field Query.Page { a(-7) }");
+    assert!(plan.contains("args:[{kind:'Literal',value:-7"), "{plan}");
+}
+
+#[test]
+fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Int = iso(`entity Int`)<number>();
+            export const a = iso(`field Query.a(size: Int!)`)(() => null);
+            iso(`entrypoint Query.a`);
+        ",
+    )]);
+    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/a/entrypoint.ts");
+    assert!(
+        without_whitespace(entrypoint).contains(
+            "(record:typeofQuery__entity,...parameters:Query__a__parameters)=>executeEntrypoint(executionPlan(),parameters,record)"
+        ),
+        "{entrypoint}"
+    );
+}
+
+#[test]
+fn an_argument_named_as_a_reserved_word_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const Int = iso(`entity Int`)<number>();
+            export const a = iso(`field Query.a(class: Int!)`)(() => null);
+        ",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "`Query.a` declares an argument named `class`, which is a reserved word of TypeScript and cannot label an element of the tuple type of the field's arguments."
+    );
+}
+
+#[test]
+fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_files() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Query = iso(`entity Query`)<null>();
+            export const User = iso(`entity User`)<null>();
+            export const Int = iso(`entity Int`)<number>();
+            export const user = iso(`field Query.user to User`)(() => null);
+            export const name = iso(`field User.name(length: Int!)`)(() => null);
+            export const A = iso(`field Query.A { user { name(1) } }`)(() => null);
+            export const B = iso(`field Query.B { user { name(2) } }`)(() => null);
+            iso(`entrypoint Query.A`);
+            iso(`entrypoint Query.B`);
+        ",
+    )]);
+    let record_plans = record_plan_paths(artifacts.as_slice());
+    assert_eq!(record_plans.len(), 2, "{record_plans:?}");
+}
+
 #[test]
 fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
     let db = project(&[(

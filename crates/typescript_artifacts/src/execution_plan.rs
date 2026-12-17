@@ -1,11 +1,12 @@
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan, PlanSelectionSet, RecordPlanKey,
-    SelectableDeclarationDirectiveSet, SelectableKey, ToStep, entrypoint_execution_plan,
-    nested_record_plan,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
+    ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan, PlanSelectionSet, PlanVariable,
+    RecordPlanKey, SelectableDeclarationDirectiveSet, SelectableKey, ToStep,
+    entrypoint_execution_plan, nested_record_plan,
 };
+use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -119,6 +120,7 @@ fn lazy_default_export(
         TypeScriptItem::ExportDefault(Expression::Arrow(
             ArrowFunction {
                 params: Vec::new(),
+                rest: None,
                 return_type: type_.wrap_some(),
                 body: Expression::NullishAssign(
                     NullishAssign {
@@ -169,7 +171,15 @@ fn step_expression<TProfile: CompilationProfile>(
     let common = [
         property("kind", Expression::String(kind.to_owned())),
         property("field", field),
-        property("args", Expression::Array(Vec::new())),
+        property(
+            "args",
+            Expression::Array(
+                step.arguments
+                    .iter()
+                    .map(argument_value_expression)
+                    .collect::<Vec<_>>(),
+            ),
+        ),
         property(
             "data",
             step.data.as_ref().map_or(Expression::Null, |data| {
@@ -182,6 +192,70 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::To(to) => to_properties(db, to, imports).wrap_some(),
     };
     Expression::Object(common.into_iter().chain(to.into_iter().flatten()).collect())
+}
+
+/// `{ kind: 'Literal', value: 48 }`, `{ kind: 'String', value: 'abc' }`,
+/// `{ kind: 'Variable', index: 0 }`,
+/// `{ kind: 'Object', value: [['first', ...]] }` or
+/// `{ kind: 'List', value: [...] }`.
+fn argument_value_expression(value: &ArgumentValue<PlanVariable>) -> Expression {
+    let tagged = |kind: &str, name: &str, value: Expression| {
+        Expression::Object(vec![
+            property("kind", Expression::String(kind.to_owned())),
+            property(name, value),
+        ])
+    };
+    match value {
+        ArgumentValue::Variable(variable) => {
+            tagged("Variable", "index", Expression::Number(variable.0))
+        }
+        ArgumentValue::String(string) => tagged(
+            "String",
+            "value",
+            Expression::String(string.lookup().to_owned()),
+        ),
+        ArgumentValue::Integer(integer) => tagged(
+            "Literal",
+            "value",
+            Expression::Integer(integer.dereference()),
+        ),
+        ArgumentValue::Boolean(Boolean::True) => tagged(
+            "Literal",
+            "value",
+            Expression::Boolean(BooleanLiteral::True),
+        ),
+        ArgumentValue::Boolean(Boolean::False) => tagged(
+            "Literal",
+            "value",
+            Expression::Boolean(BooleanLiteral::False),
+        ),
+        ArgumentValue::Null => tagged("Literal", "value", Expression::Null),
+        ArgumentValue::Object(entries) => tagged(
+            "Object",
+            "value",
+            Expression::Array(
+                entries
+                    .iter()
+                    .map(|(key, entry)| {
+                        Expression::Array(vec![
+                            Expression::String(key.lookup().to_owned()),
+                            argument_value_expression(entry),
+                        ])
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        ),
+        ArgumentValue::List(items) => tagged(
+            "List",
+            "value",
+            Expression::Array(
+                items
+                    .iter()
+                    .map(argument_value_expression)
+                    .collect::<Vec<_>>(),
+            ),
+        ),
+    }
 }
 
 fn property(name: &str, value: Expression) -> ObjectProperty {

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, selectable_kind,
+    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_definitions, selectable_kind,
     selectable_reader_selection_set, selection_set_target,
 };
 use pico_macros::memo;
@@ -52,12 +52,20 @@ where
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
     };
+    let parameters_type = if field_argument_definitions(db, client, field.entity, field.selectable)
+        .clone_err()?
+        .is_empty()
+    {
+        TypeScriptType::Tuple(Vec::new())
+    } else {
+        imports.parameters_type(field)
+    };
     let self_type = imports.entity_type(field.entity);
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: param_type_name(field),
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type),
-            property("parameters", TypeScriptType::EmptyTuple),
+            property("parameters", parameters_type),
             property("self", self_type),
         ])),
     })
@@ -75,7 +83,7 @@ fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: EntityName,
-    selection_set: &ReaderSelectionSet,
+    selection_set: &ReaderSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     if selection_set.0.is_empty() {
@@ -115,7 +123,7 @@ fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: EntityName,
-    selection: &ReaderSelection,
+    selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     let field = SelectableKey {

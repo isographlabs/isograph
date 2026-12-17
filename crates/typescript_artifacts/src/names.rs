@@ -4,7 +4,8 @@
 use common_lang_types::EntityName;
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, CompilationProfile, IsographDb, ReaderSelectionSet, RecordPlanKey, SelectableKey,
+    ArgumentValue, CompilationProfile, IsographDb, PlanVariable, ReaderSelectionSet, RecordPlanKey,
+    SelectableKey,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -20,12 +21,17 @@ pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
 pub(crate) const PARAM_TYPE: &str = "param_type";
+pub(crate) const PARAMETERS_TYPE: &str = "parameters_type";
 pub(crate) const OUTPUT_TYPE: &str = "output_type";
 pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
 pub(crate) const ENTRYPOINT: &str = "entrypoint";
 
 pub(crate) fn param_type_name(key: SelectableKey) -> String {
     format!("{}__{}__param", key.entity, key.selectable)
+}
+
+pub(crate) fn parameters_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__parameters", key.entity, key.selectable)
 }
 
 pub(crate) fn output_type_name(key: SelectableKey) -> String {
@@ -95,10 +101,10 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-/// Appends `selection_set` as `{email friend:bestFriend(10 $after){name}}`:
+/// Appends `selection_set` as `{email friend:bestFriend(10 $0){name}}`:
 /// an alias only when it differs from the name, and the values of the arguments
 /// only when there are any.
-fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet) {
+fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet<PlanVariable>) {
     text.push('{');
     selection_set
         .0
@@ -139,14 +145,14 @@ fn push_separated<T>(
     });
 }
 
-/// Appends `value` as `48`, `"abc"`, `true`, `null`, `$size`,
+/// Appends `value` as `48`, `"abc"`, `true`, `null`, `$0`,
 /// `{after:null first:10}` or `[1 2]`. A string is quoted and escaped, so no
 /// two values have one text.
-fn push_argument_value_text(text: &mut String, value: &ArgumentValue) {
+fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariable>) {
     match value {
-        ArgumentValue::Variable(name) => {
+        ArgumentValue::Variable(variable) => {
             text.push('$');
-            text.push_str(name.lookup());
+            text.push_str(variable.0.to_string().as_str());
         }
         ArgumentValue::String(string) => {
             text.push('"');

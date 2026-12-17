@@ -28,11 +28,13 @@ pub use directive_set::{
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
-    NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex, declared_field,
-    entrypoint_execution_plan, nested_record_plan, record_plan_keys,
+    GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, ToStep, ValueIndex,
+    composed_selection_set, declared_field, entrypoint_arguments, entrypoint_execution_plan,
+    growing_argument_check, nested_record_plan, record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentValue, FieldDeclaration, ReaderSelection, ReaderSelectionSet, field_declaration,
+    ArgumentDefinition, ArgumentValue, FieldDeclaration, PlanVariable, ReaderSelection,
+    ReaderSelectionSet, field_argument_definitions, field_declaration,
     field_declaration_diagnostic, selectable_reader_selection_set,
 };
 pub use file_span::{

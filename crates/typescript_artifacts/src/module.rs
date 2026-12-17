@@ -109,8 +109,15 @@ pub(crate) enum TypeScriptType {
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
     IndexedAccess(Box<IndexedAccess>),
-    /// `readonly []`
-    EmptyTuple,
+    /// `readonly [<label>: <type>, ...]`. The members are in the order of
+    /// the argument definitions, which is data.
+    Tuple(Vec<TupleMember>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TupleMember {
+    pub label: String,
+    pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +154,8 @@ pub(crate) enum Expression {
     Identifier(String),
     String(String),
     Number(usize),
+    /// A decimal integer, with `-` before a negative one.
+    Integer(i64),
     Boolean(BooleanLiteral),
     Null,
     Array(Vec<Expression>),
@@ -157,7 +166,7 @@ pub(crate) enum Expression {
     As(Box<AsExpression>),
     /// `<callee>(<args>)`
     Call(Box<CallExpression>),
-    /// `(<params>): <return_type> => <body>`
+    /// `(<params>, ...<rest>): <return_type> => <body>`
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
     NullishAssign(Box<NullishAssign>),
@@ -190,6 +199,8 @@ pub(crate) struct CallExpression {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArrowFunction {
     pub params: Vec<TypedName>,
+    /// `...<name>: <type>` after `params`.
+    pub rest: Option<TypedName>,
     pub return_type: Option<TypeScriptType>,
     pub body: Expression,
 }
