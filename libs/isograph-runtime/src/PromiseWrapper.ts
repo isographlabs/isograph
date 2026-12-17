@@ -10,14 +10,21 @@ export type Result<T, E> =
       readonly error: E;
     };
 
-/** `result` is null until `promise` settles. */
+/**
+ * When `result` is non-null, `promise` settles with it. When a callback that is
+ * attached to `promise` after the wrapper exists runs, `result` is non-null.
+ */
 export type PromiseWrapper<T, E = unknown> = {
   readonly promise: Promise<T>;
+  readonly result: Result<T, E> | null;
+};
+
+type MutablePromiseWrapper<T, E> = PromiseWrapper<T, E> & {
   result: Result<T, E> | null;
 };
 
 export interface PromiseWrapperOk<T, E = unknown> extends PromiseWrapper<T, E> {
-  result: {
+  readonly result: {
     readonly kind: 'Ok';
     readonly value: T;
   };
@@ -26,14 +33,23 @@ export interface PromiseWrapperOk<T, E = unknown> extends PromiseWrapper<T, E> {
 export function wrapPromise<T>(
   promise: Promise<T>,
 ): PromiseWrapper<T, unknown> {
-  const wrapper: PromiseWrapper<T, unknown> = { promise, result: null };
-  promise
-    .then((v) => {
-      wrapper.result = { kind: 'Ok', value: v };
-    })
-    .catch((e: unknown) => {
-      wrapper.result = { kind: 'Err', error: e };
-    });
+  return wrapPromiseWithResult(promise, null);
+}
+
+/** A wrapper that holds `result` until `promise` settles. */
+function wrapPromiseWithResult<T>(
+  promise: Promise<T>,
+  result: Result<T, unknown> | null,
+): PromiseWrapper<T, unknown> {
+  const wrapper: MutablePromiseWrapper<T, unknown> = { promise, result };
+  promise.then(
+    (value) => {
+      wrapper.result = { kind: 'Ok', value };
+    },
+    (error: unknown) => {
+      wrapper.result = { kind: 'Err', error };
+    },
+  );
   return wrapper;
 }
 
@@ -50,11 +66,10 @@ export function wrapResolvedValue<T>(value: T): PromiseWrapperOk<T, never> {
 export function readPromise<T, E>(p: PromiseWrapper<T, E>): T {
   const { result } = p;
   if (result != null) {
-    const resultKind = result;
-    if (resultKind.kind === 'Ok') {
-      return resultKind.value;
+    if (result.kind === 'Ok') {
+      return result.value;
     } else {
-      throw resultKind.error;
+      throw result.error;
     }
   }
 
@@ -80,6 +95,27 @@ export function getPromiseState<T, E>(
   };
 }
 
+/**
+ * A wrapper that settles as `wrapper` does, with `f` of its value. A wrapper
+ * that already resolved maps to a resolved wrapper, so reading it does not
+ * suspend. A wrapper that already rejected maps to a wrapper that holds the
+ * same error.
+ */
+export function mapPromiseWrapper<T, U>(
+  wrapper: PromiseWrapper<T>,
+  f: (value: T) => U,
+): PromiseWrapper<U> {
+  const state = getPromiseState(wrapper);
+  switch (state.kind) {
+    case 'Ok':
+      return wrapResolvedValue(f(state.value));
+    case 'Err':
+      return wrapPromiseWithResult(wrapper.promise.then(f), state);
+    case 'Pending':
+      return wrapPromise(state.promise.then(f));
+  }
+}
+
 type TransposeStatus =
   | { readonly kind: 'Waiting' }
   | { readonly kind: 'Arrived'; readonly cleanup: CleanupFn }
@@ -97,33 +133,22 @@ type TransposeStatus =
 export function transpose<T>(
   wrapper: PromiseWrapper<ItemCleanupPair<T>, unknown>,
 ): ItemCleanupPair<PromiseWrapper<T, unknown>> {
-  let status: TransposeStatus =
-    wrapper.result != null && wrapper.result.kind === 'Ok'
-      ? { kind: 'Arrived', cleanup: wrapper.result.value[1] }
-      : { kind: 'Waiting' };
-  const transposed = wrapPromise<T>(
-    wrapper.promise.then(([item, cleanup]) => {
-      switch (status.kind) {
-        case 'Waiting':
-          status = { kind: 'Arrived', cleanup };
-          break;
-        case 'ClearedBeforeArrival':
-          status = { kind: 'Cleared' };
-          cleanup();
-          break;
-        case 'Arrived':
-        case 'Cleared':
-          break;
-      }
-      return item;
-    }),
-  );
-  if (wrapper.result != null) {
-    transposed.result =
-      wrapper.result.kind === 'Ok'
-        ? { kind: 'Ok', value: wrapper.result.value[0] }
-        : { kind: 'Err', error: wrapper.result.error };
-  }
+  let status: TransposeStatus = { kind: 'Waiting' };
+  const transposed = mapPromiseWrapper(wrapper, ([item, cleanup]) => {
+    switch (status.kind) {
+      case 'Waiting':
+        status = { kind: 'Arrived', cleanup };
+        break;
+      case 'ClearedBeforeArrival':
+        status = { kind: 'Cleared' };
+        cleanup();
+        break;
+      case 'Arrived':
+      case 'Cleared':
+        break;
+    }
+    return item;
+  });
   return [
     transposed,
     () => {

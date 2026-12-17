@@ -116,3 +116,15 @@ describe('transpose', () => {
     expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('wrapPromise', () => {
+  test('a rejection callback on the promise reads the error', async () => {
+    const pending = deferred<typeof item>();
+    const wrapper = wrapPromise(pending.promise);
+    const error = new Error('rejected');
+    const state = wrapper.promise.catch(() => getPromiseState(wrapper));
+
+    pending.reject(error);
+    expect(await state).toEqual({ kind: 'Err', error });
+  });
+});

@@ -18,31 +18,10 @@
 // here: this layer leads to its records through PromiseWrapper.
 import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
 import {
+  mapPromiseWrapper,
   type PromiseWrapper,
   transpose,
-  wrapPromise,
-  wrapResolvedValue,
 } from '@isograph/runtime';
-
-/**
- * A wrapper that settles as `wrapper` does, with `f` of its value. A wrapper
- * that already resolved maps to a resolved wrapper, so reading it does not
- * suspend.
- */
-function mapPromiseWrapper<T, U>(
-  wrapper: PromiseWrapper<T>,
-  f: (value: T) => U,
-): PromiseWrapper<U> {
-  const result = wrapper.result;
-  if (result != null && result.kind === 'Ok') {
-    return wrapResolvedValue<U>(f(result.value));
-  }
-  const mapped = wrapPromise<U>(wrapper.promise.then((value) => f(value)));
-  if (result != null) {
-    mapped.result = { kind: 'Err', error: result.error };
-  }
-  return mapped;
-}
 
 const noop = (): void => {};
 

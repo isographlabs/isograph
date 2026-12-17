@@ -10,6 +10,7 @@ export {
 } from './executionPlan';
 export {
   getPromiseState,
+  mapPromiseWrapper,
   type PromiseState,
   type PromiseWrapper,
   readPromise,
