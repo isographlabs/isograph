@@ -117,7 +117,10 @@ Without GraphQL, refetching needs no hook. The field declared with `to` that lea
 
 ```ts
 // a sketch, not code in the repository
-const self = { ...json, refetch: () => fetchAgain().then((next) => swap(constructRecord(next))) };
+const self = {
+  ...json,
+  refetch: () => fetchAgain().then((next) => swap(constructRecord(next))),
+};
 ```
 
 `swap` writes the newly constructed fields into the cell that readers hold and disposes the previous ones. A field on the record that reads `self.refetch` gives any component on that record a refetch function. Pagination is the same pattern: the field calls `constructRecord` again for each new record and appends to a cell.
