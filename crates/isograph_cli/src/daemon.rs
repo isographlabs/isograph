@@ -199,8 +199,11 @@ async fn serve<TProfile: CompilationProfile>(
             globs,
         ) => {}
     }
+    // The session threads keep their connections open until the process
+    // exits, and the process exits after the instance lock is released, so a
+    // client whose connection closed does not find this daemon holding the
+    // lock.
     let _ = std::fs::remove_file(port_path.reference());
-    std::process::exit(0);
 }
 
 async fn run_filesystem_watcher<TProfile: CompilationProfile>(
