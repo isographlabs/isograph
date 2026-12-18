@@ -1,0 +1,17 @@
+[package]
+name = "iso_types_tests"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+
+[dev-dependencies]
+iso_types = { path = "../iso_types" }
+iso_types_parser = { path = "../iso_types_parser" }
+iso_types_typescript = { path = "../iso_types_typescript" }
+nonempty = { workspace = true }
+prelude = { path = "../prelude" }
+
+[lints]
+workspace = true

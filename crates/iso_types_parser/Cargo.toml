@@ -1,0 +1,17 @@
+[package]
+name = "iso_types_parser"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+derive_more = { workspace = true }
+iso_types = { path = "../iso_types" }
+logos = { workspace = true }
+nonempty = { workspace = true }
+prelude = { path = "../prelude" }
+strum = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
