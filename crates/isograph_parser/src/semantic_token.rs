@@ -3,14 +3,19 @@ use prelude::Postfix;
 use crate::{NonBracketTokenKind, SplitToken};
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub enum DeclarationOrReference {
+    Declaration,
+    Reference,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub enum IsographSemanticToken {
     Keyword,
-    Type,
-    FieldName,
+    Type(DeclarationOrReference),
+    FieldName(DeclarationOrReference),
     ObjectKey,
-    GraphQLTypeName,
     DirectiveName,
-    Variable,
+    Variable(DeclarationOrReference),
     Integer,
     String,
     BooleanOrNull,

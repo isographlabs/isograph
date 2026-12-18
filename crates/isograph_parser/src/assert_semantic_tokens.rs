@@ -60,13 +60,14 @@ fn displayed(
 
 mod tests {
     use super::*;
+    use crate::DeclarationOrReference;
 
     #[test]
     fn sequential_search_skips_an_unrecorded_occurrence() {
         let text = "Pet,,";
         let actual = [
             WithGenericLocation::new(
-                IsographSemanticToken::GraphQLTypeName,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 Span::from_usize(0, 3).wrap_some(),
             ),
             WithGenericLocation::new(
@@ -78,7 +79,10 @@ mod tests {
             text,
             actual.as_slice(),
             &[
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Content, ","),
             ],
         );

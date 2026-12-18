@@ -32,6 +32,17 @@ impl<I: Iterator> SafePeekable<I> {
     }
 }
 
+impl<I: Iterator + Clone> SafePeekable<I> {
+    /// Returns the items after the next item without consuming any item.
+    pub fn after_next(&mut self) -> I {
+        let mut after = self.iter.clone();
+        if self.peeked.is_none() {
+            after.next();
+        }
+        after
+    }
+}
+
 impl<I: Iterator> Iterator for SafePeekable<I> {
     type Item = I::Item;
 
@@ -131,6 +142,28 @@ mod test {
 
         iter.peek().expect("two items remain").commit();
         assert_eq!(iter.size_hint(), (1, 1usize.wrap_some()));
+    }
+
+    #[test]
+    fn after_next_skips_the_next_item_whether_or_not_it_was_peeked() {
+        let mut iter = [1, 2, 3].into_iter().safe_peekable();
+        assert_eq!(iter.after_next().collect::<Vec<_>>(), vec![2, 3]);
+
+        {
+            let _peek = iter.peek().expect("three items remain");
+        }
+        assert_eq!(iter.after_next().collect::<Vec<_>>(), vec![2, 3]);
+
+        assert_eq!(iter.next(), 1i32.wrap_some());
+    }
+
+    #[test]
+    fn after_next_of_the_last_item_is_empty() {
+        let mut iter = [1].into_iter().safe_peekable();
+        assert_eq!(iter.after_next().next(), None);
+
+        iter.next();
+        assert_eq!(iter.after_next().next(), None);
     }
 
     #[test]
