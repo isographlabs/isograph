@@ -6,13 +6,6 @@ use prelude::Postfix;
 use crate::host_language::{CompilationProfile, HostLanguage, IsoLiteralExtraction};
 use crate::{ClientId, IsographDb, LiteralSpan, WithFileSpan, file_contents};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct LiteralId {
-    pub client: ClientId,
-    pub path: RelativePathToSourceFile,
-    pub index: usize,
-}
-
 #[memo]
 pub fn parsed_iso_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -88,21 +81,4 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
         .flat_map(|(extraction, parsed)| TProfile::HostLanguage::literal_errors(extraction, parsed))
         .collect::<Vec<_>>()
         .wrap_some()
-}
-
-#[memo]
-pub fn iso_literal_extraction<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal_id: LiteralId,
-) -> Option<IsoLiteralExtraction<TProfile::HostLanguage>> {
-    let extractions = extract_iso_literals(db, literal_id.client, literal_id.path).as_ref()?;
-    extractions.get(literal_id.index).cloned()
-}
-
-pub fn parsed_iso_literal_by_id<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal_id: LiteralId,
-) -> Option<&ParsedIsoLiteral> {
-    let extraction = iso_literal_extraction(db, literal_id).as_ref()?;
-    parsed_iso_literal(db, extraction.iso_literal_text.clone()).wrap_some()
 }

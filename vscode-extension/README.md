@@ -2,6 +2,8 @@
 
 Colors `iso(\`...\`)`literals in JavaScript and TypeScript via LSP semantic tokens from`isograph lsp`.
 
+In Markdown files, it colors the content of ` ```iso ` code blocks and the `iso` literals in ` ```ts ` and ` ```js ` code blocks.
+
 ## How to develop locally
 
 From the i2 repo root:

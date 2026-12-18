@@ -18,8 +18,9 @@ mod validation;
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
 pub use compiler_errors::{CompilerError, ProfileCompilerError, compiler_errors_in_file};
 pub use database::{
-    ClientId, CompilerConfig, DiskFile, DiskFileMap, EditorBufferKey, FileMembership, IsographDb,
-    SourcePathMap, artifact_folder, file_contents, source_file_paths,
+    ClientId, CompilerConfig, DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey,
+    FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,
+    source_file_paths,
 };
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -42,9 +43,8 @@ pub use file_span::{
 };
 pub use host_language::*;
 pub use iso_literals::{
-    LiteralId, extract_iso_literals, iso_literal_extraction, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literal_by_id,
-    parsed_iso_literals_in_file,
+    extract_iso_literals, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
+    parsed_iso_literal, parsed_iso_literals_in_file,
 };
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,

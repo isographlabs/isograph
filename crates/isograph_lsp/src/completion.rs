@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralId, LiteralSpan,
-    Selectable, entity_for_selection_set_path, extract_iso_literals, parsed_iso_literal_by_id,
-    selectables_for_entity,
+    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralSpan, Selectable,
+    entity_for_selection_set_path, selectables_for_entity,
 };
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
 
 use crate::line_index::byte_offset_at_lsp_position;
+use crate::markdown::{LiteralId, document_iso_literals, parsed_iso_literal_by_id};
 
 /// Returns `None` when `position` is outside every iso literal.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
@@ -38,24 +38,21 @@ fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<(LiteralId, Option<LiteralSpan>)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
-    let extractions = extract_iso_literals(db, client, path).as_ref()?;
-    extractions
-        .iter()
-        .enumerate()
-        .find_map(|(index, extraction)| {
-            let character = offset
-                .in_literal(extraction.iso_literal_start_index)?
-                .char_before(extraction.iso_literal_text.as_str())?;
-            (
-                LiteralId {
-                    client,
-                    path,
-                    index,
-                },
-                character,
-            )
-                .wrap_some()
-        })
+    let literals = document_iso_literals(db, client, path).as_ref()?;
+    literals.iter().enumerate().find_map(|(index, literal)| {
+        let character = offset
+            .in_literal(literal.iso_literal_start_index)?
+            .char_before(literal.iso_literal_text.as_str())?;
+        (
+            LiteralId {
+                client,
+                path,
+                index,
+            },
+            character,
+        )
+            .wrap_some()
+    })
 }
 
 /// `node` is the node that the char before the caret resolves to. Returns

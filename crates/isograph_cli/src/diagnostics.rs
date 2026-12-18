@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
+use isograph_compiler::{
+    ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
+};
 use prelude::Postfix;
 
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
@@ -96,20 +98,23 @@ fn publish_to_client<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Returns the diagnostics of each source file that `client` has open, leaving
-/// out the files that have no diagnostics.
+/// Returns the diagnostics of each source file and each Markdown document that
+/// `client` has open, leaving out the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+    let markdown_paths = db
+        .all_editor_buffer_paths_of_client(client)
+        .into_iter()
+        .filter(|path| {
+            document_language(db, client, path.dereference()).dereference()
+                == DocumentLanguage::Markdown
+        });
     db.editor_buffer_paths_of_client(client)
         .into_iter()
-        .map(|path| {
-            (
-                path,
-                isograph_lsp::lsp_diagnostics_for_file(db, client, path),
-            )
-        })
+        .chain(markdown_paths)
+        .map(|path| (path, document_diagnostics(db, client, path)))
         .filter_map(|(path, diagnostics)| {
             let diagnostics = diagnostics.as_ref()?;
             (!diagnostics.is_empty())
@@ -117,6 +122,19 @@ fn client_diagnostics<TProfile: CompilationProfile>(
                 .map(|()| (path, diagnostics.clone()))
         })
         .collect()
+}
+
+fn document_diagnostics<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> &Option<Vec<lsp_types::Diagnostic>> {
+    match document_language(db, client, path) {
+        DocumentLanguage::Markdown => {
+            isograph_lsp::lsp_diagnostics_for_markdown_file(db, client, path)
+        }
+        DocumentLanguage::HostLanguage => isograph_lsp::lsp_diagnostics_for_file(db, client, path),
+    }
 }
 
 /// Returns each path whose `current` list differs from `published`, and an

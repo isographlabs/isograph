@@ -3,8 +3,9 @@ name = "Isograph"
 version = "0.0.1"
 schema_version = 1
 authors = ["Isograph"]
-description = "Starts the Isograph language server for JavaScript and TypeScript files"
+description = "Starts the Isograph language server for JavaScript, TypeScript and Markdown files"
 repository = "https://github.com/isographlabs/isograph"
 
 [language_servers.isograph]
-languages = ["JavaScript", "TypeScript", "TSX"]
+languages = ["JavaScript", "TypeScript", "TSX", "Markdown"]
+language_ids = { "Markdown" = "markdown" }

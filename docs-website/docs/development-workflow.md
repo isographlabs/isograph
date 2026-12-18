@@ -113,7 +113,7 @@ npm i
 npm run esbuild
 ```
 
-Set `isograph.pathToIsograph` to the absolute path of `target/debug/isograph` in the workspace that contains the Isograph config. Run and Debug: `Isograph VS Code extension`. In the Extension Development Host, open that project. The extension starts when you open a JS, JSX, TS, or TSX file.
+Set `isograph.pathToIsograph` to the absolute path of `target/debug/isograph` in the workspace that contains the Isograph config. Run and Debug: `Isograph VS Code extension`. In the Extension Development Host, open that project. The extension starts when you open a JS, JSX, TS, TSX, or Markdown file. In a Markdown file, the server highlights, reports parse errors in, and formats ` ```iso ` code blocks and the `iso` literals in ` ```ts ` and ` ```js ` code blocks.
 
 ### Opening the presidents demo with the extension from source
 

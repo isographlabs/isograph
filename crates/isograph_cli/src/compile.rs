@@ -596,6 +596,21 @@ mod generation_tests {
     }
 
     #[test]
+    fn a_markdown_file_is_not_part_of_the_compile() {
+        let mut state = state();
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        present(
+            &mut state,
+            "/tmp/proj/src/README.md",
+            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Query.Docs { id }`)(() => null);\niso(`entrypoint Query.Docs`)\n```\n",
+        );
+        assert_eq!(
+            written_paths(changes(&mut state).reference()),
+            ARTIFACT_FILES
+        );
+    }
+
+    #[test]
     fn handle_of_the_compile_timer_returns_the_write() {
         let mut state = state();
         let effects = handle(

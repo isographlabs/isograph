@@ -36,6 +36,7 @@ opentelemetry-otlp = { version = "0.13", features = ["grpc-tonic"] }
 pathdiff = "0.2.1"
 pretty-duration = "0.1.1"
 proc-macro2 = "1.0.92"
+pulldown-cmark = { version = "0.13", default-features = false }
 quote = "1.0.38"
 regex = "1.6.0"
 serde = "1.0.197"

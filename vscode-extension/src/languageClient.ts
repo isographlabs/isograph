@@ -39,6 +39,7 @@ export async function createAndStartLanguageClient(
       { scheme: 'file', language: 'typescript' },
       { scheme: 'file', language: 'typescriptreact' },
       { scheme: 'file', language: 'javascriptreact' },
+      { scheme: 'file', language: 'markdown' },
     ],
     outputChannel: context.lspOutputChannel,
     revealOutputChannelOn: RevealOutputChannelOn.Never,

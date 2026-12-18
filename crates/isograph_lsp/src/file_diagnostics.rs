@@ -1,10 +1,12 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, compiler_errors_in_file,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralSpan, compiler_errors_in_file,
+    parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::markdown::document_iso_literals;
 use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
@@ -23,6 +25,33 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     errors
         .iter()
         .map(|error| diagnostic(line_index, error.location, error.item.to_string()))
+        .collect::<Vec<_>>()
+        .wrap_some()
+}
+
+/// Returns the parse errors of the iso literals of a Markdown document.
+#[memo]
+pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Vec<lsp_types::Diagnostic>> {
+    let literals = document_iso_literals(db, client, path).as_ref()?;
+    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
+    literals
+        .iter()
+        .flat_map(|literal| {
+            parsed_iso_literal(db, literal.iso_literal_text.clone())
+                .errors
+                .iter()
+                .map(|error| {
+                    diagnostic(
+                        line_index,
+                        LiteralSpan(error.location).in_file(literal.iso_literal_start_index),
+                        error.item.to_string(),
+                    )
+                })
+        })
         .collect::<Vec<_>>()
         .wrap_some()
 }
