@@ -1440,7 +1440,10 @@ mod tests {
     const HOME_DISK: &str = "export const Home = iso(`entrypoint Query.HomeRoute`)";
     const FIELD_X: &str = "iso(`field Query.x{id}`)";
     const ENTRYPOINT_A: &str = "iso(`entrypoint Query.A`)";
-    const KEYWORD: u32 = 15;
+
+    fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
+        isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
+    }
 
     fn disk_changed(state: &mut IsographState<TestProfile>, path: &str, text: &str) {
         handle(
@@ -1656,7 +1659,7 @@ mod tests {
         let two = live_client(&mut state);
         handle(&mut state, did_open(one.client, HOME_URI, FIELD_X));
         let opened = first_token(semantic_tokens(&mut state, &one, HOME_URI));
-        assert_eq!(opened.token_type, KEYWORD);
+        assert_eq!(lsp_type(opened), lsp_types::SemanticTokenType::KEYWORD);
         assert_eq!(opened.length, 5);
         handle(
             &mut state,
@@ -1667,7 +1670,7 @@ mod tests {
             ),
         );
         let changed = first_token(semantic_tokens(&mut state, &one, HOME_URI));
-        assert_eq!(changed.token_type, KEYWORD);
+        assert_eq!(lsp_type(changed), lsp_types::SemanticTokenType::KEYWORD);
         assert_eq!(changed.length, 10);
         handle(&mut state, did_close(one.client, HOME_URI));
         assert_eq!(
@@ -1751,10 +1754,10 @@ mod tests {
             (
                 token.delta_line,
                 token.delta_start,
-                token.token_type,
+                lsp_type(token),
                 token.length
             ),
-            (3, 0, KEYWORD, 10)
+            (3, 0, lsp_types::SemanticTokenType::KEYWORD, 10)
         );
     }
 
@@ -1769,10 +1772,13 @@ mod tests {
         handle(&mut state, did_open(one.client, a, text));
         assert_eq!(
             (
-                first_token(semantic_tokens(&mut state, &one, notes)).token_type,
+                lsp_type(first_token(semantic_tokens(&mut state, &one, notes))),
                 semantic_tokens(&mut state, &one, a)
             ),
-            (KEYWORD, Vec::new().wrap_some())
+            (
+                lsp_types::SemanticTokenType::KEYWORD,
+                Vec::new().wrap_some()
+            )
         );
     }
 

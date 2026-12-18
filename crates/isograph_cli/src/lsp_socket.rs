@@ -961,15 +961,20 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn initialize_legend_token_type_15_is_keyword() {
+    async fn initialize_returns_the_semantic_token_legend() {
         let (port, _event_rx) = listen_for_events().await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         let result = initialize(&mut writer, &mut reader);
         assert_eq!(
-            result["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"][15],
-            "keyword"
+            result["capabilities"]["semanticTokensProvider"]["legend"],
+            serde_json::to_value(isograph_lsp::semantic_token_legend())
+                .expect("the legend serializes")
         );
+    }
+
+    fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
+        isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1004,7 +1009,10 @@ mod tests {
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
-        assert_eq!(tokens.data[0].token_type, 15);
+        assert_eq!(
+            lsp_type(tokens.data[0]),
+            lsp_types::SemanticTokenType::KEYWORD
+        );
         assert_eq!(tokens.data[0].length, 10);
     }
 
@@ -1238,7 +1246,10 @@ mod tests {
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
-        assert_eq!(tokens.data[0].token_type, 15);
+        assert_eq!(
+            lsp_type(tokens.data[0]),
+            lsp_types::SemanticTokenType::KEYWORD
+        );
         assert_eq!(tokens.data[0].length, 5);
     }
 
@@ -1291,7 +1302,10 @@ mod tests {
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
-        assert_eq!(tokens.data[0].token_type, 15);
+        assert_eq!(
+            lsp_type(tokens.data[0]),
+            lsp_types::SemanticTokenType::KEYWORD
+        );
         assert_eq!(tokens.data[0].length, 5);
     }
 
