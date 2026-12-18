@@ -1,11 +1,14 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
+use isograph_compiler::{
+    ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
+    parsed_iso_literal, selectable_kinds_in_literal,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::document_iso_literals;
-use crate::semantic_tokens::lsp_semantic_tokens;
+use crate::semantic_tokens::{LiteralTokens, lsp_semantic_tokens};
 
 #[memo]
 pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
@@ -15,15 +18,21 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<lsp_types::SemanticToken>> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
+    let language = document_language(db, client, path).dereference();
     lsp_semantic_tokens(
         index,
-        literals.iter().map(|literal| {
-            (
-                literal.iso_literal_start_index,
-                parsed_iso_literal(db, literal.iso_literal_text.clone())
-                    .tokens
-                    .as_slice(),
-            )
+        literals.iter().map(|literal| LiteralTokens {
+            start: literal.iso_literal_start_index,
+            tokens: parsed_iso_literal(db, literal.iso_literal_text.clone())
+                .tokens
+                .as_slice(),
+            selectable_kinds: match language {
+                DocumentLanguage::Markdown => &[],
+                DocumentLanguage::HostLanguage => {
+                    selectable_kinds_in_literal(db, client, literal.iso_literal_text.clone())
+                        .as_slice()
+                }
+            },
         }),
     )
     .wrap_some()
@@ -277,5 +286,62 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`)
+        iso(`field Query.viewer to User`) iso(`field User.name`)";
+
+    fn modifiers(token: lsp_types::SemanticToken) -> Vec<lsp_types::SemanticTokenModifier> {
+        crate::semantic_token_legend()
+            .token_modifiers
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| token.token_modifiers_bitset & 1 << index != 0)
+            .map(|(_, modifier)| modifier)
+            .collect()
+    }
+
+    #[test]
+    fn a_selection_of_a_selectable_declared_with_to_carries_the_to_modifier() {
+        let mut db = IsographDb::<TestProfile>::default();
+        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
+        let path = intern_path("src/home.ts");
+        intern_file(
+            &mut db,
+            path,
+            "iso(`field Query.Home { viewer { name } unknown }`)",
+        );
+        let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
+            .as_ref()
+            .expect("the test interned this path");
+        assert_eq!(
+            [lsp[3], lsp[5], lsp[7], lsp[9]].map(modifiers),
+            [
+                lsp_types::SemanticTokenModifier::DECLARATION.wrap_vec(),
+                lsp_types::SemanticTokenModifier::new("to").wrap_vec(),
+                vec![],
+                vec![],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_markdown_document_carries_no_to_modifier() {
+        let mut db = IsographDb::<TestProfile>::default();
+        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
+        let path = intern_path("README.md");
+        db.open_editor_buffer(
+            client(),
+            path,
+            isograph_compiler::FileMembership {
+                source_file: isograph_compiler::IncludeFile::Skip,
+            },
+            isograph_compiler::DocumentLanguage::Markdown,
+            "```iso\nfield Query.Home { viewer { name } }\n```\n".to_owned(),
+        );
+        let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
+            .as_ref()
+            .expect("the test opened this document");
+        assert_eq!(modifiers(lsp[5]), vec![]);
     }
 }
