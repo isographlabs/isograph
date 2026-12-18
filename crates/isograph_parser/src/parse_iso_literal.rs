@@ -7,11 +7,11 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD, Expectation, Found,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, ParseError, SelectionSet, Slot, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath, chunk,
-    consume_directives, consume_selection_set, consume_variable_declaration_list,
+    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
+    DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
+    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
+    chunk, consume_directives, consume_selection_set, consume_variable_declaration_list,
     intern_block_string_value, match_brackets, parse_stream, parse_type_annotation, tokenize,
 };
 
@@ -238,9 +238,13 @@ fn parse_iso_literal_item(
 
 fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
+    name_role: DeclarationOrReference,
 ) -> Result<(WithSpan<EntityNameWrapper>, WithSpan<SelectableName>), WithSpan<AstError>> {
     let parent_type = cursor
-        .require_token(NonBracketTokenKind::Identifier, IsographSemanticToken::Type)
+        .require_token(
+            NonBracketTokenKind::Identifier,
+            IsographSemanticToken::Type(DeclarationOrReference::Reference),
+        )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
@@ -248,7 +252,7 @@ fn parse_type_dot_name(
     let name = cursor
         .require_token(
             NonBracketTokenKind::Identifier,
-            IsographSemanticToken::FieldName,
+            IsographSemanticToken::FieldName(name_role),
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     (
@@ -260,7 +264,10 @@ fn parse_type_dot_name(
 
 fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
     let name = cursor
-        .require_token(NonBracketTokenKind::Identifier, IsographSemanticToken::Type)
+        .require_token(
+            NonBracketTokenKind::Identifier,
+            IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+        )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
@@ -274,7 +281,7 @@ fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSp
 fn parse_entrypoint(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<EntrypointDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) = parse_type_dot_name(cursor)?;
+    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Reference)?;
     let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     EntrypointDeclaration {
@@ -288,7 +295,7 @@ fn parse_entrypoint(
 fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) = parse_type_dot_name(cursor)?;
+    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor)?;
     let directive_set = consume_directives(cursor)?;
@@ -551,9 +558,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         let declaration = as_entrypoint(parse.reference());
@@ -582,9 +595,15 @@ mod tests {
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "entrypoint"),
-                    (IsographSemanticToken::Type, "Query"),
+                    (
+                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                        "Query",
+                    ),
                     (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "foo"),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                        "foo",
+                    ),
                 ],
             );
             let declaration = as_entrypoint(parse.reference());
@@ -699,9 +718,15 @@ mod tests {
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "entrypoint"),
-                    (IsographSemanticToken::Type, "Query"),
+                    (
+                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                        "Query",
+                    ),
                     (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "foo"),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                        "foo",
+                    ),
                 ],
             );
             assert!(
@@ -729,9 +754,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         assert!(parsed.item.is_ok());
@@ -752,9 +783,15 @@ mod tests {
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "entrypoint"),
-                    (IsographSemanticToken::Type, "Query"),
+                    (
+                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                        "Query",
+                    ),
                     (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "foo"),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                        "foo",
+                    ),
                     (IsographSemanticToken::Content, ","),
                 ],
             );
@@ -776,9 +813,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Content, "field"),
                 (IsographSemanticToken::Content, "User"),
@@ -810,9 +853,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "field"),
                 (IsographSemanticToken::Content, "User"),
                 (IsographSemanticToken::Content, "."),
@@ -945,7 +994,10 @@ mod tests {
             span_of(dotless, "foo"),
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Content, "foo"),
             ],
         );
@@ -958,7 +1010,10 @@ mod tests {
             Span::new(dot_end, dot_end),
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
             ],
         );
@@ -971,9 +1026,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, ","),
             ],
         );
@@ -1015,9 +1076,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Content, ","),
             ],
@@ -1041,7 +1108,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
             ],
         );
@@ -1058,7 +1128,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Foo"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Period, "."),
                 (IsographSemanticToken::Error, "$"),
                 (IsographSemanticToken::Content, "asdf"),
@@ -1078,9 +1151,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, ","),
             ],
         );
@@ -1097,9 +1176,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "bar"),
             ],
         );
@@ -1120,9 +1205,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -1147,16 +1238,28 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Owner"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Owner",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
                 (IsographSemanticToken::Description, "\"x\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1181,11 +1284,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::At, "@"),
@@ -1213,11 +1325,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Content, "@"),
                 (IsographSemanticToken::Content, "loadable"),
                 (IsographSemanticToken::Brace, "}"),
@@ -1244,9 +1365,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "notARealDirective"),
             ],
@@ -1273,19 +1400,34 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "id",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "ID",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Description, "\"the route\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1303,17 +1445,29 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::BooleanOrNull, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::FieldName, "baz"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "baz",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1333,9 +1487,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "a"),
                 (IsographSemanticToken::At, "@"),
@@ -1344,7 +1504,10 @@ mod tests {
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "c"),
                 (IsographSemanticToken::At, "@"),
@@ -1373,9 +1536,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
             ],
@@ -1394,11 +1563,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
@@ -1425,9 +1603,15 @@ mod tests {
             Span::new(end, end),
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::At, "@"),
             ],
         );
@@ -1440,11 +1624,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Brace, "}"),
@@ -1472,9 +1665,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "bar"),
             ],
         );
@@ -1491,9 +1690,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "bar"),
             ],
         );
@@ -1513,9 +1718,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         match parse.resolve((), span_of(text, "Query")) {
@@ -1604,12 +1815,24 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::FieldName, "baz"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "baz",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1657,9 +1880,15 @@ mod tests {
                 text,
                 &[
                     (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
+                    (
+                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                        "Query",
+                    ),
                     (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                        "Foo",
+                    ),
                     (IsographSemanticToken::Brace, "{"),
                     (IsographSemanticToken::Brace, "}"),
                 ],
@@ -1680,9 +1909,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1696,9 +1931,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "HomeRoute"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "HomeRoute",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (
@@ -1706,9 +1947,15 @@ mod tests {
                     "\"\"\"\n  Show a list of pets\n  \"\"\"",
                 ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "pets"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pets",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -1726,9 +1973,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Content, "to"),
                 (IsographSemanticToken::Content, "User"),
                 (IsographSemanticToken::Bracket, "{"),
@@ -1751,9 +2004,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Content, "@"),
                 (IsographSemanticToken::Content, "loadable"),
                 (IsographSemanticToken::Bracket, "{"),
@@ -1778,9 +2037,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Bracket, "("),
                 (IsographSemanticToken::Content, "id"),
                 (IsographSemanticToken::Content, ":"),
@@ -1811,9 +2076,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
@@ -1866,9 +2137,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1882,11 +2159,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Content, ","),
             ],
@@ -1907,11 +2193,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Content, "junk"),
             ],
@@ -1933,11 +2228,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1952,12 +2256,21 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Description, "\"the home route\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -1980,15 +2293,24 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (
                     IsographSemanticToken::Description,
                     "\"\"\"\n  the home\n  route\n\"\"\"",
                 ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2012,11 +2334,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::String, "\"too late\""),
             ],
@@ -2041,9 +2372,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::String, "\"nope\""),
             ],
         );
@@ -2066,9 +2403,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Description, "\"the home route\""),
             ],
         );
@@ -2085,11 +2428,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2104,13 +2456,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Owner"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Owner",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2137,19 +2501,37 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Owner"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Owner",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "limit"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "limit",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Person"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Person",
+                ),
                 (IsographSemanticToken::Description, "\"the owner\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "name"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "name",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2174,9 +2556,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Content, "Owner"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "id"),
@@ -2205,9 +2593,15 @@ mod tests {
             span_of(text, "{ id }"),
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "id"),
@@ -2226,9 +2620,15 @@ mod tests {
             Span::new(end, end),
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
             ],
         );
@@ -2241,9 +2641,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Description, "\"x\""),
                 (IsographSemanticToken::Content, "to"),
                 (IsographSemanticToken::Content, "Owner"),
@@ -2270,13 +2676,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Owner"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Owner",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Content, ","),
             ],
@@ -2297,13 +2715,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "BestFriend"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "BestFriend",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Owner"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Owner",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2352,12 +2782,21 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Description, "\"the home route\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2376,13 +2815,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "pet"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pet",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "name"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "name",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -2413,11 +2864,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Content, "baz"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -2439,9 +2899,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Integer, "42"),
                 (IsographSemanticToken::Brace, "}"),
@@ -2466,12 +2932,24 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::FieldName, "baz"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "baz",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2488,13 +2966,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "x"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "x",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -2518,16 +3008,31 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "id",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "ID",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2624,7 +3129,7 @@ mod tests {
             cursor
                 .consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 )
                 .map(|token| token.location),
             span_of(text, "Foo").wrap_some(),
@@ -2639,7 +3144,7 @@ mod tests {
             cursor
                 .consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 )
                 .map(|token| token.location),
             span_of(text, "Bar").wrap_some(),
@@ -2648,12 +3153,18 @@ mod tests {
             text,
             &tokens,
             &[
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "Foo",
+                ),
                 (
                     IsographSemanticToken::Description,
                     "\"\"\"\n  the home\n  route\n\"\"\"",
                 ),
-                (IsographSemanticToken::FieldName, "Bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "Bar",
+                ),
             ],
         );
     }
@@ -2673,7 +3184,7 @@ mod tests {
             cursor
                 .consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 )
                 .map(|token| token.location),
             span_of(text, "Foo").wrap_some(),
@@ -2683,7 +3194,10 @@ mod tests {
             &tokens,
             &[
                 (IsographSemanticToken::Description, "\"hi\""),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "Foo",
+                ),
             ],
         );
     }
@@ -2707,12 +3221,19 @@ mod tests {
             cursor
                 .consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 )
                 .map(|token| token.location),
             span_of(text, "Foo").wrap_some(),
         );
-        assert_semantic_tokens(text, &tokens, &[(IsographSemanticToken::FieldName, "Foo")]);
+        assert_semantic_tokens(
+            text,
+            &tokens,
+            &[(
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                "Foo",
+            )],
+        );
     }
 
     #[test]
@@ -2800,16 +3321,31 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "PetCheckinListRoute"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "PetCheckinListRoute",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "id",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "ID",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "pets"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pets",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2830,23 +3366,44 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "a"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "a",
+                ),
                 (IsographSemanticToken::Content, "Int"),
-                (IsographSemanticToken::Variable, "b"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "b",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "42"),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "ID"),
-                (IsographSemanticToken::Variable, "c"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "c",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Float"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Float",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2869,16 +3426,31 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "pets"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "pets",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2909,22 +3481,40 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "a"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "a",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Error, "!"),
-                (IsographSemanticToken::Variable, "b"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "b",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Bracket, "]"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2954,13 +3544,22 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -2980,11 +3579,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -3007,13 +3615,22 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3038,21 +3655,39 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Owner"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Owner",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "limit"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "limit",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "Person"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Person",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
                 (IsographSemanticToken::Description, "\"the owner\""),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "name"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "name",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3072,15 +3707,24 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "a"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "b"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3100,9 +3744,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "a"),
                 (IsographSemanticToken::At, "@"),
@@ -3124,9 +3774,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Description, "\"x\""),
                 (IsographSemanticToken::Content, "@"),
                 (IsographSemanticToken::Content, "component"),
@@ -3151,9 +3807,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Content, "to"),
@@ -3179,9 +3841,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Error, "$"),
                 (IsographSemanticToken::Content, "a"),
@@ -3189,7 +3857,10 @@ mod tests {
                 (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3214,16 +3885,31 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "true"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "true",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3243,21 +3929,42 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "a"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "a",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Error, "="),
                 (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Variable, "b"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "b",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "Int"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Int",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3298,11 +4005,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "b"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "b",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -3323,11 +4039,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "to"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "to",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3346,13 +4071,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::GraphQLTypeName, "to"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "to",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3377,9 +4114,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Content, "TO"),
                 (IsographSemanticToken::Content, "Pet"),
                 (IsographSemanticToken::Bracket, "{"),
@@ -3405,11 +4148,20 @@ mod tests {
                 text.reference(),
                 &[
                     (IsographSemanticToken::Keyword, "field"),
-                    (IsographSemanticToken::Type, "Query"),
+                    (
+                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                        "Query",
+                    ),
                     (IsographSemanticToken::Period, "."),
-                    (IsographSemanticToken::FieldName, "Foo"),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                        "Foo",
+                    ),
                     (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::FieldName, name),
+                    (
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                        name,
+                    ),
                     (IsographSemanticToken::Brace, "}"),
                 ],
             );
@@ -3435,11 +4187,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
@@ -3472,20 +4233,38 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "a"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "a",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "baz"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "baz",
+                ),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -3509,13 +4288,22 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3537,13 +4325,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "id"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+                    "id",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::GraphQLTypeName, "ID"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "ID",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
@@ -3560,11 +4360,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "to"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "to",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3606,11 +4415,20 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -3632,9 +4450,15 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
                 (IsographSemanticToken::Parenthesis, "("),
@@ -3664,16 +4488,25 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "Foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "Foo",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3750,7 +4583,10 @@ mod tests {
 
     const ENTITY_PET_TOKENS: &[(IsographSemanticToken, &str)] = &[
         (IsographSemanticToken::Keyword, "entity"),
-        (IsographSemanticToken::Type, "Pet"),
+        (
+            IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+            "Pet",
+        ),
     ];
 
     #[test]
@@ -3798,7 +4634,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "entity"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "entity",
+                ),
             ],
         );
         let declaration = as_entity(parse.reference());
@@ -3875,7 +4714,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Content, "extra"),
             ],
         );
@@ -3906,7 +4748,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "bar"),
             ],
@@ -3945,7 +4790,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "bar"),
                 (IsographSemanticToken::Content, "extra"),
@@ -3982,7 +4830,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "bar"),
             ],
@@ -4005,7 +4856,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Content, "."),
                 (IsographSemanticToken::Content, "foo"),
             ],
@@ -4037,7 +4891,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "id"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -4070,7 +4927,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Content, ","),
             ],
         );
@@ -4104,9 +4964,15 @@ mod tests {
             entrypoint,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         assert_eq!(
@@ -4120,11 +4986,20 @@ mod tests {
             field,
             &[
                 (IsographSemanticToken::Keyword, "field"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "x"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "x",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "id"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -4187,9 +5062,15 @@ mod tests {
             entrypoint,
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
-                (IsographSemanticToken::Type, "Query"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
                 (IsographSemanticToken::Period, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         let trailing = Span::from_usize(entrypoint.len() - 1, entrypoint.len());
@@ -4206,7 +5087,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Keyword, "entity"),
-                (IsographSemanticToken::Type, "Pet"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                    "Pet",
+                ),
                 (IsographSemanticToken::Content, "extra"),
             ],
         );

@@ -500,8 +500,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, BracketError, BracketKind, Expectation, Found, IsographSemanticToken,
-        NonBracketTokenKind,
+        AstError, BracketError, BracketKind, DeclarationOrReference, Expectation, Found,
+        IsographSemanticToken, NonBracketTokenKind,
         chunk_stream::ItemCursor,
         match_brackets,
         parsed_items::{ParsedItems, as_parsed, parsed_items, span_of},
@@ -1181,7 +1181,10 @@ mod tests {
 
     fn parse_identifier(cursor: &mut ItemCursor<'_>) -> Result<Span, WithSpan<AstError>> {
         cursor
-            .require_token(Identifier, IsographSemanticToken::FieldName)
+            .require_token(
+                Identifier,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+            )
             .map_err(|()| cursor.expected(Expectation::Token(Identifier)))
             .map(|token| token.location)
     }
@@ -1218,8 +1221,14 @@ mod tests {
         let (items, errors, comma_errors) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
             ],
         );
         assert_eq!(comma_errors, vec![]);
@@ -1240,8 +1249,13 @@ mod tests {
     #[test]
     fn a_list_trailing_comma_is_not_a_parse_each_chunk_diagnostic() {
         let text = "foo,";
-        let (items, errors, comma_errors) =
-            parsed_each(text, &[(IsographSemanticToken::FieldName, "foo")]);
+        let (items, errors, comma_errors) = parsed_each(
+            text,
+            &[(
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                "foo",
+            )],
+        );
         assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
@@ -1258,7 +1272,10 @@ mod tests {
         let (items, errors, comma_errors) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "bar"),
             ],
         );
@@ -1287,7 +1304,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Content, "."),
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
             ],
         );
         assert_eq!(comma_errors, vec![]);
@@ -1309,8 +1329,14 @@ mod tests {
         let (items, errors, comma_errors) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
             ],
         );
         assert_eq!(comma_errors, vec![]);
@@ -1329,8 +1355,13 @@ mod tests {
     #[test]
     fn a_comma_without_item_is_chunkings_error_and_the_item_parses() {
         let text = ",foo";
-        let (items, errors, comma_errors) =
-            parsed_each(text, &[(IsographSemanticToken::FieldName, "foo")]);
+        let (items, errors, comma_errors) = parsed_each(
+            text,
+            &[(
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                "foo",
+            )],
+        );
         assert_eq!(comma_errors.len(), 1);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
@@ -1359,9 +1390,15 @@ mod tests {
         let (items, _, _) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "."),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Content, "baz"),
             ],
         );
@@ -1395,8 +1432,14 @@ mod tests {
         let (items, _, _) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Content, "baz"),
             ],
         );
@@ -1413,9 +1456,15 @@ mod tests {
         let (items, _, _) = parsed_each(
             text,
             &[
-                (IsographSemanticToken::FieldName, "foo"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
                 (IsographSemanticToken::Content, "."),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Error, "$"),
             ],
         );

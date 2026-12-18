@@ -5,9 +5,9 @@ use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    ArgumentList, AstError, BracketKind, Expectation, IsographFieldDirectiveList,
-    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, Slot, UnparsedChunkItems,
-    consume_argument_list, consume_directives,
+    ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
+    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
+    NonBracketTokenKind, Slot, UnparsedChunkItems, consume_argument_list, consume_directives,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -70,10 +70,16 @@ pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithS
 }
 
 fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<AstError>> {
+    let first_role = match cursor.peek_kind_after_next() {
+        Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
+            DeclarationOrReference::Declaration
+        }
+        _ => DeclarationOrReference::Reference,
+    };
     let first = cursor
         .require_token(
             NonBracketTokenKind::Identifier,
-            IsographSemanticToken::FieldName,
+            IsographSemanticToken::FieldName(first_role),
         )
         .map_err(|()| cursor.expected(Expectation::Selection))?;
     let (reader_alias, name) =
@@ -82,7 +88,7 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<As
                 let name = cursor
                     .require_token(
                         NonBracketTokenKind::Identifier,
-                        IsographSemanticToken::FieldName,
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     )
                     .map_err(|()| {
                         cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier))
@@ -115,7 +121,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, Found, IsographSemanticToken, NonBracketTokenKind, OpenBracket,
+        AstError, DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind,
+        OpenBracket,
         parsed_items::{as_parsed, parsed_items, span_of},
     };
 
@@ -154,8 +161,14 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "bar"),
-                (IsographSemanticToken::FieldName, "baz"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "baz",
+                ),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -178,7 +191,13 @@ mod tests {
     #[test]
     fn a_single_selection_parses_without_a_trailing_separator() {
         let text = "bar";
-        let (items, errors) = parsed_selections(text, &[(IsographSemanticToken::FieldName, "bar")]);
+        let (items, errors) = parsed_selections(
+            text,
+            &[(
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                "bar",
+            )],
+        );
         assert_eq!(items.len(), 1);
         assert_eq!(
             as_selection(items[0].item.reference()).name.location,
@@ -203,7 +222,10 @@ mod tests {
             text,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
-            &[(IsographSemanticToken::FieldName, "bar")],
+            &[(
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                "bar",
+            )],
         );
         assert_eq!(comma_errors.len(), 1);
         assert_eq!(items.len(), 1);
@@ -231,9 +253,15 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "b"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "b",
+                ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
             ],
         );
         let scalar = as_selection(items[0].item.reference());
@@ -257,10 +285,19 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "pet"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pet",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "name"),
-                (IsographSemanticToken::FieldName, "age"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "name",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "age",
+                ),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -296,12 +333,21 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "pet"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pet",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "petId"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "petId",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "name"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "name",
+                ),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::BooleanOrNull, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
@@ -337,7 +383,10 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "baz"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -367,8 +416,14 @@ mod tests {
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
             &[
-                (IsographSemanticToken::FieldName, "a"),
-                (IsographSemanticToken::FieldName, "b"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "a",
+                ),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "b",
+                ),
             ],
         );
         assert_eq!(comma_errors.len(), 1);
@@ -390,9 +445,15 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "bar"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
                 (IsographSemanticToken::Content, "baz"),
-                (IsographSemanticToken::FieldName, "qux"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "qux",
+                ),
             ],
         );
         assert_eq!(items.len(), 2);
@@ -444,14 +505,26 @@ mod tests {
         let (items, errors) = parsed_selections(
             text,
             &[
-                (IsographSemanticToken::FieldName, "a"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "a",
+                ),
                 (IsographSemanticToken::Content, "b"),
-                (IsographSemanticToken::FieldName, "pet"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "pet",
+                ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::FieldName, "c"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "c",
+                ),
                 (IsographSemanticToken::Content, "d"),
                 (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::FieldName, "e"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "e",
+                ),
                 (IsographSemanticToken::Content, "f"),
             ],
         );

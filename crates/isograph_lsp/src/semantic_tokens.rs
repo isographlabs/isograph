@@ -1,5 +1,5 @@
 use isograph_compiler::{FileSpan, IsoLiteralStartIndex, LiteralSpan, WithFileSpan};
-use isograph_parser::IsographSemanticToken;
+use isograph_parser::{DeclarationOrReference, IsographSemanticToken};
 use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
 use span::{Span, WithOptionalSpan};
@@ -308,6 +308,7 @@ enum LspTokenModifier {
     DefaultLibrary,
     Constant,
     Documentation,
+    Declaration,
 }
 
 impl LspTokenModifier {
@@ -317,6 +318,7 @@ impl LspTokenModifier {
             LspTokenModifier::DefaultLibrary => SemanticTokenModifier::DEFAULT_LIBRARY,
             LspTokenModifier::Constant => SemanticTokenModifier::new("constant"),
             LspTokenModifier::Documentation => SemanticTokenModifier::DOCUMENTATION,
+            LspTokenModifier::Declaration => SemanticTokenModifier::DECLARATION,
         }
     }
 }
@@ -335,16 +337,17 @@ pub fn semantic_token_legend() -> SemanticTokensLegend {
 fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenModifier]) {
     match token {
         IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),
-        IsographSemanticToken::Type | IsographSemanticToken::GraphQLTypeName => {
-            (LspTokenType::Type, &[])
+        IsographSemanticToken::Type(role) => (LspTokenType::Type, declaration_modifiers(role)),
+        IsographSemanticToken::FieldName(role) => {
+            (LspTokenType::Property, declaration_modifiers(role))
         }
-        IsographSemanticToken::FieldName | IsographSemanticToken::ObjectKey => {
-            (LspTokenType::Property, &[])
-        }
+        IsographSemanticToken::ObjectKey => (LspTokenType::Property, &[]),
         IsographSemanticToken::DirectiveName | IsographSemanticToken::At => {
             (LspTokenType::Decorator, &[])
         }
-        IsographSemanticToken::Variable => (LspTokenType::Parameter, &[]),
+        IsographSemanticToken::Variable(role) => {
+            (LspTokenType::Parameter, declaration_modifiers(role))
+        }
         IsographSemanticToken::BooleanOrNull => (
             LspTokenType::Variable,
             &[
@@ -369,6 +372,13 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
     }
 }
 
+fn declaration_modifiers(role: DeclarationOrReference) -> &'static [LspTokenModifier] {
+    match role {
+        DeclarationOrReference::Declaration => &[LspTokenModifier::Declaration],
+        DeclarationOrReference::Reference => &[],
+    }
+}
+
 fn modifier_bits(modifiers: impl IntoIterator<Item = LspTokenModifier>) -> u32 {
     modifiers
         .into_iter()
@@ -378,7 +388,7 @@ fn modifier_bits(modifiers: impl IntoIterator<Item = LspTokenModifier>) -> u32 {
 #[cfg(test)]
 mod tests {
     use isograph_compiler::IsoLiteralStartIndex;
-    use isograph_parser::{IsographSemanticToken, parse_iso_literal};
+    use isograph_parser::{DeclarationOrReference, IsographSemanticToken, parse_iso_literal};
     use lsp_types::{SemanticToken, SemanticTokenModifier, SemanticTokenType};
     use prelude::Postfix;
     use span::{Span, WithGenericLocation, WithOptionalSpan};
@@ -1012,7 +1022,7 @@ mod tests {
                 Span::from_usize(0, 1).wrap_some(),
             ),
             WithGenericLocation::new(
-                IsographSemanticToken::Type,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 Span::from_usize(1, 2).wrap_some(),
             ),
         ];
@@ -1047,7 +1057,7 @@ mod tests {
                 Span::from_usize(0, 2).wrap_some(),
             ),
             WithGenericLocation::new(
-                IsographSemanticToken::Type,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 Span::from_usize(1, 3).wrap_some(),
             ),
         ];
@@ -1064,7 +1074,7 @@ mod tests {
                 Span::from_usize(2, 4).wrap_some(),
             ),
             WithGenericLocation::new(
-                IsographSemanticToken::Type,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 Span::from_usize(0, 1).wrap_some(),
             ),
         ];
@@ -1117,7 +1127,7 @@ mod tests {
                 Span::from_usize(0, 1).wrap_some(),
             ),
             WithGenericLocation::new(
-                IsographSemanticToken::Type,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 Span::from_usize(2, 3).wrap_some(),
             ),
         ];
@@ -1175,13 +1185,12 @@ mod tests {
     fn each_token_maps_to_its_lsp_type_and_modifiers_through_the_legend() {
         let tokens = [
             IsographSemanticToken::Keyword,
-            IsographSemanticToken::Type,
-            IsographSemanticToken::GraphQLTypeName,
-            IsographSemanticToken::FieldName,
+            IsographSemanticToken::Type(DeclarationOrReference::Reference),
+            IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             IsographSemanticToken::ObjectKey,
             IsographSemanticToken::DirectiveName,
             IsographSemanticToken::At,
-            IsographSemanticToken::Variable,
+            IsographSemanticToken::Variable(DeclarationOrReference::Reference),
             IsographSemanticToken::Integer,
             IsographSemanticToken::String,
             IsographSemanticToken::Period,
@@ -1189,12 +1198,14 @@ mod tests {
             IsographSemanticToken::Error,
             IsographSemanticToken::BooleanOrNull,
             IsographSemanticToken::Description,
+            IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+            IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+            IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
         ];
         assert_eq!(
             tokens.map(lsp_type_and_modifiers),
             [
                 (SemanticTokenType::KEYWORD, vec![]),
-                (SemanticTokenType::TYPE, vec![]),
                 (SemanticTokenType::TYPE, vec![]),
                 (SemanticTokenType::PROPERTY, vec![]),
                 (SemanticTokenType::PROPERTY, vec![]),
@@ -1217,6 +1228,18 @@ mod tests {
                 (
                     SemanticTokenType::STRING,
                     SemanticTokenModifier::DOCUMENTATION.wrap_vec(),
+                ),
+                (
+                    SemanticTokenType::TYPE,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (
+                    SemanticTokenType::PROPERTY,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (
+                    SemanticTokenType::PARAMETER,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
                 ),
             ]
         );

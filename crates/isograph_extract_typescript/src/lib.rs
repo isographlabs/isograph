@@ -452,8 +452,8 @@ mod memo_tests {
         parsed_iso_literals_in_file,
     };
     use isograph_parser::{
-        AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
-        ParsedIsoLiteral, SelectableNameWrapper, UnparsedIsoLiteral, parse_iso_literal,
+        AstError, DeclarationOrReference, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken,
+        ParseError, ParsedIsoLiteral, SelectableNameWrapper, UnparsedIsoLiteral, parse_iso_literal,
     };
     use prelude::Postfix;
     use span::Span;
@@ -937,11 +937,14 @@ iso(`entrypoint Query.HomeRoute`)";
             literals[0].1.tokens[0].location,
             Span::from_usize(0, 10).wrap_some()
         );
-        assert_eq!(literals[0].1.tokens[1].item, IsographSemanticToken::Type);
+        assert_eq!(
+            literals[0].1.tokens[1].item,
+            IsographSemanticToken::Type(DeclarationOrReference::Reference)
+        );
         assert_eq!(literals[0].1.tokens[2].item, IsographSemanticToken::Period);
         assert_eq!(
             literals[0].1.tokens[3].item,
-            IsographSemanticToken::FieldName
+            IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
         );
     }
 
@@ -1054,7 +1057,7 @@ iso(`entrypoint Query.HomeRoute`)";
             .tokens
             .iter()
             .find(|token| {
-                token.item == IsographSemanticToken::FieldName
+                token.item == IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                     && token
                         .location
                         .expect("FieldName is recorded with a span")

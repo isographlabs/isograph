@@ -9,9 +9,15 @@ use crate::{
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
 };
 
+#[derive(Clone)]
 enum ContentIter<'a> {
     Slice(std::slice::Iter<'a, WithSpan<ChunkContentItem>>),
-    NonEmpty(nonempty::Iter<'a, WithSpan<ChunkContentItem>>),
+    NonEmpty(
+        std::iter::Chain<
+            std::iter::Once<&'a WithSpan<ChunkContentItem>>,
+            std::slice::Iter<'a, WithSpan<ChunkContentItem>>,
+        >,
+    ),
 }
 
 impl<'a> Iterator for ContentIter<'a> {
@@ -91,7 +97,7 @@ impl<'a> ChunkStream<'a> {
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> Self {
         Self::from_iter(
-            ContentIter::NonEmpty(contents.iter()),
+            ContentIter::NonEmpty(std::iter::once(contents.first()).chain(contents.tail.iter())),
             contents.first().location.start,
             text,
             tokens,
@@ -151,6 +157,14 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn tokens(&mut self) -> &mut Vec<WithOptionalSpan<IsographSemanticToken>> {
         self.tokens
+    }
+
+    /// Returns the kind of the item after the next one.
+    pub(crate) fn peek_kind_after_next(&mut self) -> Option<&'a ChunkContentItem> {
+        self.items
+            .after_next()
+            .next()
+            .map(|item| item.item.reference())
     }
 
     pub(crate) fn peek(&mut self) -> Option<CursorPeek<'_, 'a>> {
@@ -308,8 +322,9 @@ mod tests {
 
     use super::{ChunkStream, TokenText};
     use crate::{
-        AstError, BracketKind, ChunkedRoot, Expectation, Found, IsographSemanticToken,
-        NonBracketTokenKind, OpenBracket, chunk, match_brackets, parsed_items::span_of, tokenize,
+        AstError, BracketKind, ChunkedRoot, DeclarationOrReference, Expectation, Found,
+        IsographSemanticToken, NonBracketTokenKind, OpenBracket, chunk, match_brackets,
+        parsed_items::span_of, tokenize,
     };
 
     fn chunked(text: &str) -> WithSpan<ChunkedRoot> {
@@ -355,7 +370,7 @@ mod tests {
         assert_eq!(
             cursor.consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             token_text(text, "foo").wrap_some(),
         );
@@ -366,14 +381,14 @@ mod tests {
         assert_eq!(
             cursor.consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             token_text(text, "bar").wrap_some(),
         );
         assert_eq!(
             cursor.consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             None
         );
@@ -394,7 +409,7 @@ mod tests {
         assert_eq!(
             cursor.consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             token_text(text, "foo").wrap_some(),
         );
@@ -427,7 +442,7 @@ mod tests {
         assert_eq!(
             cursor.require_token(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             ().wrap_err(),
         );
@@ -442,14 +457,14 @@ mod tests {
         assert_eq!(
             cursor.require_token(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             token_text(text, "foo").wrap_ok(),
         );
         assert_eq!(
             cursor.require_token(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             ().wrap_err(),
         );
@@ -474,7 +489,7 @@ mod tests {
         cursor
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         assert_eq!(
@@ -507,7 +522,7 @@ mod tests {
         cursor
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         assert_eq!(
@@ -535,7 +550,7 @@ mod tests {
             .cursor()
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         assert_eq!(stream.require_end(), ().wrap_err());
@@ -543,7 +558,7 @@ mod tests {
             .cursor()
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("bar is present");
         assert_eq!(stream.require_end(), ().wrap_ok());
@@ -567,7 +582,7 @@ mod tests {
             .cursor()
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         match stream.remaining_contents() {
@@ -594,13 +609,13 @@ mod tests {
                 cursor
                     .require_token(
                         NonBracketTokenKind::Identifier,
-                        IsographSemanticToken::FieldName,
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     )
                     .map_err(|()| cursor.expected(token(NonBracketTokenKind::Identifier)))?;
                 cursor
                     .require_token(
                         NonBracketTokenKind::Identifier,
-                        IsographSemanticToken::FieldName,
+                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     )
                     .map_err(|()| cursor.expected(token(NonBracketTokenKind::Identifier)))?;
                 ().wrap_ok()
@@ -623,7 +638,7 @@ mod tests {
             .cursor()
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         let spanned = stream
@@ -661,7 +676,7 @@ mod tests {
         assert_eq!(
             stream.cursor().consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
             ),
             token_text(text, "foo").wrap_some(),
         );
@@ -678,7 +693,7 @@ mod tests {
         let foo = cursor
             .consume_token_if(
                 NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             )
             .expect("foo is present");
         assert_eq!(foo.text(), "foo");
@@ -706,10 +721,19 @@ mod tests {
     fn require_token_records_the_role_the_caller_passed() {
         for (text, token) in [
             ("entrypoint", IsographSemanticToken::Keyword),
-            ("Query", IsographSemanticToken::Type),
-            ("foo", IsographSemanticToken::FieldName),
+            (
+                "Query",
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+            ),
+            (
+                "foo",
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+            ),
             ("id", IsographSemanticToken::ObjectKey),
-            ("Foo", IsographSemanticToken::GraphQLTypeName),
+            (
+                "Foo",
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+            ),
         ] {
             let tree = chunked(text);
             let mut tokens = Vec::new();
@@ -779,7 +803,7 @@ mod tests {
             assert_eq!(
                 cursor.consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 ),
                 token_text(text, "alias").wrap_some(),
             );
@@ -790,7 +814,7 @@ mod tests {
             assert_eq!(
                 cursor.consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 ),
                 token_text(text, "name").wrap_some(),
             );
@@ -799,7 +823,7 @@ mod tests {
             tokens,
             vec![
                 WithGenericLocation::new(
-                    IsographSemanticToken::FieldName,
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     span_of(text, "alias").wrap_some()
                 ),
                 WithGenericLocation::new(
@@ -807,7 +831,7 @@ mod tests {
                     span_of(text, ":").wrap_some()
                 ),
                 WithGenericLocation::new(
-                    IsographSemanticToken::FieldName,
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     span_of(text, "name").wrap_some()
                 ),
             ],
@@ -908,7 +932,7 @@ mod tests {
             assert_eq!(
                 stream.cursor().consume_token_if(
                     NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
                 ),
                 token_text(text, "foo").wrap_some(),
             );
@@ -916,7 +940,7 @@ mod tests {
         assert_eq!(
             tokens,
             WithGenericLocation::new(
-                IsographSemanticToken::FieldName,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                 span_of(text, "foo").wrap_some()
             )
             .wrap_vec(),

@@ -5,9 +5,10 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, Expectation, IsographFieldDirectivePath,
-    IsographResolutionNode, IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
-    SelectionPath, Slot, UnparsedChunkItems, VariableDeclarationPath, intern_block_string_value,
+    AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
+    IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
+    NonBracketTokenKind, SelectionPath, Slot, UnparsedChunkItems, VariableDeclarationPath,
+    intern_block_string_value,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -281,7 +282,9 @@ fn parse_identifier_value(
     let kind = identifier_value(&cursor.text()[location.as_usize_range()]);
     let token = match kind {
         IdentifierValue::Boolean(_) | IdentifierValue::Null => IsographSemanticToken::BooleanOrNull,
-        IdentifierValue::Variable => IsographSemanticToken::Variable,
+        IdentifierValue::Variable => {
+            IsographSemanticToken::Variable(DeclarationOrReference::Reference)
+        }
     };
     let name = cursor
         .require_token(NonBracketTokenKind::Identifier, token)
@@ -370,7 +373,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AstError, Found, IsographSemanticToken, NonBracketTokenKind, OpenBracket,
+        AstError, DeclarationOrReference, Found, IsographSemanticToken, NonBracketTokenKind,
+        OpenBracket,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk,
         chunk_stream::ChunkStream,
@@ -452,7 +456,10 @@ mod tests {
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Variable, "petId"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "petId",
+                ),
                 (IsographSemanticToken::BooleanOrNull, "true"),
             ],
         );
@@ -472,7 +479,10 @@ mod tests {
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Variable, "a"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "a",
+                ),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Integer, "1"),
             ],
@@ -517,7 +527,10 @@ mod tests {
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Variable, "x"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "x",
+                ),
                 (IsographSemanticToken::String, "\"hi\""),
                 (IsographSemanticToken::Integer, "42"),
                 (IsographSemanticToken::Integer, "-7"),
@@ -637,7 +650,10 @@ mod tests {
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Variable, "x"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "x",
+                ),
                 (IsographSemanticToken::Content, "junk"),
             ],
         );
@@ -689,7 +705,10 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Variable, "petId"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "petId",
+                ),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
@@ -727,7 +746,10 @@ mod tests {
             parse_list_literal_value,
             &[
                 (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Variable, "x"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "x",
+                ),
                 (IsographSemanticToken::BooleanOrNull, "true"),
             ],
         );

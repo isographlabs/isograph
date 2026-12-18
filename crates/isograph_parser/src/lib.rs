@@ -59,8 +59,8 @@ pub use selections::{
     Selection, SelectionNameWrapper, SelectionNameWrapperPath, SelectionPath, SelectionSet,
     SelectionSetParent, SelectionSetPath, SelectionSlotPath,
 };
-pub use semantic_token::IsographSemanticToken;
 pub(crate) use semantic_token::leftover_token;
+pub use semantic_token::{DeclarationOrReference, IsographSemanticToken};
 pub use variables::{
     VariableDeclaration, VariableDeclarationList, VariableDeclarationListPath,
     VariableDeclarationPath, VariableDeclarationSlotPath,
