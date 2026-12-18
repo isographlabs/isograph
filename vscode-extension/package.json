@@ -22,6 +22,21 @@
     "onLanguage:markdown"
   ],
   "contributes": {
+    "semanticTokenModifiers": [
+      {
+        "id": "to",
+        "description": "A selectable declared with `to`, whose target is a named entity."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "scopes": {
+          "property.to": [
+            "entity.name.type"
+          ]
+        }
+      }
+    ],
     "configuration": {
       "type": "object",
       "title": "Isograph",

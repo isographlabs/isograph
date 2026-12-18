@@ -82,6 +82,22 @@ The server colors `iso` literals with LSP semantic tokens. Zed does not request 
 
 With `combined`, Zed draws semantic tokens over its own highlighting. The setting applies to every language server of the language, so the TypeScript language server's semantic tokens are drawn too. Run `editor: restart language server` if the colors do not change.
 
+A selection whose selectable is declared with `to` carries the custom modifier `to`. An extension cannot ship a semantic token rule for JavaScript or TypeScript, so Zed shows the modifier only through a rule in your settings. This rule colors such a selection like a type:
+
+```json
+{
+  "global_lsp_settings": {
+    "semantic_token_rules": [
+      {
+        "token_type": "property",
+        "token_modifiers": ["to"],
+        "style": ["type"]
+      }
+    ]
+  }
+}
+```
+
 In a Markdown file, the server colors the content of each ` ```iso ` code block and each `iso` literal in a ` ```ts `, ` ```tsx `, ` ```typescript `, ` ```js `, ` ```jsx ` or ` ```javascript ` code block, reports their parse errors and formats them. It does not check them against the project. A code block in a list item or a block quote, or whose fence is indented, is not colored.
 
 ## Logs
