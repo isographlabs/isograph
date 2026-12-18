@@ -59,7 +59,7 @@ mod tests {
         db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
     }
 
-    const KEYWORD: u32 = 15;
+    const KEYWORD: u32 = crate::semantic_tokens::LspTokenType::Keyword as u32;
 
     #[test]
     fn one_literal_encodes_entrypoint_as_keyword() {

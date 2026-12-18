@@ -1119,7 +1119,7 @@ fn absent(path: &std::path::Path) -> serde_json::Value {
 }
 
 const CONTENTS: &str = "export const Home = iso(`entrypoint Query.HomeRoute`)";
-const KEYWORD: u32 = 15;
+const KEYWORD: u32 = 0;
 
 #[test]
 fn send_of_a_present_iso_literal_returns_entrypoint_as_keyword() {

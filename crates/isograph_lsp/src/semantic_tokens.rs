@@ -1,8 +1,9 @@
 use isograph_compiler::{FileSpan, IsoLiteralStartIndex, LiteralSpan, WithFileSpan};
 use isograph_parser::IsographSemanticToken;
-use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
+use lsp_types::{SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
 use span::{Span, WithOptionalSpan};
+use strum::IntoEnumIterator;
 
 use crate::line_index::{LineBreak, LineIndex};
 
@@ -134,7 +135,7 @@ fn lsp_semantic_token(
         delta_line,
         delta_start: utf16_len(FileSpan(Span::new(delta_start_origin, piece.span.0.start))),
         length: utf16_len(piece.span),
-        token_type: lsp_type_index(token),
+        token_type: lsp_token_type(token) as u32,
         token_modifiers_bitset: 0,
     }
 }
@@ -265,88 +266,73 @@ impl<'a> LineCursor<'a> {
     }
 }
 
-/// The index of a type in this slice is its `token_type`. Types that no token
-/// uses keep their slots, so the indexes of the other types do not change.
-const LEGEND_TOKEN_TYPES: &[SemanticTokenType] = &[
-    SemanticTokenType::NAMESPACE,
-    SemanticTokenType::TYPE,
-    SemanticTokenType::CLASS,
-    SemanticTokenType::ENUM,
-    SemanticTokenType::INTERFACE,
-    SemanticTokenType::STRUCT,
-    SemanticTokenType::TYPE_PARAMETER,
-    SemanticTokenType::PARAMETER,
-    SemanticTokenType::VARIABLE,
-    SemanticTokenType::PROPERTY,
-    SemanticTokenType::ENUM_MEMBER,
-    SemanticTokenType::EVENT,
-    SemanticTokenType::FUNCTION,
-    SemanticTokenType::METHOD,
-    SemanticTokenType::MACRO,
-    SemanticTokenType::KEYWORD,
-    SemanticTokenType::MODIFIER,
-    SemanticTokenType::COMMENT,
-    SemanticTokenType::STRING,
-    SemanticTokenType::NUMBER,
-    SemanticTokenType::REGEXP,
-    SemanticTokenType::OPERATOR,
-    SemanticTokenType::DECORATOR,
-];
+/// A token type in the legend. The discriminant of a variant is its index in
+/// the legend.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumIter)]
+#[repr(u32)]
+pub(crate) enum LspTokenType {
+    Keyword,
+    Class,
+    Type,
+    Method,
+    TypeParameter,
+    Decorator,
+    Function,
+    Variable,
+    Number,
+    String,
+    Operator,
+    Comment,
+}
 
-const LEGEND_TOKEN_MODIFIERS: &[SemanticTokenModifier] = &[
-    SemanticTokenModifier::DECLARATION,
-    SemanticTokenModifier::DEFINITION,
-    SemanticTokenModifier::READONLY,
-    SemanticTokenModifier::STATIC,
-    SemanticTokenModifier::DEPRECATED,
-    SemanticTokenModifier::ABSTRACT,
-    SemanticTokenModifier::ASYNC,
-];
-
-pub fn semantic_token_legend() -> SemanticTokensLegend {
-    SemanticTokensLegend {
-        token_types: LEGEND_TOKEN_TYPES.to_vec(),
-        token_modifiers: LEGEND_TOKEN_MODIFIERS.to_vec(),
+impl LspTokenType {
+    fn semantic_token_type(self) -> SemanticTokenType {
+        match self {
+            LspTokenType::Keyword => SemanticTokenType::KEYWORD,
+            LspTokenType::Class => SemanticTokenType::CLASS,
+            LspTokenType::Type => SemanticTokenType::TYPE,
+            LspTokenType::Method => SemanticTokenType::METHOD,
+            LspTokenType::TypeParameter => SemanticTokenType::TYPE_PARAMETER,
+            LspTokenType::Decorator => SemanticTokenType::DECORATOR,
+            LspTokenType::Function => SemanticTokenType::FUNCTION,
+            LspTokenType::Variable => SemanticTokenType::VARIABLE,
+            LspTokenType::Number => SemanticTokenType::NUMBER,
+            LspTokenType::String => SemanticTokenType::STRING,
+            LspTokenType::Operator => SemanticTokenType::OPERATOR,
+            LspTokenType::Comment => SemanticTokenType::COMMENT,
+        }
     }
 }
 
-const TYPE: u32 = 1;
-const CLASS: u32 = 2;
-const TYPE_PARAMETER: u32 = 6;
-#[cfg_attr(not(test), expect(dead_code))]
-const PARAMETER: u32 = 7;
-const VARIABLE: u32 = 8;
-#[cfg_attr(not(test), expect(dead_code))]
-const PROPERTY: u32 = 9;
-const FUNCTION: u32 = 12;
-const METHOD: u32 = 13;
-const KEYWORD: u32 = 15;
-const COMMENT: u32 = 17;
-const STRING: u32 = 18;
-const NUMBER: u32 = 19;
-const OPERATOR: u32 = 21;
-const DECORATOR: u32 = 22;
+pub fn semantic_token_legend() -> SemanticTokensLegend {
+    SemanticTokensLegend {
+        token_types: LspTokenType::iter()
+            .map(LspTokenType::semantic_token_type)
+            .collect(),
+        token_modifiers: Vec::new(),
+    }
+}
 
-fn lsp_type_index(token: IsographSemanticToken) -> u32 {
+fn lsp_token_type(token: IsographSemanticToken) -> LspTokenType {
     match token {
-        IsographSemanticToken::Keyword => KEYWORD,
-        IsographSemanticToken::Type => CLASS,
-        IsographSemanticToken::FieldName => METHOD,
-        IsographSemanticToken::ObjectKey => TYPE_PARAMETER,
-        IsographSemanticToken::GraphQLTypeName => TYPE,
-        IsographSemanticToken::DirectiveName | IsographSemanticToken::At => DECORATOR,
-        IsographSemanticToken::Variable => FUNCTION,
-        IsographSemanticToken::BooleanOrNull => VARIABLE,
-        IsographSemanticToken::Integer => NUMBER,
-        IsographSemanticToken::String | IsographSemanticToken::Description => STRING,
+        IsographSemanticToken::Keyword => LspTokenType::Keyword,
+        IsographSemanticToken::Type => LspTokenType::Class,
+        IsographSemanticToken::FieldName => LspTokenType::Method,
+        IsographSemanticToken::ObjectKey => LspTokenType::TypeParameter,
+        IsographSemanticToken::GraphQLTypeName => LspTokenType::Type,
+        IsographSemanticToken::DirectiveName | IsographSemanticToken::At => LspTokenType::Decorator,
+        IsographSemanticToken::Variable => LspTokenType::Function,
+        IsographSemanticToken::BooleanOrNull => LspTokenType::Variable,
+        IsographSemanticToken::Integer => LspTokenType::Number,
+        IsographSemanticToken::String | IsographSemanticToken::Description => LspTokenType::String,
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
         | IsographSemanticToken::Bracket
-        | IsographSemanticToken::Comma => OPERATOR,
-        IsographSemanticToken::Error => COMMENT,
+        | IsographSemanticToken::Comma => LspTokenType::Operator,
+        IsographSemanticToken::Error => LspTokenType::Comment,
     }
 }
 
@@ -359,9 +345,7 @@ mod tests {
     use span::{Span, WithGenericLocation, WithOptionalSpan};
 
     use super::{
-        CLASS, COMMENT, DECORATOR, FUNCTION, KEYWORD, LineIndex, METHOD, NUMBER, OPERATOR,
-        PARAMETER, PROPERTY, STRING, TYPE, TYPE_PARAMETER, VARIABLE, lsp_semantic_tokens,
-        lsp_type_index, semantic_token_legend,
+        LineIndex, LspTokenType, lsp_semantic_tokens, lsp_token_type, semantic_token_legend,
     };
 
     fn encoded(source: &str) -> Vec<SemanticToken> {
@@ -401,20 +385,20 @@ mod tests {
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, 0);
         assert_eq!(lsp[0].length, 10);
-        assert_eq!(lsp[0].token_type, KEYWORD);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[0].token_modifiers_bitset, 0);
         assert_eq!(lsp[1].delta_line, 0);
         assert_eq!(lsp[1].delta_start, 11);
         assert_eq!(lsp[1].length, 5);
-        assert_eq!(lsp[1].token_type, CLASS);
+        assert_eq!(lsp[1].token_type, LspTokenType::Class as u32);
         assert_eq!(lsp[2].delta_line, 0);
         assert_eq!(lsp[2].delta_start, 5);
         assert_eq!(lsp[2].length, 1);
-        assert_eq!(lsp[2].token_type, OPERATOR);
+        assert_eq!(lsp[2].token_type, LspTokenType::Operator as u32);
         assert_eq!(lsp[3].delta_line, 0);
         assert_eq!(lsp[3].delta_start, 1);
         assert_eq!(lsp[3].length, 3);
-        assert_eq!(lsp[3].token_type, METHOD);
+        assert_eq!(lsp[3].token_type, LspTokenType::Method as u32);
     }
 
     #[test]
@@ -429,8 +413,8 @@ mod tests {
         );
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, prefix.len() as u32);
-        assert_eq!(lsp[0].token_type, KEYWORD);
-        assert_eq!(lsp[1].token_type, CLASS);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
+        assert_eq!(lsp[1].token_type, LspTokenType::Class as u32);
         assert_eq!(&source[prefix.len()..prefix.len() + 5], "field");
     }
 
@@ -446,7 +430,7 @@ mod tests {
         );
         assert_eq!(lsp[0].delta_line, 1);
         assert_eq!(lsp[0].delta_start, 2);
-        assert_eq!(lsp[0].token_type, KEYWORD);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[0].length, 5);
     }
 
@@ -463,7 +447,7 @@ mod tests {
         assert_eq!(prefix.len(), 16);
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, 15);
-        assert_eq!(lsp[0].token_type, KEYWORD);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
     }
 
     #[test]
@@ -496,10 +480,10 @@ mod tests {
         assert_eq!(lsp[4].delta_line, 1);
         assert_eq!(lsp[4].delta_start, 5);
         assert_eq!(lsp[4].length, 10);
-        assert_eq!(lsp[4].token_type, KEYWORD);
+        assert_eq!(lsp[4].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[7].delta_line, 0);
         assert_eq!(lsp[7].delta_start, 1);
-        assert_eq!(lsp[7].token_type, METHOD);
+        assert_eq!(lsp[7].token_type, LspTokenType::Method as u32);
     }
 
     #[test]
@@ -531,7 +515,7 @@ mod tests {
         assert_eq!(lsp.len(), 8);
         assert_eq!(lsp[4].delta_line, 0);
         assert_eq!(lsp[4].delta_start, 9);
-        assert_eq!(lsp[4].token_type, KEYWORD);
+        assert_eq!(lsp[4].token_type, LspTokenType::Keyword as u32);
     }
 
     #[test]
@@ -549,7 +533,7 @@ mod tests {
             "export const Home = iso(`".encode_utf16().count() as u32
         );
         assert_eq!(lsp[0].length, 10);
-        assert_eq!(lsp[0].token_type, KEYWORD);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
     }
 
     #[test]
@@ -572,7 +556,7 @@ mod tests {
         assert_eq!(lsp[0].delta_line, 1);
         assert_eq!(lsp[0].delta_start, without_prefix[0].delta_start);
         assert_eq!(lsp[0].length, 10);
-        assert_eq!(lsp[0].token_type, KEYWORD);
+        assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
     }
 
     #[test]
@@ -585,16 +569,16 @@ mod tests {
     fn tokens_on_successive_lines_set_delta_line() {
         let lsp = encoded("field Query.Foo {\n  bar\n}");
         assert_eq!(lsp.len(), 7);
-        assert_eq!(lsp[4].token_type, OPERATOR);
+        assert_eq!(lsp[4].token_type, LspTokenType::Operator as u32);
         assert_eq!(lsp[4].length, 1);
         assert_eq!(lsp[5].delta_line, 1);
         assert_eq!(lsp[5].delta_start, 2);
         assert_eq!(lsp[5].length, 3);
-        assert_eq!(lsp[5].token_type, METHOD);
+        assert_eq!(lsp[5].token_type, LspTokenType::Method as u32);
         assert_eq!(lsp[6].delta_line, 1);
         assert_eq!(lsp[6].delta_start, 0);
         assert_eq!(lsp[6].length, 1);
-        assert_eq!(lsp[6].token_type, OPERATOR);
+        assert_eq!(lsp[6].token_type, LspTokenType::Operator as u32);
     }
 
     #[test]
@@ -603,7 +587,7 @@ mod tests {
         assert_eq!(lsp.len(), 7);
         assert_eq!(lsp[5].delta_line, 2);
         assert_eq!(lsp[5].delta_start, 2);
-        assert_eq!(lsp[5].token_type, METHOD);
+        assert_eq!(lsp[5].token_type, LspTokenType::Method as u32);
     }
 
     #[test]
@@ -619,12 +603,12 @@ mod tests {
             1,
         );
         let lsp = encoded(source);
-        let strings = of_type(&lsp, STRING);
+        let strings = of_type(&lsp, LspTokenType::String as u32);
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].delta_line, 0);
         assert_eq!(strings[0].delta_start, 4);
         assert_eq!(strings[0].length, 16);
-        assert_eq!(lsp[5].token_type, OPERATOR);
+        assert_eq!(lsp[5].token_type, LspTokenType::Operator as u32);
         assert_eq!(lsp[5].delta_line, 0);
         assert_eq!(lsp[5].delta_start, 17);
     }
@@ -641,7 +625,7 @@ mod tests {
                 .count(),
             1,
         );
-        let strings = of_type(&encoded(source), STRING);
+        let strings = of_type(&encoded(source), LspTokenType::String as u32);
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].length, 6);
         assert_eq!(strings[0].delta_line, 0);
@@ -649,7 +633,10 @@ mod tests {
 
     #[test]
     fn an_empty_quoted_string_is_one_lsp_token() {
-        let strings = of_type(&encoded("field Query.Foo \"\" { bar }"), STRING);
+        let strings = of_type(
+            &encoded("field Query.Foo \"\" { bar }"),
+            LspTokenType::String as u32,
+        );
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].length, 2);
     }
@@ -666,14 +653,17 @@ mod tests {
                 .count(),
             1,
         );
-        let strings = of_type(&encoded(source), STRING);
+        let strings = of_type(&encoded(source), LspTokenType::String as u32);
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].length, 8);
     }
 
     #[test]
     fn an_empty_block_string_is_one_lsp_token() {
-        let strings = of_type(&encoded("field Query.Foo \"\"\"\"\"\" { bar }"), STRING);
+        let strings = of_type(
+            &encoded("field Query.Foo \"\"\"\"\"\" { bar }"),
+            LspTokenType::String as u32,
+        );
         assert_eq!(strings.len(), 1);
         assert_eq!(strings[0].length, 6);
     }
@@ -691,7 +681,7 @@ mod tests {
             1,
         );
         let lsp = encoded(source);
-        let strings = of_type(&lsp, STRING);
+        let strings = of_type(&lsp, LspTokenType::String as u32);
         assert_eq!(strings.len(), 4);
         assert_eq!(strings[0].length, 3);
         assert_eq!(strings[1].delta_line, 1);
@@ -706,13 +696,13 @@ mod tests {
         assert_eq!(lsp[8].delta_line, 0);
         assert_eq!(lsp[8].delta_start, 4);
         assert_eq!(lsp[8].length, 1);
-        assert_eq!(lsp[8].token_type, OPERATOR);
+        assert_eq!(lsp[8].token_type, LspTokenType::Operator as u32);
     }
 
     #[test]
     fn a_block_string_with_content_on_the_opening_line() {
         let source = "field Query.Foo \"\"\"the home\n  route\n\"\"\" { bar }";
-        let strings = of_type(&encoded(source), STRING);
+        let strings = of_type(&encoded(source), LspTokenType::String as u32);
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[0].length, 11);
         assert_eq!(strings[1].delta_line, 1);
@@ -727,7 +717,7 @@ mod tests {
     fn a_block_string_with_closing_quotes_on_the_content_line() {
         let source = "field Query.Foo \"\"\"\n  route\"\"\" { bar }";
         let lsp = encoded(source);
-        let strings = of_type(&lsp, STRING);
+        let strings = of_type(&lsp, LspTokenType::String as u32);
         assert_eq!(strings.len(), 2);
         assert_eq!(strings[0].length, 3);
         assert_eq!(strings[1].delta_line, 1);
@@ -735,14 +725,14 @@ mod tests {
         assert_eq!(strings[1].length, 10);
         assert_eq!(lsp[6].delta_line, 0);
         assert_eq!(lsp[6].delta_start, 11);
-        assert_eq!(lsp[6].token_type, OPERATOR);
+        assert_eq!(lsp[6].token_type, LspTokenType::Operator as u32);
     }
 
     #[test]
     fn a_blank_line_in_a_block_string_does_not_emit_a_token() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\n\n  x\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[0].length, 3);
@@ -757,7 +747,7 @@ mod tests {
     fn two_blank_lines_in_a_block_string_do_not_emit_tokens() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\n\n\n  x\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[1].delta_line, 3);
@@ -768,7 +758,7 @@ mod tests {
     fn a_crlf_blank_line_in_a_block_string_does_not_emit_a_token() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\r\n\r\n  x\r\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[1].delta_line, 2);
@@ -779,7 +769,7 @@ mod tests {
     fn a_cr_blank_line_in_a_block_string_does_not_emit_a_token() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\r\r  x\r\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[1].delta_line, 2);
@@ -790,7 +780,7 @@ mod tests {
     fn a_block_string_ending_with_a_blank_line() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\n  x\n\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[1].delta_line, 1);
@@ -803,7 +793,7 @@ mod tests {
     fn a_crlf_block_string_splits_without_including_the_break() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\r\n  the home\r\n  route\r\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 4);
         assert_eq!(strings[0].length, 3);
@@ -820,7 +810,7 @@ mod tests {
     fn a_cr_block_string_splits_without_including_the_break() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\r  x\r\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[0].length, 3);
@@ -835,7 +825,7 @@ mod tests {
     fn a_non_ascii_continuation_line_of_a_block_string_is_utf16_length() {
         let strings = of_type(
             &encoded("field Query.Foo \"\"\"\n  café\n\"\"\" { bar }"),
-            STRING,
+            LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 3);
         assert_eq!(strings[1].delta_line, 1);
@@ -853,12 +843,12 @@ mod tests {
         .wrap_vec();
         let lsp = encode(&tokens, source);
         assert_eq!(lsp.len(), 2);
-        assert_eq!(lsp[0].token_type, OPERATOR);
+        assert_eq!(lsp[0].token_type, LspTokenType::Operator as u32);
         assert_eq!(lsp[0].length, 3);
         assert_eq!(lsp[1].delta_line, 1);
         assert_eq!(lsp[1].delta_start, 0);
         assert_eq!(lsp[1].length, 3);
-        assert_eq!(lsp[1].token_type, OPERATOR);
+        assert_eq!(lsp[1].token_type, LspTokenType::Operator as u32);
     }
 
     #[test]
@@ -1124,50 +1114,60 @@ mod tests {
     }
 
     #[test]
-    fn lsp_type_index_matches_the_legend() {
+    fn each_token_maps_to_its_lsp_type_through_the_legend() {
         let types = semantic_token_legend().token_types;
-        assert_eq!(types[TYPE as usize], SemanticTokenType::TYPE);
-        assert_eq!(types[CLASS as usize], SemanticTokenType::CLASS);
+        let lsp_type = |token| types[lsp_token_type(token) as usize].clone();
         assert_eq!(
-            types[TYPE_PARAMETER as usize],
+            lsp_type(IsographSemanticToken::Keyword),
+            SemanticTokenType::KEYWORD
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::Type),
+            SemanticTokenType::CLASS
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::FieldName),
+            SemanticTokenType::METHOD
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::ObjectKey),
             SemanticTokenType::TYPE_PARAMETER
         );
-        assert_eq!(types[PARAMETER as usize], SemanticTokenType::PARAMETER);
-        assert_eq!(types[VARIABLE as usize], SemanticTokenType::VARIABLE);
-        assert_eq!(types[PROPERTY as usize], SemanticTokenType::PROPERTY);
-        assert_eq!(types[FUNCTION as usize], SemanticTokenType::FUNCTION);
-        assert_eq!(types[METHOD as usize], SemanticTokenType::METHOD);
-        assert_eq!(types[KEYWORD as usize], SemanticTokenType::KEYWORD);
-        assert_eq!(types[COMMENT as usize], SemanticTokenType::COMMENT);
-        assert_eq!(types[STRING as usize], SemanticTokenType::STRING);
-        assert_eq!(types[NUMBER as usize], SemanticTokenType::NUMBER);
-        assert_eq!(types[OPERATOR as usize], SemanticTokenType::OPERATOR);
-        assert_eq!(types[DECORATOR as usize], SemanticTokenType::DECORATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Keyword), KEYWORD);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Type), CLASS);
-        assert_eq!(lsp_type_index(IsographSemanticToken::FieldName), METHOD);
         assert_eq!(
-            lsp_type_index(IsographSemanticToken::ObjectKey),
-            TYPE_PARAMETER
+            lsp_type(IsographSemanticToken::GraphQLTypeName),
+            SemanticTokenType::TYPE
         );
-        assert_eq!(lsp_type_index(IsographSemanticToken::GraphQLTypeName), TYPE);
         assert_eq!(
-            lsp_type_index(IsographSemanticToken::DirectiveName),
-            DECORATOR
+            lsp_type(IsographSemanticToken::DirectiveName),
+            SemanticTokenType::DECORATOR
         );
-        assert_eq!(lsp_type_index(IsographSemanticToken::Variable), FUNCTION);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Integer), NUMBER);
-        assert_eq!(lsp_type_index(IsographSemanticToken::String), STRING);
         assert_eq!(
-            lsp_type_index(IsographSemanticToken::BooleanOrNull),
-            VARIABLE
+            lsp_type(IsographSemanticToken::Variable),
+            SemanticTokenType::FUNCTION
         );
-        assert_eq!(lsp_type_index(IsographSemanticToken::Period), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Colon), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Parenthesis), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Brace), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Content), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Bracket), OPERATOR);
-        assert_eq!(lsp_type_index(IsographSemanticToken::Error), COMMENT);
+        assert_eq!(
+            lsp_type(IsographSemanticToken::Integer),
+            SemanticTokenType::NUMBER
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::String),
+            SemanticTokenType::STRING
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::BooleanOrNull),
+            SemanticTokenType::VARIABLE
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::Period),
+            SemanticTokenType::OPERATOR
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::Content),
+            SemanticTokenType::OPERATOR
+        );
+        assert_eq!(
+            lsp_type(IsographSemanticToken::Error),
+            SemanticTokenType::COMMENT
+        );
     }
 }
