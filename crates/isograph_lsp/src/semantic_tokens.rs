@@ -1,23 +1,29 @@
-use isograph_compiler::{FileSpan, IsoLiteralStartIndex, LiteralSpan, WithFileSpan};
+use isograph_compiler::{
+    FileSpan, IsoLiteralStartIndex, LiteralSpan, SelectableKind, WithFileSpan,
+};
 use isograph_parser::{DeclarationOrReference, IsographSemanticToken};
 use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
-use span::{Span, WithOptionalSpan};
+use span::{Span, WithOptionalSpan, WithSpan};
 use strum::IntoEnumIterator;
 
 use crate::line_index::{LineBreak, LineIndex};
 
+/// An iso literal interior: its start in the file, its tokens, and the kind
+/// of the selectable at each selectable name that resolves. The spans of the
+/// tokens and of the kinds are relative to the interior, and both lists are
+/// in source order.
+pub struct LiteralTokens<'a> {
+    pub start: IsoLiteralStartIndex,
+    pub tokens: &'a [WithOptionalSpan<IsographSemanticToken>],
+    pub selectable_kinds: &'a [WithSpan<SelectableKind>],
+}
+
 /// `literals` holds every iso literal interior in the text of `index`, in
-/// source order, with the start of the interior in the file. The spans of a
-/// literal's tokens are relative to its interior.
+/// source order.
 pub fn lsp_semantic_tokens<'a>(
     index: &LineIndex,
-    literals: impl IntoIterator<
-        Item = (
-            IsoLiteralStartIndex,
-            &'a [WithOptionalSpan<IsographSemanticToken>],
-        ),
-    >,
+    literals: impl IntoIterator<Item = LiteralTokens<'a>>,
 ) -> Vec<lsp_types::SemanticToken> {
     let cursor = LineCursor::new(index);
     if index.is_ascii() {
@@ -31,26 +37,26 @@ pub fn lsp_semantic_tokens<'a>(
 fn lsp_semantic_tokens_with<'a>(
     index: &LineIndex,
     mut cursor: LineCursor<'_>,
-    literals: impl IntoIterator<
-        Item = (
-            IsoLiteralStartIndex,
-            &'a [WithOptionalSpan<IsographSemanticToken>],
-        ),
-    >,
+    literals: impl IntoIterator<Item = LiteralTokens<'a>>,
     utf16_len: impl Fn(FileSpan) -> u32,
 ) -> Vec<lsp_types::SemanticToken> {
     let mut previous_token_end = 0u32;
     let mut last_start = LastStart { line: 0, offset: 0 };
     let mut encoded = Vec::new();
-    for (offset, tokens) in literals {
+    for literal in literals {
         // The capacity is an estimate. A comma has no LSP token, and a token
         // that spans several lines has one LSP token per line.
-        encoded.reserve(tokens.len());
-        for token in file_tokens(offset, tokens) {
+        encoded.reserve(literal.tokens.len());
+        let mut selectable_kinds = literal.selectable_kinds.iter().peekable();
+        for token in file_tokens(literal.start, literal.tokens) {
             let span = token.location;
             cursor = cursor.check_span(index, span, previous_token_end);
             previous_token_end = span.0.end;
-            let lsp_token = lsp_token(token.item);
+            let kind = selectable_kinds
+                .next_if(|kind| LiteralSpan(kind.location).in_file(literal.start) == span)
+                .map(|kind| kind.item);
+            let (positional_type, modifiers) = lsp_token(token.item);
+            let lsp_token = (token_type(positional_type, kind), modifiers);
             token_pieces(cursor, span, |piece| {
                 encoded.push(lsp_semantic_token(lsp_token, piece, last_start, &utf16_len));
                 last_start = LastStart {
@@ -379,6 +385,16 @@ fn declaration_modifiers(role: DeclarationOrReference) -> &'static [LspTokenModi
     }
 }
 
+/// The LSP type of a token that `lsp_token` maps to `positional_type`. `kind`
+/// is the kind of the selectable that the token names, when the token is a
+/// selectable name that resolves.
+fn token_type(positional_type: LspTokenType, kind: Option<SelectableKind>) -> LspTokenType {
+    match kind {
+        Some(SelectableKind::To(_)) => LspTokenType::Type,
+        Some(SelectableKind::Opaque) | None => positional_type,
+    }
+}
+
 fn modifier_bits(modifiers: impl IntoIterator<Item = LspTokenModifier>) -> u32 {
     modifiers
         .into_iter()
@@ -394,7 +410,7 @@ mod tests {
     use span::{Span, WithGenericLocation, WithOptionalSpan};
 
     use super::{
-        LineIndex, LspTokenType, lsp_semantic_tokens, lsp_token, modifier_bits,
+        LineIndex, LiteralTokens, LspTokenType, lsp_semantic_tokens, lsp_token, modifier_bits,
         semantic_token_legend,
     };
 
@@ -416,8 +432,19 @@ mod tests {
     ) -> Vec<SemanticToken> {
         lsp_semantic_tokens(
             LineIndex::new(page_content).reference(),
-            [(IsoLiteralStartIndex(0), tokens)],
+            [without_kinds(IsoLiteralStartIndex(0), tokens)],
         )
+    }
+
+    fn without_kinds<'a>(
+        start: IsoLiteralStartIndex,
+        tokens: &'a [WithOptionalSpan<IsographSemanticToken>],
+    ) -> LiteralTokens<'a> {
+        LiteralTokens {
+            start,
+            tokens,
+            selectable_kinds: &[],
+        }
     }
 
     fn start_of(page_content: &str, interior: &str) -> IsoLiteralStartIndex {
@@ -459,7 +486,10 @@ mod tests {
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
             LineIndex::new(source.as_str()).reference(),
-            [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
+            [without_kinds(
+                IsoLiteralStartIndex(prefix.len()),
+                parsed.tokens.as_slice(),
+            )],
         );
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, prefix.len() as u32);
@@ -476,7 +506,10 @@ mod tests {
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
             LineIndex::new(source.as_str()).reference(),
-            [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
+            [without_kinds(
+                IsoLiteralStartIndex(prefix.len()),
+                parsed.tokens.as_slice(),
+            )],
         );
         assert_eq!(lsp[0].delta_line, 1);
         assert_eq!(lsp[0].delta_start, 2);
@@ -492,7 +525,10 @@ mod tests {
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
             LineIndex::new(source.as_str()).reference(),
-            [(IsoLiteralStartIndex(prefix.len()), parsed.tokens.as_slice())],
+            [without_kinds(
+                IsoLiteralStartIndex(prefix.len()),
+                parsed.tokens.as_slice(),
+            )],
         );
         assert_eq!(prefix.len(), 16);
         assert_eq!(lsp[0].delta_line, 0);
@@ -516,11 +552,11 @@ mod tests {
         let lsp = lsp_semantic_tokens(
             LineIndex::new(source).reference(),
             [
-                (
+                without_kinds(
                     IsoLiteralStartIndex(first_start),
                     parsed_a.tokens.as_slice(),
                 ),
-                (
+                without_kinds(
                     IsoLiteralStartIndex(second_start),
                     parsed_b.tokens.as_slice(),
                 ),
@@ -552,11 +588,11 @@ mod tests {
         let lsp = lsp_semantic_tokens(
             LineIndex::new(source).reference(),
             [
-                (
+                without_kinds(
                     IsoLiteralStartIndex(first_start),
                     parsed_a.tokens.as_slice(),
                 ),
-                (
+                without_kinds(
                     IsoLiteralStartIndex(second_start),
                     parsed_b.tokens.as_slice(),
                 ),
@@ -575,7 +611,10 @@ mod tests {
         let parsed = parse_iso_literal(interior);
         let lsp = lsp_semantic_tokens(
             LineIndex::new(page_content).reference(),
-            [(start_of(page_content, interior), parsed.tokens.as_slice())],
+            [without_kinds(
+                start_of(page_content, interior),
+                parsed.tokens.as_slice(),
+            )],
         );
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(
@@ -593,12 +632,15 @@ mod tests {
         let parsed = parse_iso_literal(interior);
         let without_prefix = lsp_semantic_tokens(
             LineIndex::new(original).reference(),
-            [(start_of(original, interior), parsed.tokens.as_slice())],
+            [without_kinds(
+                start_of(original, interior),
+                parsed.tokens.as_slice(),
+            )],
         );
         let page_content = format!("const x = 1;\n{original}");
         let lsp = lsp_semantic_tokens(
             LineIndex::new(page_content.as_str()).reference(),
-            [(
+            [without_kinds(
                 start_of(page_content.as_str(), interior),
                 parsed.tokens.as_slice(),
             )],
@@ -1151,11 +1193,11 @@ mod tests {
         lsp_semantic_tokens(
             LineIndex::new(source).reference(),
             [
-                (
+                without_kinds(
                     IsoLiteralStartIndex(second_start),
                     parsed_b.tokens.as_slice(),
                 ),
-                (
+                without_kinds(
                     IsoLiteralStartIndex(first_start),
                     parsed_a.tokens.as_slice(),
                 ),

@@ -11,6 +11,7 @@ mod plan_error;
 mod references;
 mod schema;
 mod selectable_for_path;
+mod selectable_kinds;
 #[cfg(test)]
 mod test_profile;
 mod validation;
@@ -61,6 +62,7 @@ pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
     selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
 };
+pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
     MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,

@@ -1,11 +1,13 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
+use isograph_compiler::{
+    ClientId, CompilationProfile, IsographDb, parsed_iso_literal, selectable_kinds_in_literal,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::document_iso_literals;
-use crate::semantic_tokens::lsp_semantic_tokens;
+use crate::semantic_tokens::{LiteralTokens, lsp_semantic_tokens};
 
 #[memo]
 pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
@@ -17,13 +19,17 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     lsp_semantic_tokens(
         index,
-        literals.iter().map(|literal| {
-            (
-                literal.iso_literal_start_index,
-                parsed_iso_literal(db, literal.iso_literal_text.clone())
-                    .tokens
-                    .as_slice(),
+        literals.iter().map(|literal| LiteralTokens {
+            start: literal.iso_literal_start_index,
+            tokens: parsed_iso_literal(db, literal.iso_literal_text.clone())
+                .tokens
+                .as_slice(),
+            selectable_kinds: selectable_kinds_in_literal(
+                db,
+                client,
+                literal.iso_literal_text.clone(),
             )
+            .as_slice(),
         }),
     )
     .wrap_some()
@@ -276,6 +282,79 @@ mod tests {
                 "entrypoint Query.A iso(`entrypoint Query.B`)\n\n```rust\nentrypoint Query.C\n```\n\n```json\n\"iso(`entrypoint Query.D`)\"\n```\n"
             )
             .is_empty()
+        );
+    }
+
+    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`)
+        iso(`field Query.viewer to User`) iso(`field User.name`)";
+
+    fn type_and_modifiers(
+        token: lsp_types::SemanticToken,
+    ) -> (
+        lsp_types::SemanticTokenType,
+        Vec<lsp_types::SemanticTokenModifier>,
+    ) {
+        let legend = crate::semantic_token_legend();
+        let modifiers = legend
+            .token_modifiers
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| token.token_modifiers_bitset & 1 << index != 0)
+            .map(|(_, modifier)| modifier)
+            .collect();
+        (
+            legend.token_types[token.token_type as usize].clone(),
+            modifiers,
+        )
+    }
+
+    #[test]
+    fn a_selectable_name_is_a_type_when_its_selectable_is_declared_with_to() {
+        let mut db = IsographDb::<TestProfile>::default();
+        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
+        let path = intern_path("src/home.ts");
+        intern_file(
+            &mut db,
+            path,
+            "iso(`field Query.Home to User { viewer { name }, unknown }`)",
+        );
+        let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
+            .as_ref()
+            .expect("the test interned this path");
+        assert_eq!(
+            [lsp[3], lsp[7], lsp[9], lsp[11]].map(type_and_modifiers),
+            [
+                (
+                    lsp_types::SemanticTokenType::TYPE,
+                    lsp_types::SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (lsp_types::SemanticTokenType::TYPE, vec![]),
+                (lsp_types::SemanticTokenType::PROPERTY, vec![]),
+                (lsp_types::SemanticTokenType::PROPERTY, vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_in_a_markdown_ts_block_is_a_type_when_its_selectable_is_declared_with_to() {
+        let mut db = IsographDb::<TestProfile>::default();
+        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
+        let path = intern_path("README.md");
+        db.open_editor_buffer(
+            client(),
+            path,
+            isograph_compiler::FileMembership {
+                source_file: isograph_compiler::IncludeFile::Skip,
+            },
+            isograph_compiler::DocumentLanguage::Markdown,
+            "```ts\niso(`field Query.Home { viewer }`)\n```\n".to_owned(),
+        );
+        let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
+            .as_ref()
+            .expect("the test opened this document");
+        assert_eq!(
+            type_and_modifiers(lsp[5]),
+            (lsp_types::SemanticTokenType::TYPE, vec![])
         );
     }
 }
