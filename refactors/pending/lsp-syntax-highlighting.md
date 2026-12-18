@@ -1,10 +1,10 @@
 # Syntax highlighting of iso literals
 
-Changes 1 to 4 and 6 of this doc are implemented: the typed legend in #1198, the mapping fixes in #1199, declaration vs reference in #1200, the schema layer (the `to` modifier) in #1201, and the editor contributions in #1202. What remains is the refresh after a schema change (formerly change 5, which the owner has not approved) and written commas.
+Changes 1 to 4 of this doc are implemented: the typed legend in #1198, the mapping fixes in #1199, declaration vs reference in #1200, and the schema layer in #1201. The owner does not want new token categories, so #1201 returns the standard token type `type` instead of a custom `to` modifier, and change 6 (editor contributions, #1202) was dropped. What remains is the refresh after a schema change (formerly change 5, which the owner has not approved) and written commas.
 
 ## Today
 
-The language server's semantic tokens have two layers. The positional layer is the parser's `IsographSemanticToken`s, memoized per literal text. The schema layer is `selectable_kinds_in_literal(client, iso_literal_text)` in `crates/isograph_compiler/src/selectable_kinds.rs`, which gives each selectable name that resolves the `SelectableKind` of its selectable. `lsp_semantic_tokens_for_file` (`crates/isograph_lsp/src/file_semantic_tokens.rs`) reads both for a host file, and the positional layer only for a Markdown document. A selectable name whose selectable is declared with `to` carries the custom modifier `to`.
+The language server's semantic tokens have two layers. The positional layer is the parser's `IsographSemanticToken`s, memoized per literal text. The schema layer is `selectable_kinds_in_literal(client, iso_literal_text)` in `crates/isograph_compiler/src/selectable_kinds.rs`, which gives each selectable name that resolves the `SelectableKind` of its selectable. `lsp_semantic_tokens_for_file` (`crates/isograph_lsp/src/file_semantic_tokens.rs`) reads both for every document, Markdown included. A selectable name whose selectable is declared with `to` has the token type `type`; every other name, including one that does not resolve, keeps its positional token.
 
 ## Refresh after a schema change
 
