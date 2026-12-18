@@ -9,7 +9,6 @@ common_lang_types = { path = "../common_lang_types" }
 derive_more = { workspace = true }
 indexmap = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
-isograph_config = { path = "../isograph_config" }
 isograph_parser = { path = "../isograph_parser" }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
