@@ -1,6 +1,6 @@
 use isograph_compiler::{FileSpan, IsoLiteralStartIndex, LiteralSpan, WithFileSpan};
 use isograph_parser::IsographSemanticToken;
-use lsp_types::{SemanticTokenType, SemanticTokensLegend};
+use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
 use span::{Span, WithOptionalSpan};
 use strum::IntoEnumIterator;
@@ -50,10 +50,9 @@ fn lsp_semantic_tokens_with<'a>(
             let span = token.location;
             cursor = cursor.check_span(index, span, previous_token_end);
             previous_token_end = span.0.end;
+            let lsp_token = lsp_token(token.item);
             token_pieces(cursor, span, |piece| {
-                encoded.push(lsp_semantic_token(
-                    token.item, piece, last_start, &utf16_len,
-                ));
+                encoded.push(lsp_semantic_token(lsp_token, piece, last_start, &utf16_len));
                 last_start = LastStart {
                     line: piece.line,
                     offset: piece.span.0.start,
@@ -121,7 +120,7 @@ fn token_pieces(cursor: LineCursor<'_>, span: FileSpan, mut emit: impl FnMut(Pie
 /// length from column 0 of the piece's line. `length` is the UTF-16 length of
 /// the piece.
 fn lsp_semantic_token(
-    token: IsographSemanticToken,
+    (token_type, modifiers): (LspTokenType, &[LspTokenModifier]),
     piece: Piece,
     last_start: LastStart,
     utf16_len: impl Fn(FileSpan) -> u32,
@@ -135,8 +134,8 @@ fn lsp_semantic_token(
         delta_line,
         delta_start: utf16_len(FileSpan(Span::new(delta_start_origin, piece.span.0.start))),
         length: utf16_len(piece.span),
-        token_type: lsp_token_type(token) as u32,
-        token_modifiers_bitset: 0,
+        token_type: token_type as u32,
+        token_modifiers_bitset: modifier_bits(modifiers.iter().copied()),
     }
 }
 
@@ -272,13 +271,11 @@ impl<'a> LineCursor<'a> {
 #[repr(u32)]
 pub(crate) enum LspTokenType {
     Keyword,
-    Class,
     Type,
-    Method,
-    TypeParameter,
-    Decorator,
-    Function,
+    Property,
+    Parameter,
     Variable,
+    Decorator,
     Number,
     String,
     Operator,
@@ -289,17 +286,37 @@ impl LspTokenType {
     fn semantic_token_type(self) -> SemanticTokenType {
         match self {
             LspTokenType::Keyword => SemanticTokenType::KEYWORD,
-            LspTokenType::Class => SemanticTokenType::CLASS,
             LspTokenType::Type => SemanticTokenType::TYPE,
-            LspTokenType::Method => SemanticTokenType::METHOD,
-            LspTokenType::TypeParameter => SemanticTokenType::TYPE_PARAMETER,
-            LspTokenType::Decorator => SemanticTokenType::DECORATOR,
-            LspTokenType::Function => SemanticTokenType::FUNCTION,
+            LspTokenType::Property => SemanticTokenType::PROPERTY,
+            LspTokenType::Parameter => SemanticTokenType::PARAMETER,
             LspTokenType::Variable => SemanticTokenType::VARIABLE,
+            LspTokenType::Decorator => SemanticTokenType::DECORATOR,
             LspTokenType::Number => SemanticTokenType::NUMBER,
             LspTokenType::String => SemanticTokenType::STRING,
             LspTokenType::Operator => SemanticTokenType::OPERATOR,
             LspTokenType::Comment => SemanticTokenType::COMMENT,
+        }
+    }
+}
+
+/// A token modifier in the legend. The discriminant of a variant is its bit in
+/// the modifier bitset.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumIter)]
+#[repr(u32)]
+enum LspTokenModifier {
+    Readonly,
+    DefaultLibrary,
+    Constant,
+    Documentation,
+}
+
+impl LspTokenModifier {
+    fn semantic_token_modifier(self) -> SemanticTokenModifier {
+        match self {
+            LspTokenModifier::Readonly => SemanticTokenModifier::READONLY,
+            LspTokenModifier::DefaultLibrary => SemanticTokenModifier::DEFAULT_LIBRARY,
+            LspTokenModifier::Constant => SemanticTokenModifier::new("constant"),
+            LspTokenModifier::Documentation => SemanticTokenModifier::DOCUMENTATION,
         }
     }
 }
@@ -309,43 +326,66 @@ pub fn semantic_token_legend() -> SemanticTokensLegend {
         token_types: LspTokenType::iter()
             .map(LspTokenType::semantic_token_type)
             .collect(),
-        token_modifiers: Vec::new(),
+        token_modifiers: LspTokenModifier::iter()
+            .map(LspTokenModifier::semantic_token_modifier)
+            .collect(),
     }
 }
 
-fn lsp_token_type(token: IsographSemanticToken) -> LspTokenType {
+fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenModifier]) {
     match token {
-        IsographSemanticToken::Keyword => LspTokenType::Keyword,
-        IsographSemanticToken::Type => LspTokenType::Class,
-        IsographSemanticToken::FieldName => LspTokenType::Method,
-        IsographSemanticToken::ObjectKey => LspTokenType::TypeParameter,
-        IsographSemanticToken::GraphQLTypeName => LspTokenType::Type,
-        IsographSemanticToken::DirectiveName | IsographSemanticToken::At => LspTokenType::Decorator,
-        IsographSemanticToken::Variable => LspTokenType::Function,
-        IsographSemanticToken::BooleanOrNull => LspTokenType::Variable,
-        IsographSemanticToken::Integer => LspTokenType::Number,
-        IsographSemanticToken::String | IsographSemanticToken::Description => LspTokenType::String,
+        IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),
+        IsographSemanticToken::Type | IsographSemanticToken::GraphQLTypeName => {
+            (LspTokenType::Type, &[])
+        }
+        IsographSemanticToken::FieldName | IsographSemanticToken::ObjectKey => {
+            (LspTokenType::Property, &[])
+        }
+        IsographSemanticToken::DirectiveName | IsographSemanticToken::At => {
+            (LspTokenType::Decorator, &[])
+        }
+        IsographSemanticToken::Variable => (LspTokenType::Parameter, &[]),
+        IsographSemanticToken::BooleanOrNull => (
+            LspTokenType::Variable,
+            &[
+                LspTokenModifier::Readonly,
+                LspTokenModifier::DefaultLibrary,
+                LspTokenModifier::Constant,
+            ],
+        ),
+        IsographSemanticToken::Integer => (LspTokenType::Number, &[]),
+        IsographSemanticToken::String => (LspTokenType::String, &[]),
+        IsographSemanticToken::Description => {
+            (LspTokenType::String, &[LspTokenModifier::Documentation])
+        }
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
         | IsographSemanticToken::Bracket
-        | IsographSemanticToken::Comma => LspTokenType::Operator,
-        IsographSemanticToken::Error => LspTokenType::Comment,
+        | IsographSemanticToken::Comma => (LspTokenType::Operator, &[]),
+        IsographSemanticToken::Error => (LspTokenType::Comment, &[]),
     }
+}
+
+fn modifier_bits(modifiers: impl IntoIterator<Item = LspTokenModifier>) -> u32 {
+    modifiers
+        .into_iter()
+        .fold(0, |bits, modifier| bits | 1 << modifier as u32)
 }
 
 #[cfg(test)]
 mod tests {
     use isograph_compiler::IsoLiteralStartIndex;
     use isograph_parser::{IsographSemanticToken, parse_iso_literal};
-    use lsp_types::{SemanticToken, SemanticTokenType};
+    use lsp_types::{SemanticToken, SemanticTokenModifier, SemanticTokenType};
     use prelude::Postfix;
     use span::{Span, WithGenericLocation, WithOptionalSpan};
 
     use super::{
-        LineIndex, LspTokenType, lsp_semantic_tokens, lsp_token_type, semantic_token_legend,
+        LineIndex, LspTokenType, lsp_semantic_tokens, lsp_token, modifier_bits,
+        semantic_token_legend,
     };
 
     fn encoded(source: &str) -> Vec<SemanticToken> {
@@ -379,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn entrypoint_encodes_as_keyword_class_operator_method() {
+    fn entrypoint_encodes_as_keyword_type_operator_property() {
         let lsp = encoded("entrypoint Query.foo");
         assert_eq!(lsp.len(), 4);
         assert_eq!(lsp[0].delta_line, 0);
@@ -390,7 +430,7 @@ mod tests {
         assert_eq!(lsp[1].delta_line, 0);
         assert_eq!(lsp[1].delta_start, 11);
         assert_eq!(lsp[1].length, 5);
-        assert_eq!(lsp[1].token_type, LspTokenType::Class as u32);
+        assert_eq!(lsp[1].token_type, LspTokenType::Type as u32);
         assert_eq!(lsp[2].delta_line, 0);
         assert_eq!(lsp[2].delta_start, 5);
         assert_eq!(lsp[2].length, 1);
@@ -398,7 +438,7 @@ mod tests {
         assert_eq!(lsp[3].delta_line, 0);
         assert_eq!(lsp[3].delta_start, 1);
         assert_eq!(lsp[3].length, 3);
-        assert_eq!(lsp[3].token_type, LspTokenType::Method as u32);
+        assert_eq!(lsp[3].token_type, LspTokenType::Property as u32);
     }
 
     #[test]
@@ -414,7 +454,7 @@ mod tests {
         assert_eq!(lsp[0].delta_line, 0);
         assert_eq!(lsp[0].delta_start, prefix.len() as u32);
         assert_eq!(lsp[0].token_type, LspTokenType::Keyword as u32);
-        assert_eq!(lsp[1].token_type, LspTokenType::Class as u32);
+        assert_eq!(lsp[1].token_type, LspTokenType::Type as u32);
         assert_eq!(&source[prefix.len()..prefix.len() + 5], "field");
     }
 
@@ -483,7 +523,7 @@ mod tests {
         assert_eq!(lsp[4].token_type, LspTokenType::Keyword as u32);
         assert_eq!(lsp[7].delta_line, 0);
         assert_eq!(lsp[7].delta_start, 1);
-        assert_eq!(lsp[7].token_type, LspTokenType::Method as u32);
+        assert_eq!(lsp[7].token_type, LspTokenType::Property as u32);
     }
 
     #[test]
@@ -574,7 +614,7 @@ mod tests {
         assert_eq!(lsp[5].delta_line, 1);
         assert_eq!(lsp[5].delta_start, 2);
         assert_eq!(lsp[5].length, 3);
-        assert_eq!(lsp[5].token_type, LspTokenType::Method as u32);
+        assert_eq!(lsp[5].token_type, LspTokenType::Property as u32);
         assert_eq!(lsp[6].delta_line, 1);
         assert_eq!(lsp[6].delta_start, 0);
         assert_eq!(lsp[6].length, 1);
@@ -587,7 +627,7 @@ mod tests {
         assert_eq!(lsp.len(), 7);
         assert_eq!(lsp[5].delta_line, 2);
         assert_eq!(lsp[5].delta_start, 2);
-        assert_eq!(lsp[5].token_type, LspTokenType::Method as u32);
+        assert_eq!(lsp[5].token_type, LspTokenType::Property as u32);
     }
 
     #[test]
@@ -1113,61 +1153,72 @@ mod tests {
         );
     }
 
+    fn lsp_type_and_modifiers(
+        token: IsographSemanticToken,
+    ) -> (SemanticTokenType, Vec<SemanticTokenModifier>) {
+        let legend = semantic_token_legend();
+        let (token_type, modifiers) = lsp_token(token);
+        let bits = modifier_bits(modifiers.iter().copied());
+        (
+            legend.token_types[token_type as usize].clone(),
+            legend
+                .token_modifiers
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| bits & 1 << index != 0)
+                .map(|(_, modifier)| modifier)
+                .collect(),
+        )
+    }
+
     #[test]
-    fn each_token_maps_to_its_lsp_type_through_the_legend() {
-        let types = semantic_token_legend().token_types;
-        let lsp_type = |token| types[lsp_token_type(token) as usize].clone();
+    fn each_token_maps_to_its_lsp_type_and_modifiers_through_the_legend() {
+        let tokens = [
+            IsographSemanticToken::Keyword,
+            IsographSemanticToken::Type,
+            IsographSemanticToken::GraphQLTypeName,
+            IsographSemanticToken::FieldName,
+            IsographSemanticToken::ObjectKey,
+            IsographSemanticToken::DirectiveName,
+            IsographSemanticToken::At,
+            IsographSemanticToken::Variable,
+            IsographSemanticToken::Integer,
+            IsographSemanticToken::String,
+            IsographSemanticToken::Period,
+            IsographSemanticToken::Content,
+            IsographSemanticToken::Error,
+            IsographSemanticToken::BooleanOrNull,
+            IsographSemanticToken::Description,
+        ];
         assert_eq!(
-            lsp_type(IsographSemanticToken::Keyword),
-            SemanticTokenType::KEYWORD
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Type),
-            SemanticTokenType::CLASS
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::FieldName),
-            SemanticTokenType::METHOD
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::ObjectKey),
-            SemanticTokenType::TYPE_PARAMETER
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::GraphQLTypeName),
-            SemanticTokenType::TYPE
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::DirectiveName),
-            SemanticTokenType::DECORATOR
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Variable),
-            SemanticTokenType::FUNCTION
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Integer),
-            SemanticTokenType::NUMBER
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::String),
-            SemanticTokenType::STRING
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::BooleanOrNull),
-            SemanticTokenType::VARIABLE
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Period),
-            SemanticTokenType::OPERATOR
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Content),
-            SemanticTokenType::OPERATOR
-        );
-        assert_eq!(
-            lsp_type(IsographSemanticToken::Error),
-            SemanticTokenType::COMMENT
+            tokens.map(lsp_type_and_modifiers),
+            [
+                (SemanticTokenType::KEYWORD, vec![]),
+                (SemanticTokenType::TYPE, vec![]),
+                (SemanticTokenType::TYPE, vec![]),
+                (SemanticTokenType::PROPERTY, vec![]),
+                (SemanticTokenType::PROPERTY, vec![]),
+                (SemanticTokenType::DECORATOR, vec![]),
+                (SemanticTokenType::DECORATOR, vec![]),
+                (SemanticTokenType::PARAMETER, vec![]),
+                (SemanticTokenType::NUMBER, vec![]),
+                (SemanticTokenType::STRING, vec![]),
+                (SemanticTokenType::OPERATOR, vec![]),
+                (SemanticTokenType::OPERATOR, vec![]),
+                (SemanticTokenType::COMMENT, vec![]),
+                (
+                    SemanticTokenType::VARIABLE,
+                    vec![
+                        SemanticTokenModifier::READONLY,
+                        SemanticTokenModifier::DEFAULT_LIBRARY,
+                        SemanticTokenModifier::new("constant"),
+                    ],
+                ),
+                (
+                    SemanticTokenType::STRING,
+                    SemanticTokenModifier::DOCUMENTATION.wrap_vec(),
+                ),
+            ]
         );
     }
 }
