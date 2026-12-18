@@ -1,13 +1,15 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, Entity, FileSpan, IsographDb, LiteralId, LiteralSpan, Selectable,
-    extract_iso_literals, iso_literal_extraction, parsed_iso_literal_by_id,
+    ClientId, CompilationProfile, Entity, FileSpan, IsographDb, LiteralSpan, Selectable,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
+use crate::markdown::{
+    LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
+};
 
 /// The range of the hover is the char under `position`.
 pub fn hover_for_position<TProfile: CompilationProfile>(
@@ -102,8 +104,8 @@ pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
     literal_id: LiteralId,
     span: LiteralSpan,
 ) -> Option<FileSpan> {
-    let extraction = iso_literal_extraction(db, literal_id).as_ref()?;
-    span.in_file(extraction.iso_literal_start_index).wrap_some()
+    let literal = document_iso_literal(db, literal_id).as_ref()?;
+    span.in_file(literal.iso_literal_start_index).wrap_some()
 }
 
 /// Returns the literal whose interior contains `position`, and the span of the
@@ -115,24 +117,21 @@ pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<(LiteralId, LiteralSpan)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
-    let extractions = extract_iso_literals(db, client, path).as_ref()?;
-    extractions
-        .iter()
-        .enumerate()
-        .find_map(|(index, extraction)| {
-            let character = offset
-                .in_literal(extraction.iso_literal_start_index)?
-                .char_after(extraction.iso_literal_text.as_str())?;
-            (
-                LiteralId {
-                    client,
-                    path,
-                    index,
-                },
-                character,
-            )
-                .wrap_some()
-        })
+    let literals = document_iso_literals(db, client, path).as_ref()?;
+    literals.iter().enumerate().find_map(|(index, literal)| {
+        let character = offset
+            .in_literal(literal.iso_literal_start_index)?
+            .char_after(literal.iso_literal_text.as_str())?;
+        (
+            LiteralId {
+                client,
+                path,
+                index,
+            },
+            character,
+        )
+            .wrap_some()
+    })
 }
 
 #[cfg(test)]
@@ -140,12 +139,12 @@ mod tests {
     use crate::test_profile::TestProfile;
     use common_lang_types::{EntityName, RelativePathToSourceFile};
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientId, FileSpan, IsographDb, LiteralId, LiteralSpan, parsed_iso_literal,
-    };
+    use isograph_compiler::{ClientId, FileSpan, IsographDb, LiteralSpan, parsed_iso_literal};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
+
+    use crate::markdown::LiteralId;
 
     use super::{
         ast_at_lsp_position, entity_hover_markdown, hover_for_position,
@@ -355,6 +354,27 @@ mod tests {
     }
 
     #[test]
+    fn in_markdown_a_ts_block_literal_answers_and_an_iso_call_in_prose_does_not() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let path = intern_path("README.md");
+        db.open_editor_buffer(
+            client(),
+            path,
+            isograph_compiler::FileMembership {
+                source_file: isograph_compiler::IncludeFile::Skip,
+            },
+            isograph_compiler::DocumentLanguage::Markdown,
+            "Prose iso(`entrypoint Query.B`)\n\n```ts\niso(`entrypoint Query.A`)\n```\n\nMore iso(`entrypoint Query.C`)\n"
+                .to_owned(),
+        );
+        let id_at = |position| literal_at(&db, path, position).map(|(literal_id, _)| literal_id);
+        assert_eq!(
+            [id_at(at(3, 13)), id_at(at(0, 13)), id_at(at(6, 13))],
+            [index(path, 0).wrap_some(), None, None]
+        );
+    }
+
+    #[test]
     fn a_buffer_names_its_literal_for_its_client_and_disk_for_another() {
         let (mut db, path) = db_with("iso(`entrypoint Query.Disk`)");
         db.set_editor_buffer(
@@ -367,7 +387,7 @@ mod tests {
         let text_for = |client: ClientId| {
             let (literal_id, _) = iso_literal_at_lsp_position(&db, client, path, position)
                 .expect("the position is inside that client's literal");
-            isograph_compiler::iso_literal_extraction(&db, literal_id)
+            crate::markdown::document_iso_literal(&db, literal_id)
                 .as_ref()
                 .expect("the LiteralId indexes that client's text")
                 .iso_literal_text

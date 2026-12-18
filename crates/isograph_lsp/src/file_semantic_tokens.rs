@@ -1,9 +1,10 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, parsed_iso_literals_in_file};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::line_index::iso_literal_line_index;
+use crate::markdown::document_iso_literals;
 use crate::semantic_tokens::lsp_semantic_tokens;
 
 #[memo]
@@ -12,12 +13,17 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::SemanticToken>> {
-    let literals = parsed_iso_literals_in_file(db, client, path).as_ref()?;
+    let literals = document_iso_literals(db, client, path).as_ref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     lsp_semantic_tokens(
         index,
-        literals.iter().map(|(extraction, parsed)| {
-            (extraction.iso_literal_start_index, parsed.tokens.as_slice())
+        literals.iter().map(|literal| {
+            (
+                literal.iso_literal_start_index,
+                parsed_iso_literal(db, literal.iso_literal_text.clone())
+                    .tokens
+                    .as_slice(),
+            )
         }),
     )
     .wrap_some()
@@ -222,5 +228,54 @@ mod tests {
             .expect("the disk file is present");
         assert_eq!(disk[0].token_type, KEYWORD);
         assert_eq!(disk[0].length, 5);
+    }
+
+    fn markdown_tokens(contents: &str) -> Vec<lsp_types::SemanticToken> {
+        let mut db = IsographDb::<TestProfile>::default();
+        let path = intern_path("README.md");
+        db.open_editor_buffer(
+            client(),
+            path,
+            isograph_compiler::FileMembership {
+                source_file: isograph_compiler::IncludeFile::Skip,
+            },
+            isograph_compiler::DocumentLanguage::Markdown,
+            contents.to_owned(),
+        );
+        lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
+            .clone()
+            .expect("the test interned this path")
+    }
+
+    #[test]
+    fn an_iso_block_encodes_its_keyword_at_the_first_content_line() {
+        let tokens = markdown_tokens("# Home\n\n```iso\n  entrypoint Query.HomeRoute\n```\n");
+        assert_eq!(tokens[0].delta_line, 3);
+        assert_eq!(tokens[0].delta_start, 2);
+        assert_eq!(tokens[0].token_type, KEYWORD);
+        assert_eq!(tokens[0].length, 10);
+    }
+
+    #[test]
+    fn an_iso_literal_in_a_ts_block_encodes_its_keyword_inside_the_literal() {
+        let line = "export const Home = iso(`entrypoint Query.HomeRoute`)";
+        let tokens = markdown_tokens(&format!("Text\n\n```ts\n{line}\n```\n"));
+        assert_eq!(tokens[0].delta_line, 3);
+        assert_eq!(
+            tokens[0].delta_start,
+            "export const Home = iso(`".encode_utf16().count() as u32
+        );
+        assert_eq!(tokens[0].token_type, KEYWORD);
+        assert_eq!(tokens[0].length, 10);
+    }
+
+    #[test]
+    fn rust_json_and_prose_encode_nothing() {
+        assert!(
+            markdown_tokens(
+                "entrypoint Query.A iso(`entrypoint Query.B`)\n\n```rust\nentrypoint Query.C\n```\n\n```json\n\"iso(`entrypoint Query.D`)\"\n```\n"
+            )
+            .is_empty()
+        );
     }
 }

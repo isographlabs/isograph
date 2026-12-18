@@ -447,9 +447,9 @@ mod memo_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
-        IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, WithFileSpan,
-        extract_iso_literals, iso_literal_extraction, iso_literal_host_errors_in_file,
-        iso_literal_parse_errors_in_file, parsed_iso_literal, parsed_iso_literals_in_file,
+        IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan, extract_iso_literals,
+        iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, parsed_iso_literal,
+        parsed_iso_literals_in_file,
     };
     use isograph_parser::{
         AstError, EntityNameWrapper, IsoLiteralItem, IsographSemanticToken, ParseError,
@@ -524,13 +524,9 @@ mod memo_tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         intern_file(&mut db, path, contents);
-        let literal_id = LiteralId {
-            client: client(),
-            path,
-            index: 0,
-        };
-        let extraction = iso_literal_extraction(&db, literal_id)
+        let extraction = extract_iso_literals(&db, client(), path)
             .as_ref()
+            .and_then(|extractions| extractions.first())
             .expect("the fixture has one literal")
             .clone();
         let parsed = parsed_iso_literal(&db, extraction.iso_literal_text.clone()).clone();
@@ -702,41 +698,6 @@ iso(`entrypoint Query.HomeRoute`)";
         intern_file(&mut db, intern_path("src/other.ts"), "export const x = 1;");
         let third = parsed_iso_literal(&db, text).clone();
         assert_eq!(first, third);
-    }
-
-    #[test]
-    fn missing_disk_file_has_no_extraction() {
-        let db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        assert!(
-            iso_literal_extraction(
-                &db,
-                LiteralId {
-                    client: client(),
-                    path,
-                    index: 0
-                }
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn out_of_range_literal_id_is_none() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`entrypoint Query.HomeRoute`)");
-        assert!(
-            iso_literal_extraction(
-                &db,
-                LiteralId {
-                    client: client(),
-                    path,
-                    index: 1
-                }
-            )
-            .is_none()
-        );
     }
 
     #[test]

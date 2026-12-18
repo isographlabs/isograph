@@ -6,18 +6,19 @@ license = { workspace = true }
 
 [dependencies]
 common_lang_types = { path = "../common_lang_types" }
+intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 isograph_parser = { path = "../isograph_parser" }
 lsp-types = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
+pulldown-cmark = { workspace = true }
 span = { path = "../span" }
 tracing = { workspace = true }
 
 [dev-dependencies]
-intern = { path = "../../relay-crates/intern" }
-isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 thiserror = { workspace = true }
 
 [lints]

@@ -1,14 +1,12 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    parsed_iso_literal_by_id,
-};
+use isograph_compiler::{ClientId, CompilationProfile, FileSpan, IsographDb, LiteralSpan};
 use isograph_parser::IsographSemanticToken;
 use prelude::Postfix;
 use span::{Span, WithOptionalSpan};
 
 use crate::hover::{file_span_of_literal_span, iso_literal_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
+use crate::markdown::{LiteralId, parsed_iso_literal_by_id};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenUnderCursor<TLocation> {

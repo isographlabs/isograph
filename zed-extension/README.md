@@ -1,6 +1,6 @@
 # Isograph Zed extension
 
-This extension tells Zed to start `isograph lsp` for JavaScript, TypeScript and TSX files. Zed's JavaScript language includes `.jsx` files. The extension defines no language and no grammar. Hover, completion, go to definition, references, formatting, diagnostics and the coloring of `iso` literals all come from the language server.
+This extension tells Zed to start `isograph lsp` for JavaScript, TypeScript, TSX and Markdown files. Zed's JavaScript language includes `.jsx` files. The extension defines no language and no grammar. Hover, completion, go to definition, references, formatting, diagnostics and the coloring of `iso` literals all come from the language server.
 
 ## Install from this folder
 
@@ -74,12 +74,15 @@ The server colors `iso` literals with LSP semantic tokens. Zed does not request 
   "languages": {
     "JavaScript": { "semantic_tokens": "combined" },
     "TypeScript": { "semantic_tokens": "combined" },
-    "TSX": { "semantic_tokens": "combined" }
+    "TSX": { "semantic_tokens": "combined" },
+    "Markdown": { "semantic_tokens": "combined" }
   }
 }
 ```
 
 With `combined`, Zed draws semantic tokens over its own highlighting. The setting applies to every language server of the language, so the TypeScript language server's semantic tokens are drawn too. Run `editor: restart language server` if the colors do not change.
+
+In a Markdown file, the server colors the content of each ` ```iso ` code block and each `iso` literal in a ` ```ts `, ` ```tsx `, ` ```typescript `, ` ```js `, ` ```jsx ` or ` ```javascript ` code block, reports their parse errors and formats them. It does not check them against the project. A code block in a list item or a block quote, or whose fence is indented, is not colored.
 
 ## Logs
 

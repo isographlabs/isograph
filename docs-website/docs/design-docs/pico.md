@@ -134,7 +134,7 @@ Public APIs take one of:
 
 The APIs that read file text take `client`: semantic tokens and file diagnostics take `client` and `path`; hover, goto definition, and completion take `client`, `path`, and a position. The hover chain takes `lsp_types::Position`. Entity lookup takes `EntityName`. Selectable lookup takes `EntityName` and `SelectableName`.
 
-The literal text as a parse intern is how those public functions share a parse. A vec index of a literal in a file is not a public argument. Public APIs take `path` and a position. The first step converts that pair to `LiteralId` (the client, the path, and the 0-based index in that client's extract vec): `iso_literal_at_lsp_position`. Parse is interned on the literal text, not on `LiteralId`.
+The literal text as a parse intern is how those public functions share a parse. A vec index of a literal in a file is not a public argument. Public APIs take `path` and a position. The first step converts that pair to `LiteralId` (the client, the path, and the 0-based index in that client's `document_iso_literals` vec): `iso_literal_at_lsp_position`. Parse is interned on the literal text, not on `LiteralId`.
 
 Arguments that are `SourceId<T>` or `MemoRef<T>` are identities already. They are `Copy`. pico never clones them. `RelativePathToSourceFile` is an interned string and `Copy`. Everything else (`String`, interned names) is hashed and interned as a param. A `PathBuf` param is the filesystem leak: pico would hash and clone an OS path on every execute.
 
@@ -144,11 +144,11 @@ A memo result `T` is stored once in that derived node and returned as `&T`.
 
 A value read from the database is not an argument to another function that has `db`. The argument is the identity the caller already has (`client` and `path`, `LiteralId`, `EntityName`). The inner function reads again.
 
-Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. `file_contents` is the only reader of `DiskFile.contents` and `EditorBuffer.contents`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso interior. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
+Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. `file_contents` is the only reader of `DiskFile.contents` and `EditorBuffer.contents`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso literal. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
 
 File text as a `String` memo argument is an interned owned param: a new intern per unique file, cloned on every execute. `path` is `Copy`. `db.get` records the source on the memo that uses the text. If the parent reads the file and passes the string, the child's key is the whole file (every edit is a new derived node) and the child does not record a dependency on `file_contents`.
 
-The same for a memo result. The caller has the key. It calls the memo. It does not clone `&T` out of the database to pass as an argument. `iso_literal_extraction` takes `LiteralId` and reads extract. `iso_literal_at_lsp_position` returns `LiteralId`, not a cloned parse tree.
+The same for a memo result. The caller has the key. It calls the memo. It does not clone `&T` out of the database to pass as an argument. `document_iso_literal` takes `LiteralId` and reads `document_iso_literals`. `iso_literal_at_lsp_position` returns `LiteralId`, not a cloned parse tree.
 
 `parsed_iso_literal(iso_literal_text: String)` is keyed on the literal interior so two files share a parse. That string is the intern key, not file text forwarded from a parent. File text is never a memo argument.
 
@@ -156,23 +156,28 @@ A function with no `db` is not in pico. `parse_iso_literal` takes `&str`. `LineI
 
 ## Iso literals
 
-File text is a source. Extracting the literals in a file is a memo. The `LiteralId` at a position is a plain function. The extraction at a `LiteralId` is a memo. Parsing the extraction's text is a memo. There is no memo keyed on a position.
+File text is a source. Extracting the literals in a file is a memo. The literals of an open document are a memo: for a host file they are the extracted literals without `context`, and for a Markdown document they are the literals of its fenced code blocks. The `LiteralId` at a position is a plain function. The literal at a `LiteralId` is a memo. Parsing the literal's text is a memo. There is no memo keyed on a position.
 
 ```text
 extract_iso_literals(client, path)
   -> file_contents(client, path)
   + TProfile::HostLanguage::extract_iso_literals_from_text(&str)
 
+document_iso_literals(client, path)
+  -> document_language(client, path)
+  + extract_iso_literals(client, path) for a host file
+  + file_contents(client, path) for a Markdown document
+
 iso_literal_at_lsp_position(client, path, Position)
   -> byte_offset_at_lsp_position(client, path, Position)
     -> iso_literal_line_index(client, path)
-      -> extract_iso_literals(client, path)
+      -> document_iso_literals(client, path)
       + file_contents(client, path)
-  + extract_iso_literals(client, path)
-  + the extraction whose interior contains the offset
+  + document_iso_literals(client, path)
+  + the literal whose text contains the offset
 
-iso_literal_extraction(LiteralId)
-  -> extract_iso_literals(client, path)
+document_iso_literal(LiteralId)
+  -> document_iso_literals(client, path)
   + vec[index]
 
 parsed_iso_literal(text)
@@ -183,21 +188,18 @@ Semantic tokens for a file (file-semantic-tokens.md):
 
 ```text
 lsp_semantic_tokens_for_file(client, path)
-  -> parsed_iso_literals_in_file(client, path)
+  -> document_iso_literals(client, path)
+  + parsed_iso_literal(text) for each literal
   + iso_literal_line_index(client, path)
 
-parsed_iso_literals_in_file(client, path)
-  -> extract_iso_literals(client, path)
-  + parsed_iso_literal(text) for each extraction
-
 iso_literal_line_index(client, path)
-  -> extract_iso_literals(client, path)
+  -> document_iso_literals(client, path)
   + file_contents(client, path)
 ```
 
-Formatting and `willSaveWaitUntil` (`format_iso_literals(db, client, path)`) read the same two memos.
+Formatting and `willSaveWaitUntil` (`format_iso_literals(db, client, path)`) read the same memos.
 
-Each item is `(IsoLiteralExtraction, ParsedIsoLiteral)`. Document-scoped LSP methods need both. There is no intern of trees without extractions.
+The compile reads `parsed_iso_literals_in_file`, whose items are `(IsoLiteralExtraction, ParsedIsoLiteral)`, because the schema and the host-language errors read `context`. The document-scoped LSP methods read `DocumentIsoLiteral`, which has no `context`.
 
 ```rust
 struct IsoLiteralStartIndex(pub usize);
@@ -207,6 +209,12 @@ struct IsoLiteralExtraction {
     iso_literal_text: String,
     iso_literal_start_index: IsoLiteralStartIndex,
     context: LiteralContext,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct DocumentIsoLiteral {
+    iso_literal_text: String,
+    iso_literal_start_index: IsoLiteralStartIndex,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -243,13 +251,13 @@ fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<(LiteralId, Span)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
-    let extractions = extract_iso_literals(db, client, path).as_ref()?;
-    extractions
+    let literals = document_iso_literals(db, client, path).as_ref()?;
+    literals
         .iter()
         .enumerate()
-        .find_map(|(index, extraction)| {
-            let within = offset.checked_sub(extraction.iso_literal_start_index.0 as u32)?;
-            let character = extraction
+        .find_map(|(index, literal)| {
+            let within = offset.checked_sub(literal.iso_literal_start_index.0 as u32)?;
+            let character = literal
                 .iso_literal_text
                 .get(within as usize..)?
                 .chars()
@@ -267,12 +275,12 @@ fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
 }
 
 #[memo]
-fn iso_literal_extraction<TProfile: CompilationProfile>(
+fn document_iso_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
-) -> Option<IsoLiteralExtraction<TProfile::HostLanguage>> {
-    let extractions = extract_iso_literals(db, literal_id.client, literal_id.path).as_ref()?;
-    extractions.get(literal_id.index).cloned()
+) -> Option<DocumentIsoLiteral> {
+    let literals = document_iso_literals(db, literal_id.client, literal_id.path).as_ref()?;
+    literals.get(literal_id.index).cloned()
 }
 
 #[memo]
@@ -283,17 +291,17 @@ fn parsed_iso_literal(db: &IsographDb, iso_literal_text: String) -> ParsedIsoLit
 
 `HostLanguage::extract_iso_literals_from_text` is not a memo. The regex lives in its body. The memo `extract_iso_literals` reads `file_contents` and calls it. `parse_iso_literal` is a plain function over `&str` in the parser crate. `iso_literal_at_lsp_position` is a plain function over a position; it returns the vec index of the literal whose interior contains that position, and the span of the char under it relative to the interior. isograph moved `parse_iso_literal` out of the database crate so the parser would not know about `IsographDatabase`.
 
-`None` from extract is no text for that client (no buffer and no `DiskFile`). `Some(vec![])` is text with no literals. `LiteralId` carries the client because its `index` is a position in that client's text. `None` from `iso_literal_at_lsp_position` is no file, a position past its line's end or past the end of the file, or a position that is not inside any literal text (the JS around the literals, including `iso(` and the closing backtick). `None` from `iso_literal_extraction` is no file, or `index` past the extract vec.
+`None` from extract is no text for that client (no buffer and no `DiskFile`). `Some(vec![])` is text with no literals. `LiteralId` carries the client because its `index` is a position in that client's text. `None` from `iso_literal_at_lsp_position` is no file, a position past its line's end or past the end of the file, or a position that is not inside any literal text (the JS around the literals, including `iso(` and the closing backtick, and in a Markdown document everything outside its fenced code blocks' literals). `None` from `document_iso_literal` is no file, or `index` past the `document_iso_literals` vec.
 
 The parse memo is keyed on the literal text, not on the file, not on the span in the file, not on `LiteralId`. Two files with the same iso text share a parse.
 
-Callers of `iso_literal_at_lsp_position` pass `path` and a position. The first work is turning that pair into a `LiteralId`. Nothing is stored per position. `iso_literal_extraction` of that `LiteralId` is one derived node per literal in the file. Callers short-circuit at `parsed_iso_literal(text)`: same string, parse does not re-run.
+Callers of `iso_literal_at_lsp_position` pass `path` and a position. The first work is turning that pair into a `LiteralId`. Nothing is stored per position. `document_iso_literal` of that `LiteralId` is one derived node per literal in the file. Callers short-circuit at `parsed_iso_literal(text)`: same string, parse does not re-run.
 
-Work keyed by a position (finding the literal, hover, completion) is a plain function of the position, not a memo (Structuring functions and memos). It reads the `LiteralId`, then the extraction and parse.
+Work keyed by a position (finding the literal, hover, completion) is a plain function of the position, not a memo (Structuring functions and memos). It reads the `LiteralId`, then the literal and parse.
 
-Inserting a newline at the top of a one-line file moves the literal to the next line. `iso_literal_line_index` re-invokes and is `!=`. The `LiteralId` at the new position has the same bits (`index: 0`). `iso_literal_extraction` of that id is the same intern. `parsed_iso_literal` of that text does not re-invoke.
+Inserting a newline at the top of a one-line file moves the literal to the next line. `iso_literal_line_index` re-invokes and is `!=`. The `LiteralId` at the new position has the same bits (`index: 0`). `document_iso_literal` of that id is the same intern. `parsed_iso_literal` of that text does not re-invoke.
 
-Bytes added on an earlier line, no extra newline, cursor on a later line: same position, extract is `!=` (`iso_literal_start_index` moved), and `iso_literal_at_lsp_position` returns an `==` `LiteralId` (`path` and `index` unchanged). `iso_literal_extraction` of that id re-invokes and is `!=`. `parsed_iso_literal` of that text does not re-invoke.
+Bytes added on an earlier line, no extra newline, cursor on a later line: same position, extract is `!=` (`iso_literal_start_index` moved), and `iso_literal_at_lsp_position` returns an `==` `LiteralId` (`path` and `index` unchanged). `document_iso_literal` of that id re-invokes and is `!=`. `parsed_iso_literal` of that text does not re-invoke.
 
 `ParsedIsoLiteral` stores spans relative to the literal text. Encoding takes each literal's `iso_literal_start_index` as an offset into the file. A file-absolute span in the parse result would make parse `!=` after a prepend, and dependents of parse would re-invoke even though the tree is the same.
 
@@ -333,9 +341,9 @@ fn flattened_selectable_named(
 ) -> Option<MemoRef<Selectable>>;
 ```
 
-Inside the hover chain, `iso_literal_at_lsp_position` takes `client`, `path`, and `lsp_types::Position` and turns them into a `LiteralId`. `parsed_iso_literal_by_id` takes the id and reads `iso_literal_extraction` and `parsed_iso_literal`. Semantic tokens for the file calls `lsp_semantic_tokens_for_file(client, path)`, which reads `parsed_iso_literals_in_file` and encodes with each extraction's start index.
+Inside the hover chain, `iso_literal_at_lsp_position` takes `client`, `path`, and `lsp_types::Position` and turns them into a `LiteralId`. `parsed_iso_literal_by_id` takes the id and reads `document_iso_literal` and `parsed_iso_literal`. Semantic tokens for the file calls `lsp_semantic_tokens_for_file(client, path)`, which reads `document_iso_literals` and `parsed_iso_literal` of each literal, and encodes with each literal's start index.
 
-Hover fires once per position. The functions keyed by position are plain functions, so moving the caret across a literal creates no derived node per character. `iso_literal_extraction` of a `LiteralId` is one derived node. Every character inside the same literal yields the same text, so `parsed_iso_literal` is one derived node.
+Hover fires once per position. The functions keyed by position are plain functions, so moving the caret across a literal creates no derived node per character. `document_iso_literal` of a `LiteralId` is one derived node. Every character inside the same literal yields the same text, so `parsed_iso_literal` is one derived node.
 
 After parse, resolve produces names. Goto definition of a selection named `Avatar` already has the parent entity and the name from the token. It calls `flattened_selectable_named(db, User, Avatar)`. That call site has names, not a file and cursor.
 
@@ -356,17 +364,18 @@ hover_for_position(db, client, path, position)
       -> iso_literal_at_lsp_position(db, client, path, position)
         -> byte_offset_at_lsp_position(db, client, path, position)
           -> iso_literal_line_index(db, client, path)
-            -> extract_iso_literals(db, client, path)
+            -> document_iso_literals(db, client, path)
             + file_contents(db, client, path)
-        -> extract_iso_literals(db, client, path)
-          -> file_contents(db, client, path)
-      -> parsed_iso_literal_by_id(db, literal_id)
-        -> iso_literal_extraction(db, literal_id)
+        -> document_iso_literals(db, client, path)
           -> extract_iso_literals(db, client, path)
+            -> file_contents(db, client, path)
+      -> parsed_iso_literal_by_id(db, literal_id)
+        -> document_iso_literal(db, literal_id)
+          -> document_iso_literals(db, client, path)
         -> parsed_iso_literal(db, iso_literal_text)
 ```
 
-`hover_for_position` receives a resolved node and writes its variant name. It does not receive file text, a byte offset, or an extraction. `iso_literal_line_index` and `extract_iso_literals` are the only functions in the chain that read text, and both read it through `file_contents`. Every function above them receives offsets, a `LiteralId`, a parse, or a resolved node.
+`hover_for_position` receives a resolved node and writes its variant name. It does not receive file text, a byte offset, or an extraction. `iso_literal_line_index` and `extract_iso_literals` are the only functions in the chain that read text, and both read it through `file_contents`. In a Markdown document `document_iso_literals` reads it too, also through `file_contents`. Every function above them receives offsets, a `LiteralId`, a parse, or a resolved node.
 
 ```rust
 // from crates/isograph_lsp/src/hover.rs
@@ -504,7 +513,7 @@ State that exists to perform outbound I/O (connections, reply channels, outstand
 
 Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, diagnostics, hover, completion, definition, references, document highlight, and the error reports of a compile share it. Every span that any of them converts lies inside an iso literal.
 
-`LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `extract_iso_literals` and `file_contents` that indexes the text through the end of the last iso interior. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
+`LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
 
 ## Equality and backdating
 
@@ -515,16 +524,16 @@ pico re-invokes a memo when a dependency's `time_updated` is newer than this mem
 If they are equal, pico keeps the old `time_updated`. Dependents see no change and do not re-invoke. That is backdating.
 
 ```text
-syntax highlighting  ->  lsp_semantic_tokens_for_file  ->  parsed_iso_literals_in_file + iso_literal_line_index  ->  extract  ->  file_contents  ->  EditorBuffer or DiskFile
+syntax highlighting  ->  lsp_semantic_tokens_for_file  ->  document_iso_literals + parsed_iso_literal + iso_literal_line_index  ->  extract  ->  file_contents  ->  EditorBuffer or DiskFile
 ```
 
-Typing JavaScript after the last iso literal re-invokes extract. If the `Vec<IsoLiteralExtraction>` is `==` (same texts, same start indices, same context), extract is backdated. `parsed_iso_literals_in_file` does not re-invoke. `parsed_iso_literal` of the same text does not. `iso_literal_line_index` re-invokes because the file text changed, then `==` and backdates. Encoded tokens do not re-invoke.
+Typing JavaScript after the last iso literal re-invokes extract. If the `Vec<IsoLiteralExtraction>` is `==` (same texts, same start indices, same context), extract is backdated. `document_iso_literals` does not re-invoke. `parsed_iso_literal` of the same text does not. `iso_literal_line_index` re-invokes because the file text changed, then `==` and backdates. Encoded tokens do not re-invoke.
 
-Typing JavaScript before a literal changes `iso_literal_start_index`. Extract is `!=`. `parsed_iso_literals_in_file` is `!=` (the extraction moved). Encoded file tokens change (`delta_line` / `delta_start`). The tree is relative and `==`. `parsed_iso_literal` of the same text does not re-invoke.
+Typing JavaScript before a literal changes `iso_literal_start_index`. Extract is `!=`. `document_iso_literals` is `!=` (the literal moved). Encoded file tokens change (`delta_line` / `delta_start`). The tree is relative and `==`. `parsed_iso_literal` of the same text does not re-invoke.
 
 If this memo was already verified in the current epoch, pico returns the stored value without walking dependencies. Two LSP requests in the same epoch (hover and semantic tokens, no edit between them) share extract and parse this way.
 
-`==` decides whether dependents re-invoke. A memo result should be equal when the downstream work should be skipped. `parsed_iso_literal` stores spans relative to the literal text, so a prepend does not make parse `!=`. `parsed_iso_literals_in_file` includes the extraction, so a prepend makes it `!=` and file-scoped dependents re-invoke. Presence of a diagnostic does belong, because diagnostics are the output.
+`==` decides whether dependents re-invoke. A memo result should be equal when the downstream work should be skipped. `parsed_iso_literal` stores spans relative to the literal text, so a prepend does not make parse `!=`. `document_iso_literals` includes each start index, so a prepend makes it `!=` and file-scoped dependents re-invoke. Presence of a diagnostic does belong, because diagnostics are the output.
 
 `db.set` of a source with `==` contents does not advance the epoch. Re-saving an unchanged file does not re-invoke anything.
 
@@ -560,7 +569,7 @@ Pass a `MemoRef` as a memo argument when later work is "this declaration," not "
 
 Sources are not garbage collected. `handle` inserts and removes them.
 
-Derived nodes accumulate until `run_garbage_collection`. i2 never calls `run_garbage_collection`, so every derived node created lives for the life of the process. A call of `run_garbage_collection` keeps the last 10_000 top-level memo calls (an LRU) and everything reachable from them, plus anything `retain`ed. A top-level call is a memo invoked when no other memo is on the stack. `iso_literal_extraction` of a `LiteralId` and `parsed_iso_literal` of a text stay if a recent top-level call still reaches them (a later hover in the same literal, or compile). If nothing reaches them, the next call recomputes them.
+Derived nodes accumulate until `run_garbage_collection`. i2 never calls `run_garbage_collection`, so every derived node created lives for the life of the process. A call of `run_garbage_collection` keeps the last 10_000 top-level memo calls (an LRU) and everything reachable from them, plus anything `retain`ed. A top-level call is a memo invoked when no other memo is on the stack. `document_iso_literal` of a `LiteralId` and `parsed_iso_literal` of a text stay if a recent top-level call still reaches them (a later hover in the same literal, or compile). If nothing reaches them, the next call recomputes them.
 
 `retain` marks a top-level call so the LRU will not drop it. Compile can retain the validation memo. `RetainedQuery` panics if dropped without `clear_retain` or `never_garbage_collect`.
 
@@ -586,11 +595,11 @@ export const Avatar = iso(`
 
 `extract_iso_literals(db, client, path)` reads `file_contents(db, client, path)` (that `DiskFile`, for a client with no buffer), runs the host regex, and stores a one-element vec. `iso_literal_text` is the interior of `field User.Avatar`. `iso_literal_start_index` is the byte offset of that interior in the file.
 
-`iso_literal_at_lsp_position` at a position on `name` returns `LiteralId { client, path, index: 0 }`. `iso_literal_extraction` of that id is the one extraction. `parsed_iso_literal` of its text is the selectable declaration. Semantic tokens on that tree are relative to the interior.
+`iso_literal_at_lsp_position` at a position on `name` returns `LiteralId { client, path, index: 0 }`. `document_iso_literal` of that id is the one literal. `parsed_iso_literal` of its text is the selectable declaration. Semantic tokens on that tree are relative to the interior.
 
-The LSP asks for hover at a position on `name`. The handler calls `hover_for_position(db, client, path, position)`. That is the public key. Inside, `iso_literal_at_lsp_position` converts the position to a byte offset through `iso_literal_line_index` and returns the id. Moving the caret along `name` runs the plain functions again with a new position; the `LiteralId` bits are the same. `iso_literal_extraction` of that id is one derived node. `parsed_iso_literal` of that text is one derived node and does not re-invoke. Resolve uses the offset of that position within the literal. Schema hover for `User.name` calls `flattened_selectable_named(db, User, name)`.
+The LSP asks for hover at a position on `name`. The handler calls `hover_for_position(db, client, path, position)`. That is the public key. Inside, `iso_literal_at_lsp_position` converts the position to a byte offset through `iso_literal_line_index` and returns the id. Moving the caret along `name` runs the plain functions again with a new position; the `LiteralId` bits are the same. `document_iso_literal` of that id is one derived node. `parsed_iso_literal` of that text is one derived node and does not re-invoke. Resolve uses the offset of that position within the literal. Schema hover for `User.name` calls `flattened_selectable_named(db, User, name)`.
 
-The user types `const x = 1; ` at the start of the first line (no extra newline). `handle` sets a new `DiskFile`. Extract re-invokes: same text, new `iso_literal_start_index`. The position of `name` is unchanged. `iso_literal_at_lsp_position` returns an `==` `LiteralId` (`index: 0`). `iso_literal_extraction` of that id re-invokes and is `!=`. `parsed_iso_literal` of that text does not re-invoke. Encoded file tokens change.
+The user types `const x = 1; ` at the start of the first line (no extra newline). `handle` sets a new `DiskFile`. Extract re-invokes: same text, new `iso_literal_start_index`. The position of `name` is unchanged. `iso_literal_at_lsp_position` returns an `==` `LiteralId` (`index: 0`). `document_iso_literal` of that id re-invokes and is `!=`. `parsed_iso_literal` of that text does not re-invoke. Encoded file tokens change.
 
 The user inserts a newline at the top of the file. The position of `name` moves to the next line. The `LiteralId` at the new position is still `{ client, path, index: 0 }`. `parsed_iso_literal` of that text does not re-invoke. Encoded file tokens change.
 

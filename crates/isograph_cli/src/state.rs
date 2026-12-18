@@ -1113,11 +1113,24 @@ mod tests {
     }
 
     fn did_open(client: ClientId, uri: &str, text: &str) -> IsographEvent {
+        did_open_with_language(client, uri, "typescript", text)
+    }
+
+    fn did_open_markdown(client: ClientId, uri: &str, text: &str) -> IsographEvent {
+        did_open_with_language(client, uri, "markdown", text)
+    }
+
+    fn did_open_with_language(
+        client: ClientId,
+        uri: &str,
+        language_id: &str,
+        text: &str,
+    ) -> IsographEvent {
         document_notification(
             client,
             lsp_types::notification::DidOpenTextDocument::METHOD,
             serde_json::json!({
-                "textDocument": { "uri": uri, "languageId": "typescript", "version": 1, "text": text }
+                "textDocument": { "uri": uri, "languageId": language_id, "version": 1, "text": text }
             }),
         )
     }
@@ -1716,6 +1729,80 @@ mod tests {
         assert_eq!(
             semantic_tokens(&mut state, &one, HOME_URI),
             Vec::new().wrap_some()
+        );
+    }
+
+    const README_URI: &str = "file:///tmp/proj/README.md";
+
+    #[test]
+    fn semantic_tokens_of_a_markdown_buffer_come_from_its_iso_block() {
+        let mut state = with_config();
+        let one = live_client(&mut state);
+        handle(
+            &mut state,
+            did_open_markdown(
+                one.client,
+                README_URI,
+                "# Home\n\n```iso\nentrypoint Query.HomeRoute\n```\n",
+            ),
+        );
+        let token = first_token(semantic_tokens(&mut state, &one, README_URI));
+        assert_eq!(
+            (
+                token.delta_line,
+                token.delta_start,
+                token.token_type,
+                token.length
+            ),
+            (3, 0, KEYWORD, 10)
+        );
+    }
+
+    #[test]
+    fn the_language_id_and_not_the_extension_decides_markdown() {
+        let mut state = with_config();
+        let one = live_client(&mut state);
+        let notes = "file:///tmp/proj/notes.mdown";
+        let a = "file:///tmp/proj/a.md";
+        let text = "```iso\nentrypoint Query.HomeRoute\n```\n";
+        handle(&mut state, did_open_markdown(one.client, notes, text));
+        handle(&mut state, did_open(one.client, a, text));
+        assert_eq!(
+            (
+                first_token(semantic_tokens(&mut state, &one, notes)).token_type,
+                semantic_tokens(&mut state, &one, a)
+            ),
+            (KEYWORD, Vec::new().wrap_some())
+        );
+    }
+
+    #[test]
+    fn formatting_an_iso_block_is_the_edit_of_the_same_literal_in_typescript() {
+        let mut state = with_config();
+        let one = live_client(&mut state);
+        handle(
+            &mut state,
+            did_open(one.client, X_URI, "iso(`field Query.x{id}\n`)"),
+        );
+        handle(
+            &mut state,
+            did_open_markdown(one.client, README_URI, "```iso\nfield Query.x{id}\n```\n"),
+        );
+        let typescript = formatting_edits(&mut state, &one, X_URI).expect("the buffer has text");
+        let markdown = formatting_edits(&mut state, &one, README_URI).expect("the buffer has text");
+        let [typescript_edit] = typescript.as_slice() else {
+            panic!("expected one edit, got {typescript:?}");
+        };
+        assert_eq!(
+            markdown,
+            lsp_types::TextEdit {
+                range: lsp_types::Range::new(
+                    lsp_types::Position::new(1, 0),
+                    lsp_types::Position::new(2, 0)
+                ),
+                new_text: typescript_edit.new_text.clone(),
+            }
+            .wrap_vec()
         );
     }
 
@@ -3589,6 +3676,66 @@ mod tests {
         let armed = handle(
             &mut state,
             did_open(client_1, "file:///tmp/proj/src/README.md", BROKEN),
+        );
+        assert!(fire(&mut state, armed).is_empty());
+    }
+
+    #[test]
+    fn a_parse_error_in_an_iso_block_publishes_at_its_range_in_the_markdown_buffer() {
+        let mut state = with_config();
+        let (client_1, rx) = diagnostics_client(&mut state);
+        let literal = "entrypoint\n";
+        let armed = handle(
+            &mut state,
+            did_open_markdown(
+                client_1,
+                README_URI,
+                &format!("Intro\n\n```iso\n{literal}```\n"),
+            ),
+        );
+        let effects = fire(&mut state, armed);
+        let position = |offset: u32| {
+            let before = &literal[..offset as usize];
+            let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+            lsp_types::Position::new(
+                3 + before.matches('\n').count() as u32,
+                (before.len() - line_start) as u32,
+            )
+        };
+        let expected = isograph_parser::parse_iso_literal(literal)
+            .errors
+            .iter()
+            .map(|error| {
+                (
+                    lsp_types::Range::new(
+                        position(error.location.start),
+                        position(error.location.end),
+                    ),
+                    error.item.to_string(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(!expected.is_empty());
+        assert_eq!(
+            published(effects, rx.reference())[README_URI]
+                .iter()
+                .map(|diagnostic| (diagnostic.range, diagnostic.message.clone()))
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+
+    #[test]
+    fn an_undeclared_entity_or_a_missing_export_in_a_markdown_buffer_publishes_nothing() {
+        let mut state = with_config();
+        let (client_1, _rx) = diagnostics_client(&mut state);
+        let armed = handle(
+            &mut state,
+            did_open_markdown(
+                client_1,
+                README_URI,
+                "```iso\nfield User.Avatar { name }\n```\n\n```ts\niso(`field User.Badge { name }`)\n```\n",
+            ),
         );
         assert!(fire(&mut state, armed).is_empty());
     }

@@ -2,12 +2,13 @@ use std::ops::ControlFlow;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileOffset, FileSpan, IsographDb, extract_iso_literals,
-    file_contents,
+    ClientId, CompilationProfile, FileOffset, FileSpan, IsographDb, file_contents,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
+
+use crate::markdown::document_iso_literals;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LineIndex {
@@ -149,17 +150,17 @@ impl LineIndex {
     }
 }
 
-/// The index of the file text from its start through the end of the last iso
-/// literal interior. An edit after that interior leaves the index equal.
+/// The index of the document text from its start through the end of the last
+/// iso literal. An edit after that literal leaves the index equal.
 #[memo]
 pub fn iso_literal_line_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<LineIndex> {
-    let extractions = extract_iso_literals(db, client, path).as_ref()?;
+    let literals = document_iso_literals(db, client, path).as_ref()?;
     let contents = file_contents(db, client, path).as_ref()?;
-    let end = extractions
+    let end = literals
         .last()
         .map_or(0, |last| last.span().0.as_usize_range().end);
     LineIndex::new(contents.get(..end)?).wrap_some()

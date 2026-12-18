@@ -6,7 +6,9 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
-use isograph_compiler::{ClientId, CompilationProfile, DefinitionLocation, IsographDb};
+use isograph_compiler::{
+    ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage, IsographDb,
+};
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
 use prelude::Postfix;
@@ -248,10 +250,15 @@ fn did_open<TProfile: CompilationProfile>(
     params: lsp_types::DidOpenTextDocumentParams,
 ) -> Result<(), UriPathError> {
     let path = relative_from_uri(db, params.text_document.uri.reference())?;
-    db.set_editor_buffer(
+    let language = match params.text_document.language_id.as_str() {
+        "markdown" => DocumentLanguage::Markdown,
+        _ => DocumentLanguage::HostLanguage,
+    };
+    db.open_editor_buffer(
         client,
         path,
         globs.membership::<TProfile>(Path::new(path.lookup())),
+        language,
         params.text_document.text,
     );
     ().wrap_ok()
@@ -396,18 +403,20 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::TextEdit>> {
-    let literals = isograph_compiler::parsed_iso_literals_in_file(db, client, path).as_ref()?;
+    let literals = isograph_lsp::document_iso_literals(db, client, path).as_ref()?;
     let line_index = isograph_lsp::iso_literal_line_index(db, client, path).as_ref()?;
     literals
         .iter()
-        .filter_map(|(extraction, parsed)| {
+        .filter_map(|literal| {
+            let parsed =
+                isograph_compiler::parsed_iso_literal(db, literal.iso_literal_text.clone());
             if !parsed.errors.is_empty() {
                 return None;
             }
             lsp_types::TextEdit {
-                range: line_index.range(extraction.span()),
+                range: line_index.range(literal.span()),
                 new_text: isograph_parser::format_recorded(
-                    extraction.iso_literal_text.as_str(),
+                    literal.iso_literal_text.as_str(),
                     parsed.tokens.as_slice(),
                 ),
             }

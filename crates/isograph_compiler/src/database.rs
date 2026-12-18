@@ -75,6 +75,20 @@ pub struct EditorBuffer {
     pub contents: String,
 }
 
+/// The language of a document, by the `languageId` of its `didOpen`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocumentLanguage {
+    Markdown,
+    HostLanguage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Source)]
+pub struct EditorBufferLanguage {
+    #[key]
+    pub key: EditorBufferKey,
+    pub language: DocumentLanguage,
+}
+
 /// Returns `client`'s editor buffer of `path` when there is one, and otherwise
 /// the file on disk.
 #[memo]
@@ -91,6 +105,22 @@ pub fn file_contents<TProfile: CompilationProfile>(
             .try_get(DiskFile::id_for_key(path.reference()))
             .map(|disk_file| disk_file.contents.clone()),
     }
+}
+
+/// Returns the language of `client`'s editor buffer of `path`, and
+/// `HostLanguage` when `client` has no buffer of `path`.
+#[memo]
+pub fn document_language<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> DocumentLanguage {
+    db.try_get(EditorBufferLanguage::id_for_key(
+        EditorBufferKey { client, path }.reference(),
+    ))
+    .map_or(DocumentLanguage::HostLanguage, |buffer_language| {
+        buffer_language.language
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
@@ -134,6 +164,19 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
 }
 
 impl<TProfile: CompilationProfile> IsographDb<TProfile> {
+    pub fn open_editor_buffer(
+        &mut self,
+        client: ClientId,
+        path: RelativePathToSourceFile,
+        membership: FileMembership,
+        language: DocumentLanguage,
+        contents: String,
+    ) {
+        let key = EditorBufferKey { client, path };
+        self.set(EditorBufferLanguage { key, language });
+        self.set_editor_buffer(client, path, membership, contents);
+    }
+
     pub fn set_editor_buffer(
         &mut self,
         client: ClientId,
@@ -171,6 +214,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
 
     pub fn remove_editor_buffer(&mut self, client: ClientId, path: RelativePathToSourceFile) {
         let key = EditorBufferKey { client, path };
+        self.remove(EditorBufferLanguage::id_for_key(key.reference()));
         if self
             .get_source_path_map()
             .untracked()
@@ -221,14 +265,14 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         {
             return;
         }
-        let editor_buffer_ids = self
+        let editor_buffers = self
             .get_editor_buffer_map_mut()
             .tracked()
             .0
             .extract_if(.., |key, _| is_client(key))
-            .map(|(_, editor_buffer_id)| editor_buffer_id)
-            .collect::<Vec<SourceId<EditorBuffer>>>();
-        for editor_buffer_id in editor_buffer_ids {
+            .collect::<Vec<(EditorBufferKey, SourceId<EditorBuffer>)>>();
+        for (key, editor_buffer_id) in editor_buffers {
+            self.remove(EditorBufferLanguage::id_for_key(key.reference()));
             self.remove(editor_buffer_id);
         }
     }
@@ -241,6 +285,21 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .tracked()
             .editor_buffers
             .iter()
+            .filter(|key| key.client == client)
+            .map(|key| key.path)
+            .collect()
+    }
+
+    /// Returns every path that `client` has an editor buffer of, whether or not
+    /// the path is a source file.
+    pub fn all_editor_buffer_paths_of_client(
+        &self,
+        client: ClientId,
+    ) -> BTreeSet<RelativePathToSourceFile> {
+        self.get_editor_buffer_map()
+            .tracked()
+            .0
+            .keys()
             .filter(|key| key.client == client)
             .map(|key| key.path)
             .collect()
