@@ -2,329 +2,134 @@
 
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid.
 
-The type system lives in the crate `crates/iso_types`, which depends only on `prelude`. [#1203](https://github.com/isographlabs/isograph/pull/1203) declares its public API and states the intended behavior as failing unit tests written as source text. Once the crate is implemented, it is brought into Isograph incrementally.
+The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The code is [#1203](https://github.com/isographlabs/isograph/pull/1203): a commit that declares the four crates below with unimplemented bodies and failing tests, then one commit per crate area that implements it.
 
 This doc supersedes the type model of [entity-shapes.md](../../past/language/entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
 
-## Examples
+## Crates
 
-Each example below is iso literal source. A comment states whether the declaration compiles or the value fits, and otherwise gives the error message that `crates/iso_types` reports. The error messages are the `#[error]` strings in #1203.
+The type system has nothing to do with parsing or with Isograph. It takes data and returns data.
 
-### A project
+- `crates/iso_types` is the type system. It holds the written forms (types, entity declarations, values, field declarations, selections), validates declarations and fields, resolves types, checks values and resolves selections. It depends on `prelude`, `derive_more`, `indexmap`, `nonempty` and `thiserror`. It has no text, no spans, no TypeScript and no lexer. Errors are located by the index of a declaration in the input and by a path inside it.
+- `crates/iso_types_parser` turns text into the written forms of `iso_types`: `parse_declarations`, `parse_type` and `parse_value`. It owns the `logos` lexer. It does not parse `field` headers or selection sets, because Isograph's parser owns that grammar and hands each type and value to this crate. Its tests are `#[cfg(test)]` in the crate.
+- `crates/iso_types_typescript` converts types, declarations, values and field parameters to TypeScript text. It reads the shapes through the public accessors of `iso_types`.
+- `crates/iso_types_tests` has no items of its own. Its `#[cfg(test)]` modules are the compile, fit, field, selection, print and TypeScript tests over source text. A field or selection test builds a `FieldDeclaration` or a `Selection` in Rust, with each type and value parsed from text by `iso_types_parser`.
 
-```text
-entity Root
-entity President
-entity Clock
-entity Handle<T>
+None of the four depends on an Isograph crate. `crates/prelude/src/postfix_constructors.rs` lists all four in `RUST_ROOTS`.
 
-struct Cursor(String)
-struct Name { first: String, last: String, middle: Option<String> }
-struct Page<T> { items: Array<T>, next: Option<Cursor> }
-struct Range { from: U8, to: U8 }
-
-enum Size { Compact, Full }
-enum Era { Founding, Antebellum, Modern }
-enum Filter {
-  All,
-  InEra(Era),
-  Between(Range),
-}
-
-field Root.president(number: U8) to President
-field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter) to President
-field President.Portrait(size: Size, scale: F32)
-field President.yearsInOffice(since: I16)
-```
-
-### Arguments in selections
-
-```text
-field Root.MountRushmorePage {
-  washington: president(1) {
-    Portrait(Size.Full, 1.0)
-  }
-  lincoln: president(16) {
-    Portrait(Size.Compact, 0.5)
-  }
-}
-```
-
-Every argument below is checked against the parameter that it fills.
-
-```text
-president(1)                       // fits U8
-president(255)                     // fits U8
-president(256)                     // This value does not fit `U8`.
-president(-1)                      // This value does not fit `U8`.
-president(-0)                      // fits U8: -0 is 0
-president(1.0)                     // This value does not fit `U8`.
-president("1")                     // This value does not fit `U8`.
-president(true)                    // This value does not fit `U8`.
-president(Option.Some(1))          // This value does not fit `U8`.
-
-Portrait(Size.Full, 1.0)           // fits
-Portrait(Size.Full, 1)             // second argument: This value does not fit `F32`.
-Portrait(Size.Full, 1e39)          // second argument: This value does not fit `F32`.
-Portrait(Size.Full, 1.0000001)     // fits F32: rounding is not an error
-Portrait(Full, 1.0)                // first argument: No variable `Full` is in scope.
-Portrait(Size.Large, 1.0)          // first argument: `Size` declares no variant `Large`.
-Portrait(Era.Modern, 1.0)          // first argument: This value does not fit `Size`.
-Portrait(Size.Full(1), 1.0)        // first argument: `Size.Full` takes no payload, so its value is written `Size.Full`.
-Portrait(Size, 1.0)                // first argument: No variable `Size` is in scope.
-
-presidents(Option.None, Size.Full, Filter.All)                          // fits
-presidents(Option.Some(Cursor("abc")), Size.Full, Filter.All)           // fits
-presidents(Cursor("abc"), Size.Full, Filter.All)                        // first argument: This value does not fit `Option<Cursor>`.
-presidents(Option.Some("abc"), Size.Full, Filter.All)                   // first argument, in the payload: This value does not fit `Cursor`.
-presidents(Option.None, Size.Full, Filter.InEra(Era.Modern))            // fits
-presidents(Option.None, Size.Full, Filter.InEra)                        // third argument: `Filter.InEra` takes one value, so it is written `Filter.InEra(<value>)`.
-presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 16 }))  // fits
-presidents(Option.None, Size.Full, Filter.Between(Range { from: 1 }))          // third argument, in the payload: This record does not write the key `to`.
-presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 16, step: 2 }))
-                                                                               // third argument, in the payload: The constructor of this record declares no key `step`.
-presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, from: 2, to: 16 }))
-                                                                               // third argument, in the payload: This record writes the key `from` more than once.
-presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 300 })) // third argument, in the payload, at key `to`: This value does not fit `U8`.
-presidents(Option.None, Size.Full, Filter.Between(1))                          // third argument, in the payload: This value does not fit `Range`.
-presidents(Option.None, Size.Full, Filter.Between { from: 1, to: 16 })         // parse error: a variant value takes its payload in parentheses
-
-yearsInOffice(-32768)              // fits I16
-yearsInOffice(32768)               // This value does not fit `I16`.
-```
-
-### Variables
-
-A variable is a parameter of the field that the selection is in. It fits a parameter only when the two types are equal.
-
-```text
-field Root.LineagePage(number: U8, size: Size, after: Option<Cursor>, cursor: Cursor) {
-  president(number) {                   // fits: U8 is U8
-    Portrait(size, 1.0)                 // fits: Size is Size
-  }
-  presidents(after, size, Filter.All)   // fits
-  presidents(Option.Some(cursor), size, Filter.All)
-                                        // fits: Option.Some(cursor) is an Option<Cursor>
-  presidents(cursor, size, Filter.All)  // first argument: A variable of type `Cursor` does not fit `Option<Cursor>`.
-  president(numbr)                      // No variable `numbr` is in scope.
-}
-
-field Root.Stepper(number: I32, wide: U16) {
-  president(number)                     // A variable of type `I32` does not fit `U8`.
-  yearsInOffice(wide)                   // A variable of type `U16` does not fit `I16`.
-}
-
-field Root.Handles(h: Handle<I32>) {
-  useHandle(h)                          // where useHandle(handle: Handle<String>):
-                                        // A variable of type `Handle<I32>` does not fit `Handle<String>`.
-}
-```
-
-### Lists
-
-```text
-// parameter: tags: Array<String>
-["a", "b"]                 // fits
-[]                         // fits
-["a", 1]                   // at item 1: This value does not fit `String`.
-"a"                        // This value does not fit `Array<String>`.
-
-// parameter: grid: Array<Array<Option<I32>>>
-[[Option.Some(1), Option.None], [Option.Some("a")]]
-                           // at item 1, item 0, payload: This value does not fit `I32`.
-
-// parameter: sizes: Array<Size>
-[Size.Compact, Size.Full]  // fits
-[Size.Compact, Compact]    // at item 1: No variable `Compact` is in scope.
-```
-
-### Option and Result
-
-```text
-// parameter: limit: Option<I32>
-Option.None                     // fits
-Option.Some(5)                  // fits
-5                               // This value does not fit `Option<I32>`.
-Option.Some                     // `Option.Some` takes one value, so it is written `Option.Some(<value>)`.
-Option.None(5)                  // `Option.None` takes no payload, so its value is written `Option.None`.
-Some(5)                         // This value does not fit `Option<I32>`. It is a wrapper value of an entity named `Some`.
-null                            // No variable `null` is in scope.
-
-// parameter: limit: Option<Option<I32>>
-Option.None                     // fits
-Option.Some(Option.None)        // fits
-Option.Some(Option.Some(5))     // fits
-Option.Some(5)                  // in the payload: This value does not fit `Option<I32>`.
-
-// parameter: outcome: Result<I32, String>
-Result.Ok(1)                    // fits
-Result.Err("no")                // fits
-Result.Ok("no")                 // in the payload: This value does not fit `I32`.
-Result.Err(1)                   // in the payload: This value does not fit `String`.
-```
-
-### Wrappers, records and generics
-
-```text
-// parameter: cursor: Cursor
-Cursor("abc")                   // fits
-"abc"                           // This value does not fit `Cursor`.
-Cursor(1)                       // in the payload: This value does not fit `String`.
-Cursor { value: "abc" }         // `Cursor` takes one value, so it is written `Cursor(<value>)`.
-
-// parameter: name: Name
-Name { first: "Abraham", last: "Lincoln", middle: Option.None }   // fits
-Name { last: "Lincoln", first: "Abraham", middle: Option.None }   // fits: key order is free
-Name { first: "Abraham", last: "Lincoln" }                        // This record does not write the key `middle`.
-Name("Abraham")                                                   // `Name` is a record, so its value is written `Name { <key>: <value> }`.
-Size.Compact                                                      // This value does not fit `Name`.
-
-// parameter: page: Page<I32>
-Page { items: [1, 2], next: Option.None }                         // fits
-Page { items: ["a"], next: Option.None }                          // at key `items`, item 0: This value does not fit `I32`.
-
-// parameter: size: Size
-Size(1)                         // `Size` is an enum, so its value is one of its variants, `Size.<Variant>`.
-
-// parameter: clock: Clock
-Clock("now")                    // `Clock` is declared without a shape, so no literal is a value of it. Pass a variable of type `Clock`.
-```
-
-### Declarations
-
-```text
-struct Cursor(String)                         // compiles
-struct Empty {}                               // compiles
-struct Box<T>(T)                              // compiles
-struct Pair<A, B> { first: A, second: B }     // compiles
-enum Either<A, B> { Left(A), Right(B) }       // compiles
-enum Tagged<T> { Only }                       // compiles: an unused type parameter is not an error
-struct Settings { limit: Option<Option<I32>> }   // compiles
-struct Path { parent: Option<Path> }          // compiles
-struct Sum { left: Expr, right: Expr }
-enum Expr { Lit(I32), Neg(Expr), Add(Sum) }   // compiles: Expr reaches itself through Sum
-struct A(B)
-struct B(I32)                                 // compiles: a declaration may refer to a later one
-enum Size { Compact, Full }
-enum Density { Compact, Sparse }              // compiles: variant names are per enum
-struct Compact(I32)
-enum Size { Compact, Full }                   // compiles: a variant may have an entity's name
-
-struct A(Int)                                 // No type is named `Int`.
-struct User { name: Strin }                   // No type is named `Strin`.
-enum Shape { Circle(Integer) }                // No type is named `Integer`.
-enum Size { Compact, Full }
-struct A(Compact)                             // No type is named `Compact`.
-struct A(Some<I32>)                           // No type is named `Some`.
-struct A(Array)                               // `Array` takes 1 type arguments, and this type writes 0.
-struct A(Array<I32, I32>)                     // `Array` takes 1 type arguments, and this type writes 2.
-struct A(Result<I32>)                         // `Result` takes 2 type arguments, and this type writes 1.
-struct A(String<I32>)                         // `String` takes 0 type arguments, and this type writes 1.
-struct A(Option<Array>)                       // at type argument 0: `Array` takes 1 type arguments, and this type writes 0.
-struct Box<T>(T<I32>)                         // `T` takes 0 type arguments, and this type writes 1.
-struct String(I32)                            // This name is a built-in type (`String`, `Boolean`, a number type, `Array`, `Option` or `Result`) and cannot be declared.
-enum Option<T> { Some(T), None }              // This name is a built-in type (...) and cannot be declared.
-struct Cursor(String)
-entity Cursor                                 // An earlier declaration declares this name.
-struct Box<String>(String)                    // The type parameter `String` has the name of a type, so the name would refer to two types.
-entity Handle<A, A>                           // This declaration declares the type parameter `A` more than once.
-struct User { name: String, name: I32 }       // This record declares the key `name` more than once.
-enum Size { Compact, Compact(I32) }           // This enum declares the variant `Compact` more than once.
-```
-
-### Conversion to TypeScript
-
-```text
-struct Cursor(String)              -> type Cursor = { readonly kind: 'Cursor'; readonly value: string };
-struct Empty {}                    -> type Empty = { readonly kind: 'Empty'; readonly value: {} };
-struct Box<T>(T)                   -> type Box<T> = { readonly kind: 'Box'; readonly value: T };
-enum Size { Compact, Full }        -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' };
-entity Clock                       -> type Clock = typeof Clock__entity;
-entity Handle<T>                   -> type Handle<T> = ReturnType<typeof Handle__entity<T>>;
-
-U8, I32, F32, F64                  -> number
-U64, I128                          -> bigint
-Array<Option<Cursor>>              -> ReadonlyArray<Option<Cursor>>
-Page<I32>                          -> Page<number>
-
-Cursor("abc")                      -> { kind: 'Cursor', value: 'abc' }
-Size.Full                          -> { kind: 'Size.Full' }
-Filter.InEra(Era.Modern)           -> { kind: 'Filter.InEra', value: { kind: 'Era.Modern' } }
-Filter.Between(Range { from: 1, to: 16 })
-                                   -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
-Option.Some(5)                     -> { kind: 'Option.Some', value: 5 }      (for Option<I32>)
-Option.Some(5)                     -> { kind: 'Option.Some', value: 5n }     (for Option<U64>)
-[1, 2]                             -> [1, 2]
-```
-
-### Parsing
-
-```text
-Option<Option<I32>>          // parses: `>>` closes both
-Option< I32 >                // parses
-Result<I32, String,>         // parses: trailing comma
-Array<>                      // error: a type is expected
-Result<I32 String>           // error: a separator is expected
-Size . Compact               // parses as Size.Compact
-Size.
-Compact                      // error: a line break after the period
--0                           // parses as 0
-1e10                         // parses as a float
-01                           // error: leading zero
-.5                           // error
-1.                           // error
-1a                           // error
-- 1                          // error: the minus sign belongs to the number
-[1, 2,]                      // parses
-[1,, 2]                      // error
-[,1]                         // error
-[1
- 2]                          // parses: a line break separates items
-(1)                          // error: parentheses do not group values
-true                         // the Boolean, not a variable
-entity entity                // parses: an opaque entity named `entity`
-struct Foo                   // error: a struct needs a payload
-struct A(I32) struct B(I32)  // error: declarations are separated by line breaks
-enum Size { a: I32 }         // error: a variant is expected
-enum Shape { Rect { w: I32 } }  // error: a variant's payload is a type in parentheses
-Shape.Rect { w: 1 }          // error: a variant value takes its payload in parentheses
-```
-
-## Tokens
-
-The tokenizer adds `<` and `>`, which are matched brackets like `(`, `{` and `[`. The keywords `struct` and `enum` join `entity`, `entrypoint` and `field`.
-
-Integer and float literals already exist in the iso tokenizer: `IntegerLiteral` and `FloatLiteral` in `crates/isograph_parser/src/token_kind.rs`, with GraphQL's number grammar. A number is signed, has no leading zero, and a float has a fraction, an exponent or both (`1.5`, `-0.25`, `1e10`, `1.5e-3`).
-
-A separator is a comma, a line break, or a comma together with line breaks, as everywhere else in an iso literal. A trailing separator is allowed and a leading one is not.
+Isograph calls `iso_types_parser` for the types and values in an iso literal, `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203.
 
 ## Types
 
-```ebnf
+```text
+// from crates/iso_types_parser/src/grammar.rs, the grammar that written_type consumes
 type = name , [ "<" , type , { separator , type } , ">" ] ;
 ```
 
-The built-in types:
-- `String` and `Boolean`
-- `I8`, `I16`, `I32`, `I64`, `I128`, `U8`, `U16`, `U32`, `U64` and `U128`. There is no `Int`, `isize` or `usize`, because a type's name fixes its width on every platform.
-- `F32` and `F64`
-- `Array<T>`
-- the enums `Option<T>` and `Result<T, E>`, which are predefined and otherwise ordinary (see Declarations)
+The built-in types are `String`, `Boolean`, `Number`, `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`:
 
-There are no inline unions, inline object types, literal types, tuples, `null` or bottom type.
+```text
+// from crates/iso_types/src/declarations.rs, the declarations that built_in_enums builds
+enum Option<T> { Some(T), None }
+enum Result<T, E> { Ok(T), Err(E) }
+enum Never {}
+```
 
-A type is written:
-- after `:` in a parameter: `field Root.president(number: U8)`
-- inside a `struct` or `enum` declaration
-- as the parent in `field User.avatar`, and after `to`. Both name a declared entity. A full type after `to`, such as `to Array<President>`, is a separate design.
+- `Number` is an IEEE double. There is no other number type.
+- `Never` is an enum without variants. It has no values, and it is a type like any other: it is not a subtype of anything, and only `Never` fits `Never`.
+- There is no `null`, no tuple, no inline union, no inline object type and no literal type.
+- A name in a type refers to a type parameter in scope, then to a built-in type, then to a declared entity. A type parameter takes no type arguments.
+
+A written type is a name and its type arguments. A resolved type is an `IsoType`.
+
+```rust
+// from crates/iso_types/src/written.rs
+/// A type as an iso literal writes it: a name and its type arguments.
+/// `Array<String>` is the name `Array` with the one argument `String`.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments))]
+pub struct WrittenType {
+    pub name: EntityName,
+    pub arguments: Vec<WrittenType>,
+}
+```
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+/// A type whose names all refer to the built-in types, to entities of the
+/// `Declarations` that resolved it, each with the number of type arguments
+/// that it takes, or to type parameters in scope. Printed in the syntax of
+/// an iso literal.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{_0}")]
+pub struct IsoType(pub(crate) TypeKind);
+
+impl IsoType {
+    pub fn kind(&self) -> &TypeKind;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+pub enum TypeKind {
+    #[display("String")]
+    String,
+    #[display("Number")]
+    Number,
+    #[display("Boolean")]
+    Boolean,
+    #[display("Array<{_0}>")]
+    Array(Box<IsoType>),
+    /// A declared entity, `Option`, `Result` or `Never`.
+    #[display("{_0}")]
+    Entity(EntityType),
+    #[display("{_0}")]
+    Parameter(TypeParameterName),
+}
+
+/// An entity with its type arguments.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments))]
+pub struct EntityType {
+    pub(crate) name: EntityName,
+    pub(crate) arguments: Vec<IsoType>,
+}
+
+impl EntityType {
+    pub fn name(&self) -> &EntityName;
+    pub fn arguments(&self) -> &[IsoType];
+}
+```
+
+Only `iso_types` constructs an `IsoType`. Its field and the fields of `EntityType` are `pub(crate)`, and the TypeScript crate reads them through `kind`, `name` and `arguments`. Two types are equal when they are the same built-in, the same entity with pairwise equal type arguments, or the same type parameter. Equality is the only relation between types: there is no subtyping, no promotion and no variance.
+
+The names:
+
+```rust
+// from crates/iso_types/src/names.rs
+/// The name of an entity or of a built-in type, which share one namespace.
+pub struct EntityName(pub String);
+/// A key of a record entity or of a record literal.
+pub struct RecordKey(pub String);
+pub struct VariableName(pub String);
+/// A type parameter of a declaration or of a field, `T` in
+/// `entity Pair<T, E>` and in `field<T> Page<T>.count`.
+pub struct TypeParameterName(pub String);
+/// The name of a variant of an enum, `Compact` in
+/// `enum Size { Compact, Full }`. Scoped to its enum.
+pub struct VariantName(pub String);
+/// The name of a field, `contains` in `field<T> Page<T>.contains(item: T)`.
+pub struct FieldName(pub String);
+```
+
+Each derives `Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display`.
 
 ## Declarations
 
-```ebnf
+```text
+// from crates/iso_types_parser/src/grammar.rs, the grammar that declarations consumes
 declaration     = opaque | struct | enum ;
 opaque          = "entity" , name , [ type-parameters ] ;
 struct          = "struct" , name , [ type-parameters ] , payload ;
-enum            = "enum" , name , [ type-parameters ] , "{" , variant , { separator , variant } , "}" ;
+enum            = "enum" , name , [ type-parameters ] , "{" , [ variant , { separator , variant } ] , "}" ;
 type-parameters = "<" , name , { separator , name } , ">" ;
 payload         = "(" , type , ")"                       (* wrapper *)
                 | "{" , [ record-keys ] , "}" ;          (* record *)
@@ -332,241 +137,1113 @@ variant         = name , [ "(" , type , ")" ] ;
 record-keys     = name , ":" , type , { separator , name , ":" , type } ;
 ```
 
-```text
-entity Clock                          // opaque, self type from the host
-entity Handle<A, B>                   // opaque generic
-struct Cursor(String)
-struct User { name: String, friends: Array<String>, nick: Option<String> }
-struct Empty {}
-enum Size { Compact, Full }
-struct Rect { w: I32, h: I32 }
-enum Shape { Circle(I32), Rect(Rect), Point }
-enum Either<A, B> { Left(A), Right(B) }
-enum Option<T> { Some(T), None }      // built in
-enum Result<T, E> { Ok(T), Err(E) }   // built in
+- Every declaration declares an entity, in one namespace with the built-in types. `entity` is opaque: the host gives its self type. `struct` is a wrapper or a record. `enum` is a list of variants, each a unit or one wrapped type.
+- An enum may have no variants. `enum Void {}` is a type with no values, and it is a different type from `Never`.
+- A struct needs a payload, so `struct Clock` is a parse error. A variant is not a record, so `enum Shape { Rect { w: Number } }` is a parse error. An opaque entity has no payload, so `entity Clock(Number)` is a parse error.
+- A variant is not a type. `struct A(Compact)` does not compile when `Compact` is only a variant.
+- A declaration may refer to any declaration, itself and later ones included. Recursion needs no rule.
+- A type parameter that no payload uses is allowed. `Id<User>` and `Id<Post>` are different types.
+- No name is reserved as a keyword: `entity entity` declares an opaque entity named `entity`. Declaring a built-in type (`String`, `Boolean`, `Number`, `Array`, `Option`, `Result`, `Never`) is an error.
+
+A declaration does not compile when it declares a built-in name, a name declared earlier, a type parameter twice, a type parameter with the name of a type, a record key twice or a variant twice, or when one of its written types does not resolve. A written type does not resolve when a name is unknown or when the number of type arguments is wrong.
+
+```rust
+// from crates/iso_types/src/written.rs
+/// An `entity`, `struct` or `enum` declaration as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntityDeclaration {
+    pub name: EntityName,
+    pub type_parameters: Vec<TypeParameterName>,
+    pub body: DeclarationBody,
+}
+
+/// The part of a declaration that its keyword decides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeclarationBody {
+    /// `entity Clock`. The host defines the self type.
+    Opaque,
+    /// `struct Cursor(String)` or `struct User { name: String }`.
+    Payload(PayloadDeclaration),
+    /// `enum Shape { Circle(Number), Rect(Rect), Point }`, or `enum Void {}`.
+    Enum(Vec<VariantDeclaration>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PayloadDeclaration {
+    /// `(String)`
+    Wrapper(WrittenType),
+    /// `{ name: String }`
+    Record(Vec<RecordEntry>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariantDeclaration {
+    pub name: VariantName,
+    /// `None` for a variant written without a payload, `Point`.
+    pub payload: Option<WrittenType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordEntry {
+    pub key: RecordKey,
+    pub type_: WrittenType,
+}
 ```
 
-- Every declaration declares an entity, in one namespace. `struct` and `enum` mean what they mean in Rust.
-- An opaque entity takes its self type from the host: `` iso(`entity Clock`)<Date>() ``. An opaque entity may be generic. Opaque is not written `struct Clock`, which in Rust is a unit struct.
-- Every struct and enum may be generic.
-- `struct Foo` without a payload is a parse error, because there are no standalone units. A type with exactly one value is an enum with one variant.
-- `enum Foo {}` is a parse error, because there is no bottom type.
-- A variant is a unit or takes one type in parentheses. A record payload is a named struct: `Rect(Rect)`, so every record type has a name.
-- A variant is not a type. `Size.Compact` is a value of `Size`, and `Compact` in type position is an unknown name.
-- A record key is not a selectable. `struct User { name: String }` declares no `User.name`. A selection `name` on `User` refers only to a `field User.name` declaration, and `field User.name` may be declared next to the record key `name`.
-- A declaration may refer to any declaration in the source, including itself and later ones. Recursion needs no rule: `tsc` 5.6.3 accepts the conversion of every recursive form, including non-regular ones such as `enum Foo<T> { Wrap(Foo<Foo<T>>) }`.
+```rust
+// from crates/iso_types/src/declarations.rs
+/// A set of entity declarations in which every name is declared once and
+/// every written type resolves. It holds the built-in enums `Option`,
+/// `Result` and `Never` with the declarations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Declarations(pub(crate) BTreeMap<EntityName, Entity>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entity {
+    pub(crate) type_parameters: Vec<TypeParameterName>,
+    pub(crate) shape: Shape,
+}
+
+impl Entity {
+    pub fn type_parameters(&self) -> &[TypeParameterName];
+    pub fn shape(&self) -> &Shape;
+}
+
+/// The types in a shape may be the entity's type parameters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Opaque,
+    Payload(Payload),
+    /// Each variant in declaration order, and the type of its payload when
+    /// it has one.
+    Enum(IndexMap<VariantName, Option<IsoType>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Payload {
+    Wrapper(IsoType),
+    /// Each key in declaration order.
+    Record(IndexMap<RecordKey, IsoType>),
+}
+
+/// `declarations` with the built-in enums, or every error of every
+/// declaration.
+pub fn validate_declarations(
+    declarations: &[EntityDeclaration],
+) -> Result<Declarations, NonEmpty<DeclarationError>>;
+
+impl Declarations {
+    /// `written` with each name resolved to a type parameter of `scope`, to
+    /// a built-in type or to an entity of `self`, in that order.
+    pub fn resolve_type(
+        &self,
+        scope: &Scope,
+        written: &WrittenType,
+    ) -> Result<IsoType, NonEmpty<TypeError>>;
+
+    /// The entity named `name`. `None` for a name that `self` does not
+    /// declare, a built-in type other than an enum included.
+    pub fn entity(&self, name: &EntityName) -> Option<&Entity>;
+}
+```
+
+Isograph calls `validate_declarations` with every `entity`, `struct` and `enum` declaration of a project. `resolve_type` resolves a type written outside a declaration, such as an expected type. `entity` is the read accessor that `iso_types_typescript` uses.
+
+```rust
+// from crates/iso_types/src/declarations.rs
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{problem}")]
+pub struct DeclarationError {
+    /// The index of the declaration in the input.
+    pub declaration: usize,
+    pub problem: DeclarationProblem,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DeclarationProblem {
+    #[error(
+        "This name is a built-in type (`String`, `Boolean`, `Number`, `Array`, `Option`, `Result` or `Never`) and cannot be declared."
+    )]
+    ReservedName,
+    #[error("An earlier declaration declares this name.")]
+    Redeclared,
+    #[error(
+        "The type parameter `{0}` has the name of a type, so the name would refer to two types."
+    )]
+    ShadowingTypeParameter(TypeParameterName),
+    #[error("This declaration declares the type parameter `{0}` more than once.")]
+    DuplicateTypeParameter(TypeParameterName),
+    #[error("This record declares the key `{0}` more than once.")]
+    DuplicateKey(RecordKey),
+    #[error("This enum declares the variant `{0}` more than once.")]
+    DuplicateVariant(VariantName),
+    #[error("{0}")]
+    Type(Box<DeclaredTypeError>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{error}")]
+pub struct DeclaredTypeError {
+    pub position: TypePosition,
+    pub error: TypeError,
+}
+
+/// The written type of a declaration that has the error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TypePosition {
+    /// The type of a wrapper's payload.
+    Wrapped(PayloadPosition),
+    /// The type of a key of a record.
+    Key(RecordKey),
+}
+
+/// The entity itself, or one variant of an enum.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PayloadPosition {
+    Entity,
+    Variant(VariantName),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{problem}")]
+pub struct TypeError {
+    /// The index of each type argument from the written type to the name
+    /// that has the error. Empty for the outermost name.
+    pub path: Vec<usize>,
+    pub problem: TypeProblem,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum TypeProblem {
+    #[error("No type is named `{0}`.")]
+    UnknownName(EntityName),
+    #[error("{0}")]
+    ArgumentCount(ArgumentCountMismatch),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{name}` takes {expected} type arguments, and this type writes {written}.")]
+pub struct ArgumentCountMismatch {
+    pub name: EntityName,
+    pub expected: usize,
+    pub written: usize,
+}
+```
+
+The errors of all declarations are in declaration order. A written type that has an unknown name and arguments that do not resolve reports each of those errors. A written type whose name and arguments resolve and whose argument count is wrong reports the count.
+
+## Values
+
+```text
+// from crates/iso_types_parser/src/grammar.rs, the grammar that value consumes
+value          = variable | string | integer | float | "true" | "false"
+               | [ type ] , "[" , [ value , { separator , value } ] , "]"   (* list *)
+               | type , "(" , value , ")"                                  (* wrapper *)
+               | type , "{" , [ record-entries ] , "}"                     (* record *)
+               | type , "." , name , [ "(" , value , ")" ] ;               (* variant *)
+record-entries = name , ":" , value , { separator , name , ":" , value } ;
+```
+
+- Every value of a generic type writes its type arguments: `Option<Number>.Some(5)`, `Array<Number>[1, 2]`, `Id<User>("u1")`, `Page<Cursor> { ... }`. The value's written type is resolved like any other type, so `Option.Some(5)` and `[1, 2]` are errors: `Option` and `Array` each take one type argument.
+- A value fits when its type equals the expected type, and its payload, items and keys are then checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
+- A literal's type is `String`, `Boolean` or `Number`. A list's type is the type it writes. A constructed value's type is the type before its payload.
+- A variable fits only its exact type. A `Never` variable fits only `Never`.
+- A number literal's value is what JavaScript's `Number()` gives for its text, so `-0` is negative zero. A literal with a fraction or an exponent must be finite (`1e309` does not fit). An integer literal must equal its `Number` exactly (`9007199254740993` does not fit, `9007199254740993.0` fits as `9007199254740992`).
+- A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
+- Variants are qualified by their enum's type: `Size.Compact`, `Option<Number>.None`. `Some(5)` is a wrapper value of an entity named `Some`.
+- No literal is a value of an opaque entity or of a type parameter.
+
+```rust
+// from crates/iso_types/src/check.rs
+/// A value as an iso literal writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    Variable(VariableName),
+    String(StringLiteral),
+    Integer(IntegerLiteral),
+    Float(FloatLiteral),
+    Boolean(BooleanLiteral),
+    /// `Array<Number>[1, 2]` or `[1, 2]`
+    List(ListValue),
+    /// `Cursor("abc")`, `Box<Number>(1)` or `Range { from: 1, to: 2 }`
+    Entity(EntityValue),
+    /// `Size.Compact` or `Option<Number>.Some(1)`
+    Variant(VariantValue),
+}
+
+/// The characters between the quotes of a string, as written, with each
+/// escape sequence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StringLiteral(pub String);
+
+/// A number without a fraction and without an exponent, as written with its
+/// sign: `5`, `-0`, `9007199254740992`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IntegerLiteral(pub String);
+
+/// A number with a fraction, an exponent or both, as written with its sign:
+/// `1.5`, `-0.25`, `1e10`, `-2E+4`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FloatLiteral(pub String);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BooleanLiteral {
+    True,
+    False,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListValue {
+    /// `Array<Number>` in `Array<Number>[1, 2]`. `None` for `[1, 2]`.
+    pub type_: Option<WrittenType>,
+    pub items: Vec<Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntityValue {
+    pub entity: WrittenType,
+    pub payload: ConstructorPayload,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariantValue {
+    pub variant: QualifiedVariant,
+    /// `None` for `Size.Compact`.
+    pub payload: Option<Box<Value>>,
+}
+
+/// `Size.Compact` or `Option<Number>.Some`
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{entity}.{variant}")]
+pub struct QualifiedVariant {
+    pub entity: WrittenType,
+    pub variant: VariantName,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConstructorPayload {
+    /// `(value)`
+    Wrapped(Box<Value>),
+    /// `{ key: value }`, in source order.
+    Record(Vec<ValueEntry>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValueEntry {
+    pub key: RecordKey,
+    pub value: Value,
+}
+
+/// The entity or the variant that a constructed value names.
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+pub enum Constructor {
+    #[display("{_0}")]
+    Entity(WrittenType),
+    #[display("{_0}")]
+    Variant(QualifiedVariant),
+}
+
+/// The type parameters and the variables that the values and the types in
+/// a field's selection set can name: the field's type parameters, and its
+/// parameters with their types.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scope {
+    pub(crate) type_parameters: BTreeSet<TypeParameterName>,
+    pub(crate) variables: BTreeMap<VariableName, IsoType>,
+}
+
+impl Declarations {
+    /// An error for each part of `value` that does not fit `expected`.
+    pub fn check_value(&self, scope: &Scope, value: &Value, expected: &IsoType) -> Vec<ValueError>;
+}
+```
+
+A `Scope` comes from `Field::scope` or from `Scope::default()`, which names nothing. `Fields::resolve_selection` calls `check_value` for each argument, and the variable tests call it directly with the scope of `field Root.Example`.
+
+```rust
+// from crates/iso_types/src/check.rs
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{problem}")]
+pub struct ValueError {
+    /// The steps from the checked value to the value that has the error.
+    pub path: Vec<ValueStep>,
+    pub problem: ValueProblem,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ValueStep {
+    Item(usize),
+    Key(RecordKey),
+    /// The payload of a wrapper or of a wrapper variant.
+    Payload,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ValueProblem {
+    #[error("{0}")]
+    LiteralMismatch(LiteralMismatch),
+    #[error("{0}")]
+    VariableMismatch(VariableMismatch),
+    #[error("No variable `{0}` is in scope.")]
+    UnknownVariable(VariableName),
+    #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
+    UnknownVariant(QualifiedVariant),
+    #[error("{0}")]
+    ConstructorShape(ConstructorShapeMismatch),
+    #[error("This record does not write the key `{0}`.")]
+    MissingKey(RecordKey),
+    #[error("The constructor of this record declares no key `{0}`.")]
+    UnknownKey(RecordKey),
+    #[error("This record writes the key `{0}` more than once.")]
+    DuplicateKey(RecordKey),
+    /// The type that a list or a constructed value writes does not resolve.
+    #[error("{0}")]
+    Type(TypeError),
+    #[error("This integer has no exact value as a `Number`.")]
+    InexactInteger,
+    #[error("This number has no finite value as a `Number`.")]
+    NotFinite,
+}
+
+/// A literal, a list or a constructed value whose type is not the expected
+/// type.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of type `{found}` does not fit `{expected}`.")]
+pub struct LiteralMismatch {
+    pub found: IsoType,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A variable of type `{variable_type}` does not fit `{expected}`.")]
+pub struct VariableMismatch {
+    pub variable_type: IsoType,
+    pub expected: IsoType,
+}
+
+/// A constructed value whose payload does not have the form that its
+/// constructor takes.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes no payload, so its value is written `{0}`.")]
+    Unit(QualifiedVariant),
+    #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+    Wrapper(Constructor),
+    #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
+    Record(WrittenType),
+    #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
+    Enum(WrittenType),
+    #[error("`{0}` is a list, so its value is written `{0}[<items>]`.")]
+    List(WrittenType),
+    #[error(
+        "`{0}` is declared without a shape, so no literal is a value of it. Pass a variable of type `{0}`."
+    )]
+    Opaque(WrittenType),
+    #[error("No constructed value is a `{0}`.")]
+    Unconstructed(WrittenType),
+}
+```
+
+How each error arises:
+
+- `UnknownVariable` and `VariableMismatch` for a variable.
+- `LiteralMismatch` for a literal whose type is not the expected type, and for a list or a constructed value whose written type resolves and is not the expected type (`Density.Compact` where `Size` is expected).
+- `Type` for a list or a constructed value whose written type does not resolve (`Option.Some(5)`, `Some(5)`), and for a list without a written type (`[1, 2]`, an `ArgumentCount` of `Array` with 0 written).
+- `InexactInteger` and `NotFinite` for a number literal where `Number` is expected.
+- `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct, a built-in type or a type parameter.
+- `ConstructorShape` for a payload that does not have the form of the resolved type: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a list of a type that is not `Array`, an `Array` written as a wrapper or a record, any constructed value of an opaque entity, and a constructed value of `String`, `Number`, `Boolean` or a type parameter.
+- `MissingKey`, `UnknownKey` and `DuplicateKey` for record entries. A duplicate's value and an unknown key's value are not checked.
 
 ## Field declarations
 
-A field declaration's parameters are typed with iso types. The rest of the declaration is unchanged from `parse_selectable_declaration` in `crates/isograph_parser/src/parse_iso_literal.rs`, except that the parent may write type parameters.
+A field declaration's type parameters are split in two lists. The list after `field` holds the parent's type parameters, which the record's type supplies. The list after the name holds the field's own type parameters, which a selection supplies. The type after `to` is a full type.
 
-```ebnf
-field-declaration = "field" , name , [ type-parameters ] , "." , name , [ parameters ] , [ "to" , name ] , [ directives ] , [ description ] , [ selection-set ] ;
+```text
+// the grammar of a field header in Isograph's parser, which hands each type to parse_type
+field-declaration = "field" , [ type-parameters ] , type , "." , name , [ type-parameters ] , [ parameters ] , [ "to" , type ] ;
 parameters        = "(" , [ parameter , { separator , parameter } ] , ")" ;
 parameter         = name , ":" , type ;
 ```
 
-- A parameter's type is any type: `number: U8`, `after: Option<Cursor>`, `ids: Array<U32>`, `filter: Filter`, `clock: Clock`, `page: Page<I32>`. Before this design it was one entity name (`VariableDeclaration.type_: WithSpan<EntityNameWrapper>` in `crates/isograph_parser/src/variables.rs`).
-- `to` still names an entity. A full type after `to` is a separate design.
-- The parent is any entity: opaque, struct or enum.
-- A field on a generic entity writes the entity's type parameters after its name, as many as the entity declares: `field Page<T>.count`. A parameter type in that field may use them: `field Page<T>.contains(item: T)`. This is the held option (a) of question O10 in [generic-entities.md](generic-entities.md): the literal itself says which names are type parameters, so `T` never needs another file's `struct Page<T>` to be read as a type parameter rather than an entity named `T`. Type parameters bind by position, so `field Page<U>.count` is the same field.
-- A selection passes arguments by position, and each argument is checked against the parameter in the same position, with the field's type arguments substituted.
-- A variable in an argument names a parameter of the field whose selection set contains the selection.
-
-### Examples
-
 ```text
-entity Root
-entity President
-struct Cursor(String)
-struct Range { from: U8, to: U8 }
-struct Page<T> { items: Array<T>, next: Option<Cursor> }
-enum Size { Compact, Full }
-enum Era { Founding, Antebellum, Modern }
-enum Filter { All, InEra(Era), Between(Range) }
-
-field Root.president(number: U8) to President
-field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter) to President
-field Root.byIds(ids: Array<U8>) to President
-field President.Portrait(size: Size, scale: F32)
-field President.yearsInOffice(since: I16)
-field Page<T>.count
-field Page<T>.contains(item: T)
-field Size.label
-field Root.Nothing()                                  // compiles: empty parameters
+// from iso-types-examples.md, seven of the field declarations that fit
+field Root.president(number: Number) to President
+field<T> Page<T>.contains(item: T)                        // on every Page
+field Page<Number>.sum                                    // only on Page<Number>
+field<T> Result<T, T>.either                              // only on a Result whose two type arguments are equal
+field<T> T.describe                                       // on every type
+field Root.printId<T>(id: Id<T>)                          // T is the field's own: the selection supplies it
+field<T> T.asOk<E> to Result<T, E>                        // T comes from the parent, E from the selection
 ```
 
-Parameter types are checked when the declaration is validated, with the messages of the Declarations section. The type parameters of a field's parent are a new check in the compiler, and its message reuses the wording of the type argument count. `field Page<I32>.sum`, a field on one application of a generic entity, is not supported: `I32` is read as a type parameter's name.
+- The parent is any type: an applied entity, a built-in, or one of the parent's type parameters alone (`field<T> T.describe`), which puts the field on every type. The parent resolves with the parent's type parameters in scope. Each of them must appear in the parent.
+- The parameter types and the type after `to` resolve with both lists in scope. Each of the field's own type parameters must appear in a parameter type or after `to`.
+- A name in both lists, a name twice in one list, or a type parameter with the name of a type is an error. A parameter declared twice is an error.
+- A field with no `to` leads to an anonymous entity, as today. `to Never` is allowed.
+- A field name is declared once per entity, whatever the parent's type arguments: `field Option<Cursor>.after` and `field Option<Range>.after` conflict, and so do `field<T> Page<T>.count` and `field Page<Number>.count`. A field on every type takes a name that no other field uses. There is no overlap check and no unification.
+- A record key is not a field. `struct User { name: String }` and `field User.name` do not conflict.
+- `Size.Compact` is a value, so `field Root.paint(size: Size.Compact)` and `field User.x to Size.Compact` fail in `parse_type`.
 
-```text
-field Root.president(number: Int) to President        // No type is named `Int`.
-field Root.president(number: u8) to President         // No type is named `u8`.
-field Root.presidents(after: Option) to President     // `Option` takes 1 type arguments, and this type writes 0.
-field Root.presidents(after: Option<Curser>) to President
-                                                      // No type is named `Curser`.
-field Root.paint(size: Size.Compact)                  // parse error: a type is a name with type arguments, and `Size.Compact` is a value
-field Root.president(number: U8, number: U16)         // `Root.president` declares `number` more than once.
-field Page.count                                      // `Page` takes 1 type arguments, and this declaration writes 0.
-field Page<T, U>.count                                // `Page` takes 1 type arguments, and this declaration writes 2.
-field Cursor<T>.length                                // `Cursor` takes 0 type arguments, and this declaration writes 1.
-field Page<T>.contains(item: U)                       // No type is named `U`.
-field Page<Cursor>.count                              // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
-field Page<I32>.sum                                   // The type parameter `I32` has the name of a type, so the name would refer to two types.
-```
-
-Selections, inside `field Root.Gallery(n: U8, size: Size, after: Option<Cursor>, ints: Page<I32>, names: Page<String>, era: Era)`:
-
-```text
-president(1)                                          // fits
-president(n)                                          // fits: U8 is U8
-president()                                           // `Root.president` declares `number`, and this selection does not pass it.
-president(1, 2)                                       // Too many arguments: `Root.president` takes 1, and this selection passes 2.
-president(m)                                          // `Root.Gallery` uses the variable `m`, which it does not declare.
-president(size)                                       // A variable of type `Size` does not fit `U8`.
-
-presidents(after, size, Filter.All)                   // fits
-presidents(Option.None, Size.Full, Filter.InEra(era)) // fits: `era` is an `Era`
-presidents(after, size, era)                          // third argument: A variable of type `Era` does not fit `Filter`.
-presidents(Option.Some(after), size, Filter.All)      // first argument, in the payload: A variable of type `Option<Cursor>` does not fit `Cursor`.
-
-byIds([1, 2, 3])                                      // fits
-byIds([n, 7])                                         // fits
-byIds(n)                                              // A variable of type `U8` does not fit `Array<U8>`.
-byIds([])                                             // fits
-
-ints {
-  contains(5)                                         // fits: T is I32 here
-  contains("a")                                       // This value does not fit `I32`.
+```rust
+// from crates/iso_types/src/written.rs
+/// A `field` declaration as written, without its directives, its
+/// description and its selection set. `field<T> T.asOk<E> to Result<T, E>`
+/// has the parent type parameter `T`, the parent `T`, the name `asOk`, the
+/// type parameter `E` and the type `Result<T, E>` after `to`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldDeclaration {
+    /// The type parameters after `field`.
+    pub parent_type_parameters: Vec<TypeParameterName>,
+    pub parent: WrittenType,
+    pub name: FieldName,
+    /// The type parameters after the name.
+    pub type_parameters: Vec<TypeParameterName>,
+    pub parameters: Vec<ParameterDeclaration>,
+    /// `None` for a field written without `to`.
+    pub to: Option<WrittenType>,
 }
-names {
-  contains("a")                                       // fits: T is String here
+
+/// `number: Number`
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParameterDeclaration {
+    pub name: VariableName,
+    pub type_: WrittenType,
 }
 ```
 
-The last example needs the selection's parent type to be `Page<I32>`, which is a variable here. Selecting into a variable is [generic-entities.md](generic-entities.md)'s form (`attempt { ok { name } }`), and it is not part of this crate.
+```rust
+// from crates/iso_types/src/fields.rs
+/// A set of field declarations in which every type resolves against
+/// `declarations`, every type parameter is used where it is declared, and
+/// a selection of a name on a record matches at most one field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fields<'a> {
+    pub(crate) declarations: &'a Declarations,
+    /// Each field, at the index of its declaration in the input.
+    pub(crate) all: Vec<Field>,
+    /// The index of each field of each name.
+    pub(crate) by_name: BTreeMap<FieldName, Vec<usize>>,
+}
 
-The field's function receives its parameters as a tuple of the converted types:
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Field {
+    pub(crate) parent_type_parameters: Vec<TypeParameterName>,
+    /// The types of the records that the field is on, where each parent type
+    /// parameter stands for any type.
+    pub(crate) parent: IsoType,
+    pub(crate) name: FieldName,
+    pub(crate) type_parameters: Vec<TypeParameterName>,
+    pub(crate) parameters: Vec<Parameter>,
+    pub(crate) to: Option<IsoType>,
+}
 
-```ts
-// generated by crates/typescript_artifacts, for field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter)
-export type Root__presidents__parameters = readonly [after: Option<Cursor>, size: Size, filter: Filter];
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parameter {
+    pub(crate) name: VariableName,
+    pub(crate) type_: IsoType,
+}
 
-// for field Root.president(number: U8)
-export type Root__president__parameters = readonly [number: number];
+impl Declarations {
+    /// `fields` with every type resolved, or every error of every field.
+    pub fn validate_fields(
+        &self,
+        fields: &[FieldDeclaration],
+    ) -> Result<Fields<'_>, NonEmpty<FieldError>>;
+}
 
-// for field Root.byIds(ids: Array<U64>)
-export type Root__byIds__parameters = readonly [ids: ReadonlyArray<bigint>];
+impl Fields<'_> {
+    /// The field of the declaration at `index` in the input.
+    pub fn field(&self, index: usize) -> Option<&Field>;
+}
+
+impl Field {
+    pub fn parent_type_parameters(&self) -> &[TypeParameterName];
+    pub fn parent(&self) -> &IsoType;
+    pub fn name(&self) -> &FieldName;
+    pub fn type_parameters(&self) -> &[TypeParameterName];
+    pub fn parameters(&self) -> &[Parameter];
+    /// The type after `to`. `None` for a field written without `to`.
+    pub fn to(&self) -> Option<&IsoType>;
+    /// The scope of the field's selection set.
+    pub fn scope(&self) -> Scope;
+}
+
+impl Parameter {
+    pub fn name(&self) -> &VariableName;
+    pub fn type_(&self) -> &IsoType;
+}
 ```
 
-An entrypoint's arguments come from host code, which builds converted values: `{ kind: 'Option.None' }` for an `Option<Cursor>` parameter and `{ kind: 'Size.Full' }` for a `Size` parameter. Isograph checks the values written in iso literals. A value that host code builds is checked by the host's type checker against the converted types.
+Isograph calls `validate_fields` with every field declaration of a project after `validate_declarations`, and keeps the index of each declaration to name its artifacts and to look the field up with `field`. `Field::scope` holds both lists of type parameters and the parameters with their types.
 
-## Values
+```rust
+// from crates/iso_types/src/fields.rs
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{problem}")]
+pub struct FieldError {
+    /// The index of the field declaration in the input.
+    pub field: usize,
+    pub problem: FieldProblem,
+}
 
-```ebnf
-value        = variable | string | integer | float | "true" | "false"
-             | "[" , [ value , { separator , value } ] , "]"
-             | name , "(" , value , ")"                           (* wrapper *)
-             | name , "{" , [ record-entries ] , "}"              (* record *)
-             | name , "." , name                                  (* unit variant *)
-             | name , "." , name , "(" , value , ")" ;            (* variant with a payload *)
-record-entries = name , ":" , value , { separator , name , ":" , value } ;
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum FieldProblem {
+    #[error(
+        "The type parameter `{0}` has the name of a type, so the name would refer to two types."
+    )]
+    ShadowingTypeParameter(TypeParameterName),
+    #[error("This field declares the type parameter `{0}` more than once.")]
+    DuplicateTypeParameter(TypeParameterName),
+    #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
+    ParentTypeParameterNotInParent(TypeParameterName),
+    #[error(
+        "The type parameter `{0}` is declared after the name and is in no parameter type and not after `to`."
+    )]
+    UnusedTypeParameter(TypeParameterName),
+    #[error("This field declares the parameter `{0}` more than once.")]
+    DuplicateParameter(VariableName),
+    #[error("An earlier declaration declares a field of this name on this type.")]
+    Redeclared,
+    #[error("A field of this name is declared on every type.")]
+    DeclaredOnEveryType,
+    #[error("{0}")]
+    Type(Box<FieldTypeError>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{error}")]
+pub struct FieldTypeError {
+    pub position: FieldTypePosition,
+    pub error: TypeError,
+}
+
+/// The written type of a field declaration that has the error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldTypePosition {
+    Parent,
+    Parameter(VariableName),
+    To,
+}
 ```
+
+Whether a type parameter appears in the parent, in a parameter type or after `to` is read from the written types, so a type that does not resolve still counts its names. `Redeclared` is on the later of two fields of one name on one entity, or of two fields of one name on every type. `DeclaredOnEveryType` is on each field of an entity whose name a field on every type uses, before or after it in the input.
+
+## Selections
+
+A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the field's parent against the record's type, which is written where the record comes from: the parent of the enclosing field, the type after `to` of the enclosing selection, or the type of the variable that a selection set selects into (`ints { ... }` where `ints: Page<Number>`).
 
 ```text
-president(1)
-search(User { name: "a", friends: [], nick: Option.None })
-resize(Size.Compact)
-next(Option.Some(Cursor("abc")))
-draw(Shape.Rect(Rect { w: 1, h: -2 }))
-scale(1.5e-3)
+// from iso-types-examples.md, field Root.Gallery with two of its parameters and four of its selections
+field Root.Gallery(ints: Page<Number>, names: Page<String>) {
+  ints {
+    contains(5)                                           // T = Number from the record's type Page<Number>
+    asOk<String> {                                        // the record is a Result<Page<Number>, String>
+      isOk                                                // T = Page<Number>, E = String
+    }
+  }
+  names {
+    sum                                                   // error: sum is on Page<Number>, and this record is a Page<String>
+  }
+}
 ```
 
-- No literal of a declared type is anonymous. A wrapper's name is never omitted: where `Cursor` is expected, `"abc"` is an error and `Cursor("abc")` fits.
-- Every variant is qualified by its enum, the built-in ones included: `Option.Some(x)`, `Option.None`, `Result.Ok(x)`.
-- A bare name is a variable, except `true` and `false`.
-- A list is homogeneous. Its items are any values, variables included: `[x, Option.Some(y)]`.
-- Values appear in selection arguments and entrypoint arguments. Directive arguments are not typed by this system.
+- The candidates are the fields of the selected name. Each candidate's parent is matched one way against the record type: a parent type parameter binds to the part of the record type at its position, a repeated parent type parameter binds to equal types, and everything else must be equal. A type parameter of the enclosing field in the record type matches only a parent type parameter or itself. The name rules of field declarations leave at most one match.
+- The selection's type arguments must be as many as the field's own type parameters. Each resolves in the enclosing scope.
+- Each argument is checked against its parameter type with both lists of type parameters replaced. Arguments are positional. A missing argument and an extra argument are errors.
+- The record under the selection has the type after `to` with both lists replaced. A field without `to` gives no record type.
 
-## The check
-
-Every check is against a fully applied expected type, so nothing is inferred.
-
-A literal fits a type when:
-- a string fits `String`, and `true` or `false` fits `Boolean`
-- an integer fits an integer type when the integer is within that type's range. `300` does not fit `U8`, and `-1` does not fit any unsigned type.
-- a float fits `F64` when it parses to a finite number, and `F32` when it is at most `f32::MAX` in magnitude. Rounding to the nearest representable value is not an error.
-- an integer does not fit `F32` or `F64` (write `1.0`), and a float does not fit an integer type
-- a list fits `Array<T>` when every item fits `T`. `[]` fits every `Array<T>`, and `[1, "a"]` does not fit `Array<I32>`, with the error at item 1.
-- `Cursor(v)` or `User { ... }` fits that entity when its body matches the declaration after the type arguments are substituted: the payload fits, or the record has exactly the declared keys and each value fits
-- `E.V` or `E.V(v)` fits `E<args>` when `V` is a variant of `E`, `V` takes a payload exactly when the value writes one, and the payload fits the variant's type after the type arguments are substituted
-- no literal fits an opaque entity
-
-A variable fits a type only when its declared type equals the expected type. There is no implicit promotion: an `I32` does not fit `I64`, an `F32` does not fit `F64`, and an `I32` does not fit `Option<I32>` (write `Option.Some(x)`).
-
-## Errors
-
-These are all the errors, and each exists because a type or a value has no single meaning without it.
-
-Declarations:
-- an unknown name
-- the wrong number of type arguments, including type arguments on a type parameter
-- a redeclared built-in name, or a name declared twice
-- a type parameter with the name of an entity or a built-in type, or a type parameter declared twice
-- a record key declared twice, or a variant declared twice
-
-Values:
-- a literal that does not fit the expected type
-- an unknown variant, a missing key, an extra key, a key written twice, or a body of the wrong kind (a payload on a unit variant, a missing payload, or record entries on a wrapper)
-- a variable that is not in scope, or whose type is not the expected type
-
-## Conversion to TypeScript
-
-Each type has exactly one conversion. `String`, `Boolean`, the numbers and `Array` convert to native JavaScript values. Every other type is nominal, and its values carry a `kind`, so two nominal types with different names never convert to the same TypeScript type.
-
-A type parameter that no value contains is allowed, and Isograph does not compute which parameters a value contains. Every generic struct and enum carries its type arguments in a property that exists only in the type, `readonly [typeArguments]?: [T1, ..., Tn]`, so `Id<User>` and `Id<Post>` are distinct TypeScript types, and so are an `Option<number>` and an `Option<string>` that both hold `None`. The alias examples below predate this property.
-
-```ts
-// generated by crates/iso_types/src/typescript.rs
-type String  -> string
-type Boolean -> boolean
-type I8, I16, I32, U8, U16, U32, F32, F64 -> number
-type I64, I128, U64, U128 -> bigint
-type Array<T> -> ReadonlyArray<T>
-
-type Cursor = { readonly kind: 'Cursor'; readonly value: string };
-type User = { readonly kind: 'User'; readonly value: { readonly name: string; readonly friends: ReadonlyArray<string>; readonly nick: Option<string> } };
-type Empty = { readonly kind: 'Empty'; readonly value: {} };
-type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' };
-type Shape = { readonly kind: 'Shape.Circle'; readonly value: number } | { readonly kind: 'Shape.Rect'; readonly value: Rect } | { readonly kind: 'Shape.Point' };
-type Either<A, B> = { readonly kind: 'Either.Left'; readonly value: A } | { readonly kind: 'Either.Right'; readonly value: B };
-type Option<T> = { readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' };
-type Result<T, E> = { readonly kind: 'Result.Ok'; readonly value: T } | { readonly kind: 'Result.Err'; readonly value: E };
-type Clock = typeof Clock__entity;
-type Handle<A, B> = ReturnType<typeof Handle__entity<A, B>>;
+```rust
+// from crates/iso_types/src/written.rs
+/// A selection as written, without its alias, its directives and its
+/// selection set. `asOk<String>(e)` selects `asOk` with the type argument
+/// `String` and the argument `e`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub field: FieldName,
+    pub type_arguments: Vec<WrittenType>,
+    pub arguments: Vec<Value>,
+}
 ```
 
-A unit variant has no `value` key. A record's `value` is the record object. There are no brands. A use of a type applies the alias: `Option<Option<I32>>` converts to `Option<Option<number>>`.
+```rust
+// from crates/iso_types/src/fields.rs
+impl Fields<'_> {
+    /// The field that `selection` selects on a record of type `record`, with
+    /// its type arguments and the type of the record under it, when every
+    /// argument fits. `scope` is the scope of the field whose selection set
+    /// holds `selection`.
+    pub fn resolve_selection(
+        &self,
+        scope: &Scope,
+        record: &IsoType,
+        selection: &Selection,
+    ) -> Result<ResolvedSelection, NonEmpty<SelectionError>>;
+}
 
-The host pays for this uniformity: host code handles `{ kind: 'Option.Some', value: x }` where `x | null` would be shorter, every wrapper allocates an object, and a 64-bit or 128-bit argument is a `bigint`, which `JSON.stringify` rejects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedSelection {
+    /// The index of the selected field's declaration.
+    pub field: usize,
+    /// The type of each parent type parameter of the field, then of each of
+    /// its own type parameters.
+    pub type_arguments: Vec<IsoType>,
+    /// The type after the field's `to`, with its type parameters replaced.
+    /// `None` for a field written without `to`.
+    pub record: Option<IsoType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SelectionError {
+    #[error("No field is named `{0}`.")]
+    UnknownField(FieldName),
+    #[error("{0}")]
+    ParentMismatch(Box<ParentMismatch>),
+    #[error("{0}")]
+    TypeArgumentCount(TypeArgumentCountMismatch),
+    #[error("{0}")]
+    TypeArgument(TypeArgumentError),
+    #[error("This selection does not pass `{0}`.")]
+    MissingArgument(VariableName),
+    #[error("{0}")]
+    ArgumentCount(SelectionArgumentCountMismatch),
+    #[error("{0}")]
+    Argument(Box<ArgumentError>),
+}
+
+/// A record whose type matches the parent of no field of the selected name.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` is on {}, and this record is of type `{record}`.", parents_text(parents))]
+pub struct ParentMismatch {
+    pub field: FieldName,
+    /// The parent of each field of the name, in declaration order.
+    pub parents: Vec<IsoType>,
+    pub record: IsoType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` takes {expected} type arguments, and this selection writes {written}.")]
+pub struct TypeArgumentCountMismatch {
+    pub field: FieldName,
+    pub expected: usize,
+    pub written: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{error}")]
+pub struct TypeArgumentError {
+    /// The index of the type argument in the selection.
+    pub type_argument: usize,
+    pub error: TypeError,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` takes {expected} arguments, and this selection passes {written}.")]
+pub struct SelectionArgumentCountMismatch {
+    pub field: FieldName,
+    pub expected: usize,
+    pub written: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{error}")]
+pub struct ArgumentError {
+    /// The index of the argument in the selection.
+    pub argument: usize,
+    pub error: ValueError,
+}
+```
+
+Isograph calls `resolve_selection` for each selection in a selection set, with the scope of the enclosing field and the type of the record, and resolves the nested selection set with the returned `record`. An unknown name, a parent mismatch and a wrong number of type arguments return at once. Otherwise the result holds every type argument error, every argument error, each missing argument and an extra-argument error.
+
+## TypeScript
+
+```text
+// from iso-types-examples.md, eleven of the conversions of types and declarations
+String                          -> string
+Boolean                         -> boolean
+Number                          -> number
+Array<T>                        -> ReadonlyArray<T>
+entity Clock                    -> type Clock = typeof Clock__entity
+entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
+struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; readonly value: string }
+struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]?: [T] }
+enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
+enum Option<T> { Some(T), None }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
+```
+
+- A type converts by its structure. A struct or an enum is its alias applied to the converted type arguments (`Result<T, E>`). An opaque entity is the type of its export (`typeof President__entity`, `ReturnType<typeof Handle__entity<number>>`). A type parameter is its name.
+- A struct declares `{ kind, value }`. A record's `value` is the record object, `{}` without keys. An enum declares a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`. An enum without variants declares `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`.
+- Every generic struct and enum carries all of its type arguments in `readonly [typeArguments]?: [T1, ..., Tn]`, a property that exists only in the type, as the last member of a struct's object and intersected with an enum's union. `typeArguments` is a type-only `unique symbol` that the runtime package declares. A fresh object literal fits any application.
+- A value converts to the JavaScript object of its kind and payload, without its type arguments: `Option<Number>.Some(5)` is `{ kind: 'Option.Some', value: 5 }`, `Array<Number>[1, 2]` is `[1, 2]`. A number is its text, so `-0` stays negative zero. A string is single-quoted.
+- A field's parameters convert to a labeled readonly tuple, `readonly [number: number]`. A field with type parameters is generic over the parent's type parameters, then its own, in that order: `ResolvedSelection::type_arguments` follows the same order, so the reader of `contains(5)` on a `Page<Number>` writes `Page__contains<number>`.
+
+```rust
+// from crates/iso_types_typescript/src/lib.rs
+/// The TypeScript type of a value of `type_`. A struct or an enum is the
+/// name of its alias with its type arguments, and an opaque entity is the
+/// type of its export.
+pub fn typescript_type(declarations: &Declarations, type_: &IsoType) -> String;
+
+/// The TypeScript alias of `entity`, `type Cursor = ...`. `None` when
+/// `declarations` holds no entity named `entity`.
+pub fn typescript_declaration(declarations: &Declarations, entity: &EntityName) -> Option<String>;
+
+/// The JavaScript expression of `value`, `{ kind: 'Cursor', value: 'abc' }`.
+pub fn typescript_value(value: &Value) -> String;
+
+/// The TypeScript tuple of `field`'s parameters, `readonly [number: number]`.
+pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> String;
+```
+
+Isograph's artifact generation calls `typescript_declaration` for each declared entity and for `Option`, `Result` and `Never`, `typescript_type` for each type it writes (a record type, a type argument of a reader), `typescript_value` for each literal argument, and `typescript_parameters` for each field's parameters type. A variable inside a value converts to its name.
+
+## Parsing
+
+The parser is tokenize, match brackets, and grammar consume, as the iso parser is. It records the written forms and rejects only malformed text: it resolves no name.
+
+- The tokens are names, integers, floats, strings, line breaks, `,`, `:`, `.`, `<`, `>`, and the brackets `(`, `)`, `{`, `}`, `[`, `]`. `<` and `>` are tokens, not matched brackets, so `>>` closes two type argument lists. Spaces and tabs separate tokens.
+- A number is signed and has no leading zero. A float has a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
+- A separator is a comma, line breaks, or a comma together with line breaks. Inside brackets and type argument lists, a trailing separator is allowed and a leading comma is not. A type argument list or a type parameter list has at least one item.
+- Declarations are separated by line breaks: two on one line is an error.
+- Keywords are contextual: `entity entity` is an opaque entity named `entity`.
+- A value may start with a type: `Option<Number>.Some(5)`. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
+- A line break after the period of a variant is an error.
+- A parse returns its first error, with no recovery.
+
+```rust
+// from crates/iso_types_parser/src/lib.rs
+/// The declarations of `source`, each starting on its own line.
+pub fn parse_declarations(source: &str) -> Result<Vec<EntityDeclaration>, ParseError>;
+
+/// The one type that `source` writes, `Option<Array<Number>>`.
+pub fn parse_type(source: &str) -> Result<WrittenType, ParseError>;
+
+/// The one value that `source` writes,
+/// `Filter.Between(Range { from: 1, to: 16 })`.
+pub fn parse_value(source: &str) -> Result<Value, ParseError>;
+
+/// The first error in `source`, in source order.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{problem}")]
+pub struct ParseError {
+    /// The byte range of `source` that has the error. Empty at the end of
+    /// the input.
+    pub span: Range<usize>,
+    pub problem: ParseProblem,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ParseProblem {
+    #[error("{0}")]
+    Expected(ExpectedFound),
+    #[error("This {0} is never closed.")]
+    UnclosedBracket(Bracket),
+    #[error("This closing {0} closes nothing.")]
+    UnmatchedCloser(Bracket),
+    #[error("This comma follows no item.")]
+    CommaWithoutItem,
+    #[error("A number does not start with `0` followed by another digit.")]
+    LeadingZero,
+    #[error("A number with a fractional part starts with a digit, as in `0.5`.")]
+    MissingIntegerPart,
+    #[error("A number is not followed directly by a letter, `_` or `.`.")]
+    TrailingCharacters,
+    #[error("This string has no closing quote on its line.")]
+    UnterminatedString,
+    #[error("This character is not part of the iso syntax.")]
+    UnsupportedCharacter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("Expected {expected}, found {found}.")]
+pub struct ExpectedFound {
+    pub expected: Expectation,
+    pub found: Found,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum Expectation {
+    #[strum(to_string = "the keyword `entity`, `struct` or `enum`")]
+    DeclarationKeyword,
+    #[strum(to_string = "a name")]
+    Name,
+    #[strum(to_string = "a type, like `Number` or `Array<String>`")]
+    Type,
+    #[strum(to_string = "a value, like `x`, `1`, `\"a\"`, `Array<Number>[1]` or `Size.Compact`")]
+    Value,
+    #[strum(to_string = "`:`")]
+    Colon,
+    #[strum(to_string = "an opening brace")]
+    OpenBrace,
+    #[strum(to_string = "a payload in parentheses or in braces")]
+    Payload,
+    #[strum(to_string = "`(`, `{`, `[` or `.` after the type of a value")]
+    Constructor,
+    #[strum(to_string = "`,` or `>`")]
+    TypeArgumentSeparator,
+    #[strum(to_string = "a comma, a line break or the closing bracket")]
+    ItemSeparator,
+    #[strum(to_string = "the closing bracket")]
+    EndOfGroup,
+    #[strum(to_string = "a line break or the end of the input")]
+    EndOfDeclaration,
+    #[strum(to_string = "the end of the input")]
+    EndOfInput,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum Found {
+    #[strum(to_string = "{0}")]
+    Token(TokenKind),
+    #[strum(to_string = "the end of the input")]
+    EndOfInput,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum TokenKind {
+    #[strum(to_string = "a name")]
+    Identifier,
+    #[strum(to_string = "an integer")]
+    Integer,
+    #[strum(to_string = "a float")]
+    Float,
+    #[strum(to_string = "a string")]
+    String,
+    #[strum(to_string = "a line break")]
+    LineBreak,
+    #[strum(to_string = "`,`")]
+    Comma,
+    #[strum(to_string = "`:`")]
+    Colon,
+    #[strum(to_string = "`.`")]
+    Period,
+    #[strum(to_string = "`<`")]
+    LessThan,
+    #[strum(to_string = "`>`")]
+    GreaterThan,
+    #[strum(to_string = "`{0}`")]
+    Open(Bracket),
+    #[strum(to_string = "a closing {0}")]
+    Close(Bracket),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum Bracket {
+    #[strum(to_string = "parenthesis")]
+    Parenthesis,
+    #[strum(to_string = "brace")]
+    Brace,
+    #[strum(to_string = "square bracket")]
+    Square,
+}
+```
+
+Isograph's parser calls `parse_type` for each type in a field header (the parent, each parameter type, the type after `to`) and for each type argument of a selection, `parse_value` for each argument, and `parse_declarations` for the text of `entity`, `struct` and `enum` literals.
+
+## Changes from the first version of #1203
+
+The first version of #1203 (`eb41ccf8d`) is one crate with twelve number types and no fields. Each change below is in the restructured #1203.
+
+The crate splits in four. `parse/` moves to `crates/iso_types_parser/src/`, `typescript.rs` moves to `crates/iso_types_typescript/src/lib.rs`, and `tests/` moves to `crates/iso_types_tests/src/tests/` except `tests/parse.rs`, which becomes `crates/iso_types_parser/src/tests.rs`.
+
+The number types become `Number`, and a type parameter becomes a variant of the type. `BodyType` merges into `IsoType`, so `TypeKind` loses its type parameter.
+
+```rust
+// from crates/iso_types/src/iso_type.rs at eb41ccf8d
+pub struct IsoType(pub(crate) TypeKind<IsoType>);
+
+pub(crate) enum TypeKind<T> {
+    String,
+    Integer(IntegerType),
+    Float(FloatType),
+    Boolean,
+    Array(Box<T>),
+    Entity(EntityType<T>),
+}
+
+pub(crate) enum IntegerType { I8, I16, I32, I64, I128, U8, U16, U32, U64, U128 }
+pub(crate) enum FloatType { F32, F64 }
+```
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+pub struct IsoType(pub(crate) TypeKind);
+
+pub enum TypeKind {
+    String,
+    Number,
+    Boolean,
+    Array(Box<IsoType>),
+    Entity(EntityType),
+    Parameter(TypeParameterName),
+}
+```
+
+An enum may have no variants:
+
+```rust
+// from crates/iso_types/src/written.rs at eb41ccf8d
+pub enum DeclarationBody {
+    Opaque,
+    Payload(PayloadDeclaration),
+    Enum(NonEmpty<VariantDeclaration>),
+}
+```
+
+```rust
+// from crates/iso_types/src/written.rs
+pub enum DeclarationBody {
+    Opaque,
+    Payload(PayloadDeclaration),
+    Enum(Vec<VariantDeclaration>),
+}
+```
+
+A value writes its type and type arguments, a list may write its type, and every literal keeps its text, because `iso_types_typescript` writes it:
+
+```rust
+// from crates/iso_types/src/check.rs at eb41ccf8d
+pub enum Value {
+    Variable(VariableName),
+    String,
+    Integer(IntegerLiteral),
+    Float(FloatLiteral),
+    Boolean,
+    List(Vec<Value>),
+    Entity(EntityValue),
+    Variant(VariantValue),
+}
+
+pub enum IntegerLiteral {
+    NonNegative(u128),
+    Negative(NonZeroU128),
+}
+
+pub struct EntityValue {
+    pub entity: EntityName,
+    pub payload: ConstructorPayload,
+}
+
+pub struct QualifiedVariant {
+    pub entity: EntityName,
+    pub variant: VariantName,
+}
+```
+
+```rust
+// from crates/iso_types/src/check.rs
+pub enum Value {
+    Variable(VariableName),
+    String(StringLiteral),
+    Integer(IntegerLiteral),
+    Float(FloatLiteral),
+    Boolean(BooleanLiteral),
+    List(ListValue),
+    Entity(EntityValue),
+    Variant(VariantValue),
+}
+
+pub struct IntegerLiteral(pub String);
+
+pub struct EntityValue {
+    pub entity: WrittenType,
+    pub payload: ConstructorPayload,
+}
+
+pub struct QualifiedVariant {
+    pub entity: WrittenType,
+    pub variant: VariantName,
+}
+```
+
+The value check takes a `Scope` in place of a map of variables, because a value inside a generic field names the field's type parameters (`Option<T>.Some(item)`). `LiteralMismatch` names the value's type as well as the expected type, because a constructed value's type is not determined by the expected type (`Density.Compact` where `Size` is expected). The shape errors name the written type, which carries the type arguments. `ParseProblem::IntegerOutOfRange` is removed, because the check of a number's value is against `Number`.
+
+```rust
+// from crates/iso_types/src/check.rs at eb41ccf8d
+pub fn check_value(
+    &self,
+    variables: &BTreeMap<VariableName, IsoType>,
+    value: &Value,
+    expected: &IsoType,
+) -> Vec<ValueError>;
+
+pub enum ValueProblem {
+    LiteralMismatch(IsoType),
+    // ...
+}
+
+pub enum ConstructorShapeMismatch {
+    Unit(QualifiedVariant),
+    Wrapper(Constructor),
+    Record(EntityName),
+    Enum(EntityName),
+    Opaque(EntityName),
+}
+```
+
+```rust
+// from crates/iso_types/src/check.rs
+pub fn check_value(&self, scope: &Scope, value: &Value, expected: &IsoType) -> Vec<ValueError>;
+
+pub enum ValueProblem {
+    LiteralMismatch(LiteralMismatch),
+    // ...
+    Type(TypeError),
+    InexactInteger,
+    NotFinite,
+}
+
+pub enum ConstructorShapeMismatch {
+    Unit(QualifiedVariant),
+    Wrapper(Constructor),
+    Record(WrittenType),
+    Enum(WrittenType),
+    List(WrittenType),
+    Opaque(WrittenType),
+    Unconstructed(WrittenType),
+}
+```
+
+The TypeScript methods on `Declarations` become free functions in `iso_types_typescript`, an opaque entity converts to the type of its export, and the declarations lose their trailing semicolon:
+
+```rust
+// from crates/iso_types/src/typescript.rs at eb41ccf8d
+impl Declarations {
+    pub fn typescript_type(&self, type_: &IsoType) -> String;
+    pub fn typescript_declaration(&self, entity: &EntityName) -> Option<String>;
+}
+```
+
+```rust
+// from crates/iso_types_typescript/src/lib.rs
+pub fn typescript_type(declarations: &Declarations, type_: &IsoType) -> String;
+pub fn typescript_declaration(declarations: &Declarations, entity: &EntityName) -> Option<String>;
+pub fn typescript_value(value: &Value) -> String;
+pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> String;
+```
+
+`fields.rs`, `FieldDeclaration`, `ParameterDeclaration`, `Selection`, `FieldName`, `Declarations::entity` and the public `Entity`, `Shape` and `Payload` are new.
 
 ## Open questions
 
 These are the held options of #1203.
 
 1. Declarations are separated by line breaks, and two on one line is an error.
-2. A trailing comma is allowed in type arguments.
+2. A trailing comma is allowed in type arguments and in type parameters.
 3. A parse returns its first error, with no recovery.
 4. A value with a duplicate key parses, and the check reports the duplicate.
-5. `null` is an ordinary variable name.
-6. Block strings are not values.
-7. The check receives the variables in scope as name and type pairs.
-8. `true` and `false` as entity names are untested.
-9. Whether the `F32` limit compares the parsed value or the written magnitude is undecided. Under the parsed value, a literal slightly above `f32::MAX` that rounds down to it is accepted.
-10. A variable fits a type only when the types are equal.
-11. Keywords are contextual: `entity entity` parses as an opaque entity named `entity`. `struct struct` and `enum enum` are untested.
-12. Type parameters follow the general separator rule, so `entity Handle<A, B,>` parses. No test covers it.
+5. Block strings are not values.
+6. A string converts to TypeScript as its written characters in single quotes, with each unescaped `'` escaped. The escape sequences of an iso string are not otherwise defined.
+7. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
+8. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
+9. A field on a built-in type other than `Array`, `Option` and `Result` (`field String.uppercase`) follows the same rules as any other parent. No example covers it.
+10. `resolve_selection` returns no record type when an argument does not fit, although the record type does not depend on the arguments.
+11. The example `field<A, B> Root.Pairs(r: Result<A, B>)` in iso-types-examples.md declares `A` and `B` after `field`, and they are not in the parent `Root`, which the rule of `field<T> Page<Number>.total` rejects. The tests declare them after the name, `field Root.Pairs<A, B>(r: Result<A, B>)`, which keeps the example's selection error.
+12. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.
 
 Integration questions, not part of #1203:
 
-- The presidents demo declares `entity Int` and `entity String` with host self types, and `field String.uppercase`. Under this design `String` is built in, so `entity String` is a redeclared built-in, and `Int` does not exist. Whether a project may declare fields on a built-in type (`field String.uppercase`) is not decided.
+- The presidents demo declares `entity Int` and `entity String` with host self types, and `field String.uppercase`. Under this design `String` is built in, so `entity String` is a redeclared built-in, and `Int` does not exist.
 - What `` iso(`struct Cursor(String)`) `` and `` iso(`enum Size { Compact, Full }`) `` evaluate to in the host is not decided, and neither is how host code builds a value such as `{ kind: 'Cursor', value: 'abc' }` to pass as an entrypoint argument.
