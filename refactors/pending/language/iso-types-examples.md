@@ -336,7 +336,7 @@ field<T> Page<T>.Summary(item: T) {
   }
 }
 
-field<A, B> Root.Pairs(r: Result<A, B>) {
+field Root.Pairs<A, B>(r: Result<A, B>) {
   r {
     either                                                // error: either is on Result<T, T>, and A and B differ
   }
@@ -367,7 +367,9 @@ enum Never {}                   -> type Never = { readonly kind: 'Never'; readon
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
-Option<number> and Option<string>, both None
+Option<number> and Option<string>
+                                -> not assignable to each other; comparable with ===, because the marker is optional
+Option<number> and Option<string>, each narrowed to None
                                 -> neither assignable nor comparable to the other
 Result<number, Never> and Result<number, string>
                                 -> a Result<number, Never> is not assignable to a Result<number, string>

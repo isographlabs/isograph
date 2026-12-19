@@ -1238,12 +1238,5 @@ These are the held options of #1203.
 6. A string converts to TypeScript as its written characters in single quotes, with each unescaped `'` escaped. The escape sequences of an iso string are not otherwise defined.
 7. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
 8. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
-9. A field on a built-in type other than `Array`, `Option` and `Result` (`field String.uppercase`) follows the same rules as any other parent. No example covers it.
-10. `resolve_selection` returns no record type when an argument does not fit, although the record type does not depend on the arguments.
-11. The example `field<A, B> Root.Pairs(r: Result<A, B>)` in iso-types-examples.md declares `A` and `B` after `field`, and they are not in the parent `Root`, which the rule of `field<T> Page<Number>.total` rejects. The tests declare them after the name, `field Root.Pairs<A, B>(r: Result<A, B>)`, which keeps the example's selection error.
-12. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.
-
-Integration questions, not part of #1203:
-
-- The presidents demo declares `entity Int` and `entity String` with host self types, and `field String.uppercase`. Under this design `String` is built in, so `entity String` is a redeclared built-in, and `Int` does not exist.
-- What `` iso(`struct Cursor(String)`) `` and `` iso(`enum Size { Compact, Full }`) `` evaluate to in the host is not decided, and neither is how host code builds a value such as `{ kind: 'Cursor', value: 'abc' }` to pass as an entrypoint argument.
+9. `resolve_selection` returns no record type when an argument does not fit, although the record type does not depend on the arguments.
+10. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.
