@@ -288,8 +288,15 @@ field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter) to Pres
 field Root.byIds(ids: Array<U8>) to President
 field President.Portrait(size: Size, scale: F32)
 field President.yearsInOffice(since: I16)
-field Page<T>.count
-field Page<T>.contains(item: T)
+field<T> Page<T>.count
+field<T> Page<T>.contains(item: T)
+field Page<I32>.sum                                   // only on Page<I32>
+field<T, E> Result<T, E>.isOk
+field<T> Option<T>.orElse(fallback: T)
+field Option<Cursor>.after                            // only on Option<Cursor>
+field<T> T.id                                         // on every type
+field<T> Array<T>.length
+field String.uppercase
 field Size.label
 field Root.Nothing()                                  // compiles: empty parameters
 ```
@@ -302,12 +309,25 @@ field Root.presidents(after: Option<Curser>) to President
                                                       // No type is named `Curser`.
 field Root.paint(size: Size.Compact)                  // parse error: a type is a name with type arguments, and `Size.Compact` is a value
 field Root.president(number: U8, number: U16)         // `Root.president` declares `number` more than once.
-field Page.count                                      // `Page` takes 1 type arguments, and this declaration writes 0.
-field Page<T, U>.count                                // `Page` takes 1 type arguments, and this declaration writes 2.
-field Cursor<T>.length                                // `Cursor` takes 0 type arguments, and this declaration writes 1.
-field Page<T>.contains(item: U)                       // No type is named `U`.
-field Page<Cursor>.count                              // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
-field Page<I32>.sum                                   // The type parameter `I32` has the name of a type, so the name would refer to two types.
+field Page.count                                      // `Page` takes 1 type arguments, and this type writes 0.
+field<T, U> Page<T, U>.count                          // `Page` takes 1 type arguments, and this type writes 2.
+field<T> Cursor<T>.length                             // `Cursor` takes 0 type arguments, and this type writes 1.
+field Page<T>.count                                   // No type is named `T`.
+field<T> Page<T>.contains(item: U)                    // No type is named `U`.
+field<Cursor> Page<Cursor>.count                      // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
+field<T, T> Result<T, T>.both                         // This declaration declares the type parameter `T` more than once.
+field<T> Page<I32>.sum(x: T)                          // new error: the type parameter `T` does not appear in the parent `Page<I32>`
+field<T> Option<Array<T>>.flat                        // new error: a type argument of a field's parent is a type parameter or contains none
+field<T> Result<T, T>.same                            // new error: a type parameter appears in the parent more than once
+
+field<T> Page<T>.count
+field Page<I32>.count                                 // Field `Page.count` is defined more than once.
+
+field Option<Cursor>.after
+field Option<Name>.after                              // Field `Option.after` is defined more than once.
+
+field<T> T.id
+field User.id                                         // new error: `field<T> T.id` declares `id` on every type
 ```
 
 ```text
@@ -335,6 +355,14 @@ field Root.Gallery(n: U8, size: Size, after: Option<Cursor>, ints: Page<I32>, na
   }
   names {
     contains("a")                                       // fits: T is String here
+    sum                                                 // new error: `Page.sum` is declared on `Page<I32>`, and this record is a `Page<String>`
+  }
+  ints {
+    sum                                                 // fits
+    id                                                  // fits: `field<T> T.id` with T = Page<I32>
+  }
+  after {
+    after                                               // fits: `after` is an `Option<Cursor>`
   }
 }
 ```
