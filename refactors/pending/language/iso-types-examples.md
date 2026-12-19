@@ -482,6 +482,7 @@ Size . Compact                                            // Size.Compact
 - 1                                                       // error: the minus sign belongs to the number
 (1)                                                       // error: parentheses do not group values
 entity entity                                             // an opaque entity named entity: no name is reserved
-struct A(Number) struct B(Number)                         // error: declarations are separated by line breaks
+struct A(Number) struct B(Number)                         // error: an iso literal holds one declaration
+Result<Number, String,>                                   // a trailing comma is allowed in every list
 Option<Number>.Some { value: 5 }                          // error: a variant takes its payload in parentheses
 ```

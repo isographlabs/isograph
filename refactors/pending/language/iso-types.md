@@ -2,7 +2,7 @@
 
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid.
 
-The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The code is [#1203](https://github.com/isographlabs/isograph/pull/1203): a commit that declares the four crates below with unimplemented bodies and failing tests, then one commit per crate area that implements it.
+The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The code is [#1203](https://github.com/isographlabs/isograph/pull/1203): a commit that declares the three crates below with unimplemented bodies and failing tests, then one commit per crate area that implements it. The iso syntax is parsed by `isograph_parser` (#1204), described in [iso-types-integration.md](iso-types-integration.md).
 
 This doc supersedes the type model of [entity-shapes.md](../../past/language/entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
 
@@ -11,19 +11,18 @@ This doc supersedes the type model of [entity-shapes.md](../../past/language/ent
 The type system has nothing to do with parsing or with Isograph. It takes data and returns data.
 
 - `crates/iso_types` is the type system. It holds the written forms (types, entity declarations, values, field declarations, selections), validates declarations and fields, resolves types, checks values and resolves selections. It depends on `prelude`, `derive_more`, `indexmap`, `nonempty` and `thiserror`. It has no text, no spans, no TypeScript and no lexer. Errors are located by the index of a declaration in the input and by a path inside it.
-- `crates/iso_types_parser` turns text into the written forms of `iso_types`: `parse_declarations`, `parse_type` and `parse_value`. It owns the `logos` lexer. It does not parse `field` headers or selection sets, because Isograph's parser owns that grammar and hands each type and value to this crate. Its tests are `#[cfg(test)]` in the crate.
 - `crates/iso_types_typescript` converts types, declarations, values and field parameters to TypeScript text. It reads the shapes through the public accessors of `iso_types`.
-- `crates/iso_types_tests` has no items of its own. Its `#[cfg(test)]` modules are the compile, fit, field, selection, print and TypeScript tests over source text. A field or selection test builds a `FieldDeclaration` or a `Selection` in Rust, with each type and value parsed from text by `iso_types_parser`.
+- `crates/iso_types_tests` has no items of its own. Its `#[cfg(test)]` modules are the compile, fit, field, selection, print and TypeScript tests over source text. Each fixture is parsed as an iso literal by `isograph_parser::parse_iso_literal` and converted by `isograph_parser`'s `written` module: a declaration is one literal, a field is a `field` literal, a type is the type of a parameter, and a value is the argument of a selection.
 
-None of the four depends on an Isograph crate. `crates/prelude/src/postfix_constructors.rs` lists all four in `RUST_ROOTS`.
+Neither `iso_types` nor `iso_types_typescript` depends on an Isograph crate, and neither has a grammar. `iso_types_tests` depends on `isograph_parser`, which depends on `iso_types`. `crates/prelude/src/postfix_constructors.rs` lists the three in `RUST_ROOTS`.
 
-Isograph calls `iso_types_parser` for the types and values in an iso literal, `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` and `Declarations::check_arguments` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203.
+Isograph converts the types, values and declarations of its parse with `isograph_parser`'s `written` module, and calls `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` and `Declarations::check_arguments` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203.
 
 ## Types
 
 ```text
-// from crates/iso_types_parser/src/grammar.rs, the grammar that written_type consumes
-type = name , [ "<" , type , { separator , type } , ">" ] ;
+// from crates/isograph_parser/src/types.rs, the grammar of a type
+type = name , [ "<" , type , { separator , type } , [ separator ] , ">" ] ;
 ```
 
 The built-in types are `String`, `Boolean`, `Number`, `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`:
@@ -125,16 +124,16 @@ Each derives `Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::D
 ## Declarations
 
 ```text
-// from crates/iso_types_parser/src/grammar.rs, the grammar that declarations consumes
+// from crates/isograph_parser/src/parse_iso_literal.rs, the grammar of a declaration
 declaration     = opaque | struct | enum ;
 opaque          = "entity" , name , [ type-parameters ] ;
 struct          = "struct" , name , [ type-parameters ] , payload ;
-enum            = "enum" , name , [ type-parameters ] , "{" , [ variant , { separator , variant } ] , "}" ;
-type-parameters = "<" , name , { separator , name } , ">" ;
+enum            = "enum" , name , [ type-parameters ] , "{" , [ variant , { separator , variant } , [ separator ] ] , "}" ;
+type-parameters = "<" , name , { separator , name } , [ separator ] , ">" ;
 payload         = "(" , type , ")"                       (* wrapper *)
                 | "{" , [ record-keys ] , "}" ;          (* record *)
 variant         = name , [ "(" , type , ")" ] ;
-record-keys     = name , ":" , type , { separator , name , ":" , type } ;
+record-keys     = name , ":" , type , { separator , name , ":" , type } , [ separator ] ;
 ```
 
 - Every declaration declares an entity, in one namespace with the built-in types. `entity` is opaque: the host gives its self type. `struct` is a wrapper or a record. `enum` is a list of variants, each a unit or one wrapped type.
@@ -345,14 +344,14 @@ The errors of all declarations are in declaration order. A written type that has
 ## Values
 
 ```text
-// from crates/iso_types_parser/src/grammar.rs, the grammar that value consumes
+// from crates/isograph_parser/src/arguments.rs, the grammar of a value
 value          = variable | string | integer | float | "true" | "false"
-               | [ value-type ] , "[" , [ value , { separator , value } ] , "]"   (* list *)
+               | [ value-type ] , "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
                | value-type , "(" , value , ")"                                  (* wrapper *)
                | value-type , "{" , [ record-entries ] , "}"                     (* record *)
                | value-type , "." , name , [ "(" , value , ")" ] ;               (* variant *)
-value-type     = name , [ "<" , type , { separator , type } , ">" ] ;
-record-entries = name , ":" , value , { separator , name , ":" , value } ;
+value-type     = name , [ "<" , type , { separator , type } , [ separator ] , ">" ] ;
+record-entries = name , ":" , value , { separator , name , ":" , value } , [ separator ] ;
 ```
 
 - A list or a constructed value writes its type's name before its payload, with all of the type's arguments or none: `Option<Number>.Some(5)` or `Option.Some(5)`, `Array<Number>[1, 2]` or `Array[1, 2]`, `Id<User>("u1")` or `Id("u1")`. Some of the arguments is an error: `Result<Option<Number>>.Ok(...)` is an `ArgumentCount` of `Result`. `Foo<>` does not parse.
@@ -607,9 +606,9 @@ How each error arises:
 A field declaration's type parameters are split in two lists. The list after `field` holds the parent's type parameters, which the record's type supplies. The list after the name holds the field's own type parameters, which a selection supplies. The type after `to` is a full type.
 
 ```text
-// the grammar of a field header in Isograph's parser, which hands each type to parse_type
+// from crates/isograph_parser/src/parse_iso_literal.rs, the grammar of a field header
 field-declaration = "field" , [ type-parameters ] , type , "." , name , [ type-parameters ] , [ parameters ] , [ "to" , type ] ;
-parameters        = "(" , [ parameter , { separator , parameter } ] , ")" ;
+parameters        = "(" , [ parameter , { separator , parameter } , [ separator ] ] , ")" ;
 parameter         = name , ":" , type ;
 ```
 
@@ -630,7 +629,7 @@ field<T> T.asOk<E> to Result<T, E>                        // T comes from the pa
 - A field with no `to` leads to an anonymous entity, as today. `to Never` is allowed.
 - Two fields of one name are an error when one record type could match both parents. The check is first-order unification of the two parents, with each field's type parameters renamed apart, a repeated type parameter bound to equal types, and the occurs check. `field Option<Cursor>.after` and `field Option<Range>.after` are both valid. `field<T> Option<T>.after` overlaps `field Option<Cursor>.after` on `Option<Cursor>`, `field<T> Result<T, String>.w` overlaps `field<U> Result<Number, U>.w` on `Result<Number, String>`, and `field<T> T.describe` overlaps `field User.describe` on `User`. `field<T> Result<T, T>.z` and `field Result<String, Foo>.z` do not overlap, and neither do `field<T> Result<T, Option<T>>.v` and `field<U> Result<Option<U>, U>.v`, which only an infinite type would match. Fields of one name on different entities never overlap.
 - A record key is not a field. `struct User { name: String }` and `field User.name` do not conflict.
-- `Size.Compact` is a value, so `field Root.paint(size: Size.Compact)` and `field User.x to Size.Compact` fail in `parse_type`.
+- `Size.Compact` is a value, so `field Root.paint(size: Size.Compact)` and `field User.x to Size.Compact` do not parse.
 
 ```rust
 // from crates/iso_types/src/written.rs
@@ -978,152 +977,21 @@ Isograph's artifact generation calls `typescript_declaration` for each declared 
 
 ## Parsing
 
-The parser is tokenize, match brackets, and grammar consume, as the iso parser is. It records the written forms and rejects only malformed text: it resolves no name.
+`isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records the written forms with their spans and rejects only malformed text: it resolves no name. Its AST, its errors, its recovery and its conversion to the written forms of `iso_types` are #1204 in [iso-types-integration.md](iso-types-integration.md).
 
-- The tokens are names, integers, floats, strings, line breaks, `,`, `:`, `.`, `<`, `>`, and the brackets `(`, `)`, `{`, `}`, `[`, `]`. `<` and `>` are tokens, not matched brackets, so `>>` closes two type argument lists. Spaces and tabs separate tokens.
+- Each iso literal holds exactly one declaration.
+- A separator is a comma, line breaks, or a comma together with line breaks. Every list allows a trailing separator and rejects a leading comma. A type argument list or a type parameter list has at least one item.
+- `<` and `>` are brackets, so `>>` closes two type argument lists.
 - A number is signed and has no leading zero. A float has a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
-- A separator is a comma, line breaks, or a comma together with line breaks. Inside brackets and type argument lists, a trailing separator is allowed and a leading comma is not. A type argument list or a type parameter list has at least one item.
-- Declarations are separated by line breaks: two on one line is an error.
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
-- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. The parser records whether the arguments are written, and an empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
-- A line break after the period of a variant is an error.
-- A parse returns its first error, with no recovery.
-
-```rust
-// from crates/iso_types_parser/src/lib.rs
-/// The declarations of `source`, each starting on its own line.
-pub fn parse_declarations(source: &str) -> Result<Vec<EntityDeclaration>, ParseError>;
-
-/// The one type that `source` writes, `Option<Array<Number>>`.
-pub fn parse_type(source: &str) -> Result<WrittenType, ParseError>;
-
-/// The one value that `source` writes,
-/// `Filter.Between(Range { from: 1, to: 16 })`.
-pub fn parse_value(source: &str) -> Result<Value, ParseError>;
-
-/// The first error in `source`, in source order.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{problem}")]
-pub struct ParseError {
-    /// The byte range of `source` that has the error. Empty at the end of
-    /// the input.
-    pub span: Range<usize>,
-    pub problem: ParseProblem,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ParseProblem {
-    #[error("{0}")]
-    Expected(ExpectedFound),
-    #[error("This {0} is never closed.")]
-    UnclosedBracket(Bracket),
-    #[error("This closing {0} closes nothing.")]
-    UnmatchedCloser(Bracket),
-    #[error("This comma follows no item.")]
-    CommaWithoutItem,
-    #[error("A number does not start with `0` followed by another digit.")]
-    LeadingZero,
-    #[error("A number with a fractional part starts with a digit, as in `0.5`.")]
-    MissingIntegerPart,
-    #[error("A number is not followed directly by a letter, `_` or `.`.")]
-    TrailingCharacters,
-    #[error("This string has no closing quote on its line.")]
-    UnterminatedString,
-    #[error("This character is not part of the iso syntax.")]
-    UnsupportedCharacter,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
-#[display("Expected {expected}, found {found}.")]
-pub struct ExpectedFound {
-    pub expected: Expectation,
-    pub found: Found,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum Expectation {
-    #[strum(to_string = "the keyword `entity`, `struct` or `enum`")]
-    DeclarationKeyword,
-    #[strum(to_string = "a name")]
-    Name,
-    #[strum(to_string = "a type, like `Number` or `Array<String>`")]
-    Type,
-    #[strum(to_string = "a value, like `x`, `1`, `\"a\"`, `Array<Number>[1]` or `Size.Compact`")]
-    Value,
-    #[strum(to_string = "`:`")]
-    Colon,
-    #[strum(to_string = "an opening brace")]
-    OpenBrace,
-    #[strum(to_string = "a payload in parentheses or in braces")]
-    Payload,
-    #[strum(to_string = "`(`, `{`, `[` or `.` after the type of a value")]
-    Constructor,
-    #[strum(to_string = "`,` or `>`")]
-    TypeArgumentSeparator,
-    #[strum(to_string = "a comma, a line break or the closing bracket")]
-    ItemSeparator,
-    #[strum(to_string = "the closing bracket")]
-    EndOfGroup,
-    #[strum(to_string = "a line break or the end of the input")]
-    EndOfDeclaration,
-    #[strum(to_string = "the end of the input")]
-    EndOfInput,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum Found {
-    #[strum(to_string = "{0}")]
-    Token(TokenKind),
-    #[strum(to_string = "the end of the input")]
-    EndOfInput,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum TokenKind {
-    #[strum(to_string = "a name")]
-    Identifier,
-    #[strum(to_string = "an integer")]
-    Integer,
-    #[strum(to_string = "a float")]
-    Float,
-    #[strum(to_string = "a string")]
-    String,
-    #[strum(to_string = "a line break")]
-    LineBreak,
-    #[strum(to_string = "`,`")]
-    Comma,
-    #[strum(to_string = "`:`")]
-    Colon,
-    #[strum(to_string = "`.`")]
-    Period,
-    #[strum(to_string = "`<`")]
-    LessThan,
-    #[strum(to_string = "`>`")]
-    GreaterThan,
-    #[strum(to_string = "`{0}`")]
-    Open(Bracket),
-    #[strum(to_string = "a closing {0}")]
-    Close(Bracket),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum Bracket {
-    #[strum(to_string = "parenthesis")]
-    Parenthesis,
-    #[strum(to_string = "brace")]
-    Brace,
-    #[strum(to_string = "square bracket")]
-    Square,
-}
-```
-
-Isograph's parser calls `parse_type` for each type in a field header (the parent, each parameter type, the type after `to`) and for each type argument of a selection, `parse_value` for each argument, and `parse_declarations` for the text of `entity`, `struct` and `enum` literals.
+- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
+- A malformed item of a list is an error at that item, and the other items of the list parse.
 
 ## Changes from the first version of #1203
 
 The first version of #1203 (`eb41ccf8d`) is one crate with twelve number types and no fields. Each change below is in the restructured #1203.
 
-The crate splits in four. `parse/` moves to `crates/iso_types_parser/src/`, `typescript.rs` moves to `crates/iso_types_typescript/src/lib.rs`, and `tests/` moves to `crates/iso_types_tests/src/tests/` except `tests/parse.rs`, which becomes `crates/iso_types_parser/src/tests.rs`.
+The crate splits in three. `parse/` is removed, because `isograph_parser` parses the iso syntax, `typescript.rs` moves to `crates/iso_types_typescript/src/lib.rs`, and `tests/` moves to `crates/iso_types_tests/src/tests/` except `tests/parse.rs`, whose tests become unit tests of `isograph_parser` (iso-types-integration.md, #1204).
 
 The number types become `Number`, and a type parameter becomes a variant of the type. `BodyType` merges into `IsoType`, so `TypeKind` loses its type parameter.
 
@@ -1309,11 +1177,7 @@ pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> Stri
 
 These are the held options of #1203.
 
-1. Declarations are separated by line breaks, and two on one line is an error.
-2. A trailing comma is allowed in type arguments and in type parameters.
-3. A parse returns its first error, with no recovery.
-4. A value with a duplicate key parses, and the check reports the duplicate.
-5. Block strings are not values.
-6. A string converts to TypeScript as its written characters in single quotes, with each unescaped `'` escaped. The escape sequences of an iso string are not otherwise defined.
-7. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
-8. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
+1. A value with a duplicate key parses, and the check reports the duplicate.
+2. Block strings are not values.
+3. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
+4. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
