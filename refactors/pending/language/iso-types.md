@@ -141,11 +141,12 @@ record-keys     = name , ":" , type , { separator , name , ":" , type } ;
 - An enum may have no variants. `enum Void {}` is a type with no values, and it is a different type from `Never`.
 - A struct needs a payload, so `struct Clock` is a parse error. A variant is not a record, so `enum Shape { Rect { w: Number } }` is a parse error. An opaque entity has no payload, so `entity Clock(Number)` is a parse error.
 - A variant is not a type. `struct A(Compact)` does not compile when `Compact` is only a variant.
+- A record key is not named `kind`, because the TypeScript object of a record holds its `kind` next to its keys. `struct User { kind: String }` does not compile.
 - A declaration may refer to any declaration, itself and later ones included. Recursion needs no rule.
 - A type parameter that no payload uses is allowed. `Id<User>` and `Id<Post>` are different types.
 - No name is reserved as a keyword: `entity entity` declares an opaque entity named `entity`. Declaring a built-in type (`String`, `Boolean`, `Number`, `Array`, `Option`, `Result`, `Never`) is an error.
 
-A declaration does not compile when it declares a built-in name, a name declared earlier, a type parameter twice, a type parameter with the name of a type, a record key twice or a variant twice, or when one of its written types does not resolve. A written type does not resolve when a name is unknown or when the number of type arguments is wrong.
+A declaration does not compile when it declares a built-in name, a name declared earlier, a type parameter twice, a type parameter with the name of a type, a record key twice, a record key named `kind` or a variant twice, or when one of its written types does not resolve. A written type does not resolve when a name is unknown or when the number of type arguments is wrong.
 
 ```rust
 // from crates/iso_types/src/written.rs
@@ -244,10 +245,15 @@ impl Declarations {
     /// The entity named `name`. `None` for a name that `self` does not
     /// declare, a built-in type other than an enum included.
     pub fn entity(&self, name: &EntityName) -> Option<&Entity>;
+
+    /// The shape of the entity that `entity` names, with its type parameters
+    /// replaced by the type arguments of `entity`. `None` for an entity that
+    /// `self` does not declare.
+    pub fn applied_shape(&self, entity: &EntityType) -> Option<Shape>;
 }
 ```
 
-Isograph calls `validate_declarations` with every `entity`, `struct` and `enum` declaration of a project. `resolve_type` resolves a type written outside a declaration, such as an expected type. `entity` is the read accessor that `iso_types_typescript` uses.
+Isograph calls `validate_declarations` with every `entity`, `struct` and `enum` declaration of a project. `resolve_type` resolves a type written outside a declaration, such as an expected type. `entity` and `applied_shape` are the read accessors that `iso_types_typescript` uses: `applied_shape` gives the payload, key and variant types of an applied struct or enum, which `typescript_value` follows into nested values.
 
 ```rust
 // from crates/iso_types/src/declarations.rs
@@ -275,6 +281,10 @@ pub enum DeclarationProblem {
     DuplicateTypeParameter(TypeParameterName),
     #[error("This record declares the key `{0}` more than once.")]
     DuplicateKey(RecordKey),
+    #[error(
+        "A record key is not named `kind`, because the TypeScript object of a record holds its `kind`."
+    )]
+    KindKey,
     #[error("This enum declares the variant `{0}` more than once.")]
     DuplicateVariant(VariantName),
     #[error("{0}")]
@@ -618,7 +628,7 @@ field<T> T.asOk<E> to Result<T, E>                        // T comes from the pa
 - The parameter types and the type after `to` resolve with both lists in scope. Each of the field's own type parameters must appear in a parameter type or after `to`.
 - A name in both lists, a name twice in one list, or a type parameter with the name of a type is an error. A parameter declared twice is an error.
 - A field with no `to` leads to an anonymous entity, as today. `to Never` is allowed.
-- A field name is declared once per entity, whatever the parent's type arguments: `field Option<Cursor>.after` and `field Option<Range>.after` conflict, and so do `field<T> Page<T>.count` and `field Page<Number>.count`. A field on every type takes a name that no other field uses. There is no overlap check and no unification.
+- Two fields of one name are an error when one record type could match both parents. The check is first-order unification of the two parents, with each field's type parameters renamed apart, a repeated type parameter bound to equal types, and the occurs check. `field Option<Cursor>.after` and `field Option<Range>.after` are both valid. `field<T> Option<T>.after` overlaps `field Option<Cursor>.after` on `Option<Cursor>`, `field<T> Result<T, String>.w` overlaps `field<U> Result<Number, U>.w` on `Result<Number, String>`, and `field<T> T.describe` overlaps `field User.describe` on `User`. `field<T> Result<T, T>.z` and `field Result<String, Foo>.z` do not overlap, and neither do `field<T> Result<T, Option<T>>.v` and `field<U> Result<Option<U>, U>.v`, which only an infinite type would match. Fields of one name on different entities never overlap.
 - A record key is not a field. `struct User { name: String }` and `field User.name` do not conflict.
 - `Size.Compact` is a value, so `field Root.paint(size: Size.Compact)` and `field User.x to Size.Compact` fail in `parse_type`.
 
@@ -735,12 +745,22 @@ pub enum FieldProblem {
     UnusedTypeParameter(TypeParameterName),
     #[error("This field declares the parameter `{0}` more than once.")]
     DuplicateParameter(VariableName),
-    #[error("An earlier declaration declares a field of this name on this type.")]
-    Redeclared,
-    #[error("A field of this name is declared on every type.")]
-    DeclaredOnEveryType,
+    #[error("{0}")]
+    Overlap(FieldOverlap),
     #[error("{0}")]
     Type(Box<FieldTypeError>),
+}
+
+/// Two fields of one name whose parents both match one record type.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "This field and the field of the declaration at {other} have the same name, and a record of type `{record}` matches both parents."
+)]
+pub struct FieldOverlap {
+    /// The index of the earlier field declaration.
+    pub other: usize,
+    /// The most general record type that matches both parents.
+    pub record: IsoType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -759,7 +779,7 @@ pub enum FieldTypePosition {
 }
 ```
 
-Whether a type parameter appears in the parent, in a parameter type or after `to` is read from the written types, so a type that does not resolve still counts its names. `Redeclared` is on the later of two fields of one name on one entity, or of two fields of one name on every type. `DeclaredOnEveryType` is on each field of an entity whose name a field on every type uses, before or after it in the input.
+Whether a type parameter appears in the parent, in a parameter type or after `to` is read from the written types, so a type that does not resolve still counts its names. `Overlap` is on the later of two overlapping fields, names the earlier one, and holds the unifier applied to the earlier field's parent. A type parameter left in that type is one of the two fields' type parameters, and the later field's are renamed with a `'` suffix. The check compares every pair of valid fields of one name, so it reports each overlapping pair once.
 
 ## Selections
 
@@ -780,7 +800,7 @@ field Root.Gallery(ints: Page<Number>, names: Page<String>) {
 }
 ```
 
-- The candidates are the fields of the selected name. Each candidate's parent is matched one way against the record type: a parent type parameter binds to the part of the record type at its position, a repeated parent type parameter binds to equal types, and everything else must be equal. A type parameter of the enclosing field in the record type matches only a parent type parameter or itself. The name rules of field declarations leave at most one match.
+- The candidates are the fields of the selected name. Each candidate's parent is matched one way against the record type: a parent type parameter binds to the part of the record type at its position, a repeated parent type parameter binds to equal types, and everything else must be equal. A type parameter of the enclosing field in the record type matches only a parent type parameter or itself. The overlap check of field declarations leaves at most one match.
 - The selection's type arguments must be as many as the field's own type parameters. Each resolves in the enclosing scope.
 - The resolution returns each parameter type with both lists of type parameters replaced, and does not read the arguments. A separate check takes those parameters and the arguments: arguments are positional, each is checked against its parameter type, and a missing argument and an extra argument are errors. A wrong argument leaves the record type available.
 - The record under the selection has the type after `to` with both lists replaced. A field without `to` gives no record type.
@@ -909,25 +929,25 @@ Isograph calls `resolve_selection` for each selection in a selection set, with t
 ## TypeScript
 
 ```text
-// from iso-types-examples.md, eleven of the conversions of types and declarations
-String                          -> string
-Boolean                         -> boolean
-Number                          -> number
-Array<T>                        -> ReadonlyArray<T>
-entity Clock                    -> type Clock = typeof Clock__entity
-entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
-struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; readonly value: string }
-struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]?: [T] }
+// from iso-types-examples.md, nine of the conversions of declarations
+struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: ['Cursor'] }
+struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: ['Id', T] }
+struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: ['Box', T] }
+struct Range { from: Number, to: Number }
+                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: ['Range'] }
 enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: ['Option', T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
+entity Clock                    -> type Clock = typeof Clock__entity
+entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 ```
 
-- A type converts by its structure. A struct or an enum is its alias applied to the converted type arguments (`Result<T, E>`). An opaque entity is the type of its export (`typeof President__entity`, `ReturnType<typeof Handle__entity<number>>`). A type parameter is its name.
-- A struct declares `{ kind, value }`. A record's `value` is the record object, `{}` without keys. An enum declares a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`. An enum without variants declares `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`.
-- Every generic struct and enum carries all of its type arguments in `readonly [typeArguments]?: [T1, ..., Tn]`, a property that exists only in the type, as the last member of a struct's object and intersected with an enum's union. `typeArguments` is a type-only `unique symbol` that the runtime package declares. A fresh object literal fits any application.
-- A value converts to the JavaScript object of its kind and payload, without its type arguments: `Option<Number>.Some(5)` is `{ kind: 'Option.Some', value: 5 }`, `Array<Number>[1, 2]` is `[1, 2]`. A number is its text, so `-0` stays negative zero. A string is single-quoted.
+- A type converts by its structure. `String`, `Boolean` and `Number` are `string`, `boolean` and `number`, and `Array<T>` is `ReadonlyArray<T>`. A struct or an enum is its alias applied to the converted type arguments (`Result<T, E>`). An opaque entity is the type of its export (`typeof President__entity`, `ReturnType<typeof Handle__entity<number>>`). A type parameter is its name.
+- Every struct and every generic enum carries a required type-only brand, `{ readonly [nominal]: ['Name', T1, ..., Tn] }`: its name, then all of its type arguments. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
+- A wrapper whose payload type is written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper, a payload of a struct, an enum, an `Array`, an opaque entity or a type parameter, is `{ kind; value }` with the brand. A record is `{ kind; ...keys }` with the brand, and `{ kind }` without keys.
+- An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, and an enum without variants is `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`. A generic enum intersects the parenthesized union with its brand. An enum that is not generic has no brand, because its kinds already tell it apart.
+- A value is built for the type it was checked against, so a value that leaves its type arguments out is built for the expected type's arguments. A struct value and a value of a generic enum are `make<T>(...)`, where `make` is the runtime's function that adds the brand: a branded primitive wrapper is `make<Cursor>('abc')`, any other struct is `make<Box<number>>({ kind: 'Box', value: 1 })` or `make<User>({ kind: 'User', name: 'x' })`, and a generic enum value is `make<Option<number>>({ kind: 'Option.None' })`. A nested value is built the same way inside its parent. A value of an enum that is not generic is a plain object, `{ kind: 'Size.Compact' }`. A list is an array and a literal is its text: a number keeps its written text, so `-0` stays negative zero, and a string is single-quoted. `as` on a hand-written object stays possible.
 - A field's parameters convert to a labeled readonly tuple, `readonly [number: number]`. A field with type parameters is generic over the parent's type parameters, then its own, in that order: `ResolvedSelection::type_arguments` follows the same order, so the reader of `contains(5)` on a `Page<Number>` writes `Page__contains<number>`.
 
 ```rust
@@ -941,14 +961,17 @@ pub fn typescript_type(declarations: &Declarations, type_: &IsoType) -> String;
 /// `declarations` holds no entity named `entity`.
 pub fn typescript_declaration(declarations: &Declarations, entity: &EntityName) -> Option<String>;
 
-/// The JavaScript expression of `value`, `{ kind: 'Cursor', value: 'abc' }`.
-pub fn typescript_value(value: &Value) -> String;
+/// The JavaScript expression of `value`, a value of `type_` that
+/// `Declarations::check_value` accepts. A struct value and a value of a
+/// generic enum are built with `make`: `make<Cursor>('abc')`,
+/// `make<Option<number>>({ kind: 'Option.None' })`.
+pub fn typescript_value(declarations: &Declarations, value: &Value, type_: &IsoType) -> String;
 
 /// The TypeScript tuple of `field`'s parameters, `readonly [number: number]`.
 pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> String;
 ```
 
-Isograph's artifact generation calls `typescript_declaration` for each declared entity and for `Option`, `Result` and `Never`, `typescript_type` for each type it writes (a record type, a type argument of a reader), `typescript_value` for each literal argument, and `typescript_parameters` for each field's parameters type. A variable inside a value converts to its name.
+Isograph's artifact generation calls `typescript_declaration` for each declared entity and for `Option`, `Result` and `Never`, `typescript_type` for each type it writes (a record type, a type argument of a reader), `typescript_value` for each literal argument with the parameter type it was checked against, and `typescript_parameters` for each field's parameters type. A variable inside a value converts to its name.
 
 ## Parsing
 
@@ -1259,7 +1282,7 @@ pub enum ConstructorShapeMismatch {
 }
 ```
 
-The TypeScript methods on `Declarations` become free functions in `iso_types_typescript`, an opaque entity converts to the type of its export, and the declarations lose their trailing semicolon:
+The TypeScript methods on `Declarations` become free functions in `iso_types_typescript`, an opaque entity converts to the type of its export, every struct and generic enum gets the `nominal` brand in place of the type-arguments property, and the declarations lose their trailing semicolon:
 
 ```rust
 // from crates/iso_types/src/typescript.rs at eb41ccf8d
@@ -1273,11 +1296,11 @@ impl Declarations {
 // from crates/iso_types_typescript/src/lib.rs
 pub fn typescript_type(declarations: &Declarations, type_: &IsoType) -> String;
 pub fn typescript_declaration(declarations: &Declarations, entity: &EntityName) -> Option<String>;
-pub fn typescript_value(value: &Value) -> String;
+pub fn typescript_value(declarations: &Declarations, value: &Value, type_: &IsoType) -> String;
 pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> String;
 ```
 
-`fields.rs`, `FieldDeclaration`, `ParameterDeclaration`, `Selection`, `FieldName`, `Declarations::entity` and the public `Entity`, `Shape` and `Payload` are new.
+`fields.rs`, `FieldDeclaration`, `ParameterDeclaration`, `Selection`, `FieldName`, `Declarations::entity`, `Declarations::applied_shape`, `DeclarationProblem::KindKey` and the public `Entity`, `Shape` and `Payload` are new.
 
 ## Open questions
 
@@ -1291,4 +1314,3 @@ These are the held options of #1203.
 6. A string converts to TypeScript as its written characters in single quotes, with each unescaped `'` escaped. The escape sequences of an iso string are not otherwise defined.
 7. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
 8. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
-9. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.

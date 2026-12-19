@@ -72,6 +72,7 @@ struct Cursor(String)
 entity Cursor                                 // error: Cursor is declared twice
 struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
+struct User { kind: String }                  // error: a record key is not named kind (the TypeScript object holds the kind)
 ```
 
 ## Values
@@ -270,19 +271,35 @@ field<T> T.x to T<Number>                                 // error: a type param
 field User.x to Size.Compact                              // error: Size.Compact is a value, not a type
 ```
 
-A field name is declared once per entity, whatever the parent's type arguments. A field on every type takes a name that no other field uses.
+Two fields of one name are an error when one record type could match both parents. The check unifies the two parents (first-order unification, each field's type parameters renamed apart, repeated type parameters bound to equal types, with the occurs check), and the error names both fields and the common record type, the unifier applied to the parent. Fields of one name on different entities never overlap.
 
 ```text
 field Option<Cursor>.after
-field Option<Range>.after                                 // error: Option.after is declared twice
-field Option<Range>.afterRange                            // fits
+field Option<Range>.after                                 // fits: no record is both an Option<Cursor> and an Option<Range>
 
-field<T> Page<T>.count
-field Page<Number>.count                                  // error: Page.count is declared twice
+field<T> Option<T>.after
+field Option<Cursor>.after                                // error: overlaps on Option<Cursor>
+
+field<T, E> Result<T, E>.x
+field Result<String, Foo>.x                               // error: overlaps on Result<String, Foo>
+
+field<T> Result<T, Foo>.y
+field Result<String, Bar>.y                               // fits: Foo and Bar differ
+
+field<T> Result<T, T>.z
+field Result<String, Foo>.z                               // fits: T cannot be both String and Foo
+
+field<T> Result<T, String>.w
+field<U> Result<Number, U>.w                              // error: overlaps on Result<Number, String>
+
+field<T> Result<T, Option<T>>.v
+field<U> Result<Option<U>, U>.v                           // fits: only an infinite type matches both (occurs check)
 
 field<T> T.describe
-field User.describe                                       // error: describe is declared on every type
-field<T> Page<T>.describe                                 // error: describe is declared on every type
+field User.describe                                       // error: overlaps on User
+
+field Size.label
+field Cursor.label                                        // fits: different entities
 
 struct User { name: String }
 field User.name                                           // fits: a record key is not a selectable
@@ -293,7 +310,7 @@ field User.name                                           // fits: a record key 
 A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the parent against the record's type, which is written where the record comes from. The record under a selection has the type after `to`, with both lists of type parameters replaced.
 
 ```text
-field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor>, pairs: Result<Number, Number>, mixed: Result<Number, String>, user: Id<User>, post: Id<Post>) {
+field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor>, ranged: Option<Range>, pairs: Result<Number, Number>, mixed: Result<Number, String>, user: Id<User>, post: Id<Post>) {
   president(1)
   president()                                             // error: number is not passed
   president(1, 2)                                         // error: president takes 1 argument
@@ -329,7 +346,10 @@ field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor
     sum                                                   // error: sum is on Page<Number>, and this record is a Page<String>
   }
   maybe {
-    after                                                 // the parent Option<Cursor> equals the record's type
+    after                                                 // Option<Cursor>.after: its parent equals the record's type
+  }
+  ranged {
+    after                                                 // Option<Range>.after, the other field of the name
   }
   pairs {
     either                                                // T = Number: both type arguments are Number
@@ -359,11 +379,17 @@ field Root.Pairs<A, B>(r: Result<A, B>) {
     either                                                // error: either is on Result<T, T>, and A and B differ
   }
 }
+
+field Root.F<A>(m: Option<A>) {
+  m {
+    after                                                 // error: after is on Option<Cursor> and Option<Range>, and this record is an Option<A>
+  }
+}
 ```
 
 ## TypeScript
 
-Every generic struct and enum carries its type arguments in a required type-only property, `readonly [typeArguments]: [T1, ..., Tn]`. No object literal has that property, so a value of a generic type is written with a cast to its type, `as Option<number>`. A value of a type that is not generic needs no cast. The cast still rejects a wrong payload, a wrong variant, and a value of the same type with other type arguments.
+Every struct and every generic enum carries a required type-only brand, `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then its type arguments, intersected with its type. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so a value of a struct or a generic enum is built with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible.
 
 ```text
 String                          -> string
@@ -373,16 +399,17 @@ Array<T>                        -> ReadonlyArray<T>
 
 entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
-struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; readonly value: string }
+struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: ['Cursor'] }
+struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: ['Id', T] }
+struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: ['Box', T] }
 struct Range { from: Number, to: Number }
-                                -> type Range = { readonly kind: 'Range'; readonly value: { readonly from: number; readonly to: number } }
-struct Empty {}                 -> type Empty = { readonly kind: 'Empty'; readonly value: {} }
-struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]: [T] }
+                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: ['Range'] }
+struct Empty {}                 -> type Empty = { readonly kind: 'Empty' } & { readonly [nominal]: ['Empty'] }
 enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
 enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]: [T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: ['Option', T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 
@@ -391,29 +418,43 @@ Option<number> and Option<string>
                                 -> neither assignable nor comparable to the other
 Result<number, Never> and Result<number, string>
                                 -> a Result<number, Never> is not assignable to a Result<number, string>
+Size and Density                -> neither assignable to the other: their kinds differ
 Never and Void                  -> neither assignable to the other
 Never and string                -> a Never is not assignable to a string
 { kind: 'Never', value: 1 }     -> not a Never: no value has the type never
 
-Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
+Cursor("abc")                   -> make<Cursor>('abc')
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
-                                -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
-Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 } as Option<number>
+                                -> { kind: 'Filter.Between', value: make<Range>({ kind: 'Range', from: 1, to: 16 }) }
+User { name: "x" }              -> make<User>({ kind: 'User', name: 'x' })
+Box<Number>(1)                  -> make<Box<number>>({ kind: 'Box', value: 1 })
+Option<Number>.Some(5)          -> make<Option<number>>({ kind: 'Option.Some', value: 5 })
 Option.None, expected Option<Number>
-                                -> { kind: 'Option.None' } as Option<number>
+                                -> make<Option<number>>({ kind: 'Option.None' })
 Option.Some(Option.None), expected Option<Option<Number>>
-                                -> { kind: 'Option.Some', value: { kind: 'Option.None' } as Option<number> } as Option<Option<number>>
-Id("u1"), expected Id<User>     -> { kind: 'Id', value: 'u1' } as Id<User>
-Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 } as Result<number, Never>
+                                -> make<Option<Option<number>>>({ kind: 'Option.Some', value: make<Option<number>>({ kind: 'Option.None' }) })
+Id("u1"), expected Id<User>     -> make<Id<User>>('u1')
+Result<Number, Never>.Ok(1)     -> make<Result<number, Never>>({ kind: 'Result.Ok', value: 1 })
 Array<Number>[1, 2]             -> [1, 2]
 
-// hand-written TypeScript
-const a: Option<number> = { kind: 'Option.None' }                   // error: the type-arguments property is missing
-const b = { kind: 'Option.None' } as Option<number>                 // fits
-const c = { kind: 'Option.Some', value: 'a' } as Option<number>     // error: a string is not a number
-const d = { kind: 'Option.Bogus' } as Option<number>                // error: no such variant
-const e = b as Option<string>                                       // error: an Option<number> is not an Option<string>
+// hand-written TypeScript, with
+// type Unbranded<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T extends unknown ? Omit<T, typeof nominal> : never
+// declare function make<T extends { readonly [nominal]: unknown }>(value: Unbranded<T>): T
+const a = make<Cursor>('abc')                                       // fits
+const b = make<Cursor>(1)                                           // error: a number is not a string
+const c: Cursor = 'abc'                                             // error: the brand is missing
+const d: PostId = cursor                                            // error: a Cursor is not a PostId (struct PostId(String))
+const e: number = score + 1                                         // fits: a branded number is a number (struct Score(Number))
+const f: Option<number> = { kind: 'Option.None' }                   // error: the brand is missing
+const g = make<Option<number>>({ kind: 'Option.None' })             // fits
+const h = make<Option<number>>({ kind: 'Option.Some', value: 'a' }) // error: a string is not a number
+const i = make<Option<number>>({ kind: 'Option.Bogus' })            // error: no such variant
+const j: Option<string> = g                                         // error: an Option<number> is not an Option<string>
+const k: Option<number> = make({ kind: 'Option.Some', value: 5 })   // fits: make takes T from the expected type
+const l = make<Range>({ kind: 'Range', from: 1, to: 2, by: 3 })     // error: Range has no key by
+const m: Size = { kind: 'Size.Large' }                              // error: no such variant
+const n = { kind: 'Option.None' } as Option<number>                 // fits: as stays possible
 
 field Root.president(number: Number)
                                 -> parameters: readonly [number: number]

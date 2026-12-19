@@ -23,6 +23,7 @@ Input: every `entity`, `struct` and `enum` declaration.
 - Build the namespace from the built-in enums and the declarations. A built-in name declared is an error, and so is a name declared earlier. Neither declaration is validated further.
 - For each remaining declaration:
   - Type parameters: a repeated one is an error, and so is one with the name of a built-in type or of an entity.
+  - A record key named `kind` is an error, because the TypeScript object of a record holds its `kind` next to its keys.
   - Resolve the wrapper's payload, each record key's type and each variant's payload with the declaration's type parameters in scope (step 2).
   - A repeated record key or variant is an error.
 - Sort the errors by declaration index.
@@ -33,13 +34,13 @@ No cycle check and no check of which type parameters are used. Recursion through
 
 Input: every `field` declaration, and the declarations from step 3.
 
-- Names: a field's owner is every type when its written parent is one of its parent type parameters, and the parent's name otherwise. A field whose owner is an entity and whose name a field on every type uses is an error, wherever the two are in the input. Otherwise a field whose owner and name an earlier field has is an error.
 - Type parameters: across both lists, a repeated one is an error, and so is one with the name of a type.
 - Resolve the parent with the parent type parameters in scope, and each parameter type and the type after `to` with both lists in scope (step 2).
 - Each parent type parameter must be a name in the written parent. Each own type parameter must be a name in a written parameter type or in the written type after `to`.
 - A repeated parameter is an error.
+- Overlap: for each pair of valid fields of one name, rename the later field's parent type parameters apart (a `'` suffix until no name is shared) and unify the two parents. A parent type parameter of either field unifies with any type, a bound one is followed to its binding, a repeated one must unify with equal types, and binding a type parameter to a type that holds it fails (the occurs check). A unifier is an error on the later field that names the earlier one and the earlier parent with the unifier applied.
 
-No overlap check and no unification: the name rules leave at most one field of a name for a record of a given entity, and a field on every type has a name of its own.
+The overlap check leaves at most one field of a name whose parent a given record type matches, so a selection's one-way matching (step 6) finds at most one field.
 
 ## 5. Resolve a selection and check its arguments
 
@@ -102,7 +103,7 @@ These are the only relations between types. There is no subtyping, no promotion 
 In `iso_types_typescript`.
 
 - A type converts by its structure: `String`, `Boolean` and `Number` to `string`, `boolean` and `number`, `Array<T>` to `ReadonlyArray<T>`, a struct or an enum to its alias applied to the converted arguments, an opaque entity to `typeof X__entity` or `ReturnType<typeof X__entity<...>>`, and a type parameter to its name.
-- A declaration converts to a type alias: a struct to `{ kind, value }`, an enum to a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, an enum without variants to `{ kind: 'E'; value: never }`, and an opaque entity to the type of its export.
-- A generic struct or enum carries all of its type arguments in `readonly [typeArguments]?: [T1, ..., Tn]`: the last member of a struct's object, intersected with an enum's union. Every generic struct and enum has it, whether or not a value contains the type parameters, so TypeScript tells applications apart by every type argument, as equality does (step 8).
-- A value converts by its written form: a literal to its text (a string single-quoted), a list to an array, a wrapper or a record struct to `{ kind, value }`, and a variant to `{ kind }` or `{ kind, value }`. Type arguments are not written.
+- A declaration converts to a type alias. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive, any other wrapper is `{ kind; value }`, and a record is `{ kind; ...keys }`. An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, an enum without variants is `{ kind: 'E'; value: never }`, and an opaque entity is the type of its export.
+- Every struct and every generic enum intersects its type with the brand `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then all of its type arguments, so TypeScript tells types and applications apart by name and by every type argument, as equality does (step 8). An enum that is not generic has no brand.
+- A value converts with the type it was checked against (step 7), which carries the type arguments that the value left out. A struct value and a value of a generic enum are `make<T>(...)` around the payload: the primitive itself for a primitive wrapper, `{ kind, value }` for any other wrapper and for a variant, `{ kind, ...keys }` for a record. A nested value converts with its payload's, key's or item's type, which `Declarations::applied_shape` gives with the type arguments substituted. A value of an enum that is not generic is the plain object, a list is an array, and a literal is its text (a string single-quoted).
 - A field's parameters convert to a labeled tuple of the converted parameter types. The types that use a field's type parameters are generic over the parent type parameters, then the field's own.
