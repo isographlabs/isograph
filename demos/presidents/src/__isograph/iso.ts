@@ -26,11 +26,11 @@ import type { President__portraitCredit__param } from './President/fields/portra
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__predecessor__param } from './President/fields/predecessor/param_type';
 import type { President__yearsInOffice__param } from './President/fields/yearsInOffice/param_type';
-import type entrypoint_Root__GalleryPage from './Root/fields/GalleryPage/entrypoint';
+import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
+import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
+import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
 import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_type';
-import type entrypoint_Root__LineagePage from './Root/fields/LineagePage/entrypoint';
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
-import type entrypoint_Root__MountRushmorePage from './Root/fields/MountRushmorePage/entrypoint';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';

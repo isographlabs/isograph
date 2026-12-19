@@ -177,7 +177,7 @@ function test() {
 }
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/fields/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
 
 function test() {
   const a = _Query__HomeRoute;
@@ -199,7 +199,7 @@ const { fragmentReference } = useLazyReference(
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/Query/fields/HomeRoute/entrypoint.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts").default, {});
 "#,
     );
 }
@@ -225,7 +225,7 @@ export const HomeRoute = iso(`
 });
 "#,
         r#"
-import _Query__PetFavoritePhrase from "../../__isograph/Query/fields/PetFavoritePhrase/entrypoint.ts";
+import _Query__PetFavoritePhrase from "../../__isograph/Query/entrypoints/PetFavoritePhrase/entrypoint.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(_Query__PetFavoritePhrase);
@@ -246,7 +246,7 @@ const a = iso(`entrypoint Query.HomeRoute`);
 const b = iso(`entrypoint Query.HomeRoute`);
 "#,
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/fields/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
 
 const a = _Query__HomeRoute;
 const b = _Query__HomeRoute;
@@ -265,7 +265,7 @@ fn the_artifact_is_under_the_output_directory() {
         SourceType::Module,
         "const a = iso(`entrypoint Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "../generated/__isograph/Query/fields/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "../generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -280,7 +280,7 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`entrypoint Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./__isograph/Query/fields/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "./__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -298,7 +298,7 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`entrypoint Query.HomeRoute`);",
         r#"
-import _Query__HomeRoute from "./src/generated/__isograph/Query/fields/HomeRoute/entrypoint.ts";
+import _Query__HomeRoute from "./src/generated/__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
 
 const a = _Query__HomeRoute;
 "#,
@@ -368,8 +368,8 @@ fn a_called_entrypoint_in_a_module_stays_a_call_of_the_import() {
         SourceType::Module,
         "const a = iso(`entrypoint Query.HomeRoute`)(record, iso(`entrypoint Query.Other`));",
         r#"
-import _Query__HomeRoute from "../../__isograph/Query/fields/HomeRoute/entrypoint.ts";
-import _Query__Other from "../../__isograph/Query/fields/Other/entrypoint.ts";
+import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";
+import _Query__Other from "../../__isograph/Query/entrypoints/Other/entrypoint.ts";
 
 const a = _Query__HomeRoute(record, _Query__Other);
 "#,
@@ -384,7 +384,7 @@ fn a_called_entrypoint_in_a_script_stays_a_call_of_the_require() {
         SourceType::Script,
         "const a = iso(`entrypoint Query.HomeRoute`)(record);",
         r#"
-const a = require("../../__isograph/Query/fields/HomeRoute/entrypoint.ts").default(record);
+const a = require("../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts").default(record);
 "#,
     );
 }

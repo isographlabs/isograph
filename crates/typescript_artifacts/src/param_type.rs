@@ -15,7 +15,7 @@ use crate::imports::ModuleImports;
 use crate::module::{
     TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
-use crate::names::{PARAM_TYPE, artifact_path, param_type_name};
+use crate::names::{FieldArtifact, artifact_path, param_type_name};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -71,7 +71,7 @@ where
         ])),
     })
     .wrap_vec();
-    let path = ArtifactPath::try_from(artifact_path(field, PARAM_TYPE))?;
+    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

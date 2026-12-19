@@ -1,7 +1,7 @@
 use crate::identifier::Identifier;
 use crate::imports::ModuleImports;
 use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
-use crate::names::{PARAMETERS_TYPE, artifact_path, parameters_type_name};
+use crate::names::{FieldArtifact, artifact_path, parameters_type_name};
 use crate::{TypeScriptLiteralContext, printed};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
@@ -71,7 +71,7 @@ where
         aliased: TypeScriptType::Tuple(members),
     })
     .wrap_vec();
-    let path = ArtifactPath::try_from(artifact_path(field, PARAMETERS_TYPE))?;
+    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParametersType))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

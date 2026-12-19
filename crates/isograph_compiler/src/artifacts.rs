@@ -55,9 +55,9 @@ mod tests {
             );
         }
         assert_eq!(
-            ArtifactPath::try_from("Query/fields/A/entrypoint.ts".to_owned())
+            ArtifactPath::try_from("Query/entrypoints/A/entrypoint.ts".to_owned())
                 .map(|path| path.as_str().to_owned()),
-            "Query/fields/A/entrypoint.ts".to_owned().wrap_ok()
+            "Query/entrypoints/A/entrypoint.ts".to_owned().wrap_ok()
         );
     }
 }

@@ -22,11 +22,43 @@ pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
-pub(crate) const PARAM_TYPE: &str = "param_type";
-pub(crate) const PARAMETERS_TYPE: &str = "parameters_type";
-pub(crate) const OUTPUT_TYPE: &str = "output_type";
-pub(crate) const EXECUTION_PLAN_FILE: &str = "execution_plan";
-pub(crate) const ENTRYPOINT: &str = "entrypoint";
+/// An artifact in the folder `{Type}/fields/{name}` of a field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "each variant is named after the artifact file that it stands for"
+)]
+pub(crate) enum FieldArtifact {
+    ParamType,
+    ParametersType,
+    OutputType,
+}
+
+impl FieldArtifact {
+    fn stem(self) -> &'static str {
+        match self {
+            FieldArtifact::ParamType => "param_type",
+            FieldArtifact::ParametersType => "parameters_type",
+            FieldArtifact::OutputType => "output_type",
+        }
+    }
+}
+
+/// An artifact in the folder `{Type}/entrypoints/{name}` of an entrypoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EntrypointArtifact {
+    Entrypoint,
+    ExecutionPlan,
+}
+
+impl EntrypointArtifact {
+    fn stem(self) -> &'static str {
+        match self {
+            EntrypointArtifact::Entrypoint => "entrypoint",
+            EntrypointArtifact::ExecutionPlan => "execution_plan",
+        }
+    }
+}
 
 pub(crate) fn param_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
     Identifier::try_from(format!("{}__{}__param", key.entity, key.selectable))
@@ -59,13 +91,9 @@ pub(crate) fn entity_alias(name: EntityName) -> Result<Identifier, IdentifierErr
     Identifier::try_from(format!("{name}__entity"))
 }
 
-pub(crate) fn field_folder(key: SelectableKey) -> String {
-    format!("{}/fields/{}", key.entity, key.selectable)
-}
-
 /// The path is relative to the artifact folder.
-pub(crate) fn artifact_path(key: SelectableKey, stem: &str) -> String {
-    format!("{}/{stem}.ts", field_folder(key))
+pub(crate) fn artifact_path(key: SelectableKey, artifact: FieldArtifact) -> String {
+    format!("{}.ts", artifact_module(key, artifact))
 }
 
 /// The file of one record plan.
@@ -194,6 +222,24 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> Result<Identifier, Iden
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
-pub(crate) fn artifact_module(key: SelectableKey, stem: &str) -> String {
-    format!("{}/{stem}", field_folder(key))
+pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> String {
+    module_in_folder(key, "fields", artifact.stem())
+}
+
+/// The path is relative to the artifact folder.
+pub(crate) fn entrypoint_artifact_path(key: SelectableKey, artifact: EntrypointArtifact) -> String {
+    format!("{}.ts", entrypoint_artifact_module(key, artifact))
+}
+
+/// The path is relative to the artifact folder and has no `.ts` extension.
+pub(crate) fn entrypoint_artifact_module(
+    key: SelectableKey,
+    artifact: EntrypointArtifact,
+) -> String {
+    module_in_folder(key, "entrypoints", artifact.stem())
+}
+
+/// `{Type}/{folder}/{name}/{stem}`, relative to the artifact folder.
+fn module_in_folder(key: SelectableKey, folder: &str, stem: &str) -> String {
+    format!("{}/{folder}/{}/{stem}", key.entity, key.selectable)
 }
