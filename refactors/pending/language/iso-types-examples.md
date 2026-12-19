@@ -363,6 +363,8 @@ field Root.Pairs<A, B>(r: Result<A, B>) {
 
 ## TypeScript
 
+Every generic struct and enum carries its type arguments in a required type-only property, `readonly [typeArguments]: [T1, ..., Tn]`. No object literal has that property, so a value of a generic type is written with a cast to its type, `as Option<number>`. A value of a type that is not generic needs no cast. The cast still rejects a wrong payload, a wrong variant, and a value of the same type with other type arguments.
+
 ```text
 String                          -> string
 Boolean                         -> boolean
@@ -375,19 +377,17 @@ struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; read
 struct Range { from: Number, to: Number }
                                 -> type Range = { readonly kind: 'Range'; readonly value: { readonly from: number; readonly to: number } }
 struct Empty {}                 -> type Empty = { readonly kind: 'Empty'; readonly value: {} }
-struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]?: [T] }
+struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]: [T] }
 enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
 enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]: [T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
 Option<number> and Option<string>
-                                -> not assignable to each other; comparable with ===, because the marker is optional
-Option<number> and Option<string>, each narrowed to None
                                 -> neither assignable nor comparable to the other
 Result<number, Never> and Result<number, string>
                                 -> a Result<number, Never> is not assignable to a Result<number, string>
@@ -399,9 +399,21 @@ Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
                                 -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
-Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
-Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
+Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 } as Option<number>
+Option.None, expected Option<Number>
+                                -> { kind: 'Option.None' } as Option<number>
+Option.Some(Option.None), expected Option<Option<Number>>
+                                -> { kind: 'Option.Some', value: { kind: 'Option.None' } as Option<number> } as Option<Option<number>>
+Id("u1"), expected Id<User>     -> { kind: 'Id', value: 'u1' } as Id<User>
+Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 } as Result<number, Never>
 Array<Number>[1, 2]             -> [1, 2]
+
+// hand-written TypeScript
+const a: Option<number> = { kind: 'Option.None' }                   // error: the type-arguments property is missing
+const b = { kind: 'Option.None' } as Option<number>                 // fits
+const c = { kind: 'Option.Some', value: 'a' } as Option<number>     // error: a string is not a number
+const d = { kind: 'Option.Bogus' } as Option<number>                // error: no such variant
+const e = b as Option<string>                                       // error: an Option<number> is not an Option<string>
 
 field Root.president(number: Number)
                                 -> parameters: readonly [number: number]
