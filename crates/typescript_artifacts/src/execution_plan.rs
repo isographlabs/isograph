@@ -235,7 +235,6 @@ fn argument_value_expression(
             "value",
             Expression::Boolean(BooleanLiteral::False),
         ),
-        ArgumentValue::Null => tagged("Literal", "value", Expression::Null),
         ArgumentValue::Object(entries) => tagged(
             "Object",
             "value",

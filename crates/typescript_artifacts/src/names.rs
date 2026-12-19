@@ -150,9 +150,8 @@ fn push_separated<T>(
     });
 }
 
-/// Appends `value` as `48`, `"abc"`, `true`, `null`, `$0`,
-/// `{after:null first:10}` or `[1 2]`. A string is quoted and escaped, so no
-/// two values have one text.
+/// Appends `value` as `48`, `"abc"`, `true`, `$0`, `{after:$0 first:10}` or
+/// `[1 2]`. A string is quoted and escaped, so no two values have one text.
 fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariable>) {
     match value {
         ArgumentValue::Variable(variable) => {
@@ -167,7 +166,6 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
         ArgumentValue::Integer(integer) => text.push_str(integer.to_string().as_str()),
         ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
-        ArgumentValue::Null => text.push_str("null"),
         ArgumentValue::Object(entries) => {
             text.push('{');
             push_separated(text, entries.iter(), |text, (key, entry)| {

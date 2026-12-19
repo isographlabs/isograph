@@ -71,7 +71,6 @@ pub enum NonConstantValue {
     String(StringLiteralValueWrapper),
     Integer(IntegerValue),
     Boolean(BooleanValue),
-    Null(NullValue),
     Object(ObjectLiteral),
     List(ListLiteral),
 }
@@ -99,10 +98,6 @@ pub enum Boolean {
     True,
     False,
 }
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct NullValue;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ObjectEntryPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -150,8 +145,6 @@ pub type IntegerValuePath<'a> =
 
 pub type BooleanValuePath<'a> =
     PositionResolutionPath<&'a BooleanValue, NonConstantValueParent<'a>>;
-
-pub type NullValuePath<'a> = PositionResolutionPath<&'a NullValue, NonConstantValueParent<'a>>;
 
 pub type ValueKeyNameWrapperPath<'a> =
     PositionResolutionPath<&'a ValueKeyNameWrapper, ObjectEntryPath<'a>>;
@@ -260,7 +253,6 @@ fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, With
 #[derive(Copy, Clone)]
 enum IdentifierValue {
     Boolean(Boolean),
-    Null,
     Variable,
 }
 
@@ -268,7 +260,6 @@ fn identifier_value(text: &str) -> IdentifierValue {
     match text {
         "true" => IdentifierValue::Boolean(Boolean::True),
         "false" => IdentifierValue::Boolean(Boolean::False),
-        "null" => IdentifierValue::Null,
         _ => IdentifierValue::Variable,
     }
 }
@@ -281,7 +272,7 @@ fn parse_identifier_value(
     };
     let kind = identifier_value(&cursor.text()[location.as_usize_range()]);
     let token = match kind {
-        IdentifierValue::Boolean(_) | IdentifierValue::Null => IsographSemanticToken::BooleanOrNull,
+        IdentifierValue::Boolean(_) => IsographSemanticToken::BooleanOrNull,
         IdentifierValue::Variable => {
             IsographSemanticToken::Variable(DeclarationOrReference::Reference)
         }
@@ -291,7 +282,6 @@ fn parse_identifier_value(
         .map_err(|()| cursor.expected(Expectation::Value))?;
     match kind {
         IdentifierValue::Boolean(boolean) => NonConstantValue::Boolean(BooleanValue(boolean)),
-        IdentifierValue::Null => NonConstantValue::Null(NullValue),
         IdentifierValue::Variable => {
             NonConstantValue::Variable(VariableNameWrapper(name.interned().item))
         }
@@ -523,7 +513,7 @@ mod tests {
 
     #[test]
     fn each_value_kind_parses() {
-        let text = r#"x, "hi", 42, -7, true, false, null"#;
+        let text = r#"x, "hi", 42, -7, true, false"#;
         let (items, errors) = parsed_values(
             text,
             &[
@@ -536,7 +526,6 @@ mod tests {
                 (IsographSemanticToken::Integer, "-7"),
                 (IsographSemanticToken::BooleanOrNull, "true"),
                 (IsographSemanticToken::BooleanOrNull, "false"),
-                (IsographSemanticToken::BooleanOrNull, "null"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -565,7 +554,22 @@ mod tests {
             values[5],
             NonConstantValue::Boolean(BooleanValue(Boolean::False))
         ));
-        assert!(matches!(values[6], NonConstantValue::Null(_)));
+    }
+
+    #[test]
+    fn null_is_a_variable() {
+        let (items, errors) = parsed_values(
+            "null",
+            &[(
+                IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                "null",
+            )],
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            as_argument(items[0].item.reference()).0.item,
+            NonConstantValue::Variable(VariableNameWrapper("null".intern().to()))
+        );
     }
 
     #[test]
@@ -1147,7 +1151,7 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a value, like foo, 42, \"bar\", true, false, null, or an object literal, found error."
+                "Expected a value, like foo, 42, \"bar\", true, false, or an object literal, found error."
                     .to_owned(),
                 span_of(text, "$")
             )

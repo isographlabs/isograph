@@ -4,10 +4,10 @@ use crate::{
     DescriptionPath, EntityDeclarationPath, EntityNameWrapperPath, EntrypointDeclarationPath,
     IntegerValuePath, IsoLiteralParsePath, IsographDirectiveNameWrapperPath,
     IsographFieldDirectiveListPath, IsographFieldDirectivePath, ListLiteralPath,
-    ListLiteralValuePath, ListLiteralValueSlotPath, NonBracketTokenPath, NullValuePath,
-    ObjectEntryPath, ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath,
-    SelectableDeclarationPath, SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath,
-    SelectionSetPath, SelectionSlotPath, StringLiteralValueWrapperPath, UnparsedChunkItemsPath,
+    ListLiteralValuePath, ListLiteralValueSlotPath, NonBracketTokenPath, ObjectEntryPath,
+    ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, SelectableDeclarationPath,
+    SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
+    SelectionSlotPath, StringLiteralValueWrapperPath, UnparsedChunkItemsPath,
     ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
     VariableDeclarationSlotPath, VariableNameWrapperPath,
 };
@@ -54,7 +54,6 @@ pub enum IsographResolutionNode<'a> {
     StringLiteralValueWrapper(StringLiteralValueWrapperPath<'a>),
     IntegerValue(IntegerValuePath<'a>),
     BooleanValue(BooleanValuePath<'a>),
-    NullValue(NullValuePath<'a>),
     #[from]
     SelectionSlot(SelectionSlotPath<'a>),
     SelectionSet(SelectionSetPath<'a>),

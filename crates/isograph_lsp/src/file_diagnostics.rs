@@ -532,10 +532,11 @@ mod validation_tests {
     fn an_argument_definition_named_as_a_literal_is_an_error_on_its_name() {
         let literal = |name: &str| (ValidationError::LiteralArgumentName, name.to_owned());
         assert_eq!(
-            errors_in("iso(`field Owner.x(true: Int, a: Int, null: Int)`)", &[]),
-            vec![literal("true"), literal("null")]
+            errors_in("iso(`field Owner.x(true: Int, a: Int, false: Int)`)", &[]),
+            vec![literal("true"), literal("false")]
         );
         assert_eq!(errors_in("iso(`field Owner.x(a: Int)`)", &[]), vec![]);
+        assert_eq!(errors_in("iso(`field Owner.x(null: Int)`)", &[]), vec![]);
     }
 
     const ARGUMENT_FIELDS: (&str, &str) =

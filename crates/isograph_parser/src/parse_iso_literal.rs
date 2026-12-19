@@ -4141,8 +4141,8 @@ mod tests {
     }
 
     #[test]
-    fn true_false_and_null_as_selection_names_are_selections() {
-        for name in ["true", "false", "null"] {
+    fn true_and_false_as_selection_names_are_selections() {
+        for name in ["true", "false"] {
             let text = format!("field Query.Foo {{ {name} }}");
             let (parse, errors) = parsed(
                 text.reference(),

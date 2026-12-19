@@ -276,7 +276,6 @@ fn argument_type(
         ArgumentValue::Boolean(Boolean::False) => {
             TypeScriptType::BooleanLiteral(BooleanLiteral::False)
         }
-        ArgumentValue::Null => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         ArgumentValue::Object(entries) => {
             return entries
                 .iter()
@@ -320,7 +319,6 @@ fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
         ArgumentValue::Integer(integer) => out.push_str(integer.to_string().as_str()),
         ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
-        ArgumentValue::Null => out.push_str("null"),
         ArgumentValue::Object(entries) => {
             if entries.is_empty() {
                 out.push_str("{}");

@@ -479,7 +479,6 @@ fn compose_value<TProfile: CompilationProfile>(
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Integer(integer) => ArgumentValue::Integer(integer.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
-        ArgumentValue::Null => ArgumentValue::Null,
         ArgumentValue::Object(entries) => ArgumentValue::Object(
             entries
                 .iter()
@@ -1004,8 +1003,7 @@ fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<(usize,
             ArgumentValue::Variable(_)
             | ArgumentValue::String(_)
             | ArgumentValue::Integer(_)
-            | ArgumentValue::Boolean(_)
-            | ArgumentValue::Null => None,
+            | ArgumentValue::Boolean(_) => None,
             ArgumentValue::Object(_) | ArgumentValue::List(_) => {
                 first_variable_at(argument).map(|at| (position, at))
             }
@@ -1033,10 +1031,7 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
             steps: Vec::new(),
         }
         .wrap_some(),
-        ArgumentValue::String(_)
-        | ArgumentValue::Integer(_)
-        | ArgumentValue::Boolean(_)
-        | ArgumentValue::Null => None,
+        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
         ArgumentValue::Object(entries) => entries.iter().find_map(|(key, entry)| {
             first_variable_at(entry).map(|at| at.inside(ValueStep::Entry(key.dereference())))
         }),
@@ -1050,10 +1045,7 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
 fn first_variable(value: &ArgumentValue<VariableName>) -> Option<VariableName> {
     match value {
         ArgumentValue::Variable(name) => name.dereference().wrap_some(),
-        ArgumentValue::String(_)
-        | ArgumentValue::Integer(_)
-        | ArgumentValue::Boolean(_)
-        | ArgumentValue::Null => None,
+        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
         ArgumentValue::Object(entries) => entries.values().find_map(first_variable),
         ArgumentValue::List(items) => items.iter().find_map(first_variable),
     }
