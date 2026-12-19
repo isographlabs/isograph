@@ -18,11 +18,11 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionsError, DuplicateSelectableError, entity_definitions, selectable_definitions,
+    DefinitionLocation, DuplicateSelectableError, entity_definitions, selectable_definitions,
     selectable_kind_of_declaration,
 };
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, LiteralSpan,
+    ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
     field_declaration, parsed_iso_literals_in_file,
 };
@@ -112,13 +112,6 @@ pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 pub struct UnparsedSelectionError(pub SelectableKey);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("Two selections in the selection set of `{field}` have the name or alias `{alias}`.")]
-pub struct DuplicateAliasError {
-    pub field: SelectableKey,
-    pub alias: SelectionName,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error(
     "A selection in the selection set of `{field}` passes an object with more than one entry named `{key}`."
 )]
@@ -149,8 +142,12 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                 .item
                 .as_ref()
                 .into_iter()
-                .flat_map(|parse| {
-                    item_validation_errors(db, client, parse.item.item.item.reference())
+                .flat_map(move |parse| {
+                    let site = LiteralSite {
+                        path,
+                        literal_start: start,
+                    };
+                    item_validation_errors(db, client, site, parse.item.item.item.reference())
                 })
                 .map(move |error| error.map_location(|location| location.in_file(start)))
         })
@@ -160,20 +157,30 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
 
 type ValidationErrors<'a> = Box<dyn Iterator<Item = WithSpan<ValidationError>> + 'a>;
 
+/// The literal that holds an item.
+#[derive(Clone, Copy)]
+struct LiteralSite {
+    path: RelativePathToSourceFile,
+    literal_start: IsoLiteralStartIndex,
+}
+
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    site: LiteralSite,
     item: &'a IsoLiteralItem,
 ) -> impl Iterator<Item = WithLiteralSpan<ValidationError>> + 'a {
     let errors: ValidationErrors<'a> = match item {
-        IsoLiteralItem::Entity(declaration) => duplicate_entity_error(db, client, declaration.name)
-            .into_iter()
-            .chain(directive_set_error::<EmptyDirectiveSet>(
-                declaration.directive_set.as_ref(),
-            ))
-            .boxed(),
+        IsoLiteralItem::Entity(declaration) => {
+            duplicate_entity_error(db, client, site, declaration.name)
+                .into_iter()
+                .chain(directive_set_error::<EmptyDirectiveSet>(
+                    declaration.directive_set.as_ref(),
+                ))
+                .boxed()
+        }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, declaration)
+            selectable_declaration_errors(db, client, site, declaration)
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -203,46 +210,62 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
     }
 }
 
+/// The error of a declaration that is not the first definition of its name.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    site: LiteralSite,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    match entity_definitions(db, client, name.item.0) {
-        Err(DefinitionsError::Duplicated) => {
+    let location = DefinitionLocation::of_name(site.path, site.literal_start, name.location);
+    entity_definitions(db, client, name.item.0)?
+        .later
+        .iter()
+        .any(|entity| entity.definition == location)
+        .to_option()
+        .map(|()| {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
                 .with_span(name.location)
-                .wrap_some()
-        }
-        Ok(_) | Err(DefinitionsError::Undefined) => None,
-    }
+        })
 }
 
 fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    site: LiteralSite,
     declaration: &'a SelectableDeclaration,
 ) -> ValidationErrors<'a> {
     let entity = declaration.parent_type.item.0;
     match entity_definitions(db, client, entity) {
-        Err(DefinitionsError::Undefined) => std::iter::once(
+        None => std::iter::once(
             ValidationError::UnknownEntity(UnknownEntityError(entity))
                 .with_span(declaration.parent_type.location),
         )
         .boxed(),
-        Ok(_) | Err(DefinitionsError::Duplicated) => {
+        Some(_) => {
             let key = SelectableKey {
                 entity,
                 selectable: declaration.name.item.0,
             };
-            let duplicate = match selectable_definitions(db, client, key.entity, key.selectable) {
-                Err(DefinitionsError::Duplicated) => ValidationError::DuplicateDefinition(
-                    DuplicateDefinitionError::Selectable(DuplicateSelectableError(key)),
-                )
-                .with_span(declaration.name.location)
-                .wrap_some(),
-                Ok(_) | Err(DefinitionsError::Undefined) => None,
-            };
+            let location = DefinitionLocation::of_name(
+                site.path,
+                site.literal_start,
+                declaration.name.location,
+            );
+            let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
+                .is_some_and(|definitions| {
+                    definitions
+                        .later
+                        .iter()
+                        .any(|selectable| selectable.definition == location)
+                })
+                .to_option()
+                .map(|()| {
+                    ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                        DuplicateSelectableError(key),
+                    ))
+                    .with_span(declaration.name.location)
+                });
             let targets = declaration
                 .target_type
                 .and_then(|target_type| pointer_target_error(db, client, target_type));
@@ -318,12 +341,10 @@ fn pointer_target_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
     match entity_definitions(db, client, name.item.0) {
-        Err(DefinitionsError::Undefined) => {
-            ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
-                .with_span(name.location)
-                .wrap_some()
-        }
-        Ok(_) | Err(DefinitionsError::Duplicated) => None,
+        None => ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
+            .with_span(name.location)
+            .wrap_some(),
+        Some(_) => None,
     }
 }
 
@@ -334,23 +355,19 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
 ) -> Option<WithSpan<ValidationError>> {
     let entity = declaration.parent_type.item.0;
     match entity_definitions(db, client, entity) {
-        Err(DefinitionsError::Undefined) => {
-            ValidationError::UnknownEntity(UnknownEntityError(entity))
-                .with_span(declaration.parent_type.location)
-                .wrap_some()
-        }
-        Ok(_) | Err(DefinitionsError::Duplicated) => {
+        None => ValidationError::UnknownEntity(UnknownEntityError(entity))
+            .with_span(declaration.parent_type.location)
+            .wrap_some(),
+        Some(_) => {
             let key = SelectableKey {
                 entity,
                 selectable: declaration.name.item.0,
             };
             match selectable_definitions(db, client, key.entity, key.selectable) {
-                Err(DefinitionsError::Undefined) => {
-                    ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                        .with_span(declaration.name.location)
-                        .wrap_some()
-                }
-                Ok(_) | Err(DefinitionsError::Duplicated) => None,
+                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
+                    .with_span(declaration.name.location)
+                    .wrap_some(),
+                Some(_) => None,
             }
         }
     }
@@ -399,12 +416,12 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         selectable_name: key.selectable,
     };
     let errors: ValidationErrors<'a> = match field_declaration(db, client, field) {
-        Err(DefinitionsError::Undefined) => std::iter::once(
+        None => std::iter::once(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(selection.name.location),
         )
         .boxed(),
-        Ok(declaration) => {
+        Some(declaration) => {
             let declaration = declaration.declaration.reference();
             let arguments = field_argument_errors(key, declaration, selection);
             let nested: ValidationErrors<'a> = match (
@@ -423,7 +440,6 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             };
             arguments.chain(nested).boxed()
         }
-        Err(DefinitionsError::Duplicated) => std::iter::empty().boxed(),
     };
     directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
@@ -440,10 +456,8 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     target: EntityName,
 ) -> ValidationErrors<'a> {
     match entity_definitions(db, client, target) {
-        Ok(_) | Err(DefinitionsError::Duplicated) => {
-            validate_selection_set(db, client, target, nested.item.reference()).boxed()
-        }
-        Err(DefinitionsError::Undefined) => std::iter::empty().boxed(),
+        Some(_) => validate_selection_set(db, client, target, nested.item.reference()).boxed(),
+        None => std::iter::empty().boxed(),
     }
 }
 

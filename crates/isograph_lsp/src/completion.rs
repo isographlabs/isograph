@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DuplicateSelectableError, IsographDb, LiteralSpan, Selectable,
+    ClientId, CompilationProfile, IsographDb, LiteralSpan, Selectable,
     entity_for_selection_set_path, selectables_for_entity,
 };
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
@@ -121,14 +121,8 @@ fn completion_items<TProfile: CompilationProfile>(
         .as_ref()
         .ok()?
         .iter()
-        .filter_map(|selectable| match selectable {
-            Ok(selectable) => (!selected.contains(&selectable.name))
-                .to_option()
-                .map(|()| completion_item(selectable)),
-            Err(DuplicateSelectableError(key)) => (!selected.contains(&key.selectable))
-                .to_option()
-                .map(|()| duplicated_completion_item(key.selectable)),
-        })
+        .filter(|selectable| !selected.contains(&selectable.name))
+        .map(completion_item)
         .collect::<Vec<_>>()
         .wrap_some()
 }
@@ -145,23 +139,12 @@ fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
     }
 }
 
-/// The item for a selectable that more than one declaration defines. The item
-/// has the name and no detail from any one declaration.
-fn duplicated_completion_item(name: SelectableName) -> lsp_types::CompletionItem {
-    lsp_types::CompletionItem {
-        label: name.to_string(),
-        kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
-        ..Default::default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateSelectableError, FileMembership, IncludeFile, IsographDb, SelectableKey,
-        selectables_for_entity,
+        ClientId, FileMembership, IncludeFile, IsographDb, selectables_for_entity,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -316,30 +299,26 @@ mod tests {
     }
 
     #[test]
-    fn selectables_for_entity_marks_a_duplicated_field() {
+    fn selectables_for_entity_lists_the_first_definition_of_each_name() {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path("src/Pet.ts"),
             SOURCE_FILE,
-            "iso(`entity Pet`) iso(`field Pet.b`) iso(`field Pet.a`) iso(`field Pet.a`) iso(`field Other.c`)".to_owned(),
+            "iso(`entity Pet`) iso(`field Pet.b`) iso(`field Pet.a to Pet`) iso(`field Pet.a`) iso(`field Other.c`)".to_owned(),
         );
         assert_eq!(
             selectables_for_entity(&db, client(), entity("Pet"))
                 .clone_err()
                 .map(|selectables| selectables
                     .iter()
-                    .map(|selectable| selectable
-                        .as_ref()
-                        .map(|selectable| selectable.name)
-                        .map_err(|error| error.dereference()))
+                    .map(|selectable| (selectable.name, selectable.target_entity()))
                     .collect::<Vec<_>>()),
             vec![
-                DuplicateSelectableError(SelectableKey {
-                    entity: entity("Pet"),
-                    selectable: "a".intern().to(),
-                })
-                .wrap_err(),
-                "b".intern().to::<SelectableName>().wrap_ok(),
+                (
+                    "a".intern().to::<SelectableName>(),
+                    entity("Pet").wrap_some()
+                ),
+                ("b".intern().to::<SelectableName>(), None),
             ]
             .wrap_ok()
         );
@@ -347,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_defined_once_and_a_field_defined_twice_are_each_offered_once() {
+    fn a_field_defined_twice_is_offered_with_its_first_definition() {
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(
             path("src/Pet.ts"),
@@ -377,8 +356,10 @@ mod tests {
             lsp_types::Documentation::String("Once.".to_owned()).wrap_some()
         );
         let b = item("b");
-        assert_eq!(b.kind, lsp_types::CompletionItemKind::FIELD.wrap_some());
-        assert_eq!(b.detail, None);
-        assert_eq!(b.documentation, None);
+        assert_eq!(b.detail, "Pet".to_owned().wrap_some());
+        assert_eq!(
+            b.documentation,
+            lsp_types::Documentation::String("First.".to_owned()).wrap_some()
+        );
     }
 }

@@ -134,8 +134,7 @@ fn addressed_error_in_file<TProfile: CompilationProfile>(
             selectable_name: field.selectable,
         },
     )
-    .as_ref()
-    .ok()?;
+    .as_ref()?;
     if declaration.path != path {
         return None;
     }

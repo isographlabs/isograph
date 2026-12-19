@@ -1,8 +1,8 @@
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, ReferenceTarget,
-    Selectable, SelectableKey, entity_named, selectable_for_selectable_name_path,
-    selectable_for_selection_path,
+    Selectable, SelectableKey, entity_definitions, entity_named, selectable_definitions,
+    selectable_for_selectable_name_path, selectable_for_selection_path,
 };
 use isograph_parser::IsographResolutionNode;
 use prelude::{ErrClone, Postfix};
@@ -18,6 +18,28 @@ impl EntityOrSelectable {
         match self {
             EntityOrSelectable::Entity(entity) => entity.definition,
             EntityOrSelectable::Selectable(selectable) => selectable.definition,
+        }
+    }
+
+    /// Every definition of the item's name, in source order.
+    pub(crate) fn definitions<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> Vec<DefinitionLocation> {
+        match self {
+            EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
+                .iter()
+                .flat_map(|definitions| definitions.iter().map(|entity| entity.definition))
+                .collect(),
+            EntityOrSelectable::Selectable(selectable) => {
+                selectable_definitions(db, client, selectable.parent_entity, selectable.name)
+                    .iter()
+                    .flat_map(|definitions| {
+                        definitions.iter().map(|selectable| selectable.definition)
+                    })
+                    .collect()
+            }
         }
     }
 

@@ -61,7 +61,7 @@ where
     };
     let declaration = field_declaration(db, client, field)
         .as_ref()
-        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?;
+        .ok_or_else(|| field_declaration_diagnostic(field))?;
     let name = declaration.context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
             format!(

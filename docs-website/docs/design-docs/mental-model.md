@@ -36,7 +36,7 @@ There is more than one way to produce one:
 - The layer below provides it.
 - A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
 
-Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once. The core has no other fact about where a definition comes from.
+Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once, and a name defined more than once has a first definition. The core has no other fact about where a definition comes from.
 
 ### Sources
 
@@ -46,11 +46,11 @@ The compiler holds a list of sources. A source is anything that defines entities
 - A GraphQL schema is another source.
 - A lower layer is another source.
 
-To find the entity with a given name, the core asks each source in the list for the entity with that name. To find a selectable, it asks each source for the selectable with that name on that entity. A source answers with one definition or with none. It does not answer with a list. The name is not defined when no source answers, defined once when one source answers, and defined more than once when two sources answer.
+To find the entity with a given name, the core asks each source in the list for its definitions of the entity with that name. To find a selectable, it asks each source for its definitions of the selectable with that name on that entity. A source answers with its definitions of the name, in that source's order. The name is not defined when no source has a definition, defined once when the sources have one definition, and defined more than once when they have more. When it is defined more than once, the first definition is the definition of the name.
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The set has no order. It is not a stack, and no source in it takes precedence over another. Lookup asks each source in the set, and the rule above applies within the set: a name that two sources define is defined more than once, which is an error. A definition never hides or replaces another definition of the same name.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The iso literals order the definitions of a name by the text of the path of the source file, then by the position in the file. The iso literals are the only source today, and the order of the definitions of two sources is decided when another source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 

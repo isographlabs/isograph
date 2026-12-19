@@ -1,3 +1,4 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
@@ -10,14 +11,10 @@ use isograph_parser::{
     SelectionSet, every_item,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
+use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 
-use crate::schema::{
-    DefinitionsError, DuplicateSelectableError, LiteralContextOf, source_iso_literal_items,
-    unique_definition,
-};
+use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
 use crate::validation::{
-    DuplicateAliasError, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
 use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb};
@@ -35,7 +32,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: EntityNameAndSelectableName,
-) -> Result<FieldDeclaration<LiteralContextOf<TProfile>>, DefinitionsError> {
+) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
     let EntityNameAndSelectableName {
         parent_entity_name,
         selectable_name,
@@ -54,26 +51,15 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
         });
-    unique_definition(declarations)
+    Definitions::of(declarations).map(|definitions| definitions.first)
 }
 
-pub fn field_declaration_diagnostic(
-    field: EntityNameAndSelectableName,
-    error: DefinitionsError,
-) -> Diagnostic {
+pub fn field_declaration_diagnostic(field: EntityNameAndSelectableName) -> Diagnostic {
     let key = SelectableKey {
         entity: field.parent_entity_name,
         selectable: field.selectable_name,
     };
-    Diagnostic::new(
-        match error {
-            DefinitionsError::Undefined => UnknownSelectableError(key).to_string(),
-            DefinitionsError::Duplicated => {
-                DuplicateDefinitionError::Selectable(DuplicateSelectableError(key)).to_string()
-            }
-        },
-        None,
-    )
+    Diagnostic::new(UnknownSelectableError(key).to_string(), None)
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
@@ -118,10 +104,9 @@ pub struct ArgumentDefinition {
     pub type_: EntityName,
 }
 
-/// Returns the argument definitions of `field entity.selectable` in the
-/// order of the declaration. `Err` when the field is not defined exactly
-/// once, when a definition did not parse, or when two definitions have one
-/// name.
+/// Returns the first argument definition of each name of
+/// `field entity.selectable`, in the order of the declaration. `Err` when the
+/// field is not defined or when a definition did not parse.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -134,9 +119,10 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         selectable_name: selectable,
     };
     let key = SelectableKey { entity, selectable };
-    let definitions = field_declaration(db, client, field)
+    let mut seen = BTreeSet::new();
+    field_declaration(db, client, field)
         .as_ref()
-        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
+        .ok_or_else(|| field_declaration_diagnostic(field))?
         .declaration
         .variable_definitions
         .as_ref()
@@ -155,25 +141,9 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
             name: definition.item.name.item.0,
             type_: definition.item.type_.item.0,
         })
-        .collect::<Vec<_>>();
-    definitions
-        .iter()
-        .try_fold(BTreeSet::new(), |mut seen, definition| {
-            insert_into_set_if_unique(&mut seen, definition.name).map_err(
-                |DuplicateKey(variable)| {
-                    Diagnostic::new(
-                        DuplicateArgumentDefinition {
-                            field: key,
-                            variable,
-                        }
-                        .to_string(),
-                        None,
-                    )
-                },
-            )?;
-            seen.wrap_ok::<Diagnostic>()
-        })?;
-    definitions.wrap_ok()
+        .filter(|definition| seen.insert(definition.name))
+        .collect::<Vec<_>>()
+        .wrap_ok()
 }
 
 #[memo]
@@ -189,7 +159,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     };
     field_declaration(db, client, field)
         .as_ref()
-        .map_err(|error| field_declaration_diagnostic(field, error.dereference()))?
+        .ok_or_else(|| field_declaration_diagnostic(field))?
         .declaration
         .selection_set
         .as_ref()
@@ -200,9 +170,6 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
             Diagnostic::new(
                 match error {
                     ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
-                    ReaderSelectionSetError::DuplicateAlias(alias) => {
-                        DuplicateAliasError { field, alias }.to_string()
-                    }
                     ReaderSelectionSetError::DuplicateObjectKey(key) => {
                         DuplicateObjectKeyError { field, key }.to_string()
                     }
@@ -214,7 +181,6 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 
 enum ReaderSelectionSetError {
     Unparsed,
-    DuplicateAlias(SelectionName),
     DuplicateObjectKey(ValueKeyName),
 }
 
@@ -236,9 +202,9 @@ fn reader_selection_set(
                 .reader_alias
                 .as_ref()
                 .map_or(selection.name.item.0, |alias| alias.item.0);
-            vacant_entry_if_unique(&mut selections, alias)
-                .map_err(|DuplicateKey(alias)| ReaderSelectionSetError::DuplicateAlias(alias))?
-                .insert(reader_selection(selection)?);
+            if let Entry::Vacant(entry) = selections.entry(alias) {
+                entry.insert(reader_selection(selection)?);
+            }
             selections.wrap_ok()
         })
         .map(ReaderSelectionSet)
@@ -378,10 +344,18 @@ mod tests {
             .wrap_ok()
         );
         assert_eq!(argument_definitions_of("iso(`field Query.a`)"), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_first_argument_definition_of_a_name_is_used() {
         assert_eq!(
             argument_definitions_of("iso(`field Query.a(size: Int, size: ID)`)"),
-            Diagnostic::new("`Query.a` declares `size` more than once.".to_owned(), None)
-                .wrap_err()
+            ArgumentDefinition {
+                name: "size".intern().to(),
+                type_: "Int".intern().to(),
+            }
+            .wrap_vec()
+            .wrap_ok()
         );
     }
 
@@ -579,35 +553,26 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_alias_is_the_error_when_the_duplicate_also_did_not_parse() {
+    fn the_first_selection_of_an_alias_is_used() {
+        assert_eq!(aliases_and_names("{ a: b, a: c }"), [("a", "b")]);
+    }
+
+    #[test]
+    fn a_later_selection_of_an_alias_is_not_read() {
         let sources = "iso(`field Query.A { a, a { 42 } }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
-            Diagnostic::new(
-                "Two selections in the selection set of `Query.A` have the name or alias `a`."
-                    .to_owned(),
-                None
-            )
-            .wrap_err()
+            ReaderSelectionSet(BTreeMap::from([(
+                "a".intern().to(),
+                ReaderSelection {
+                    name: "a".intern().to(),
+                    arguments: vec![],
+                    selection_set: None,
+                },
+            )]))
+            .wrap_some()
+            .wrap_ok()
         );
-    }
-
-    #[test]
-    fn two_selections_under_one_alias_at_any_depth_are_an_error() {
-        for selection_set in ["{ a, a }", "{ a: b, a: c }", "{ user { a, a: b } }"] {
-            let sources = format!("iso(`field Query.A {selection_set}`)");
-            let db = db_with(&[("src/a.ts", sources.as_str())]);
-            assert_eq!(
-                declaration_selection_set_of(db.reference(), key("Query", "A")),
-                Diagnostic::new(
-                    "Two selections in the selection set of `Query.A` have the name or alias `a`."
-                        .to_owned(),
-                    None
-                )
-                .wrap_err(),
-                "{selection_set}"
-            );
-        }
     }
 }
