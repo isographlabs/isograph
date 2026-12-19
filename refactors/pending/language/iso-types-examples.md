@@ -76,7 +76,7 @@ enum Size { Compact, Compact }                // error: Compact is declared twic
 
 ## Values
 
-Every value of a generic type writes its type arguments. A value fits when its written type equals the expected type, and its payload is checked against its written type.
+A value of a generic type writes all of its type arguments or none. Written, they must equal the expected type's. Left out, they are the expected type's, which is always known where a value appears: a parameter's type, a payload's declared type, a key's declared type, an array's item type. Nothing is solved: the expected type passes down. The payload is then checked against that type.
 
 ```text
 "abc"                                                     // String
@@ -112,6 +112,20 @@ Lookup<Number> { found: Result<Option<Number>, String>.Ok(Option<Number>.None) }
 ```
 
 ```text
+// the type arguments left out: each value next to its expected type
+Option.Some(5)                                            // expected Option<Number>: fits as Option<Number>.Some(5)
+Option.None                                               // expected Option<Number>: fits
+Array[1, 2]                                               // expected Array<Number>: fits
+Array[]                                                   // expected Array<Number>: fits
+Id("u1")                                                  // expected Id<User>: fits as Id<User>("u1")
+Tagged.Only                                               // expected Tagged<User>: fits
+Option.Some(Option.None)                                  // expected Option<Option<Number>>: the inner value is expected to be an Option<Number>
+Page { items: Array[Cursor("a")], next: Option.None }     // expected Page<Cursor>: items is expected to be an Array<Cursor>
+Option<Option<Number>>.Some(Option.None)                  // expected Option<Option<Number>>: written outside, left out inside
+Result.Err("missing")                                     // expected Result<Option<Number>, String>: fits
+```
+
+```text
 // expected Number
 9007199254740992                                          // fits: 2^53 is exact
 9007199254740993                                          // error: this integer cannot be represented exactly
@@ -137,6 +151,7 @@ Size.Large                                                // error: Size declare
 Size.Compact(1)                                           // error: Compact takes no payload
 Size(1)                                                   // error: a value of an enum is one of its variants
 Density.Compact                                           // error: a Density is not a Size
+Option.None                                               // error: an Option is not a Size
 
 // expected Filter
 Filter.Between                                            // error: Between wraps one value
@@ -149,13 +164,13 @@ Never.Some                                                // error: Never declar
 Void.Some                                                 // error: a Void is not a Never
 
 // expected Array<Number>
-[1, 2]                                                    // error: Array takes 1 type argument
+[1, 2]                                                    // error: a list is written after its type's name, as in Array[1, 2]
+Array["a"]                                                // error at item 0: a String is not a Number
 Array<Number>[1, "a"]                                     // error at item 1
 Array<String>["a"]                                        // error: an Array<String> is not an Array<Number>
 
 // expected Option<Number>
-Option.Some(5)                                            // error: Option takes 1 type argument
-Option.None                                               // error: Option takes 1 type argument
+Option.Some("a")                                          // error in the payload: a String is not a Number
 Option<String>.None                                       // error: an Option<String> is not an Option<Number>
 Option<Number>.Some("a")                                  // error in the payload
 Option<Number>.Some                                       // error: Some wraps one value
@@ -168,8 +183,10 @@ null                                                      // error: no variable 
 Option<Option<Number>>.Some(5)                            // error in the payload: 5 is not an Option<Number>
 Option<Option<Number>>.Some(Option<String>.None)          // error in the payload: an Option<String> is not an Option<Number>
 
+// expected Result<Option<Number>, String>
+Result<Option<Number>>.Ok(Option.None)                    // error: Result takes 2 type arguments; they are written all or none
+
 // expected Id<User>
-Id("u1")                                                  // error: Id takes 1 type argument
 Id<Post>("u1")                                            // error: an Id<Post> is not an Id<User>
 
 // expected Result<Number, Never>
@@ -282,7 +299,7 @@ field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor
   president(1, 2)                                         // error: president takes 1 argument
   printId<User>(user)                                     // the parameter is an Id<User>
   printId<User>(post)                                     // error: an Id<Post> is not an Id<User>
-  printId(user)                                           // error: printId takes 1 type argument
+  printId(user)                                           // error: printId takes 1 type argument (a selection has no expected type to take it from)
   ints {
     contains(5)                                           // T = Number from the record's type Page<Number>
     contains("a")                                         // error: a String is not a Number
@@ -329,6 +346,7 @@ field<T> Page<T>.Summary(item: T) {
   contains(item)                                          // item is a T
   contains(5)                                             // error: no literal is a T
   contains(Option<T>.Some(item))                          // error: an Option<T> is not a T
+  contains(Option.Some(item))                             // error: an Option is not a T
   describe                                                // T.describe on a Page<T>
   sum                                                     // error: sum is on Page<Number>, and this record is a Page<T>
   first {                                                 // the record is an Option<T>
