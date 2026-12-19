@@ -564,8 +564,8 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
 }
 
 /// Returns the target and directive set of `field entity.selectable`. `Err`
-/// when the field is not defined exactly once, when the type after `to` did not
-/// parse, or when the directive list is not a directive set.
+/// when the field is not defined, when the type after `to` did not parse, or
+/// when the directive list is not a directive set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

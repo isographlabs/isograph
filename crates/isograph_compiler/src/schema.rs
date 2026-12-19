@@ -9,10 +9,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::field_declaration_diagnostic;
-use crate::validation::{
-    DuplicateDefinitionError, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    UnknownEntityError,
-};
+use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
@@ -64,41 +61,63 @@ pub struct DefinitionLocation {
     pub span: FileSpan,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DefinitionsError {
-    Undefined,
-    Duplicated,
-}
-
-pub(crate) fn unique_definition<T>(
-    mut definitions: impl Iterator<Item = T>,
-) -> Result<T, DefinitionsError> {
-    match (definitions.next(), definitions.next()) {
-        (None, _) => DefinitionsError::Undefined.wrap_err(),
-        (Some(definition), None) => definition.wrap_ok(),
-        (Some(_), Some(_)) => DefinitionsError::Duplicated.wrap_err(),
+impl DefinitionLocation {
+    /// The location of the name of a definition in an iso literal.
+    pub(crate) fn of_name(
+        path: RelativePathToSourceFile,
+        literal_start: IsoLiteralStartIndex,
+        name: span::Span,
+    ) -> Self {
+        DefinitionLocation {
+            path,
+            span: LiteralSpan(name).in_file(literal_start),
+        }
     }
 }
 
-pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
+/// Every definition of one name, in source order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Definitions<T> {
+    pub first: T,
+    pub later: Vec<T>,
+}
+
+impl<T> Definitions<T> {
+    /// `None` when the name has no definition.
+    pub(crate) fn of(definitions: impl IntoIterator<Item = T>) -> Option<Self> {
+        let mut definitions = definitions.into_iter();
+        let first = definitions.next()?;
+        Definitions {
+            first,
+            later: definitions.collect(),
+        }
+        .wrap_some()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        std::iter::once(self.first.reference()).chain(self.later.iter())
+    }
+}
+
+pub fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Result<Entity, DefinitionsError> {
-    unique_definition(
+) -> Option<Definitions<Entity>> {
+    Definitions::of(
         source_entity_definitions(db, client, entity_name)
             .iter()
             .copied(),
     )
 }
 
-pub(crate) fn selectable_definitions<TProfile: CompilationProfile>(
+pub fn selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> Result<Selectable, DefinitionsError> {
-    unique_definition(
+) -> Option<Definitions<Selectable>> {
+    Definitions::of(
         source_selectable_definitions(db, client, entity_name, selectable_name)
             .iter()
             .cloned(),
@@ -112,17 +131,12 @@ pub fn entity_named<TProfile: CompilationProfile>(
     entity_name: EntityName,
 ) -> DiagnosticResult<Entity> {
     entity_definitions(db, client, entity_name)
-        .map_err(|error| entity_definition_diagnostic(entity_name, error))
+        .map(|definitions| definitions.first)
+        .ok_or_else(|| unknown_entity_diagnostic(entity_name))
 }
 
-fn entity_definition_diagnostic(entity: EntityName, error: DefinitionsError) -> Diagnostic {
-    Diagnostic::new(
-        match error {
-            DefinitionsError::Undefined => UnknownEntityError(entity).to_string(),
-            DefinitionsError::Duplicated => DuplicateDefinitionError::Entity(entity).to_string(),
-        },
-        None,
-    )
+fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
+    Diagnostic::new(UnknownEntityError(entity).to_string(), None)
 }
 
 #[memo]
@@ -132,15 +146,14 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     entity_name: EntityName,
     selectable_name: SelectableName,
 ) -> DiagnosticResult<Selectable> {
-    selectable_definitions(db, client, entity_name, selectable_name).map_err(|error| {
-        field_declaration_diagnostic(
-            EntityNameAndSelectableName {
+    selectable_definitions(db, client, entity_name, selectable_name)
+        .map(|definitions| definitions.first)
+        .ok_or_else(|| {
+            field_declaration_diagnostic(EntityNameAndSelectableName {
                 parent_entity_name: entity_name,
                 selectable_name,
-            },
-            error,
-        )
-    })
+            })
+        })
 }
 
 #[memo]
@@ -241,20 +254,22 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
             }
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         });
-    unique_definition(contexts).map_err(|error| entity_definition_diagnostic(entity_name, error))
+    Definitions::of(contexts)
+        .map(|definitions| definitions.first)
+        .ok_or_else(|| unknown_entity_diagnostic(entity_name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Field `{0}` is defined more than once.")]
 pub struct DuplicateSelectableError(pub SelectableKey);
 
-/// The result has one entry for each selectable name, in name order.
+/// The first definition of each selectable name, in name order.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> DiagnosticResult<Vec<Result<Selectable, DuplicateSelectableError>>> {
+) -> DiagnosticResult<Vec<Selectable>> {
     entity_named(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
@@ -272,23 +287,13 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         });
     source
         .fold(
-            BTreeMap::<SelectableName, Vec<Selectable>>::new(),
+            BTreeMap::<SelectableName, Selectable>::new(),
             |mut by_name, selectable| {
-                by_name.entry(selectable.name).or_default().push(selectable);
+                by_name.entry(selectable.name).or_insert(selectable);
                 by_name
             },
         )
-        .into_iter()
-        .map(|(selectable_name, definitions)| {
-            <[Selectable; 1]>::try_from(definitions)
-                .map(|[selectable]| selectable)
-                .map_err(|_definitions| {
-                    DuplicateSelectableError(SelectableKey {
-                        entity: entity_name,
-                        selectable: selectable_name,
-                    })
-                })
-        })
+        .into_values()
         .collect::<Vec<_>>()
         .wrap_ok()
 }
@@ -305,11 +310,11 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
                 .to_option()
                 .map(|()| Entity {
                     name: entity_name,
-                    definition: DefinitionLocation {
-                        path: source_item.path,
-                        span: LiteralSpan(declaration.name.location)
-                            .in_file(source_item.literal_start),
-                    },
+                    definition: DefinitionLocation::of_name(
+                        source_item.path,
+                        source_item.literal_start,
+                        declaration.name.location,
+                    ),
                 }),
             IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
         })
@@ -384,10 +389,7 @@ pub(crate) fn selectable_of_declaration(
             .description
             .map(|description| description.item.0),
         kind: selectable_kind_of_declaration(declaration),
-        definition: DefinitionLocation {
-            path,
-            span: LiteralSpan(declaration.name.location).in_file(literal_start),
-        },
+        definition: DefinitionLocation::of_name(path, literal_start, declaration.name.location),
     }
 }
 
@@ -409,9 +411,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        DefinitionsError, SelectableKind, declared_entity_names, declared_field_keys,
-        entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
-        selection_set_target,
+        SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+        entrypoint_keys, selectable_definitions, selectable_kind, selection_set_target,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
 
@@ -472,30 +473,66 @@ mod tests {
             let db = db_with(files.reference());
             assert_eq!(
                 entity_definitions(db.reference(), CLIENT, "Missing".intern().to()),
-                DefinitionsError::Undefined.wrap_err(),
+                None,
                 "{files:?}"
             );
         }
     }
 
+    /// The path of the first definition of `name` and the paths of the later
+    /// ones.
+    fn entity_definition_paths(
+        files: &[(&str, &str)],
+        name: &str,
+    ) -> Option<(String, Vec<String>)> {
+        let db = db_with(files);
+        entity_definitions(db.reference(), CLIENT, name.intern().to()).map(|definitions| {
+            (
+                definitions.first.definition.path.to_string(),
+                definitions
+                    .later
+                    .iter()
+                    .map(|entity| entity.definition.path.to_string())
+                    .collect(),
+            )
+        })
+    }
+
     #[test]
-    fn an_entity_that_more_than_one_declaration_defines_is_duplicated() {
-        for files in [
-            ("src/a.ts", "iso(`entity Query`) iso(`entity Query`)").wrap_vec(),
-            vec![("src/a.ts", KINDS), ("src/b.ts", "iso(`entity Query`)")],
+    fn the_definitions_of_an_entity_in_one_file_are_in_position_order() {
+        let text = "iso(`entity Query`) iso(`entity Query`)";
+        let db = db_with(&[("src/a.ts", text)]);
+        let definitions = entity_definitions(db.reference(), CLIENT, "Query".intern().to())
+            .expect("the test defines Query");
+        assert_eq!(
+            definitions
+                .iter()
+                .map(|entity| entity.definition.span.0.start as usize)
+                .collect::<Vec<_>>(),
             vec![
-                ("src/a.ts", KINDS),
-                ("src/b.ts", KINDS),
-                ("src/c.ts", KINDS),
-            ],
-        ] {
-            let db = db_with(files.reference());
-            assert_eq!(
-                entity_definitions(db.reference(), CLIENT, "Query".intern().to()),
-                DefinitionsError::Duplicated.wrap_err(),
-                "{files:?}"
-            );
-        }
+                text.find("Query").expect("the test writes Query"),
+                text.rfind("Query").expect("the test writes Query"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_definitions_of_an_entity_in_several_files_are_in_path_order() {
+        assert_eq!(
+            entity_definition_paths(
+                &[
+                    ("src/c.ts", KINDS),
+                    ("src/b.ts", "iso(`entity Query`)"),
+                    ("src/a.ts", KINDS),
+                ],
+                "Query"
+            ),
+            (
+                "src/a.ts".to_owned(),
+                vec!["src/b.ts".to_owned(), "src/c.ts".to_owned()]
+            )
+                .wrap_some()
+        );
     }
 
     #[test]
@@ -505,7 +542,7 @@ mod tests {
             let key = key("Query", "missing");
             assert_eq!(
                 selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
-                DefinitionsError::Undefined.wrap_err(),
+                None,
                 "{files:?}"
             );
         }
@@ -518,39 +555,33 @@ mod tests {
             "iso(`entity Query`) iso(`field Query.a to`) iso(`entity`) iso(`  `)",
         )]);
         let key = key("Query", "a");
-        assert!(entity_definitions(db.reference(), CLIENT, key.entity).is_ok());
+        assert!(entity_definitions(db.reference(), CLIENT, key.entity).is_some());
         assert_eq!(
             selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
-            DefinitionsError::Undefined.wrap_err()
+            None
         );
     }
 
     #[test]
-    fn a_selectable_that_more_than_one_declaration_defines_is_duplicated() {
-        for files in [
-            (
-                "src/a.ts",
-                "iso(`field Query.plain`) iso(`field Query.plain`)",
-            )
-                .wrap_vec(),
-            vec![
-                ("src/a.ts", KINDS),
-                ("src/b.ts", "iso(`field Query.plain`)"),
-            ],
-            vec![
-                ("src/a.ts", KINDS),
-                ("src/b.ts", KINDS),
-                ("src/c.ts", KINDS),
-            ],
-        ] {
-            let db = db_with(files.reference());
-            let key = key("Query", "plain");
-            assert_eq!(
-                selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
-                DefinitionsError::Duplicated.wrap_err(),
-                "{files:?}"
-            );
-        }
+    fn the_first_definition_of_a_selectable_is_the_first_in_path_order() {
+        let db = db_with(&[
+            ("src/b.ts", "iso(`field Query.plain to Query`)"),
+            ("src/a.ts", KINDS),
+        ]);
+        let key = key("Query", "plain");
+        let definitions =
+            selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable)
+                .expect("the test defines Query.plain");
+        assert_eq!(definitions.first.definition.path.to_string(), "src/a.ts");
+        assert_eq!(definitions.first.kind, SelectableKind::Opaque);
+        assert_eq!(
+            definitions
+                .later
+                .iter()
+                .map(|selectable| selectable.kind)
+                .collect::<Vec<_>>(),
+            SelectableKind::To("Query".intern().to()).wrap_vec()
+        );
     }
 
     #[test]

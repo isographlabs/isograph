@@ -10,10 +10,12 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<DefinitionLocation> {
-    let (_, node, _) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let item = entity_or_selectable_of_node(db, client, node.reference())?.ok()?;
-    item.definition().wrap_some()
+) -> Vec<DefinitionLocation> {
+    resolved_position_at_lsp_position(db, client, path, position)
+        .and_then(|(_, node, _)| entity_or_selectable_of_node(db, client, node.reference()))
+        .and_then(Result::ok)
+        .map(|item| item.definitions(db, client))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -89,7 +91,7 @@ mod tests {
         db: &IsographDb<TestProfile>,
         file: &str,
         position: Position,
-    ) -> Option<DefinitionLocation> {
+    ) -> Vec<DefinitionLocation> {
         definition_at_lsp_position(db, client(), path(file), position)
     }
 
@@ -122,7 +124,7 @@ mod tests {
         );
         assert_eq!(
             definition(&db, "src/x.ts", at),
-            located("src/fullName.ts", FULL_NAME, "fullName").wrap_some()
+            located("src/fullName.ts", FULL_NAME, "fullName").wrap_vec()
         );
         let pet = position_of(selecting, "Pet");
         assert_eq!(
@@ -131,7 +133,7 @@ mod tests {
         );
         assert_eq!(
             definition(&db, "src/x.ts", pet),
-            located("src/Pet.ts", PET, "Pet").wrap_some()
+            located("src/Pet.ts", PET, "Pet").wrap_vec()
         );
     }
 
@@ -150,7 +152,7 @@ mod tests {
         );
         assert_eq!(
             definition(&db, "src/x.ts", position_of(selecting, "fullName")),
-            located("src/fullName.ts", FULL_NAME, "fullName").wrap_some()
+            located("src/fullName.ts", FULL_NAME, "fullName").wrap_vec()
         );
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(selecting, "owner")),
@@ -158,7 +160,7 @@ mod tests {
         );
         assert_eq!(
             definition(&db, "src/x.ts", position_of(selecting, "owner")),
-            located("src/owner.ts", OWNER, "owner").wrap_some()
+            located("src/owner.ts", OWNER, "owner").wrap_vec()
         );
     }
 
@@ -208,7 +210,7 @@ mod tests {
         ]);
         let id = position_of(selecting, "id");
         assert_eq!(hover_text(&db, "src/x.ts", id), None);
-        assert_eq!(definition(&db, "src/x.ts", id), None);
+        assert_eq!(definition(&db, "src/x.ts", id), vec![]);
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(selecting, "plain")),
             "field **Pet.plain**".to_owned().wrap_some()
@@ -223,36 +225,58 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicated_entity_does_not_resolve() {
+    fn a_duplicated_entity_resolves_to_its_first_definition() {
         let selecting = "iso(`field Pet.x { id }`)";
-        for files in [
-            vec![
-                ("src/Pet.ts", PET),
-                ("src/Pet2.ts", PET),
-                ("src/x.ts", selecting),
-            ],
-            vec![
-                ("src/Pet.ts", "iso(`entity Pet`) iso(`entity Pet`)"),
-                ("src/x.ts", selecting),
-            ],
+        let twice = "iso(`entity Pet`) iso(`entity Pet`)";
+        let second_in_twice = DefinitionLocation {
+            path: path("src/Pet.ts"),
+            span: FileSpan(Span::from_usize(
+                twice.rfind("Pet").expect("the fixture names Pet twice"),
+                twice.len() - 2,
+            )),
+        };
+        for (files, definitions) in [
+            (
+                vec![
+                    ("src/Pet2.ts", PET),
+                    ("src/x.ts", selecting),
+                    ("src/Pet.ts", PET),
+                ],
+                vec![
+                    located("src/Pet.ts", PET, "Pet"),
+                    located("src/Pet2.ts", PET, "Pet"),
+                ],
+            ),
+            (
+                vec![("src/Pet.ts", twice), ("src/x.ts", selecting)],
+                vec![located("src/Pet.ts", twice, "Pet"), second_in_twice],
+            ),
         ] {
             let db = db_with(&files);
             let pet = position_of(selecting, "Pet");
-            assert_eq!(hover_text(&db, "src/x.ts", pet), None, "{files:?}");
-            assert_eq!(definition(&db, "src/x.ts", pet), None, "{files:?}");
             assert_eq!(
-                entity_named(&db, client(), entity("Pet")).clone_err(),
-                error("Entity `Pet` is defined more than once.").wrap_err()
+                hover_text(&db, "src/x.ts", pet),
+                "entity **Pet**".to_owned().wrap_some(),
+                "{files:?}"
+            );
+            assert_eq!(definition(&db, "src/x.ts", pet), definitions, "{files:?}");
+            assert_eq!(
+                entity_named(&db, client(), entity("Pet"))
+                    .clone_err()
+                    .map(|entity| entity.definition),
+                definitions[0].wrap_ok()
             );
         }
     }
 
     #[test]
-    fn a_duplicated_field_does_not_resolve() {
-        let db = db_with(&[("src/a.ts", FULL_NAME), ("src/b.ts", FULL_NAME)]);
+    fn a_duplicated_field_resolves_to_its_first_definition() {
+        let db = db_with(&[("src/b.ts", FULL_NAME), ("src/a.ts", FULL_NAME)]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName")).clone_err(),
-            error("Field `Pet.fullName` is defined more than once.").wrap_err()
+            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+                .clone_err()
+                .map(|selectable| selectable.definition),
+            located("src/a.ts", FULL_NAME, "fullName").wrap_ok()
         );
     }
 

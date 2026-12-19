@@ -310,11 +310,14 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicated_parent_entity_stops_the_selection_walk() {
+    fn a_duplicated_parent_entity_does_not_stop_the_selection_walk() {
         let contents = "iso(`field Pet.x { id }`)";
         assert_eq!(
             references_beside(&[("src/Pet.ts", PET), ("src/Pet2.ts", PET)], contents),
-            named(entity("Pet"), "Pet").wrap_vec()
+            vec![
+                named(entity("Pet"), "Pet"),
+                named(selectable("Pet", "id"), "id"),
+            ]
         );
     }
 

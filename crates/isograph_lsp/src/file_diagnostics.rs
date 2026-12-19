@@ -335,6 +335,16 @@ mod validation_tests {
             .collect()
     }
 
+    /// Returns each validation error of `file` and the start of its span.
+    fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(ValidationError, usize)> {
+        iso_literal_validation_errors_in_file(db, client(), path(file))
+            .clone()
+            .expect("the test inserted the file")
+            .into_iter()
+            .map(|error| (error.item, error.location.0.start as usize))
+            .collect()
+    }
+
     fn unknown_entity(name: &str) -> ValidationError {
         ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
     }
@@ -642,43 +652,57 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_duplicated_entity_is_an_error_on_every_definition() {
-        let contents = "iso(`entity Owner`) iso(`entity Owner`)";
+    fn a_duplicated_entity_is_an_error_on_each_later_definition() {
         let duplicate =
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(entity("Owner")));
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(entity("Pet")));
+        let once = "iso(`entity Pet`)";
+        let twice = "iso(`entity Pet`) iso(`entity Pet`)";
         assert_eq!(
-            errors_in(contents, &[]),
-            vec![
-                (duplicate.clone(), "Owner".to_owned()),
-                (duplicate, "Owner".to_owned()),
-            ]
-        );
-        let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", contents)]);
-        let owner_errors =
-            iso_literal_validation_errors_in_file(&db, client(), path("src/Owner.ts"))
-                .clone()
-                .expect("the test inserted src/Owner.ts");
-        assert_eq!(
-            owner_errors
-                .into_iter()
-                .map(|error| error.item)
-                .collect::<Vec<_>>(),
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(entity("Owner")))
+            error_starts(&db_with(&[("src/a.ts", twice)]), "src/a.ts"),
+            (
+                duplicate.clone(),
+                twice.rfind("Pet").expect("the fixture writes Pet")
+            )
                 .wrap_vec()
+        );
+        let db = db_with(&[("src/z.ts", twice), ("src/b.ts", once)]);
+        assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
+        assert_eq!(
+            errors_of(&db, "src/z.ts", twice),
+            vec![
+                (duplicate.clone(), "Pet".to_owned()),
+                (duplicate, "Pet".to_owned()),
+            ]
         );
     }
 
     #[test]
-    fn a_duplicated_field_is_an_error_on_every_definition() {
+    fn a_duplicated_field_is_an_error_on_each_later_definition() {
         let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
             DuplicateSelectableError(key("Owner", "d")),
         ));
+        let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
         assert_eq!(
-            errors_in("iso(`field Owner.d`) iso(`field Owner.d`)", &[]),
-            vec![
-                (duplicate.clone(), "d".to_owned()),
-                (duplicate, "d".to_owned()),
-            ]
+            error_starts(
+                &db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", twice)]),
+                "src/a.ts"
+            ),
+            (
+                duplicate.clone(),
+                twice.rfind(".d").expect("the fixture writes Owner.d") + 1
+            )
+                .wrap_vec()
+        );
+        let once = "iso(`field Owner.d`)";
+        let db = db_with(&[
+            ("src/z.ts", once),
+            ("src/b.ts", once),
+            ("src/Owner.ts", OWNER),
+        ]);
+        assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
+        assert_eq!(
+            errors_of(&db, "src/z.ts", once),
+            (duplicate, "d".to_owned()).wrap_vec()
         );
     }
 

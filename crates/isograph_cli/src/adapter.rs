@@ -66,12 +66,16 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<<lsp_types::request::GotoDefinition as lsp_types::request::Request>::Result> {
     let position = params.text_document_position_params;
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
-    isograph_lsp::definition_at_lsp_position(db, client, path, position.position)
-        .map(|definition| {
-            definition_lsp_location(db, client, definition)
-                .map(lsp_types::GotoDefinitionResponse::Scalar)
-        })
-        .transpose()
+    let locations = isograph_lsp::definition_at_lsp_position(db, client, path, position.position)
+        .into_iter()
+        .map(|definition| definition_lsp_location(db, client, definition))
+        .collect::<LSPRuntimeResult<Vec<_>>>()?;
+    let response = if locations.is_empty() {
+        None
+    } else {
+        lsp_types::GotoDefinitionResponse::Array(locations).wrap_some()
+    };
+    response.wrap_ok()
 }
 
 fn definition_lsp_location<TProfile: CompilationProfile>(

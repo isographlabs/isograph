@@ -2107,15 +2107,16 @@ mod tests {
     const FULL_NAME_FILE: &str = "iso(`field Pet.fullName { id }`)";
     const SELECTING_FILE: &str = "iso(`field Pet.x { owner { fullName } }`)";
 
+    /// The response that lists the one definition at `needle` in `file`.
     fn definition_json(file: &str, text: &str, needle: &str) -> serde_json::Value {
         let start = column(text, needle);
-        serde_json::json!({
+        serde_json::json!([{
             "uri": format!("file:///tmp/proj/src/{file}"),
             "range": {
                 "start": { "line": 0, "character": start },
                 "end": { "line": 0, "character": start + needle.encode_utf16().count() as u32 },
             },
-        })
+        }])
     }
 
     #[test]
@@ -2252,13 +2253,13 @@ mod tests {
         );
         assert_eq!(
             definition_on_disk(DECLARED, 0, character),
-            serde_json::json!({
+            serde_json::json!([{
                 "uri": X_URI,
                 "range": {
                     "start": { "line": 0, "character": character },
                     "end": { "line": 0, "character": character + 1 },
                 },
-            })
+            }])
         );
     }
 
