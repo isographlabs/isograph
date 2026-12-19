@@ -2,9 +2,8 @@ use logos::Logos;
 
 /// A token of the source, or a run of characters that is no token. The
 /// number rules are those of `isograph_parser`'s tokenizer.
-#[expect(dead_code, reason = "the tokenizer is unimplemented")]
 #[derive(Logos, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Lexeme {
+pub(crate) enum Lexeme {
     #[regex(r"[ \t\f﻿]+", logos::skip)]
     #[error]
     UnsupportedCharacter,
