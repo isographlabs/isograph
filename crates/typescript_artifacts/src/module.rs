@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use common_lang_types::NumberLiteralText;
 use isograph_compiler::ArtifactPath;
 
 use crate::identifier::{Identifier, PropertyName};
@@ -101,8 +102,8 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
-    /// A decimal integer, with `-` before a negative one.
-    IntegerLiteral(i64),
+    /// The text of an integer, with `-` before a negative one.
+    IntegerLiteral(NumberLiteralText),
     /// `true` or `false`
     BooleanLiteral(BooleanLiteral),
     /// `A & B`
@@ -162,8 +163,9 @@ pub(crate) enum Expression {
     Identifier(Identifier),
     String(String),
     Number(usize),
-    /// A decimal integer, with `-` before a negative one.
-    Integer(i64),
+    /// The text of an integer, with `-` before a negative one. `-` prints as
+    /// unary minus applied to the digits after it, so `-0` is negative zero.
+    Integer(NumberLiteralText),
     Boolean(BooleanLiteral),
     Null,
     Array(Vec<Expression>),

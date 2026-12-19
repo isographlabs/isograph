@@ -12,8 +12,6 @@ pub enum AstError {
     Expected(ExpectedFound),
     #[error("Expected a declaration. An isograph literal cannot be empty.")]
     EmptyLiteral,
-    #[error("This integer does not fit in a 64-bit signed integer.")]
-    IntegerDoesNotFitI64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -206,10 +204,6 @@ mod tests {
         assert_eq!(
             AstError::EmptyLiteral.to_string(),
             "Expected a declaration. An isograph literal cannot be empty.",
-        );
-        assert_eq!(
-            AstError::IntegerDoesNotFitI64.to_string(),
-            "This integer does not fit in a 64-bit signed integer.",
         );
     }
 

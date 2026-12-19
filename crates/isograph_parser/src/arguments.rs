@@ -1,7 +1,7 @@
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
-use span::{WithSpan, WithSpanPostfix};
+use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
@@ -87,7 +87,8 @@ pub struct StringLiteralValueWrapper(pub common_lang_types::StringLiteralValue);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct IntegerValue(pub i64);
+/// The text of an integer with its sign, `-0`, `9007199254740993`.
+pub struct IntegerValue(pub common_lang_types::NumberLiteralText);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -241,12 +242,7 @@ fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, With
             IsographSemanticToken::Integer,
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::IntegerLiteral)))?;
-    match span.text().parse() {
-        Ok(value) => IntegerValue(value).wrap_ok(),
-        Err(_) => AstError::IntegerDoesNotFitI64
-            .with_span(span.location)
-            .wrap_err(),
-    }
+    IntegerValue(span.interned().item).wrap_ok()
 }
 
 /// What an identifier in value position is.
@@ -538,14 +534,14 @@ mod tests {
             NonConstantValue::Variable(VariableNameWrapper("x".intern().to())).reference()
         );
         assert!(matches!(values[1], NonConstantValue::String(_)));
-        assert!(matches!(
+        assert_eq!(
             values[2],
-            NonConstantValue::Integer(IntegerValue(42))
-        ));
-        assert!(matches!(
+            NonConstantValue::Integer(IntegerValue("42".intern().to())).reference()
+        );
+        assert_eq!(
             values[3],
-            NonConstantValue::Integer(IntegerValue(-7))
-        ));
+            NonConstantValue::Integer(IntegerValue("-7".intern().to())).reference()
+        );
         assert!(matches!(
             values[4],
             NonConstantValue::Boolean(BooleanValue(Boolean::True))
@@ -631,21 +627,24 @@ mod tests {
     }
 
     #[test]
-    fn integer_overflow_is_a_typed_error_on_that_value() {
-        let text = "99999999999999999999, 1";
+    fn an_integer_keeps_its_text_whatever_its_size() {
+        let text = "99999999999999999999, -99999999999999999999";
         let (items, errors) = parsed_values(
             text,
             &[
                 (IsographSemanticToken::Integer, "99999999999999999999"),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Integer, "-99999999999999999999"),
             ],
         );
-        assert!(items[0].item.is_err());
-        as_argument(items[1].item.reference());
-        assert!(errors.iter().any(|error| {
-            error.item == AstError::IntegerDoesNotFitI64
-                && error.location == span_of(text, "99999999999999999999")
-        }));
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            as_argument(items[0].item.reference()).0.item,
+            NonConstantValue::Integer(IntegerValue("99999999999999999999".intern().to()))
+        );
+        assert_eq!(
+            as_argument(items[1].item.reference()).0.item,
+            NonConstantValue::Integer(IntegerValue("-99999999999999999999".intern().to()))
+        );
     }
 
     #[test]
@@ -760,10 +759,10 @@ mod tests {
         assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 3);
-        assert!(matches!(
+        assert_eq!(
             as_list_value(items[0].item.reference()).value.item,
-            NonConstantValue::Integer(IntegerValue(1))
-        ));
+            NonConstantValue::Integer(IntegerValue("1".intern().to()))
+        );
         assert!(matches!(
             as_list_value(items[1].item.reference()).value.item,
             NonConstantValue::Variable(_)
@@ -863,10 +862,10 @@ mod tests {
         );
         assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
-        assert!(matches!(
+        assert_eq!(
             as_list_value(items[0].item.reference()).value.item,
-            NonConstantValue::Integer(IntegerValue(1))
-        ));
+            NonConstantValue::Integer(IntegerValue("1".intern().to()))
+        );
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
             error.item
@@ -917,32 +916,14 @@ mod tests {
     }
 
     #[test]
-    fn integer_underflow_is_a_typed_error_on_that_value() {
-        let text = "-99999999999999999999, 1";
-        let (items, errors) = parsed_values(
-            text,
-            &[
-                (IsographSemanticToken::Integer, "-99999999999999999999"),
-                (IsographSemanticToken::Integer, "1"),
-            ],
-        );
-        assert!(items[0].item.is_err());
-        as_argument(items[1].item.reference());
-        assert!(errors.iter().any(|error| {
-            error.item == AstError::IntegerDoesNotFitI64
-                && error.location == span_of(text, "-99999999999999999999")
-        }));
-    }
-
-    #[test]
     fn zero_parses_as_an_integer() {
         let text = "0";
         let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "0")]);
         assert_eq!(errors, vec![]);
-        assert!(matches!(
+        assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue(0))
-        ));
+            NonConstantValue::Integer(IntegerValue("0".intern().to()))
+        );
     }
 
     #[test]
@@ -953,10 +934,10 @@ mod tests {
             &[(IsographSemanticToken::Integer, "-9223372036854775808")],
         );
         assert_eq!(errors, vec![]);
-        assert!(matches!(
+        assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue(i64::MIN))
-        ));
+            NonConstantValue::Integer(IntegerValue("-9223372036854775808".intern().to()))
+        );
     }
 
     #[test]
@@ -1092,21 +1073,21 @@ mod tests {
             &[(IsographSemanticToken::Integer, "9223372036854775807")],
         );
         assert_eq!(errors, vec![]);
-        assert!(matches!(
+        assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue(i64::MAX))
-        ));
+            NonConstantValue::Integer(IntegerValue("9223372036854775807".intern().to()))
+        );
     }
 
     #[test]
-    fn negative_zero_parses_as_zero() {
+    fn negative_zero_keeps_its_sign() {
         let text = "-0";
         let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "-0")]);
         assert_eq!(errors, vec![]);
-        assert!(matches!(
+        assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue(0))
-        ));
+            NonConstantValue::Integer(IntegerValue("-0".intern().to()))
+        );
     }
 
     #[test]

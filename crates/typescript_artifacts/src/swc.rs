@@ -1,6 +1,7 @@
 //! This is the only module that builds the swc AST and prints it.
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
+use intern::Lookup;
 use prelude::Postfix;
 use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
@@ -204,7 +205,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         }),
         TypeScriptType::IntegerLiteral(value) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
-            lit: TsLit::Number(integer_literal(value.dereference())),
+            lit: TsLit::Number(number_text(value.lookup())),
         }),
         TypeScriptType::BooleanLiteral(value) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
@@ -337,31 +338,14 @@ fn number(value: usize) -> Number {
     }
 }
 
-/// The digits of `magnitude`. `raw` holds them, so that an integer above
-/// 2^53 prints with the digits that the literal wrote.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the printer writes `raw`, which holds every digit"
-)]
-fn integer_magnitude(magnitude: u64) -> Box<Expr> {
-    Expr::Lit(Lit::Num(Number {
-        span: DUMMY_SP,
-        value: magnitude as f64,
-        raw: magnitude.to_string().wrap_some().map(Postfix::to),
-    }))
-    .boxed()
-}
-
-/// The digits of `value`, with `-` before a negative one, as a literal type.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the printer writes `raw`, which holds every digit"
-)]
-fn integer_literal(value: i64) -> Number {
+/// A number literal that prints as `text`, which `raw` holds, so that an
+/// integer above 2^53 prints with the digits that the literal wrote. A text
+/// that does not parse as a number has the value NaN.
+fn number_text(text: &str) -> Number {
     Number {
         span: DUMMY_SP,
-        value: value as f64,
-        raw: value.to_string().wrap_some().map(Postfix::to),
+        value: text.parse().unwrap_or(f64::NAN),
+        raw: text.to_owned().wrap_some().map(Postfix::to),
     }
 }
 
@@ -491,17 +475,16 @@ fn expr(expression: &Expression) -> Box<Expr> {
         Expression::Identifier(name) => Expr::Ident(ident(name)),
         Expression::String(value) => Expr::Lit(Lit::Str(string(value.as_str()))),
         Expression::Number(value) => Expr::Lit(Lit::Num(number(*value))),
-        Expression::Integer(value) => {
-            let magnitude = integer_magnitude(value.unsigned_abs());
-            return if value.is_negative() {
-                Expr::Unary(UnaryExpr {
+        Expression::Integer(text) => {
+            let text = text.lookup();
+            return match text.strip_prefix('-') {
+                Some(magnitude) => Expr::Unary(UnaryExpr {
                     span: DUMMY_SP,
                     op: UnaryOp::Minus,
-                    arg: magnitude,
+                    arg: Expr::Lit(Lit::Num(number_text(magnitude))).boxed(),
                 })
-                .boxed()
-            } else {
-                magnitude
+                .boxed(),
+                None => Expr::Lit(Lit::Num(number_text(text))).boxed(),
             };
         }
         Expression::Boolean(value) => Expr::Lit(Lit::Bool(boolean(value.dereference()))),
