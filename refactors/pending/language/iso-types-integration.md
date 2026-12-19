@@ -216,16 +216,7 @@ The function of `field<T> Page<T>.first to Option<T>` must work for every `T`, a
 
 Held: A, for every field with `to`, generic or not, so that the artifacts have one shape. Upstream has no generics.
 
-### 13. Selecting into a parameter
-
-iso-types-algorithms.md step 5 lists three sources of a record type, and the third is "the type of a variable that the selection set selects into (`ints { ... }` where `ints: Page<Number>`)". Today a selection names a field.
-
-- Option A: a selection whose name is a parameter of the enclosing field, and that has a selection set, selects into the parameter's value. The record type is the parameter's type. The plan has a new step kind, `ConstructRecordOfArgument`, which runs a nested plan on the argument's value as the record and appends one value per selection set. The runtime passes the value through untouched. A parameter whose name is the name of a field that matches the field's parent is an error (`FieldProblem::ParameterNamesField`), as a type parameter with the name of a type is (`ShadowingTypeParameter`). Selecting into a parameter is allowed only in the field's own selection set and not in a nested one, because a nested selection set is read on another record.
-- Option B: leave it out of the integration. The Gallery examples of iso-types-examples.md then fail.
-
-Held: A (PR 10). It is a feature of the iso design, not of upstream.
-
-### 14. `null`, object literals and block strings
+### 13. `null`, object literals and block strings
 
 Today a value is a variable, a string or block string, an `i64` integer, `true`, `false`, `null`, an object `{ k: v }` or a list `[a, b]` (`crates/isograph_parser/src/arguments.rs:69-78`), as upstream's (`../isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:49-59`). In the iso grammar, `null` is a variable name, a record writes its type (`Range { from: 1 }`), a list writes its type (`Array[1, 2]`), a block string is not a value (iso-types.md, open question 5), and a number is its text, checked against `Number` (`InexactInteger`, `NotFinite`).
 
@@ -233,35 +224,35 @@ Held: the iso grammar. `AstError::IntegerDoesNotFitI64` (`crates/isograph_parser
 
 The escapes of a string are the isograph lexer's (`\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX`, `crates/isograph_parser/src/token_kind.rs:113-133`), which answers iso-types.md open question 6. Each of them is also an escape of a JavaScript single-quoted string, so the text between the quotes converts unchanged, with each unescaped `'` escaped.
 
-### 15. Directive arguments
+### 14. Directive arguments
 
 Directives take the same value grammar today (`crates/isograph_compiler/src/directive_set.rs:91-120`). Held: they take the iso value grammar, and `DirectiveDeserializer` reads strings, numbers, booleans and lists. A constructed value deserializes as an error, because no directive takes one. The alternative, a second value grammar for directives, keeps a grammar alive only for directives.
 
-### 16. TypeScript checks of literal arguments
+### 15. TypeScript checks of literal arguments
 
 `iso.ts` checks each literal argument against the parameters type (`ArgumentMismatch`, `CheckedArguments`, `crates/typescript_artifacts/src/iso.rs:205-299`, `libs/isograph-runtime/src/isoTypes.ts:51-72`). iso-types.md: the host language never decides whether a value is valid. Upstream checks arguments in Rust (`../isograph/crates/isograph_schema/src/validate_argument_types.rs:143`, `value_satisfies_type`).
 
 Held: PR 8 removes both runtime types and `push_argument_mismatches`.
 
-### 17. Plugin-provided entities
+### 16. Plugin-provided entities
 
 mental-model.md: "Until the plugin interface exists, no plugin provides an entity or a selectable, and iso literals are the only definitions." `crates/graphql_schema_parser` has no dependent.
 
 Held: the declarations and fields that the compiler hands to `iso_types` come from iso literals, through `source_iso_literal_items` (`crates/isograph_compiler/src/schema.rs:335-356`). The memos `iso_declarations` and `iso_fields` are the single place that would iterate sources when the source trait exists. This integration does not design that trait.
 
-### 18. mental-model.md and the invariants
+### 17. mental-model.md and the invariants
 
 mental-model.md says that a type in iso is an entity name with no list or non-null wrapper, that a nullable type is an entity backed by `number | null`, that TypeScript checks a literal argument against the backing type, and that a selectable is identified by `(parent, name)`. The iso type system replaces all four. Held: PR 0 rewrites "Entity", "EntityDeclaration", "Selectable", "Arguments" and the examples of mental-model.md before any code.
 
 "The framework is dumb" holds. The runtime and the generated code still know nothing about the values that fields return: a `to Option<T>` field's function returns what it wants, and `constructRecord` receives whatever the function passes, untouched. The compiler knows the shape of argument literals, which the framework itself writes into plans. "No network protocol" is untouched. "Generated artifacts are plain object literals and types" holds by question 10.
 
-### 19. Demos
+### 18. Demos
 
 `demos/presidents` is the only demo. `entity String` becomes an error (`ReservedName`) in PR 6, so PR 6 deletes it. `entity Int` stays valid as an opaque entity until PR 11 replaces it with `Number`. Held: PR 11 makes the required changes, and PR 12, which reviewers can approve on its own, shows the new features: `struct Name(String)` in place of `entity Name`, and `field Root.neighbor(number: Number, side: Neighbor) to President` with `enum Neighbor { Predecessor, Successor }` in place of `Root.predecessor` and `Root.successor`, so that a plan carries an enum literal.
 
-### 20. `IsographSemanticToken::BooleanOrNull`
+### 19. `IsographSemanticToken::BooleanOrNull`
 
-After question 14, `null` is a variable, and the token covers `true` and `false` only. AGENTS.md forbids a rename the user did not ask for. Held: keep the name; the user decides whether to rename it to `Boolean`.
+After question 13, `null` is a variable, and the token covers `true` and `false` only. AGENTS.md forbids a rename the user did not ask for. Held: keep the name; the user decides whether to rename it to `Boolean`.
 
 ## The PRs
 
@@ -884,7 +875,7 @@ export type Root__pages__parameters = readonly [after: Option<Cursor>];
 
 The user writes `paint(Size.Compact)`, `page(Option.Some(Cursor("a")))`, `range(Range { from: 1, to: 16 })`, `ids(Array[id])`, and sees each value error of iso-types-examples.md at the value that has it.
 
-Parser. `NonConstantValue` (`crates/isograph_parser/src/arguments.rs:69-78`) keeps its name and becomes the iso value grammar (question 14):
+Parser. `NonConstantValue` (`crates/isograph_parser/src/arguments.rs:69-78`) keeps its name and becomes the iso value grammar (question 13):
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs, after PR 8
@@ -955,7 +946,7 @@ pub struct VariantValue {
 }
 ```
 
-`NullValue` and `AstError::IntegerDoesNotFitI64` are removed. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; an object without a type before it is a parse error, "Expected a value". `ListLiteral` gains its type. `IsographSemanticToken` gains `Float`; `Integer` and `Float` map to the LSP type `number`. Directive arguments use the same grammar (question 15).
+`NullValue` and `AstError::IntegerDoesNotFitI64` are removed. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; an object without a type before it is a parse error, "Expected a value". `ListLiteral` gains its type. `IsographSemanticToken` gains `Float`; `Integer` and `Float` map to the LSP type `number`. Directive arguments use the same grammar (question 14).
 
 ```rust
 // from crates/isograph_parser/src/written.rs
@@ -999,7 +990,7 @@ type ArgumentValue =
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 ```
 
-`push_argument_mismatches`, `argument_type`, `write_selection` and `write_value` (`crates/typescript_artifacts/src/iso.rs:205-345`), and `ArgumentMismatch` and `CheckedArguments` (`libs/isograph-runtime/src/isoTypes.ts:51-72`) are removed (question 16). The record-plan hash text (`crates/typescript_artifacts/src/names.rs`, `push_argument_value_text`) prints the new kinds.
+`push_argument_mismatches`, `argument_type`, `write_selection` and `write_value` (`crates/typescript_artifacts/src/iso.rs:205-345`), and `ArgumentMismatch` and `CheckedArguments` (`libs/isograph-runtime/src/isoTypes.ts:51-72`) are removed (question 15). The record-plan hash text (`crates/typescript_artifacts/src/names.rs`, `push_argument_value_text`) prints the new kinds.
 
 ```ts
 // generated by crates/typescript_artifacts/src/execution_plan.rs, for paint(Size.Compact)
@@ -1063,9 +1054,9 @@ literal: canonical_header(declaration),
 
 `canonical_header(&SelectableDeclaration) -> String` in `isograph_parser::format` prints the header up to the name in the formatter's spacing. `overload_order` (`iso.rs:383`) keeps a longer key ahead of any key that is its prefix. Go to definition and hover on a selection read `SelectionResolution::field` from `field_selection_checks`, so `after` on an `Option<Cursor>` leads to `field Option<Cursor>.after`.
 
-### PR 10: type parameters, entrypoints with type arguments, and selecting into a parameter
+### PR 10: type parameters and entrypoints with type arguments
 
-The user writes every field declaration and selection of iso-types-examples.md, `entrypoint Page<Number>.sum`, and `ints { contains(5) }`.
+The user writes every field declaration and selection of iso-types-examples.md and `entrypoint Page<Number>.sum`.
 
 Parser. `SelectableDeclaration` gains `parent_type_parameters: Option<WithSpan<TypeParameterList>>` (after `field`) and `type_parameters: Option<WithSpan<TypeParameterList>>` (after the name). `Selection` (`crates/isograph_parser/src/selections.rs:20-35`) gains `type_arguments: Option<WithSpan<TypeArgumentList>>` after its name. `EntrypointDeclaration` (`parse_iso_literal.rs:43-53`) changes `parent_type` to `WithSpan<TypeAnnotation>` and gains `type_arguments`.
 
@@ -1077,48 +1068,7 @@ pub fn written_field_declaration(
 pub fn written_selection(selection: &Selection) -> Option<iso_types::Selection>;
 ```
 
-Compiler. `field_selection_checks` takes the record type of a selection whose name is a parameter of the enclosing field from the parameter's type (question 13), and records it as `SelectionResolution` with `field` absent:
-
-```rust
-// from crates/isograph_compiler/src/iso_types.rs, after PR 10
-pub enum SelectionTarget {
-    Field(SelectableKey),
-    /// A parameter of the enclosing field, which the selection set reads as
-    /// its record.
-    Parameter(VariableName),
-}
-
-pub struct SelectionResolution {
-    pub target: SelectionTarget,
-    pub resolved: iso_types::ResolvedSelection,
-}
-```
-
-The field name `field` becomes `target` with a new type; that rename is part of question 13 and needs the user's approval with it.
-
-`entrypoint_execution_plan` (`crates/isograph_compiler/src/execution_plan.rs:105`) is keyed by an `EntrypointKey { record: IsoType, field: SelectableKey }` built from the entrypoint's resolution. `ExecutionPlanStep` gains a target for a parameter:
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after PR 10
-pub enum ExecutionPlanStepKind {
-    Field(SelectableKey),
-    /// Runs `nested` on the value of the argument as the record.
-    RecordOfArgument(ArgumentValue<PlanVariable>),
-}
-```
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, after PR 10
-/**
- * Runs the plan of `nested` with the value of `argument` as its record, and
- * appends the object of each selection set.
- */
-type ConstructRecordOfArgumentStep = {
-  readonly kind: 'ConstructRecordOfArgument';
-  readonly argument: ArgumentValue;
-  readonly nested: () => NestedPlan;
-};
-```
+Compiler. `entrypoint_execution_plan` (`crates/isograph_compiler/src/execution_plan.rs:105`) is keyed by an `EntrypointKey { record: IsoType, field: SelectableKey }` built from the entrypoint's resolution.
 
 Artifacts. Every type of a field is generic over the parent type parameters, then the field's own, the order of `ResolvedSelection::type_arguments` (question 12):
 

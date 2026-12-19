@@ -783,12 +783,15 @@ Whether a type parameter appears in the parent, in a parameter type or after `to
 
 ## Selections
 
-A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the field's parent against the record's type, which is written where the record comes from: the parent of the enclosing field, the type after `to` of the enclosing selection, or the type of the variable that a selection set selects into (`ints { ... }` where `ints: Page<Number>`).
+A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the field's parent against the record's type, which is written where the record comes from: the parent of the enclosing field, or the type after `to` of the enclosing selection. Nothing else gives a record type, and a parameter is never selected into.
 
 ```text
-// from iso-types-examples.md, field Root.Gallery with two of its parameters and four of its selections
-field Root.Gallery(ints: Page<Number>, names: Page<String>) {
-  ints {
+// from iso-types-examples.md, two of the fields with to and four of the selections of field Root.Gallery
+field Root.ints to Page<Number>
+field Root.names to Page<String>
+
+field Root.Gallery(user: Id<User>, post: Id<Post>) {
+  ints {                                                  // the record is a Page<Number>
     contains(5)                                           // T = Number from the record's type Page<Number>
     asOk<String> {                                        // the record is a Result<Page<Number>, String>
       isOk                                                // T = Page<Number>, E = String

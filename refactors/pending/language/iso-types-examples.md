@@ -307,17 +307,24 @@ field User.name                                           // fits: a record key 
 
 ## Selections
 
-A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the parent against the record's type, which is written where the record comes from. The record under a selection has the type after `to`, with both lists of type parameters replaced.
+A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the parent against the record's type, which is written where the record comes from: the parent of the enclosing field, or the type after `to` of the enclosing selection. Nothing else gives a record type, and a parameter is never selected into. The record under a selection has the type after `to`, with both lists of type parameters replaced.
 
 ```text
-field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor>, ranged: Option<Range>, pairs: Result<Number, Number>, mixed: Result<Number, String>, user: Id<User>, post: Id<Post>) {
+field Root.ints to Page<Number>
+field Root.names to Page<String>
+field Root.maybe to Option<Cursor>
+field Root.ranged to Option<Range>
+field Root.pairs to Result<Number, Number>
+field Root.mixed to Result<Number, String>
+
+field Root.Gallery(user: Id<User>, post: Id<Post>) {
   president(1)
   president()                                             // error: number is not passed
   president(1, 2)                                         // error: president takes 1 argument
   printId<User>(user)                                     // the parameter is an Id<User>
   printId<User>(post)                                     // error: an Id<Post> is not an Id<User>
   printId(user)                                           // error: printId takes 1 type argument (a selection has no expected type to take it from)
-  ints {
+  ints {                                                  // the record is a Page<Number>
     contains(5)                                           // T = Number from the record's type Page<Number>
     contains("a")                                         // error: a String is not a Number
     contains<Number>(5)                                   // error: contains declares no type parameters of its own
@@ -374,16 +381,12 @@ field<T> Page<T>.Summary(item: T) {
   }
 }
 
-field Root.Pairs<A, B>(r: Result<A, B>) {
-  r {
-    either                                                // error: either is on Result<T, T>, and A and B differ
-  }
+field<A, B> Result<A, B>.Pairs {
+  either                                                  // error: either is on Result<T, T>, and A and B differ
 }
 
-field Root.F<A>(m: Option<A>) {
-  m {
-    after                                                 // error: after is on Option<Cursor> and Option<Range>, and this record is an Option<A>
-  }
+field<A> Option<A>.F {
+  after                                                   // error: after is on Option<Cursor> and Option<Range>, and this record is an Option<A>
 }
 ```
 

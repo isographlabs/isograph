@@ -63,7 +63,6 @@ A wrong argument does not affect the resolution, so the nested selection set res
 Where the record type comes from:
 - the parent of the field whose selection set holds the selection, or the entity of an entrypoint
 - the record type that resolving the enclosing selection returned
-- the type of a variable that the selection set selects into (`ints { ... }` where `ints: Page<Number>`)
 
 ## 6. Match a parent against a record type
 
