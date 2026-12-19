@@ -324,7 +324,16 @@ field<T> Page<T>.count
 field Page<I32>.count                                 // Field `Page.count` is defined more than once.
 
 field Option<Cursor>.after
-field Option<Name>.after                              // Field `Option.after` is defined more than once.
+field Option<Name>.after                              // compiles: no record is both
+field<T> Option<T>.after                              // new error: `Option<T>.after` and `Option<Cursor>.after` can both match one record
+
+field<T> Option<Array<T>>.first
+field Option<String>.first                            // compiles: no record is both
+field Option<Array<I32>>.first                        // new error: `Option<Array<T>>.first` and `Option<Array<I32>>.first` can both match one record
+
+field<T> Result<T, T>.either
+field Result<I32, String>.either                      // compiles: I32 and String differ
+field Result<I32, I32>.either                         // new error: `Result<T, T>.either` and `Result<I32, I32>.either` can both match one record
 
 field<T> T.id
 field User.id                                         // new error: `field<T> T.id` declares `id` on every type
@@ -362,7 +371,7 @@ field Root.Gallery(n: U8, size: Size, after: Option<Cursor>, ints: Page<I32>, na
     id                                                  // fits: `field<T> T.id` with T = Page<I32>
   }
   after {
-    after                                               // fits: `after` is an `Option<Cursor>`
+    after                                               // fits: `after` is an `Option<Cursor>`, which matches `Option<Cursor>.after` and not `Option<Name>.after`
   }
 }
 ```
