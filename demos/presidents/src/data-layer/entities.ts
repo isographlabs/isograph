@@ -15,5 +15,3 @@ export const President = iso(`entity President`)<{
  * String, such as `uppercase`, is not a field on a name.
  */
 export const Name = iso(`entity Name`)<string>();
-
-export const Int = iso(`entity Int`)<number>();

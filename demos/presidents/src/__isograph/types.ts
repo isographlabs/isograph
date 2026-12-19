@@ -1,12 +1,10 @@
 import type { nominal } from '@isograph/runtime';
 import type {
-  Int as Int__entity,
   Name as Name__entity,
   President as President__entity,
   Root as Root__entity,
 } from '../data-layer/entities';
 
-export type Int = typeof Int__entity;
 export type Name = typeof Name__entity;
 export type Never = {
   readonly kind: 'Never';
