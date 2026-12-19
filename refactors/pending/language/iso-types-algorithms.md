@@ -1,6 +1,6 @@
 # Iso type algorithms
 
-The algorithms of the iso type design, at a high level. The design and the crates are [iso-types.md](iso-types.md), and the cases are [iso-types-examples.md](iso-types-examples.md). Nothing here infers a type: every type that a check uses is written somewhere in the source, and a selection's parent type parameters come from matching, which reads the record's written type.
+The algorithms of the iso type design, at a high level. The design and the crates are [iso-types.md](iso-types.md), and the cases are [iso-types-examples.md](iso-types-examples.md). Nothing here infers a type: every type that a check uses is written somewhere in the source, a selection's parent type parameters come from matching, which reads the record's written type, and a value that leaves its type arguments out takes those of the expected type, which is written where the value appears.
 
 ## 1. Parse
 
@@ -78,8 +78,10 @@ Input: a value, an expected type, and the scope. Output: errors with paths of st
 
 - A variable: look it up in the scope. It fits when its type equals the expected type (step 8).
 - A string, `true` or `false`, or a number: its type is `String`, `Boolean` or `Number`, and it fits when that equals the expected type. A number against `Number` then reads the text as JavaScript's `Number()` does: a float must be finite, and an integer must equal its `Number` exactly.
-- A list without a written type: the error that `Array` takes one type argument.
-- A list or a constructed value with a written type: resolve the written type in the scope (step 2) and compare it with the expected type. Then check the payload against the resolved type:
+- A list without its type's name: an error, because a list is written `Array[1, 2]`.
+- A list or a constructed value that writes all of its type arguments: resolve the written type in the scope (step 2) and compare it with the expected type. A written type with some but not all of the arguments fails to resolve with an argument-count error.
+- A list or a constructed value that leaves its type arguments out (always the case for a type that takes none): its type name must be the expected type's name, the name of an entity, a built-in type or a type parameter without its arguments. The value's type is then the expected type, arguments included. Nothing is solved: the expected type passes down. A name that is not the expected type's name is a name-mismatch error when it names a type, and an unknown-name error otherwise.
+- Then check the payload against that type:
   - `Array<T>` and a list: check each item against `T`.
   - A wrapper struct and a wrapped payload: check the payload against the declared type with the entity's type arguments substituted.
   - A record struct and record entries: a repeated key, a key the struct does not declare, and a declared key that is not written are errors, and each other entry is checked against its declared type with the type arguments substituted.
