@@ -11,11 +11,11 @@ use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, ENTRYPOINT, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EXECUTION_PLAN_FILE,
-    ITEM_CLEANUP_PAIR, OUTPUT_TYPE, PARAM_TYPE, PARAMETERS_TYPE, RESOLVER, RUNTIME, RecordPlanFile,
-    artifact_module, constructed_field_name, entity_alias, entrypoint_import_name,
-    output_type_name, param_type_name, parameters_type_name, record_plan_alias,
-    record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
+    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
+    entity_alias, entrypoint_artifact_module, entrypoint_import_name, output_type_name,
+    param_type_name, parameters_type_name, record_plan_alias, record_plan_module_path,
+    resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -317,8 +317,11 @@ fn imported_binding<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let artifact = |key: SelectableKey, stem: &str| {
-        relative_module(importer, artifact_module(key, stem).as_str())
+    let artifact = |key: SelectableKey, artifact: FieldArtifact| {
+        relative_module(importer, artifact_module(key, artifact).as_str())
+    };
+    let entrypoint_artifact = |key: SelectableKey, artifact: EntrypointArtifact| {
+        relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
     };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
         from,
@@ -367,28 +370,28 @@ where
             )
         }
         ImportedName::OutputType(key) => named_type(
-            artifact(key, OUTPUT_TYPE),
+            artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::plain(output_type_name(key)?),
         ),
         ImportedName::ConstructedField(key) => named_type(
-            artifact(key, OUTPUT_TYPE),
+            artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::plain(constructed_field_name(key)?),
         ),
         ImportedName::ParamType(key) => named_type(
-            artifact(key, PARAM_TYPE),
+            artifact(key, FieldArtifact::ParamType),
             ImportSpecifier::plain(param_type_name(key)?),
         ),
         ImportedName::ParametersType(key) => named_type(
-            artifact(key, PARAMETERS_TYPE),
+            artifact(key, FieldArtifact::ParametersType),
             ImportSpecifier::plain(parameters_type_name(key)?),
         ),
         ImportedName::ExecutionPlan(key) => ImportedBinding {
-            from: artifact(key, EXECUTION_PLAN_FILE),
+            from: entrypoint_artifact(key, EntrypointArtifact::ExecutionPlan),
             kind: ImportKind::Value,
             binding: Binding::Default(Identifier::try_from(EXECUTION_PLAN)?),
         },
         ImportedName::Entrypoint(key) => ImportedBinding {
-            from: artifact(key, ENTRYPOINT),
+            from: entrypoint_artifact(key, EntrypointArtifact::Entrypoint),
             kind: ImportKind::Type,
             binding: Binding::Default(entrypoint_import_name(key)?),
         },

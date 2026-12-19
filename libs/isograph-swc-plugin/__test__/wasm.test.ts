@@ -37,7 +37,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/fields/HomeRoute/entrypoint.ts";',
+        'import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
         'export const a = _Query__HomeRoute;',
         '',
       ].join('\n'),
@@ -81,7 +81,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _Query__HomeRoute from "../../__isograph/Query/fields/HomeRoute/entrypoint.ts";',
+        'import _Query__HomeRoute from "../../__isograph/Query/entrypoints/HomeRoute/entrypoint.ts";',
         'export const a = _Query__HomeRoute(record);',
         '',
       ].join('\n'),

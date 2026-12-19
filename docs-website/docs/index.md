@@ -56,7 +56,7 @@ So, if the compiler encounters ``iso(`entrypoint Query.UserList `);``, it would 
 For example, the data might be fetched during render as follows:
 
 ```js
-const UserListPageEntrypoint = require('@iso/Query/fields/UserList/entrypoint');
+const UserListPageEntrypoint = require('@iso/Query/entrypoints/UserList/entrypoint');
 
 function UserListPageRoute() {
   const queryVariables = {};

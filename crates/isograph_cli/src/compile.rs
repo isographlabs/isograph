@@ -499,8 +499,8 @@ mod generation_tests {
     const BROKEN: &str = "iso(`entrypoint`)";
 
     const ARTIFACT_FILES: [&str; 8] = [
-        "Query/fields/HomeRoute/entrypoint.ts",
-        "Query/fields/HomeRoute/execution_plan.ts",
+        "Query/entrypoints/HomeRoute/entrypoint.ts",
+        "Query/entrypoints/HomeRoute/execution_plan.ts",
         "Query/fields/HomeRoute/output_type.ts",
         "Query/fields/HomeRoute/param_type.ts",
         "Query/fields/id/output_type.ts",
@@ -788,8 +788,8 @@ mod generation_tests {
         assert_eq!(
             deleted_paths(changes.reference()),
             [
-                "Query/fields/HomeRoute/entrypoint.ts",
-                "Query/fields/HomeRoute/execution_plan.ts"
+                "Query/entrypoints/HomeRoute/entrypoint.ts",
+                "Query/entrypoints/HomeRoute/execution_plan.ts"
             ]
         );
         assert!(written_paths(changes.reference()).contains(&"iso.ts"));
@@ -861,15 +861,15 @@ mod generation_tests {
         let written = written_paths(changes.reference());
         for path in [
             "iso.ts",
-            "Root/fields/GalleryPage/execution_plan.ts",
-            "Root/fields/GalleryPage/entrypoint.ts",
+            "Root/entrypoints/GalleryPage/execution_plan.ts",
+            "Root/entrypoints/GalleryPage/entrypoint.ts",
             "Root/fields/GalleryPage/parameters_type.ts",
-            "Root/fields/LineagePage/entrypoint.ts",
+            "Root/entrypoints/LineagePage/entrypoint.ts",
             "Root/fields/president/parameters_type.ts",
             "Root/fields/predecessor/parameters_type.ts",
             "Root/fields/successor/parameters_type.ts",
             "Root/fields/Stepper/parameters_type.ts",
-            "Root/fields/MountRushmorePage/entrypoint.ts",
+            "Root/entrypoints/MountRushmorePage/entrypoint.ts",
         ] {
             assert!(written.contains(&path), "{path}");
         }

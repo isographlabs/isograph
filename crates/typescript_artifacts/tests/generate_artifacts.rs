@@ -171,9 +171,11 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
             iso(`entrypoint Query.user`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/user/entrypoint.ts");
+    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/user/entrypoint.ts");
     assert!(
-        entrypoint.contains("import type { Query__user__constructed_field } from './output_type';"),
+        entrypoint.contains(
+            "import type { Query__user__constructed_field } from '../../../Query/fields/user/output_type';"
+        ),
         "{entrypoint}"
     );
     assert!(
@@ -182,11 +184,14 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
         ),
         "{entrypoint}"
     );
-    let plan = text_at(artifacts.as_slice(), "Query/fields/user/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/user/execution_plan.ts",
+    );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
 
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let page = text_at(artifacts.as_slice(), "Query/fields/Page/entrypoint.ts");
+    let page = text_at(artifacts.as_slice(), "Query/entrypoints/Page/entrypoint.ts");
     assert!(
         without_whitespace(page).contains("asItemCleanupPair<Query__Page__output_type>;"),
         "{page}"
@@ -210,7 +215,10 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 #[test]
 fn target_and_disposability_decide_the_step_kind() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Page/execution_plan.ts",
+    );
     for kind in [
         "'ConstructOpaqueField'",
         "'ConstructDisposableOpaqueField'",
@@ -278,7 +286,10 @@ fn an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts() {
 #[test]
 fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Page/execution_plan.ts",
+    );
     assert!(plan.contains("selectedWithoutSelectionSet: true"), "{plan}");
     assert!(plan.contains("nested: null"), "{plan}");
     assert!(!plan.contains("selectionSets"), "{plan}");
@@ -294,7 +305,10 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             iso(`entrypoint Query.Page`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Page/execution_plan.ts",
+    );
     for expected in [
         "selectedWithoutSelectionSet: true",
         "nested: User__record_plan__",
@@ -333,8 +347,8 @@ fn two_entrypoints_that_select_the_same_selection_set_share_one_record_plan_file
         record_plans[0].trim_end_matches(".ts")
     );
     for entrypoint in [
-        "Query/fields/A/execution_plan.ts",
-        "Query/fields/B/execution_plan.ts",
+        "Query/entrypoints/A/execution_plan.ts",
+        "Query/entrypoints/B/execution_plan.ts",
     ] {
         let plan = text_at(artifacts.as_slice(), entrypoint);
         assert!(plan.contains(import.as_str()), "{import}\n{plan}");
@@ -379,7 +393,10 @@ fn a_program_without_a_nested_selection_set_has_no_record_plan_file() {
 #[test]
 fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/Page/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Page/execution_plan.ts",
+    );
     assert!(!plan.contains("//"), "{plan}");
 }
 
@@ -393,7 +410,10 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
             iso(`entrypoint Query.Only`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/Only/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/Only/execution_plan.ts",
+    );
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
         plan.contains("import type { ExecutionPlan } from '@isograph/runtime';"),
@@ -413,7 +433,10 @@ fn specifiers_keep_byte_order_by_local_name() {
             iso(`entrypoint User.Page`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "User/fields/Page/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "User/entrypoints/Page/execution_plan.ts",
+    );
     assert!(
         position(plan, "bestFriendId as User__bestFriendId__resolver")
             < position(plan, "bestFriend as User__bestFriend__resolver"),
@@ -447,7 +470,10 @@ fn kind_is_the_first_property_of_a_step() {
             iso(`entrypoint Query.a`);
         ",
     )]);
-    let plan = text_at(artifacts.as_slice(), "Query/fields/a/execution_plan.ts");
+    let plan = text_at(
+        artifacts.as_slice(),
+        "Query/entrypoints/a/execution_plan.ts",
+    );
     assert!(
         without_whitespace(plan).contains("[{kind:'ConstructOpaqueField',"),
         "{plan}"
@@ -517,7 +543,7 @@ fn an_entrypoint_passes_an_empty_list_of_variables() {
             iso(`entrypoint Query.a`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/a/entrypoint.ts");
+    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/a/entrypoint.ts");
     assert!(
         without_whitespace(entrypoint).contains("executeEntrypoint(executionPlan(),[],record)"),
         "{entrypoint}"
@@ -593,7 +619,7 @@ fn plan_of_page(page: &str) -> String {
     let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
     without_whitespace(text_at(
         artifacts.as_slice(),
-        "Query/fields/Page/execution_plan.ts",
+        "Query/entrypoints/Page/execution_plan.ts",
     ))
 }
 
@@ -636,7 +662,7 @@ fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
             iso(`entrypoint Query.a`);
         ",
     )]);
-    let entrypoint = text_at(artifacts.as_slice(), "Query/fields/a/entrypoint.ts");
+    let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/a/entrypoint.ts");
     assert!(
         without_whitespace(entrypoint).contains(
             "(record:typeofQuery__entity,...parameters:Query__a__parameters)=>executeEntrypoint(executionPlan(),parameters,record)"

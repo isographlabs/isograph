@@ -12,7 +12,7 @@ use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
     TypedName,
 };
-use crate::names::{ENTRYPOINT, artifact_path};
+use crate::names::{EntrypointArtifact, entrypoint_artifact_path};
 use crate::param_type::type_without_selection_set;
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -36,8 +36,8 @@ where
     )?)
 }
 
-/// The module `<E>/fields/<f>/entrypoint.ts` default-exports a function that
-/// runs the entrypoint's plan on the record that it receives, with the
+/// The module `<E>/entrypoints/<f>/entrypoint.ts` default-exports a function
+/// that runs the entrypoint's plan on the record that it receives, with the
 /// arguments of the entrypoint's field that it receives after the record.
 /// That function returns the value of the entrypoint's field, typed as a
 /// selection of that field without a selection set.
@@ -109,7 +109,10 @@ where
         .boxed(),
     ))
     .wrap_vec();
-    let path = ArtifactPath::try_from(artifact_path(entrypoint, ENTRYPOINT))?;
+    let path = ArtifactPath::try_from(entrypoint_artifact_path(
+        entrypoint,
+        EntrypointArtifact::Entrypoint,
+    ))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

@@ -13,7 +13,7 @@ use crate::module::{
     TypeScriptType,
 };
 use crate::names::{
-    CONSTRUCTED_FIELD, OUTPUT_TYPE, artifact_path, constructed_field_name, output_type_name,
+    CONSTRUCTED_FIELD, FieldArtifact, artifact_path, constructed_field_name, output_type_name,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -67,7 +67,7 @@ where
             }),
         ],
     };
-    let path = ArtifactPath::try_from(artifact_path(field, OUTPUT_TYPE))?;
+    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::OutputType))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

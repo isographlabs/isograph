@@ -315,7 +315,7 @@ impl EntrypointLiteral {
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let mut file_to_artifact = PathBuf::from(format!(
-            "{}/{}/fields/{}/entrypoint.ts",
+            "{}/{}/entrypoints/{}/entrypoint.ts",
             file_to_artifact_dir.display(),
             self.field_type,
             self.field_name,
