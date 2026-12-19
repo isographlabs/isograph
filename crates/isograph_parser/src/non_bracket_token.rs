@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::IsographLangTokenKind;
 
-/// `IsographLangTokenKind` without the six bracket tokens.
+/// `IsographLangTokenKind` without the eight bracket tokens.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum NonBracketTokenKind {
     Error,
@@ -30,6 +30,8 @@ pub enum BracketKind {
     Parenthesis,
     Brace,
     Bracket,
+    /// `<` and `>`. `>>` is two closing brackets.
+    Angle,
 }
 
 impl BracketKind {
@@ -38,6 +40,7 @@ impl BracketKind {
             BracketKind::Parenthesis => "'('",
             BracketKind::Brace => "'{'",
             BracketKind::Bracket => "'['",
+            BracketKind::Angle => "'<'",
         }
     }
 
@@ -46,6 +49,7 @@ impl BracketKind {
             BracketKind::Parenthesis => "')'",
             BracketKind::Brace => "'}'",
             BracketKind::Bracket => "']'",
+            BracketKind::Angle => "'>'",
         }
     }
 }
@@ -82,6 +86,12 @@ impl From<IsographLangTokenKind> for SplitToken {
             }
             IsographLangTokenKind::CloseBracket => {
                 SplitToken::Bracket(BracketToken::Close(BracketKind::Bracket))
+            }
+            IsographLangTokenKind::LessThan => {
+                SplitToken::Bracket(BracketToken::Open(BracketKind::Angle))
+            }
+            IsographLangTokenKind::GreaterThan => {
+                SplitToken::Bracket(BracketToken::Close(BracketKind::Angle))
             }
             IsographLangTokenKind::Error => SplitToken::NonBracket(NonBracketTokenKind::Error),
             IsographLangTokenKind::ErrorUnterminatedString => {
@@ -180,7 +190,7 @@ mod tests {
     use crate::IsographLangTokenKind;
 
     #[test]
-    fn the_six_brackets_split_as_brackets() {
+    fn the_eight_brackets_split_as_brackets() {
         for (kind, expected) in [
             (
                 IsographLangTokenKind::OpenParenthesis,
@@ -205,6 +215,14 @@ mod tests {
             (
                 IsographLangTokenKind::CloseBracket,
                 BracketToken::Close(BracketKind::Bracket),
+            ),
+            (
+                IsographLangTokenKind::LessThan,
+                BracketToken::Open(BracketKind::Angle),
+            ),
+            (
+                IsographLangTokenKind::GreaterThan,
+                BracketToken::Close(BracketKind::Angle),
             ),
         ] {
             assert_eq!(SplitToken::from(kind), SplitToken::Bracket(expected));
