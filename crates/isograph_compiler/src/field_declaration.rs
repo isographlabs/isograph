@@ -2,7 +2,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, NumberLiteralText,
     RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
     VariableName,
 };
@@ -85,7 +85,8 @@ pub struct ReaderSelection<TVariable> {
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
     String(StringLiteralValue),
-    Integer(i64),
+    /// The text of the integer with its sign, `-0`, `42`.
+    Integer(NumberLiteralText),
     Boolean(Boolean),
     Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
     List(Vec<ArgumentValue<TVariable>>),
@@ -442,7 +443,7 @@ mod tests {
                     "user".intern().to(),
                     ReaderSelection {
                         name: "user".intern().to(),
-                        arguments: ArgumentValue::Integer(1).wrap_vec(),
+                        arguments: ArgumentValue::Integer("1".intern().to()).wrap_vec(),
                         selection_set: None,
                     },
                 ),
@@ -488,7 +489,7 @@ mod tests {
                     "a".intern().to(),
                     ArgumentValue::Variable("after".intern().to())
                 ),
-                ("b".intern().to(), ArgumentValue::Integer(2)),
+                ("b".intern().to(), ArgumentValue::Integer("2".intern().to())),
             ]))
             .wrap_vec()
             .wrap_ok()

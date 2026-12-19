@@ -316,7 +316,7 @@ fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
             out.push_str(string.lookup());
             out.push('"');
         }
-        ArgumentValue::Integer(integer) => out.push_str(integer.to_string().as_str()),
+        ArgumentValue::Integer(integer) => out.push_str(integer.lookup()),
         ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
         ArgumentValue::Object(entries) => {

@@ -1908,8 +1908,14 @@ mod tests {
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
-                (key("Query", "user"), ArgumentValue::Integer(1).wrap_vec()),
-                (key("Query", "user"), ArgumentValue::Integer(2).wrap_vec()),
+                (
+                    key("Query", "user"),
+                    ArgumentValue::Integer("1".intern().to()).wrap_vec()
+                ),
+                (
+                    key("Query", "user"),
+                    ArgumentValue::Integer("2".intern().to()).wrap_vec()
+                ),
                 (key("Query", "Page"), vec![]),
             ]
         );
@@ -1924,9 +1930,18 @@ mod tests {
         assert_eq!(
             fields_and_arguments(plan.reference()),
             vec![
-                (key("Query", "leaf"), ArgumentValue::Integer(7).wrap_vec()),
-                (key("Query", "Inner"), ArgumentValue::Integer(7).wrap_vec()),
-                (key("Query", "Outer"), ArgumentValue::Integer(7).wrap_vec()),
+                (
+                    key("Query", "leaf"),
+                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                ),
+                (
+                    key("Query", "Inner"),
+                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                ),
+                (
+                    key("Query", "Outer"),
+                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                ),
                 (key("Query", "Page"), vec![]),
             ]
         );

@@ -1,3 +1,5 @@
+use std::fmt;
+
 use common_lang_types::{
     DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
     IsographDirectiveName,
@@ -12,9 +14,10 @@ use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::{MapDeserializer, SeqDeserializer};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
-use span::WithSpan;
+use span::{Span, WithSpan};
 
 use crate::field_declaration::field_declaration_diagnostic;
+use crate::validation::ValidationError;
 use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -48,6 +51,16 @@ pub enum DirectiveSetError {
     UnparsedArgument(UnparsedDirectiveArgumentError),
     #[error("{0}")]
     Deserialization(DeserializationError),
+    /// The span of the integer in its literal.
+    #[from(skip)]
+    #[error("{}", ValidationError::IntegerDoesNotFitI64)]
+    IntegerDoesNotFitI64(Span),
+}
+
+impl Error for DirectiveSetError {
+    fn custom<T: fmt::Display>(message: T) -> Self {
+        DirectiveSetError::Deserialization(DeserializationError::custom(message))
+    }
 }
 
 pub fn directive_set<'de, T: Deserialize<'de>>(
@@ -94,12 +107,11 @@ fn from_directives<'de, T: Deserialize<'de>>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     T::deserialize(MapDeserializer::new(directives.into_iter()))
-        .map_err(DirectiveSetError::Deserialization)
 }
 
 struct DirectiveDeserializer<'de>(Vec<&'de WithSpan<Argument>>);
 
-impl<'de> IntoDeserializer<'de, DeserializationError> for DirectiveDeserializer<'de> {
+impl<'de> IntoDeserializer<'de, DirectiveSetError> for DirectiveDeserializer<'de> {
     type Deserializer = Self;
 
     fn into_deserializer(self) -> Self {
@@ -108,16 +120,13 @@ impl<'de> IntoDeserializer<'de, DeserializationError> for DirectiveDeserializer<
 }
 
 impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
-    type Error = DeserializationError;
+    type Error = DirectiveSetError;
 
-    fn deserialize_any<V: Visitor<'de>>(
-        self,
-        visitor: V,
-    ) -> Result<V::Value, DeserializationError> {
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DirectiveSetError> {
         SeqDeserializer::new(
             self.0
                 .into_iter()
-                .map(|argument| ValueDeserializer(argument.item.0.item.reference())),
+                .map(|argument| ValueDeserializer(argument.item.0.reference())),
         )
         .deserialize_any(visitor)
     }
@@ -125,7 +134,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
     fn deserialize_option<V: Visitor<'de>>(
         self,
         visitor: V,
-    ) -> Result<V::Value, DeserializationError> {
+    ) -> Result<V::Value, DirectiveSetError> {
         visitor.visit_some(self)
     }
 
@@ -136,9 +145,9 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
     }
 }
 
-struct ValueDeserializer<'de>(&'de NonConstantValue);
+struct ValueDeserializer<'de>(&'de WithSpan<NonConstantValue>);
 
-impl<'de> IntoDeserializer<'de, DeserializationError> for ValueDeserializer<'de> {
+impl<'de> IntoDeserializer<'de, DirectiveSetError> for ValueDeserializer<'de> {
     type Deserializer = Self;
 
     fn into_deserializer(self) -> Self {
@@ -147,28 +156,30 @@ impl<'de> IntoDeserializer<'de, DeserializationError> for ValueDeserializer<'de>
 }
 
 impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
-    type Error = DeserializationError;
+    type Error = DirectiveSetError;
 
-    fn deserialize_any<V: Visitor<'de>>(
-        self,
-        visitor: V,
-    ) -> Result<V::Value, DeserializationError> {
-        match self.0 {
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DirectiveSetError> {
+        match self.0.item.reference() {
             NonConstantValue::String(value) => visitor.visit_borrowed_str(value.0.lookup()),
-            NonConstantValue::Integer(value) => visitor.visit_i64(value.0),
+            NonConstantValue::Integer(value) => visitor.visit_i64(
+                value
+                    .0
+                    .lookup()
+                    .parse()
+                    .map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
+            ),
             NonConstantValue::Boolean(value) => visitor.visit_bool(match value.0 {
                 Boolean::True => true,
                 Boolean::False => false,
             }),
             NonConstantValue::Variable(_) => {
-                DeserializationError::custom("A directive argument cannot be a variable.")
-                    .wrap_err()
+                DirectiveSetError::custom("A directive argument cannot be a variable.").wrap_err()
             }
             NonConstantValue::Object(_) => {
-                DeserializationError::custom("A directive argument cannot be an object.").wrap_err()
+                DirectiveSetError::custom("A directive argument cannot be an object.").wrap_err()
             }
             NonConstantValue::List(_) => {
-                DeserializationError::custom("A directive argument cannot be a list.").wrap_err()
+                DirectiveSetError::custom("A directive argument cannot be a list.").wrap_err()
             }
         }
     }
@@ -176,7 +187,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     fn deserialize_option<V: Visitor<'de>>(
         self,
         visitor: V,
-    ) -> Result<V::Value, DeserializationError> {
+    ) -> Result<V::Value, DirectiveSetError> {
         visitor.visit_some(self)
     }
 

@@ -615,6 +615,40 @@ mod validation_tests {
     }
 
     #[test]
+    fn an_integer_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
+        let errors = errors_in(
+            "iso(`field Owner.x { displayName(99999999999999999999) }`)",
+            &[],
+        )
+        .into_iter()
+        .filter(|(error, _)| matches!(error, ValidationError::IntegerDoesNotFitI64))
+        .collect::<Vec<_>>();
+        assert_eq!(
+            errors,
+            (
+                ValidationError::IntegerDoesNotFitI64,
+                "99999999999999999999".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_integer_in_a_directive_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
+        assert_eq!(
+            errors_in(
+                "iso(`field Owner.x @disposable(99999999999999999999)`)",
+                &[]
+            ),
+            (
+                ValidationError::IntegerDoesNotFitI64,
+                "99999999999999999999".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_selection_set_under_a_field_without_a_target_is_an_error_on_the_set() {
         assert_eq!(
             errors_in("iso(`field Owner.x { displayName { id } }`)", &[]),

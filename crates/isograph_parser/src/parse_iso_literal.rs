@@ -1558,7 +1558,7 @@ mod tests {
 
     #[test]
     fn a_directive_with_an_argument_error_reports_the_argument_error() {
-        let text = "field Query.Foo { bar @loadable(99999999999999999999) }";
+        let text = "field Query.Foo { bar @loadable(x zz) }";
         let (_, errors) = parsed(
             text,
             &[
@@ -1580,16 +1580,23 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Integer, "99999999999999999999"),
+                (
+                    IsographSemanticToken::Variable(DeclarationOrReference::Reference),
+                    "x",
+                ),
+                (IsographSemanticToken::Content, "zz"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
         assert_eq!(
             errors,
-            AstError::IntegerDoesNotFitI64
-                .with_span(span_of(text, "99999999999999999999"))
-                .wrap_vec()
+            AstError::expected(
+                Expectation::Separator(BracketKind::Parenthesis),
+                Found::Token(NonBracketTokenKind::Identifier),
+            )
+            .with_span(span_of(text, "zz"))
+            .wrap_vec()
         );
     }
 

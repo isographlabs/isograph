@@ -43,6 +43,8 @@ pub enum ValidationError {
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
+    #[error("This integer does not fit in a 64-bit signed integer.")]
+    IntegerDoesNotFitI64,
     #[error("Naming variables `true` or `false` is not allowed.")]
     LiteralArgumentName,
     #[error("{0}")]
@@ -206,6 +208,9 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
         Ok(_) | Err(DirectiveSetError::UnparsedArgument(_)) => None,
         Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
             .with_span(list.location)
+            .wrap_some(),
+        Err(DirectiveSetError::IntegerDoesNotFitI64(span)) => ValidationError::IntegerDoesNotFitI64
+            .with_span(span)
             .wrap_some(),
     }
 }
@@ -520,7 +525,8 @@ fn argument_value_errors(
     errors
 }
 
-/// Reports each object in `value` that has two entries of one key.
+/// Reports each object in `value` that has two entries of one key, and each
+/// integer that does not fit in an `i64`.
 fn untyped_value_errors(
     value: &WithSpan<NonConstantValue>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
@@ -528,8 +534,12 @@ fn untyped_value_errors(
     match value.item.reference() {
         NonConstantValue::Variable(_)
         | NonConstantValue::String(_)
-        | NonConstantValue::Integer(_)
         | NonConstantValue::Boolean(_) => {}
+        NonConstantValue::Integer(integer) => {
+            if integer.0.lookup().parse::<i64>().is_err() {
+                report(ValidationError::IntegerDoesNotFitI64.with_span(value.location));
+            }
+        }
         NonConstantValue::Object(object) => {
             let mut seen = BTreeSet::new();
             items_that_parsed(object.0.reference()).for_each(|entry| {

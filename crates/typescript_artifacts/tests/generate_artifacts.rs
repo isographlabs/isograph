@@ -620,6 +620,12 @@ fn a_negative_integer_argument_is_printed_with_its_sign() {
 }
 
 #[test]
+fn negative_zero_is_printed_as_negative_zero() {
+    let plan = plan_of_page("field Query.Page { a(-0) }");
+    assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");
+}
+
+#[test]
 fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
     let artifacts = generated(&[(
         HOME_PAGE,

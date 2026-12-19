@@ -163,7 +163,7 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
             text.extend(string.lookup().escape_debug());
             text.push('"');
         }
-        ArgumentValue::Integer(integer) => text.push_str(integer.to_string().as_str()),
+        ArgumentValue::Integer(integer) => text.push_str(integer.lookup()),
         ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
         ArgumentValue::Object(entries) => {
