@@ -216,7 +216,6 @@ field Root.Nothing()                                      // no parameters
 field Size.label                                          // on an enum
 field Cursor.decode                                       // on a struct
 field Clock.now                                           // on an opaque entity
-field String.uppercase                                    // on a built-in type
 field<T> Page<T>.contains(item: T)                        // on every Page
 field Page<Number>.sum                                    // only on Page<Number>
 field<T> Array<T>.length                                  // on every Array
