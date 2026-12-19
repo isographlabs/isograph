@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use common_lang_types::{
     DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
@@ -12,7 +12,7 @@ use isograph_parser::{
     items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_if_unique};
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{WithSpan, WithSpanPostfix};
 
@@ -281,9 +281,9 @@ fn duplicate_argument_definition_errors<'a>(
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .scan(BTreeMap::new(), move |seen, variable| {
+        .scan(BTreeSet::new(), move |seen, variable| {
             let name = variable.item.name.reference();
-            insert_if_unique(seen, name.item.0, name.location)
+            insert_into_set_if_unique(seen, name.item.0)
                 .err()
                 .map(|DuplicateKey(variable)| {
                     ValidationError::DuplicateArgumentDefinition(DuplicateArgumentDefinition {
@@ -364,13 +364,13 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
-        .scan(BTreeMap::new(), |seen, selection| {
+        .scan(BTreeSet::new(), |seen, selection| {
             let name = selection
                 .item
                 .reader_alias
                 .as_ref()
                 .unwrap_or(selection.item.name.reference());
-            insert_if_unique(seen, name.item.0, name.location)
+            insert_into_set_if_unique(seen, name.item.0)
                 .err()
                 .map(|DuplicateKey(response_name)| {
                     ValidationError::DuplicateResponseName(DuplicateResponseName(response_name))
@@ -523,12 +523,10 @@ fn untyped_value_errors(
         | NonConstantValue::Boolean(_)
         | NonConstantValue::Null(_) => {}
         NonConstantValue::Object(object) => {
-            let mut seen = BTreeMap::new();
+            let mut seen = BTreeSet::new();
             items_that_parsed(object.0.reference()).for_each(|entry| {
                 let name = entry.item.name.reference();
-                if let Err(DuplicateKey(key)) =
-                    insert_if_unique(&mut seen, name.item.0, name.location)
-                {
+                if let Err(DuplicateKey(key)) = insert_into_set_if_unique(&mut seen, name.item.0) {
                     report(ValidationError::DuplicateObjectKey(key).with_span(name.location));
                 }
                 untyped_value_errors(entry.item.value.reference(), report);

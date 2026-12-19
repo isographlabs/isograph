@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use std::collections::btree_map::{Entry, VacantEntry};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Postfix;
 
@@ -18,33 +18,25 @@ pub fn vacant_entry_if_unique<K: Ord + Clone, V>(
     }
 }
 
-/// Inserts `value` under `key` when `map` does not hold `key`. A key that the
-/// map holds keeps its value.
-pub fn insert_if_unique<K: Ord + Clone, V>(
-    map: &mut BTreeMap<K, V>,
+/// Inserts `key` into `set` when `set` does not hold `key`.
+pub fn insert_into_set_if_unique<K: Ord>(
+    set: &mut BTreeSet<K>,
     key: K,
-    value: V,
-) -> Result<&mut V, DuplicateKey<K>> {
-    vacant_entry_if_unique(map, key).map(|entry| entry.insert(value))
+) -> Result<(), DuplicateKey<K>> {
+    if set.contains(key.reference()) {
+        DuplicateKey(key).wrap_err()
+    } else {
+        set.insert(key);
+        ().wrap_ok()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{DuplicateKey, insert_if_unique, vacant_entry_if_unique};
+    use super::{DuplicateKey, insert_into_set_if_unique, vacant_entry_if_unique};
     use crate::Postfix;
-
-    #[test]
-    fn a_second_insert_of_a_key_is_an_error_and_keeps_the_first_value() {
-        let mut map = BTreeMap::new();
-        assert_eq!(insert_if_unique(&mut map, 1, 'a'), (&mut 'a').wrap_ok());
-        assert_eq!(
-            insert_if_unique(&mut map, 1, 'b'),
-            DuplicateKey(1).wrap_err()
-        );
-        assert_eq!(map, BTreeMap::from([(1, 'a')]));
-    }
 
     #[test]
     fn a_held_key_has_no_vacant_entry_and_a_new_key_has_one() {
@@ -58,5 +50,16 @@ mod tests {
             2.wrap_ok()
         );
         assert_eq!(map, BTreeMap::from([(1, 'a')]));
+    }
+
+    #[test]
+    fn a_second_insert_of_a_key_into_a_set_is_an_error() {
+        let mut set = BTreeSet::new();
+        assert_eq!(insert_into_set_if_unique(&mut set, 1), ().wrap_ok());
+        assert_eq!(
+            insert_into_set_if_unique(&mut set, 1),
+            DuplicateKey(1).wrap_err()
+        );
+        assert_eq!(set, BTreeSet::from([1]));
     }
 }

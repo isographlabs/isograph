@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
@@ -10,7 +10,7 @@ use isograph_parser::{
     SelectionSet, every_item,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_if_unique, vacant_entry_if_unique};
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 
 use crate::schema::{
     DefinitionsError, DuplicateSelectableError, LiteralContextOf, source_iso_literal_items,
@@ -158,8 +158,8 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         .collect::<Vec<_>>();
     definitions
         .iter()
-        .try_fold(BTreeMap::new(), |mut seen, definition| {
-            insert_if_unique(&mut seen, definition.name, ()).map_err(
+        .try_fold(BTreeSet::new(), |mut seen, definition| {
+            insert_into_set_if_unique(&mut seen, definition.name).map_err(
                 |DuplicateKey(variable)| {
                     Diagnostic::new(
                         DuplicateArgumentDefinition {

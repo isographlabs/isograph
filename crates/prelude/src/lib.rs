@@ -1,6 +1,6 @@
 mod insert_if_unique;
 
-pub use insert_if_unique::{DuplicateKey, insert_if_unique, vacant_entry_if_unique};
+pub use insert_if_unique::{DuplicateKey, insert_into_set_if_unique, vacant_entry_if_unique};
 
 pub trait Postfix
 where
