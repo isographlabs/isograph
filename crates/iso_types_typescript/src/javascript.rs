@@ -1,8 +1,12 @@
 use std::fmt::Display;
 
-use iso_types::{BooleanLiteral, Declarations, StringLiteral, Value, VariableName};
+use iso_types::{
+    BooleanLiteral, ConstructorPayload, Declarations, Entity, EntityValue, Payload, Shape,
+    StringLiteral, Value, VariableName,
+};
+use prelude::Postfix;
 
-use crate::typescript::joined;
+use crate::typescript::{WrapperForm, joined, wrapper_form};
 use crate::{Kind, TypeScriptMemberKey};
 
 /// A JavaScript value as data, with each variable left in place. Its
@@ -36,15 +40,92 @@ pub enum JavaScriptValue<V: Display> {
 /// object of its `kind` and its payload's `value`, a record is an object of
 /// its `kind` and its keys, a variant is an object of its `kind` and its
 /// payload's `value`, and a list is an array.
-#[expect(
-    unused_variables,
-    reason = "a later commit of the stack writes the body"
-)]
 pub fn javascript_value(
     declarations: &Declarations,
     value: &Value,
 ) -> JavaScriptValue<VariableName> {
-    todo!()
+    match value {
+        Value::Variable(name) => JavaScriptValue::Variable(name.clone()),
+        Value::String(literal) => JavaScriptValue::String(literal.clone()),
+        Value::Integer(literal) => JavaScriptValue::Number(literal.text().to_string()),
+        Value::Float(literal) => JavaScriptValue::Number(literal.text().to_string()),
+        Value::Boolean(literal) => JavaScriptValue::Boolean(literal.dereference()),
+        Value::List(list) => JavaScriptValue::Array(
+            list.items
+                .iter()
+                .map(|item| javascript_value(declarations, item))
+                .collect(),
+        ),
+        Value::Entity(entity) => entity_value(declarations, entity),
+        Value::Variant(variant) => JavaScriptValue::Object(
+            std::iter::once((
+                TypeScriptMemberKey::Kind,
+                JavaScriptValue::Kind(Kind {
+                    entity: variant.variant.entity.name.clone(),
+                    variant: variant.variant.variant.clone().wrap_some(),
+                }),
+            ))
+            .chain(variant.payload.iter().map(|payload| {
+                (
+                    TypeScriptMemberKey::Value,
+                    javascript_value(declarations, payload),
+                )
+            }))
+            .collect(),
+        ),
+    }
+}
+
+/// The JavaScript value of a wrapper or a record value, in the form that the
+/// declaration of its struct gives.
+fn entity_value(
+    declarations: &Declarations,
+    entity: &EntityValue,
+) -> JavaScriptValue<VariableName> {
+    let kind = (
+        TypeScriptMemberKey::Kind,
+        JavaScriptValue::Kind(Kind {
+            entity: entity.entity.name.clone(),
+            variant: None,
+        }),
+    );
+    let shape = declarations
+        .entity(entity.entity.name.reference())
+        .map(Entity::shape);
+    match (entity.payload.reference(), shape) {
+        (ConstructorPayload::Wrapped(payload), shape) => {
+            let form = match shape {
+                Some(Shape::Payload(Payload::Wrapper(payload_type))) => wrapper_form(payload_type),
+                _ => WrapperForm::KindAndValue,
+            };
+            match form {
+                WrapperForm::BrandedPrimitive => javascript_value(declarations, payload),
+                WrapperForm::KindAndValue => JavaScriptValue::Object(vec![
+                    kind,
+                    (
+                        TypeScriptMemberKey::Value,
+                        javascript_value(declarations, payload),
+                    ),
+                ]),
+            }
+        }
+        (ConstructorPayload::Record(entries), shape) => {
+            let mut entries = entries.iter().collect::<Vec<_>>();
+            if let Some(Shape::Payload(Payload::Record(keys))) = shape {
+                entries.sort_by_key(|entry| keys.get_index_of(entry.key.reference()));
+            }
+            JavaScriptValue::Object(
+                std::iter::once(kind)
+                    .chain(entries.into_iter().map(|entry| {
+                        (
+                            TypeScriptMemberKey::Named(entry.key.clone()),
+                            javascript_value(declarations, entry.value.reference()),
+                        )
+                    }))
+                    .collect(),
+            )
+        }
+    }
 }
 
 fn boolean_text(literal: BooleanLiteral) -> &'static str {

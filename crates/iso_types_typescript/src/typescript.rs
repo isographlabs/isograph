@@ -1,10 +1,11 @@
 use std::fmt::Display;
 
 use iso_types::{
-    Declarations, EntityName, Field, IsoType, RecordKey, TypeParameterName, VariableName,
-    VariantName,
+    Declarations, EntityName, Field, IsoType, Payload, RecordKey, Shape, TypeKind,
+    TypeParameterName, VariableName, VariantName,
 };
 use nonempty::NonEmpty;
+use prelude::Postfix;
 
 /// A TypeScript type. Each `Display` prints the type as TypeScript.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
@@ -117,34 +118,160 @@ pub struct TypeScriptTuple(pub Vec<(VariableName, TypeScriptType)>);
 /// The TypeScript type of a value of `type_`. A struct or an enum is the
 /// name of its alias with its type arguments, and an opaque entity is the
 /// type of its export.
-#[expect(
-    unused_variables,
-    reason = "a later commit of the stack writes the body"
-)]
 pub fn typescript_type(declarations: &Declarations, type_: &IsoType) -> TypeScriptType {
-    todo!()
+    match type_.kind() {
+        TypeKind::String => TypeScriptType::Keyword(TypeScriptKeyword::String),
+        TypeKind::Number => TypeScriptType::Keyword(TypeScriptKeyword::Number),
+        TypeKind::Boolean => TypeScriptType::Keyword(TypeScriptKeyword::Boolean),
+        TypeKind::Array(item) => {
+            TypeScriptType::ReadonlyArray(typescript_type(declarations, item).boxed())
+        }
+        TypeKind::Parameter(name) => TypeScriptType::Parameter(name.clone()),
+        TypeKind::Entity(entity) => {
+            let alias = TypeScriptAlias {
+                name: entity.name().clone(),
+                arguments: entity
+                    .arguments()
+                    .iter()
+                    .map(|argument| typescript_type(declarations, argument))
+                    .collect(),
+            };
+            match declarations
+                .entity(entity.name())
+                .map(|declared| declared.shape())
+            {
+                Some(Shape::Opaque) => TypeScriptType::EntityExport(alias),
+                Some(Shape::Payload(_) | Shape::Enum(_)) | None => TypeScriptType::Alias(alias),
+            }
+        }
+    }
 }
 
 /// The TypeScript alias of `entity`, `type Cursor = ...`. `None` when
 /// `declarations` holds no entity named `entity`.
-#[expect(
-    unused_variables,
-    reason = "a later commit of the stack writes the body"
-)]
 pub fn typescript_declaration(
     declarations: &Declarations,
     entity: &EntityName,
 ) -> Option<TypeScriptDeclaration> {
-    todo!()
+    let declared = declarations.entity(entity)?;
+    let type_parameters = declared.type_parameters();
+    let parameter_types = || {
+        type_parameters
+            .iter()
+            .cloned()
+            .map(TypeScriptType::Parameter)
+            .collect::<Vec<_>>()
+    };
+    let branded = |type_: TypeScriptType| {
+        TypeScriptType::Intersection(
+            NonEmpty {
+                head: type_,
+                tail: TypeScriptType::Brand(TypeScriptBrand {
+                    name: entity.clone(),
+                    type_arguments: parameter_types(),
+                })
+                .wrap_vec(),
+            }
+            .boxed(),
+        )
+    };
+    let kind = |variant: Option<VariantName>| TypeScriptMember {
+        key: TypeScriptMemberKey::Kind,
+        type_: TypeScriptType::Kind(Kind {
+            entity: entity.clone(),
+            variant,
+        }),
+    };
+    let value = |type_: TypeScriptType| TypeScriptMember {
+        key: TypeScriptMemberKey::Value,
+        type_,
+    };
+    let aliased = match declared.shape() {
+        Shape::Opaque => TypeScriptType::EntityExport(TypeScriptAlias {
+            name: entity.clone(),
+            arguments: parameter_types(),
+        }),
+        Shape::Payload(Payload::Wrapper(payload)) => branded(match wrapper_form(payload) {
+            WrapperForm::BrandedPrimitive => typescript_type(declarations, payload),
+            WrapperForm::KindAndValue => TypeScriptType::Object(vec![
+                kind(None),
+                value(typescript_type(declarations, payload)),
+            ]),
+        }),
+        Shape::Payload(Payload::Record(keys)) => branded(TypeScriptType::Object(
+            std::iter::once(kind(None))
+                .chain(keys.iter().map(|(key, type_)| TypeScriptMember {
+                    key: TypeScriptMemberKey::Named(key.clone()),
+                    type_: typescript_type(declarations, type_),
+                }))
+                .collect(),
+        )),
+        Shape::Enum(variants) => {
+            let variant_objects = variants.iter().map(|(variant, payload)| {
+                TypeScriptType::Object(
+                    std::iter::once(kind(variant.clone().wrap_some()))
+                        .chain(
+                            payload
+                                .iter()
+                                .map(|payload| value(typescript_type(declarations, payload))),
+                        )
+                        .collect(),
+                )
+            });
+            let enumeration = match NonEmpty::collect(variant_objects) {
+                Some(objects) => TypeScriptType::Union(objects.boxed()),
+                None => TypeScriptType::Object(vec![
+                    kind(None),
+                    value(TypeScriptType::Keyword(TypeScriptKeyword::Never)),
+                ]),
+            };
+            if type_parameters.is_empty() {
+                enumeration
+            } else {
+                branded(enumeration)
+            }
+        }
+    };
+    TypeScriptDeclaration {
+        name: entity.clone(),
+        type_parameters: type_parameters.to_vec(),
+        aliased,
+    }
+    .wrap_some()
 }
 
 /// The TypeScript tuple of `field`'s parameters, `readonly [number: number]`.
-#[expect(
-    unused_variables,
-    reason = "a later commit of the stack writes the body"
-)]
 pub fn typescript_parameters(declarations: &Declarations, field: &Field) -> TypeScriptTuple {
-    todo!()
+    TypeScriptTuple(
+        field
+            .parameters()
+            .iter()
+            .map(|parameter| {
+                (
+                    parameter.name.clone(),
+                    typescript_type(declarations, parameter.type_.reference()),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// The form of a wrapper of the declared payload type `payload`.
+pub(crate) enum WrapperForm {
+    /// The payload type is `String`, `Number` or `Boolean`: the primitive
+    /// with the brand.
+    BrandedPrimitive,
+    /// `{ kind, value }` with the brand.
+    KindAndValue,
+}
+
+pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
+    match payload.kind() {
+        TypeKind::String | TypeKind::Number | TypeKind::Boolean => WrapperForm::BrandedPrimitive,
+        TypeKind::Array(_) | TypeKind::Entity(_) | TypeKind::Parameter(_) => {
+            WrapperForm::KindAndValue
+        }
+    }
 }
 
 /// `'Name', (value: A) => A, (value: B) => B`
