@@ -16,11 +16,17 @@ pub struct WrittenType {
 }
 
 /// `<A, B>`, or nothing when `arguments` is empty.
-#[expect(unused_variables, reason = "the body is unimplemented")]
 pub(crate) fn type_arguments_text<'a, T: Display + 'a>(
     arguments: impl IntoIterator<Item = &'a T>,
 ) -> String {
-    unimplemented!()
+    let arguments = arguments
+        .into_iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    if arguments.is_empty() {
+        return String::new();
+    }
+    format!("<{}>", arguments.join(", "))
 }
 
 /// The type that a list or a constructed value writes before its payload,
