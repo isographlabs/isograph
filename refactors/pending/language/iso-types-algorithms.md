@@ -41,17 +41,23 @@ Input: every `field` declaration, and the declarations from step 3.
 
 No overlap check and no unification: the name rules leave at most one field of a name for a record of a given entity, and a field on every type has a name of its own.
 
-## 5. Resolve a selection
+## 5. Resolve a selection and check its arguments
 
-Input: the type of the record, the selection, and the scope of the enclosing field (its type parameters, and its parameters with their types).
+Resolution, in `Fields::resolve_selection`. Input: the type of the record, the selection, and the scope of the enclosing field (its type parameters, and its parameters with their types). The selection's arguments are not read.
 
 - The candidates are the fields of the selection's name. None is an unknown-field error.
 - Match each candidate's parent against the record type (step 6). No match is a parent-mismatch error that names every candidate's parent.
 - The selection writes as many type arguments as the field's own type parameters. Resolve each in the enclosing scope (step 2).
 - The substitution maps each parent type parameter to its binding and each own type parameter to its type argument.
-- Check each argument against its parameter type after the substitution (step 7). An argument beyond the parameters and a parameter without an argument are errors.
 
-Output: the index of the field, the type of each parent type parameter and then of each own type parameter, and the type after `to` after the substitution.
+Output: the index of the field, the type of each parent type parameter and then of each own type parameter, each parameter of the field with its type after the substitution, and the type after `to` after the substitution.
+
+Argument check, in `Declarations::check_arguments`. Input: the scope, the parameters that resolution returned, and the selection's arguments.
+
+- Check each argument against the parameter at its position (step 7).
+- A parameter without an argument is an error, and so are arguments beyond the parameters.
+
+A wrong argument does not affect the resolution, so the nested selection set resolves against the returned record type whether or not the arguments fit.
 
 Where the record type comes from:
 - the parent of the field whose selection set holds the selection, or the entity of an entrypoint

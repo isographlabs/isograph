@@ -17,7 +17,7 @@ The type system has nothing to do with parsing or with Isograph. It takes data a
 
 None of the four depends on an Isograph crate. `crates/prelude/src/postfix_constructors.rs` lists all four in `RUST_ROOTS`.
 
-Isograph calls `iso_types_parser` for the types and values in an iso literal, `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203.
+Isograph calls `iso_types_parser` for the types and values in an iso literal, `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` and `Declarations::check_arguments` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203.
 
 ## Types
 
@@ -458,7 +458,7 @@ impl Declarations {
 }
 ```
 
-A `Scope` comes from `Field::scope` or from `Scope::default()`, which names nothing. `Fields::resolve_selection` calls `check_value` for each argument, and the variable tests call it directly with the scope of `field Root.Example`.
+A `Scope` comes from `Field::scope` or from `Scope::default()`, which names nothing. `Declarations::check_arguments` calls `check_value` for each argument, and the variable tests call it directly with the scope of `field Root.Example`.
 
 ```rust
 // from crates/iso_types/src/check.rs
@@ -639,8 +639,8 @@ pub struct Field {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
-    pub(crate) name: VariableName,
-    pub(crate) type_: IsoType,
+    pub name: VariableName,
+    pub type_: IsoType,
 }
 
 impl Declarations {
@@ -666,11 +666,6 @@ impl Field {
     pub fn to(&self) -> Option<&IsoType>;
     /// The scope of the field's selection set.
     pub fn scope(&self) -> Scope;
-}
-
-impl Parameter {
-    pub fn name(&self) -> &VariableName;
-    pub fn type_(&self) -> &IsoType;
 }
 ```
 
@@ -749,7 +744,7 @@ field Root.Gallery(ints: Page<Number>, names: Page<String>) {
 
 - The candidates are the fields of the selected name. Each candidate's parent is matched one way against the record type: a parent type parameter binds to the part of the record type at its position, a repeated parent type parameter binds to equal types, and everything else must be equal. A type parameter of the enclosing field in the record type matches only a parent type parameter or itself. The name rules of field declarations leave at most one match.
 - The selection's type arguments must be as many as the field's own type parameters. Each resolves in the enclosing scope.
-- Each argument is checked against its parameter type with both lists of type parameters replaced. Arguments are positional. A missing argument and an extra argument are errors.
+- The resolution returns each parameter type with both lists of type parameters replaced, and does not read the arguments. A separate check takes those parameters and the arguments: arguments are positional, each is checked against its parameter type, and a missing argument and an extra argument are errors. A wrong argument leaves the record type available.
 - The record under the selection has the type after `to` with both lists replaced. A field without `to` gives no record type.
 
 ```rust
@@ -769,15 +764,27 @@ pub struct Selection {
 // from crates/iso_types/src/fields.rs
 impl Fields<'_> {
     /// The field that `selection` selects on a record of type `record`, with
-    /// its type arguments and the type of the record under it, when every
-    /// argument fits. `scope` is the scope of the field whose selection set
-    /// holds `selection`.
+    /// its type arguments, its parameters and the type of the record under
+    /// it. `scope` is the scope of the field whose selection set holds
+    /// `selection`. The arguments of `selection` are not read.
     pub fn resolve_selection(
         &self,
         scope: &Scope,
         record: &IsoType,
         selection: &Selection,
     ) -> Result<ResolvedSelection, NonEmpty<SelectionError>>;
+}
+
+impl Declarations {
+    /// An error for each of `arguments` that does not fit the parameter at
+    /// its position in `parameters`, and for each argument that is missing
+    /// or extra.
+    pub fn check_arguments(
+        &self,
+        scope: &Scope,
+        parameters: &[Parameter],
+        arguments: &[Value],
+    ) -> Vec<ArgumentListError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -787,6 +794,9 @@ pub struct ResolvedSelection {
     /// The type of each parent type parameter of the field, then of each of
     /// its own type parameters.
     pub type_arguments: Vec<IsoType>,
+    /// Each parameter of the field, with both lists of type parameters
+    /// replaced in its type.
+    pub parameters: Vec<Parameter>,
     /// The type after the field's `to`, with its type parameters replaced.
     /// `None` for a field written without `to`.
     pub record: Option<IsoType>,
@@ -802,12 +812,16 @@ pub enum SelectionError {
     TypeArgumentCount(TypeArgumentCountMismatch),
     #[error("{0}")]
     TypeArgument(TypeArgumentError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ArgumentListError {
     #[error("This selection does not pass `{0}`.")]
     MissingArgument(VariableName),
     #[error("{0}")]
     ArgumentCount(SelectionArgumentCountMismatch),
     #[error("{0}")]
-    Argument(Box<ArgumentError>),
+    Argument(ArgumentError),
 }
 
 /// A record whose type matches the parent of no field of the selected name.
@@ -837,9 +851,8 @@ pub struct TypeArgumentError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` takes {expected} arguments, and this selection passes {written}.")]
+#[error("The field takes {expected} arguments, and this selection passes {written}.")]
 pub struct SelectionArgumentCountMismatch {
-    pub field: FieldName,
     pub expected: usize,
     pub written: usize,
 }
@@ -853,7 +866,7 @@ pub struct ArgumentError {
 }
 ```
 
-Isograph calls `resolve_selection` for each selection in a selection set, with the scope of the enclosing field and the type of the record, and resolves the nested selection set with the returned `record`. An unknown name, a parent mismatch and a wrong number of type arguments return at once. Otherwise the result holds every type argument error, every argument error, each missing argument and an extra-argument error.
+Isograph calls `resolve_selection` for each selection in a selection set, with the scope of the enclosing field and the type of the record, and resolves the nested selection set with the returned `record`. It then calls `check_arguments` with the same scope, the returned `parameters` and the selection's arguments. A wrong argument therefore does not hide the record type, and the nested selection set is still resolved. `resolve_selection` returns at once on an unknown name, a parent mismatch or a wrong number of type arguments, and otherwise returns every type argument error. `check_arguments` returns every argument error, each missing argument and an extra-argument error, in that order. An empty result means every argument fits.
 
 ## TypeScript
 
@@ -1238,5 +1251,4 @@ These are the held options of #1203.
 6. A string converts to TypeScript as its written characters in single quotes, with each unescaped `'` escaped. The escape sequences of an iso string are not otherwise defined.
 7. A number converts to TypeScript as its written text, which JavaScript reads as the same `Number`.
 8. A field's parent resolves with only the type parameters after `field` in scope, so a type parameter after the name is an unknown name in the parent.
-9. `resolve_selection` returns no record type when an argument does not fit, although the record type does not depend on the arguments.
-10. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.
+9. With the intersection form of a generic enum, tsc 5.6.3 reports `Option<number>` and `Option<string>` as not assignable to each other but still comparable, because the optional marker makes both sides admit `undefined` under the comparable relation. A flat object with the marker, as for `Id<T>`, is neither assignable nor comparable.
