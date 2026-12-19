@@ -313,6 +313,43 @@ const presidents: ReadonlyArray<FakePresident> = [
 const presidentWithNumber = (number: number): FakePresident | null =>
   presidents.find((president) => president.number === number) ?? null;
 
+declare const cursorBrand: unique symbol;
+
+/**
+ * A position in the list of presidents. Only this endpoint mints a cursor,
+ * and what the string holds is its own encoding.
+ */
+export type Cursor = string & { readonly [cursorBrand]: true };
+
+type PresidentPage = {
+  readonly items: ReadonlyArray<FakePresident>;
+  readonly pageInfo: {
+    readonly endCursor: Cursor;
+    readonly hasNextPage: boolean;
+  };
+};
+
+// A cursor holds the number of the last president on its page. The cursor
+// of the start of the list holds 0.
+const cursorAfter = (number: number): Cursor => String(number) as Cursor;
+
+// One page request in ten fails, so that the demo shows a failed page and
+// its retry.
+function pageAfter(after: number, first: number): PresidentPage {
+  if (Math.random() < 0.1) {
+    throw new Error('The page request failed.');
+  }
+  const following = presidents.filter((president) => president.number > after);
+  const items = following.slice(0, first);
+  return {
+    items,
+    pageInfo: {
+      endCursor: cursorAfter(items.at(-1)?.number ?? after),
+      hasNextPage: following.length > items.length,
+    },
+  };
+}
+
 type Route = {
   readonly pattern: RegExp;
   readonly answer: (parameter: number) => FakePresident | null;
@@ -332,7 +369,13 @@ const routes: ReadonlyArray<Route> = [
   },
 ];
 
-function respond(url: string): FakePresident | null {
+const pagePattern = /^\/presidents\?(?:after=(\d+)&)?first=(\d+)$/;
+
+function respond(url: string): FakePresident | PresidentPage | null {
+  const page = pagePattern.exec(url);
+  if (page != null) {
+    return pageAfter(Number(page[1] ?? 0), Number(page[2]));
+  }
   for (const { pattern, answer } of routes) {
     const match = pattern.exec(url);
     if (match != null) {

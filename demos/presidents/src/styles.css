@@ -404,7 +404,8 @@ button {
 
 .frame-pending .frame-note,
 .lineage-pending,
-.face-pending {
+.face-pending,
+.president-list-pending {
   animation: waiting 1.6s ease-in-out infinite;
 }
 
@@ -417,7 +418,8 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .frame-pending .frame-note,
   .lineage-pending,
-  .face-pending {
+  .face-pending,
+  .president-list-pending {
     animation: none;
   }
 }
@@ -630,6 +632,56 @@ button {
   padding-left: 0;
   color: var(--wall-ink);
   font-style: italic;
+}
+
+/* All presidents: a nameplate on the paper for each president. Every row
+   has the same height, so the place of the next page, a page that has not
+   arrived and a page that failed each take the height of a page's ten
+   rows. */
+.presidents-page {
+  --president-row: 9.5rem;
+}
+
+.president-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.president-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--president-row);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.president-list .nameplate {
+  margin: 0;
+}
+
+.president-list .nameplate-credit {
+  color: var(--ink-soft);
+}
+
+.president-list-next {
+  height: calc(10 * var(--president-row));
+}
+
+.president-list-pending,
+.president-list-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  height: calc(10 * var(--president-row));
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.president-list-failed p {
+  margin: 0;
 }
 
 /* Mount Rushmore: a sky, a granite bluff, and four faces in the stone. */
