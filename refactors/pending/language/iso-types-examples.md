@@ -26,6 +26,13 @@ Cursor("abc")                                 // a wrapper is always named: "abc
 Range { from: 1, to: 16 }
 Size.Compact                                  // a variant is always qualified: Compact is a variable
 Filter.Between(Range { from: 1, to: 16 })
+
+// generic: each type argument comes from the parameter that the value fills
+Option.Some(5)                                // parameter limit: Option<I32>, so T = I32
+Option.None                                   // parameter limit: Option<I32>, so T = I32
+Result.Ok(1)                                  // parameter r: Result<I32, String>, so E = String although nothing writes it
+Id("u1")                                      // parameter owner: Id<User>, so T = User
+Page { items: [], next: Option.None }         // parameter page: Page<Cursor>, so T = Cursor and [] is an Array<Cursor>
 ```
 
 ## Checks
