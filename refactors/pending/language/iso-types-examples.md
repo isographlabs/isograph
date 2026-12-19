@@ -11,7 +11,7 @@ entity Handle<T>
 
 // struct: a wrapper or a record
 struct Cursor(String)
-struct Range { from: U8, to: U8 }
+struct Range { from: Number, to: Number }
 struct Empty {}
 struct Box<T>(T)
 struct Page<T> { items: Array<T>, next: Option<Cursor> }
@@ -23,14 +23,20 @@ enum Filter { All, Between(Range) }
 enum Either<A, B> { Left(A), Right(B) }
 enum Tagged<T> { Only }                       // T is unused
 enum Single { Only }                          // a type with one value
+enum Void {}                                  // a type with no values, different from Never
 
 // built in
+String
+Boolean
+Number
+Array<T>
 enum Option<T> { Some(T), None }
 enum Result<T, E> { Ok(T), Err(E) }
+enum Never {}
 
 // recursion needs no rule
 struct Path { parent: Option<Path> }
-enum Expr { Lit(I32), Neg(Expr), Add(Sum) }
+enum Expr { Lit(Number), Neg(Expr), Add(Sum) }
 struct Sum { left: Expr, right: Expr }
 enum Nested<T> { Leaf(T), Deeper(Nested<Array<T>>) }
 
@@ -39,31 +45,32 @@ struct Lookup<T> { found: Result<Option<T>, String> }
 
 // declaration order does not matter
 struct A(B)
-struct B(I32)
+struct B(Number)
 
 // names
 enum Density { Compact, Sparse }              // variant names are per enum
-struct Compact(I32)                           // a variant may share an entity's name
+struct Compact(Number)                        // a variant may share an entity's name
 ```
 
 ```text
-entity Clock(I32)                             // error: an opaque entity has no payload
+entity Clock(Number)                          // error: an opaque entity has no payload
 struct Clock                                  // error: a struct needs a payload
-enum Shape { Rect { w: I32 } }                // error: a variant wraps one type in parentheses
-enum Never {}                                 // error: an enum has at least one variant (open)
+enum Shape { Rect { w: Number } }             // error: a variant wraps one type in parentheses
 struct A(Int)                                 // error: no type is named Int
+struct A(I32)                                 // error: no type is named I32
 struct A(Compact)                             // error: Compact is a variant, not a type
 struct A(Array)                               // error: Array takes 1 type argument
-struct A(Result<I32>)                         // error: Result takes 2 type arguments
-struct A(String<I32>)                         // error: String takes no type arguments
-struct Box<T>(T<I32>)                         // error: a type parameter takes no type arguments
+struct A(Result<Number>)                      // error: Result takes 2 type arguments
+struct A(String<Number>)                      // error: String takes no type arguments
+struct Box<T>(T<Number>)                      // error: a type parameter takes no type arguments
 struct Box<T>(U)                              // error: no type is named U
 struct Box<String>(String)                    // error: a type parameter has the name of a type
 struct Pair<A, A> { a: A }                    // error: A is declared twice
-struct String(I32)                            // error: String is built in
+struct Number(String)                         // error: Number is built in
+enum Never {}                                 // error: Never is built in
 struct Cursor(String)
 entity Cursor                                 // error: Cursor is declared twice
-struct User { name: String, name: I32 }       // error: name is declared twice
+struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
 ```
 
@@ -74,9 +81,9 @@ Every value of a generic type writes its type arguments. A value fits when its w
 ```text
 "abc"                                                     // String
 true                                                      // Boolean
--3                                                        // I32 (and every signed type)
-255                                                       // U8 (and every wider integer type)
-1.5                                                       // F64 (and F32)
+-3                                                        // Number
+1.5                                                       // Number
+1e10                                                      // Number
 Cursor("abc")                                             // Cursor
 Range { from: 1, to: 16 }                                 // Range
 Range { to: 16, from: 1 }                                 // Range: key order is free
@@ -86,33 +93,32 @@ Single.Only                                               // Single
 Filter.Between(Range { from: 1, to: 16 })                 // Filter
 Expr.Add(Sum { left: Expr.Lit(1), right: Expr.Neg(Expr.Lit(2)) })   // Expr
 
-Array<U8>[1, 2]                                           // Array<U8>
-Array<U8>[]                                               // Array<U8>
-Array<Array<I32>>[Array<I32>[1], Array<I32>[]]            // Array<Array<I32>>
-Box<I32>(1)                                               // Box<I32>
-Box<Box<I32>>(Box<I32>(1))                                // Box<Box<I32>>
+Array<Number>[1, 2]                                       // Array<Number>
+Array<Number>[]                                           // Array<Number>
+Array<Array<Number>>[Array<Number>[1], Array<Number>[]]   // Array<Array<Number>>
+Box<Number>(1)                                            // Box<Number>
+Box<Box<Number>>(Box<Number>(1))                          // Box<Box<Number>>
 Id<User>("u1")                                            // Id<User>
 Page<Cursor> { items: Array<Cursor>[Cursor("a")], next: Option<Cursor>.None }   // Page<Cursor>
-Either<I32, String>.Left(1)                               // Either<I32, String>
+Either<Number, String>.Left(1)                            // Either<Number, String>
 Tagged<User>.Only                                         // Tagged<User>
-Option<I32>.Some(5)                                       // Option<I32>
-Option<I32>.None                                          // Option<I32>
-Option<Option<I32>>.Some(Option<I32>.None)                // Option<Option<I32>>
-Result<Option<I32>, String>.Ok(Option<I32>.Some(1))       // Result<Option<I32>, String>
-Result<Option<I32>, String>.Err("missing")                // Result<Option<I32>, String>
-Lookup<U8> { found: Result<Option<U8>, String>.Ok(Option<U8>.None) }   // Lookup<U8>
+Option<Number>.Some(5)                                    // Option<Number>
+Option<Number>.None                                       // Option<Number>
+Option<Option<Number>>.Some(Option<Number>.None)          // Option<Option<Number>>
+Result<Option<Number>, String>.Ok(Option<Number>.Some(1)) // Result<Option<Number>, String>
+Result<Option<Number>, String>.Err("missing")             // Result<Option<Number>, String>
+Result<Number, Never>.Ok(1)                               // Result<Number, Never>
+Lookup<Number> { found: Result<Option<Number>, String>.Ok(Option<Number>.None) }   // Lookup<Number>
 ```
 
 ```text
-// expected U8
-256                                                       // error: out of range
--1                                                        // error: out of range
-1.0                                                       // error: a float is not an integer
-"1"                                                       // error: a String is not a U8
-
-// expected F32
-1                                                         // error: an integer is not a float
-1e39                                                      // error: out of range
+// expected Number
+9007199254740992                                          // fits: 2^53 is exact
+9007199254740993                                          // error: this integer cannot be represented exactly
+9007199254740993.0                                        // fits as 9007199254740992: a literal with a fraction or an exponent is rounded
+1e308                                                     // fits
+1e309                                                     // error: not finite
+"1"                                                       // error: a String is not a Number
 
 // expected Cursor
 "abc"                                                     // error: a wrapper is always named
@@ -138,76 +144,94 @@ Filter.Between                                            // error: Between wrap
 // expected Clock
 Clock(1)                                                  // error: no literal is a value of an opaque entity
 
-// expected Array<I32>
-[1, 2]                                                    // error: Array takes 1 type argument
-Array<I32>[1, "a"]                                        // error at item 1
-Array<I64>[1, 2]                                          // error: an Array<I64> is not an Array<I32>
+// expected Never
+Never.Some                                                // error: Never declares no variant Some
+Void.Some                                                 // error: a Void is not a Never
 
-// expected Option<I32>
+// expected Array<Number>
+[1, 2]                                                    // error: Array takes 1 type argument
+Array<Number>[1, "a"]                                     // error at item 1
+Array<String>["a"]                                        // error: an Array<String> is not an Array<Number>
+
+// expected Option<Number>
 Option.Some(5)                                            // error: Option takes 1 type argument
 Option.None                                               // error: Option takes 1 type argument
-Option<U8>.Some(5)                                        // error: an Option<U8> is not an Option<I32>
-Option<I32>.Some("a")                                     // error in the payload
-Option<I32>.Some                                          // error: Some wraps one value
-Option<I32>.None(5)                                       // error: None takes no payload
-5                                                         // error: there is no implicit Option<I32>.Some
+Option<String>.None                                       // error: an Option<String> is not an Option<Number>
+Option<Number>.Some("a")                                  // error in the payload
+Option<Number>.Some                                       // error: Some wraps one value
+Option<Number>.None(5)                                    // error: None takes no payload
+5                                                         // error: there is no implicit Option<Number>.Some
 Some(5)                                                   // error: this is a wrapper of an entity named Some
 null                                                      // error: no variable null
 
-// expected Option<Option<I32>>
-Option<Option<I32>>.Some(5)                               // error in the payload: 5 is not an Option<I32>
-Option<Option<I32>>.Some(Option<U8>.None)                 // error in the payload: an Option<U8> is not an Option<I32>
+// expected Option<Option<Number>>
+Option<Option<Number>>.Some(5)                            // error in the payload: 5 is not an Option<Number>
+Option<Option<Number>>.Some(Option<String>.None)          // error in the payload: an Option<String> is not an Option<Number>
 
 // expected Id<User>
 Id("u1")                                                  // error: Id takes 1 type argument
 Id<Post>("u1")                                            // error: an Id<Post> is not an Id<User>
 
-// expected Result<Option<U8>, String>
-Result<Option<U8>, String>.Ok(Option<U8>.Some(300))       // error in the payload of the payload: out of range
+// expected Result<Number, Never>
+Result<Number, Never>.Err(1)                              // error in the payload: 1 is not a Never
+Result<Number, String>.Ok(1)                              // error: a Result<Number, String> is not a Result<Number, Never>
+
+// expected Result<Option<Number>, String>
+Result<Option<Number>, String>.Ok(Option<Number>.Some(1e309))   // error in the payload of the payload: not finite
 ```
 
 ## Variables
 
-A variable fits only its exact type.
+A variable fits only its exact type. Never fits only Never: it is not a subtype of anything.
 
 ```text
-field Root.Example(n: U8, i: I32, f: F32, c: Cursor, o: Option<I32>, b: Box<I32>, h: Handle<I32>) {
-  takesU8(n)                                              // fits
-  takesU16(n)                                             // error: a U8 is not a U16
-  takesI64(i)                                             // error: an I32 is not an I64
-  takesF64(f)                                             // error: an F32 is not an F64
+field Root.Example(n: Number, c: Cursor, o: Option<Number>, b: Box<Number>, h: Handle<Number>, r: Result<User, Never>, x: Never) {
+  takesNumber(n)                                          // fits
   takesString(c)                                          // error: a Cursor is not a String
-  takesOptionI32(o)                                       // fits
-  takesOptionI32(Option<I32>.Some(i))                     // fits
-  takesOptionI32(i)                                       // error: an I32 is not an Option<I32>
-  takesNestedOption(Option<Option<I32>>.Some(o))          // fits
-  takesNestedOption(o)                                    // error: an Option<I32> is not an Option<Option<I32>>
-  takesBoxString(b)                                       // error: a Box<I32> is not a Box<String>
-  takesHandleString(h)                                    // error: a Handle<I32> is not a Handle<String>
-  takesArrayU8(Array<U8>[n, 7])                           // fits
+  takesOptionNumber(o)                                    // fits
+  takesOptionNumber(Option<Number>.Some(n))               // fits
+  takesOptionNumber(n)                                    // error: a Number is not an Option<Number>
+  takesNestedOption(Option<Option<Number>>.Some(o))       // fits
+  takesNestedOption(o)                                    // error: an Option<Number> is not an Option<Option<Number>>
+  takesBoxString(b)                                       // error: a Box<Number> is not a Box<String>
+  takesHandleString(h)                                    // error: a Handle<Number> is not a Handle<String>
+  takesArrayNumber(Array<Number>[n, 7])                   // fits
   takesRange(Range { from: n, to: 46 })                   // fits
-  takesU8(missing)                                        // error: Example declares no missing
+  takesResultNever(r)                                     // fits
+  takesResultString(r)                                    // error: a Result<User, Never> is not a Result<User, String>
+  takesNever(x)                                           // fits
+  takesString(x)                                          // error: a Never is not a String
+  takesResultString(Result<User, String>.Err(x))          // error in the payload: a Never is not a String
+  takesNumber(missing)                                    // error: Example declares no missing
 }
 ```
 
 ## Field declarations
 
+The type after `to` is the type of the record that the selections under the field read. It is a full type: it can apply generic types and use the field's type parameters, from both lists. A field with no `to` leads to an anonymous entity, as today.
+
 ```text
-field Root.president(number: U8) to President
+field Root.president(number: Number) to President
 field Root.Nothing()                                      // no parameters
 field Size.label                                          // on an enum
 field Cursor.decode                                       // on a struct
 field Clock.now                                           // on an opaque entity
 field String.uppercase                                    // on a built-in type (open)
 field<T> Page<T>.contains(item: T)                        // on every Page
-field Page<I32>.sum                                       // only on Page<I32>
+field Page<Number>.sum                                    // only on Page<Number>
 field<T> Array<T>.length                                  // on every Array
 field<T, E> Result<T, E>.isOk                             // T and E are in the parent, and nothing else uses them
 field<T, E> Result<Option<T>, E>.isPresent                // only on a Result whose first type argument is an Option
 field<T> Result<T, T>.either                              // only on a Result whose two type arguments are equal
+field<T> Result<T, Never>.value to T                      // only on a Result that cannot be an Err
 field<T> T.describe                                       // on every type
 field Root.printId<T>(id: Id<T>)                          // T is the field's own: the selection supplies it
-field<T> T.asOk<E> to Result<T, E>                        // T comes from the parent, E from the selection (needs full types after to)
+field<T> T.asOk<E> to Result<T, E>                        // T comes from the parent, E from the selection
+field<T> Option<T>.isSome
+field<T> Page<T>.first to Option<T>                       // a parent type parameter in the type after to
+field Root.firstPage to Page<Number>                      // a generic type applied after to
+field<T> T.identity to T                                  // a type parameter alone after to
+field User.impossible to Never                            // allowed: its function can never construct the record
 ```
 
 ```text
@@ -216,13 +240,18 @@ field Page<T>.count                                       // error: no type is n
 field<T> Cursor<T>.count                                  // error: Cursor takes no type arguments
 field<T, T> Result<T, T>.both                             // error: T is declared twice
 field<Cursor> Page<Cursor>.count                          // error: a type parameter has the name of a type
-field<T> Page<I32>.total                                  // error: T is declared after field and is not in the parent
-field<T> Page<T>.add<U>                                   // error: U is declared after the name and is in no parameter type or result type
+field<T> Page<Number>.total                               // error: T is declared after field and is not in the parent
+field<T> Page<T>.add<U>                                   // error: U is declared after the name and is in no parameter type and not after to
 field<T> T.asOk<T> to Result<T, T>                        // error: T is declared twice
 field<T> Page<T>.add(x: U)                                // error: no type is named U
 field Root.president(number: Int)                         // error: no type is named Int
-field Root.president(number: U8, number: U16)             // error: number is declared twice
+field Root.president(number: Number, number: String)      // error: number is declared twice
 field Root.paint(size: Size.Compact)                      // error: Size.Compact is a value, not a type
+field User.x to Page                                      // error: Page takes 1 type argument
+field User.x to Page<T>                                   // error: no type is named T
+field<T> Page<T>.x to Result<T>                           // error: Result takes 2 type arguments
+field<T> T.x to T<Number>                                 // error: a type parameter takes no type arguments
+field User.x to Size.Compact                              // error: Size.Compact is a value, not a type
 ```
 
 A field name is declared once per entity, whatever the parent's type arguments. A field on every type takes a name that no other field uses.
@@ -233,7 +262,7 @@ field Option<Range>.after                                 // error: Option.after
 field Option<Range>.afterRange                            // fits
 
 field<T> Page<T>.count
-field Page<I32>.count                                     // error: Page.count is declared twice
+field Page<Number>.count                                  // error: Page.count is declared twice
 
 field<T> T.describe
 field User.describe                                       // error: describe is declared on every type
@@ -245,10 +274,10 @@ field User.name                                           // fits: a record key 
 
 ## Selections
 
-A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the parent against the record's type, which is written where the record comes from.
+A selection writes only the field's own type arguments, the list after its name. The parent's type parameters come from matching the parent against the record's type, which is written where the record comes from. The record under a selection has the type after `to`, with both lists of type parameters replaced.
 
 ```text
-field Root.Gallery(ints: Page<I32>, names: Page<String>, maybe: Option<Cursor>, pairs: Result<I32, I32>, mixed: Result<I32, String>, user: Id<User>, post: Id<Post>) {
+field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor>, pairs: Result<Number, Number>, mixed: Result<Number, String>, user: Id<User>, post: Id<Post>) {
   president(1)
   president()                                             // error: number is not passed
   president(1, 2)                                         // error: president takes 1 argument
@@ -256,26 +285,44 @@ field Root.Gallery(ints: Page<I32>, names: Page<String>, maybe: Option<Cursor>, 
   printId<User>(post)                                     // error: an Id<Post> is not an Id<User>
   printId(user)                                           // error: printId takes 1 type argument
   ints {
-    contains(5)                                           // T = I32 from the record's type Page<I32>
-    contains("a")                                         // error: a String is not an I32
-    contains<I32>(5)                                      // error: contains declares no type parameters of its own
-    sum                                                   // Page<I32>.sum
-    describe                                              // T = Page<I32>
-    asOk<String>                                          // T = Page<I32> from the record, E = String: a Result<Page<I32>, String>
+    contains(5)                                           // T = Number from the record's type Page<Number>
+    contains("a")                                         // error: a String is not a Number
+    contains<Number>(5)                                   // error: contains declares no type parameters of its own
+    sum                                                   // Page<Number>.sum
+    describe                                              // T = Page<Number>
     asOk                                                  // error: asOk takes 1 type argument
+    asOk<String> {                                        // the record is a Result<Page<Number>, String>
+      isOk                                                // T = Page<Number>, E = String
+      value                                               // error: value is on Result<T, Never>, and this record is a Result<Page<Number>, String>
+    }
+    asOk<Never> {                                         // the record is a Result<Page<Number>, Never>
+      value {                                             // the record is a Page<Number>
+        sum
+      }
+    }
+    first {                                               // the record is an Option<Number>
+      isSome                                              // T = Number
+      sum                                                 // error: sum is on Page<Number>, and this record is an Option<Number>
+    }
+    identity {                                            // the record is a Page<Number>
+      sum
+    }
   }
   names {
     contains("a")                                         // T = String
-    sum                                                   // error: sum is on Page<I32>, and this record is a Page<String>
+    sum                                                   // error: sum is on Page<Number>, and this record is a Page<String>
   }
   maybe {
     after                                                 // the parent Option<Cursor> equals the record's type
   }
   pairs {
-    either                                                // T = I32: both type arguments are I32
+    either                                                // T = Number: both type arguments are Number
   }
   mixed {
-    either                                                // error: either is on Result<T, T>, and I32 and String differ
+    either                                                // error: either is on Result<T, T>, and Number and String differ
+  }
+  firstPage {                                             // the record is a Page<Number>
+    sum
   }
 }
 
@@ -284,7 +331,10 @@ field<T> Page<T>.Summary(item: T) {
   contains(5)                                             // error: no literal is a T
   contains(Option<T>.Some(item))                          // error: an Option<T> is not a T
   describe                                                // T.describe on a Page<T>
-  sum                                                     // error: sum is on Page<I32>, and this record is a Page<T>
+  sum                                                     // error: sum is on Page<Number>, and this record is a Page<T>
+  first {                                                 // the record is an Option<T>
+    isSome
+  }
 }
 
 field<A, B> Root.Pairs(r: Result<A, B>) {
@@ -299,15 +349,13 @@ field<A, B> Root.Pairs(r: Result<A, B>) {
 ```text
 String                          -> string
 Boolean                         -> boolean
-I8, I16, I32, U8, U16, U32      -> number
-I64, I128, U64, U128            -> bigint
-F32, F64                        -> number
+Number                          -> number
 Array<T>                        -> ReadonlyArray<T>
 
 entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; readonly value: string }
-struct Range { from: U8, to: U8 }
+struct Range { from: Number, to: Number }
                                 -> type Range = { readonly kind: 'Range'; readonly value: { readonly from: number; readonly to: number } }
 struct Empty {}                 -> type Empty = { readonly kind: 'Empty'; readonly value: {} }
 struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]?: [T] }
@@ -316,39 +364,49 @@ enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
                                 -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
+enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
 Option<number> and Option<string>, both None
                                 -> neither assignable nor comparable to the other
-Id<U8> and Id<U16>              -> the same TypeScript type: both widths are number
+Result<number, Never> and Result<number, string>
+                                -> a Result<number, Never> is not assignable to a Result<number, string>
+Never and Void                  -> neither assignable to the other
+Never and string                -> a Never is not assignable to a string
+{ kind: 'Never', value: 1 }     -> not a Never: no value has the type never
 
 Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
                                 -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
-Option<I32>.Some(5)             -> { kind: 'Option.Some', value: 5 }
-Option<U64>.Some(5)             -> { kind: 'Option.Some', value: 5n }
-Array<U8>[1, 2]                 -> [1, 2]
+Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
+Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
+Array<Number>[1, 2]             -> [1, 2]
 
-field Root.president(number: U8)
+field Root.president(number: Number)
                                 -> parameters: readonly [number: number]
 field<T> Page<T>.contains(item: T)
                                 -> parameters: readonly [item: T], in types generic over T
-contains(5) on a Page<I32>     -> the generated reader writes Page__contains<number>
+contains(5) on a Page<Number>   -> the generated reader writes Page__contains<number>
+field Root.president(number: Number) to President
+                                -> the record type is typeof President__entity
+field<T> T.asOk<E> to Result<T, E>
+                                -> the record type is Result<T, E>, in types generic over T and E
 ```
 
 ## Parsing
 
 ```text
-Option<Option<I32>>                                       // >> closes both
-Option<I32>.Some(5)                                       // a value may start with a type
+Option<Option<Number>>                                    // >> closes both
+Option<Number>.Some(5)                                    // a value may start with a type
 Size . Compact                                            // Size.Compact
--0                                                        // 0
+-0                                                        // negative zero
 01                                                        // error: leading zero
 .5                                                        // error
 - 1                                                       // error: the minus sign belongs to the number
 (1)                                                       // error: parentheses do not group values
 entity entity                                             // an opaque entity named entity (open: contextual keywords)
-struct A(I32) struct B(I32)                               // error: declarations are separated by line breaks
-Option<I32>.Some { value: 5 }                             // error: a variant takes its payload in parentheses
+struct A(Number) struct B(Number)                         // error: declarations are separated by line breaks
+Option<Number>.Some { value: 5 }                          // error: a variant takes its payload in parentheses
 ```
