@@ -2,9 +2,8 @@ import type { ExecutionPlan, SelectionName } from '@isograph/runtime';
 import { Stepper as Root__Stepper__resolver } from '../../../../application/components/Stepper';
 import { GalleryPage as Root__GalleryPage__resolver } from '../../../../application/pages/GalleryPage';
 import {
-  predecessorOf as Root__predecessor__resolver,
+  neighbor as Root__neighbor__resolver,
   president as Root__president__resolver,
-  successorOf as Root__successor__resolver,
 } from '../../../../data-layer/fields';
 import President__record_plan__309d5181a9416efa from '../../../President/record_plans/309d5181a9416efa';
 import President__record_plan__b208e66aff3fa33c from '../../../President/record_plans/b208e66aff3fa33c';
@@ -13,11 +12,23 @@ let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
   {
     kind: 'ConstructDisposableField',
-    field: Root__successor__resolver,
+    field: Root__neighbor__resolver,
     args: [
       {
         kind: 'Variable',
         index: 0,
+      },
+      {
+        kind: 'Object',
+        value: [
+          [
+            'kind',
+            {
+              kind: 'Literal',
+              value: 'Neighbor.Successor',
+            },
+          ],
+        ],
       },
     ],
     data: null,
@@ -26,11 +37,23 @@ export default (): ExecutionPlan => (executionPlan ??= [
   },
   {
     kind: 'ConstructDisposableField',
-    field: Root__predecessor__resolver,
+    field: Root__neighbor__resolver,
     args: [
       {
         kind: 'Variable',
         index: 0,
+      },
+      {
+        kind: 'Object',
+        value: [
+          [
+            'kind',
+            {
+              kind: 'Literal',
+              value: 'Neighbor.Predecessor',
+            },
+          ],
+        ],
       },
     ],
     data: null,

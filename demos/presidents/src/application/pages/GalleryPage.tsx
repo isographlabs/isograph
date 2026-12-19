@@ -13,10 +13,10 @@ export const GalleryPage = iso(`
       Portrait
       Nameplate
     }
-    predecessor(number) {
+    predecessor: neighbor(number, Neighbor.Predecessor) {
       Card
     }
-    successor(number) {
+    successor: neighbor(number, Neighbor.Successor) {
       Card
     }
     Stepper(number)

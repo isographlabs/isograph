@@ -6,10 +6,10 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
   field Root.Stepper(number: Number) {
-    previous: predecessor(number) {
+    previous: neighbor(number, Neighbor.Predecessor) {
       number
     }
-    next: successor(number) {
+    next: neighbor(number, Neighbor.Successor) {
       number
     }
   }

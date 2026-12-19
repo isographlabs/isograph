@@ -2,18 +2,18 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { predecessorOf as resolver } from '../../../../data-layer/fields';
+import type { neighbor as resolver } from '../../../../data-layer/fields';
 
-export declare function Root__predecessor__constructed_field(
+export declare function Root__neighbor__constructed_field(
   constructedField: ReturnType<typeof resolver>[0],
 ): CheckedConstructedField<
   typeof constructedField,
   typeof constructedField.mergedSelectionSet<ConstructedOnRecord>,
   typeof constructedField.readerSelectionSet<ConstructedOnRecord, object>
 >;
-export declare function Root__predecessor__read<TRead extends object>(
+export declare function Root__neighbor__read<TRead extends object>(
   constructedField: ReturnType<typeof resolver>[0],
 ): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;
-export declare function Root__predecessor__no_selection_set(
+export declare function Root__neighbor__no_selection_set(
   constructedField: ReturnType<typeof resolver>[0],
 ): ReturnType<typeof constructedField.noSelectionSet>;

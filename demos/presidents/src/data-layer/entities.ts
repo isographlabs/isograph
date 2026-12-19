@@ -1,17 +1,20 @@
 import { iso } from '../__isograph/iso';
+import type { Name } from '../__isograph/types';
 
 export const Root = iso(`entity Root`)<null>();
 
 export const President = iso(`entity President`)<{
   readonly number: number;
-  readonly name: string;
+  readonly name: Name;
   readonly yearsInOffice: string;
   readonly portraitUrl: string;
   readonly portraitCredit: string;
 }>();
 
 /**
- * A name, backed by a string. It is an entity of its own, so a field on
- * String, such as `uppercase`, is not a field on a name.
+ * A name. Its value at run time is a string. It is a type of its own, so a
+ * field on String, such as `uppercase`, is not a field on a name.
  */
-export const Name = iso(`entity Name`)<string>();
+iso(`struct Name(String)`);
+
+iso(`enum Neighbor { Predecessor, Successor }`);

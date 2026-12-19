@@ -1,18 +1,17 @@
 import type { Root as Root__entity } from '../../../../data-layer/entities';
 import type { President__number__no_selection_set } from '../../../President/fields/number/output_type';
-import type { Root__predecessor__read } from '../../../Root/fields/predecessor/output_type';
-import type { Root__successor__read } from '../../../Root/fields/successor/output_type';
+import type { Root__neighbor__read } from '../../../Root/fields/neighbor/output_type';
 import type { Root__Stepper__parameters } from './parameters_type';
 
 export type Root__Stepper__param = {
   readonly data: {
     readonly next: ReturnType<
-      typeof Root__successor__read<{
+      typeof Root__neighbor__read<{
         readonly number: ReturnType<typeof President__number__no_selection_set>;
       }>
     >;
     readonly previous: ReturnType<
-      typeof Root__predecessor__read<{
+      typeof Root__neighbor__read<{
         readonly number: ReturnType<typeof President__number__no_selection_set>;
       }>
     >;

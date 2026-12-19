@@ -1,7 +1,7 @@
-import type { Name as Name__entity } from '../../../../data-layer/entities';
+import type { Name } from '../../../types';
 
 export type Name__asString__param = {
   readonly data: null;
   readonly parameters: readonly [];
-  readonly self: typeof Name__entity;
+  readonly self: Name;
 };

@@ -6,10 +6,7 @@ import type {
   IdentityWithInput,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
-import type {
-  Name as Name__entity,
-  President as President__entity,
-} from '../data-layer/entities';
+import type { President as President__entity } from '../data-layer/entities';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__Card__param } from './President/fields/Card/param_type';
 import type { President__Lineage__param } from './President/fields/Lineage/param_type';
@@ -29,14 +26,11 @@ import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_t
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
-import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';
+import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
-import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
+import type { Name } from './types';
 
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity Name', T>,
-): Entity;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity President', T>,
 ): Entity;
@@ -54,6 +48,9 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'enum Neighbor', T>,
+): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
@@ -76,11 +73,9 @@ export function iso<T>(
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
-): <
-  F extends (
-    input: President__name__param,
-  ) => ConstructedField<typeof Name__entity>,
->(field: F) => F;
+): <F extends (input: President__name__param) => ConstructedField<Name>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
 ): <F extends (input: President__number__param) => ConstructedField<number>>(
@@ -125,10 +120,10 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
+  literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
 ): <
   F extends (
-    input: Root__predecessor__param,
+    input: Root__neighbor__param,
   ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
 >(field: F) => F;
 export function iso<T>(
@@ -139,17 +134,13 @@ export function iso<T>(
   ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
 >(field: F) => F;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Root.successor', T>,
-): <
-  F extends (
-    input: Root__successor__param,
-  ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
->(field: F) => F;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
   field: F,
 ) => F;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct Name', T>,
+): void;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',
