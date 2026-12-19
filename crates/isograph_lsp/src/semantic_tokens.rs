@@ -354,7 +354,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         IsographSemanticToken::Variable(role) => {
             (LspTokenType::Parameter, declaration_modifiers(role))
         }
-        IsographSemanticToken::BooleanOrNull => (
+        IsographSemanticToken::Boolean => (
             LspTokenType::Variable,
             &[
                 LspTokenModifier::Readonly,
@@ -1238,7 +1238,7 @@ mod tests {
             IsographSemanticToken::Period,
             IsographSemanticToken::Content,
             IsographSemanticToken::Error,
-            IsographSemanticToken::BooleanOrNull,
+            IsographSemanticToken::Boolean,
             IsographSemanticToken::Description,
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
             IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
