@@ -135,7 +135,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                     AssociatedJsFunction::Present => None,
                 },
             ),
-            Ok(IsoLiteralItem::Entity(entity)) => (
+            Ok(IsoLiteralItem::Entity(entity)) if entity.body.is_none() => (
                 unless_exported(
                     TypeScriptHostError::MissingEntityExport {
                         suggested_name: entity.name.item,
@@ -144,7 +144,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 ),
                 None,
             ),
-            Ok(IsoLiteralItem::Entrypoint(_)) => (None, None),
+            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_)) => (None, None),
             Err(_) => (None, None),
         };
         let field_declaration = match parsed.item.as_ref().map(item_of) {
@@ -169,7 +169,7 @@ fn reserved_argument_name_errors(
     declaration
         .variable_definitions
         .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
         .filter_map(move |definition| {
             let name = definition.item.name.reference();
             Identifier::try_from(name.item.0.lookup())

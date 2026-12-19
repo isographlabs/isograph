@@ -100,7 +100,7 @@ fn from_directives<'de, T: Deserialize<'de>>(
                 .as_ref()
                 .map_or_else(
                     || Vec::new().wrap_ok(),
-                    |list| every_item(list.item.0.reference()),
+                    |list| every_item(list.item.slots.reference()),
                 )
                 .map(|arguments| (name.lookup(), DirectiveDeserializer(arguments)))
                 .map_err(|_| UnparsedDirectiveArgumentError(name))
@@ -175,8 +175,12 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
             NonConstantValue::Variable(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a variable.").wrap_err()
             }
-            NonConstantValue::Object(_) => {
-                DirectiveSetError::custom("A directive argument cannot be an object.").wrap_err()
+            NonConstantValue::Float(_) => {
+                DirectiveSetError::custom("A directive argument cannot be a float.").wrap_err()
+            }
+            NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
+                DirectiveSetError::custom("A directive argument cannot be a constructed value.")
+                    .wrap_err()
             }
             NonConstantValue::List(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a list.").wrap_err()
@@ -254,10 +258,10 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_an_object_or_a_list_argument_is_an_error() {
+    fn a_variable_a_constructed_value_or_a_list_argument_is_an_error() {
         let accepted = [
             "@disposable(v)",
-            "@disposable({ a: 1 })",
+            "@disposable(Range { a: 1 })",
             "@disposable([1])",
         ]
         .into_iter()

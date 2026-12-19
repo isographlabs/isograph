@@ -2,19 +2,19 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{
     DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
-    SelectableName, SelectionName, ValueKeyName, VariableName,
+    SelectableName, SelectionName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList, every_item,
-    items_that_parsed,
+    Argument, ArgumentList, EntityBody, EntityDeclaration, EntityNameWrapper,
+    EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
+    SelectableDeclaration, Selection, SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
@@ -37,6 +37,8 @@ pub enum ValidationError {
     DuplicateDefinition(DuplicateDefinitionError),
     #[error("{0}")]
     SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
+    #[error("Isograph does not check {0} yet.")]
+    UnsupportedIsoSyntax(IsoSyntax),
     #[error("{0}")]
     MissingFieldArgument(MissingFieldArgument),
     #[error("{0}")]
@@ -49,8 +51,6 @@ pub enum ValidationError {
     LiteralArgumentName,
     #[error("{0}")]
     TooManyFieldArguments(TooManyFieldArguments),
-    #[error("This object has more than one entry named `{0}`.")]
-    DuplicateObjectKey(ValueKeyName),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
 }
@@ -113,13 +113,31 @@ pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "A selection in the selection set of `{field}` passes an object with more than one entry named `{key}`."
-)]
-pub struct DuplicateObjectKeyError {
-    pub field: SelectableKey,
-    pub key: ValueKeyName,
+/// The iso syntax that the parser reads and the compiler does not check yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum IsoSyntax {
+    #[strum(to_string = "a struct declaration")]
+    Struct,
+    #[strum(to_string = "an enum declaration")]
+    Enum,
+    #[strum(to_string = "the type parameters of an entity")]
+    EntityTypeParameters,
+    #[strum(to_string = "type arguments")]
+    TypeArguments,
+    #[strum(to_string = "a float")]
+    Float,
+    #[strum(to_string = "a constructed value")]
+    ConstructedValue,
+    #[strum(to_string = "a list that writes its type")]
+    TypedList,
+    #[strum(to_string = "type arguments of a field's parent")]
+    ParentTypeArguments,
+    #[strum(to_string = "the type parameters of a field")]
+    FieldTypeParameters,
+    #[strum(to_string = "the type arguments of a selection")]
+    SelectionTypeArguments,
+    #[strum(to_string = "the type arguments of an entrypoint")]
+    EntrypointTypeArguments,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
@@ -176,21 +194,22 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
                 .into_iter()
+                .chain(entity_syntax_errors(declaration))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
                 .boxed()
         }
-        IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, site, declaration)
-                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
-                    declaration.directive_set.as_ref(),
-                ))
-                .boxed()
-        }
+        IsoLiteralItem::Selectable(declaration) => selectable_syntax_errors(declaration)
+            .chain(selectable_declaration_errors(db, client, site, declaration))
+            .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                declaration.directive_set.as_ref(),
+            ))
+            .boxed(),
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
+                .chain(entrypoint_syntax_errors(declaration))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -198,6 +217,73 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
     };
     errors.map(|error| error.map_location(LiteralSpan))
+}
+
+fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
+    ValidationError::UnsupportedIsoSyntax(syntax).with_span(location)
+}
+
+fn entity_syntax_errors(
+    declaration: &EntityDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
+    let body = declaration.body.as_ref().map(|body| {
+        let syntax = match body.item {
+            EntityBody::Wrapper(_) | EntityBody::Record(_) => IsoSyntax::Struct,
+            EntityBody::Enum(_) => IsoSyntax::Enum,
+        };
+        unsupported(syntax, body.location)
+    });
+    let type_parameters = declaration
+        .type_parameters
+        .as_ref()
+        .map(|parameters| unsupported(IsoSyntax::EntityTypeParameters, parameters.location));
+    body.into_iter().chain(type_parameters)
+}
+
+fn selectable_syntax_errors(
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
+    let type_parameters = [
+        declaration.parent_type_parameters.as_ref(),
+        declaration.type_parameters.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|parameters| unsupported(IsoSyntax::FieldTypeParameters, parameters.location));
+    let parent = declaration
+        .parent_type
+        .item
+        .arguments
+        .as_ref()
+        .map(|arguments| unsupported(IsoSyntax::ParentTypeArguments, arguments.location));
+    let types = declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
+        .map(|variable| variable.item.type_.reference())
+        .chain(declaration.target_type.as_ref())
+        .filter_map(|type_| type_.item.arguments.as_ref())
+        .map(|arguments| unsupported(IsoSyntax::TypeArguments, arguments.location));
+    type_parameters.chain(parent).chain(types)
+}
+
+fn entrypoint_syntax_errors(
+    declaration: &EntrypointDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
+    declaration
+        .parent_type
+        .item
+        .arguments
+        .as_ref()
+        .map(|arguments| arguments.location)
+        .into_iter()
+        .chain(
+            declaration
+                .type_arguments
+                .as_ref()
+                .map(|arguments| arguments.location),
+        )
+        .map(|location| unsupported(IsoSyntax::EntrypointTypeArguments, location))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -240,7 +326,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     site: LiteralSite,
     declaration: &'a SelectableDeclaration,
 ) -> ValidationErrors<'a> {
-    let entity = declaration.parent_type.item.0;
+    let entity = declaration.parent_type.item.name.item.0;
     match entity_definitions(db, client, entity) {
         None => std::iter::once(
             ValidationError::UnknownEntity(UnknownEntityError(entity))
@@ -273,7 +359,8 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 });
             let targets = declaration
                 .target_type
-                .and_then(|target_type| pointer_target_error(db, client, target_type));
+                .as_ref()
+                .and_then(|target_type| pointer_target_error(db, client, target_type.item.name));
             duplicate
                 .into_iter()
                 .chain(duplicate_argument_definition_errors(
@@ -308,7 +395,7 @@ fn duplicate_argument_definition_errors<'a>(
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     variables
         .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
         .scan(BTreeSet::new(), move |seen, variable| {
             let name = variable.item.name.reference();
             insert_into_set_if_unique(seen, name.item.0)
@@ -330,7 +417,7 @@ fn literal_argument_name_errors<'a>(
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     variables
         .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
         .filter(|variable| matches!(variable.item.name.item.0.lookup(), "true" | "false"))
         .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
 }
@@ -353,7 +440,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &EntrypointDeclaration,
 ) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
+    let entity = declaration.parent_type.item.name.item.0;
     match entity_definitions(db, client, entity) {
         None => ValidationError::UnknownEntity(UnknownEntityError(entity))
             .with_span(declaration.parent_type.location)
@@ -443,6 +530,11 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
     };
     directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
+        .chain(
+            selection.type_arguments.as_ref().map(|arguments| {
+                unsupported(IsoSyntax::SelectionTypeArguments, arguments.location)
+            }),
+        )
         .chain(errors)
         .boxed()
 }
@@ -495,7 +587,7 @@ fn declared_variables(
 ) -> Result<Vec<&WithSpan<VariableDeclaration>>, &UnparsedChunkItems> {
     variables.map_or_else(
         || Vec::new().wrap_ok(),
-        |list| every_item(list.item.0.reference()),
+        |list| every_item(list.item.slots.reference()),
     )
 }
 
@@ -505,13 +597,13 @@ type ArgumentSlot = WithSpan<Result<Slot<Argument, UnparsedChunkItems>, Unparsed
 
 fn definition_slots(variables: Option<&WithSpan<VariableDeclarationList>>) -> &[DefinitionSlot] {
     variables
-        .map(|list| list.item.0.as_slice())
+        .map(|list| list.item.slots.as_slice())
         .unwrap_or_default()
 }
 
 fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot] {
     arguments
-        .map(|list| list.item.0.as_slice())
+        .map(|list| list.item.slots.as_slice())
         .unwrap_or_default()
 }
 
@@ -525,8 +617,8 @@ fn argument_value_errors(
     errors
 }
 
-/// Reports each object in `value` that has two entries of one key, and each
-/// integer that does not fit in an `i64`.
+/// Reports each integer in `value` that does not fit in an `i64`, and the
+/// syntax in `value` that the compiler does not check yet.
 fn untyped_value_errors(
     value: &WithSpan<NonConstantValue>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
@@ -540,18 +632,17 @@ fn untyped_value_errors(
                 report(ValidationError::IntegerDoesNotFitI64.with_span(value.location));
             }
         }
-        NonConstantValue::Object(object) => {
-            let mut seen = BTreeSet::new();
-            items_that_parsed(object.0.reference()).for_each(|entry| {
-                let name = entry.item.name.reference();
-                if let Err(DuplicateKey(key)) = insert_into_set_if_unique(&mut seen, name.item.0) {
-                    report(ValidationError::DuplicateObjectKey(key).with_span(name.location));
-                }
-                untyped_value_errors(entry.item.value.reference(), report);
-            });
+        NonConstantValue::Float(_) => report(unsupported(IsoSyntax::Float, value.location)),
+        NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
+            report(unsupported(IsoSyntax::ConstructedValue, value.location));
         }
-        NonConstantValue::List(list) => items_that_parsed(list.0.reference())
-            .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
+        NonConstantValue::List(list) => {
+            if let Some(type_) = list.type_.as_ref() {
+                report(unsupported(IsoSyntax::TypedList, type_.location));
+            }
+            items_that_parsed(list.items.item.slots.reference())
+                .for_each(|item| untyped_value_errors(item.item.value.reference(), report));
+        }
     }
 }
 
@@ -567,7 +658,7 @@ fn missing_field_arguments<'a>(
         .as_ref()
         .map_or_else(
             || Vec::new().wrap_ok(),
-            |arguments| every_item(arguments.item.0.reference()),
+            |arguments| every_item(arguments.item.slots.reference()),
         )
         .ok()
         .into_iter()

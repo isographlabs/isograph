@@ -38,7 +38,7 @@ pub(crate) fn parsed_items<P>(
         let mut dummy_commas = Vec::new();
         chunk_level(brackets.item.reference(), &mut dummy_commas)
     };
-    let mut parent = dummy.0[0].item.stream(text, &mut tokens, &mut errors);
+    let mut parent = dummy.chunks[0].item.stream(text, &mut tokens, &mut errors);
     let items = tree.parse_each_chunk(parent.cursor(), leftover, parse_item);
     assert_semantic_tokens(text, &tokens, expected_tokens);
     (items, errors, comma_errors)

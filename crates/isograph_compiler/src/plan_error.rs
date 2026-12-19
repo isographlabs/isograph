@@ -196,7 +196,7 @@ fn argument_value_span(
         .arguments
         .as_ref()?
         .item
-        .0
+        .slots
         .get(address.position)?
         .item
         .as_ref()
@@ -215,25 +215,24 @@ fn value_at_step(
     step: ValueStep,
 ) -> Option<&WithSpan<NonConstantValue>> {
     match (value.item.reference(), step) {
-        (NonConstantValue::Object(object), ValueStep::Entry(key)) => {
-            items_that_parsed(object.0.reference())
-                .find(|entry| entry.item.name.item.0 == key)
-                .map(|entry| entry.item.value.reference())
-        }
         (NonConstantValue::List(list), ValueStep::Item(index)) => list
-            .0
+            .items
+            .item
+            .slots
             .get(index)?
             .item
             .as_ref()
             .ok()
             .map(|slot| slot.item.item.value.reference()),
-        (NonConstantValue::Object(_), ValueStep::Item(_))
-        | (NonConstantValue::List(_), ValueStep::Entry(_))
+        (NonConstantValue::List(_), ValueStep::Entry(_))
         | (
             NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Integer(_)
-            | NonConstantValue::Boolean(_),
+            | NonConstantValue::Float(_)
+            | NonConstantValue::Boolean(_)
+            | NonConstantValue::Entity(_)
+            | NonConstantValue::Variant(_),
             _,
         ) => None,
     }
@@ -248,6 +247,7 @@ mod tests {
 
     use super::{InvalidDeclarationError, PlanError, plan_errors_in_file};
     use crate::test_profile::{CLIENT, TestProfile, db_with};
+    use crate::validation::IsoSyntax;
     use crate::{
         CompilerError, FileSpan, IsographDb, ValidationError, compiler_errors_in_file, plan_errors,
     };
@@ -305,12 +305,24 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_inside_a_list_inside_an_object_is_at_the_variable() {
-        let page = "iso(`field Query.Page { user({ ids: [1, missing] }) }`)";
+    fn a_variable_inside_a_list_inside_a_record_is_unsupported_iso_syntax_at_the_record() {
+        let page = "iso(`field Query.Page { user(Filter { ids: [1, missing] }) }`)";
         let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
         assert_eq!(
-            spans_in(db.reference(), "src/b.ts"),
-            span_of(page, "missing", 0).wrap_vec()
+            compiler_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
+                .as_ref()
+                .expect("the fixture's file has text")
+                .iter()
+                .map(|error| (error.item.reference(), error.location))
+                .collect::<Vec<_>>(),
+            (
+                CompilerError::Validation(ValidationError::UnsupportedIsoSyntax(
+                    IsoSyntax::ConstructedValue
+                ))
+                .reference(),
+                span_of(page, "Filter { ids: [1, missing] }", 0)
+            )
+                .wrap_vec()
         );
     }
 

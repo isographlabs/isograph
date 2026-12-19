@@ -286,6 +286,8 @@ pub(crate) enum LspTokenType {
     String,
     Operator,
     Comment,
+    TypeParameter,
+    EnumMember,
 }
 
 impl LspTokenType {
@@ -301,6 +303,8 @@ impl LspTokenType {
             LspTokenType::String => SemanticTokenType::STRING,
             LspTokenType::Operator => SemanticTokenType::OPERATOR,
             LspTokenType::Comment => SemanticTokenType::COMMENT,
+            LspTokenType::TypeParameter => SemanticTokenType::TYPE_PARAMETER,
+            LspTokenType::EnumMember => SemanticTokenType::ENUM_MEMBER,
         }
     }
 }
@@ -344,6 +348,13 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
     match token {
         IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),
         IsographSemanticToken::Type(role) => (LspTokenType::Type, declaration_modifiers(role)),
+        IsographSemanticToken::TypeParameter => (
+            LspTokenType::TypeParameter,
+            &[LspTokenModifier::Declaration],
+        ),
+        IsographSemanticToken::EnumMember(role) => {
+            (LspTokenType::EnumMember, declaration_modifiers(role))
+        }
         IsographSemanticToken::FieldName(role) => {
             (LspTokenType::Property, declaration_modifiers(role))
         }
@@ -362,7 +373,9 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
                 LspTokenModifier::Constant,
             ],
         ),
-        IsographSemanticToken::Integer => (LspTokenType::Number, &[]),
+        IsographSemanticToken::Integer | IsographSemanticToken::Float => {
+            (LspTokenType::Number, &[])
+        }
         IsographSemanticToken::String => (LspTokenType::String, &[]),
         IsographSemanticToken::Description => {
             (LspTokenType::String, &[LspTokenModifier::Documentation])
@@ -373,6 +386,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
         | IsographSemanticToken::Bracket
+        | IsographSemanticToken::AngleBracket
         | IsographSemanticToken::Comma => (LspTokenType::Operator, &[]),
         IsographSemanticToken::Error => (LspTokenType::Comment, &[]),
     }

@@ -64,9 +64,9 @@ fn entrypoint_references(
     declaration: &EntrypointDeclaration,
 ) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
     [
-        entity_reference(declaration.parent_type),
+        entity_reference(declaration.parent_type.item.name),
         ReferenceTarget::Selectable(SelectableKey {
-            entity: declaration.parent_type.item.0,
+            entity: declaration.parent_type.item.name.item.0,
             selectable: declaration.name.item.0,
         })
         .with_span(declaration.name.location),
@@ -89,21 +89,24 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     let variables = declaration
         .variable_definitions
         .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| entity_reference(variable.item.type_));
-    let target = declaration.target_type.map(entity_reference);
+        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
+        .map(|variable| entity_reference(variable.item.type_.item.name));
+    let target = declaration
+        .target_type
+        .as_ref()
+        .map(|target| entity_reference(target.item.name));
     let selections = declaration
         .selection_set
         .iter()
         .filter_map(move |selection_set| {
-            let entity = entity_named(db, client, declaration.parent_type.item.0)
+            let entity = entity_named(db, client, declaration.parent_type.item.name.item.0)
                 .as_ref()
                 .ok()?;
             selection_set_references(db, client, entity.name, selection_set.item.reference())
                 .wrap_some()
         })
         .flatten();
-    std::iter::once(entity_reference(declaration.parent_type))
+    std::iter::once(entity_reference(declaration.parent_type.item.name))
         .chain(variables)
         .chain(target)
         .chain(selections)

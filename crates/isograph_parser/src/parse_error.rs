@@ -45,6 +45,14 @@ pub enum Expectation {
     ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
+    TypeParameter,
+    StructPayload,
+    EnumVariants,
+    VariantDeclaration,
+    RecordKeyDeclaration,
+    Variant,
+    Constructor,
+    EndOfGroup(BracketKind),
 }
 
 impl fmt::Display for Expectation {
@@ -62,15 +70,29 @@ impl fmt::Display for Expectation {
             }
             Expectation::Value => write!(
                 f,
-                "a value, like foo, 42, \"bar\", true, false, or an object literal"
+                "a value, like foo, 42, \"bar\", true, Size.Compact, Cursor(\"a\") or Array[1]"
             ),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
-            Expectation::TypeAnnotation => {
-                write!(f, "an entity name, like 'Int'")
+            Expectation::TypeAnnotation => write!(f, "a type, like 'Number' or 'Option<Cursor>'"),
+            Expectation::TypeParameter => write!(f, "a type parameter, like 'T'"),
+            Expectation::StructPayload => {
+                write!(f, "a payload, like '(String)' or '{{ name: String }}'")
             }
+            Expectation::EnumVariants => {
+                write!(f, "the variants of the enum, like '{{ Compact, Full }}'")
+            }
+            Expectation::VariantDeclaration => {
+                write!(f, "a variant, like 'Compact' or 'Between(Range)'")
+            }
+            Expectation::RecordKeyDeclaration => write!(f, "a record key, like 'name: String'"),
+            Expectation::Variant => write!(f, "a variant, like 'Compact'"),
+            Expectation::Constructor => {
+                write!(f, "'(', '{{', '[' or '.' after the type of a value")
+            }
+            Expectation::EndOfGroup(kind) => write!(f, "{}", kind.closing()),
         }
     }
 }
@@ -96,6 +118,8 @@ fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Resul
 
 pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("entity"),
+    Expectation::Keyword("struct"),
+    Expectation::Keyword("enum"),
     Expectation::Keyword("entrypoint"),
     Expectation::Keyword("field"),
 ]);
@@ -142,7 +166,7 @@ mod tests {
     fn expectation_unit_variants_use_their_messages() {
         assert_eq!(
             DECLARATION_KEYWORD.to_string(),
-            "the keyword `entity`, the keyword `entrypoint`, or the keyword `field`",
+            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `entrypoint`, or the keyword `field`",
         );
         assert_eq!(Expectation::Keyword("to").to_string(), "the keyword `to`",);
         assert_eq!(
@@ -175,7 +199,7 @@ mod tests {
         assert_eq!(Expectation::Selection.to_string(), "a selection");
         assert_eq!(
             Expectation::Value.to_string(),
-            "a value, like foo, 42, \"bar\", true, false, or an object literal",
+            "a value, like foo, 42, \"bar\", true, Size.Compact, Cursor(\"a\") or Array[1]",
         );
         assert_eq!(
             Expectation::ObjectEntry.to_string(),
@@ -187,7 +211,7 @@ mod tests {
         );
         assert_eq!(
             Expectation::TypeAnnotation.to_string(),
-            "an entity name, like 'Int'",
+            "a type, like 'Number' or 'Option<Cursor>'",
         );
         assert_eq!(
             Expectation::Separator(BracketKind::Brace).to_string(),
