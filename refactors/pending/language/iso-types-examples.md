@@ -280,6 +280,35 @@ enum Shape { Rect { w: I32 } }  // error: a variant's payload is a type in paren
 Shape.Rect { w: 1 }          // error: a variant value takes its payload in parentheses
 ```
 
+## Nested generics
+
+```text
+struct Lookup<T> { found: Result<Option<T>, String> }       // compiles
+struct Grid<T> { cells: Array<Array<Option<T>>> }           // compiles
+struct A(Result<Option<I32>>)                               // `Result` takes 2 type arguments, and this type writes 1.
+
+field<T, E> Result<Option<T>, E>.isPresent                  // only on a Result whose first type argument is an Option
+field<T> Root.find(key: Result<Option<T>, String>)          // new error: `T` appears in a parameter's type and not in the parent `Root`, so no selection can give it a value
+field Root.lookup(key: Result<Option<I32>, String>)         // compiles
+
+// parameter: key: Result<Option<I32>, String>
+Result.Ok(Option.Some(1))                                   // fits
+Result.Ok(Option.None)                                      // fits
+Result.Err("missing")                                       // fits
+Result.Ok(1)                                                // in the payload: This value does not fit `Option<I32>`.
+Result.Ok(Option.Some("a"))                                 // in the payload, in the payload: This value does not fit `I32`.
+
+// parameter: lookups: Array<Lookup<U8>>
+[Lookup { found: Result.Ok(Option.Some(3)) }]               // fits
+[Lookup { found: Result.Ok(Option.Some(300)) }]             // at item 0, key `found`, in the payload, in the payload: This value does not fit `U8`.
+```
+
+```text
+Result<Option<I32>, String>        -> Result<Option<number>, string>
+Lookup<U64>                        -> Lookup<bigint>
+Result.Ok(Option.Some(1))          -> { kind: 'Result.Ok', value: { kind: 'Option.Some', value: 1 } }
+```
+
 ## Field declarations
 
 ```text
