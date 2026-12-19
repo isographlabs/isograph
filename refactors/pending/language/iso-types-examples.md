@@ -318,7 +318,8 @@ field Page<T>.count                                   // No type is named `T`.
 field<T> Page<T>.contains(item: U)                    // No type is named `U`.
 field<Cursor> Page<Cursor>.count                      // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
 field<T, T> Result<T, T>.both                         // This declaration declares the type parameter `T` more than once.
-field<T> Page<I32>.sum(x: T)                          // new error: the type parameter `T` does not appear in the parent `Page<I32>`
+field<T> Page<I32>.total                              // compiles: `T` is unused
+field<T> Page<I32>.sum(x: T)                          // new error: `T` appears in a parameter's type and not in the parent `Page<I32>`, so no selection can give it a value
 
 field<T> Page<T>.count
 field Page<I32>.count                                 // new error: `Page<T>.count` and `Page<I32>.count` can both match one record
