@@ -4,7 +4,7 @@ Isograph checks every value written in an iso literal against a type that Isogra
 
 The type system lives in the crate `crates/iso_types`, which depends only on `prelude`. [#1203](https://github.com/isographlabs/isograph/pull/1203) declares its public API and states the intended behavior as failing unit tests written as source text. Once the crate is implemented, it is brought into Isograph incrementally.
 
-This doc supersedes the type model of [entity-shapes.md](entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
+This doc supersedes the type model of [entity-shapes.md](../../past/language/entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
 
 ## Tokens
 
