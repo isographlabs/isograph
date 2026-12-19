@@ -157,21 +157,65 @@ The host pays for this uniformity: host code handles `{ kind: 'Option.Some', val
 
 ## Open questions
 
-### Enum syntax
+### Enum syntax and declaration keywords
 
-The alternative to `=` and `|` is Rust's enum body, inside the braces that a record uses:
+Rust's enum body is the alternative to `=` and `|`. Braced enum bodies would collide with record bodies, so the open question is what tells the two apart. There are four options.
+
+Option 1 uses one keyword. The token after the first member's name decides the body:
 
 ```text
+entity Clock
+entity Cursor(String)
+entity User { name: String }
 entity Size { Compact, Full }
 entity Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
-entity Option<T> { Some(T), None }
 ```
 
-- The token after the first member's name decides the body. `:` makes it a record, and `,`, `(`, `{` or `}` makes it an enum. A body that mixes record keys and variants is a parse error, as `entity X = a: I32` is with `=`. No validation rule is added.
-- `{}` is the empty record. An enum with no variants would be a bottom type, which this design does not have, so `{}` has one meaning.
-- `=` and `|` are no longer tokens, and held option 2 below no longer applies: a multi-line enum is a braced list like a multi-line record.
-- Values are unchanged.
-- The cost is that a reader tells a record from an enum by the first member, as the parser does. Rust and GraphQL use an `enum` keyword instead, which here would be a second declaration keyword next to `entity`.
+`:` makes the body a record, and `,`, `(`, `{` or `}` makes it an enum. A body that mixes record keys and variants is a parse error. `{}` is the empty record. A reader tells a record from an enum by the first member, as the parser does.
+
+Option 2 uses `entity` and `enum`:
+
+```text
+entity Clock
+entity Cursor(String)
+entity User { name: String }
+enum Size { Compact, Full }
+enum Option<T> { Some(T), None }
+```
+
+`entity` covers opaque entities, wrappers and records, and `enum` covers enums. The only reason for the split is the shared braces.
+
+Option 3 uses `type` and `enum`:
+
+```text
+type Clock
+type Cursor(String)
+type User { name: String }
+enum Size { Compact, Full }
+```
+
+This renames the `entity` keyword in `crates/isograph_parser/src/parse_iso_literal.rs` and in mental-model.md. `type User { name: String }` is also GraphQL SDL's object type, in which `name` is a selectable field. A project that uses the GraphQL plugin has both forms, and in the iso form `name` is a record key. Whether a record key is also a selectable is not decided.
+
+Option 4 uses `entity`, `struct` and `enum`:
+
+```text
+entity Clock
+entity Handle<A, B>
+struct Cursor(String)
+struct User { name: String }
+struct Empty {}
+enum Size { Compact, Full }
+enum Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
+enum Option<T> { Some(T), None }
+enum Result<T, E> { Ok(T), Err(E) }
+```
+
+- `struct` and `enum` mean what they mean in Rust, which is also where the payload syntax, the number type names, `Option` and `Result` come from.
+- Opaque entities keep `entity Clock`, which is already the meaning of every `entity X` declaration in the parser today, so no existing source changes. Opaque cannot be `struct Clock`, because in Rust that is a unit struct with one value.
+- `struct Foo` without a body is a parse error, because there are no standalone units.
+- `enum Foo {}` is unambiguous under this keyword, and it would be a bottom type, converting to `never` with no literal fitting it. It is a parse error until something needs that type.
+
+Every keyword option drops `=` and `|` as tokens and removes held option 2, because a multi-line enum is a braced list like a multi-line record. Values are unchanged in every option. Each keyword option adds `enum` (and `struct` in option 4) to the iso literal keywords and their semantic tokens.
 
 ### Held options in #1203
 
