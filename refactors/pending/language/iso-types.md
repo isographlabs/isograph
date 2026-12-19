@@ -356,6 +356,110 @@ enum Result<T, E> { Ok(T), Err(E) }   // built in
 - A record key is not a selectable. `struct User { name: String }` declares no `User.name`. A selection `name` on `User` refers only to a `field User.name` declaration, and `field User.name` may be declared next to the record key `name`.
 - A declaration may refer to any declaration in the source, including itself and later ones. Recursion needs no rule: `tsc` 5.6.3 accepts the conversion of every recursive form, including non-regular ones such as `enum Foo<T> { Wrap(Foo<Foo<T>>) }`.
 
+## Field declarations
+
+A field declaration's parameters are typed with iso types. The rest of the declaration is unchanged from `parse_selectable_declaration` in `crates/isograph_parser/src/parse_iso_literal.rs`, except that the parent may write type parameters.
+
+```ebnf
+field-declaration = "field" , name , [ type-parameters ] , "." , name , [ parameters ] , [ "to" , name ] , [ directives ] , [ description ] , [ selection-set ] ;
+parameters        = "(" , [ parameter , { separator , parameter } ] , ")" ;
+parameter         = name , ":" , type ;
+```
+
+- A parameter's type is any type: `number: U8`, `after: Option<Cursor>`, `ids: Array<U32>`, `filter: Filter`, `clock: Clock`, `page: Page<I32>`. Before this design it was one entity name (`VariableDeclaration.type_: WithSpan<EntityNameWrapper>` in `crates/isograph_parser/src/variables.rs`).
+- `to` still names an entity. A full type after `to` is a separate design.
+- The parent is any entity: opaque, struct or enum.
+- A field on a generic entity writes the entity's type parameters after its name, as many as the entity declares: `field Page<T>.count`. A parameter type in that field may use them: `field Page<T>.contains(item: T)`. This is the held option (a) of question O10 in [generic-entities.md](generic-entities.md): the literal itself says which names are type parameters, so `T` never needs another file's `struct Page<T>` to be read as a type parameter rather than an entity named `T`. Type parameters bind by position, so `field Page<U>.count` is the same field.
+- A selection passes arguments by position, and each argument is checked against the parameter in the same position, with the field's type arguments substituted.
+- A variable in an argument names a parameter of the field whose selection set contains the selection.
+
+### Examples
+
+```text
+entity Root
+entity President
+struct Cursor(String)
+struct Range { from: U8, to: U8 }
+struct Page<T> { items: Array<T>, next: Option<Cursor> }
+enum Size { Compact, Full }
+enum Era { Founding, Antebellum, Modern }
+enum Filter { All, InEra(Era), Between(Range) }
+
+field Root.president(number: U8) to President
+field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter) to President
+field Root.byIds(ids: Array<U8>) to President
+field President.Portrait(size: Size, scale: F32)
+field President.yearsInOffice(since: I16)
+field Page<T>.count
+field Page<T>.contains(item: T)
+field Size.label
+field Root.Nothing()                                  // compiles: empty parameters
+```
+
+Parameter types are checked when the declaration is validated, with the messages of the Declarations section. The type parameters of a field's parent are a new check in the compiler, and its message reuses the wording of the type argument count. `field Page<I32>.sum`, a field on one application of a generic entity, is not supported: `I32` is read as a type parameter's name.
+
+```text
+field Root.president(number: Int) to President        // No type is named `Int`.
+field Root.president(number: u8) to President         // No type is named `u8`.
+field Root.presidents(after: Option) to President     // `Option` takes 1 type arguments, and this type writes 0.
+field Root.presidents(after: Option<Curser>) to President
+                                                      // No type is named `Curser`.
+field Root.paint(size: Size.Compact)                  // parse error: a type is a name with type arguments, and `Size.Compact` is a value
+field Root.president(number: U8, number: U16)         // `Root.president` declares `number` more than once.
+field Page.count                                      // `Page` takes 1 type arguments, and this declaration writes 0.
+field Page<T, U>.count                                // `Page` takes 1 type arguments, and this declaration writes 2.
+field Cursor<T>.length                                // `Cursor` takes 0 type arguments, and this declaration writes 1.
+field Page<T>.contains(item: U)                       // No type is named `U`.
+field Page<Cursor>.count                              // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
+field Page<I32>.sum                                   // The type parameter `I32` has the name of a type, so the name would refer to two types.
+```
+
+Selections, inside `field Root.Gallery(n: U8, size: Size, after: Option<Cursor>, ints: Page<I32>, names: Page<String>, era: Era)`:
+
+```text
+president(1)                                          // fits
+president(n)                                          // fits: U8 is U8
+president()                                           // `Root.president` declares `number`, and this selection does not pass it.
+president(1, 2)                                       // Too many arguments: `Root.president` takes 1, and this selection passes 2.
+president(m)                                          // `Root.Gallery` uses the variable `m`, which it does not declare.
+president(size)                                       // A variable of type `Size` does not fit `U8`.
+
+presidents(after, size, Filter.All)                   // fits
+presidents(Option.None, Size.Full, Filter.InEra(era)) // fits: `era` is an `Era`
+presidents(after, size, era)                          // third argument: A variable of type `Era` does not fit `Filter`.
+presidents(Option.Some(after), size, Filter.All)      // first argument, in the payload: A variable of type `Option<Cursor>` does not fit `Cursor`.
+
+byIds([1, 2, 3])                                      // fits
+byIds([n, 7])                                         // fits
+byIds(n)                                              // A variable of type `U8` does not fit `Array<U8>`.
+byIds([])                                             // fits
+
+ints {
+  contains(5)                                         // fits: T is I32 here
+  contains("a")                                       // This value does not fit `I32`.
+}
+names {
+  contains("a")                                       // fits: T is String here
+}
+```
+
+The last example needs the selection's parent type to be `Page<I32>`, which is a variable here. Selecting into a variable is [generic-entities.md](generic-entities.md)'s form (`attempt { ok { name } }`), and it is not part of this crate.
+
+The field's function receives its parameters as a tuple of the converted types:
+
+```ts
+// generated by crates/typescript_artifacts, for field Root.presidents(after: Option<Cursor>, size: Size, filter: Filter)
+export type Root__presidents__parameters = readonly [after: Option<Cursor>, size: Size, filter: Filter];
+
+// for field Root.president(number: U8)
+export type Root__president__parameters = readonly [number: number];
+
+// for field Root.byIds(ids: Array<U64>)
+export type Root__byIds__parameters = readonly [ids: ReadonlyArray<bigint>];
+```
+
+An entrypoint's arguments come from host code, which builds converted values: `{ kind: 'Option.None' }` for an `Option<Cursor>` parameter and `{ kind: 'Size.Full' }` for a `Size` parameter. Isograph checks the values written in iso literals. A value that host code builds is checked by the host's type checker against the converted types.
+
 ## Values
 
 ```ebnf
