@@ -349,7 +349,7 @@ mod tests {
                     "name",
                 ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::BooleanOrNull, "true"),
+                (IsographSemanticToken::Boolean, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "}"),
             ],

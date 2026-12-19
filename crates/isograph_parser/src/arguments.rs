@@ -272,7 +272,7 @@ fn parse_identifier_value(
     };
     let kind = identifier_value(&cursor.text()[location.as_usize_range()]);
     let token = match kind {
-        IdentifierValue::Boolean(_) => IsographSemanticToken::BooleanOrNull,
+        IdentifierValue::Boolean(_) => IsographSemanticToken::Boolean,
         IdentifierValue::Variable => {
             IsographSemanticToken::Variable(DeclarationOrReference::Reference)
         }
@@ -450,7 +450,7 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "petId",
                 ),
-                (IsographSemanticToken::BooleanOrNull, "true"),
+                (IsographSemanticToken::Boolean, "true"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -524,8 +524,8 @@ mod tests {
                 (IsographSemanticToken::String, "\"hi\""),
                 (IsographSemanticToken::Integer, "42"),
                 (IsographSemanticToken::Integer, "-7"),
-                (IsographSemanticToken::BooleanOrNull, "true"),
-                (IsographSemanticToken::BooleanOrNull, "false"),
+                (IsographSemanticToken::Boolean, "true"),
+                (IsographSemanticToken::Boolean, "false"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -587,7 +587,7 @@ mod tests {
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::ObjectKey, "on"),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::BooleanOrNull, "true"),
+                (IsographSemanticToken::Boolean, "true"),
                 (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Brace, "}"),
             ],
@@ -754,7 +754,7 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "x",
                 ),
-                (IsographSemanticToken::BooleanOrNull, "true"),
+                (IsographSemanticToken::Boolean, "true"),
             ],
         );
         assert_eq!(comma_errors, vec![]);

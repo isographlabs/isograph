@@ -18,7 +18,7 @@ pub enum IsographSemanticToken {
     Variable(DeclarationOrReference),
     Integer,
     String,
-    BooleanOrNull,
+    Boolean,
     Period,
     Colon,
     Parenthesis,

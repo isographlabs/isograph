@@ -1462,7 +1462,7 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::BooleanOrNull, "true"),
+                (IsographSemanticToken::Boolean, "true"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
