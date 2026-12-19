@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use nonempty::NonEmpty;
 
 use crate::{
@@ -6,16 +8,32 @@ use crate::{
 
 /// A type as an iso literal writes it: a name and its type arguments.
 /// `Array<String>` is the name `Array` with the one argument `String`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments))]
 pub struct WrittenType {
     pub name: EntityName,
     pub arguments: Vec<WrittenType>,
 }
 
+/// `<A, B>`, or nothing when `arguments` is empty.
+pub(crate) fn type_arguments_text<'a, T: Display + 'a>(
+    arguments: impl IntoIterator<Item = &'a T>,
+) -> String {
+    let arguments = arguments
+        .into_iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    if arguments.is_empty() {
+        return String::new();
+    }
+    format!("<{}>", arguments.join(", "))
+}
+
 /// The type that a list or a constructed value writes before its payload,
 /// with all of its type arguments or none: `Option<Number>` in
 /// `Option<Number>.Some(5)`, and `Option` in `Option.Some(5)`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments.iter().flat_map(NonEmpty::iter)))]
 pub struct WrittenValueType {
     pub name: EntityName,
     /// `None` when the value leaves its type arguments out, and for a type

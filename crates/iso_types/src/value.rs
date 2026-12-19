@@ -116,7 +116,8 @@ pub struct VariantValue {
 }
 
 /// `Size.Compact`, `Option<Number>.Some` or `Option.Some`
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{entity}.{variant}")]
 pub struct QualifiedVariant {
     pub entity: WrittenValueType,
     pub variant: VariantName,
