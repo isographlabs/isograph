@@ -1,102 +1,346 @@
 # Iso type examples
 
-One example per decision. The design is [iso-types.md](iso-types.md), and the exhaustive cases are the tests in [#1203](https://github.com/isographlabs/isograph/pull/1203).
+Every relevant case, one example each. The design is [iso-types.md](iso-types.md), the algorithms are [iso-types-algorithms.md](iso-types-algorithms.md), and the tests are [#1203](https://github.com/isographlabs/isograph/pull/1203).
 
 ## Declarations
 
 ```text
-entity Clock                                  // opaque: the host gives its type
-entity Handle<T>                              // opaque generic
-struct Cursor(String)                         // wrapper
-struct Range { from: U8, to: U8 }             // record
+// opaque: the host gives the type
+entity Clock
+entity Handle<T>
+
+// struct: a wrapper or a record
+struct Cursor(String)
+struct Range { from: U8, to: U8 }
 struct Empty {}
+struct Box<T>(T)
 struct Page<T> { items: Array<T>, next: Option<Cursor> }
+struct Id<T>(String)                          // T is unused: Id<User> and Id<Post> are different types
+
+// enum: each variant is a unit or wraps one type
 enum Size { Compact, Full }
-enum Filter { All, Between(Range) }           // a variant is a unit or wraps one type
-enum Option<T> { Some(T), None }              // built in
-enum Result<T, E> { Ok(T), Err(E) }           // built in
-struct Id<T>(String)                          // an unused type parameter is allowed
+enum Filter { All, Between(Range) }
+enum Either<A, B> { Left(A), Right(B) }
+enum Tagged<T> { Only }                       // T is unused
+enum Single { Only }                          // a type with one value
+
+// built in
+enum Option<T> { Some(T), None }
+enum Result<T, E> { Ok(T), Err(E) }
+
+// recursion needs no rule
+struct Path { parent: Option<Path> }
+enum Expr { Lit(I32), Neg(Expr), Add(Sum) }
+struct Sum { left: Expr, right: Expr }
+enum Nested<T> { Leaf(T), Deeper(Nested<Array<T>>) }
+
+// nesting
+struct Lookup<T> { found: Result<Option<T>, String> }
+
+// declaration order does not matter
+struct A(B)
+struct B(I32)
+
+// names
+enum Density { Compact, Sparse }              // variant names are per enum
+struct Compact(I32)                           // a variant may share an entity's name
+```
+
+```text
+entity Clock(I32)                             // error: an opaque entity has no payload
+struct Clock                                  // error: a struct needs a payload
+enum Shape { Rect { w: I32 } }                // error: a variant wraps one type in parentheses
+enum Never {}                                 // error: an enum has at least one variant (open)
+struct A(Int)                                 // error: no type is named Int
+struct A(Compact)                             // error: Compact is a variant, not a type
+struct A(Array)                               // error: Array takes 1 type argument
+struct A(Result<I32>)                         // error: Result takes 2 type arguments
+struct A(String<I32>)                         // error: String takes no type arguments
+struct Box<T>(T<I32>)                         // error: a type parameter takes no type arguments
+struct Box<T>(U)                              // error: no type is named U
+struct Box<String>(String)                    // error: a type parameter has the name of a type
+struct Pair<A, A> { a: A }                    // error: A is declared twice
+struct String(I32)                            // error: String is built in
+struct Cursor(String)
+entity Cursor                                 // error: Cursor is declared twice
+struct User { name: String, name: I32 }       // error: name is declared twice
+enum Size { Compact, Compact }                // error: Compact is declared twice
 ```
 
 ## Values
 
-```text
-"abc"  true  -3  1.5  [1, 2]                  // String, Boolean, integers, floats, Array
-Cursor("abc")                                 // a wrapper is always named: "abc" is not a Cursor
-Range { from: 1, to: 16 }
-Size.Compact                                  // a variant is always qualified: Compact is a variable
-Filter.Between(Range { from: 1, to: 16 })
+Every value of a generic type writes its type arguments. A value fits when its written type equals the expected type, and its payload is checked against its written type.
 
-// generic: each type argument comes from the parameter that the value fills
-Option.Some(5)                                // parameter limit: Option<I32>, so T = I32
-Option.None                                   // parameter limit: Option<I32>, so T = I32
-Result.Ok(1)                                  // parameter r: Result<I32, String>, so E = String although nothing writes it
-Id("u1")                                      // parameter owner: Id<User>, so T = User
-Page { items: [], next: Option.None }         // parameter page: Page<Cursor>, so T = Cursor and [] is an Array<Cursor>
+```text
+"abc"                                                     // String
+true                                                      // Boolean
+-3                                                        // I32 (and every signed type)
+255                                                       // U8 (and every wider integer type)
+1.5                                                       // F64 (and F32)
+Cursor("abc")                                             // Cursor
+Range { from: 1, to: 16 }                                 // Range
+Range { to: 16, from: 1 }                                 // Range: key order is free
+Empty {}                                                  // Empty
+Size.Compact                                              // Size
+Single.Only                                               // Single
+Filter.Between(Range { from: 1, to: 16 })                 // Filter
+Expr.Add(Sum { left: Expr.Lit(1), right: Expr.Neg(Expr.Lit(2)) })   // Expr
+
+Array<U8>[1, 2]                                           // Array<U8>
+Array<U8>[]                                               // Array<U8>
+Array<Array<I32>>[Array<I32>[1], Array<I32>[]]            // Array<Array<I32>>
+Box<I32>(1)                                               // Box<I32>
+Box<Box<I32>>(Box<I32>(1))                                // Box<Box<I32>>
+Id<User>("u1")                                            // Id<User>
+Page<Cursor> { items: Array<Cursor>[Cursor("a")], next: Option<Cursor>.None }   // Page<Cursor>
+Either<I32, String>.Left(1)                               // Either<I32, String>
+Tagged<User>.Only                                         // Tagged<User>
+Option<I32>.Some(5)                                       // Option<I32>
+Option<I32>.None                                          // Option<I32>
+Option<Option<I32>>.Some(Option<I32>.None)                // Option<Option<I32>>
+Result<Option<I32>, String>.Ok(Option<I32>.Some(1))       // Result<Option<I32>, String>
+Result<Option<I32>, String>.Err("missing")                // Result<Option<I32>, String>
+Lookup<U8> { found: Result<Option<U8>, String>.Ok(Option<U8>.None) }   // Lookup<U8>
 ```
 
-## Checks
+```text
+// expected U8
+256                                                       // error: out of range
+-1                                                        // error: out of range
+1.0                                                       // error: a float is not an integer
+"1"                                                       // error: a String is not a U8
+
+// expected F32
+1                                                         // error: an integer is not a float
+1e39                                                      // error: out of range
+
+// expected Cursor
+"abc"                                                     // error: a wrapper is always named
+Cursor(1)                                                 // error in the payload
+Cursor { value: "abc" }                                   // error: Cursor wraps one value
+
+// expected Range
+Range { from: 1 }                                         // error: to is missing
+Range { from: 1, to: 2, by: 3 }                           // error: Range declares no key by
+Range { from: 1, from: 2, to: 3 }                         // error: from is written twice
+Range(1)                                                  // error: Range is a record
+
+// expected Size
+Compact                                                   // error: no variable Compact
+Size.Large                                                // error: Size declares no variant Large
+Size.Compact(1)                                           // error: Compact takes no payload
+Size(1)                                                   // error: a value of an enum is one of its variants
+Density.Compact                                           // error: a Density is not a Size
+
+// expected Filter
+Filter.Between                                            // error: Between wraps one value
+
+// expected Clock
+Clock(1)                                                  // error: no literal is a value of an opaque entity
+
+// expected Array<I32>
+[1, 2]                                                    // error: Array takes 1 type argument
+Array<I32>[1, "a"]                                        // error at item 1
+Array<I64>[1, 2]                                          // error: an Array<I64> is not an Array<I32>
+
+// expected Option<I32>
+Option.Some(5)                                            // error: Option takes 1 type argument
+Option.None                                               // error: Option takes 1 type argument
+Option<U8>.Some(5)                                        // error: an Option<U8> is not an Option<I32>
+Option<I32>.Some("a")                                     // error in the payload
+Option<I32>.Some                                          // error: Some wraps one value
+Option<I32>.None(5)                                       // error: None takes no payload
+5                                                         // error: there is no implicit Option<I32>.Some
+Some(5)                                                   // error: this is a wrapper of an entity named Some
+null                                                      // error: no variable null
+
+// expected Option<Option<I32>>
+Option<Option<I32>>.Some(5)                               // error in the payload: 5 is not an Option<I32>
+Option<Option<I32>>.Some(Option<U8>.None)                 // error in the payload: an Option<U8> is not an Option<I32>
+
+// expected Id<User>
+Id("u1")                                                  // error: Id takes 1 type argument
+Id<Post>("u1")                                            // error: an Id<Post> is not an Id<User>
+
+// expected Result<Option<U8>, String>
+Result<Option<U8>, String>.Ok(Option<U8>.Some(300))       // error in the payload of the payload: out of range
+```
+
+## Variables
+
+A variable fits only its exact type.
 
 ```text
-// parameter: number: U8
-1                                             // fits
-256                                           // error: out of range
-1.0                                           // error: a float is not an integer
-n                                             // fits when n: U8, and is an error when n: I32 or n: U16
-
-// parameter: limit: Option<I32>
-Option.Some(5)                                // fits
-5                                             // error: no implicit Option.Some
+field Root.Example(n: U8, i: I32, f: F32, c: Cursor, o: Option<I32>, b: Box<I32>, h: Handle<I32>) {
+  takesU8(n)                                              // fits
+  takesU16(n)                                             // error: a U8 is not a U16
+  takesI64(i)                                             // error: an I32 is not an I64
+  takesF64(f)                                             // error: an F32 is not an F64
+  takesString(c)                                          // error: a Cursor is not a String
+  takesOptionI32(o)                                       // fits
+  takesOptionI32(Option<I32>.Some(i))                     // fits
+  takesOptionI32(i)                                       // error: an I32 is not an Option<I32>
+  takesNestedOption(Option<Option<I32>>.Some(o))          // fits
+  takesNestedOption(o)                                    // error: an Option<I32> is not an Option<Option<I32>>
+  takesBoxString(b)                                       // error: a Box<I32> is not a Box<String>
+  takesHandleString(h)                                    // error: a Handle<I32> is not a Handle<String>
+  takesArrayU8(Array<U8>[n, 7])                           // fits
+  takesRange(Range { from: n, to: 46 })                   // fits
+  takesU8(missing)                                        // error: Example declares no missing
+}
 ```
 
 ## Field declarations
 
 ```text
 field Root.president(number: U8) to President
-field<T> Page<T>.contains(item: T)            // on every Page
-field Page<I32>.sum                           // only on Page<I32>
-field<T> T.describe                           // on every type
-field User.describe                           // error: overlaps T.describe
-field<T, E> Result<Option<T>, E>.isPresent    // parents nest
-field<T, E> Result<T, E>.isOk                 // T and E are in the parent, and nothing else uses them
-field<T> Page<I32>.total                      // error: T is not in the parent
-field<T> Page<I32>.add(x: T)                  // error: T is not in the parent
+field Root.Nothing()                                      // no parameters
+field Size.label                                          // on an enum
+field Cursor.decode                                       // on a struct
+field Clock.now                                           // on an opaque entity
+field String.uppercase                                    // on a built-in type (open)
+field<T> Page<T>.contains(item: T)                        // on every Page
+field Page<I32>.sum                                       // only on Page<I32>
+field<T> Array<T>.length                                  // on every Array
+field<T, E> Result<T, E>.isOk                             // T and E are in the parent, and nothing else uses them
+field<T, E> Result<Option<T>, E>.isPresent                // only on a Result whose first type argument is an Option
+field<T> Result<T, T>.either                              // only on a Result whose two type arguments are equal
+field<T> T.describe                                       // on every type
+```
 
+```text
+field Page.count                                          // error: Page takes 1 type argument
+field Page<T>.count                                       // error: no type is named T (type parameters are written after field)
+field<T> Cursor<T>.count                                  // error: Cursor takes no type arguments
+field<T, T> Result<T, T>.both                             // error: T is declared twice
+field<Cursor> Page<Cursor>.count                          // error: a type parameter has the name of a type
+field<T> Page<I32>.total                                  // error: T is not in the parent
+field<T> Page<I32>.add(x: T)                              // error: T is not in the parent
+field<T> Page<T>.add(x: U)                                // error: no type is named U
+field Root.president(number: Int)                         // error: no type is named Int
+field Root.president(number: U8, number: U16)             // error: number is declared twice
+field Root.paint(size: Size.Compact)                      // error: Size.Compact is a value, not a type
+```
+
+Two declarations of one field name conflict when one record could match both parents.
+
+```text
 field Option<Cursor>.after
-field Option<Range>.after                     // allowed: no record is both
-field<T> Option<T>.after                      // error: overlaps Option<Cursor>.after
+field Option<Range>.after                                 // fits: no record is both
+field<T> Option<T>.after                                  // error: overlaps Option<Cursor>.after
+
+field<T> Option<Array<T>>.first
+field Option<String>.first                                // fits: no record is both
+field Option<Array<I32>>.first                            // error: overlaps Option<Array<T>>.first
+
+field<T> Result<T, T>.either
+field Result<I32, String>.either                          // fits: I32 and String differ
+field Result<I32, I32>.either                             // error: overlaps Result<T, T>.either
+
+field<T> T.describe
+field User.describe                                       // error: overlaps T.describe
+field<T> Page<T>.describe                                 // error: overlaps T.describe
+
+struct User { name: String }
+field User.name                                           // fits: a record key is not a selectable
 ```
 
 ## Selections
 
 ```text
-field Root.Gallery(ints: Page<I32>, names: Page<String>) {
+field Root.Gallery(ints: Page<I32>, names: Page<String>, maybe: Option<Cursor>, other: Option<Range>, pairs: Result<I32, I32>) {
   president(1)
+  president()                                             // error: number is not passed
+  president(1, 2)                                         // error: president takes 1 argument
   ints {
-    contains(5)                               // T is I32
-    sum
+    contains(5)                                           // Page<T>.contains with T = I32 from the record's type
+    contains("a")                                         // error: a String is not an I32
+    sum                                                   // Page<I32>.sum
+    describe                                              // T.describe with T = Page<I32>
   }
   names {
-    contains("a")                             // T is String
-    sum                                       // error: sum is only on Page<I32>
+    contains("a")                                         // T = String
+    sum                                                   // error: sum is only on Page<I32>
+  }
+  maybe {
+    after                                                 // Option<Cursor>.after
+  }
+  other {
+    after                                                 // Option<Range>.after
+  }
+  pairs {
+    either                                                // Result<T, T>.either with T = I32
   }
 }
 
 field<T> Page<T>.Summary(item: T) {
-  contains(item)                              // fits: item is a T
-  contains(5)                                 // error: no literal fits a type parameter
+  contains(item)                                          // fits: item is a T
+  contains(5)                                             // error: no literal is a T
+  contains(Option<T>.Some(item))                          // error: an Option<T> is not a T
+  describe                                                // T.describe on a Page<T>
+  sum                                                     // error: sum is only on Page<I32>, and this record is a Page<T>
+}
+
+field<T> T.Echo(value: T) {
+  describe                                                // T.describe
+  label                                                   // error: label is only on Size, and this record is a T
 }
 ```
 
 ## TypeScript
 
 ```text
-U8, I32, F64                    -> number
-U64, I128                       -> bigint
+String                          -> string
+Boolean                         -> boolean
+I8, I16, I32, U8, U16, U32      -> number
+I64, I128, U64, U128            -> bigint
+F32, F64                        -> number
 Array<T>                        -> ReadonlyArray<T>
+
+entity Clock                    -> type Clock = typeof Clock__entity
+entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
+struct Cursor(String)           -> type Cursor = { readonly kind: 'Cursor'; readonly value: string }
+struct Range { from: U8, to: U8 }
+                                -> type Range = { readonly kind: 'Range'; readonly value: { readonly from: number; readonly to: number } }
+struct Empty {}                 -> type Empty = { readonly kind: 'Empty'; readonly value: {} }
+struct Id<T>(String)            -> type Id<T> = { readonly kind: 'Id'; readonly value: string; readonly [typeArguments]?: [T] }
+enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
+enum Filter { All, Between(Range) }
+                                -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
+enum Option<T> { Some(T), None }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+
+Id<User> and Id<Post>           -> neither assignable nor comparable to the other
+Option<number> and Option<string>, both None
+                                -> neither assignable nor comparable to the other
+Id<U8> and Id<U16>              -> the same TypeScript type: both widths are number
+
 Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
 Size.Compact                    -> { kind: 'Size.Compact' }
-Id<T>                           -> { kind: 'Id', value: string, [typeArguments]?: [T] }
-Option<I32>, Option<String>     -> neither assignable nor comparable to the other, None included
-field Root.president(number: U8) -> parameters: readonly [number: number]
+Filter.Between(Range { from: 1, to: 16 })
+                                -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
+Option<I32>.Some(5)             -> { kind: 'Option.Some', value: 5 }
+Option<U64>.Some(5)             -> { kind: 'Option.Some', value: 5n }
+Array<U8>[1, 2]                 -> [1, 2]
+
+field Root.president(number: U8)
+                                -> parameters: readonly [number: number]
+field<T> Page<T>.contains(item: T)
+                                -> parameters: readonly [item: T], in types generic over T
+```
+
+## Parsing
+
+```text
+Option<Option<I32>>                                       // >> closes both
+Option<I32>.Some(5)                                       // a value may start with a type
+Size . Compact                                            // Size.Compact
+-0                                                        // 0
+01                                                        // error: leading zero
+.5                                                        // error
+- 1                                                       // error: the minus sign belongs to the number
+(1)                                                       // error: parentheses do not group values
+entity entity                                             // an opaque entity named entity (open: contextual keywords)
+struct A(I32) struct B(I32)                               // error: declarations are separated by line breaks
+Option<I32>.Some { value: 5 }                             // error: a variant takes its payload in parentheses
 ```
