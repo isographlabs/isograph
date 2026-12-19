@@ -78,7 +78,7 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
     response.wrap_ok()
 }
 
-fn definition_lsp_location<TProfile: CompilationProfile>(
+pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     definition: DefinitionLocation,

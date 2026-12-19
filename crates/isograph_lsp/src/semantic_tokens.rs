@@ -54,7 +54,7 @@ fn lsp_semantic_tokens_with<'a>(
             previous_token_end = span.0.end;
             let kind = selectable_kinds
                 .next_if(|kind| LiteralSpan(kind.location).in_file(literal.start) == span)
-                .map(|kind| kind.item);
+                .map(|kind| kind.item.reference());
             let (positional_type, modifiers) = lsp_token(token.item);
             let lsp_token = (token_type(positional_type, kind), modifiers);
             token_pieces(cursor, span, |piece| {
@@ -402,9 +402,9 @@ fn declaration_modifiers(role: DeclarationOrReference) -> &'static [LspTokenModi
 /// The LSP type of a token that `lsp_token` maps to `positional_type`. `kind`
 /// is the kind of the selectable that the token names, when the token is a
 /// selectable name that resolves.
-fn token_type(positional_type: LspTokenType, kind: Option<SelectableKind>) -> LspTokenType {
+fn token_type(positional_type: LspTokenType, kind: Option<&SelectableKind>) -> LspTokenType {
     match kind {
-        Some(SelectableKind::To(_)) => LspTokenType::Type,
+        Some(SelectableKind::To(_) | SelectableKind::UnresolvedTo) => LspTokenType::Type,
         Some(SelectableKind::Opaque) | None => positional_type,
     }
 }

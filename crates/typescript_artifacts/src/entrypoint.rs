@@ -49,9 +49,7 @@ pub(crate) fn entrypoint_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let kind = selectable_kind(db, client, entrypoint.entity, entrypoint.selectable)
-        .clone_err()?
-        .dereference();
+    let kind = selectable_kind(db, client, entrypoint.entity, entrypoint.selectable).clone_err()?;
     let mut imports = ModuleImports::default();
     let record_type = imports.entity_type(entrypoint.entity)?;
     let plan = Expression::Call(

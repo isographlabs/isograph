@@ -60,9 +60,11 @@ pub(crate) enum TypeScriptItem {
     ExportDefault(Expression),
 }
 
+/// `<name><type_params> = <aliased>`
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
     pub name: Identifier,
+    pub type_params: Vec<TypeParam>,
     pub aliased: TypeScriptType,
 }
 
@@ -121,6 +123,30 @@ pub(crate) enum TypeScriptType {
     Tuple(Vec<TupleMember>),
     /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
+    /// `{ readonly <key>: <type>; ... }`, with the members in the order of
+    /// the list.
+    OrderedObject(Vec<ObjectMember>),
+    /// `(<params>) => <return_type>`
+    Function(Box<FunctionType>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ObjectMember {
+    pub key: MemberKey,
+    pub type_: TypeScriptType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum MemberKey {
+    Named(PropertyName),
+    /// `[nominal]`, the symbol that `@isograph/runtime` exports.
+    Nominal,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FunctionType {
+    pub params: Vec<TypedName>,
+    pub return_type: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,6 +158,9 @@ pub(crate) struct TupleMember {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
     String,
+    Number,
+    Boolean,
+    Void,
     Null,
     Unknown,
     Never,

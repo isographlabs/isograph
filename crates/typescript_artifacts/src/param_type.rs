@@ -4,8 +4,8 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_definitions, selectable_kind,
-    selectable_reader_selection_set, selection_set_target,
+    ReaderSelectionSet, SelectableKey, SelectableKind, declared_iso_field, iso_declarations,
+    selectable_kind, selectable_reader_selection_set, selection_set_target, written_name,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -53,17 +53,22 @@ where
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
     };
-    let parameters_type = if field_argument_definitions(db, client, field.entity, field.selectable)
-        .clone_err()?
-        .is_empty()
-    {
+    let declared = declared_iso_field(db, client, field)?;
+    let parameters_type = if declared.parameters().is_empty() {
         TypeScriptType::Tuple(Vec::new())
     } else {
         imports.parameters_type(field)?
     };
-    let self_type = imports.entity_type(field.entity)?;
+    let self_type = imports.iso_type(
+        iso_declarations(db, client)
+            .validated
+            .declarations
+            .reference(),
+        declared.parent(),
+    )?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: param_type_name(field)?,
+        type_params: Vec::new(),
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type)?,
             property("parameters", parameters_type)?,
@@ -138,9 +143,7 @@ fn selected_type<TProfile: CompilationProfile>(
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
-            selectable_kind(db, client, parent, selection.name)
-                .clone_err()?
-                .dereference(),
+            selectable_kind(db, client, parent, selection.name).clone_err()?,
             imports,
         )
         .map_err(Diagnostic::from),
@@ -148,9 +151,7 @@ fn selected_type<TProfile: CompilationProfile>(
             let nested_type = object_type(
                 db,
                 client,
-                selection_set_target(db, client, parent, selection.name)
-                    .clone_err()?
-                    .dereference(),
+                written_name(selection_set_target(db, client, parent, selection.name).clone_err()?),
                 nested,
                 imports,
             )?;
@@ -167,14 +168,16 @@ fn selected_type<TProfile: CompilationProfile>(
     }
 }
 
+/// A field declared with `to` whose declaration has an error has the type of
+/// a field declared with `to`.
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
-    kind: SelectableKind,
+    kind: &SelectableKind,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     match kind {
         SelectableKind::Opaque => imports.output_type(field),
-        SelectableKind::To(_) => {
+        SelectableKind::To(_) | SelectableKind::UnresolvedTo => {
             return_type(imports.constructed_field_function(field, "noSelectionSet", Vec::new())?)
         }
     }

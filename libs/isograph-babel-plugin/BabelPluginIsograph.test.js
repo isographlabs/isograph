@@ -216,6 +216,27 @@ describe('Babel plugin Isograph', () => {
     ).toThrow(message);
   });
 
+  test('should remove a struct or enum statement', () => {
+    const code =
+      'iso(`struct Cursor(String)`); const a = 1; iso(`\n  enum Size { Compact, Full }\n`); function f() { iso(`struct Range { from: Number }`); }';
+
+    expect(transformIn(code, project)).toBe(
+      ['const a = 1;', 'function f() {}'].join('\n'),
+    );
+  });
+
+  test('should reject a struct or enum literal that is not a statement', () => {
+    const message =
+      'Invalid iso tag usage. A struct or enum literal is a statement: iso(`struct Name(String)`);.';
+
+    expect(() =>
+      transformIn('const a = iso(`struct Cursor(String)`);', project),
+    ).toThrow(message);
+    expect(() =>
+      transformIn('iso(`enum Size { Compact }`)();', project),
+    ).toThrow(message);
+  });
+
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Query.HomeRoute`);';
 

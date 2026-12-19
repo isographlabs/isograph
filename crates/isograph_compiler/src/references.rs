@@ -9,8 +9,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
-    WithLiteralSpan, entity_named, parsed_iso_literals_in_file, selectable_named,
-    selectable_target,
+    WithLiteralSpan, named_type, parsed_iso_literals_in_file, selectable_named, selectable_target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,10 +98,10 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .selection_set
         .iter()
         .filter_map(move |selection_set| {
-            let entity = entity_named(db, client, declaration.parent_type.item.name.item.0)
+            let named = named_type(db, client, declaration.parent_type.item.name.item.0)
                 .as_ref()
                 .ok()?;
-            selection_set_references(db, client, entity.name, selection_set.item.reference())
+            selection_set_references(db, client, named.name(), selection_set.item.reference())
                 .wrap_some()
         })
         .flatten();
@@ -165,10 +164,10 @@ fn nested_selection_set_entity<TProfile: CompilationProfile>(
         .as_ref()
         .ok()?;
     let target = selectable_target(selectable).ok()?;
-    entity_named(db, client, target)
+    named_type(db, client, target)
         .as_ref()
         .ok()
-        .map(|entity| entity.name)
+        .map(|named| named.name())
 }
 
 #[cfg(test)]

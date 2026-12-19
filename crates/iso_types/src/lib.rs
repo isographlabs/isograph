@@ -13,7 +13,7 @@ pub use check::{
 pub use declarations::{
     ArgumentCountMismatch, DeclarationError, DeclarationProblem, Declarations, DeclaredTypeError,
     Entity, Payload, PayloadPosition, Shape, TypeError, TypePosition, TypeProblem,
-    ValidatedDeclarations, validate_declarations,
+    ValidatedDeclarations, is_built_in, validate_declarations,
 };
 pub use fields::{
     ArgumentError, ArgumentListError, Field, FieldError, FieldOverlap, FieldProblem,

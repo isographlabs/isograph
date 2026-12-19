@@ -20,6 +20,13 @@ pub(crate) const EXECUTE_ENTRYPOINT: &str = "executeEntrypoint";
 pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
+pub(crate) const NOMINAL: &str = "nominal";
+pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
+pub(crate) const RETURN_TYPE: &str = "ReturnType";
+pub(crate) const VALUE: &str = "value";
+/// The module that declares the alias of each iso type, relative to the
+/// artifact folder and without an extension.
+pub(crate) const TYPES: &str = "types";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
 /// An artifact in the folder `{Type}/fields/{name}` of a field.

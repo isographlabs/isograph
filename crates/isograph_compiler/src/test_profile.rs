@@ -67,7 +67,7 @@ impl CompilationProfile for TestProfile {
 /// The iso literals of a project about presidents. `HomePage` and `Header`
 /// both select `featuredPresident`, each with a selection set of its own.
 pub(crate) const DEMO: &str = "
-    iso(`entity Query`) iso(`entity President`) iso(`entity String`) iso(`entity Int`)
+    iso(`entity Query`) iso(`entity President`) iso(`entity Int`)
     iso(`entity Name`)
     iso(`field Query.featuredPresident to President @disposable`)
     iso(`field President.name to Name`)

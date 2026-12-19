@@ -12,9 +12,11 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Vec<DefinitionLocation> {
     resolved_position_at_lsp_position(db, client, path, position)
-        .and_then(|(_, node, _)| entity_or_selectable_of_node(db, client, node.reference()))
-        .and_then(Result::ok)
-        .map(|item| item.definitions(db, client))
+        .and_then(|(literal_id, node, _)| {
+            entity_or_selectable_of_node(db, client, node.reference())?
+                .ok()
+                .map(|item| item.definitions(db, client, literal_id))
+        })
         .unwrap_or_default()
 }
 
@@ -165,7 +167,7 @@ mod tests {
     }
 
     fn owner_target(contents: &str) -> Option<EntityName> {
-        let db = db_with(&[("src/owner.ts", contents)]);
+        let db = db_with(&[("src/Pet.ts", PET), ("src/owner.ts", contents)]);
         selectable_named(&db, client(), entity("Pet"), selectable("owner"))
             .clone_err()
             .expect("the fixture declares Pet.owner once")
@@ -369,6 +371,56 @@ mod tests {
         assert_eq!(
             entity_named(&db, client(), entity("Pet")).clone_err(),
             error("Entity `Pet` is not defined.").wrap_err()
+        );
+    }
+
+    #[test]
+    fn a_built_in_type_hovers_as_built_in_and_has_no_definition() {
+        let contents = "iso(`field String.uppercase to String`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        for at in [
+            position_of(contents, "String"),
+            Position::new(
+                0,
+                contents.rfind("String").expect("the fixture names String") as u32,
+            ),
+        ] {
+            assert_eq!(
+                hover_text(&db, "src/a.ts", at),
+                "built-in type `String`".to_owned().wrap_some()
+            );
+            assert_eq!(definition(&db, "src/a.ts", at), vec![]);
+        }
+    }
+
+    #[test]
+    fn a_type_parameter_has_no_hover_and_its_definition_is_its_declaration() {
+        let contents = "iso(`enum Tree<T> { Leaf(T), Node(Array<Tree<T>>) }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let declaration = position_of(contents, "T>");
+        for use_ in ["T)", "T>>"] {
+            let at = position_of(contents, use_);
+            assert_eq!(hover_text(&db, "src/a.ts", at), None, "{use_}");
+            assert_eq!(
+                definition(&db, "src/a.ts", at),
+                DefinitionLocation {
+                    path: path("src/a.ts"),
+                    span: FileSpan(Span::from_usize(
+                        declaration.character as usize,
+                        declaration.character as usize + 1
+                    )),
+                }
+                .wrap_vec(),
+                "{use_}"
+            );
+        }
+        let tree = Position::new(
+            0,
+            contents.rfind("Tree").expect("the fixture names Tree") as u32,
+        );
+        assert_eq!(
+            definition(&db, "src/a.ts", tree),
+            located("src/a.ts", contents, "Tree").wrap_vec()
         );
     }
 }

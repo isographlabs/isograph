@@ -6,7 +6,7 @@ use isograph_parser::{
 use prelude::{ErrClone, Postfix};
 
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
-use crate::{ClientId, CompilationProfile, IsographDb, Selectable, entity_named, selectable_named};
+use crate::{ClientId, CompilationProfile, IsographDb, Selectable, named_type, selectable_named};
 
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -50,9 +50,9 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
             selectable_for_selection_path(db, client, selection_path)?.reference(),
         )?,
     };
-    entity_named(db, client, entity_name)
+    named_type(db, client, entity_name)
         .clone_err()
-        .map(|entity| entity.name)
+        .map(|named| named.name())
 }
 
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {

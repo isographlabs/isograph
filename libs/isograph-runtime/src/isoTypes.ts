@@ -73,6 +73,26 @@ export type CheckedArguments<TIso, TMismatch extends string> = [
  */
 export type Entity = <TBacking>() => TBacking;
 
+/**
+ * The key of the brand of a struct or a generic enum. It exists only in
+ * types.
+ */
+export declare const nominal: unique symbol;
+
+type Branded = { readonly [nominal]: ReadonlyArray<unknown> };
+
+/** `T` without its brand: the value that `make` takes. */
+export type Unbranded<T> = T extends infer U & Branded
+  ? U extends Branded
+    ? Omit<U, typeof nominal>
+    : U
+  : T;
+
+/** The value with its brand, which exists only in the type. */
+export function make<T extends Branded>(value: Unbranded<T>): T {
+  return value as T;
+}
+
 declare const constructedOnRecordBrand: unique symbol;
 
 /**

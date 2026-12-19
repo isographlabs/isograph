@@ -2,6 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
+use intern::string_key::Intern;
+use iso_types::{Declarations, IsoType};
+use iso_types_typescript::{
+    TypeScriptKeyword as ConvertedKeyword, TypeScriptType as ConvertedType, typescript_type,
+};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
 };
@@ -9,13 +14,16 @@ use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
+use crate::module::{
+    Expression, FunctionType, Import, ImportClause, ImportKind, MemberKey, ObjectMember,
+    TypeScriptKeyword, TypeScriptType, TypedName,
+};
 use crate::names::{
     DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
-    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, output_type_name,
-    param_type_name, parameters_type_name, record_plan_alias, record_plan_module_path,
-    resolver_alias,
+    ITEM_CLEANUP_PAIR, NOMINAL, READONLY_ARRAY, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanFile,
+    TYPES, VALUE, artifact_module, constructed_field_name, entity_alias,
+    entrypoint_artifact_module, entrypoint_import_name, output_type_name, param_type_name,
+    parameters_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -41,6 +49,19 @@ enum ImportedName {
     Entrypoint(SelectableKey),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
+    /// `import type { nominal } from '@isograph/runtime'`
+    Nominal,
+    /// `import type { <E> } from '<path to types>'`
+    IsoTypeAlias(EntityName),
+}
+
+/// Where the alias that a converted iso type names is declared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AliasOrigin {
+    /// `types.ts`, from which the module imports the alias.
+    TypesModule,
+    /// The module itself, which is `types.ts`.
+    ThisModule,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
@@ -157,6 +178,137 @@ impl ModuleImports {
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::EntityType(entity));
         TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+    }
+
+    /// The TypeScript type of a value of `type_`, which names each alias
+    /// from `types.ts`.
+    pub(crate) fn iso_type(
+        &mut self,
+        declarations: &Declarations,
+        type_: &IsoType,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.converted_type(
+            typescript_type(declarations, type_).reference(),
+            AliasOrigin::TypesModule,
+        )
+    }
+
+    /// `type_` as a type of a module.
+    pub(crate) fn converted_type(
+        &mut self,
+        type_: &ConvertedType,
+        aliases: AliasOrigin,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        match type_ {
+            ConvertedType::Keyword(keyword) => TypeScriptType::Keyword(match keyword {
+                ConvertedKeyword::String => TypeScriptKeyword::String,
+                ConvertedKeyword::Number => TypeScriptKeyword::Number,
+                ConvertedKeyword::Boolean => TypeScriptKeyword::Boolean,
+                ConvertedKeyword::Never => TypeScriptKeyword::Never,
+            }),
+            ConvertedType::ReadonlyArray(item) => TypeScriptType::generic(
+                Identifier::try_from(READONLY_ARRAY)?,
+                self.converted_type(item, aliases)?.wrap_vec(),
+            ),
+            ConvertedType::Alias(alias) => {
+                let args = self.converted_types(alias.arguments.iter(), aliases)?;
+                match aliases {
+                    AliasOrigin::TypesModule => {
+                        self.0.insert(ImportedName::IsoTypeAlias(
+                            alias.name.0.as_str().intern().to(),
+                        ));
+                    }
+                    AliasOrigin::ThisModule => {}
+                }
+                TypeScriptType::generic(Identifier::try_from(alias.name.0.as_str())?, args)
+            }
+            ConvertedType::EntityExport(alias) => {
+                let entity = alias.name.0.as_str().intern().to::<EntityName>();
+                let args = self.converted_types(alias.arguments.iter(), aliases)?;
+                self.0.insert(ImportedName::EntityType(entity));
+                if args.is_empty() {
+                    TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args)
+                } else {
+                    TypeScriptType::generic(
+                        Identifier::try_from(RETURN_TYPE)?,
+                        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args)
+                            .wrap_vec(),
+                    )
+                }
+            }
+            ConvertedType::Parameter(name) => {
+                TypeScriptType::reference(Identifier::try_from(name.0.as_str())?)
+            }
+            ConvertedType::Kind(kind) => {
+                TypeScriptType::StringLiteral(match kind.variant.as_ref() {
+                    None => kind.entity.0.clone(),
+                    Some(variant) => format!("{}.{variant}", kind.entity),
+                })
+            }
+            ConvertedType::Object(members) => TypeScriptType::OrderedObject(
+                members
+                    .iter()
+                    .map(|member| {
+                        ObjectMember {
+                            key: MemberKey::Named(PropertyName::try_from(member.key.to_string())?),
+                            type_: self.converted_type(member.type_.reference(), aliases)?,
+                        }
+                        .wrap_ok::<IdentifierError>()
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            ConvertedType::Brand(brand) => {
+                self.0.insert(ImportedName::Nominal);
+                let value = Identifier::try_from(VALUE)?;
+                let functions = brand
+                    .type_arguments
+                    .iter()
+                    .map(|argument| {
+                        let argument = self.converted_type(argument, aliases)?;
+                        TypeScriptType::Function(
+                            FunctionType {
+                                params: TypedName {
+                                    name: value.clone(),
+                                    type_: argument.clone(),
+                                }
+                                .wrap_vec(),
+                                return_type: argument,
+                            }
+                            .boxed(),
+                        )
+                        .wrap_ok::<IdentifierError>()
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                TypeScriptType::OrderedObject(
+                    ObjectMember {
+                        key: MemberKey::Nominal,
+                        type_: TypeScriptType::UnlabelledTuple(
+                            std::iter::once(TypeScriptType::StringLiteral(brand.name.0.clone()))
+                                .chain(functions)
+                                .collect(),
+                        ),
+                    }
+                    .wrap_vec(),
+                )
+            }
+            ConvertedType::Union(types) => {
+                TypeScriptType::Union(self.converted_types(types.iter(), aliases)?)
+            }
+            ConvertedType::Intersection(types) => {
+                TypeScriptType::Intersection(self.converted_types(types.iter(), aliases)?)
+            }
+        }
+        .wrap_ok()
+    }
+
+    fn converted_types<'a>(
+        &mut self,
+        types: impl Iterator<Item = &'a ConvertedType>,
+        aliases: AliasOrigin,
+    ) -> Result<Vec<TypeScriptType>, IdentifierError> {
+        types
+            .map(|type_| self.converted_type(type_, aliases))
+            .collect()
     }
 
     /// The type that the `output_type.ts` of `field` exports.
@@ -400,6 +552,14 @@ where
             kind: ImportKind::Value,
             binding: Binding::Default(record_plan_alias(file)?),
         },
+        ImportedName::Nominal => named_type(
+            ImportedModule::Package(RUNTIME),
+            ImportSpecifier::plain(Identifier::try_from(NOMINAL)?),
+        ),
+        ImportedName::IsoTypeAlias(entity) => named_type(
+            relative_module(importer, TYPES),
+            ImportSpecifier::plain(Identifier::try_from(entity.lookup())?),
+        ),
     }
     .wrap_ok()
 }

@@ -8,12 +8,17 @@ use isograph_compiler::{
 };
 use prelude::Postfix;
 
+use isograph_lsp::FileDiagnostic;
+
+use crate::adapter::definition_lsp_location;
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::LiveSession;
 use crate::state::IsographState;
 use crate::timer::TimerPayload;
 
 pub(crate) const DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(100);
+
+const RELATED_DEFINITION: &str = "The earlier declaration.";
 
 /// The diagnostics last sent to one client. The map holds only the paths whose
 /// last notification had a non-empty list.
@@ -117,18 +122,47 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .map(|path| (path, document_diagnostics(db, client, path)))
         .filter_map(|(path, diagnostics)| {
             let diagnostics = diagnostics.as_ref()?;
-            (!diagnostics.is_empty())
-                .to_option()
-                .map(|()| (path, diagnostics.clone()))
+            (!diagnostics.is_empty()).to_option().map(|()| {
+                (
+                    path,
+                    diagnostics
+                        .iter()
+                        .map(|file_diagnostic| lsp_diagnostic(db, client, file_diagnostic))
+                        .collect(),
+                )
+            })
         })
         .collect()
+}
+
+/// The related information of the diagnostic names the location of its
+/// related definition. A definition whose location has no URI or no text is
+/// left out.
+fn lsp_diagnostic<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    file_diagnostic: &FileDiagnostic,
+) -> lsp_types::Diagnostic {
+    lsp_types::Diagnostic {
+        related_information: file_diagnostic
+            .related_definition
+            .and_then(|definition| definition_lsp_location(db, client, definition).ok())
+            .map(|location| {
+                lsp_types::DiagnosticRelatedInformation {
+                    location,
+                    message: RELATED_DEFINITION.to_owned(),
+                }
+                .wrap_vec()
+            }),
+        ..file_diagnostic.diagnostic.clone()
+    }
 }
 
 fn document_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> &Option<Vec<lsp_types::Diagnostic>> {
+) -> &Option<Vec<FileDiagnostic>> {
     match document_language(db, client, path) {
         DocumentLanguage::Markdown => {
             isograph_lsp::lsp_diagnostics_for_markdown_file(db, client, path)

@@ -198,7 +198,7 @@ mod tests {
     const BROKEN: &str = "iso(`entrypoint`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: ID)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
+    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const ID = iso(`entity ID`) export const id = iso(`field Query.id(id: ID)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -261,14 +261,8 @@ mod tests {
         relative.intern().to()
     }
 
-    fn unknown_selectable_message(entity: &str, selectable: &str) -> String {
-        isograph_compiler::ValidationError::UnknownSelectable(
-            isograph_compiler::UnknownSelectableError(isograph_compiler::SelectableKey {
-                entity: entity.intern().to(),
-                selectable: selectable.intern().to(),
-            }),
-        )
-        .to_string()
+    fn unknown_field_message(field: &str) -> String {
+        format!("No field is named `{field}`.")
     }
 
     #[test]
@@ -294,7 +288,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             diagnostics
                 .into_iter()
-                .map(|diagnostic| (diagnostic.range, diagnostic.message))
+                .map(|file_diagnostic| {
+                    (
+                        file_diagnostic.diagnostic.range,
+                        file_diagnostic.diagnostic.message,
+                    )
+                })
                 .collect::<Vec<_>>()
         );
     }
@@ -367,7 +366,7 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 4)
                 ),
-                message: unknown_selectable_message("Query", "nope"),
+                message: unknown_field_message("nope"),
             }
             .wrap_vec()
         );
@@ -498,7 +497,7 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 8] = [
+    const ARTIFACT_FILES: [&str; 9] = [
         "Query/entrypoints/HomeRoute/entrypoint.ts",
         "Query/entrypoints/HomeRoute/execution_plan.ts",
         "Query/fields/HomeRoute/output_type.ts",
@@ -507,6 +506,7 @@ mod generation_tests {
         "Query/fields/id/param_type.ts",
         "iso.ts",
         "tsconfig.json",
+        "types.ts",
     ];
 
     fn folder() -> ArtifactFolder {

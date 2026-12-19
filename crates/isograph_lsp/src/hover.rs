@@ -43,15 +43,20 @@ fn hover_markdown<TProfile: CompilationProfile>(
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(lookup) => lookup
             .ok()
-            .map(|item| entity_or_selectable_hover_markdown(item.reference())),
+            .and_then(|item| entity_or_selectable_hover_markdown(item.reference())),
         None => node.to_string().wrap_some(),
     }
 }
 
-fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
+/// `None` for a type parameter.
+fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> Option<String> {
     match item {
-        EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity),
-        EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(selectable),
+        EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity).wrap_some(),
+        EntityOrSelectable::Selectable(selectable) => {
+            selectable_hover_markdown(selectable).wrap_some()
+        }
+        EntityOrSelectable::BuiltIn(name) => format!("built-in type `{name}`").wrap_some(),
+        EntityOrSelectable::TypeParameter(_) => None,
     }
 }
 
@@ -137,7 +142,7 @@ pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use crate::test_profile::TestProfile;
-    use common_lang_types::{EntityName, RelativePathToSourceFile};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, FileSpan, IsographDb, LiteralSpan, parsed_iso_literal};
     use lsp_types::Position;
@@ -478,19 +483,27 @@ mod tests {
         }
     }
 
+    /// `field Pet.owner`, declared with `to {target}` and the description
+    /// when they are `Some`.
     fn pet_owner(target: Option<&str>, description: Option<&str>) -> isograph_compiler::Selectable {
-        isograph_compiler::Selectable {
-            name: "owner".intern().to(),
-            parent_entity: "Pet".intern().to(),
-            description: description.map(|description| description.intern().to()),
-            definition: definition(),
-            kind: match target {
-                Some(target) => {
-                    isograph_compiler::SelectableKind::To(target.intern().to::<EntityName>())
-                }
-                None => isograph_compiler::SelectableKind::Opaque,
-            },
-        }
+        let to = target
+            .map(|target| format!(" to {target}"))
+            .unwrap_or_default();
+        let description = description
+            .map(|description| format!(" \"{description}\""))
+            .unwrap_or_default();
+        let (db, _) = db_with(
+            format!("iso(`entity Pet`) iso(`entity User`) iso(`field Pet.owner{to}{description}`)")
+                .as_str(),
+        );
+        isograph_compiler::selectable_named(
+            &db,
+            ClientId(1),
+            "Pet".intern().to(),
+            "owner".intern().to(),
+        )
+        .clone()
+        .expect("the fixture declares Pet.owner")
     }
 
     #[test]

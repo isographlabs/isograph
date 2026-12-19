@@ -7,6 +7,8 @@ mod field_declaration;
 mod file_span;
 mod host_language;
 mod iso_literals;
+mod iso_type_errors;
+mod iso_types;
 mod plan_error;
 mod references;
 mod schema;
@@ -47,16 +49,22 @@ pub use iso_literals::{
     extract_iso_literals, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     parsed_iso_literal, parsed_iso_literals_in_file,
 };
+pub use iso_type_errors::{IsoTypeError, iso_type_errors_in_file};
+pub use iso_types::{
+    InvalidFieldError, IsoDeclarations, IsoFields, LiteralSource, SelectionChecks,
+    SelectionResolution, declared_iso_field, field_key, field_selection_checks, iso_declarations,
+    iso_entity_name, iso_field, iso_fields, written_name,
+};
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
-    DefinitionLocation, DuplicateSelectableError, Entity, LiteralContextOf, Selectable,
-    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
-    entity_literal_context, entity_named, entrypoint_keys, selectable_definitions, selectable_kind,
-    selectable_named, selectables_for_entity, selection_set_target,
+    DefinitionLocation, Entity, EntityKeyword, LiteralContextOf, NamedType, Selectable,
+    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions, entity_keyword,
+    entity_literal_context, entity_named, entrypoint_keys, named_type, selectable_definitions,
+    selectable_kind, selectable_named, selectables_for_entity, selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
@@ -64,8 +72,7 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, IsoSyntax,
-    MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, ValidationError,
-    iso_literal_validation_errors_in_file,
+    DuplicateResponseName, IsoSyntax, MissingFieldArgument, SelectableKey,
+    SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, UnknownEntityError,
+    UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
 };

@@ -8,7 +8,7 @@ use isograph_compiler::{
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{Declared, EntityOrSelectable, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::{LiteralId, parsed_iso_literal_by_id};
@@ -35,6 +35,8 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
 ) -> Option<ReferencesUnderCursor> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     entity_or_selectable_at(db, client, literal_id, cursor)
+        .as_ref()
+        .and_then(EntityOrSelectable::declared)
         .map_or(ReferencesUnderCursor::NoTarget, |item| {
             ReferencesUnderCursor::Target(references_to(db, client, item.reference()))
         })
@@ -54,7 +56,7 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    item: &EntityOrSelectable,
+    item: &Declared<'_>,
 ) -> References {
     let target = item.reference_target();
     References {

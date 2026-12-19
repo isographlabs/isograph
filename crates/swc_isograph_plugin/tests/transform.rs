@@ -161,7 +161,7 @@ fn a_pointer_literal_is_an_error() {
     let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -361,6 +361,49 @@ fn an_entity_literal_that_is_not_called_with_no_arguments_is_an_error() {
 }
 
 #[test]
+fn a_struct_or_enum_statement_is_removed() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        r#"
+iso(`struct Cursor(String)`);
+const a = 1;
+iso(`
+  enum Size { Compact, Full }
+`);
+function f() {
+  iso(`struct Range { from: Number }`);
+}
+"#,
+        r#"
+const a = 1;
+function f() {}
+"#,
+    );
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Script,
+        "iso(`struct Cursor(String)`);",
+        "",
+    );
+}
+
+#[test]
+fn a_struct_or_enum_literal_that_is_not_a_statement_is_an_error() {
+    let message = "Invalid iso tag usage. A struct or enum literal is a statement: iso(`struct Name(String)`);.";
+    assert_eq!(
+        transform_errors("const a = iso(`struct Cursor(String)`);"),
+        [message]
+    );
+    assert_eq!(
+        transform_errors("iso(`enum Size { Compact }`)();"),
+        [message]
+    );
+}
+
+#[test]
 fn a_called_entrypoint_in_a_module_stays_a_call_of_the_import() {
     assert_transform(
         no_output_directory().reference(),
@@ -406,7 +449,7 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -415,7 +458,7 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
     let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -424,7 +467,7 @@ fn a_keyword_joined_to_the_type_is_an_error() {
     let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 

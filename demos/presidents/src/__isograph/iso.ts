@@ -12,7 +12,6 @@ import type {
   Int as Int__entity,
   Name as Name__entity,
   President as President__entity,
-  StringEntity as String__entity,
 } from '../data-layer/entities';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__Card__param } from './President/fields/Card/param_type';
@@ -52,9 +51,6 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity String', T>,
-): Entity;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entrypoint Root.GalleryPage', T>,
 ): typeof entrypoint_Root__GalleryPage;
 export function iso<T>(
@@ -67,7 +63,7 @@ export function iso<T>(
 ): typeof entrypoint_Root__MountRushmorePage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
-): IdentityWithInputTo<Name__asString__param, typeof String__entity>;
+): IdentityWithInputTo<Name__asString__param, string>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Card', T>,
 ): IdentityWithInput<President__Card__param>;
@@ -91,10 +87,10 @@ export function iso<T>(
 ): IdentityWithInputTo<President__number__param, typeof Int__entity>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitCredit', T>,
-): IdentityWithInputTo<President__portraitCredit__param, typeof String__entity>;
+): IdentityWithInputTo<President__portraitCredit__param, string>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitUrl', T>,
-): IdentityWithInputTo<President__portraitUrl__param, typeof String__entity>;
+): IdentityWithInputTo<President__portraitUrl__param, string>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
 ): DisposableIdentityWithInputTo<
@@ -103,7 +99,7 @@ export function iso<T>(
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.yearsInOffice', T>,
-): IdentityWithInputTo<President__yearsInOffice__param, typeof String__entity>;
+): IdentityWithInputTo<President__yearsInOffice__param, string>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
@@ -158,7 +154,7 @@ export function iso<T>(
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
-): IdentityWithInputTo<String__uppercase__param, typeof String__entity>;
+): IdentityWithInputTo<String__uppercase__param, string>;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

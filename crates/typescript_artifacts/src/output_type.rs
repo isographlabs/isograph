@@ -53,6 +53,7 @@ where
     let items = match declared.target {
         DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
             name: output_type_name(field)?,
+            type_params: Vec::new(),
             aliased: returned,
         })
         .wrap_vec(),

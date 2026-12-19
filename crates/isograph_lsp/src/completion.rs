@@ -385,4 +385,24 @@ mod tests {
             lsp_types::Documentation::String("First.".to_owned()).wrap_some()
         );
     }
+
+    #[test]
+    fn a_selection_set_on_a_built_in_type_lists_its_fields() {
+        let mut db = IsographDb::<TestProfile>::default();
+        let fields = "iso(`field String.uppercase to String`) iso(`field String.length`)";
+        db.insert_disk_file(path("src/String.ts"), SOURCE_FILE, fields.to_owned());
+        let marked = "iso(`field String.shout { length, | }`)";
+        let caret = marked.find('|').expect("the fixture marks the caret");
+        db.insert_disk_file(path("src/x.ts"), SOURCE_FILE, marked.replacen('|', "", 1));
+        assert_eq!(
+            completion_at_lsp_position(
+                &db,
+                client(),
+                path("src/x.ts"),
+                Position::new(0, caret as u32)
+            )
+            .map(|items| sorted(items.into_iter().map(|item| item.label))),
+            labels(&["shout", "uppercase"])
+        );
+    }
 }

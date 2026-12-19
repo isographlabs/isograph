@@ -3,11 +3,11 @@ use std::cmp::Ordering;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
-    HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
-    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
-    declared_field_keys, entrypoint_keys, field_argument_definitions,
-    selectable_reader_selection_set, selection_set_target,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage,
+    IsographDb, ReaderSelection, ReaderSelectionSet, SelectableDeclarationDirectiveSet,
+    SelectableKey, declared_entity_names, declared_field, declared_field_keys, declared_iso_field,
+    entity_keyword, entrypoint_keys, field_argument_definitions, iso_declarations,
+    selectable_reader_selection_set, selection_set_target, written_name,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -69,15 +69,39 @@ where
                     &mut mismatches,
                 )?;
             }
-            field_overload(key.dereference(), declared, mismatches, &mut imports)
-                .map_err(Diagnostic::from)
+            let record = declared_iso_field(db, client, key.dereference())?
+                .to()
+                .map(|to| {
+                    imports.iso_type(
+                        iso_declarations(db, client)
+                            .validated
+                            .declarations
+                            .reference(),
+                        to,
+                    )
+                })
+                .transpose()?;
+            field_overload(
+                key.dereference(),
+                declared.directive_set,
+                record,
+                mismatches,
+                &mut imports,
+            )
+            .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     overloads.extend(
         declared_entity_names(db, client)
             .iter()
-            .map(|entity| entity_overload(entity.dereference(), &mut imports))
-            .collect::<Result<Vec<_>, IdentifierError>>()?,
+            .map(|entity| {
+                let keyword = entity_keyword(db, client, entity.dereference())
+                    .clone_err()?
+                    .dereference();
+                entity_overload(entity.dereference(), keyword, &mut imports)
+                    .map_err(Diagnostic::from)
+            })
+            .collect::<DiagnosticResult<Vec<_>>>()?,
     );
     overloads.extend(
         entrypoint_keys(db, client)
@@ -152,34 +176,31 @@ impl Overload {
     }
 }
 
-/// `mismatches` holds one `ArgumentMismatch` for each argument in the
+/// `record` is the type after `to`, and `None` for a field declared without
+/// `to`. `mismatches` holds one `ArgumentMismatch` for each argument in the
 /// declaration selection set of the field that is not a variable. When it
 /// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
 fn field_overload(
     key: SelectableKey,
-    declared: &DeclaredField,
+    directive_set: SelectableDeclarationDirectiveSet,
+    record: Option<TypeScriptType>,
     mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<Overload, IdentifierError> {
-    let identity = match (declared.target, declared.directive_set) {
-        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
-            RuntimeTypeName::IdentityWithInput
-        }
-        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+    let identity = match (record.as_ref(), directive_set) {
+        (None, SelectableDeclarationDirectiveSet::None(_)) => RuntimeTypeName::IdentityWithInput,
+        (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             RuntimeTypeName::DisposableIdentityWithInput
         }
-        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
+        (Some(_), SelectableDeclarationDirectiveSet::None(_)) => {
             RuntimeTypeName::IdentityWithInputTo
         }
-        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
+        (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
             RuntimeTypeName::DisposableIdentityWithInputTo
         }
     };
     let param = imports.param_type(key)?;
-    let args = match declared.target {
-        DeclaredFieldTarget::Opaque => param.wrap_vec(),
-        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)?],
-    };
+    let args = std::iter::once(param).chain(record).collect();
     let identity = imports.generic_runtime_type(identity, args)?;
     let returns = if mismatches.is_empty() {
         identity
@@ -254,9 +275,8 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
                 })?;
         }
         if let Some(nested) = selection.selection_set.as_ref() {
-            let target = selection_set_target(db, client, entity, selection.name)
-                .clone_err()?
-                .dereference();
+            let target =
+                written_name(selection_set_target(db, client, entity, selection.name).clone_err()?);
             push_argument_mismatches(db, client, target, nested, imports, mismatches)?;
         }
         ().wrap_ok()
@@ -353,13 +373,21 @@ fn write_separated<T>(
     });
 }
 
+/// A `struct` or `enum` literal is a statement, so its overload returns
+/// `void`.
 fn entity_overload(
     entity: EntityName,
+    keyword: EntityKeyword,
     imports: &mut ModuleImports,
 ) -> Result<Overload, IdentifierError> {
     Overload {
-        literal: format!("entity {entity}"),
-        returns: imports.runtime_type(RuntimeTypeName::Entity)?,
+        literal: format!("{keyword} {entity}"),
+        returns: match keyword {
+            EntityKeyword::Entity => imports.runtime_type(RuntimeTypeName::Entity)?,
+            EntityKeyword::Struct | EntityKeyword::Enum => {
+                TypeScriptType::Keyword(TypeScriptKeyword::Void)
+            }
+        },
     }
     .wrap_ok()
 }

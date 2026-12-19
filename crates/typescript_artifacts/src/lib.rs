@@ -11,6 +11,7 @@ mod param_type;
 mod parameters_type;
 mod project;
 mod swc;
+mod types;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
@@ -45,9 +46,10 @@ pub enum AssociatedJsFunction {
     Absent,
 }
 
-/// The artifacts are in this order: `iso.ts`, the files of each field, two
-/// files for each entrypoint, each record plan, and `tsconfig.json`. A field
-/// has two files, and a third when it declares an argument.
+/// The artifacts are in this order: `iso.ts`, `types.ts`, the files of each
+/// field, two files for each entrypoint, each record plan, and
+/// `tsconfig.json`. A field has two files, and a third when it declares an
+/// argument.
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -82,6 +84,9 @@ where
         .iter()
         .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
     std::iter::once(iso::iso_artifact(db, client).clone_err())
+        .chain(std::iter::once(
+            types::types_artifact(db, client).clone_err(),
+        ))
         .chain(fields)
         .chain(
             entrypoints

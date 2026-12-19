@@ -4,9 +4,10 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::{
-    AddressedPlanError, ClientId, CompilationProfile, HostLanguage, IsographDb, ValidationError,
-    WithFileSpan, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_validation_errors_in_file, plan_errors_in_file,
+    AddressedPlanError, ClientId, CompilationProfile, DefinitionLocation, HostLanguage,
+    IsoTypeError, IsographDb, ValidationError, WithFileSpan, iso_literal_host_errors_in_file,
+    iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
+    iso_type_errors_in_file, plan_errors_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -19,6 +20,26 @@ pub enum CompilerError<THostError: std::fmt::Display> {
     Validation(ValidationError),
     #[error("{0}")]
     Plan(AddressedPlanError),
+    #[error("{0}")]
+    IsoType(IsoTypeError),
+}
+
+impl<THostError: std::fmt::Display> CompilerError<THostError> {
+    /// A definition that the error refers to, other than the one at its
+    /// span.
+    pub fn related_definition<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> Option<DefinitionLocation> {
+        match self {
+            CompilerError::IsoType(error) => error.related_definition(db, client),
+            CompilerError::Parse(_)
+            | CompilerError::Host(_)
+            | CompilerError::Validation(_)
+            | CompilerError::Plan(_) => None,
+        }
+    }
 }
 
 pub type ProfileCompilerError<TProfile> =
@@ -33,6 +54,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let host_errors = iso_literal_host_errors_in_file(db, client, path).as_ref()?;
     let validation_errors = iso_literal_validation_errors_in_file(db, client, path).as_ref()?;
+    let iso_type_errors = iso_type_errors_in_file(db, client, path).as_ref()?;
     let plan_errors = plan_errors_in_file(db, client, path);
     parse_errors
         .iter()
@@ -46,6 +68,11 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
             validation_errors
                 .iter()
                 .map(|error| error.clone().map(CompilerError::Validation)),
+        )
+        .chain(
+            iso_type_errors
+                .iter()
+                .map(|error| error.clone().map(CompilerError::IsoType)),
         )
         .chain(
             plan_errors
@@ -131,7 +158,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entity Query`) iso(`field Query.x { nope }`)".to_owned(),
+            "iso(`entity Query`) iso(`field Query.y`) iso(`field Query.x { y, y }`)".to_owned(),
         );
         let validation_errors =
             iso_literal_validation_errors_in_file(db.reference(), CLIENT, path())

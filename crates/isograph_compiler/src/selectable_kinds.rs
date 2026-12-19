@@ -1,12 +1,16 @@
 use common_lang_types::EntityName;
-use isograph_parser::{IsoLiteralItem, SelectionSet, items_that_parsed};
+use iso_types::Scope;
+use isograph_parser::{
+    IsoLiteralItem, SelectableDeclaration, SelectionSet, items_that_parsed,
+    written_field_declaration,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, parsed_iso_literal, selectable_kind,
+    ClientId, CompilationProfile, IsographDb, SelectableKind, iso_declarations, parsed_iso_literal,
+    selectable_kind, written_name,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -42,11 +46,11 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
                 declaration.parent_type.item.name.item.0,
                 declaration.name.item.0,
             ) {
-                push(kind.dereference().with_span(declaration.name.location));
+                push(kind.clone().with_span(declaration.name.location));
             }
         }
         IsoLiteralItem::Selectable(declaration) => {
-            push(selectable_kind_of_declaration(declaration).with_span(declaration.name.location));
+            push(declared_kind(db, client, declaration).with_span(declaration.name.location));
             if let Some(selection_set) = declaration.selection_set.as_ref() {
                 selection_set_kinds(
                     db,
@@ -58,6 +62,28 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
             }
         }
     }
+}
+
+/// The kind of `declaration`, with the type after `to` resolved where no
+/// type parameter is in scope.
+fn declared_kind<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+) -> SelectableKind {
+    if declaration.target_type.is_none() {
+        return SelectableKind::Opaque;
+    }
+    written_field_declaration(declaration)
+        .and_then(|written| written.to)
+        .and_then(|to| {
+            iso_declarations(db, client)
+                .validated
+                .declarations
+                .resolve_type(Scope::default().reference(), to.reference())
+                .ok()
+        })
+        .map_or(SelectableKind::UnresolvedTo, SelectableKind::To)
 }
 
 fn selection_set_kinds<TProfile: CompilationProfile>(
@@ -77,34 +103,47 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
         ) else {
             return;
         };
-        push(kind.dereference().with_span(selection.name.location));
-        if let (SelectableKind::To(target), Some(nested)) =
-            (kind.dereference(), selection.selection_set.as_ref())
+        push(kind.clone().with_span(selection.name.location));
+        if let (SelectableKind::To(target), Some(nested)) = (kind, selection.selection_set.as_ref())
         {
-            selection_set_kinds(db, client, target, nested.item.reference(), push);
+            selection_set_kinds(
+                db,
+                client,
+                written_name(target),
+                nested.item.reference(),
+                push,
+            );
         }
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use intern::string_key::Intern;
     use prelude::Postfix;
 
     use super::selectable_kinds_in_literal;
     use crate::SelectableKind;
     use crate::test_profile::{CLIENT, DEMO, db_with};
 
-    fn kinds(literal: &str) -> Vec<(SelectableKind, &str)> {
+    /// Each kind is `None` for `Opaque`, and the printed type after `to`
+    /// otherwise.
+    fn kinds(literal: &str) -> Vec<(Option<String>, &str)> {
         let db = db_with(&[("src/demo.ts", DEMO)]);
         selectable_kinds_in_literal(&db, CLIENT, literal.to_owned())
             .iter()
-            .map(|kind| (kind.item, &literal[kind.location.as_usize_range()]))
+            .map(|kind| {
+                let printed = match kind.item.reference() {
+                    SelectableKind::Opaque => None,
+                    SelectableKind::To(target) => target.to_string().wrap_some(),
+                    SelectableKind::UnresolvedTo => "unresolved".to_owned().wrap_some(),
+                };
+                (printed, &literal[kind.location.as_usize_range()])
+            })
             .collect()
     }
 
-    fn to(entity: &str) -> SelectableKind {
-        SelectableKind::To(entity.intern().to())
+    fn to(entity: &str) -> Option<String> {
+        entity.to_owned().wrap_some()
     }
 
     #[test]
@@ -123,7 +162,7 @@ mod tests {
     fn an_entrypoint_lists_the_kind_of_the_selectable_it_names() {
         assert_eq!(
             kinds("entrypoint Query.HomePage"),
-            (SelectableKind::Opaque, "HomePage").wrap_vec()
+            (None, "HomePage").wrap_vec()
         );
         assert_eq!(kinds("entrypoint Query.missing"), vec![]);
     }
@@ -132,7 +171,7 @@ mod tests {
     fn a_selection_set_on_an_entity_that_is_not_defined_lists_only_the_declaration() {
         assert_eq!(
             kinds("field Missing.x { featuredPresident }"),
-            (SelectableKind::Opaque, "x").wrap_vec()
+            (None, "x").wrap_vec()
         );
     }
 
@@ -140,10 +179,7 @@ mod tests {
     fn a_selection_that_does_not_parse_leaves_the_selections_that_parse() {
         assert_eq!(
             kinds("field Query.x { 1, featuredPresident }"),
-            vec![
-                (SelectableKind::Opaque, "x"),
-                (to("President"), "featuredPresident"),
-            ]
+            vec![(None, "x"), (to("President"), "featuredPresident"),]
         );
     }
 

@@ -4,11 +4,15 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName,
 };
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
+use iso_types::{Field, IsoType};
+use isograph_parser::{EntityBody, IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::field_declaration_diagnostic;
+use crate::iso_types::{
+    InvalidFieldError, LiteralSource, iso_entity_name, iso_field, written_name,
+};
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
@@ -30,18 +34,21 @@ pub struct Selectable {
     pub kind: SelectableKind,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
     Opaque,
-    /// The entity that the type after `to` names.
-    To(EntityName),
+    /// The type after `to`, as `iso_types` resolved it.
+    To(IsoType),
+    /// The field is declared with `to`, and its declaration has an error.
+    UnresolvedTo,
 }
 
 impl SelectableKind {
-    pub fn target_entity(self) -> Option<EntityName> {
+    /// The name that the type after `to` is written with.
+    pub fn target_entity(&self) -> Option<EntityName> {
         match self {
-            SelectableKind::Opaque => None,
-            SelectableKind::To(target) => target.wrap_some(),
+            SelectableKind::Opaque | SelectableKind::UnresolvedTo => None,
+            SelectableKind::To(target) => written_name(target).wrap_some(),
         }
     }
 }
@@ -165,7 +172,7 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<SelectableKind> {
     selectable_named(db, client, entity_name, selectable_name)
         .clone_err()
-        .map(|selectable| selectable.kind)
+        .map(|selectable| selectable.kind.clone())
 }
 
 #[memo]
@@ -174,20 +181,54 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
     selectable_name: SelectableName,
-) -> DiagnosticResult<EntityName> {
-    selectable_kind(db, client, entity_name, selectable_name)
-        .clone_err()?
-        .target_entity()
-        .ok_or_else(|| {
-            Diagnostic::new(
-                SelectionSetOnFieldWithoutTargetError(SelectableKey {
-                    entity: entity_name,
-                    selectable: selectable_name,
-                })
-                .to_string(),
-                None,
-            )
-        })
+) -> DiagnosticResult<IsoType> {
+    let key = SelectableKey {
+        entity: entity_name,
+        selectable: selectable_name,
+    };
+    match selectable_kind(db, client, entity_name, selectable_name).clone_err()? {
+        SelectableKind::To(target) => target.clone().wrap_ok(),
+        SelectableKind::Opaque => {
+            Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None).wrap_err()
+        }
+        SelectableKind::UnresolvedTo => {
+            Diagnostic::new(InvalidFieldError(key).to_string(), None).wrap_err()
+        }
+    }
+}
+
+/// What a name in a type refers to when it is not a type parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedType {
+    /// `String`, `Boolean`, `Number`, `Array`, `Option`, `Result` or
+    /// `Never`.
+    BuiltIn(EntityName),
+    Entity(Entity),
+}
+
+impl NamedType {
+    pub fn name(self) -> EntityName {
+        match self {
+            NamedType::BuiltIn(name) => name,
+            NamedType::Entity(entity) => entity.name,
+        }
+    }
+}
+
+/// The built-in type or the first declaration that `name` names.
+#[memo]
+pub fn named_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> DiagnosticResult<NamedType> {
+    if iso_types::is_built_in(iso_entity_name(name).reference()) {
+        return NamedType::BuiltIn(name).wrap_ok();
+    }
+    entity_named(db, client, name)
+        .clone_err()
+        .copied()
+        .map(NamedType::Entity)
 }
 
 #[memo]
@@ -237,6 +278,43 @@ pub fn declared_entity_names<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The keyword of a declaration of an entity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum EntityKeyword {
+    #[strum(to_string = "entity")]
+    Entity,
+    #[strum(to_string = "struct")]
+    Struct,
+    #[strum(to_string = "enum")]
+    Enum,
+}
+
+/// The keyword of the first declaration of `entity_name`.
+#[memo]
+pub fn entity_keyword<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> DiagnosticResult<EntityKeyword> {
+    let keywords = source_iso_literal_items(db, client).filter_map(|source_item| match source_item
+        .item
+    {
+        IsoLiteralItem::Entity(declaration) => (declaration.name.item.0 == entity_name)
+            .to_option()
+            .map(
+                |()| match declaration.body.as_ref().map(|body| body.item.reference()) {
+                    None => EntityKeyword::Entity,
+                    Some(EntityBody::Wrapper(_) | EntityBody::Record(_)) => EntityKeyword::Struct,
+                    Some(EntityBody::Enum(_)) => EntityKeyword::Enum,
+                },
+            ),
+        IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+    });
+    Definitions::of(keywords)
+        .map(|definitions| definitions.first)
+        .ok_or_else(|| unknown_entity_diagnostic(entity_name))
+}
+
 #[memo]
 pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -259,10 +337,6 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
         .ok_or_else(|| unknown_entity_diagnostic(entity_name))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Field `{0}` is defined more than once.")]
-pub struct DuplicateSelectableError(pub SelectableKey);
-
 /// The first definition of each selectable name, in name order.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
@@ -270,7 +344,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> DiagnosticResult<Vec<Selectable>> {
-    entity_named(db, client, entity_name).clone_err()?;
+    named_type(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
@@ -278,6 +352,8 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                 .to_option()
                 .map(|()| {
                     selectable_of_declaration(
+                        db,
+                        client,
                         source_item.path,
                         source_item.literal_start,
                         declaration,
@@ -336,6 +412,8 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                 .to_option()
                 .map(|()| {
                     selectable_of_declaration(
+                        db,
+                        client,
                         source_item.path,
                         source_item.literal_start,
                         declaration,
@@ -375,30 +453,39 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     })
 }
 
-pub(crate) fn selectable_of_declaration(
+fn selectable_of_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     path: RelativePathToSourceFile,
     literal_start: IsoLiteralStartIndex,
     declaration: &SelectableDeclaration,
 ) -> Selectable {
     let name = declaration.name.item.0;
     let parent_entity = declaration.parent_type.item.name.item.0;
+    let kind = match declaration.target_type {
+        None => SelectableKind::Opaque,
+        Some(_) => match iso_field(
+            db,
+            client,
+            LiteralSource {
+                path,
+                literal_start,
+            },
+        )
+        .and_then(Field::to)
+        {
+            Some(to) => SelectableKind::To(to.clone()),
+            None => SelectableKind::UnresolvedTo,
+        },
+    };
     Selectable {
         name,
         parent_entity,
         description: declaration
             .description
             .map(|description| description.item.0),
-        kind: selectable_kind_of_declaration(declaration),
+        kind,
         definition: DefinitionLocation::of_name(path, literal_start, declaration.name.location),
-    }
-}
-
-pub(crate) fn selectable_kind_of_declaration(
-    declaration: &SelectableDeclaration,
-) -> SelectableKind {
-    match declaration.target_type.as_ref() {
-        None => SelectableKind::Opaque,
-        Some(target_type) => SelectableKind::To(target_type.item.name.item.0),
     }
 }
 
@@ -422,16 +509,25 @@ mod tests {
         iso(`field Query.user to User`)
     ";
 
-    fn kind_of(selectable: &str) -> DiagnosticResult<SelectableKind> {
+    /// `None` for `Opaque`, and the printed type after `to` otherwise.
+    fn kind_of(selectable: &str) -> DiagnosticResult<Option<String>> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Query", selectable);
-        selectable_kind(db.reference(), CLIENT, key.entity, key.selectable).clone()
+        selectable_kind(db.reference(), CLIENT, key.entity, key.selectable)
+            .clone()
+            .map(|kind| match kind {
+                SelectableKind::Opaque => None,
+                SelectableKind::To(target) => target.to_string().wrap_some(),
+                SelectableKind::UnresolvedTo => "unresolved".to_owned().wrap_some(),
+            })
     }
 
-    fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
+    fn selection_set_target_of(selectable: &str) -> DiagnosticResult<String> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Query", selectable);
-        selection_set_target(db.reference(), CLIENT, key.entity, key.selectable).clone()
+        selection_set_target(db.reference(), CLIENT, key.entity, key.selectable)
+            .clone()
+            .map(|target| target.to_string())
     }
 
     fn error(message: &str) -> Diagnostic {
@@ -440,11 +536,8 @@ mod tests {
 
     #[test]
     fn the_kind_of_a_field_is_what_follows_its_name() {
-        assert_eq!(kind_of("plain"), SelectableKind::Opaque.wrap_ok());
-        assert_eq!(
-            kind_of("user"),
-            SelectableKind::To("User".intern().to::<EntityName>()).wrap_ok()
-        );
+        assert_eq!(kind_of("plain"), None.wrap_ok());
+        assert_eq!(kind_of("user"), "User".to_owned().wrap_some().wrap_ok());
         assert_eq!(
             kind_of("missing"),
             error("Field `Query.missing` is not defined.").wrap_err()
@@ -453,10 +546,7 @@ mod tests {
 
     #[test]
     fn the_selection_set_target_is_the_entity_or_why_there_is_none() {
-        assert_eq!(
-            selection_set_target_of("user"),
-            "User".intern().to::<EntityName>().wrap_ok()
-        );
+        assert_eq!(selection_set_target_of("user"), "User".to_owned().wrap_ok());
         assert_eq!(
             selection_set_target_of("plain"),
             error("Field `Query.plain` has no target to select into.").wrap_err()
@@ -578,9 +668,9 @@ mod tests {
             definitions
                 .later
                 .iter()
-                .map(|selectable| selectable.kind)
+                .map(|selectable| selectable.definition.path.to_string())
                 .collect::<Vec<_>>(),
-            SelectableKind::To("Query".intern().to()).wrap_vec()
+            "src/b.ts".to_owned().wrap_vec()
         );
     }
 
@@ -588,7 +678,7 @@ mod tests {
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
         let entities = declared_entity_names(db.reference(), CLIENT);
-        for entity in ["Query", "President", "String", "Int", "Name"] {
+        for entity in ["Query", "President", "Int", "Name"] {
             assert!(
                 entities.contains(entity.intern().to::<EntityName>().reference()),
                 "{entity}"

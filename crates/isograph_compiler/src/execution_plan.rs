@@ -2,8 +2,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::{
-    DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName, SelectionName,
-    VariableName,
+    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
+    SelectionName, VariableName,
 };
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
@@ -22,7 +22,8 @@ use crate::plan_error::{
 use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
+    ClientId, CompilationProfile, InvalidFieldError, IsographDb, SelectableDeclarationDirectiveSet,
+    SelectableKind, written_name,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -563,8 +564,9 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
 }
 
 /// Returns the target and directive set of `field entity.selectable`. `Err`
-/// when the field is not defined, when the type after `to` did not parse, or
-/// when the directive list is not a directive set.
+/// when the field is not defined, when it is declared with `to` and its
+/// declaration has an error, or when the directive list is not a directive
+/// set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -576,12 +578,16 @@ pub fn declared_field<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
-    let target = match selectable_kind(db, client, entity, selectable)
-        .clone_err()?
-        .dereference()
-    {
+    let target = match selectable_kind(db, client, entity, selectable).clone_err()? {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(target),
+        SelectableKind::To(target) => DeclaredFieldTarget::To(written_name(target)),
+        SelectableKind::UnresolvedTo => {
+            return Diagnostic::new(
+                InvalidFieldError(SelectableKey { entity, selectable }).to_string(),
+                None,
+            )
+            .wrap_err();
+        }
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?
@@ -982,7 +988,7 @@ fn push_field_selections<TProfile: CompilationProfile>(
                 db,
                 client,
                 field,
-                target.dereference(),
+                written_name(target),
                 parents,
                 nested,
                 selections,
@@ -1902,7 +1908,7 @@ mod tests {
     #[test]
     fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
+            "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1924,7 +1930,7 @@ mod tests {
     #[test]
     fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Inner(b: Int) { leaf(b) }`) iso(`field Query.Outer(a: Int) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
+            "iso(`entity Query`) iso(`entity Int`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Inner(b: Int) { leaf(b) }`) iso(`field Query.Outer(a: Int) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1949,8 +1955,10 @@ mod tests {
 
     #[test]
     fn the_field_of_an_entrypoint_receives_each_argument_of_the_entrypoint_at_its_position() {
-        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Int, b: Int)`)")
-            .expect("the fixture's plan derives");
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`entity Int`) iso(`field Query.Page(a: Int, b: Int)`)",
+        )
+        .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
             (
@@ -1979,7 +1987,7 @@ mod tests {
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)",
+                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)",
             ),
             message("`Query.Page` uses the variable `missing`, which it does not declare.")
                 .wrap_err()
@@ -1989,7 +1997,7 @@ mod tests {
     fn plan_with_outer_argument(type_: &str) -> Result<ExecutionPlan, String> {
         page_plan(
             format!(
-                "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
+                "iso(`entity Query`) iso(`entity Int`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
             )
             .as_str(),
         )
@@ -2011,13 +2019,13 @@ mod tests {
     fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
             ),
             message("An argument definition of `Query.user` did not parse.").wrap_err()
         );
         assert!(matches!(
             page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
             ),
             PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
         ));
@@ -2216,7 +2224,7 @@ mod tests {
     fn an_undeclared_variable_in_a_nested_selection_set_has_the_aliases_of_its_parents() {
         assert_eq!(
             address(page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field User.friend(id: ID) to User`) iso(`field Query.Page { u: user(1) { f: friend(missing) } }`)",
+                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field User.friend(id: ID) to User`) iso(`field Query.Page { u: user(1) { f: friend(missing) } }`)",
             )),
             PlanErrorAddress::Argument(ArgumentAddress {
                 selection: SelectionAddress {
@@ -2260,7 +2268,7 @@ mod tests {
     #[test]
     fn plan_errors_holds_the_error_of_each_failing_entrypoint() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
+            "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)

@@ -713,7 +713,7 @@ fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "Entity `Query` is not defined."
+        "The declaration of field `Query.a` has an error."
     );
 }
 
@@ -808,4 +808,75 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
         error_message(db.reference()),
         "Field `Query.nope` is not defined."
     );
+}
+
+const DECLARATIONS: &str = "
+    iso(`struct Cursor(String)`);
+    iso(`struct Range { from: Number, to: Number }`);
+    iso(`enum Size { Compact, Full }`);
+    export const Clock = iso(`entity Clock`)<number>();
+    export const Root = iso(`entity Root`)<null>();
+    export const paint = iso(`field Root.paint(size: Size) to Cursor`)(() => null);
+";
+
+#[test]
+fn types_ts_declares_an_alias_for_each_declared_entity_and_each_built_in_enum() {
+    let artifacts = generated(&[(HOME_PAGE, DECLARATIONS)]);
+    let types = without_whitespace(text_at(artifacts.as_slice(), "types.ts"));
+    for alias in [
+        "importtype{nominal}from'@isograph/runtime';",
+        "importtype{ClockasClock__entity,RootasRoot__entity}from'../HomePage';",
+        "exporttypeClock=typeofClock__entity;",
+        "exporttypeCursor=string&{readonly[nominal]:readonly['Cursor'];};",
+        "exporttypeRange={readonlykind:'Range';readonlyfrom:number;readonlyto:number;}&{readonly[nominal]:readonly['Range'];};",
+        "exporttypeSize={readonlykind:'Size.Compact';}|{readonlykind:'Size.Full';};",
+        "exporttypeOption<T>=&({readonlykind:'Option.Some';readonlyvalue:T;}|{readonlykind:'Option.None';})&{readonly[nominal]:readonly['Option',(value:T)=>T];};",
+        "exporttypeResult<T,E>=",
+        "exporttypeNever={readonlykind:'Never';readonlyvalue:never;};",
+    ] {
+        assert!(types.contains(alias), "{alias}\n{types}");
+    }
+}
+
+#[test]
+fn a_struct_or_enum_literal_has_an_overload_that_returns_void() {
+    let artifacts = generated(&[(HOME_PAGE, DECLARATIONS)]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    for literal in ["'structCursor'", "'structRange'", "'enumSize'"] {
+        assert!(
+            iso.contains(format!("MatchesWhitespaceAndString<{literal},T>,):void;").as_str()),
+            "{literal}\n{iso}"
+        );
+    }
+}
+
+#[test]
+fn a_parameter_and_a_record_type_name_the_alias_from_types_ts() {
+    let artifacts = generated(&[(HOME_PAGE, DECLARATIONS)]);
+    let parameters = text_at(artifacts.as_slice(), "Root/fields/paint/parameters_type.ts");
+    assert!(
+        parameters.contains("import type { Size } from '../../../types';"),
+        "{parameters}"
+    );
+    assert!(parameters.contains("readonly [size: Size]"), "{parameters}");
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    assert!(iso.contains("importtype{Cursor}from'./types';"), "{iso}");
+    assert!(
+        iso.contains("IdentityWithInputTo<Root__paint__param,Cursor>"),
+        "{iso}"
+    );
+}
+
+#[test]
+fn the_self_of_a_field_on_a_built_in_type_is_its_typescript_type() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "export const uppercase = iso(`field String.uppercase to String`)(() => null);",
+    )]);
+    let param = text_at(
+        artifacts.as_slice(),
+        "String/fields/uppercase/param_type.ts",
+    );
+    assert!(param.contains("readonly self: string;"), "{param}");
+    assert!(!param.contains("import"), "{param}");
 }

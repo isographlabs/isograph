@@ -26,8 +26,9 @@ static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
         .expect("OPERATION_REGEX is a valid regex")
 });
 
-static ENTITY_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^entity\s+\S").expect("ENTITY_REGEX is a valid regex"));
+static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:(?<entity>entity)|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
+});
 
 /// The subset of `isograph.config.json` the transform reads.
 #[derive(Deserialize, Debug)]
@@ -162,8 +163,13 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'.")]
     InvalidIsoKeyword,
+
+    #[error(
+        "Invalid iso tag usage. A struct or enum literal is a statement: iso(`struct Name(String)`);."
+    )]
+    TypeDeclarationLiteralNotAStatement,
 
     #[error(
         "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
@@ -230,6 +236,9 @@ impl IsographImport {
 enum IsoLiteral {
     /// `entity Owner`: its call, `iso(...)<BackingType>()`, is replaced with `undefined`.
     Entity,
+    /// `struct Cursor(String)` or `enum Size { Compact, Full }`: its statement,
+    /// `iso(...);`, is removed.
+    TypeDeclaration,
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
     /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
@@ -238,8 +247,12 @@ enum IsoLiteral {
 
 impl IsoLiteral {
     fn parse(text: &str) -> Option<IsoLiteral> {
-        if ENTITY_REGEX.is_match(text) {
-            return IsoLiteral::Entity.wrap_some();
+        if let Some(declaration) = ENTITY_REGEX.captures(text) {
+            return match declaration.name("entity") {
+                Some(_) => IsoLiteral::Entity,
+                None => IsoLiteral::TypeDeclaration,
+            }
+            .wrap_some();
         }
         let capture_group = OPERATION_REGEX.captures(text)?;
         match capture_group.name("entrypoint") {
@@ -398,6 +411,9 @@ impl IsoLiteralCompilerVisitor<'_> {
                     IsographTransformError::EntityLiteralNotCalledWithNoArguments.wrap_err()
                 }
             },
+            IsoLiteral::TypeDeclaration => {
+                IsographTransformError::TypeDeclarationLiteralNotAStatement.wrap_err()
+            }
             IsoLiteral::Entrypoint(iso_template_literal) => {
                 let reference =
                     self.handle_valid_isograph_entrypoint_literal(iso_template_literal)?;
@@ -508,9 +524,20 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
         expr.fold_children_with(self)
     }
 
+    fn fold_stmts(&mut self, stmts: Vec<Stmt>) -> Vec<Stmt> {
+        stmts
+            .into_iter()
+            .filter(|stmt| !is_type_declaration_statement(stmt))
+            .map(|stmt| stmt.fold_with(self))
+            .collect()
+    }
+
     fn fold_module_items(&mut self, items: Vec<ModuleItem>) -> Vec<ModuleItem> {
         let mut items = items
             .into_iter()
+            .filter(
+                |item| !matches!(item, ModuleItem::Stmt(stmt) if is_type_declaration_statement(stmt)),
+            )
             .map(|item| item.fold_children_with(self))
             .collect::<Vec<_>>();
 
@@ -522,6 +549,24 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
         }
 
         items
+    }
+}
+
+/// Whether `stmt` is `iso(...);` with a `struct` or `enum` literal.
+fn is_type_declaration_statement(stmt: &Stmt) -> bool {
+    let Stmt::Expr(ExprStmt { expr, .. }) = stmt else {
+        return false;
+    };
+    match iso_call(expr) {
+        Some(IsoCall {
+            iso_args: [argument],
+            outer_call: None,
+            ..
+        }) => matches!(
+            parse_iso_template_literal(argument),
+            Ok(IsoLiteral::TypeDeclaration)
+        ),
+        Some(_) | None => false,
     }
 }
 

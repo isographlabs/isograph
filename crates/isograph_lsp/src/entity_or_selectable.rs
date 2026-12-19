@@ -1,31 +1,57 @@
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DiagnosticResult, EntityName};
+use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, ReferenceTarget,
-    Selectable, SelectableKey, entity_definitions, entity_named, selectable_definitions,
-    selectable_for_selectable_name_path, selectable_for_selection_path,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, LiteralSpan, NamedType,
+    ReferenceTarget, Selectable, SelectableKey, entity_definitions, named_type,
+    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
 };
-use isograph_parser::IsographResolutionNode;
+use isograph_parser::{
+    EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, TypeAnnotationParent,
+    TypeAnnotationPath, TypeArgumentListParent, TypeParameterList, WrappedTypeParent,
+};
 use prelude::{ErrClone, Postfix};
+use span::{Span, WithSpan};
+
+use crate::hover::file_span_of_literal_span;
+use crate::markdown::LiteralId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EntityOrSelectable {
     Entity(Entity),
     Selectable(Selectable),
+    /// A built-in type, which no literal declares.
+    BuiltIn(EntityName),
+    /// A type parameter, at the span of its declaration in the literal of
+    /// the name.
+    TypeParameter(LiteralSpan),
+}
+
+/// An item that a literal declares.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Declared<'a> {
+    Entity(&'a Entity),
+    Selectable(&'a Selectable),
 }
 
 impl EntityOrSelectable {
-    pub(crate) fn definition(&self) -> DefinitionLocation {
+    /// `None` for an item that no literal declares by name.
+    pub(crate) fn declared(&self) -> Option<Declared<'_>> {
         match self {
-            EntityOrSelectable::Entity(entity) => entity.definition,
-            EntityOrSelectable::Selectable(selectable) => selectable.definition,
+            EntityOrSelectable::Entity(entity) => Declared::Entity(entity).wrap_some(),
+            EntityOrSelectable::Selectable(selectable) => {
+                Declared::Selectable(selectable).wrap_some()
+            }
+            EntityOrSelectable::BuiltIn(_) | EntityOrSelectable::TypeParameter(_) => None,
         }
     }
 
-    /// Every definition of the item's name, in source order.
+    /// Every definition of the item's name, in source order. `literal_id`
+    /// is the literal of the name that resolved to the item.
     pub(crate) fn definitions<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
+        literal_id: LiteralId,
     ) -> Vec<DefinitionLocation> {
         match self {
             EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
@@ -40,18 +66,35 @@ impl EntityOrSelectable {
                     })
                     .collect()
             }
+            EntityOrSelectable::BuiltIn(_) => Vec::new(),
+            EntityOrSelectable::TypeParameter(span) => {
+                file_span_of_literal_span(db, literal_id, span.dereference())
+                    .map(|span| DefinitionLocation {
+                        path: literal_id.path,
+                        span,
+                    })
+                    .into_iter()
+                    .collect()
+            }
+        }
+    }
+}
+
+impl Declared<'_> {
+    pub(crate) fn definition(&self) -> DefinitionLocation {
+        match self {
+            Declared::Entity(entity) => entity.definition,
+            Declared::Selectable(selectable) => selectable.definition,
         }
     }
 
     pub(crate) fn reference_target(&self) -> ReferenceTarget {
         match self {
-            EntityOrSelectable::Entity(entity) => ReferenceTarget::Entity(entity.name),
-            EntityOrSelectable::Selectable(selectable) => {
-                ReferenceTarget::Selectable(SelectableKey {
-                    entity: selectable.parent_entity,
-                    selectable: selectable.name,
-                })
-            }
+            Declared::Entity(entity) => ReferenceTarget::Entity(entity.name),
+            Declared::Selectable(selectable) => ReferenceTarget::Selectable(SelectableKey {
+                entity: selectable.parent_entity,
+                selectable: selectable.name,
+            }),
         }
     }
 }
@@ -63,11 +106,18 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
 ) -> Option<DiagnosticResult<EntityOrSelectable>> {
     match node {
         IsographResolutionNode::EntityNameWrapper(entity_name_path) => {
-            entity_named(db, client, entity_name_path.inner.0)
-                .clone_err()
-                .copied()
-                .map(EntityOrSelectable::Entity)
-                .wrap_some()
+            match type_parameter_declaration(entity_name_path) {
+                Some(declaration) => EntityOrSelectable::TypeParameter(LiteralSpan(declaration))
+                    .wrap_ok()
+                    .wrap_some(),
+                None => named_type(db, client, entity_name_path.inner.0)
+                    .clone_err()
+                    .map(|named| match named.dereference() {
+                        NamedType::Entity(entity) => EntityOrSelectable::Entity(entity),
+                        NamedType::BuiltIn(name) => EntityOrSelectable::BuiltIn(name),
+                    })
+                    .wrap_some(),
+            }
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
             selectable_for_selectable_name_path(db, client, selectable_name_path)
@@ -143,15 +193,71 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     }
 }
 
+/// The span of the declaration of the type parameter that `name` names,
+/// when `name` is in a type and a type parameter of its declaration has
+/// that name.
+fn type_parameter_declaration(name: &EntityNameWrapperPath<'_>) -> Option<Span> {
+    let EntityNameWrapperParent::TypeAnnotation(annotation) = name.parent.reference() else {
+        return None;
+    };
+    type_parameter_lists(annotation)
+        .into_iter()
+        .flatten()
+        .flat_map(|list| list.item.slots.iter())
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .map(|parsed| parsed.item.reference())
+        .find(|parameter| parameter.item.0.lookup() == name.inner.0.lookup())
+        .map(|parameter| parameter.location)
+}
+
+/// The type parameter lists of the declaration that holds `annotation`.
+/// Empty for a type in a value, in a selection and in an entrypoint, whose
+/// type parameters no reader checks yet.
+fn type_parameter_lists<'a>(
+    annotation: &TypeAnnotationPath<'a>,
+) -> [Option<&'a WithSpan<TypeParameterList>>; 2] {
+    match annotation.parent.reference() {
+        TypeAnnotationParent::SelectableDeclaration(declaration) => [
+            declaration.inner.parent_type_parameters.as_ref(),
+            declaration.inner.type_parameters.as_ref(),
+        ],
+        TypeAnnotationParent::VariableDeclaration(variable) => {
+            let declaration = variable.parent.parent.parent.inner;
+            [
+                declaration.parent_type_parameters.as_ref(),
+                declaration.type_parameters.as_ref(),
+            ]
+        }
+        TypeAnnotationParent::RecordKeyDeclaration(key) => [
+            key.parent.parent.parent.inner.type_parameters.as_ref(),
+            None,
+        ],
+        TypeAnnotationParent::WrappedTypeItem(item) => {
+            let declaration = match item.parent.parent.parent.reference() {
+                WrappedTypeParent::Struct(declaration) => declaration.inner,
+                WrappedTypeParent::Variant(variant) => variant.parent.parent.parent.inner,
+            };
+            [declaration.type_parameters.as_ref(), None]
+        }
+        TypeAnnotationParent::TypeArgumentSlot(slot) => match slot.parent.parent.reference() {
+            TypeArgumentListParent::TypeAnnotation(outer) => type_parameter_lists(outer),
+            TypeArgumentListParent::ValueType(_)
+            | TypeArgumentListParent::Selection(_)
+            | TypeArgumentListParent::EntrypointDeclaration(_) => [None, None],
+        },
+        TypeAnnotationParent::EntrypointDeclaration(_) => [None, None],
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, RelativePathToSourceFile};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{DefinitionLocation, Entity, FileSpan, Selectable, SelectableKind};
     use prelude::Postfix;
     use span::Span;
 
-    use super::EntityOrSelectable;
+    use super::Declared;
 
     fn location(path: &str, start: u32, end: u32) -> DefinitionLocation {
         DefinitionLocation {
@@ -164,18 +270,24 @@ mod tests {
     fn the_definition_is_the_items_own() {
         let entity_definition = location("src/Pet.ts", 5, 8);
         let selectable_definition = location("src/Pet.ts", 20, 25);
-        let entity = EntityOrSelectable::Entity(Entity {
+        let entity = Entity {
             name: "Pet".intern().to(),
             definition: entity_definition,
-        });
-        let selectable = EntityOrSelectable::Selectable(Selectable {
+        };
+        let selectable = Selectable {
             name: "owner".intern().to(),
             parent_entity: "Pet".intern().to(),
             description: None,
             definition: selectable_definition,
-            kind: SelectableKind::To("User".intern().to::<EntityName>()),
-        });
-        assert_eq!(entity.definition(), entity_definition);
-        assert_eq!(selectable.definition(), selectable_definition);
+            kind: SelectableKind::Opaque,
+        };
+        assert_eq!(
+            Declared::Entity(entity.reference()).definition(),
+            entity_definition
+        );
+        assert_eq!(
+            Declared::Selectable(selectable.reference()).definition(),
+            selectable_definition
+        );
     }
 }

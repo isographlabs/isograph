@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralSpan, compiler_errors_in_file,
-    parsed_iso_literal,
+    ClientId, CompilationProfile, DefinitionLocation, FileSpan, IsographDb, LiteralSpan,
+    compiler_errors_in_file, parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -11,12 +11,20 @@ use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
+/// A diagnostic of a file, and a definition that it refers to in any file.
+/// The related information of an LSP diagnostic names a file by its URI.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileDiagnostic {
+    pub diagnostic: lsp_types::Diagnostic,
+    pub related_definition: Option<DefinitionLocation>,
+}
+
 #[memo]
 pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
+) -> Option<Vec<FileDiagnostic>> {
     let errors = compiler_errors_in_file(db, client, path).as_ref()?;
     if errors.is_empty() {
         return Vec::new().wrap_some();
@@ -24,7 +32,10 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     errors
         .iter()
-        .map(|error| diagnostic(line_index, error.location, error.item.to_string()))
+        .map(|error| FileDiagnostic {
+            diagnostic: diagnostic(line_index, error.location, error.item.to_string()),
+            related_definition: error.item.related_definition(db, client),
+        })
         .collect::<Vec<_>>()
         .wrap_some()
 }
@@ -35,7 +46,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
+) -> Option<Vec<FileDiagnostic>> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     literals
@@ -44,12 +55,13 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
             parsed_iso_literal(db, literal.iso_literal_text.clone())
                 .errors
                 .iter()
-                .map(|error| {
-                    diagnostic(
+                .map(|error| FileDiagnostic {
+                    diagnostic: diagnostic(
                         line_index,
                         LiteralSpan(error.location).in_file(literal.iso_literal_start_index),
                         error.item.to_string(),
-                    )
+                    ),
+                    related_definition: None,
                 })
         })
         .collect::<Vec<_>>()
@@ -99,6 +111,9 @@ mod tests {
         lsp_diagnostics_for_file(&db, client(), path)
             .clone()
             .expect("the test interned this path")
+            .into_iter()
+            .map(|file_diagnostic| file_diagnostic.diagnostic)
+            .collect()
     }
 
     #[test]
@@ -116,7 +131,7 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: ID) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
+            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const ID = iso(`entity ID`) export const user = iso(`field Query.user(id: ID) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -126,7 +141,10 @@ mod tests {
         );
         let diagnostics = lsp_diagnostics_for_file(&db, client(), page)
             .clone()
-            .expect("the test interned this path");
+            .expect("the test interned this path")
+            .into_iter()
+            .map(|file_diagnostic| file_diagnostic.diagnostic)
+            .collect::<Vec<_>>();
         assert_eq!(
             diagnostics
                 .iter()
@@ -162,7 +180,10 @@ mod tests {
             .expect("the test interned this path");
         let diagnostics = lsp_diagnostics_for_file(&db, client(), path)
             .clone()
-            .expect("the test interned this path");
+            .expect("the test interned this path")
+            .into_iter()
+            .map(|file_diagnostic| file_diagnostic.diagnostic)
+            .collect::<Vec<_>>();
         assert!(!errors.is_empty());
         assert_eq!(
             diagnostics
@@ -258,10 +279,9 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsoSyntax, IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-        UnknownEntityError, UnknownSelectableError, ValidationError,
-        iso_literal_validation_errors_in_file,
+        ClientId, FileMembership, IncludeFile, IsoSyntax, IsographDb, SelectableKey,
+        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
+        ValidationError, iso_literal_validation_errors_in_file, iso_type_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -273,7 +293,7 @@ mod validation_tests {
         source_file: IncludeFile::Include,
     };
 
-    const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
+    const OWNER: &str = "iso(`entity Owner`) iso(`entity Int`) iso(`field Owner.displayName`)";
 
     fn client() -> ClientId {
         ClientId(1)
@@ -336,14 +356,36 @@ mod validation_tests {
             .collect()
     }
 
-    /// Returns each validation error of `file` and the start of its span.
-    fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(ValidationError, usize)> {
-        iso_literal_validation_errors_in_file(db, client(), path(file))
+    /// Returns the message of each iso type error of `file`, whose text is
+    /// `contents`, and the text that the error's span covers.
+    fn iso_errors_of(
+        db: &IsographDb<TestProfile>,
+        file: &str,
+        contents: &str,
+    ) -> Vec<(String, String)> {
+        iso_type_errors_in_file(db, client(), path(file))
             .clone()
             .expect("the test inserted the file")
             .into_iter()
-            .map(|error| (error.item, error.location.0.start as usize))
+            .map(|error| {
+                (
+                    error.item.to_string(),
+                    contents[error.location.0.as_usize_range()].to_owned(),
+                )
+            })
             .collect()
+    }
+
+    /// `iso_errors_of` `src/a.ts` in the database of `errors_in`.
+    fn iso_errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(String, String)> {
+        let db = db_with(
+            &[
+                [("src/Owner.ts", OWNER), ("src/a.ts", contents)].as_slice(),
+                others,
+            ]
+            .concat(),
+        );
+        iso_errors_of(&db, "src/a.ts", contents)
     }
 
     fn unknown_entity(name: &str) -> ValidationError {
@@ -364,23 +406,25 @@ mod validation_tests {
 
     #[test]
     fn an_undefined_parent_entity_is_one_error_on_its_name() {
+        let contents = "iso(`field Ownr.x { a { b }, c }`)";
+        assert_eq!(errors_in(contents, &[]), vec![]);
         assert_eq!(
-            errors_in("iso(`field Ownr.x { a { b }, c }`)", &[]),
-            (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
+            iso_errors_in(contents, &[]),
+            ("No type is named `Ownr`.".to_owned(), "Ownr".to_owned()).wrap_vec()
         );
     }
 
     #[test]
     fn an_undefined_selection_is_an_error_on_its_field_name_and_stops_its_branch() {
         assert_eq!(
-            errors_in(
+            iso_errors_in(
                 "iso(`field Owner.x { nope { deeper }, displayName, nickname }`)",
                 &[]
             ),
             vec![
-                (unknown_selectable("Owner", "nope"), "nope".to_owned()),
+                ("No field is named `nope`.".to_owned(), "nope".to_owned()),
                 (
-                    unknown_selectable("Owner", "nickname"),
+                    "No field is named `nickname`.".to_owned(),
                     "nickname".to_owned()
                 ),
             ]
@@ -390,12 +434,12 @@ mod validation_tests {
     #[test]
     fn an_aliased_selection_is_checked_by_its_field_name() {
         assert_eq!(
-            errors_in("iso(`field Owner.x { alias: displayName }`)", &[]),
+            iso_errors_in("iso(`field Owner.x { alias: displayName }`)", &[]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x { alias: nope }`)", &[]),
-            (unknown_selectable("Owner", "nope"), "nope".to_owned()).wrap_vec()
+            iso_errors_in("iso(`field Owner.x { alias: nope }`)", &[]),
+            ("No field is named `nope`.".to_owned(), "nope".to_owned()).wrap_vec()
         );
     }
 
@@ -499,32 +543,27 @@ mod validation_tests {
     }
 
     #[test]
-    fn each_later_argument_definition_with_one_name_is_an_error_on_that_definition() {
+    fn the_second_argument_definition_of_a_name_is_an_error_on_that_definition() {
         let duplicate = || {
             (
-                ValidationError::DuplicateArgumentDefinition(
-                    isograph_compiler::DuplicateArgumentDefinition {
-                        field: key("Owner", "x"),
-                        variable: "a".intern().to(),
-                    },
-                ),
+                "This field declares the parameter `a` more than once.".to_owned(),
                 "a".to_owned(),
             )
         };
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, b: Int)`)", &[]),
+            iso_errors_in("iso(`field Owner.x(a: Int, b: Int)`)", &[]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, b: Int, a: String)`)", &[]),
+            iso_errors_in("iso(`field Owner.x(a: Int, b: Int, a: String)`)", &[]),
             duplicate().wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, a: Int, a: Int)`)", &[]),
-            vec![duplicate(), duplicate()]
+            iso_errors_in("iso(`field Owner.x(a: Int, a: Int, a: Int)`)", &[]),
+            duplicate().wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, a Int)`)", &[]),
+            iso_errors_in("iso(`field Owner.x(a: Int, a Int)`)", &[]),
             vec![]
         );
     }
@@ -595,21 +634,6 @@ mod validation_tests {
     #[test]
     fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
         for (literal, syntax, text) in [
-            (
-                "iso(`struct Cursor(String)`)",
-                IsoSyntax::Struct,
-                "(String)",
-            ),
-            (
-                "iso(`enum Size { Compact }`)",
-                IsoSyntax::Enum,
-                "{ Compact }",
-            ),
-            (
-                "iso(`entity Handle<T>`)",
-                IsoSyntax::EntityTypeParameters,
-                "<T>",
-            ),
             (
                 "iso(`field Owner.x(a: Page<Int>)`)",
                 IsoSyntax::TypeArguments,
@@ -738,11 +762,11 @@ mod validation_tests {
     fn a_selection_through_to_selects_on_the_target() {
         let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner { id }`) iso(`field Pet.id`)";
         assert_eq!(
-            errors_in(
+            iso_errors_in(
                 "iso(`field Pet.card { owner { displayName, nope } }`)",
                 &[("src/Pet.ts", pet)]
             ),
-            (unknown_selectable("Owner", "nope"), "nope".to_owned()).wrap_vec()
+            ("No field is named `nope`.".to_owned(), "nope".to_owned()).wrap_vec()
         );
     }
 
@@ -760,45 +784,56 @@ mod validation_tests {
 
     #[test]
     fn a_duplicated_entity_is_an_error_on_each_later_definition() {
-        let duplicate =
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(entity("Pet")));
-        let once = "iso(`entity Pet`)";
-        let twice = "iso(`entity Pet`) iso(`entity Pet`)";
-        assert_eq!(
-            error_starts(&db_with(&[("src/a.ts", twice)]), "src/a.ts"),
+        let duplicate = || {
             (
-                duplicate.clone(),
-                twice.rfind("Pet").expect("the fixture writes Pet")
+                "An earlier declaration declares this name.".to_owned(),
+                "Pet".to_owned(),
             )
+        };
+        let once = "iso(`entity Pet`)";
+        let twice = "iso(`entity Pet`) iso(`struct Pet(String)`)";
+        let db = db_with(&[("src/a.ts", twice)]);
+        assert_eq!(
+            iso_type_errors_in_file(&db, client(), path("src/a.ts"))
+                .clone()
+                .expect("the test inserted the file")
+                .into_iter()
+                .map(|error| error.location.0.start as usize)
+                .collect::<Vec<_>>(),
+            twice
+                .rfind("Pet")
+                .expect("the fixture writes Pet")
                 .wrap_vec()
         );
         let db = db_with(&[("src/z.ts", twice), ("src/b.ts", once)]);
-        assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
+        assert_eq!(iso_errors_of(&db, "src/b.ts", once), vec![]);
         assert_eq!(
-            errors_of(&db, "src/z.ts", twice),
-            vec![
-                (duplicate.clone(), "Pet".to_owned()),
-                (duplicate, "Pet".to_owned()),
-            ]
+            iso_errors_of(&db, "src/z.ts", twice),
+            vec![duplicate(), duplicate()]
         );
     }
 
     #[test]
-    fn a_duplicated_field_is_an_error_on_each_later_definition() {
-        let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-            DuplicateSelectableError(key("Owner", "d")),
-        ));
+    fn a_duplicated_field_is_an_overlap_on_each_later_definition() {
+        let overlap = || {
+            (
+                "A field of this name declared earlier is on a parent that a record of type `Owner` also matches.".to_owned(),
+                "d".to_owned(),
+            )
+        };
         let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
         assert_eq!(
-            error_starts(
+            iso_type_errors_in_file(
                 &db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", twice)]),
-                "src/a.ts"
-            ),
-            (
-                duplicate.clone(),
-                twice.rfind(".d").expect("the fixture writes Owner.d") + 1
+                client(),
+                path("src/a.ts")
             )
-                .wrap_vec()
+            .clone()
+            .expect("the test inserted the file")
+            .into_iter()
+            .map(|error| error.location.0.start as usize)
+            .collect::<Vec<_>>(),
+            (twice.rfind(".d").expect("the fixture writes Owner.d") + 1).wrap_vec()
         );
         let once = "iso(`field Owner.d`)";
         let db = db_with(&[
@@ -806,11 +841,8 @@ mod validation_tests {
             ("src/b.ts", once),
             ("src/Owner.ts", OWNER),
         ]);
-        assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
-        assert_eq!(
-            errors_of(&db, "src/z.ts", once),
-            (duplicate, "d".to_owned()).wrap_vec()
-        );
+        assert_eq!(iso_errors_of(&db, "src/b.ts", once), vec![]);
+        assert_eq!(iso_errors_of(&db, "src/z.ts", once), overlap().wrap_vec());
     }
 
     #[test]
@@ -871,20 +903,25 @@ mod validation_tests {
 
     #[test]
     fn each_message_names_the_reference() {
-        let messages = errors_in(
-            "iso(`field Ownr.a`) iso(`field Owner.b { nope, displayName { id } }`) iso(`entity Owner`)",
-            &[],
-        )
-        .into_iter()
-        .map(|(error, _)| error.to_string())
-        .collect::<Vec<String>>();
+        let contents = "iso(`field Ownr.a`) iso(`field Owner.b { nope, displayName { id } }`) iso(`entity Owner`)";
         assert_eq!(
-            messages,
+            errors_in(contents, &[])
+                .into_iter()
+                .map(|(error, _)| error.to_string())
+                .collect::<Vec<String>>(),
+            "Field `Owner.displayName` has no target to select into."
+                .to_owned()
+                .wrap_vec()
+        );
+        assert_eq!(
+            iso_errors_in(contents, &[])
+                .into_iter()
+                .map(|(message, _)| message)
+                .collect::<Vec<String>>(),
             vec![
-                "Entity `Ownr` is not defined.",
-                "Field `Owner.nope` is not defined.",
-                "Field `Owner.displayName` has no target to select into.",
-                "Entity `Owner` is defined more than once.",
+                "An earlier declaration declares this name.",
+                "No type is named `Ownr`.",
+                "No field is named `nope`.",
             ]
         );
     }
@@ -898,7 +935,7 @@ mod validation_tests {
             ),
             (
                 "src/Pet.ts",
-                "export const Pet = iso(`entity Pet`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)\nexport const ID = iso(`entity ID`)\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
@@ -925,13 +962,13 @@ mod validation_tests {
             .clone()
             .expect("the test inserted src/a.ts")
             .into_iter()
-            .map(|diagnostic| diagnostic.message)
+            .map(|file_diagnostic| file_diagnostic.diagnostic.message)
             .collect::<Vec<String>>();
         assert_eq!(
             messages,
             vec![
                 "Unexpected ')'".to_owned(),
-                "Entity `Ownr` is not defined.".to_owned(),
+                "No type is named `Ownr`.".to_owned(),
             ]
         );
     }
@@ -1025,24 +1062,20 @@ mod validation_tests {
 
     #[test]
     fn an_unknown_directive_on_an_undefined_selection_is_reported_with_it() {
-        let errors = errors_in("iso(`field Owner.x { missing @updatable }`)", &[]);
-        assert_eq!(errors.len(), 2);
-        assert_eq!(directive_set_texts(&errors[..1]), "@updatable".wrap_vec());
-        assert_eq!(
-            errors[1],
-            (unknown_selectable("Owner", "missing"), "missing".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_directive_on_a_selection_of_an_undefined_field_is_reported_before_the_unknown_field() {
-        let errors = errors_in("iso(`field Owner.x { missing @loadable }`)", &[]);
-        assert_eq!(errors.len(), 2);
-        assert_eq!(directive_set_texts(&errors[..1]), "@loadable".wrap_vec());
-        assert_eq!(
-            errors[1],
-            (unknown_selectable("Owner", "missing"), "missing".to_owned())
-        );
+        for directive in ["@updatable", "@loadable"] {
+            let contents = format!("iso(`field Owner.x {{ missing {directive} }}`)");
+            let errors = errors_in(contents.as_str(), &[]);
+            assert_eq!(errors.len(), 1, "{directive}");
+            assert_eq!(directive_set_texts(&errors), directive.wrap_vec());
+            assert_eq!(
+                iso_errors_in(contents.as_str(), &[]),
+                (
+                    "No field is named `missing`.".to_owned(),
+                    "missing".to_owned()
+                )
+                    .wrap_vec()
+            );
+        }
     }
 
     #[test]

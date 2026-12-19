@@ -3252,14 +3252,8 @@ mod tests {
         isograph_parser::ParseError::Ast(isograph_parser::AstError::EmptyLiteral).to_string()
     }
 
-    fn unknown_selectable_message(entity: &str, selectable: &str) -> String {
-        isograph_compiler::ValidationError::UnknownSelectable(
-            isograph_compiler::UnknownSelectableError(isograph_compiler::SelectableKey {
-                entity: entity.intern().to(),
-                selectable: selectable.intern().to(),
-            }),
-        )
-        .to_string()
+    fn unknown_field_message(field: &str) -> String {
+        format!("No field is named `{field}`.")
     }
 
     #[test]
@@ -3371,7 +3365,7 @@ mod tests {
                     ),
                     severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
                     source: "isograph".to_owned().wrap_some(),
-                    message: unknown_selectable_message("Query", "nope"),
+                    message: unknown_field_message("nope"),
                     ..Default::default()
                 }
                 .wrap_vec()
@@ -3762,7 +3756,10 @@ mod tests {
             interned("src/x.ts"),
         )
         .clone()
-        .expect("client 1 has a buffer");
+        .expect("client 1 has a buffer")
+        .into_iter()
+        .map(|file_diagnostic| file_diagnostic.diagnostic)
+        .collect::<Vec<_>>();
         perform_all(effects);
         let sent_1 = drained(rx_1.reference());
         let sent_2 = drained(rx_2.reference());

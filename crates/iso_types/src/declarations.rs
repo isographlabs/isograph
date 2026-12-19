@@ -71,8 +71,6 @@ pub fn validate_declarations(
     invalid_names: &[EntityName],
 ) -> ValidatedDeclarations {
     let built_in_enums = built_in_enums();
-    let is_built_in =
-        |name: &EntityName| primitive(name).is_some() || built_in_enums.contains_key(name);
     let invalid_names = invalid_names.iter().filter(|name| !is_built_in(name));
     let mut declared = invalid_names.clone().collect::<BTreeSet<_>>();
     let name_problems = declarations
@@ -162,6 +160,12 @@ pub fn validate_declarations(
         },
         errors,
     }
+}
+
+/// Whether `name` is a built-in type: `String`, `Boolean`, `Number`,
+/// `Array`, `Option`, `Result` or `Never`.
+pub fn is_built_in(name: &EntityName) -> bool {
+    primitive(name).is_some() || built_in_enums().contains_key(name)
 }
 
 /// What a name that is not a built-in type or a type parameter refers to.
@@ -478,6 +482,12 @@ impl Declarations {
             scope.type_parameters.reference(),
             written,
         )
+    }
+
+    /// The name of each entity without an error, the built-in enums
+    /// included, in name order.
+    pub fn names(&self) -> impl Iterator<Item = &EntityName> {
+        self.valid.keys()
     }
 
     /// The entity named `name`. `None` for a name that `self` does not

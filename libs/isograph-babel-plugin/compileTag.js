@@ -27,6 +27,16 @@ function compileTag(t, path, config) {
       call.replaceWith(call.scope.buildUndefinedNode());
       return;
     }
+    if (literal.kind === 'typeDeclaration') {
+      const statement = path.parentPath;
+      if (!statement.isExpressionStatement({ expression: path.node })) {
+        throw new Error(
+          'Invalid iso tag usage. A struct or enum literal is a statement: iso(`struct Name(String)`);.',
+        );
+      }
+      statement.remove();
+      return;
+    }
     const { keyword, parentObjectEntityName, selectableName } = literal;
     switch (keyword) {
       case 'entrypoint':
@@ -59,7 +69,7 @@ function compileTag(t, path, config) {
   }
 }
 
-const entityRegex = /^\s*entity\s+\S/;
+const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
 const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
   '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
@@ -67,7 +77,7 @@ const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
+ * @returns {{ kind: 'entity' } | { kind: 'typeDeclaration' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -92,8 +102,11 @@ function parseIsoLiteral(path) {
   }
 
   const content = firstQuasi.value.raw;
-  if (entityRegex.test(content)) {
-    return { kind: 'entity' };
+  const declaration = entityRegex.exec(content);
+  if (declaration != null) {
+    return declaration[1] === 'entity'
+      ? { kind: 'entity' }
+      : { kind: 'typeDeclaration' };
   }
   const typeAndField =
     parentObjectEntityNameAndSelectableNameRegex.exec(content);

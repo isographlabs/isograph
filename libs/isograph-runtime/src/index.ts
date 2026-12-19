@@ -28,4 +28,7 @@ export {
   type IdentityWithInput,
   type IdentityWithInputTo,
   type MatchesWhitespaceAndString,
+  type Unbranded,
+  make,
+  type nominal,
 } from './isoTypes';
