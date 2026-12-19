@@ -259,8 +259,9 @@ mod validation_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+        IsoSyntax, IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+        UnknownEntityError, UnknownSelectableError, ValidationError,
+        iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -592,25 +593,96 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_repeated_key_of_an_object_is_an_error_on_the_later_key() {
-        let contents = "iso(`field Owner.x { displayName({ first: 10, first: 20 }) }`)";
-        let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", contents)]);
-        let duplicates = iso_literal_validation_errors_in_file(&db, client(), path("src/a.ts"))
-            .clone()
-            .expect("the test inserted src/a.ts")
-            .into_iter()
-            .filter(|error| matches!(error.item, ValidationError::DuplicateObjectKey(_)))
-            .map(|error| (error.item, error.location.0.start as usize))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            duplicates,
+    fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
+        for (literal, syntax, text) in [
             (
-                ValidationError::DuplicateObjectKey("first".intern().to()),
-                contents
-                    .rfind("first")
-                    .expect("the fixture writes the key first")
+                "iso(`struct Cursor(String)`)",
+                IsoSyntax::Struct,
+                "(String)",
+            ),
+            (
+                "iso(`enum Size { Compact }`)",
+                IsoSyntax::Enum,
+                "{ Compact }",
+            ),
+            (
+                "iso(`entity Handle<T>`)",
+                IsoSyntax::EntityTypeParameters,
+                "<T>",
+            ),
+            (
+                "iso(`field Owner.x(a: Page<Int>)`)",
+                IsoSyntax::TypeArguments,
+                "<Int>",
+            ),
+            (
+                "iso(`field Owner.x to Page<Int>`)",
+                IsoSyntax::TypeArguments,
+                "<Int>",
+            ),
+            (
+                "iso(`field Owner.x { displayName(1.5) }`)",
+                IsoSyntax::Float,
+                "1.5",
+            ),
+            (
+                "iso(`field Owner.x { displayName(Size.Compact) }`)",
+                IsoSyntax::ConstructedValue,
+                "Size.Compact",
+            ),
+            (
+                "iso(`field Owner.x { displayName(Array[1]) }`)",
+                IsoSyntax::TypedList,
+                "Array",
+            ),
+            (
+                "iso(`field Owner<Int>.x`)",
+                IsoSyntax::ParentTypeArguments,
+                "<Int>",
+            ),
+            (
+                "iso(`field<T> Owner.x`)",
+                IsoSyntax::FieldTypeParameters,
+                "<T>",
+            ),
+            (
+                "iso(`field Owner.x<T>`)",
+                IsoSyntax::FieldTypeParameters,
+                "<T>",
+            ),
+            (
+                "iso(`field Owner.x { displayName<Int> }`)",
+                IsoSyntax::SelectionTypeArguments,
+                "<Int>",
+            ),
+            (
+                "iso(`entrypoint Owner.displayName<Int>`)",
+                IsoSyntax::EntrypointTypeArguments,
+                "<Int>",
+            ),
+        ] {
+            assert!(
+                errors_in(literal, &[]).contains(&(
+                    ValidationError::UnsupportedIsoSyntax(syntax),
+                    text.to_owned()
+                )),
+                "{literal}: {:?}",
+                errors_in(literal, &[])
+            );
+        }
+    }
+
+    #[test]
+    fn a_constructed_value_argument_is_unsupported_iso_syntax() {
+        assert!(
+            errors_in(
+                "iso(`field Owner.x { displayName(Range { first: 10 }) }`)",
+                &[]
             )
-                .wrap_vec()
+            .contains(&(
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::ConstructedValue),
+                "Range { first: 10 }".to_owned()
+            ))
         );
     }
 

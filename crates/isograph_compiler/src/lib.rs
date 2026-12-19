@@ -64,7 +64,7 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName,
+    DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, IsoSyntax,
     MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
     TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, ValidationError,
     iso_literal_validation_errors_in_file,

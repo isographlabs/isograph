@@ -9,10 +9,15 @@ use thiserror::Error;
 use crate::{
     Argument, ArgumentListPath, ArgumentSlotPath, AstError, BracketItem, BracketToken, Bracketed,
     CloseBracket, Expectation, Found, IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode,
-    IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
+    IsographSemanticToken, ListItemsPath, ListLiteralValue, ListLiteralValueSlotPath,
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
-    ObjectLiteralPath, OpenBracket, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
-    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath,
+    ObjectLiteralPath, OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
+    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, Selection, SelectionSetPath,
+    SelectionSlotPath, SplitToken, TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath,
+    TypeParameterListPath, TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
+    VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
+    VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
+    WrappedTypePath, WrappedValuePath,
     chunk_stream::{ChunkStream, ItemCursor},
     leftover_token,
 };
@@ -32,10 +37,14 @@ pub struct ChunkedRoot(
 
 /// The chunks of a group's interior, in order. Line breaks at the start of the
 /// interior are dropped. A comma with no item before it is reported as a
-/// `CommaWithoutItem` error and is not part of the level.
+/// `CommaWithoutItem` error and is not part of a chunk.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
+pub struct ChunkedLevel {
+    #[resolve_field]
+    pub chunks: Vec<WithSpan<Chunk>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
 
 /// A maximal run of a level's items that contains no separator, and the
 /// separator that ends the run. Every chunk of a level except the last one has
@@ -131,7 +140,7 @@ impl ChunkedLevel {
         leftover: Expectation,
         parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
-        self.0
+        self.chunks
             .iter()
             .map(|chunk| {
                 let slot = parse_stream(
@@ -148,6 +157,38 @@ impl ChunkedLevel {
                 slot
             })
             .collect()
+    }
+
+    /// The first chunk, parsed with `parse_item`, and each later chunk,
+    /// unparsed and reported as `Expected {leftover}` at its first item.
+    /// `None` when the level has no chunk.
+    pub(crate) fn parse_first_chunk<P>(
+        &self,
+        parent: &mut ItemCursor<'_>,
+        leftover: Expectation,
+        parse_item: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    ) -> Option<FirstChunk<P>> {
+        let (first, later) = self.chunks.split_first()?;
+        let item = parse_stream(
+            &mut parent.stream_chunk(&first.item),
+            leftover,
+            parse_item,
+            || first.item.contents.clone(),
+        );
+        let extra = later
+            .iter()
+            .map(|chunk| {
+                let contents = chunk.item.contents.clone();
+                parent.report_error(
+                    AstError::expected(leftover, Found::from(contents.first().item.reference()))
+                        .with_span(contents.first().location),
+                );
+                record_leftover_chunk(parent.tokens(), chunk.item.reference());
+                let location = Span::join(contents.first().location, contents.last().location);
+                UnparsedChunkItems(contents).with_span(location)
+            })
+            .collect();
+        (item, extra).wrap_some()
     }
 }
 
@@ -174,12 +215,34 @@ pub enum UnparsedChunkItemsParent<'a> {
     SelectionSlot(SelectionSlotPath<'a>),
     VariableDeclarationList(VariableDeclarationListPath<'a>),
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
-    ListLiteral(ListLiteralPath<'a>),
+    ListItems(ListItemsPath<'a>),
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    TypeArgumentList(TypeArgumentListPath<'a>),
+    TypeArgumentSlot(TypeArgumentSlotPath<'a>),
+    TypeParameterList(TypeParameterListPath<'a>),
+    TypeParameterSlot(TypeParameterSlotPath<'a>),
+    WrappedType(WrappedTypePath<'a>),
+    WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
+    #[from(skip)]
+    WrappedTypeExtra(WrappedTypePath<'a>),
+    RecordDeclaration(RecordDeclarationPath<'a>),
+    RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
+    VariantList(VariantListPath<'a>),
+    VariantDeclarationSlot(VariantDeclarationSlotPath<'a>),
+    WrappedValue(WrappedValuePath<'a>),
+    PayloadValueSlot(PayloadValueSlotPath<'a>),
+    #[from(skip)]
+    WrappedValueExtra(WrappedValuePath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
     PositionResolutionPath<&'a UnparsedChunkItems, UnparsedChunkItemsParent<'a>>;
+
+/// The slot of the first chunk of a group, and each later chunk, unparsed.
+pub(crate) type FirstChunk<P> = (
+    WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>,
+    Vec<WithSpan<UnparsedChunkItems>>,
+);
 
 /// A parsed item and the tokens of the same chunk that the item did not read.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -192,7 +255,13 @@ pub type UnparsedChunkItemsPath<'a> =
         (<ObjectEntry, UnparsedChunkItems>, ObjectLiteralPath<'a>),
         (<Selection, UnparsedChunkItems>, SelectionSetPath<'a>),
         (<VariableDeclaration, UnparsedChunkItems>, VariableDeclarationListPath<'a>),
-        (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),
+        (<ListLiteralValue, UnparsedChunkItems>, ListItemsPath<'a>),
+        (<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>),
+        (<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>),
+        (<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>),
+        (<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>),
+        (<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>),
+        (<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>),
     ]
 )]
 pub struct Slot<T, E> {
@@ -244,7 +313,7 @@ fn record_leftover_item(
                 ))),
                 group.opening.location,
             );
-            for chunk in group.children.item.0.iter() {
+            for chunk in group.children.item.chunks.iter() {
                 record_leftover_chunk(tokens, chunk.item.reference());
             }
             record_leftover_span(
@@ -350,14 +419,21 @@ pub(crate) fn chunk_level(
     errors: &mut Vec<CommaWithoutItem>,
 ) -> ChunkedLevel {
     let mut items = level.0.iter().safe_peekable();
-    let mut out = Vec::new();
+    let mut chunks = Vec::new();
+    let mut commas_without_item = Vec::new();
     while let Some(absorbed) = absorb_chunk(&mut items, errors) {
         match absorbed {
-            Absorbed::Chunk(chunk) => out.push(chunk),
-            Absorbed::CommaWithoutItem(comma) => errors.push(CommaWithoutItem(comma)),
+            Absorbed::Chunk(chunk) => chunks.push(chunk),
+            Absorbed::CommaWithoutItem(comma) => {
+                errors.push(CommaWithoutItem(comma));
+                commas_without_item.push(CommaWithoutItem(comma));
+            }
         }
     }
-    ChunkedLevel(out)
+    ChunkedLevel {
+        chunks,
+        commas_without_item,
+    }
 }
 
 fn separator_token(kind: NonBracketTokenKind) -> Option<SeparatorToken> {
@@ -562,7 +638,7 @@ mod tests {
         group
             .children
             .item
-            .0
+            .chunks
             .iter()
             .map(|chunk| render_chunk(literal, chunk.item.reference()))
             .collect()
@@ -597,7 +673,7 @@ mod tests {
         assert_eq!(tree.item.0.len(), 2);
         as_non_bracket(&tree.item.0[0].item);
         let brace = as_group(&tree.item.0[1].item);
-        let interior = brace.children.item.0.reference();
+        let interior = brace.children.item.chunks.reference();
         assert_eq!(interior.len(), 3);
         assert_eq!(render_chunk(text, interior[0].item.reference()), "bar,");
         assert_eq!(render_chunk(text, interior[1].item.reference()), "baz\n");
@@ -608,7 +684,11 @@ mod tests {
     fn a_comma_inside_angle_brackets_does_not_split_a_chunk() {
         let text = "(r: Result<A, B>)";
         let tree = chunked(text);
-        let interior = as_group(&tree.item.0[0].item).children.item.0.reference();
+        let interior = as_group(&tree.item.0[0].item)
+            .children
+            .item
+            .chunks
+            .reference();
         assert_eq!(interior.len(), 1);
         assert_eq!(
             render_chunk(text, interior[0].item.reference()),
@@ -622,8 +702,8 @@ mod tests {
         let tree = chunked(text);
         assert_eq!(tree.item.0.len(), 3);
         as_non_bracket(&tree.item.0[0].item);
-        assert_eq!(as_group(&tree.item.0[1].item).children.item.0.len(), 0);
-        assert_eq!(as_group(&tree.item.0[2].item).children.item.0.len(), 0);
+        assert_eq!(as_group(&tree.item.0[1].item).children.item.chunks.len(), 0);
+        assert_eq!(as_group(&tree.item.0[2].item).children.item.chunks.len(), 0);
     }
 
     #[test]
@@ -632,7 +712,7 @@ mod tests {
         let tree = chunked(text);
         assert_eq!(tree.item.0.len(), 1);
         let brace = as_group(&tree.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 0);
+        assert_eq!(brace.children.item.chunks.len(), 0);
         assert_eq!(
             brace.children.location,
             Span::new(span_of(text, "{").end, span_of(text, "}").start)
@@ -674,9 +754,9 @@ mod tests {
         let interior = "foo {\n bar\n}";
         let tree = chunked(interior);
         let brace = as_group(&tree.item.0[1].item);
-        assert_eq!(brace.children.item.0.len(), 1);
+        assert_eq!(brace.children.item.chunks.len(), 1);
         assert_eq!(
-            render_chunk(interior, brace.children.item.0[0].item.reference()),
+            render_chunk(interior, brace.children.item.chunks[0].item.reference()),
             "bar\n"
         );
     }
@@ -759,7 +839,7 @@ mod tests {
         assert_eq!(errors, CommaWithoutItem(span_of(text, ",")).wrap_vec());
         assert_eq!(chunked.item.0.len(), 2);
         let brace = as_group(&chunked.item.0[1].item);
-        assert_eq!(brace.children.item.0.len(), 0);
+        assert_eq!(brace.children.item.chunks.len(), 0);
         match chunked.resolve((), span_of(text, ",")) {
             IsographResolutionNode::ChunkedLevel(level) => {
                 assert_eq!(level.parent.inner.opening.item.0, Brace);
@@ -775,9 +855,9 @@ mod tests {
         assert_eq!(errors, CommaWithoutItem(span_of(text, ",")).wrap_vec());
         assert_eq!(chunked.item.0.len(), 1);
         let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
+        assert_eq!(brace.children.item.chunks.len(), 1);
         assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
+            render_chunk(text, brace.children.item.chunks[0].item.reference()),
             "a"
         );
     }
@@ -808,9 +888,15 @@ mod tests {
         let text = "{ foo\n{ bar } }";
         let tree = chunked(text);
         let brace = as_group(&tree.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 2);
-        as_non_bracket(content_item(brace.children.item.0[0].item.reference(), 0));
-        as_group(content_item(brace.children.item.0[1].item.reference(), 0));
+        assert_eq!(brace.children.item.chunks.len(), 2);
+        as_non_bracket(content_item(
+            brace.children.item.chunks[0].item.reference(),
+            0,
+        ));
+        as_group(content_item(
+            brace.children.item.chunks[1].item.reference(),
+            0,
+        ));
     }
 
     #[test]
@@ -818,8 +904,8 @@ mod tests {
         let text = "{ bar, baz watttt, qux }";
         let tree = chunked(text);
         let brace = as_group(&tree.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 3);
-        let middle = brace.children.item.0[1].item.reference();
+        assert_eq!(brace.children.item.chunks.len(), 3);
+        let middle = brace.children.item.chunks[1].item.reference();
         assert_eq!(middle.contents.len(), 2);
         assert_eq!(render_chunk(text, middle), "baz watttt,");
     }
@@ -834,13 +920,13 @@ mod tests {
             CommaWithoutItem(Span::new(commas.start + 1, commas.end)).wrap_vec()
         );
         let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 2);
+        assert_eq!(brace.children.item.chunks.len(), 2);
         assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
+            render_chunk(text, brace.children.item.chunks[0].item.reference()),
             "a,"
         );
         assert_eq!(
-            render_chunk(text, brace.children.item.0[1].item.reference()),
+            render_chunk(text, brace.children.item.chunks[1].item.reference()),
             "b"
         );
     }
@@ -855,9 +941,9 @@ mod tests {
             CommaWithoutItem(Span::new(anchor.end - 1, anchor.end)).wrap_vec()
         );
         let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
+        assert_eq!(brace.children.item.chunks.len(), 1);
         assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
+            render_chunk(text, brace.children.item.chunks[0].item.reference()),
             "a,"
         );
     }
@@ -875,9 +961,9 @@ mod tests {
             ]
         );
         let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
+        assert_eq!(brace.children.item.chunks.len(), 1);
         assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
+            render_chunk(text, brace.children.item.chunks[0].item.reference()),
             "a"
         );
     }
@@ -975,7 +1061,11 @@ mod tests {
             tree.item.0[1].location,
             Span::new(span_of(text, "{").start, span_of(text, "}").end)
         );
-        let interior = as_group(&tree.item.0[1].item).children.item.0.reference();
+        let interior = as_group(&tree.item.0[1].item)
+            .children
+            .item
+            .chunks
+            .reference();
         assert_eq!(interior[0].location, span_of(text, "bar,"));
         assert_eq!(interior[1].location, span_of(text, "baz"));
     }
@@ -1024,7 +1114,7 @@ mod tests {
                 assert_eq!(token.inner.0, NonBracketTokenKind::Identifier);
                 match token.parent.reference() {
                     ChunkContentItemParent::Chunk(chunk) => {
-                        assert_eq!(chunk.parent.inner.0.len(), 1);
+                        assert_eq!(chunk.parent.inner.chunks.len(), 1);
                         assert_eq!(chunk.parent.parent.inner.opening.item.0, Brace);
                     }
                     parent => panic!("expected a chunk parent, got {parent:?}"),

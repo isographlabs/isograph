@@ -1,15 +1,21 @@
 use crate::{
     ArgumentListPath, ArgumentPath, ArgumentSlotPath, BooleanValuePath, ChunkPath,
     ChunkSeparatorPath, ChunkedGroupPath, ChunkedLevelPath, ChunkedRootPath, CloseBracketPath,
-    DescriptionPath, EntityDeclarationPath, EntityNameWrapperPath, EntrypointDeclarationPath,
-    IntegerValuePath, IsoLiteralParsePath, IsographDirectiveNameWrapperPath,
-    IsographFieldDirectiveListPath, IsographFieldDirectivePath, ListLiteralPath,
-    ListLiteralValuePath, ListLiteralValueSlotPath, NonBracketTokenPath, ObjectEntryPath,
-    ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, SelectableDeclarationPath,
-    SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
-    SelectionSlotPath, StringLiteralValueWrapperPath, UnparsedChunkItemsPath,
-    ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath, VariableNameWrapperPath,
+    DescriptionPath, EntityDeclarationPath, EntityNameWrapperPath, EntityValuePath,
+    EntrypointDeclarationPath, FloatValuePath, IntegerValuePath, IsoLiteralParsePath,
+    IsographDirectiveNameWrapperPath, IsographFieldDirectiveListPath, IsographFieldDirectivePath,
+    ListItemsPath, ListLiteralPath, ListLiteralValuePath, ListLiteralValueSlotPath,
+    NonBracketTokenPath, ObjectEntryPath, ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath,
+    PayloadValuePath, PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclarationPath,
+    RecordKeyDeclarationSlotPath, SelectableDeclarationPath, SelectableNameWrapperPath,
+    SelectionNameWrapperPath, SelectionPath, SelectionSetPath, SelectionSlotPath,
+    StringLiteralValueWrapperPath, TypeAnnotationPath, TypeArgumentListPath, TypeArgumentSlotPath,
+    TypeParameterListPath, TypeParameterNameWrapperPath, TypeParameterSlotPath,
+    UnparsedChunkItemsPath, ValueKeyNameWrapperPath, ValueTypePath, VariableDeclarationListPath,
+    VariableDeclarationPath, VariableDeclarationSlotPath, VariableNameWrapperPath,
+    VariantDeclarationPath, VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath,
+    VariantValuePath, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath,
+    WrappedValuePath,
 };
 
 /// The node that a position resolves to. A position inside an unparsed region
@@ -66,4 +72,34 @@ pub enum IsographResolutionNode<'a> {
     ListLiteralValue(ListLiteralValuePath<'a>),
     #[from]
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    ListItems(ListItemsPath<'a>),
+    FloatValue(FloatValuePath<'a>),
+    ValueType(ValueTypePath<'a>),
+    EntityValue(EntityValuePath<'a>),
+    WrappedValue(WrappedValuePath<'a>),
+    #[from]
+    PayloadValueSlot(PayloadValueSlotPath<'a>),
+    PayloadValue(PayloadValuePath<'a>),
+    VariantValue(VariantValuePath<'a>),
+    TypeAnnotation(TypeAnnotationPath<'a>),
+    TypeArgumentList(TypeArgumentListPath<'a>),
+    #[from]
+    TypeArgumentSlot(TypeArgumentSlotPath<'a>),
+    TypeParameterList(TypeParameterListPath<'a>),
+    #[from]
+    TypeParameterSlot(TypeParameterSlotPath<'a>),
+    TypeParameterNameWrapper(TypeParameterNameWrapperPath<'a>),
+    WrappedType(WrappedTypePath<'a>),
+    #[from]
+    WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
+    WrappedTypeItem(WrappedTypeItemPath<'a>),
+    RecordDeclaration(RecordDeclarationPath<'a>),
+    #[from]
+    RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
+    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
+    VariantList(VariantListPath<'a>),
+    #[from]
+    VariantDeclarationSlot(VariantDeclarationSlotPath<'a>),
+    VariantDeclaration(VariantDeclarationPath<'a>),
+    VariantNameWrapper(VariantNameWrapperPath<'a>),
 }

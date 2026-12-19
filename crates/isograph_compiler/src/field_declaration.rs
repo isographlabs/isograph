@@ -7,15 +7,15 @@ use common_lang_types::{
     VariableName,
 };
 use isograph_parser::{
-    Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, SelectableDeclaration, Selection,
+    Boolean, IsoLiteralItem, ListLiteral, NonConstantValue, SelectableDeclaration, Selection,
     SelectionSet, every_item,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
+use prelude::Postfix;
 
 use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
 use crate::validation::{
-    DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
+    IsoSyntax, SelectableKey, UnknownSelectableError, UnparsedSelectionError, ValidationError,
 };
 use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb};
 
@@ -39,7 +39,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     } = field;
     let declarations =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
                 == parent_entity_name
                 && declaration.name.item.0 == selectable_name)
                 .to_option()
@@ -128,7 +128,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         .as_ref()
         .map_or_else(
             || Vec::new().wrap_ok(),
-            |list| every_item(list.item.0.reference()),
+            |list| every_item(list.item.slots.reference()),
         )
         .map_err(|_| {
             Diagnostic::new(
@@ -139,7 +139,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         .into_iter()
         .map(|definition| ArgumentDefinition {
             name: definition.item.name.item.0,
-            type_: definition.item.type_.item.0,
+            type_: definition.item.type_.item.name.item.0,
         })
         .filter(|definition| seen.insert(definition.name))
         .collect::<Vec<_>>()
@@ -170,8 +170,8 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
             Diagnostic::new(
                 match error {
                     ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
-                    ReaderSelectionSetError::DuplicateObjectKey(key) => {
-                        DuplicateObjectKeyError { field, key }.to_string()
+                    ReaderSelectionSetError::UnsupportedIsoSyntax(syntax) => {
+                        ValidationError::UnsupportedIsoSyntax(syntax).to_string()
                     }
                 },
                 None,
@@ -181,7 +181,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 
 enum ReaderSelectionSetError {
     Unparsed,
-    DuplicateObjectKey(ValueKeyName),
+    UnsupportedIsoSyntax(IsoSyntax),
 }
 
 fn reader_selection_set(
@@ -220,7 +220,7 @@ fn reader_selection(
             .as_ref()
             .map_or_else(
                 || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.0.reference()),
+                |arguments| every_item(arguments.item.slots.reference()),
             )
             .map_err(|_| ReaderSelectionSetError::Unparsed)?
             .into_iter()
@@ -243,9 +243,18 @@ fn argument_value(
         NonConstantValue::String(string) => ArgumentValue::String(string.0),
         NonConstantValue::Integer(integer) => ArgumentValue::Integer(integer.0),
         NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
-        NonConstantValue::Object(object) => ArgumentValue::Object(object_entries(object)?),
-        NonConstantValue::List(list) => ArgumentValue::List(
-            every_item(list.0.reference())
+        NonConstantValue::Float(_) => {
+            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::Float).wrap_err();
+        }
+        NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
+            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::ConstructedValue)
+                .wrap_err();
+        }
+        NonConstantValue::List(ListLiteral { type_: Some(_), .. }) => {
+            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::TypedList).wrap_err();
+        }
+        NonConstantValue::List(ListLiteral { type_: None, items }) => ArgumentValue::List(
+            every_item(items.item.slots.reference())
                 .map_err(|_| ReaderSelectionSetError::Unparsed)?
                 .into_iter()
                 .map(|item| argument_value(item.item.value.item.reference()))
@@ -253,20 +262,6 @@ fn argument_value(
         ),
     }
     .wrap_ok()
-}
-
-fn object_entries(
-    object: &ObjectLiteral,
-) -> Result<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>, ReaderSelectionSetError> {
-    every_item(object.0.reference())
-        .map_err(|_| ReaderSelectionSetError::Unparsed)?
-        .into_iter()
-        .try_fold(BTreeMap::new(), |mut entries, entry| {
-            vacant_entry_if_unique(&mut entries, entry.item.name.item.0)
-                .map_err(|DuplicateKey(key)| ReaderSelectionSetError::DuplicateObjectKey(key))?
-                .insert(argument_value(entry.item.value.item.reference())?);
-            entries.wrap_ok()
-        })
 }
 
 #[cfg(test)]
@@ -477,32 +472,23 @@ mod tests {
     }
 
     #[test]
-    fn the_entries_of_an_object_argument_are_sorted_by_key() {
+    fn a_record_argument_in_any_entry_order_is_unsupported_iso_syntax() {
         assert_eq!(
-            arguments_of("{ user({ b: 2, a: after }) }"),
-            arguments_of("{ user({ a: after, b: 2 }) }")
-        );
-        assert_eq!(
-            arguments_of("{ user({ b: 2, a: after }) }"),
-            ArgumentValue::Object(BTreeMap::from([
-                (
-                    "a".intern().to(),
-                    ArgumentValue::Variable("after".intern().to())
-                ),
-                ("b".intern().to(), ArgumentValue::Integer("2".intern().to())),
-            ]))
-            .wrap_vec()
-            .wrap_ok()
+            arguments_of("{ user(Filter { b: 2, a: after }) }"),
+            Diagnostic::new(
+                "Isograph does not check a constructed value yet.".to_owned(),
+                None
+            )
+            .wrap_err()
         );
     }
 
     #[test]
-    fn two_entries_of_an_object_argument_with_one_key_are_an_error() {
+    fn two_entries_of_a_record_argument_with_one_key_are_unsupported_iso_syntax() {
         assert_eq!(
-            arguments_of("{ user([{ first: 10, first: 20 }]) }"),
+            arguments_of("{ user([Filter { first: 10, first: 20 }]) }"),
             Diagnostic::new(
-                "A selection in the selection set of `Query.A` passes an object with more than one entry named `first`."
-                    .to_owned(),
+                "Isograph does not check a constructed value yet.".to_owned(),
                 None
             )
             .wrap_err()

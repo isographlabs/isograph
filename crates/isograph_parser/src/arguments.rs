@@ -1,22 +1,24 @@
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
-    IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, SelectionPath, Slot, UnparsedChunkItems, VariableDeclarationPath,
-    intern_block_string_value,
+    AstError, BracketKind, ChunkContentItem, CommaWithoutItem, DeclarationOrReference,
+    EntityNameWrapper, Expectation, IsographFieldDirectivePath, IsographResolutionNode,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordKeyDeclarationPath,
+    SelectionPath, Slot, TypeArgumentList, UnparsedChunkItems, VariableDeclarationPath,
+    VariantNameWrapper, consume_type_argument_list, first_chunk,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ArgumentList(
+pub struct ArgumentList {
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+    pub slots: Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
 
 #[derive(Debug)]
 pub enum ArgumentListParent<'a> {
@@ -24,19 +26,122 @@ pub enum ArgumentListParent<'a> {
     IsographFieldDirective(IsographFieldDirectivePath<'a>),
 }
 
+/// `{ from: 1, to: 2 }`, the payload of a record value, in source order.
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityValuePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct ObjectLiteral {
+    #[resolve_field]
+    pub slots: Vec<WithSpan<Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
+
+/// `Array<Number>[1, 2]`, `Array[1, 2]` or `[1, 2]`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ObjectLiteral(
+pub struct ListLiteral {
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+    #[parent_variant(List)]
+    pub type_: Option<WithSpan<ValueType>>,
+    #[resolve_field]
+    pub items: WithSpan<ListItems>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ListLiteral(
+#[resolve_position(parent_type = ListLiteralPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct ListItems {
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub slots:
+        Vec<WithSpan<Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
+
+/// The type that a list or a constructed value writes before its payload.
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = ValueTypeParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct ValueType {
+    #[resolve_field]
+    #[parent_variant(ValueType)]
+    pub name: WithSpan<EntityNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(ValueType)]
+    pub arguments: Option<WithSpan<Box<TypeArgumentList>>>,
+}
+
+/// `Cursor("a")` or `Range { from: 1 }`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct EntityValue {
+    #[resolve_field]
+    #[parent_variant(Entity)]
+    pub entity: WithSpan<ValueType>,
+    #[resolve_field]
+    pub payload: WithSpan<ConstructorPayload>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityValuePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum ConstructorPayload {
+    /// `("a")`
+    Wrapped(#[parent_variant(Entity)] Box<WrappedValue>),
+    /// `{ from: 1 }`
+    Record(ObjectLiteral),
+}
+
+/// `("a")` or `(5)`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = WrappedValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct WrappedValue {
+    #[resolve_field]
+    pub item: WithSpan<Result<Slot<PayloadValue, UnparsedChunkItems>, UnparsedChunkItems>>,
+    /// The chunks after the first, `2` in `(1, 2)`. Each is an error.
+    #[resolve_field]
+    #[parent_variant(WrappedValueExtra)]
+    pub extra: Vec<WithSpan<UnparsedChunkItems>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
+
+/// The value in a `WrappedValue`.
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = PayloadValueSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct PayloadValue(
+    #[resolve_field]
+    #[parent_variant(Payload)]
+    pub WithSpan<NonConstantValue>,
 );
+
+/// `Size.Compact` or `Option.Some(5)`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantValue {
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub entity: WithSpan<ValueType>,
+    #[resolve_field]
+    #[parent_variant(Value)]
+    pub variant: WithSpan<VariantNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub payload: Option<WithSpan<WrappedValue>>,
+}
+
+#[derive(Debug)]
+pub enum ValueTypeParent<'a> {
+    List(ListLiteralPath<'a>),
+    Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
+}
+
+#[derive(Debug)]
+pub enum WrappedValueParent<'a> {
+    Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
+}
+
+#[derive(Debug)]
+pub enum ValueKeyNameWrapperParent<'a> {
+    ObjectEntry(ObjectEntryPath<'a>),
+    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -50,6 +155,7 @@ pub struct Argument(
 #[resolve_position(parent_type = ObjectEntrySlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ObjectEntry {
     #[resolve_field]
+    #[parent_variant(ObjectEntry)]
     pub name: WithSpan<ValueKeyNameWrapper>,
     #[resolve_field]
     #[parent_variant(ObjectEntry)]
@@ -70,9 +176,11 @@ pub enum NonConstantValue {
     Variable(#[parent_variant(Usage)] VariableNameWrapper),
     String(StringLiteralValueWrapper),
     Integer(IntegerValue),
+    Float(FloatValue),
     Boolean(BooleanValue),
-    Object(ObjectLiteral),
     List(ListLiteral),
+    Entity(Box<EntityValue>),
+    Variant(Box<VariantValue>),
 }
 
 #[derive(Debug)]
@@ -90,6 +198,11 @@ pub struct StringLiteralValueWrapper(pub common_lang_types::StringLiteralValue);
 /// The text of an integer with its sign, `-0`, `9007199254740993`.
 pub struct IntegerValue(pub common_lang_types::NumberLiteralText);
 
+/// The text of a float with its sign, `1.5`, `-1e10`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct FloatValue(pub common_lang_types::NumberLiteralText);
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct BooleanValue(pub Boolean);
@@ -101,7 +214,7 @@ pub enum Boolean {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = ObjectEntryPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = ValueKeyNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ValueKeyNameWrapper(pub common_lang_types::ValueKeyName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -113,17 +226,35 @@ pub enum NonConstantValueParent<'a> {
     Argument(Box<ArgumentPath<'a>>),
     ObjectEntry(Box<ObjectEntryPath<'a>>),
     List(Box<ListLiteralValuePath<'a>>),
+    Payload(Box<PayloadValuePath<'a>>),
 }
 
 pub type ArgumentListPath<'a> = PositionResolutionPath<&'a ArgumentList, ArgumentListParent<'a>>;
 
-pub type ObjectLiteralPath<'a> =
-    PositionResolutionPath<&'a ObjectLiteral, NonConstantValueParent<'a>>;
+pub type ObjectLiteralPath<'a> = PositionResolutionPath<&'a ObjectLiteral, EntityValuePath<'a>>;
 
 pub type ListLiteralPath<'a> = PositionResolutionPath<&'a ListLiteral, NonConstantValueParent<'a>>;
 
+pub type ListItemsPath<'a> = PositionResolutionPath<&'a ListItems, ListLiteralPath<'a>>;
+
 pub type ListLiteralValueSlotPath<'a> =
-    PositionResolutionPath<&'a Slot<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>>;
+    PositionResolutionPath<&'a Slot<ListLiteralValue, UnparsedChunkItems>, ListItemsPath<'a>>;
+
+pub type ValueTypePath<'a> = PositionResolutionPath<&'a ValueType, ValueTypeParent<'a>>;
+
+pub type EntityValuePath<'a> = PositionResolutionPath<&'a EntityValue, NonConstantValueParent<'a>>;
+
+pub type WrappedValuePath<'a> = PositionResolutionPath<&'a WrappedValue, WrappedValueParent<'a>>;
+
+pub type PayloadValueSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>>;
+
+pub type PayloadValuePath<'a> = PositionResolutionPath<&'a PayloadValue, PayloadValueSlotPath<'a>>;
+
+pub type VariantValuePath<'a> =
+    PositionResolutionPath<&'a VariantValue, NonConstantValueParent<'a>>;
+
+pub type FloatValuePath<'a> = PositionResolutionPath<&'a FloatValue, NonConstantValueParent<'a>>;
 
 pub type ListLiteralValuePath<'a> =
     PositionResolutionPath<&'a ListLiteralValue, ListLiteralValueSlotPath<'a>>;
@@ -148,7 +279,7 @@ pub type BooleanValuePath<'a> =
     PositionResolutionPath<&'a BooleanValue, NonConstantValueParent<'a>>;
 
 pub type ValueKeyNameWrapperPath<'a> =
-    PositionResolutionPath<&'a ValueKeyNameWrapper, ObjectEntryPath<'a>>;
+    PositionResolutionPath<&'a ValueKeyNameWrapper, ValueKeyNameWrapperParent<'a>>;
 
 pub type VariableNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariableNameWrapper, VariableNameWrapperParent<'a>>;
@@ -204,12 +335,13 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
     cursor.consume_group_if(
         BracketKind::Parenthesis,
         IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            ArgumentList(children.item.parse_each_chunk(
+        |cursor, children| ArgumentList {
+            slots: children.item.parse_each_chunk(
                 cursor,
                 Expectation::Separator(BracketKind::Parenthesis),
                 parse_argument,
-            ))
+            ),
+            commas_without_item: children.item.commas_without_item.clone(),
         },
     )
 }
@@ -217,22 +349,13 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
 fn parse_string_literal(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<StringLiteralValueWrapper, WithSpan<AstError>> {
-    if let Some(span) = cursor.consume_token_if(
-        NonBracketTokenKind::StringLiteral,
-        IsographSemanticToken::String,
-    ) {
-        return StringLiteralValueWrapper(span.exclude_ends(1).interned().item).wrap_ok();
-    }
-    if let Some(span) = cursor.consume_token_if(
-        NonBracketTokenKind::BlockStringLiteral,
-        IsographSemanticToken::String,
-    ) {
-        return StringLiteralValueWrapper(intern_block_string_value(span.exclude_ends(3).text()))
-            .wrap_ok();
-    }
-    cursor
-        .expected(Expectation::Token(NonBracketTokenKind::StringLiteral))
-        .wrap_err()
+    let span = cursor
+        .require_token(
+            NonBracketTokenKind::StringLiteral,
+            IsographSemanticToken::String,
+        )
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::StringLiteral)))?;
+    StringLiteralValueWrapper(span.exclude_ends(1).interned().item).wrap_ok()
 }
 
 fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, WithSpan<AstError>> {
@@ -292,21 +415,131 @@ fn parse_list_literal_value(
     ListLiteralValue { value }.wrap_ok()
 }
 
-fn parse_object_literal(cursor: &mut ItemCursor<'_>) -> Result<ObjectLiteral, WithSpan<AstError>> {
-    let object = cursor
-        .require_group(
-            BracketKind::Brace,
-            IsographSemanticToken::Brace,
-            |cursor, children| {
-                ObjectLiteral(children.item.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Brace),
-                    parse_object_entry,
-                ))
-            },
+fn parse_float_value(cursor: &mut ItemCursor<'_>) -> Result<FloatValue, WithSpan<AstError>> {
+    let span = cursor
+        .require_token(
+            NonBracketTokenKind::FloatLiteral,
+            IsographSemanticToken::Float,
         )
-        .map_err(|()| cursor.expected(Expectation::Value))?;
-    object.item.wrap_ok()
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::FloatLiteral)))?;
+    FloatValue(span.interned().item).wrap_ok()
+}
+
+fn consume_list_items(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ListItems>> {
+    cursor.consume_group_if(
+        BracketKind::Bracket,
+        IsographSemanticToken::Bracket,
+        |cursor, children| ListItems {
+            slots: children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Bracket),
+                parse_list_literal_value,
+            ),
+            commas_without_item: children.item.commas_without_item.clone(),
+        },
+    )
+}
+
+fn consume_wrapped_value(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<Option<WithSpan<WrappedValue>>, WithSpan<AstError>> {
+    let Some(group) = cursor.consume_group_if(
+        BracketKind::Parenthesis,
+        IsographSemanticToken::Parenthesis,
+        |cursor, children| {
+            first_chunk(cursor, children, Expectation::Value, |cursor| {
+                parse_non_constant_value(cursor).map(PayloadValue)
+            })
+            .map(|(item, extra)| WrappedValue {
+                item,
+                extra,
+                commas_without_item: children.item.commas_without_item.clone(),
+            })
+        },
+    ) else {
+        return None.wrap_ok();
+    };
+    let location = group.location;
+    group
+        .item
+        .map(|wrapped| wrapped.with_span(location).wrap_some())
+}
+
+/// A value that starts with the name of its type: a constructed value, a
+/// variant value or a list that writes its type.
+fn parse_constructed_value(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<NonConstantValue, WithSpan<AstError>> {
+    let entity = cursor.spanning(|cursor| {
+        let name = require_interned_identifier(
+            cursor,
+            IsographSemanticToken::Type(DeclarationOrReference::Reference),
+            Expectation::Value,
+        )?
+        .map(EntityNameWrapper);
+        let arguments = consume_type_argument_list(cursor)?.map(|list| list.map(Postfix::boxed));
+        ValueType { name, arguments }.wrap_ok()
+    })?;
+    if let Some(wrapped) = consume_wrapped_value(cursor)? {
+        return NonConstantValue::Entity(
+            EntityValue {
+                entity,
+                payload: wrapped.map(|wrapped| ConstructorPayload::Wrapped(wrapped.boxed())),
+            }
+            .boxed(),
+        )
+        .wrap_ok();
+    }
+    if let Some(record) = cursor.consume_group_if(
+        BracketKind::Brace,
+        IsographSemanticToken::Brace,
+        |cursor, children| ObjectLiteral {
+            slots: children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Brace),
+                parse_object_entry,
+            ),
+            commas_without_item: children.item.commas_without_item.clone(),
+        },
+    ) {
+        return NonConstantValue::Entity(
+            EntityValue {
+                entity,
+                payload: record.map(ConstructorPayload::Record),
+            }
+            .boxed(),
+        )
+        .wrap_ok();
+    }
+    if let Some(items) = consume_list_items(cursor) {
+        return NonConstantValue::List(ListLiteral {
+            type_: entity.wrap_some(),
+            items,
+        })
+        .wrap_ok();
+    }
+    if cursor
+        .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
+        .is_some()
+    {
+        let variant = require_interned_identifier(
+            cursor,
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            Expectation::Variant,
+        )?
+        .map(VariantNameWrapper);
+        let payload = consume_wrapped_value(cursor)?;
+        return NonConstantValue::Variant(
+            VariantValue {
+                entity,
+                variant,
+                payload,
+            }
+            .boxed(),
+        )
+        .wrap_ok();
+    }
+    cursor.expected(Expectation::Constructor).wrap_err()
 }
 
 fn parse_non_constant_value(
@@ -315,7 +548,7 @@ fn parse_non_constant_value(
     cursor.spanning(|cursor| {
         match cursor.peek().map(|peek| peek.view().item.reference()) {
             Some(ChunkContentItem::NonBracket(NonBracketToken(
-                NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
+                NonBracketTokenKind::StringLiteral,
             ))) => {
                 return NonConstantValue::String(parse_string_literal(cursor)?).wrap_ok();
             }
@@ -325,27 +558,27 @@ fn parse_non_constant_value(
                 return NonConstantValue::Integer(parse_integer_value(cursor)?).wrap_ok();
             }
             Some(ChunkContentItem::NonBracket(NonBracketToken(
+                NonBracketTokenKind::FloatLiteral,
+            ))) => {
+                return NonConstantValue::Float(parse_float_value(cursor)?).wrap_ok();
+            }
+            Some(ChunkContentItem::NonBracket(NonBracketToken(
                 NonBracketTokenKind::Identifier,
             ))) => {
-                return parse_identifier_value(cursor);
-            }
-            Some(ChunkContentItem::Group(group)) if group.opening.item.0 == BracketKind::Brace => {
-                return NonConstantValue::Object(parse_object_literal(cursor)?).wrap_ok();
+                return match cursor.peek_kind_after_next() {
+                    Some(
+                        ChunkContentItem::Group(_)
+                        | ChunkContentItem::NonBracket(NonBracketToken(
+                            NonBracketTokenKind::Period,
+                        )),
+                    ) => parse_constructed_value(cursor),
+                    _ => parse_identifier_value(cursor),
+                };
             }
             _ => {}
         }
-        if let Some(list) = cursor.consume_group_if(
-            BracketKind::Bracket,
-            IsographSemanticToken::Bracket,
-            |cursor, children| {
-                ListLiteral(children.item.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Bracket),
-                    parse_list_literal_value,
-                ))
-            },
-        ) {
-            return NonConstantValue::List(list.item).wrap_ok();
+        if let Some(items) = consume_list_items(cursor) {
+            return NonConstantValue::List(ListLiteral { type_: None, items }).wrap_ok();
         }
         cursor.expected(Expectation::Value).wrap_err()
     })
@@ -373,6 +606,17 @@ mod tests {
         Vec<WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
+
+    /// The record payload of `value`, which the test wrote as `T { .. }`.
+    fn as_record(value: &NonConstantValue) -> &ObjectLiteral {
+        match value {
+            NonConstantValue::Entity(entity) => match entity.payload.item.reference() {
+                ConstructorPayload::Record(record) => record,
+                payload => panic!("expected a record payload, got {payload:?}"),
+            },
+            value => panic!("expected a record value, got {value:?}"),
+        }
+    }
 
     type ParsedArgumentList = (Option<WithSpan<ArgumentList>>, Vec<WithSpan<AstError>>);
 
@@ -569,17 +813,25 @@ mod tests {
     }
 
     #[test]
-    fn object_values_use_braces() {
-        let text = "{ id: 4, nested: { on: true } }";
+    fn record_values_use_braces() {
+        let text = "T { id: 4, nested: U { on: true } }";
         let (items, errors) = parsed_values(
             text,
             &[
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "T",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::ObjectKey, "id"),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "4"),
                 (IsographSemanticToken::ObjectKey, "nested"),
                 (IsographSemanticToken::Colon, ":"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "U",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::ObjectKey, "on"),
                 (IsographSemanticToken::Colon, ":"),
@@ -592,15 +844,12 @@ mod tests {
         let value = as_argument(items[0].item.reference()).0.reference();
         assert_eq!(
             value.location,
-            span_of(text, "{ id: 4, nested: { on: true } }")
+            span_of(text, "T { id: 4, nested: U { on: true } }")
         );
-        let object = match value.item.reference() {
-            NonConstantValue::Object(object) => object,
-            value => panic!("expected an object, got {value:?}"),
-        };
-        assert_eq!(object.0.len(), 2);
+        let object = as_record(value.item.reference());
+        assert_eq!(object.slots.len(), 2);
         assert_eq!(
-            as_entry(object.0[1].item.reference()).name.location,
+            as_entry(object.slots[1].item.reference()).name.location,
             span_of(text, "nested")
         );
     }
@@ -718,9 +967,9 @@ mod tests {
         let list = list.expect("the fixture opens with a paren group");
         assert_eq!(errors, vec![]);
         assert_eq!(list.location, span_of(text, "(petId)"));
-        assert_eq!(list.item.0.len(), 1);
+        assert_eq!(list.item.slots.len(), 1);
         assert_eq!(
-            as_argument(list.item.0[0].item.reference()).0.location,
+            as_argument(list.item.slots[0].item.reference()).0.location,
             span_of(text, "petId")
         );
     }
@@ -736,7 +985,7 @@ mod tests {
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
-        assert_eq!(list.item.0.len(), 0);
+        assert_eq!(list.item.slots.len(), 0);
         assert_eq!(errors, vec![]);
     }
 
@@ -774,8 +1023,8 @@ mod tests {
     }
 
     #[test]
-    fn a_list_value_parses_nested_lists_and_objects() {
-        let text = "[[1], { a: 2 }]";
+    fn a_list_value_parses_nested_lists_and_records() {
+        let text = "[[1], T { a: 2 }]";
         let (items, errors, comma_errors) = parsed_items(
             text,
             Expectation::Value,
@@ -785,6 +1034,10 @@ mod tests {
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Bracket, "]"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "T",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::ObjectKey, "a"),
                 (IsographSemanticToken::Colon, ":"),
@@ -800,14 +1053,18 @@ mod tests {
             NonConstantValue::List(list) => list,
             value => panic!("expected a list, got {value:?}"),
         };
-        assert_eq!(list.0.len(), 2);
+        assert_eq!(list.items.item.slots.len(), 2);
         assert!(matches!(
-            as_list_value(list.0[0].item.reference()).value.item,
+            as_list_value(list.items.item.slots[0].item.reference())
+                .value
+                .item,
             NonConstantValue::List(_)
         ));
         assert!(matches!(
-            as_list_value(list.0[1].item.reference()).value.item,
-            NonConstantValue::Object(_)
+            as_list_value(list.items.item.slots[1].item.reference())
+                .value
+                .item,
+            NonConstantValue::Entity(_)
         ));
     }
 
@@ -827,7 +1084,7 @@ mod tests {
             assert_eq!(errors, vec![], "for literal {text:?}");
             match as_parsed(items[0].item.reference()).item.item.reference() {
                 NonConstantValue::List(list) => {
-                    assert_eq!(list.0.len(), 0, "for literal {text:?}");
+                    assert_eq!(list.items.item.slots.len(), 0, "for literal {text:?}");
                 }
                 value => panic!("expected an empty list, got {value:?}"),
             }
@@ -909,7 +1166,7 @@ mod tests {
         assert_eq!(errors, vec![]);
         match as_argument(items[0].item.reference()).0.item.reference() {
             NonConstantValue::List(list) => {
-                assert_eq!(list.0.len(), 2);
+                assert_eq!(list.items.item.slots.len(), 2);
             }
             value => panic!("expected a list argument, got {value:?}"),
         }
@@ -956,35 +1213,39 @@ mod tests {
     }
 
     #[test]
-    fn a_float_is_not_a_value() {
-        let text = "1.5";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Content, "1.5")]);
-        assert!(items[0].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Value,
-                    Found::Token(NonBracketTokenKind::FloatLiteral),
-                )
-                && error.location == span_of(text, "1.5")
-        }));
+    fn a_float_keeps_its_text() {
+        for text in ["1.5", "-1e10", "2.5E+4"] {
+            let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Float, text)]);
+            assert_eq!(errors, vec![], "for literal {text:?}");
+            assert_eq!(
+                as_argument(items[0].item.reference()).0.item,
+                NonConstantValue::Float(FloatValue(text.intern().to())),
+                "for literal {text:?}"
+            );
+        }
     }
 
     #[test]
-    fn an_empty_object_is_a_value() {
-        let text = "{}";
+    fn an_empty_record_is_a_value() {
+        let text = "T {}";
         let (items, errors) = parsed_values(
             text,
             &[
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "T",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::Object(object) => assert_eq!(object.0.len(), 0),
-            value => panic!("expected an object, got {value:?}"),
-        }
+        assert_eq!(
+            as_record(as_argument(items[0].item.reference()).0.item.reference())
+                .slots
+                .len(),
+            0
+        );
     }
 
     #[test]
@@ -1032,37 +1293,20 @@ mod tests {
     }
 
     #[test]
-    fn a_block_string_is_a_value() {
+    fn a_block_string_is_not_a_value() {
         let text = "\"\"\"hi\"\"\"";
         let (items, errors) =
             parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"hi\"\"\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("hi".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
+        assert!(items[0].item.is_err());
         assert_eq!(
-            as_argument(items[0].item.reference()).0.location,
-            span_of(text, "\"\"\"hi\"\"\"")
+            errors,
+            AstError::expected(
+                Expectation::Value,
+                Found::Token(NonBracketTokenKind::BlockStringLiteral),
+            )
+            .with_span(span_of(text, "\"\"\"hi\"\"\""))
+            .wrap_vec()
         );
-    }
-
-    #[test]
-    fn a_one_line_block_string_keeps_leading_spaces() {
-        let text = r#""""   hi""""#;
-        let (items, errors) = parsed_values(
-            text,
-            &[(IsographSemanticToken::String, "\"\"\"   hi\"\"\"")],
-        );
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("   hi".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
     }
 
     #[test]
@@ -1102,20 +1346,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_block_string_is_a_value() {
-        let text = "\"\"\"\"\"\"";
-        let (items, errors) =
-            parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"\"\"\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
-    }
-
-    #[test]
     fn a_dollar_in_a_value_is_an_error_at_the_dollar() {
         let text = "$x";
         let (items, errors) = parsed_values(
@@ -1132,7 +1362,7 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a value, like foo, 42, \"bar\", true, false, or an object literal, found error."
+                "Expected a value, like foo, 42, \"bar\", true, Size.Compact, Cursor(\"a\") or Array[1], found error."
                     .to_owned(),
                 span_of(text, "$")
             )
@@ -1163,7 +1393,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_integer_number_is_not_a_value() {
+    fn a_malformed_number_is_not_a_value() {
         for (text, found, pattern, token) in [
             (
                 ".5",
@@ -1176,12 +1406,6 @@ mod tests {
                 Found::Token(NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid),
                 "1.",
                 IsographSemanticToken::Error,
-            ),
-            (
-                "1e2",
-                Found::Token(NonBracketTokenKind::FloatLiteral),
-                "1e2",
-                IsographSemanticToken::Content,
             ),
         ] {
             let (items, errors) = parsed_values(text, &[(token, pattern)]);
@@ -1198,10 +1422,14 @@ mod tests {
 
     #[test]
     fn an_object_entry_that_does_not_start_with_a_name_fails_that_entry() {
-        let text = "{ 1: 2 }";
+        let text = "T { 1: 2 }";
         let (items, errors) = parsed_values(
             text,
             &[
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "T",
+                ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Content, ":"),
@@ -1210,12 +1438,11 @@ mod tests {
             ],
         );
         assert_eq!(errors.len(), 1);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::Object(object) => {
-                assert!(object.0[0].item.is_err());
-            }
-            value => panic!("expected an object, got {value:?}"),
-        }
+        assert!(
+            as_record(as_argument(items[0].item.reference()).0.item.reference()).slots[0]
+                .item
+                .is_err()
+        );
         assert!(errors.iter().any(|error| {
             error.item
                 == AstError::expected(

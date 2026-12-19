@@ -198,7 +198,7 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
+                entity: declaration.parent_type.item.name.item.0,
                 selectable: declaration.name.item.0,
             }
             .wrap_some(),
@@ -215,7 +215,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
+                entity: declaration.parent_type.item.name.item.0,
                 selectable: declaration.name.item.0,
             }
             .wrap_some(),
@@ -273,7 +273,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     entity_named(db, client, entity_name).clone_err()?;
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
                 == entity_name)
                 .to_option()
                 .map(|()| {
@@ -330,7 +330,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
 ) -> Vec<Selectable> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
                 == entity_name
                 && declaration.name.item.0 == selectable_name)
                 .to_option()
@@ -381,7 +381,7 @@ pub(crate) fn selectable_of_declaration(
     declaration: &SelectableDeclaration,
 ) -> Selectable {
     let name = declaration.name.item.0;
-    let parent_entity = declaration.parent_type.item.0;
+    let parent_entity = declaration.parent_type.item.name.item.0;
     Selectable {
         name,
         parent_entity,
@@ -398,7 +398,7 @@ pub(crate) fn selectable_kind_of_declaration(
 ) -> SelectableKind {
     match declaration.target_type.as_ref() {
         None => SelectableKind::Opaque,
-        Some(target_type) => SelectableKind::To(target_type.item.0),
+        Some(target_type) => SelectableKind::To(target_type.item.name.item.0),
     }
 }
 

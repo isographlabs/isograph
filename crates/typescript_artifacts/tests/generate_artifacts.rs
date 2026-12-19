@@ -624,16 +624,14 @@ fn plan_of_page(page: &str) -> String {
 }
 
 #[test]
-fn a_step_prints_each_kind_of_argument_value() {
-    let plan = plan_of_page(
-        "field Query.Page(x: Int) { a({ b: true, f: false, i: 1, l: [x], s: \"text\" }) }",
-    );
+fn a_step_prints_literal_list_and_variable_argument_values() {
+    let plan = plan_of_page("field Query.Page(x: Int) { a([true, false, 1, [x], \"text\"]) }");
     for expected in [
-        "args:[{kind:'Object',value:[['b',{kind:'Literal',value:true",
-        "['f',{kind:'Literal',value:false",
-        "['i',{kind:'Literal',value:1",
-        "['l',{kind:'List',value:[{kind:'Variable',index:0",
-        "['s',{kind:'Literal',value:'text'",
+        "args:[{kind:'List',value:[{kind:'Literal',value:true",
+        "{kind:'Literal',value:false",
+        "{kind:'Literal',value:1",
+        "{kind:'List',value:[{kind:'Variable',index:0",
+        "{kind:'Literal',value:'text'",
     ] {
         assert!(plan.contains(expected), "{expected}\n{plan}");
     }

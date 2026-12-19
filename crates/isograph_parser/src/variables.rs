@@ -5,17 +5,20 @@ use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, DeclarationOrReference, EntityNameWrapper, Expectation,
-    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
-    UnparsedChunkItems, VariableNameWrapper, parse_name_colon, require_interned_identifier,
+    AstError, BracketKind, CommaWithoutItem, DeclarationOrReference, Expectation,
+    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation,
+    UnparsedChunkItems, VariableNameWrapper, parse_name_colon, parse_type_annotation,
+    require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct VariableDeclarationList(
+pub struct VariableDeclarationList {
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
-);
+    pub slots:
+        Vec<WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub commas_without_item: Vec<CommaWithoutItem>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = VariableDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -25,7 +28,7 @@ pub struct VariableDeclaration {
     pub name: WithSpan<VariableNameWrapper>,
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
-    pub type_: WithSpan<EntityNameWrapper>,
+    pub type_: WithSpan<TypeAnnotation>,
 }
 
 pub type VariableDeclarationListPath<'a> =
@@ -45,12 +48,13 @@ pub(crate) fn consume_variable_declaration_list(
     cursor.consume_group_if(
         BracketKind::Parenthesis,
         IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            VariableDeclarationList(children.item.parse_each_chunk(
+        |cursor, children| VariableDeclarationList {
+            slots: children.item.parse_each_chunk(
                 cursor,
                 Expectation::Separator(BracketKind::Parenthesis),
                 parse_variable_declaration,
-            ))
+            ),
+            commas_without_item: children.item.commas_without_item.clone(),
         },
     )
 }
@@ -74,15 +78,4 @@ fn parse_variable_declaration(
         type_,
     }
     .wrap_ok()
-}
-
-pub(crate) fn parse_type_annotation(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
-    require_interned_identifier(
-        cursor,
-        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-        Expectation::TypeAnnotation,
-    )
-    .map(|name| name.map(EntityNameWrapper))
 }

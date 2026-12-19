@@ -14,6 +14,8 @@ string_key_one_way_conversion!(from: InputValueName, to: SelectableName);
 string_key_newtype!(EnumLiteralValue);
 string_key_newtype!(StringLiteralValue);
 string_key_newtype!(NumberLiteralText);
+string_key_newtype!(TypeParameterName);
+string_key_newtype!(VariantName);
 string_key_equality!(StringLiteralValue, VariableName);
 string_key_equality!(StringLiteralValue, SelectableName);
 string_key_newtype!(DescriptionValue);

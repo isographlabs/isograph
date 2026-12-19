@@ -12,11 +12,15 @@ pub enum DeclarationOrReference {
 pub enum IsographSemanticToken {
     Keyword,
     Type(DeclarationOrReference),
+    /// A name in a type parameter list.
+    TypeParameter,
+    EnumMember(DeclarationOrReference),
     FieldName(DeclarationOrReference),
     ObjectKey,
     DirectiveName,
     Variable(DeclarationOrReference),
     Integer,
+    Float,
     String,
     Boolean,
     Period,
@@ -25,6 +29,7 @@ pub enum IsographSemanticToken {
     Brace,
     Content,
     Bracket,
+    AngleBracket,
     Error,
     Description,
     At,
@@ -35,6 +40,9 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
     match kind {
         SplitToken::NonBracket(NonBracketTokenKind::IntegerLiteral) => {
             IsographSemanticToken::Integer.wrap_some()
+        }
+        SplitToken::NonBracket(NonBracketTokenKind::FloatLiteral) => {
+            IsographSemanticToken::Float.wrap_some()
         }
         SplitToken::NonBracket(
             NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
@@ -55,7 +63,6 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon
             | NonBracketTokenKind::Identifier
-            | NonBracketTokenKind::FloatLiteral
             | NonBracketTokenKind::Period
             | NonBracketTokenKind::Comma,
         ) => IsographSemanticToken::Content.wrap_some(),
