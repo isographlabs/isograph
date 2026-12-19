@@ -6,6 +6,7 @@ license = { workspace = true }
 
 [dependencies]
 iso_types = { path = "../iso_types" }
+prelude = { path = "../prelude" }
 
 [lints]
 workspace = true
