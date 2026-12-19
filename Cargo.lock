@@ -1138,6 +1138,7 @@ name = "iso_types_typescript"
 version = "0.5.3"
 dependencies = [
  "iso_types",
+ "prelude",
 ]
 
 [[package]]
