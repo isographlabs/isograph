@@ -267,7 +267,6 @@ enum ArgumentValue {
     String(String),
     Integer(i64),
     Boolean(BooleanValue),
-    Null,
     Object(Vec<ObjectEntry>),
     List(Vec<ArgumentValue>),
 }
@@ -288,7 +287,7 @@ struct Directive {
 }
 ```
 
-An argument definition is a name and a type, and the type is an entity name. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: ID)` defines `id` of type `ID`. A GraphQL field writes it the same way, and a plugin that reads `user(id: ID!)` drops the non-null wrapper and defines `id` of type `ID`. TypeScript checks a literal argument against the backing type of the entity, so `null` is a literal that fits an entity backed by `number | null` and does not fit one backed by `number`. A selection passes every argument that the selectable defines, in the order of the definitions.
+An argument definition is a name and a type, and the type is an entity name. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: ID)` defines `id` of type `ID`. A GraphQL field writes it the same way, and a plugin that reads `user(id: ID!)` drops the non-null wrapper and defines `id` of type `ID`. TypeScript checks a literal argument against the backing type of the entity, so `42` fits an entity backed by `number` and does not fit one backed by `string`. `null` in value position is a variable name, and `true` and `false` are the only literal names. A selection passes every argument that the selectable defines, in the order of the definitions.
 
 An argument is a value. The first argument of a selection is passed to the first argument definition of the selectable, the second to the second, and so on. A value is a variable or a literal. A variable names an argument definition of the enclosing selectable declaration.
 

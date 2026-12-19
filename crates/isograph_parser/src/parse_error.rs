@@ -64,7 +64,7 @@ impl fmt::Display for Expectation {
             }
             Expectation::Value => write!(
                 f,
-                "a value, like foo, 42, \"bar\", true, false, null, or an object literal"
+                "a value, like foo, 42, \"bar\", true, false, or an object literal"
             ),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::VariableDeclaration => {
@@ -177,7 +177,7 @@ mod tests {
         assert_eq!(Expectation::Selection.to_string(), "a selection");
         assert_eq!(
             Expectation::Value.to_string(),
-            "a value, like foo, 42, \"bar\", true, false, null, or an object literal",
+            "a value, like foo, 42, \"bar\", true, false, or an object literal",
         );
         assert_eq!(
             Expectation::ObjectEntry.to_string(),

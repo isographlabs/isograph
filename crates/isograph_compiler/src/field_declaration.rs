@@ -87,7 +87,6 @@ pub enum ArgumentValue<TVariable> {
     String(StringLiteralValue),
     Integer(i64),
     Boolean(Boolean),
-    Null,
     Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
     List(Vec<ArgumentValue<TVariable>>),
 }
@@ -243,7 +242,6 @@ fn argument_value(
         NonConstantValue::String(string) => ArgumentValue::String(string.0),
         NonConstantValue::Integer(integer) => ArgumentValue::Integer(integer.0),
         NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
-        NonConstantValue::Null(_) => ArgumentValue::Null,
         NonConstantValue::Object(object) => ArgumentValue::Object(object_entries(object)?),
         NonConstantValue::List(list) => ArgumentValue::List(
             every_item(list.0.reference())

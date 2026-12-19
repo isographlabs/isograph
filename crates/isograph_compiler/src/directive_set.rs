@@ -160,7 +160,6 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
                 Boolean::True => true,
                 Boolean::False => false,
             }),
-            NonConstantValue::Null(_) => visitor.visit_none(),
             NonConstantValue::Variable(_) => {
                 DeserializationError::custom("A directive argument cannot be a variable.")
                     .wrap_err()

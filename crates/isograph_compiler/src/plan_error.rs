@@ -233,8 +233,7 @@ fn value_at_step(
             NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Integer(_)
-            | NonConstantValue::Boolean(_)
-            | NonConstantValue::Null(_),
+            | NonConstantValue::Boolean(_),
             _,
         ) => None,
     }

@@ -43,7 +43,7 @@ pub enum ValidationError {
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
-    #[error("Naming variables `true`, `false` or `null` is not allowed.")]
+    #[error("Naming variables `true` or `false` is not allowed.")]
     LiteralArgumentName,
     #[error("{0}")]
     TooManyFieldArguments(TooManyFieldArguments),
@@ -326,12 +326,7 @@ fn literal_argument_name_errors<'a>(
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter(|variable| {
-            matches!(
-                variable.item.name.item.0.lookup(),
-                "true" | "false" | "null"
-            )
-        })
+        .filter(|variable| matches!(variable.item.name.item.0.lookup(), "true" | "false"))
         .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
 }
 
@@ -534,8 +529,7 @@ fn untyped_value_errors(
         NonConstantValue::Variable(_)
         | NonConstantValue::String(_)
         | NonConstantValue::Integer(_)
-        | NonConstantValue::Boolean(_)
-        | NonConstantValue::Null(_) => {}
+        | NonConstantValue::Boolean(_) => {}
         NonConstantValue::Object(object) => {
             let mut seen = BTreeSet::new();
             items_that_parsed(object.0.reference()).for_each(|entry| {

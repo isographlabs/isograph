@@ -99,7 +99,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::StringLiteralValueWrapper(_)
         | IsographResolutionNode::IntegerValue(_)
         | IsographResolutionNode::BooleanValue(_)
-        | IsographResolutionNode::NullValue(_)
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::Selection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
