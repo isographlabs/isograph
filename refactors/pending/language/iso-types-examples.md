@@ -89,6 +89,7 @@ U64, I128                       -> bigint
 Array<T>                        -> ReadonlyArray<T>
 Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
 Size.Compact                    -> { kind: 'Size.Compact' }
-Id<User>, Id<Post>              -> both { kind: 'Id', value: string }
+Id<T>                           -> { kind: 'Id', value: string, [typeArguments]?: [T] }
+Option<I32>, Option<String>     -> neither assignable nor comparable to the other, None included
 field Root.president(number: U8) -> parameters: readonly [number: number]
 ```
