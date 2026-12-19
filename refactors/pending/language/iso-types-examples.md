@@ -392,7 +392,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum carries a required type-only brand, `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then its type arguments, intersected with its type. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so a value of a struct or a generic enum is built with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible.
+Every struct and every generic enum carries a required type-only brand, `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then its type arguments, intersected with its type. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
@@ -426,19 +426,19 @@ Never and Void                  -> neither assignable to the other
 Never and string                -> a Never is not assignable to a string
 { kind: 'Never', value: 1 }     -> not a Never: no value has the type never
 
-Cursor("abc")                   -> make<Cursor>('abc')
+Cursor("abc")                   -> 'abc'
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
-                                -> { kind: 'Filter.Between', value: make<Range>({ kind: 'Range', from: 1, to: 16 }) }
-User { name: "x" }              -> make<User>({ kind: 'User', name: 'x' })
-Box<Number>(1)                  -> make<Box<number>>({ kind: 'Box', value: 1 })
-Option<Number>.Some(5)          -> make<Option<number>>({ kind: 'Option.Some', value: 5 })
+                                -> { kind: 'Filter.Between', value: { kind: 'Range', from: 1, to: 16 } }
+User { name: "x" }              -> { kind: 'User', name: 'x' }
+Box<Number>(1)                  -> { kind: 'Box', value: 1 }
+Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
 Option.None, expected Option<Number>
-                                -> make<Option<number>>({ kind: 'Option.None' })
+                                -> { kind: 'Option.None' }
 Option.Some(Option.None), expected Option<Option<Number>>
-                                -> make<Option<Option<number>>>({ kind: 'Option.Some', value: make<Option<number>>({ kind: 'Option.None' }) })
-Id("u1"), expected Id<User>     -> make<Id<User>>('u1')
-Result<Number, Never>.Ok(1)     -> make<Result<number, Never>>({ kind: 'Result.Ok', value: 1 })
+                                -> { kind: 'Option.Some', value: { kind: 'Option.None' } }
+Id("u1"), expected Id<User>     -> 'u1'
+Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
 Array<Number>[1, 2]             -> [1, 2]
 
 // hand-written TypeScript, with
