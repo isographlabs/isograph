@@ -4,41 +4,43 @@ The algorithms of the iso type design, at a high level. The design and the crate
 
 ## 1. Parse
 
-In `isograph_parser` (iso-types-integration.md, #1204). Tokenize with `logos`, match brackets into groups, split each group into chunks at its separators, and consume the grammar over the chunks. `<` and `>` are brackets. The parse is a spanned AST, which the `written` module converts to the written forms of `iso_types`: declarations, types and values with names as written. Parsing resolves no name and rejects only malformed text. A number keeps its text, and a value keeps the type it writes before its payload.
+In `isograph_parser` (iso-types-integration.md, #1204). Tokenize with `logos`, match brackets into groups, split each group into chunks at its separators, and consume the grammar over the chunks. `<` and `>` are brackets. The parse is a spanned AST, which the `written` module converts to the written forms of `iso_types`: declarations, types and values with names as written. Parsing resolves no name and rejects only malformed text. A number keeps its text and holds the nearest `f64`, which only its constructor computes, and `written` gives no written form for a text that the constructor rejects. A value keeps the type it writes before its payload.
 
 ## 2. Resolve a written type
 
-Input: a written type, the type parameters in scope, and a function from an entity name to the number of type arguments it takes.
+Input: a written type, the type parameters in scope, and a function from an entity name to the number of type arguments it takes, or to the fact that its declaration has an error.
 
-- Look up the name. A type parameter in scope comes first, then `String`, `Boolean`, `Number` and `Array`, then a declared entity, `Option`, `Result` and `Never` included. A name that none of them holds is an unknown-name error.
+- Look up the name. A type parameter in scope comes first, then `String`, `Boolean`, `Number` and `Array`, then a declared entity, `Option`, `Result` and `Never` included. A name of a declaration with an error is an invalid-declaration error, and a name that none of them holds is an unknown-name error. One function does this lookup for every reader of a name.
 - Resolve each type argument the same way, with its index prepended to the path of each of its errors.
 - When the name and every argument resolve, compare the number of arguments with what the name takes. A type parameter, `String`, `Boolean` and `Number` take none, and `Array` takes one.
 
-Output: an `IsoType`, which is a built-in, an entity applied to types, or a type parameter. Otherwise every error, each with its path of type argument indices.
+Output: an `IsoType`, which is a built-in, an entity applied to types, or a type parameter. Otherwise every error of the name and of the arguments, each with its path of type argument indices.
 
 ## 3. Validate declarations
 
-Input: every `entity`, `struct` and `enum` declaration.
+Input: every `entity`, `struct` and `enum` declaration that converted, and the names whose first declaration did not convert. A name that did not convert and is a built-in type is dropped.
 
-- Build the namespace from the built-in enums and the declarations. A built-in name declared is an error, and so is a name declared earlier. Neither declaration is validated further.
+- Build the namespace from the built-in enums, the names that did not convert and the declarations. A built-in name declared is an error, and so is a name declared earlier, a name that did not convert included. Neither declaration is validated further, and the earlier declaration of the name is the one in the namespace.
 - For each remaining declaration:
-  - Type parameters: a repeated one is an error, and so is one with the name of a built-in type or of an entity.
-  - A record key named `kind` is an error, because the TypeScript object of a record holds its `kind` next to its keys.
+  - Type parameters: a repeated one is an error, and so is one with the name of a built-in type or of an entity. Each name has at most one error of each kind, however often it repeats.
+  - A record key named `kind` is an error, once per record, because the TypeScript object of a record holds its `kind` next to its keys.
   - Resolve the wrapper's payload, each record key's type and each variant's payload with the declaration's type parameters in scope (step 2).
-  - A repeated record key or variant is an error.
-- Sort the errors by declaration index.
+  - A repeated record key or variant is an error, once per name.
+- A name that did not convert, or whose declaration has an error, resolves to `InvalidDeclaration`. Repeat the validation of the declarations without an error until none gains an error, so that a declaration that names an invalid one is invalid too.
+- The result is the declarations without an error and every error, sorted by declaration index.
 
 No cycle check and no check of which type parameters are used. Recursion through any declaration is allowed, and an enum may have no variants.
 
 ## 4. Validate field declarations
 
-Input: every `field` declaration, and the declarations from step 3.
+Input: every `field` declaration that converted, the names of the field declarations that did not, and the declarations from step 3.
 
-- Type parameters: across both lists, a repeated one is an error, and so is one with the name of a type.
+- Type parameters: across both lists, a repeated one is an error, and so is one with the name of a type, each once per name.
 - Resolve the parent with the parent type parameters in scope, and each parameter type and the type after `to` with both lists in scope (step 2).
 - Each parent type parameter must be a name in the written parent. Each own type parameter must be a name in a written parameter type or in the written type after `to`.
-- A repeated parameter is an error.
-- Overlap: for each pair of valid fields of one name, rename the later field's parent type parameters apart (a `'` suffix until no name is shared) and unify the two parents. A parent type parameter of either field unifies with any type, a bound one is followed to its binding, a repeated one must unify with equal types, and binding a type parameter to a type that holds it fails (the occurs check). A unifier is an error on the later field that names the earlier one and the earlier parent with the unifier applied.
+- A repeated parameter is an error, once per name.
+- Overlap: take the valid fields in declaration order, and compare each with the earlier fields of its name that were accepted. Rename the later field's parent type parameters apart (a suffix of `'`, one longer than the longest run of `'` that ends a type parameter of the earlier field) and unify the two parents. A parent type parameter of either field unifies with any type, a bound one is followed to its binding, a repeated one must unify with equal types, a type parameter of the later parent binds to a type parameter of the earlier one, and binding a type parameter to a type in which it occurs fails (the occurs check). A unifier is an error on the later field that names the earlier one and the earlier parent with the unifier applied. A field with an error is not accepted, so it does not exclude a later field.
+- The result is the fields without an error, at their declaration index, the names of the fields with an error together with the names that did not convert, and every error. A type that names a declaration with an error is an error on the field.
 
 The overlap check leaves at most one field of a name whose parent a given record type matches, so a selection's one-way matching (step 6) finds at most one field.
 
@@ -46,8 +48,8 @@ The overlap check leaves at most one field of a name whose parent a given record
 
 Resolution, in `Fields::resolve_selection`. Input: the type of the record, the selection, and the scope of the enclosing field (its type parameters, and its parameters with their types). The selection's arguments are not read.
 
-- The candidates are the fields of the selection's name. None is an unknown-field error.
-- Match each candidate's parent against the record type (step 6). No match is a parent-mismatch error that names every candidate's parent.
+- The candidates are the fields without an error of the selection's name. None is an invalid-field error when a field of the name has an error, and an unknown-field error otherwise.
+- Match each candidate's parent against the record type (step 6). No match is an invalid-field error when a field of the name has an error, and otherwise a parent-mismatch error that names every candidate's parent.
 - The selection writes as many type arguments as the field's own type parameters. Resolve each in the enclosing scope (step 2).
 - The substitution maps each parent type parameter to its binding and each own type parameter to its type argument.
 
@@ -70,23 +72,23 @@ One-way matching. Input: the parent pattern, the record type and an empty map of
 
 - A parent type parameter that is not yet bound binds to the record type at its position. One that is bound must equal it, so `Result<T, T>` matches `Result<Number, Number>` and not `Result<Number, String>`.
 - `String`, `Boolean` and `Number` match themselves. `Array<p>` matches `Array<r>` when `p` matches `r`. An entity matches the same entity when each type argument matches, left to right, with the bindings threaded through.
-- A type parameter of the enclosing field in the record type matches a parent type parameter (which binds to it) or the same type parameter, and nothing else. `Page<Number>` does not match `Page<T>`.
+- A type parameter of the enclosing field in the record type matches a parent type parameter, which binds to it, and nothing else. `Page<Number>` does not match `Page<T>`.
 
 ## 7. Check a value
 
 Input: a value, an expected type, and the scope. Output: errors with paths of steps (item index, record key, payload).
 
 - A variable: look it up in the scope. It fits when its type equals the expected type (step 8).
-- A string, `true` or `false`, or a number: its type is `String`, `Boolean` or `Number`, and it fits when that equals the expected type. A number against `Number` then reads the text as JavaScript's `Number()` does: a float must be finite, and an integer must equal its `Number` exactly.
+- A string, `true` or `false`, or a number: its type is `String`, `Boolean` or `Number`, and it fits when that equals the expected type. A number against `Number` then reads the value that the literal holds, which JavaScript's `Number()` gives for its text: a float must be finite, and an integer must equal its `Number` exactly.
 - A list without its type's name: an error, because a list is written `Array[1, 2]`.
 - A list or a constructed value that writes all of its type arguments: resolve the written type in the scope (step 2) and compare it with the expected type. A written type with some but not all of the arguments fails to resolve with an argument-count error.
-- A list or a constructed value that leaves its type arguments out (always the case for a type that takes none): its type name must be the expected type's name, the name of an entity, a built-in type or a type parameter without its arguments. The value's type is then the expected type, arguments included. Nothing is solved: the expected type passes down. A name that is not the expected type's name is a name-mismatch error when it names a type, and an unknown-name error otherwise.
+- A list or a constructed value that leaves its type arguments out (always the case for a type that takes none): look up its type name as step 2 does. The name must refer to the expected type, an entity, a built-in type or a type parameter without its arguments. The value's type is then the expected type, arguments included. Nothing is solved: the expected type passes down. A name that refers to another type is a name-mismatch error, and a name whose lookup fails has that error (unknown name, or invalid declaration).
 - Then check the payload against that type:
   - `Array<T>` and a list: check each item against `T`.
   - A wrapper struct and a wrapped payload: check the payload against the declared type with the entity's type arguments substituted.
   - A record struct and record entries: a repeated key, a key the struct does not declare, and a declared key that is not written are errors, and each other entry is checked against its declared type with the type arguments substituted.
-  - An enum and a variant: an undeclared variant, a payload on a unit variant and no payload on a payload variant are errors, and a payload is checked against the variant's type with the type arguments substituted.
-  - Any other combination is a shape error, and an opaque entity takes no literal at all.
+  - A variant: its type must be an enum. A variant of a struct, of `String`, `Number`, `Boolean` or `Array`, or of a type parameter is an unknown-variant error, and a variant of an opaque entity is a shape error. An undeclared variant, a payload on a unit variant and no payload on a payload variant are errors, and a payload is checked against the variant's type with the type arguments substituted.
+  - Any other combination is a shape error: a list or a constructed value of a type that does not take that form, a constructed value of `Array` (a list error), and a constructed value of `String`, `Number`, `Boolean` or a type parameter. An opaque entity takes no literal at all.
 
 The recursion follows the value, which is finite, so it terminates for every recursive type.
 
@@ -103,6 +105,6 @@ In `iso_types_typescript`.
 
 - A type converts by its structure: `String`, `Boolean` and `Number` to `string`, `boolean` and `number`, `Array<T>` to `ReadonlyArray<T>`, a struct or an enum to its alias applied to the converted arguments, an opaque entity to `typeof X__entity` or `ReturnType<typeof X__entity<...>>`, and a type parameter to its name.
 - A declaration converts to a type alias. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive, any other wrapper is `{ kind; value }`, and a record is `{ kind; ...keys }`. An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, an enum without variants is `{ kind: 'E'; value: never }`, and an opaque entity is the type of its export.
-- Every struct and every generic enum intersects its type with the brand `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then all of its type arguments, so TypeScript tells types and applications apart by name and by every type argument, as equality does (step 8). An enum that is not generic has no brand.
-- A value converts with the type it was checked against (step 7), which carries the type arguments that the value left out. A struct value and a value of a generic enum are `make<T>(...)` around the payload: the primitive itself for a primitive wrapper, `{ kind, value }` for any other wrapper and for a variant, `{ kind, ...keys }` for a record. A nested value converts with its payload's, key's or item's type, which `Declarations::applied_shape` gives with the type arguments substituted. A value of an enum that is not generic is the plain object, a list is an array, and a literal is its text (a string single-quoted).
+- Every struct and every generic enum, one without variants included, intersects its type with the brand `{ readonly [nominal]: ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, so TypeScript tells types and applications apart by name and by every type argument, as equality does (step 8). A type argument in both positions of the function type makes the brand invariant in it. An enum that is not generic has no brand.
+- A value converts to JavaScript data from the value and the declaration of the struct that a wrapper or a record value names. No value calls `make`, because the brand exists only in the type: a wrapper of a struct whose payload type is `String`, `Number` or `Boolean` is the primitive itself, any other wrapper and a variant are `{ kind, value }`, and a record is `{ kind, ...keys }` with its keys in the declaration order of its struct. A nested value converts the same way. A unit variant is `{ kind }`, a list is an array, a literal is its text (a string single-quoted), and a variable stays in place.
 - A field's parameters convert to a labeled tuple of the converted parameter types. The types that use a field's type parameters are generic over the parent type parameters, then the field's own.

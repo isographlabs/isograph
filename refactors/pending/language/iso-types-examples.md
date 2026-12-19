@@ -11,6 +11,8 @@ entity Handle<T>
 
 // struct: a wrapper or a record
 struct Cursor(String)
+struct Score(Number)
+struct Flag(Boolean)
 struct Range { from: Number, to: Number }
 struct Empty {}
 struct Box<T>(T)
@@ -24,6 +26,7 @@ enum Either<A, B> { Left(A), Right(B) }
 enum Tagged<T> { Only }                       // T is unused
 enum Single { Only }                          // a type with one value
 enum Void {}                                  // a type with no values, different from Never
+enum NoValue<T> {}                            // a generic type with no values
 
 // built in
 String
@@ -66,6 +69,8 @@ struct Box<T>(T<Number>)                      // error: a type parameter takes n
 struct Box<T>(U)                              // error: no type is named U
 struct Box<String>(String)                    // error: a type parameter has the name of a type
 struct Pair<A, A> { a: A }                    // error: A is declared twice
+struct Triple<A, A, A> { a: A }               // error: A is declared twice (one error)
+struct Box<String, String>(String)            // error: String is declared twice, and it has the name of a type (one error of each)
 struct Number(String)                         // error: Number is built in
 enum Never {}                                 // error: Never is built in
 struct Cursor(String)
@@ -73,6 +78,27 @@ entity Cursor                                 // error: Cursor is declared twice
 struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
 struct User { kind: String }                  // error: a record key is not named kind (the TypeScript object holds the kind)
+struct User { kind: String, kind: Number }    // error: kind is declared twice, and a record key is not named kind (one error of each)
+```
+
+```text
+// declarations next to a declaration with an error
+                                              // an empty source compiles
+struct Cursor(String)                         // the declaration of Cursor
+entity Cursor                                 // error: Cursor is declared twice
+struct A(Int)                                 // error: no type is named Int
+struct B(Number)                              // compiles: the error of A leaves B valid
+struct C(A)                                   // error: the declaration of A has an error
+struct D(Option<C>)                           // error at the type argument: the declaration of C has an error
+
+// A is a name whose declaration did not convert, and each line is its own source
+struct B(A)                                   // error: the declaration of A has an error
+struct B(A<Missing>)                          // error: the declaration of A has an error, and no type is named Missing
+struct A(Number)                              // error: A is declared twice
+
+// Option and String are names whose declarations did not convert
+struct A(Option<Number>)                      // compiles: a built-in type is not an invalid name
+struct B(String)                              // compiles
 ```
 
 ## Values
@@ -128,6 +154,8 @@ Result.Err("missing")                                     // expected Result<Opt
 
 ```text
 // expected Number
+-0                                                        // fits: negative zero
+-0.0                                                      // fits: negative zero
 9007199254740992                                          // fits: 2^53 is exact
 9007199254740993                                          // error: this integer cannot be represented exactly
 9007199254740993.0                                        // fits as 9007199254740992: a literal with a fraction or an exponent is rounded
@@ -139,6 +167,14 @@ Result.Err("missing")                                     // expected Result<Opt
 "abc"                                                     // error: a wrapper is always named
 Cursor(1)                                                 // error in the payload
 Cursor { value: "abc" }                                   // error: Cursor wraps one value
+Cursor.Foo                                                // error: Cursor declares no variant Foo
+
+// expected String
+String("a")                                               // error: no constructed value is a String
+String.Foo                                                // error: String declares no variant Foo
+
+// expected Number, with struct A(Int) declared
+A(1)                                                      // error: the declaration of A has an error
 
 // expected Range
 Range { from: 1 }                                         // error: to is missing
@@ -166,6 +202,8 @@ Void.Some                                                 // error: a Void is no
 
 // expected Array<Number>
 [1, 2]                                                    // error: a list is written after its type's name, as in Array[1, 2]
+Array(1)                                                  // error: Array is a list, so its value is written Array[<items>]
+Array.Foo                                                 // error: Array declares no variant Foo
 Array["a"]                                                // error at item 0: a String is not a Number
 Array<Number>[1, "a"]                                     // error at item 1
 Array<String>["a"]                                        // error: an Array<String> is not an Array<Number>
@@ -196,6 +234,10 @@ Result<Number, String>.Ok(1)                              // error: a Result<Num
 
 // expected Result<Option<Number>, String>
 Result<Option<Number>, String>.Ok(Option<Number>.Some(1e309))   // error in the payload of the payload: not finite
+
+// expected T, in the selection set of field<T> T.t
+T(1)                                                      // error: no constructed value is a T
+T.Foo                                                     // error: T declares no variant Foo
 ```
 
 ## Variables
@@ -234,6 +276,9 @@ field Root.Nothing()                                      // no parameters
 field Size.label                                          // on an enum
 field Cursor.decode                                       // on a struct
 field Clock.now                                           // on an opaque entity
+field String.uppercase to String                          // on a built-in type, as any other type
+field Number.double to Number
+field Boolean.not to Boolean
 field<T> Page<T>.contains(item: T)                        // on every Page
 field Page<Number>.sum                                    // only on Page<Number>
 field<T> Array<T>.length                                  // on every Array
@@ -298,11 +343,43 @@ field<U> Result<Option<U>, U>.v                           // fits: only an infin
 field<T> T.describe
 field User.describe                                       // error: overlaps on User
 
+field Option<Cursor>.x
+field<T> Option<T>.x                                      // error: overlaps on Option<Cursor>
+field Option<Range>.x                                     // fits: the field with an error does not exclude it
+
+field<T> Option<T>.x
+field<T> Option<T>.x                                      // error: overlaps on Option<T>, the earlier parent as written
+
 field Size.label
 field Cursor.label                                        // fits: different entities
 
 struct User { name: String }
 field User.name                                           // fits: a record key is not a selectable
+```
+
+```text
+// fields next to a field with an error
+field Root.broken(x: Int)                                 // error: no type is named Int
+field Root.fine                                           // valid: the error of broken leaves it valid
+field<T> T.describe                                       // valid: the earlier of two overlapping fields
+field User.describe                                       // error: overlaps on User, so a selection of describe on a User selects T.describe
+field A.x                                                 // error, with struct A(Int) declared: the declaration of A has an error
+
+field Root.Uses {
+  broken                                                  // error: a field named broken has an error in its declaration
+  unconverted                                             // error, where a field declaration of unconverted did not convert: a field named unconverted has an error in its declaration
+}
+```
+
+The parent key of a field replaces each parent type parameter by its position in the list after `field`, and says whether the field is on every type, on every application of its parent's name, or on some applications.
+
+```text
+field<A, B> Result<B, A>.swap                             // key: Result applied to positions 1 and 0; general: Result
+field User.name                                           // general: User
+field String.uppercase to String                          // general: String
+field Option<Cursor>.after                                // specific: Option applied to Cursor
+field<T> Result<T, T>.either                              // specific: Result applied to positions 0 and 0
+field<T> T.describe                                       // every type
 ```
 
 ## Selections
@@ -316,6 +393,7 @@ field Root.maybe to Option<Cursor>
 field Root.ranged to Option<Range>
 field Root.pairs to Result<Number, Number>
 field Root.mixed to Result<Number, String>
+field Root.greeting to String
 
 field Root.Gallery(user: Id<User>, post: Id<Post>) {
   president(1)
@@ -333,7 +411,7 @@ field Root.Gallery(user: Id<User>, post: Id<Post>) {
     asOk                                                  // error: asOk takes 1 type argument
     asOk<String> {                                        // the record is a Result<Page<Number>, String>
       isOk                                                // T = Page<Number>, E = String
-      value                                               // error: value is on Result<T, Never>, and this record is a Result<Page<Number>, String>
+      value                                               // error: value is on Result<T, Never>, and this record's type is Result<Page<Number>, String>
     }
     asOk<Never> {                                         // the record is a Result<Page<Number>, Never>
       value {                                             // the record is a Page<Number>
@@ -342,7 +420,7 @@ field Root.Gallery(user: Id<User>, post: Id<Post>) {
     }
     first {                                               // the record is an Option<Number>
       isSome                                              // T = Number
-      sum                                                 // error: sum is on Page<Number>, and this record is an Option<Number>
+      sum                                                 // error: sum is on Page<Number>, and this record's type is Option<Number>
     }
     identity {                                            // the record is a Page<Number>
       sum
@@ -350,7 +428,7 @@ field Root.Gallery(user: Id<User>, post: Id<Post>) {
   }
   names {
     contains("a")                                         // T = String
-    sum                                                   // error: sum is on Page<Number>, and this record is a Page<String>
+    sum                                                   // error: sum is on Page<Number>, and this record's type is Page<String>
   }
   maybe {
     after                                                 // Option<Cursor>.after: its parent equals the record's type
@@ -367,6 +445,9 @@ field Root.Gallery(user: Id<User>, post: Id<Post>) {
   firstPage {                                             // the record is a Page<Number>
     sum
   }
+  greeting {                                              // the record is a String
+    uppercase                                             // String.uppercase
+  }
 }
 
 field<T> Page<T>.Summary(item: T) {
@@ -375,7 +456,7 @@ field<T> Page<T>.Summary(item: T) {
   contains(Option<T>.Some(item))                          // error: an Option<T> is not a T
   contains(Option.Some(item))                             // error: an Option is not a T
   describe                                                // T.describe on a Page<T>
-  sum                                                     // error: sum is on Page<Number>, and this record is a Page<T>
+  sum                                                     // error: sum is on Page<Number>, and this record's type is Page<T>
   first {                                                 // the record is an Option<T>
     isSome
   }
@@ -386,25 +467,29 @@ field<A, B> Result<A, B>.Pairs {
 }
 
 field<A> Option<A>.F {
-  after                                                   // error: after is on Option<Cursor> and Option<Range>, and this record is an Option<A>
+  after                                                   // error: after is on Option<Cursor> and Option<Range>, and this record's type is Option<A>
 }
 ```
 
 ## TypeScript
 
-Every struct and every generic enum carries a required type-only brand, `{ readonly [nominal]: ['Name', T1, ..., Tn] }`, its name then its type arguments, intersected with its type. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
 Boolean                         -> boolean
 Number                          -> number
-Array<T>                        -> ReadonlyArray<T>
+Array<Number>                   -> ReadonlyArray<number>
+Option<Number>                  -> Option<number>
+Clock                           -> typeof Clock__entity
 
 entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: ['Cursor'] }
-struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: ['Id', T] }
-struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: ['Box', T] }
+struct Score(Number)            -> type Score = number & { readonly [nominal]: ['Score'] }
+struct Flag(Boolean)            -> type Flag = boolean & { readonly [nominal]: ['Flag'] }
+struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: ['Id', (value: T) => T] }
+struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: ['Box', (value: T) => T] }
 struct Range { from: Number, to: Number }
                                 -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: ['Range'] }
 struct Empty {}                 -> type Empty = { readonly kind: 'Empty' } & { readonly [nominal]: ['Empty'] }
@@ -412,13 +497,18 @@ enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' }
 enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: ['Option', T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: ['Option', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
+enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: ['NoValue', (value: T) => T] }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
 Option<number> and Option<string>
                                 -> neither assignable nor comparable to the other
+Option<Cursor> and Option<string>
+                                -> neither assignable to the other: the brand is invariant in T, so a Cursor that is a string does not make an Option<Cursor> an Option<string>
+NoValue<number> and NoValue<string>
+                                -> neither assignable to the other
 Result<number, Never> and Result<number, string>
                                 -> a Result<number, Never> is not assignable to a Result<number, string>
 Size and Density                -> neither assignable to the other: their kinds differ
@@ -427,10 +517,14 @@ Never and string                -> a Never is not assignable to a string
 { kind: 'Never', value: 1 }     -> not a Never: no value has the type never
 
 Cursor("abc")                   -> 'abc'
+Score(1)                        -> 1
+Flag(true)                      -> true
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
                                 -> { kind: 'Filter.Between', value: { kind: 'Range', from: 1, to: 16 } }
 User { name: "x" }              -> { kind: 'User', name: 'x' }
+Range { to: 16, from: 1 }       -> { kind: 'Range', from: 1, to: 16 }: the keys in declaration order
+Range { from: n, to: 2 }        -> { kind: 'Range', from: n, to: 2 }: the variable n in place
 Box<Number>(1)                  -> { kind: 'Box', value: 1 }
 Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
 Option.None, expected Option<Number>
@@ -463,11 +557,17 @@ field Root.president(number: Number)
                                 -> parameters: readonly [number: number]
 field<T> Page<T>.contains(item: T)
                                 -> parameters: readonly [item: T], in types generic over T
-contains(5) on a Page<Number>   -> the generated reader writes Page__contains<number>
+contains(5) on a Page<Number>   -> the type argument number: the generated reader writes Page__contains<number>
 field Root.president(number: Number) to President
                                 -> the record type is typeof President__entity
 field<T> T.asOk<E> to Result<T, E>
                                 -> the record type is Result<T, E>, in types generic over T and E
+```
+
+## Printing
+
+```text
+Either<Array<Option<Number>>, Result<String, Cursor>>     // prints as written
 ```
 
 ## Parsing
@@ -485,4 +585,11 @@ entity entity                                             // an opaque entity na
 struct A(Number) struct B(Number)                         // error: an iso literal holds one declaration
 Result<Number, String,>                                   // a trailing comma is allowed in every list
 Option<Number>.Some { value: 5 }                          // error: a variant takes its payload in parentheses
+```
+
+A number literal holds its text and the nearest `f64`. Its constructor rejects a text that is not a number of its kind, which the lexer never produces:
+
+```text
+IntegerLiteral::new("1.5")                                // None: an integer has no fraction
+FloatLiteral::new("inf")                                  // None: inf is not a number literal
 ```
