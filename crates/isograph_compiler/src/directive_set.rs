@@ -2,8 +2,7 @@ use std::fmt;
 
 use common_lang_types::NumberLiteralText;
 use common_lang_types::{
-    DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
-    IsographDirectiveName,
+    DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
 };
 use intern::Lookup;
 use isograph_parser::{
@@ -18,7 +17,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::field_declaration_diagnostic;
-use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
+use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, field_declaration};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", untagged)]
@@ -69,7 +68,7 @@ pub fn directive_set<'de, T: Deserialize<'de>>(
 pub fn field_directive_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: EntityNameAndSelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
     let declaration = field_declaration(db, client, field)
         .as_ref()
@@ -208,7 +207,7 @@ fn number(text: &NumberLiteralText) -> Result<f64, DirectiveSetError> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Diagnostic, EntityNameAndSelectableName};
+    use common_lang_types::Diagnostic;
     use intern::string_key::Intern;
     use isograph_parser::{
         IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, parse_iso_literal,
@@ -221,7 +220,7 @@ mod tests {
         DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
         directive_set, field_directive_set,
     };
-    use crate::test_profile::{SOURCE_FILE, TestProfile};
+    use crate::test_profile::{SOURCE_FILE, TestProfile, key};
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
     fn field_declaration(text: &str) -> SelectableDeclaration {
@@ -353,15 +352,7 @@ mod tests {
             "iso(`entity Query`) iso(`entity User`) iso(`field Query.disposable to User @disposable`) iso(`field Query.plain to User`) iso(`field Query.updatable to User @updatable`)".to_owned(),
         );
         let set_of = |selectable: &str| {
-            field_directive_set(
-                db.reference(),
-                ClientId(1),
-                EntityNameAndSelectableName {
-                    parent_entity_name: "Query".intern().to(),
-                    selectable_name: selectable.intern().to(),
-                },
-            )
-            .clone()
+            field_directive_set(db.reference(), ClientId(1), key("Query", selectable)).clone()
         };
         assert_eq!(
             set_of("disposable"),
@@ -397,15 +388,7 @@ mod tests {
             "iso(`entity Query`) iso(`field Query.only @disposable(: 2)`) iso(`field Query.second @disposable(1, : 2)`) iso(`field Query.unknown @updatable(: 2)`) iso(`field Query.empty @disposable()`)".to_owned(),
         );
         let set_of = |selectable: &str| {
-            field_directive_set(
-                db.reference(),
-                ClientId(1),
-                EntityNameAndSelectableName {
-                    parent_entity_name: "Query".intern().to(),
-                    selectable_name: selectable.intern().to(),
-                },
-            )
-            .clone()
+            field_directive_set(db.reference(), ClientId(1), key("Query", selectable)).clone()
         };
         let unparsed = |directive: &str| {
             Diagnostic::new(

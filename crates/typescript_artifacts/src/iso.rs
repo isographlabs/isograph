@@ -4,8 +4,10 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
-    declared_field_keys, declared_iso_field, entity_keyword, entrypoint_keys, iso_declarations,
+    declared_field_keys, declared_iso_field, entity_keyword, entrypoint_keys, field_declaration,
+    field_declaration_diagnostic, iso_declarations,
 };
+use isograph_parser::canonical_header;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -50,7 +52,10 @@ where
     let mut overloads = declared_field_keys(db, client)
         .iter()
         .map(|key| {
-            let declared = declared_field(db, client, key.entity, key.selectable).clone_err()?;
+            let declared = declared_field(db, client, key.dereference()).clone_err()?;
+            let declaration = field_declaration(db, client, key.dereference())
+                .as_ref()
+                .ok_or_else(|| field_declaration_diagnostic(key.dereference()))?;
             let record = declared_iso_field(db, client, key.dereference())?
                 .to()
                 .map(|to| {
@@ -65,6 +70,7 @@ where
                 .transpose()?;
             field_overload(
                 key.dereference(),
+                canonical_header(declaration.declaration.reference()),
                 declared.directive_set,
                 record,
                 &mut imports,
@@ -157,10 +163,11 @@ impl Overload {
     }
 }
 
-/// `record` is the type after `to`, and `None` for a field declared without
-/// `to`.
+/// `header` is the canonical header of the field's declaration. `record` is
+/// the type after `to`, and `None` for a field declared without `to`.
 fn field_overload(
     key: SelectableKey,
+    header: String,
     directive_set: SelectableDeclarationDirectiveSet,
     record: Option<TypeScriptType>,
     imports: &mut ModuleImports,
@@ -180,7 +187,7 @@ fn field_overload(
     let param = imports.param_type(key)?;
     let args = std::iter::once(param).chain(record).collect();
     Overload {
-        literal: format!("field {}.{}", key.entity, key.selectable),
+        literal: header,
         returns: imports.generic_runtime_type(identity, args)?,
     }
     .wrap_ok()

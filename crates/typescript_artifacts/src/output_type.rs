@@ -1,4 +1,4 @@
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_field,
@@ -21,17 +21,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(output_type_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(output_type_module(db, client, field)?)
 }
 
 /// For a field declared without `to`, the module
@@ -47,7 +42,7 @@ pub(crate) fn output_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let declared = declared_field(db, client, field.entity, field.selectable).clone_err()?;
+    let declared = declared_field(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
     let returned = resolver_return_type(field, declared.directive_set, &mut imports)?;
     let items = match declared.target {

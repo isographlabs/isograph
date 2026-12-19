@@ -1,19 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    SelectableName, ValueKeyName, VariantName,
 };
-use iso_types::{Field, IsoType};
-use isograph_parser::{EntityBody, IsoLiteralItem, SelectableDeclaration, items_that_parsed};
+use iso_types::{Field, FieldProblem, IsoType};
+use isograph_parser::{
+    EntityBody, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, items_that_parsed,
+};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::iso_types::{
-    InvalidFieldError, LiteralSource, iso_entity_name, iso_field, written_name,
+    LiteralSource, field_key, iso_entity_name, iso_field, iso_fields, written_name,
 };
-use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
+use crate::validation::{FieldOwner, ParentPattern, SelectableKey, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
@@ -29,6 +31,8 @@ pub struct Entity {
 pub struct Selectable {
     pub name: SelectableName,
     pub parent_entity: EntityName,
+    /// `None` when the declaration has an error.
+    pub key: Option<SelectableKey>,
     pub description: Option<DescriptionValue>,
     pub definition: DefinitionLocation,
     pub kind: SelectableKind,
@@ -121,11 +125,10 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
 pub fn selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
+    field: SelectableKey,
 ) -> Option<Definitions<Selectable>> {
     Definitions::of(
-        source_selectable_definitions(db, client, entity_name, selectable_name)
+        source_selectable_definitions(db, client, field)
             .iter()
             .cloned(),
     )
@@ -150,51 +153,22 @@ fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
 pub fn selectable_named<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Selectable> {
-    selectable_definitions(db, client, entity_name, selectable_name)
+    selectable_definitions(db, client, field)
         .map(|definitions| definitions.first)
-        .ok_or_else(|| {
-            field_declaration_diagnostic(EntityNameAndSelectableName {
-                parent_entity_name: entity_name,
-                selectable_name,
-            })
-        })
+        .ok_or_else(|| field_declaration_diagnostic(field))
 }
 
 #[memo]
 pub fn selectable_kind<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<SelectableKind> {
-    selectable_named(db, client, entity_name, selectable_name)
+    selectable_named(db, client, field)
         .clone_err()
         .map(|selectable| selectable.kind.clone())
-}
-
-#[memo]
-pub fn selection_set_target<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
-) -> DiagnosticResult<IsoType> {
-    let key = SelectableKey {
-        entity: entity_name,
-        selectable: selectable_name,
-    };
-    match selectable_kind(db, client, entity_name, selectable_name).clone_err()? {
-        SelectableKind::To(target) => target.clone().wrap_ok(),
-        SelectableKind::Opaque => {
-            Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None).wrap_err()
-        }
-        SelectableKind::UnresolvedTo => {
-            Diagnostic::new(InvalidFieldError(key).to_string(), None).wrap_err()
-        }
-    }
 }
 
 /// What a name in a type refers to when it is not a type parameter.
@@ -238,31 +212,28 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
 ) -> BTreeSet<SelectableKey> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.name.item.0,
-                selectable: declaration.name.item.0,
-            }
-            .wrap_some(),
+            IsoLiteralItem::Entrypoint(declaration) => entrypoint_key(declaration).wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         })
         .collect()
 }
 
+/// The key of the field that `declaration` names on its entity.
+pub fn entrypoint_key(declaration: &EntrypointDeclaration) -> SelectableKey {
+    SelectableKey {
+        entity: FieldOwner::Entity(declaration.parent_type.item.name.item.0),
+        selectable: declaration.name.item.0,
+        parent: ParentPattern::General,
+    }
+}
+
+/// The key of each field without an error.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<SelectableKey> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.name.item.0,
-                selectable: declaration.name.item.0,
-            }
-            .wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
-        })
-        .collect()
+    iso_fields(db, client).keys.keys().copied().collect()
 }
 
 #[memo]
@@ -448,31 +419,62 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The declaration of the field of `field`, then each later declaration
+/// whose parent overlaps its parent, in source order.
 #[memo]
 pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
+    field: SelectableKey,
 ) -> Vec<Selectable> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
-                == entity_name
-                && declaration.name.item.0 == selectable_name)
-                .to_option()
-                .map(|()| {
-                    selectable_of_declaration(
-                        db,
-                        client,
-                        source_item.path,
-                        source_item.literal_start,
-                        declaration,
-                    )
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+    let fields = iso_fields(db, client);
+    let Some(index) = fields.keys.get(field.reference()).copied() else {
+        return Vec::new();
+    };
+    let overlapping = fields
+        .validated
+        .errors
+        .iter()
+        .filter(|error| matches!(&error.problem, FieldProblem::Overlap(overlap) if overlap.other == index))
+        .map(|error| error.field);
+    std::iter::once(index)
+        .chain(overlapping)
+        .filter_map(|index| {
+            let source = fields.sources.get(index)?.dereference();
+            match source_iso_literal_item(db, client, source)?.item {
+                IsoLiteralItem::Selectable(declaration) => selectable_of_declaration(
+                    db,
+                    client,
+                    source.path,
+                    source.literal_start,
+                    declaration,
+                )
+                .wrap_some(),
+                IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+            }
         })
         .collect()
+}
+
+/// The item of the literal of `source`, when it parsed.
+pub(crate) fn source_iso_literal_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    source: LiteralSource,
+) -> Option<SourceIsoLiteralItem<'_, LiteralContextOf<TProfile>>> {
+    parsed_iso_literals_in_file(db, client, source.path)
+        .as_ref()?
+        .iter()
+        .find(|(extraction, _)| extraction.iso_literal_start_index == source.literal_start)
+        .and_then(|(extraction, parsed)| {
+            SourceIsoLiteralItem {
+                path: source.path,
+                literal_start: source.literal_start,
+                item: parsed.item.as_ref().ok()?.item.item.item.reference(),
+                context: extraction.context.reference(),
+            }
+            .wrap_some()
+        })
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext> {
@@ -504,7 +506,7 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     })
 }
 
-fn selectable_of_declaration<TProfile: CompilationProfile>(
+pub(crate) fn selectable_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
@@ -513,18 +515,17 @@ fn selectable_of_declaration<TProfile: CompilationProfile>(
 ) -> Selectable {
     let name = declaration.name.item.0;
     let parent_entity = declaration.parent_type.item.name.item.0;
+    let field = iso_field(
+        db,
+        client,
+        LiteralSource {
+            path,
+            literal_start,
+        },
+    );
     let kind = match declaration.target_type {
         None => SelectableKind::Opaque,
-        Some(_) => match iso_field(
-            db,
-            client,
-            LiteralSource {
-                path,
-                literal_start,
-            },
-        )
-        .and_then(Field::to)
-        {
+        Some(_) => match field.and_then(Field::to) {
             Some(to) => SelectableKind::To(to.clone()),
             None => SelectableKind::UnresolvedTo,
         },
@@ -532,6 +533,7 @@ fn selectable_of_declaration<TProfile: CompilationProfile>(
     Selectable {
         name,
         parent_entity,
+        key: field.map(field_key),
         description: declaration
             .description
             .map(|description| description.item.0),
@@ -550,7 +552,7 @@ mod tests {
 
     use super::{
         SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
-        entrypoint_keys, selectable_definitions, selectable_kind, selection_set_target,
+        entrypoint_keys, selectable_definitions, selectable_kind,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
 
@@ -564,21 +566,13 @@ mod tests {
     fn kind_of(selectable: &str) -> DiagnosticResult<Option<String>> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Query", selectable);
-        selectable_kind(db.reference(), CLIENT, key.entity, key.selectable)
+        selectable_kind(db.reference(), CLIENT, key)
             .clone()
             .map(|kind| match kind {
                 SelectableKind::Opaque => None,
                 SelectableKind::To(target) => target.to_string().wrap_some(),
                 SelectableKind::UnresolvedTo => "unresolved".to_owned().wrap_some(),
             })
-    }
-
-    fn selection_set_target_of(selectable: &str) -> DiagnosticResult<String> {
-        let db = db_with(&[("src/a.ts", KINDS)]);
-        let key = key("Query", selectable);
-        selection_set_target(db.reference(), CLIENT, key.entity, key.selectable)
-            .clone()
-            .map(|target| target.to_string())
     }
 
     fn error(message: &str) -> Diagnostic {
@@ -591,19 +585,6 @@ mod tests {
         assert_eq!(kind_of("user"), "User".to_owned().wrap_some().wrap_ok());
         assert_eq!(
             kind_of("missing"),
-            error("Field `Query.missing` is not defined.").wrap_err()
-        );
-    }
-
-    #[test]
-    fn the_selection_set_target_is_the_entity_or_why_there_is_none() {
-        assert_eq!(selection_set_target_of("user"), "User".to_owned().wrap_ok());
-        assert_eq!(
-            selection_set_target_of("plain"),
-            error("Field `Query.plain` has no target to select into.").wrap_err()
-        );
-        assert_eq!(
-            selection_set_target_of("missing"),
             error("Field `Query.missing` is not defined.").wrap_err()
         );
     }
@@ -682,7 +663,7 @@ mod tests {
             let db = db_with(files.reference());
             let key = key("Query", "missing");
             assert_eq!(
-                selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
+                selectable_definitions(db.reference(), CLIENT, key),
                 None,
                 "{files:?}"
             );
@@ -696,11 +677,8 @@ mod tests {
             "iso(`entity Query`) iso(`field Query.a to`) iso(`entity`) iso(`  `)",
         )]);
         let key = key("Query", "a");
-        assert!(entity_definitions(db.reference(), CLIENT, key.entity).is_some());
-        assert_eq!(
-            selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
-            None
-        );
+        assert!(entity_definitions(db.reference(), CLIENT, "Query".intern().to()).is_some());
+        assert_eq!(selectable_definitions(db.reference(), CLIENT, key), None);
     }
 
     #[test]
@@ -710,9 +688,8 @@ mod tests {
             ("src/a.ts", KINDS),
         ]);
         let key = key("Query", "plain");
-        let definitions =
-            selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable)
-                .expect("the test defines Query.plain");
+        let definitions = selectable_definitions(db.reference(), CLIENT, key)
+            .expect("the test defines Query.plain");
         assert_eq!(definitions.first.definition.path.to_string(), "src/a.ts");
         assert_eq!(definitions.first.kind, SelectableKind::Opaque);
         assert_eq!(
@@ -780,6 +757,26 @@ mod tests {
         assert_eq!(
             declared_field_keys(db.reference(), CLIENT),
             &BTreeSet::from([key("Query", "user"), key("User", "name")])
+        );
+    }
+
+    #[test]
+    fn the_key_of_a_field_on_a_specific_parent_holds_its_encoded_type_arguments() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`entity User`) iso(`struct Cursor(String)`) iso(`field User.name`) iso(`field Option<Cursor>.after`) iso(`field Option<Option<Cursor>>.flat`) iso(`field Array<Number>.sum`)",
+        )]);
+        assert_eq!(
+            declared_field_keys(db.reference(), CLIENT)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            vec![
+                "Array.sum$Number",
+                "Option.after$Cursor",
+                "Option.flat$Option$Cursor",
+                "User.name",
+            ]
         );
     }
 

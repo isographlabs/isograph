@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
     ReaderSelectionSet, SelectableKey, SelectableKind, declared_iso_field, iso_declarations,
-    selectable_kind, selectable_reader_selection_set, selection_set_target, written_name,
+    selectable_kind, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -22,17 +22,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(param_type_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(param_type_module(db, client, field)?)
 }
 
 /// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that
@@ -45,13 +40,13 @@ pub(crate) fn param_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let data = selectable_reader_selection_set(db, client, field.entity, field.selectable)
+    let data = selectable_reader_selection_set(db, client, field)
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
+        Some(data) => object_type(db, client, data, &mut imports)?,
     };
     let declared = declared_iso_field(db, client, field)?;
     let parameters_type = if declared.parameters().is_empty() {
@@ -88,7 +83,6 @@ where
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: EntityName,
     selection_set: &ReaderSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -102,7 +96,7 @@ fn object_type<TProfile: CompilationProfile>(
             .map(|(alias, selection)| {
                 property(
                     alias.lookup(),
-                    selected_type(db, client, parent, selection, imports)?,
+                    selected_type(db, client, selection, imports)?,
                 )
                 .map_err(Diagnostic::from)
             })
@@ -132,29 +126,19 @@ fn property(
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: EntityName,
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let field = SelectableKey {
-        entity: parent,
-        selectable: selection.name,
-    };
+    let field = selection.name;
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
-            selectable_kind(db, client, parent, selection.name).clone_err()?,
+            selectable_kind(db, client, field).clone_err()?,
             imports,
         )
         .map_err(Diagnostic::from),
         Some(nested) => {
-            let nested_type = object_type(
-                db,
-                client,
-                written_name(selection_set_target(db, client, parent, selection.name).clone_err()?),
-                nested,
-                imports,
-            )?;
+            let nested_type = object_type(db, client, nested, imports)?;
             return_type(imports.constructed_field_function(
                 field,
                 "readerSelectionSet",

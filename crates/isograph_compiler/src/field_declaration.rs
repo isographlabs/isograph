@@ -1,21 +1,25 @@
+use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
+    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectionName, VariableName,
 };
 use intern::string_key::Intern;
-use iso_types::Declarations;
+use iso_types::{Declarations, Value};
 use iso_types_typescript::{JavaScriptValue, javascript_value};
 use isograph_parser::{
     IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, every_item, written_selection,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 
-use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
-use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
+use crate::iso_types::{
+    SelectionChecks, SelectionResolution, field_selection_checks, field_source,
+};
+use crate::schema::{LiteralContextOf, source_iso_literal_item};
+use crate::validation::{
+    SelectableKey, UnknownSelectableError, UnparsedSelectionError, UnresolvedSelectionError,
+};
 use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, iso_declarations};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,35 +34,23 @@ pub struct FieldDeclaration<TLiteralContext> {
 pub fn field_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: EntityNameAndSelectableName,
+    field: SelectableKey,
 ) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
-    let EntityNameAndSelectableName {
-        parent_entity_name,
-        selectable_name,
-    } = field;
-    let declarations =
-        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.name.item.0
-                == parent_entity_name
-                && declaration.name.item.0 == selectable_name)
-                .to_option()
-                .map(|()| FieldDeclaration {
-                    path: source_item.path,
-                    literal_start: source_item.literal_start,
-                    context: source_item.context.clone(),
-                    declaration: declaration.clone(),
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
-        });
-    Definitions::of(declarations).map(|definitions| definitions.first)
+    let source_item = source_iso_literal_item(db, client, field_source(db, client, field)?)?;
+    match source_item.item {
+        IsoLiteralItem::Selectable(declaration) => FieldDeclaration {
+            path: source_item.path,
+            literal_start: source_item.literal_start,
+            context: source_item.context.clone(),
+            declaration: declaration.clone(),
+        }
+        .wrap_some(),
+        IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+    }
 }
 
-pub fn field_declaration_diagnostic(field: EntityNameAndSelectableName) -> Diagnostic {
-    let key = SelectableKey {
-        entity: field.parent_entity_name,
-        selectable: field.selectable_name,
-    };
-    Diagnostic::new(UnknownSelectableError(key).to_string(), None)
+pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
+    Diagnostic::new(UnknownSelectableError(field).to_string(), None)
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
@@ -74,7 +66,8 @@ pub struct ReaderSelectionSet<TVariable>(pub BTreeMap<SelectionName, ReaderSelec
 /// sets under a field with `to`, and so the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection<TVariable> {
-    pub name: SelectableName,
+    /// The field that the selection resolves to.
+    pub name: SelectableKey,
     pub arguments: Vec<ArgumentValue<TVariable>>,
     pub selection_set: Option<ReaderSelectionSet<TVariable>>,
 }
@@ -94,22 +87,15 @@ pub struct ArgumentDefinition {
     pub type_: EntityName,
 }
 
-/// Returns the first argument definition of each name of
-/// `field entity.selectable`, in the order of the declaration. `Err` when the
-/// field is not defined or when a definition did not parse.
+/// Returns each argument definition of `field`, in the order of the
+/// declaration. `Err` when the field is not defined or when a definition did
+/// not parse.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
-    let key = SelectableKey { entity, selectable };
-    let mut seen = BTreeSet::new();
     field_declaration(db, client, field)
         .as_ref()
         .ok_or_else(|| field_declaration_diagnostic(field))?
@@ -122,7 +108,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         )
         .map_err(|_| {
             Diagnostic::new(
-                format!("An argument definition of `{key}` did not parse."),
+                format!("An argument definition of `{field}` did not parse."),
                 None,
             )
         })?
@@ -131,61 +117,96 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
             name: definition.item.name.item.0,
             type_: definition.item.type_.item.name.item.0,
         })
-        .filter(|definition| seen.insert(definition.name))
         .collect::<Vec<_>>()
         .wrap_ok()
 }
 
+/// Each selection holds the field that `field_selection_checks` resolved it
+/// to.
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let declarations = iso_declarations(db, client)
         .validated
         .declarations
         .reference();
-    field_declaration(db, client, field)
+    let selection_set = field_declaration(db, client, field)
         .as_ref()
         .ok_or_else(|| field_declaration_diagnostic(field))?
         .declaration
         .selection_set
-        .as_ref()
-        .map(|selection_set| {
-            reader_selection_set(declarations, selection_set.item.reference()).ok_or_else(|| {
-                Diagnostic::new(
-                    UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
-                    None,
-                )
-            })
+        .as_ref();
+    let checks = field_selection_checks(db, client, field).clone_err()?;
+    selection_set
+        .zip(checks.as_ref())
+        .map(|(selection_set, checks)| {
+            reader_selection_set(declarations, checks, selection_set.item.reference()).map_err(
+                |error| {
+                    Diagnostic::new(
+                        match error {
+                            ReaderSelectionSetError::Unparsed => {
+                                UnparsedSelectionError(field).to_string()
+                            }
+                            ReaderSelectionSetError::Unresolved => {
+                                UnresolvedSelectionError(field).to_string()
+                            }
+                        },
+                        None,
+                    )
+                },
+            )
         })
         .transpose()
 }
 
-/// `None` when a selection, at any depth, did not parse.
+/// Why a selection set has no reader selection set.
+enum ReaderSelectionSetError {
+    /// A selection, at any depth, did not parse.
+    Unparsed,
+    /// A selection, at any depth, does not resolve to a field.
+    Unresolved,
+}
+
+/// `checks` are the selection checks of `selection_set`.
 fn reader_selection_set(
     declarations: &Declarations,
+    checks: &SelectionChecks,
     selection_set: &SelectionSet,
-) -> Option<ReaderSelectionSet<VariableName>> {
+) -> Result<ReaderSelectionSet<VariableName>, ReaderSelectionSetError> {
     selection_set
         .0
         .iter()
         .try_fold(BTreeMap::new(), |mut selections, slot| {
-            let selection = slot.item.as_ref().ok()?.item.item.reference();
+            let selection = slot
+                .item
+                .as_ref()
+                .map_err(|_| ReaderSelectionSetError::Unparsed)?
+                .item
+                .item
+                .reference();
             let alias = selection
                 .reader_alias
                 .as_ref()
                 .map_or(selection.name.item.0, |alias| alias.item.0);
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(reader_selection(declarations, selection)?);
+                let written =
+                    written_selection(selection).ok_or(ReaderSelectionSetError::Unparsed)?;
+                let resolution = checks
+                    .0
+                    .get(alias.reference())
+                    .and_then(|check| check.as_ref().ok())
+                    .ok_or(ReaderSelectionSetError::Unresolved)?;
+                entry.insert(reader_selection(
+                    declarations,
+                    resolution,
+                    written.arguments.as_slice(),
+                    selection,
+                )?);
             }
-            selections.wrap_some()
+            selections.wrap_ok()
         })
         .map(ReaderSelectionSet)
 }
@@ -194,35 +215,41 @@ fn reader_selection_set(
 /// an error lowers too, and a project with an error has no artifacts.
 fn reader_selection(
     declarations: &Declarations,
+    resolution: &SelectionResolution,
+    arguments: &[Value],
     selection: &Selection,
-) -> Option<ReaderSelection<VariableName>> {
+) -> Result<ReaderSelection<VariableName>, ReaderSelectionSetError> {
     ReaderSelection {
-        name: selection.name.item.0.unchecked_conversion(),
-        arguments: written_selection(selection)?
-            .arguments
+        name: resolution.field,
+        arguments: arguments
             .iter()
             .map(|argument| {
                 javascript_value(declarations, argument)
                     .map_variables(&mut |name| name.0.as_str().intern().to())
             })
             .collect(),
-        selection_set: match selection.selection_set.as_ref() {
-            None => None,
-            Some(nested) => {
-                reader_selection_set(declarations, nested.item.reference())?.wrap_some()
+        selection_set: match selection
+            .selection_set
+            .as_ref()
+            .zip(resolution.selection_set.as_ref())
+        {
+            Some((nested, Ok(nested_checks))) => {
+                reader_selection_set(declarations, nested_checks, nested.item.reference())?
+                    .wrap_some()
             }
+            // A selection set under a field declared without `to` is not
+            // read.
+            Some((_, Err(_))) | None => None,
         },
     }
-    .wrap_some()
+    .wrap_ok()
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use common_lang_types::{
-        Diagnostic, DiagnosticResult, EntityName, SelectableName, VariableName,
-    };
+    use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
     use intern::Lookup;
     use intern::string_key::Intern;
     use iso_types::RecordKey;
@@ -233,7 +260,7 @@ mod tests {
         ArgumentDefinition, ArgumentValue, ReaderSelection, ReaderSelectionSet,
         field_argument_definitions, selectable_reader_selection_set,
     };
-    use crate::test_profile::{DEMO, TestProfile};
+    use crate::test_profile::{DEMO, TestProfile, key};
     use crate::validation::SelectableKey;
     use crate::{ClientId, FileMembership, IncludeFile, IsographDb};
 
@@ -255,30 +282,25 @@ mod tests {
         db
     }
 
-    fn key(entity: &str, selectable: &str) -> SelectableKey {
-        SelectableKey {
-            entity: entity.intern().to::<EntityName>(),
-            selectable: selectable.intern().to::<SelectableName>(),
-        }
-    }
-
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
     ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-        selectable_reader_selection_set(db, CLIENT, field.entity, field.selectable).clone()
+        selectable_reader_selection_set(db, CLIENT, field).clone()
     }
 
     fn argument_definitions_of(sources: &str) -> DiagnosticResult<Vec<ArgumentDefinition>> {
         let db = db_with(&[("src/a.ts", sources)]);
         let field = key("Query", "a");
-        field_argument_definitions(db.reference(), CLIENT, field.entity, field.selectable).clone()
+        field_argument_definitions(db.reference(), CLIENT, field).clone()
     }
 
     #[test]
     fn the_argument_definitions_of_a_field_are_in_the_order_of_its_declaration() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int, ids: ID)`)"),
+            argument_definitions_of(
+                "iso(`entity Query`) iso(`entity Int`) iso(`entity ID`) iso(`field Query.a(size: Int, ids: ID)`)"
+            ),
             vec![
                 ArgumentDefinition {
                     name: "size".intern().to(),
@@ -291,19 +313,9 @@ mod tests {
             ]
             .wrap_ok()
         );
-        assert_eq!(argument_definitions_of("iso(`field Query.a`)"), Ok(vec![]));
-    }
-
-    #[test]
-    fn the_first_argument_definition_of_a_name_is_used() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int, size: ID)`)"),
-            ArgumentDefinition {
-                name: "size".intern().to(),
-                type_: "Int".intern().to(),
-            }
-            .wrap_vec()
-            .wrap_ok()
+            argument_definitions_of("iso(`entity Query`) iso(`field Query.a`)"),
+            Ok(vec![])
         );
     }
 
@@ -331,7 +343,7 @@ mod tests {
         let db = db_with(&[
             (
                 "src/a.ts",
-                "iso(`entity Query`) iso(`field Query.A { user { name }, other }`)",
+                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.name`) iso(`field Query.other`) iso(`field Query.A { user { name }, other }`)",
             ),
             (
                 "src/b.ts",
@@ -357,7 +369,9 @@ mod tests {
             "{ user { 42 } }",
             "{ user { name { first, 42 } }, other }",
         ] {
-            let sources = format!("iso(`entity Query`) iso(`field Query.A {selection_set}`)");
+            let sources = format!(
+                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.name to Query`) iso(`field Query.first`) iso(`field Query.other`) iso(`field Query.A {selection_set}`)"
+            );
             let db = db_with(&[("src/a.ts", sources.as_str())]);
             assert_eq!(
                 declaration_selection_set_of(db.reference(), key("Query", "A")),
@@ -373,7 +387,7 @@ mod tests {
 
     #[test]
     fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
-        let sources = "iso(`entity Query`) iso(`field Query.A { user(: 1), other extra }`)";
+        let sources = "iso(`entity Query`) iso(`field Query.user(n: Number)`) iso(`field Query.other`) iso(`field Query.A { user(: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
@@ -383,7 +397,7 @@ mod tests {
             )
             .wrap_err()
         );
-        let sources = "iso(`entity Query`) iso(`field Query.A { user(1), other extra }`)";
+        let sources = "iso(`entity Query`) iso(`field Query.user(n: Number)`) iso(`field Query.other`) iso(`field Query.A { user(1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
@@ -391,7 +405,7 @@ mod tests {
                 (
                     "user".intern().to(),
                     ReaderSelection {
-                        name: "user".intern().to(),
+                        name: key("Query", "user"),
                         arguments: ArgumentValue::Number("1".to_owned()).wrap_vec(),
                         selection_set: None,
                     },
@@ -399,7 +413,7 @@ mod tests {
                 (
                     "other".intern().to(),
                     ReaderSelection {
-                        name: "other".intern().to(),
+                        name: key("Query", "other"),
                         arguments: Vec::new(),
                         selection_set: None,
                     },
@@ -416,7 +430,9 @@ mod tests {
         declarations: &str,
         selection_set: &str,
     ) -> DiagnosticResult<Vec<ArgumentValue<VariableName>>> {
-        let sources = format!("{declarations} iso(`field Query.A {selection_set}`)");
+        let sources = format!(
+            "iso(`entity Query`) iso(`field Query.user(filter: Filter)`) {declarations} iso(`field Query.A {selection_set}`)"
+        );
         let db = db_with(&[("src/a.ts", sources.as_str())]);
         declaration_selection_set_of(db.reference(), key("Query", "A")).map(|selection_set| {
             selection_set
@@ -460,14 +476,16 @@ mod tests {
     }
 
     fn aliases_and_names(selection_set: &str) -> Vec<(&'static str, &'static str)> {
-        let sources = format!("iso(`field Query.A {selection_set}`)");
+        let sources = format!(
+            "iso(`entity Query`) iso(`field Query.a`) iso(`field Query.b`) iso(`field Query.c`) iso(`field Query.A {selection_set}`)"
+        );
         let db = db_with(&[("src/a.ts", sources.as_str())]);
         declaration_selection_set_of(db.reference(), key("Query", "A"))
-            .expect("the fixture's selection set parses")
+            .expect("the fixture's selection set resolves")
             .expect("the fixture's field has a selection set")
             .0
             .iter()
-            .map(|(alias, selection)| (alias.lookup(), selection.name.lookup()))
+            .map(|(alias, selection)| (alias.lookup(), selection.name.selectable.lookup()))
             .collect::<Vec<_>>()
     }
 
@@ -475,7 +493,7 @@ mod tests {
     fn selections_written_in_another_order_are_equal_reader_selection_sets() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
+            "iso(`entity Query`) iso(`field Query.a to Query`) iso(`field Query.b`) iso(`field Query.c`) iso(`field Query.d`) iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
         )]);
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
         assert_eq!(
@@ -508,14 +526,15 @@ mod tests {
 
     #[test]
     fn a_later_selection_of_an_alias_is_not_read() {
-        let sources = "iso(`field Query.A { a, a { 42 } }`)";
+        let sources =
+            "iso(`entity Query`) iso(`field Query.a`) iso(`field Query.A { a, a { 42 } }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
             ReaderSelectionSet(BTreeMap::from([(
                 "a".intern().to(),
                 ReaderSelection {
-                    name: "a".intern().to(),
+                    name: key("Query", "a"),
                     arguments: vec![],
                     selection_set: None,
                 },

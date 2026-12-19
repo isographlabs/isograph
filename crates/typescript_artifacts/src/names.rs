@@ -29,7 +29,7 @@ pub(crate) const VALUE: &str = "value";
 pub(crate) const TYPES: &str = "types";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
-/// An artifact in the folder `{Type}/fields/{name}` of a field.
+/// An artifact in the folder `{Type}/fields/{name}{parent}` of a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[expect(
     clippy::enum_variant_names,
@@ -68,30 +68,37 @@ impl EntrypointArtifact {
 }
 
 pub(crate) fn param_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__param", key.entity, key.selectable))
+    field_name(key, "param")
 }
 
 pub(crate) fn parameters_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__parameters", key.entity, key.selectable))
+    field_name(key, "parameters")
 }
 
 pub(crate) fn output_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__output_type", key.entity, key.selectable))
+    field_name(key, "output_type")
 }
 
 pub(crate) fn constructed_field_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!(
-        "{}__{}__constructed_field",
-        key.entity, key.selectable
-    ))
+    field_name(key, "constructed_field")
 }
 
 pub(crate) fn resolver_alias(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__resolver", key.entity, key.selectable))
+    field_name(key, "resolver")
+}
+
+fn field_name(key: SelectableKey, suffix: &str) -> Result<Identifier, IdentifierError> {
+    Identifier::try_from(format!(
+        "{}__{}{}__{suffix}",
+        key.entity, key.selectable, key.parent
+    ))
 }
 
 pub(crate) fn entrypoint_import_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("entrypoint_{}__{}", key.entity, key.selectable))
+    Identifier::try_from(format!(
+        "entrypoint_{}__{}{}",
+        key.entity, key.selectable, key.parent
+    ))
 }
 
 pub(crate) fn entity_alias(name: EntityName) -> Result<Identifier, IdentifierError> {
@@ -142,7 +149,8 @@ fn text_for_hash<TProfile: CompilationProfile>(
 }
 
 /// Appends `selection_set` as `{email friend:bestFriend(10 $0){name}}`:
-/// an alias only when it differs from the name, and the values of the arguments
+/// an alias only when it differs from the name, the encoded parent of the
+/// field after the name, as `after$Cursor`, and the values of the arguments
 /// only when there are any.
 fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet<PlanVariable>) {
     text.push('{');
@@ -154,11 +162,12 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
             if index > 0 {
                 text.push(' ');
             }
-            if alias.lookup() != selection.name.lookup() {
+            if alias.lookup() != selection.name.selectable.lookup() {
                 text.push_str(alias.lookup());
                 text.push(':');
             }
-            text.push_str(selection.name.lookup());
+            text.push_str(selection.name.selectable.lookup());
+            text.push_str(selection.name.parent.to_string().as_str());
             if !selection.arguments.is_empty() {
                 text.push('(');
                 push_separated(text, selection.arguments.iter(), push_argument_value_text);
@@ -248,7 +257,10 @@ pub(crate) fn entrypoint_artifact_module(
     module_in_folder(key, "entrypoints", artifact.stem())
 }
 
-/// `{Type}/{folder}/{name}/{stem}`, relative to the artifact folder.
+/// `{Type}/{folder}/{name}{parent}/{stem}`, relative to the artifact folder.
 fn module_in_folder(key: SelectableKey, folder: &str, stem: &str) -> String {
-    format!("{}/{folder}/{}/{stem}", key.entity, key.selectable)
+    format!(
+        "{}/{folder}/{}{}/{stem}",
+        key.entity, key.selectable, key.parent
+    )
 }

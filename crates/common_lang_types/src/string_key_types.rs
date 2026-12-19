@@ -16,6 +16,9 @@ string_key_newtype!(StringLiteralValue);
 string_key_newtype!(NumberLiteralText);
 string_key_newtype!(TypeParameterName);
 string_key_newtype!(VariantName);
+// The type arguments of a field's parent in the encoding of the artifact
+// names: `$Cursor` for `Option<Cursor>`.
+string_key_newtype!(CanonicalTypeArguments);
 string_key_equality!(StringLiteralValue, VariableName);
 string_key_equality!(StringLiteralValue, SelectableName);
 string_key_newtype!(DescriptionValue);

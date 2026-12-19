@@ -1,18 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, SelectionName,
+    CanonicalTypeArguments, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    SelectableName, SelectionName,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{
-    ArgumentListError, Declarations, Field, FieldName, Fields, IsoType, Scope, SelectionError,
-    TypeKind, ValidatedDeclarations, ValidatedFields, validate_declarations,
+    ArgumentListError, Declarations, Field, FieldName, Fields, IsoType, ParentKey, ParentKeyKind,
+    Scope, SelectionError, TypeKind, ValidatedDeclarations, ValidatedFields, validate_declarations,
 };
 use isograph_parser::{
-    IsoLiteralItem, Selection, SelectionSet, items_that_parsed, written_entity_declaration,
-    written_field_declaration, written_selection,
+    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
+    written_entity_declaration, written_field_declaration, written_selection,
 };
 use nonempty::NonEmpty;
 use pico_macros::memo;
@@ -20,8 +20,8 @@ use prelude::Postfix;
 
 use crate::schema::source_iso_literal_items;
 use crate::validation::{
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownSelectableError,
-    header_unsupported_syntax,
+    FieldOwner, ParentPattern, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    UnknownSelectableError, header_unsupported_syntax,
 };
 use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, field_declaration};
 
@@ -97,12 +97,22 @@ pub fn iso_fields<TProfile: CompilationProfile>(
         }
         IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => {}
     });
+    let validated = iso_declarations(db, client)
+        .validated
+        .declarations
+        .validate_fields(fields.as_slice(), invalid_names.as_slice());
+    let keys = (0..fields.len())
+        .filter_map(|index| {
+            validated
+                .fields
+                .field(index)
+                .map(|field| (field_key(field), index))
+        })
+        .collect();
     IsoFields {
         sources,
-        validated: iso_declarations(db, client)
-            .validated
-            .declarations
-            .validate_fields(fields.as_slice(), invalid_names.as_slice()),
+        validated,
+        keys,
     }
 }
 
@@ -111,6 +121,21 @@ pub struct IsoFields {
     /// The literal of each field, at the index that `iso_types` uses.
     pub sources: Vec<LiteralSource>,
     pub validated: ValidatedFields,
+    /// The index of each field without an error, by its key.
+    pub keys: BTreeMap<SelectableKey, usize>,
+}
+
+/// The literal that declares the field of `key`.
+pub(crate) fn field_source<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<LiteralSource> {
+    let fields = iso_fields(db, client);
+    fields
+        .sources
+        .get(fields.keys.get(key.reference())?.dereference())
+        .copied()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,33 +153,98 @@ pub fn field_selection_checks<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Option<SelectionChecks>> {
-    let declaration = field_declaration(
+    let declaration = field_declaration(db, client, field)
+        .as_ref()
+        .ok_or_else(|| Diagnostic::new(UnknownSelectableError(field).to_string(), None))?;
+    let validated = declared_iso_field(db, client, field)?;
+    selection_checks_of(db, client, validated, declaration.declaration.reference()).wrap_ok()
+}
+
+/// The field of `declaration`, a field declaration in any literal, validated
+/// alone against `iso_declarations`. `None` when its header does not
+/// resolve or holds syntax that Isograph does not check yet.
+fn declaration_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+) -> Option<Field> {
+    if header_unsupported_syntax(declaration).next().is_some() {
+        return None;
+    }
+    iso_declarations(db, client)
+        .validated
+        .declarations
+        .validate_fields(
+            written_field_declaration(declaration)?
+                .wrap_vec()
+                .as_slice(),
+            &[],
+        )
+        .fields
+        .field(0)
+        .cloned()
+}
+
+/// The selection checks of the selection set of `declaration`, with the
+/// field that `declaration_field` validates. `None` when that field does not
+/// exist or the declaration has no selection set.
+pub(crate) fn declaration_selection_checks<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+) -> Option<SelectionChecks> {
+    selection_checks_of(
         db,
         client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
+        declaration_field(db, client, declaration)?.reference(),
+        declaration,
     )
-    .as_ref()
-    .ok_or_else(|| Diagnostic::new(UnknownSelectableError(field).to_string(), None))?;
-    let validated = declared_iso_field(db, client, field)?;
+}
+
+/// Calls `visit` with the first selection of each alias of `selection_set`,
+/// at any depth, that `checks`, the selection checks of `selection_set`,
+/// resolve, and with its resolution.
+pub(crate) fn for_each_resolved_selection<'a>(
+    checks: &'a SelectionChecks,
+    selection_set: &'a SelectionSet,
+    visit: &mut impl FnMut(&'a Selection, &'a SelectionResolution),
+) {
+    let mut seen = BTreeSet::new();
+    items_that_parsed(selection_set.0.reference())
+        .map(|selection| selection.item.reference())
+        .filter(|selection| seen.insert(selection_alias(selection)))
+        .for_each(|selection| {
+            let Some(Ok(resolution)) = checks.0.get(selection_alias(selection).reference()) else {
+                return;
+            };
+            visit(selection, resolution);
+            if let (Some(nested), Some(Ok(nested_checks))) = (
+                selection.selection_set.as_ref(),
+                resolution.selection_set.as_ref(),
+            ) {
+                for_each_resolved_selection(nested_checks, nested.item.reference(), visit);
+            }
+        });
+}
+
+fn selection_checks_of<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: &Field,
+    declaration: &SelectableDeclaration,
+) -> Option<SelectionChecks> {
     let check = SelectionCheckContext {
         declarations: iso_declarations(db, client)
             .validated
             .declarations
             .reference(),
         fields: iso_fields(db, client).validated.fields.reference(),
-        scope: validated.scope(),
+        scope: field.scope(),
     };
     declaration
-        .declaration
         .selection_set
         .as_ref()
-        .map(|selection_set| {
-            check.selection_checks(validated.parent(), selection_set.item.reference())
-        })
-        .wrap_ok()
+        .map(|selection_set| check.selection_checks(field.parent(), selection_set.item.reference()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -188,25 +278,16 @@ pub fn declared_iso_field<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<&Field> {
-    let declaration = field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    )
-    .as_ref()
-    .ok_or_else(|| Diagnostic::new(UnknownSelectableError(field).to_string(), None))?;
-    iso_field(
-        db,
-        client,
-        LiteralSource {
-            path: declaration.path,
-            literal_start: declaration.literal_start,
-        },
-    )
-    .ok_or_else(|| Diagnostic::new(InvalidFieldError(field).to_string(), None))
+    let fields = iso_fields(db, client);
+    let index = fields
+        .keys
+        .get(field.reference())
+        .ok_or_else(|| Diagnostic::new(UnknownSelectableError(field).to_string(), None))?;
+    fields
+        .validated
+        .fields
+        .field(index.dereference())
+        .ok_or_else(|| Diagnostic::new(InvalidFieldError(field).to_string(), None))
 }
 
 /// The field of the declaration in `source`. `None` when the declaration
@@ -224,13 +305,67 @@ pub fn iso_field<TProfile: CompilationProfile>(
     fields.validated.fields.field(index)
 }
 
-/// The key of `field`: the name that its parent is written with, and its
-/// name.
+/// The key of `field`, from `Field::parent_key`.
 pub fn field_key(field: &Field) -> SelectableKey {
+    let (entity, parent) = match field.parent_key().kind() {
+        ParentKeyKind::EveryType => (FieldOwner::EveryType, ParentPattern::General),
+        ParentKeyKind::General(name) => (
+            FieldOwner::Entity(name.intern().to()),
+            ParentPattern::General,
+        ),
+        ParentKeyKind::Specific(specific) => (
+            FieldOwner::Entity(specific.name.intern().to()),
+            ParentPattern::Specific(canonical_type_arguments(specific.arguments)),
+        ),
+    };
     SelectableKey {
-        entity: written_name(field.parent()),
+        entity,
         selectable: field.name().0.as_str().intern().to::<SelectableName>(),
+        parent,
     }
+}
+
+/// Each of `arguments` as `$` and its name, then its own arguments, where a
+/// parent type parameter is named `$` and its position: `$Cursor` for
+/// `Option<Cursor>` and `$$0$$0` for `Result<T, T>`.
+fn canonical_type_arguments(arguments: &[ParentKey]) -> CanonicalTypeArguments {
+    arguments
+        .iter()
+        .fold(String::new(), push_canonical_type)
+        .intern()
+        .to()
+}
+
+fn push_canonical_type(mut text: String, type_: &ParentKey) -> String {
+    text.push('$');
+    let arguments = match type_ {
+        ParentKey::String => {
+            text.push_str("String");
+            [].as_slice()
+        }
+        ParentKey::Number => {
+            text.push_str("Number");
+            [].as_slice()
+        }
+        ParentKey::Boolean => {
+            text.push_str("Boolean");
+            [].as_slice()
+        }
+        ParentKey::Array(item) => {
+            text.push_str("Array");
+            std::slice::from_ref(item.as_ref())
+        }
+        ParentKey::Entity(entity) => {
+            text.push_str(entity.name.0.as_str());
+            entity.arguments.as_slice()
+        }
+        ParentKey::Position(position) => {
+            text.push('$');
+            text.push_str(position.to_string().as_str());
+            [].as_slice()
+        }
+    };
+    arguments.iter().fold(text, push_canonical_type)
 }
 
 /// The name that `type_` is written with, without its type arguments.

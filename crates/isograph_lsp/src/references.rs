@@ -50,7 +50,13 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     cursor: LiteralSpan,
 ) -> Option<EntityOrSelectable> {
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())?.ok()
+    entity_or_selectable_of_node(
+        db,
+        client,
+        literal_id,
+        resolve_offset(parsed, cursor.0)?.reference(),
+    )?
+    .ok()
 }
 
 fn references_to<TProfile: CompilationProfile>(

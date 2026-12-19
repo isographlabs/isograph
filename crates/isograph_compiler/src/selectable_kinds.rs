@@ -1,16 +1,13 @@
-use common_lang_types::EntityName;
 use iso_types::Scope;
-use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, SelectionSet, items_that_parsed,
-    written_field_declaration,
-};
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration, written_field_declaration};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::iso_types::{declaration_selection_checks, for_each_resolved_selection};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, iso_declarations, parsed_iso_literal,
-    selectable_kind, written_name,
+    ClientId, CompilationProfile, IsographDb, SelectableKind, entrypoint_key, iso_declarations,
+    parsed_iso_literal, selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -40,24 +37,24 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
     match item {
         IsoLiteralItem::Entity(_) => {}
         IsoLiteralItem::Entrypoint(declaration) => {
-            if let Ok(kind) = selectable_kind(
-                db,
-                client,
-                declaration.parent_type.item.name.item.0,
-                declaration.name.item.0,
-            ) {
+            if let Ok(kind) = selectable_kind(db, client, entrypoint_key(declaration)) {
                 push(kind.clone().with_span(declaration.name.location));
             }
         }
         IsoLiteralItem::Selectable(declaration) => {
             push(declared_kind(db, client, declaration).with_span(declaration.name.location));
-            if let Some(selection_set) = declaration.selection_set.as_ref() {
-                selection_set_kinds(
-                    db,
-                    client,
-                    declaration.parent_type.item.name.item.0,
+            if let (Some(selection_set), Some(checks)) = (
+                declaration.selection_set.as_ref(),
+                declaration_selection_checks(db, client, declaration),
+            ) {
+                for_each_resolved_selection(
+                    checks.reference(),
                     selection_set.item.reference(),
-                    push,
+                    &mut |selection, resolution| {
+                        if let Ok(kind) = selectable_kind(db, client, resolution.field) {
+                            push(kind.clone().with_span(selection.name.location));
+                        }
+                    },
                 );
             }
         }
@@ -84,37 +81,6 @@ fn declared_kind<TProfile: CompilationProfile>(
                 .ok()
         })
         .map_or(SelectableKind::UnresolvedTo, SelectableKind::To)
-}
-
-fn selection_set_kinds<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-    selection_set: &SelectionSet,
-    push: &mut impl FnMut(WithSpan<SelectableKind>),
-) {
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        let selection = selection.item.reference();
-        let Ok(kind) = selectable_kind(
-            db,
-            client,
-            parent,
-            selection.name.item.0.unchecked_conversion(),
-        ) else {
-            return;
-        };
-        push(kind.clone().with_span(selection.name.location));
-        if let (SelectableKind::To(target), Some(nested)) = (kind, selection.selection_set.as_ref())
-        {
-            selection_set_kinds(
-                db,
-                client,
-                written_name(target),
-                nested.item.reference(),
-                push,
-            );
-        }
-    });
 }
 
 #[cfg(test)]

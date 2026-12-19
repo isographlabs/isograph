@@ -63,17 +63,17 @@ pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, Entity, EntityKeyword, EntityMember, LiteralContextOf, MemberName,
     NamedType, Selectable, SelectableKind, declared_entity_names, declared_field_keys,
-    entity_definitions, entity_keyword, entity_literal_context, entity_named, entrypoint_keys,
-    member_definitions, named_type, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selection_set_target,
+    entity_definitions, entity_keyword, entity_literal_context, entity_named, entrypoint_key,
+    entrypoint_keys, member_definitions, named_type, selectable_definitions, selectable_kind,
+    selectable_named, selectables_for_entity,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
-    selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
+    selectable_for_selection_path, selectable_target,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    DuplicateResponseName, IsoSyntax, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    UnknownEntityError, UnknownSelectableError, ValidationError,
-    iso_literal_validation_errors_in_file,
+    DuplicateResponseName, FieldOwner, IsoSyntax, ParentPattern, SelectableKey,
+    SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
+    UnresolvedSelectionError, ValidationError, iso_literal_validation_errors_in_file,
 };

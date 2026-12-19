@@ -278,9 +278,10 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, FileMembership, IncludeFile, IsoSyntax, IsographDb, SelectableKey,
-        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
-        ValidationError, iso_literal_validation_errors_in_file, iso_type_errors_in_file,
+        ClientId, FieldOwner, FileMembership, IncludeFile, IsoSyntax, IsographDb, ParentPattern,
+        SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+        iso_type_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -308,8 +309,9 @@ mod validation_tests {
 
     fn key(entity_name: &str, selectable: &str) -> SelectableKey {
         SelectableKey {
-            entity: entity(entity_name),
+            entity: FieldOwner::Entity(entity(entity_name)),
             selectable: selectable.intern().to::<SelectableName>(),
+            parent: ParentPattern::General,
         }
     }
 
@@ -619,11 +621,6 @@ mod validation_tests {
     #[test]
     fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
         for (literal, syntax, text) in [
-            (
-                "iso(`field Owner<Int>.x`)",
-                IsoSyntax::ParentTypeArguments,
-                "<Int>",
-            ),
             (
                 "iso(`field<T> Owner.x`)",
                 IsoSyntax::FieldTypeParameters,

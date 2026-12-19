@@ -1,15 +1,16 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
-    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, Selection,
-    SelectionSet, TypeAnnotation, items_that_parsed,
+    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration,
+    TypeAnnotation, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
+use crate::iso_types::{declaration_selection_checks, for_each_resolved_selection};
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
-    WithLiteralSpan, named_type, parsed_iso_literals_in_file, selectable_named, selectable_target,
+    WithLiteralSpan, entrypoint_key, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,11 +65,8 @@ fn entrypoint_references(
 ) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
     [
         entity_reference(declaration.parent_type.item.name),
-        ReferenceTarget::Selectable(SelectableKey {
-            entity: declaration.parent_type.item.name.item.0,
-            selectable: declaration.name.item.0,
-        })
-        .with_span(declaration.name.location),
+        ReferenceTarget::Selectable(entrypoint_key(declaration))
+            .with_span(declaration.name.location),
     ]
     .into_iter()
 }
@@ -77,9 +75,8 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// In `field E.x(v: T<A>) to U { .. }`, returns `E`, `T`, `A`, `U`, and
-/// then the references in the selections. The selections are walked only
-/// when `E` resolves.
+/// In `field E<A>.x(v: T<B>) to U { .. }`, returns `E`, `A`, `T`, `B`, `U`,
+/// and then the field of each selection that resolves, at any depth.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -94,18 +91,23 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .target_type
         .iter()
         .flat_map(|target| type_references(target.item.reference()));
-    let selections = declaration
-        .selection_set
-        .iter()
-        .filter_map(move |selection_set| {
-            let named = named_type(db, client, declaration.parent_type.item.name.item.0)
-                .as_ref()
-                .ok()?;
-            selection_set_references(db, client, named.name(), selection_set.item.reference())
-                .wrap_some()
-        })
-        .flatten();
-    std::iter::once(entity_reference(declaration.parent_type.item.name))
+    let mut selections = Vec::new();
+    if let (Some(selection_set), Some(checks)) = (
+        declaration.selection_set.as_ref(),
+        declaration_selection_checks(db, client, declaration),
+    ) {
+        for_each_resolved_selection(
+            checks.reference(),
+            selection_set.item.reference(),
+            &mut |selection, resolution| {
+                selections.push(
+                    ReferenceTarget::Selectable(resolution.field)
+                        .with_span(selection.name.location),
+                )
+            },
+        );
+    }
+    type_references(declaration.parent_type.item.reference())
         .chain(variables)
         .chain(target)
         .chain(selections)
@@ -127,64 +129,6 @@ fn type_references(annotation: &TypeAnnotation) -> ReferenceIter<'_> {
         .boxed()
 }
 
-fn selection_set_references<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-    selection_set: &'a SelectionSet,
-) -> ReferenceIter<'a> {
-    items_that_parsed(selection_set.0.reference())
-        .flat_map(move |selection| {
-            selection_references(db, client, parent, selection.item.reference())
-        })
-        .boxed()
-}
-
-/// Returns `P.f` at the name of `selection`, and then the references in its
-/// selection set when the entity of that selection set resolves.
-fn selection_references<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    parent: EntityName,
-    selection: &'a Selection,
-) -> ReferenceIter<'a> {
-    let key = SelectableKey {
-        entity: parent,
-        selectable: selection.name.item.0.unchecked_conversion(),
-    };
-    let nested = selection
-        .selection_set
-        .iter()
-        .filter_map(move |nested| {
-            selection_set_references(
-                db,
-                client,
-                nested_selection_set_entity(db, client, key)?,
-                nested.item.reference(),
-            )
-            .wrap_some()
-        })
-        .flatten();
-    std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))
-        .chain(nested)
-        .boxed()
-}
-
-fn nested_selection_set_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> Option<EntityName> {
-    let selectable = selectable_named(db, client, key.entity, key.selectable)
-        .as_ref()
-        .ok()?;
-    let target = selectable_target(selectable).ok()?;
-    named_type(db, client, target)
-        .as_ref()
-        .ok()
-        .map(|named| named.name())
-}
-
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
@@ -193,11 +137,12 @@ mod tests {
     use span::{Span, WithSpanPostfix};
 
     use super::{ReferenceTarget, references_in_file};
-    use crate::test_profile::{CLIENT, TestProfile, db_with};
-    use crate::{FileSpan, IsographDb, SelectableKey};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, key};
+    use crate::{FileSpan, IsographDb};
 
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
+    const SCALARS: &str = "iso(`field Pet.id`) iso(`field Pet.fullName`) iso(`field Pet.a`)";
 
     fn path(s: &str) -> RelativePathToSourceFile {
         s.intern().to()
@@ -208,10 +153,7 @@ mod tests {
     }
 
     fn selectable(entity: &str, name: &str) -> ReferenceTarget {
-        ReferenceTarget::Selectable(SelectableKey {
-            entity: entity.intern().to(),
-            selectable: name.intern().to(),
-        })
+        ReferenceTarget::Selectable(key(entity, name))
     }
 
     /// Returns each reference in `src/x.ts`, whose text is `contents`, and the
@@ -286,7 +228,7 @@ mod tests {
     #[test]
     fn spans_are_file_absolute_in_each_literal() {
         let contents = "iso(`entity Pet`)\niso(`field Pet.x { id }`)";
-        let db = db_with(&[("src/x.ts", contents)]);
+        let db = db_with(&[("src/scalars.ts", SCALARS), ("src/x.ts", contents)]);
         let start_of = |needle: &str| {
             contents
                 .find(needle)
@@ -307,25 +249,32 @@ mod tests {
     }
 
     #[test]
-    fn selections_resolve_top_down_through_pointers() {
+    fn each_selection_that_resolves_references_its_field_at_any_depth() {
         let contents = "iso(`field Pet.x { owner { n: fullName, bogus } }`)";
         assert_eq!(
-            references_beside(&[("src/Pet.ts", PET), ("src/owner.ts", OWNER)], contents),
+            references_beside(
+                &[
+                    ("src/Pet.ts", PET),
+                    ("src/owner.ts", OWNER),
+                    ("src/scalars.ts", SCALARS)
+                ],
+                contents
+            ),
             vec![
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "owner"), "owner"),
                 named(selectable("Pet", "fullName"), "fullName"),
-                named(selectable("Pet", "bogus"), "bogus"),
             ]
         );
     }
 
     #[test]
-    fn a_failed_lookup_stops_its_branch_and_not_its_siblings() {
+    fn a_selection_that_does_not_resolve_stops_its_branch_and_not_its_siblings() {
         let contents = "iso(`field Pet.x { plain { a }, lost { b }, missing { c }, id }`) \
                         iso(`field Gone.y { z }`)";
         let files = [
             ("src/Pet.ts", PET),
+            ("src/scalars.ts", SCALARS),
             ("src/plain.ts", "iso(`field Pet.plain { id }`)"),
             ("src/lost.ts", "iso(`field Pet.lost to Gone { id }`)"),
         ];
@@ -334,8 +283,6 @@ mod tests {
             vec![
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "plain"), "plain"),
-                named(selectable("Pet", "lost"), "lost"),
-                named(selectable("Pet", "missing"), "missing"),
                 named(selectable("Pet", "id"), "id"),
                 named(entity("Gone"), "Gone"),
             ]
@@ -346,7 +293,14 @@ mod tests {
     fn a_duplicated_parent_entity_does_not_stop_the_selection_walk() {
         let contents = "iso(`field Pet.x { id }`)";
         assert_eq!(
-            references_beside(&[("src/Pet.ts", PET), ("src/Pet2.ts", PET)], contents),
+            references_beside(
+                &[
+                    ("src/Pet.ts", PET),
+                    ("src/Pet2.ts", PET),
+                    ("src/scalars.ts", SCALARS)
+                ],
+                contents
+            ),
             vec![
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "id"), "id"),
@@ -358,7 +312,10 @@ mod tests {
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         let contents = "iso(`field Pet.x { a, ) }`)";
         assert_eq!(
-            references_beside(&[("src/Pet.ts", PET)], contents),
+            references_beside(
+                &[("src/Pet.ts", PET), ("src/scalars.ts", SCALARS)],
+                contents
+            ),
             vec![
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "a"), "a"),

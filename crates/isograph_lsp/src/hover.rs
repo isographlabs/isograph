@@ -22,7 +22,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<lsp_types::Hover> {
     let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let value = hover_markdown(db, client, node)?;
+    let value = hover_markdown(db, client, literal_id, node)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -41,9 +41,10 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    literal_id: LiteralId,
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
-    match entity_or_selectable_of_node(db, client, node.reference()) {
+    match entity_or_selectable_of_node(db, client, literal_id, node.reference()) {
         Some(lookup) => lookup
             .ok()
             .and_then(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
@@ -552,8 +553,11 @@ mod tests {
         isograph_compiler::selectable_named(
             &db,
             ClientId(1),
-            "Pet".intern().to(),
-            "owner".intern().to(),
+            isograph_compiler::SelectableKey {
+                entity: isograph_compiler::FieldOwner::Entity("Pet".intern().to()),
+                selectable: "owner".intern().to(),
+                parent: isograph_compiler::ParentPattern::General,
+            },
         )
         .clone()
         .expect("the fixture declares Pet.owner")

@@ -13,7 +13,7 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
 ) -> Vec<DefinitionLocation> {
     resolved_position_at_lsp_position(db, client, path, position)
         .and_then(|(literal_id, node, _)| {
-            entity_or_selectable_of_node(db, client, node.reference())?
+            entity_or_selectable_of_node(db, client, literal_id, node.reference())?
                 .ok()
                 .map(|item| item.definitions(db, client, literal_id))
         })
@@ -27,8 +27,9 @@ mod tests {
     };
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
-        entity_named, selectable_named, selectable_target,
+        ClientId, DefinitionLocation, FieldOwner, FileMembership, FileSpan, IncludeFile,
+        IsographDb, ParentPattern, SelectableKey, entity_named, selectable_named,
+        selectable_target,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -61,8 +62,12 @@ mod tests {
         s.intern().to()
     }
 
-    fn selectable(s: &str) -> SelectableName {
-        s.intern().to()
+    fn key(entity_name: &str, selectable: &str) -> SelectableKey {
+        SelectableKey {
+            entity: FieldOwner::Entity(entity(entity_name)),
+            selectable: selectable.intern().to::<SelectableName>(),
+            parent: ParentPattern::General,
+        }
     }
 
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -140,6 +145,26 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_leads_to_the_field_whose_parent_its_record_matches() {
+        let cursor = "iso(`field Option<Cursor>.after`)";
+        let range = "iso(`field Option<Range>.after`)";
+        let selecting = "iso(`field Root.Page { range { after } }`)";
+        let db = db_with(&[
+            (
+                "src/types.ts",
+                "iso(`entity Root`) iso(`struct Cursor(String)`) iso(`struct Range { from: Number }`) iso(`field Root.range to Option<Range>`)",
+            ),
+            ("src/cursor.ts", cursor),
+            ("src/range.ts", range),
+            ("src/x.ts", selecting),
+        ]);
+        assert_eq!(
+            definition(&db, "src/x.ts", position_of(selecting, "after")),
+            located("src/range.ts", range, "after").wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_nested_selection_selects_on_the_target_of_its_parent() {
         let selecting = "iso(`field Pet.x { owner { fullName } }`)";
         let db = db_with(&[
@@ -168,7 +193,7 @@ mod tests {
 
     fn owner_target(contents: &str) -> Option<EntityName> {
         let db = db_with(&[("src/Pet.ts", PET), ("src/owner.ts", contents)]);
-        selectable_named(&db, client(), entity("Pet"), selectable("owner"))
+        selectable_named(&db, client(), key("Pet", "owner"))
             .clone_err()
             .expect("the fixture declares Pet.owner once")
             .target_entity()
@@ -185,12 +210,15 @@ mod tests {
 
     #[test]
     fn the_description_of_a_declaration_is_the_selectables() {
-        let db = db_with(&[(
-            "src/owner.ts",
-            "iso(`field Pet.owner \"The owner\" { id }`)",
-        )]);
+        let db = db_with(&[
+            ("src/Pet.ts", PET),
+            (
+                "src/owner.ts",
+                "iso(`field Pet.owner \"The owner\" { id }`)",
+            ),
+        ]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("owner"))
+            selectable_named(&db, client(), key("Pet", "owner"))
                 .clone_err()
                 .map(|owner| owner.description),
             "The owner"
@@ -217,7 +245,7 @@ mod tests {
             hover_text(&db, "src/x.ts", position_of(selecting, "plain")),
             "field **Pet.plain**".to_owned().wrap_some()
         );
-        let plain_selectable = selectable_named(&db, client(), entity("Pet"), selectable("plain"))
+        let plain_selectable = selectable_named(&db, client(), key("Pet", "plain"))
             .clone_err()
             .expect("the fixture declares Pet.plain once");
         assert_eq!(
@@ -273,9 +301,13 @@ mod tests {
 
     #[test]
     fn a_duplicated_field_resolves_to_its_first_definition() {
-        let db = db_with(&[("src/b.ts", FULL_NAME), ("src/a.ts", FULL_NAME)]);
+        let db = db_with(&[
+            ("src/Pet.ts", PET),
+            ("src/b.ts", FULL_NAME),
+            ("src/a.ts", FULL_NAME),
+        ]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), key("Pet", "fullName"))
                 .clone_err()
                 .map(|selectable| selectable.definition),
             located("src/a.ts", FULL_NAME, "fullName").wrap_ok()
@@ -290,7 +322,7 @@ mod tests {
             error("Entity `Pet` is not defined.").wrap_err()
         );
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("x")).clone_err(),
+            selectable_named(&db, client(), key("Pet", "x")).clone_err(),
             error("Field `Pet.x` is not defined.").wrap_err()
         );
     }
@@ -328,9 +360,9 @@ mod tests {
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         let broken = "iso(`field Pet.fullName { ) }`)";
-        let db = db_with(&[("src/fullName.ts", broken)]);
+        let db = db_with(&[("src/Pet.ts", PET), ("src/fullName.ts", broken)]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), key("Pet", "fullName"))
                 .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", broken, "fullName").wrap_ok()
@@ -339,7 +371,10 @@ mod tests {
 
     #[test]
     fn a_clients_buffer_counts_for_that_client_only() {
-        let mut db = db_with(&[("src/fullName.ts", "iso(`field Pet.other { id }`)")]);
+        let mut db = db_with(&[
+            ("src/Pet.ts", PET),
+            ("src/fullName.ts", "iso(`field Pet.other { id }`)"),
+        ]);
         db.set_editor_buffer(
             client(),
             path("src/fullName.ts"),
@@ -347,13 +382,13 @@ mod tests {
             FULL_NAME.to_owned(),
         );
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), key("Pet", "fullName"))
                 .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", FULL_NAME, "fullName").wrap_ok()
         );
         assert_eq!(
-            selectable_named(&db, ClientId(2), entity("Pet"), selectable("fullName")).clone_err(),
+            selectable_named(&db, ClientId(2), key("Pet", "fullName")).clone_err(),
             error("Field `Pet.fullName` is not defined.").wrap_err()
         );
     }

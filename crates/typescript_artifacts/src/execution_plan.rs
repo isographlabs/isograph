@@ -1,4 +1,4 @@
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
@@ -26,17 +26,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    entrypoint: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(execution_plan_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(execution_plan_module(db, client, entrypoint)?)
 }
 
 /// The module `<E>/entrypoints/<f>/execution_plan.ts` default-exports a
@@ -50,8 +45,7 @@ pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let plan = entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)
-        .clone_err()?;
+    let plan = entrypoint_execution_plan(db, client, entrypoint).clone_err()?;
     let path = ArtifactPath::try_from(entrypoint_artifact_path(
         entrypoint,
         EntrypointArtifact::ExecutionPlan,

@@ -2,7 +2,7 @@ use common_lang_types::{DiagnosticResult, EntityName};
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
-    LiteralSpan, MemberName, NamedType, ReferenceTarget, Selectable, SelectableKey,
+    LiteralSource, LiteralSpan, MemberName, NamedType, ReferenceTarget, Selectable, SelectableKey,
     entity_definitions, member_definitions, named_type, selectable_definitions,
     selectable_for_selectable_name_path, selectable_for_selection_path,
 };
@@ -15,7 +15,7 @@ use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
 use crate::hover::file_span_of_literal_span;
-use crate::markdown::LiteralId;
+use crate::markdown::{LiteralId, document_iso_literal};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EntityOrSelectable {
@@ -34,17 +34,19 @@ pub(crate) enum EntityOrSelectable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Declared<'a> {
     Entity(&'a Entity),
-    Selectable(&'a Selectable),
+    /// A field without an error, and its key.
+    Selectable((&'a Selectable, SelectableKey)),
 }
 
 impl EntityOrSelectable {
-    /// `None` for an item that no literal declares by name.
+    /// `None` for an item that no literal declares by name, and for a field
+    /// whose declaration has an error.
     pub(crate) fn declared(&self) -> Option<Declared<'_>> {
         match self {
             EntityOrSelectable::Entity(entity) => Declared::Entity(entity).wrap_some(),
-            EntityOrSelectable::Selectable(selectable) => {
-                Declared::Selectable(selectable).wrap_some()
-            }
+            EntityOrSelectable::Selectable(selectable) => selectable
+                .key
+                .map(|key| Declared::Selectable((selectable, key))),
             EntityOrSelectable::BuiltIn(_)
             | EntityOrSelectable::TypeParameter(_)
             | EntityOrSelectable::Member(_) => None,
@@ -64,14 +66,15 @@ impl EntityOrSelectable {
                 .iter()
                 .flat_map(|definitions| definitions.iter().map(|entity| entity.definition))
                 .collect(),
-            EntityOrSelectable::Selectable(selectable) => {
-                selectable_definitions(db, client, selectable.parent_entity, selectable.name)
+            EntityOrSelectable::Selectable(selectable) => match selectable.key {
+                Some(key) => selectable_definitions(db, client, key)
                     .iter()
                     .flat_map(|definitions| {
                         definitions.iter().map(|selectable| selectable.definition)
                     })
-                    .collect()
-            }
+                    .collect(),
+                None => selectable.definition.wrap_vec(),
+            },
             EntityOrSelectable::BuiltIn(_) => Vec::new(),
             EntityOrSelectable::Member(member) => {
                 member_definitions(db, client, member.dereference()).clone()
@@ -93,24 +96,23 @@ impl Declared<'_> {
     pub(crate) fn definition(&self) -> DefinitionLocation {
         match self {
             Declared::Entity(entity) => entity.definition,
-            Declared::Selectable(selectable) => selectable.definition,
+            Declared::Selectable((selectable, _)) => selectable.definition,
         }
     }
 
     pub(crate) fn reference_target(&self) -> ReferenceTarget {
         match self {
             Declared::Entity(entity) => ReferenceTarget::Entity(entity.name),
-            Declared::Selectable(selectable) => ReferenceTarget::Selectable(SelectableKey {
-                entity: selectable.parent_entity,
-                selectable: selectable.name,
-            }),
+            Declared::Selectable((_, key)) => ReferenceTarget::Selectable(key.dereference()),
         }
     }
 }
 
+/// `node` is a node of the literal of `literal_id`.
 pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    literal_id: LiteralId,
     node: &IsographResolutionNode<'_>,
 ) -> Option<DiagnosticResult<EntityOrSelectable>> {
     match node {
@@ -129,9 +131,19 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             }
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
-            selectable_for_selectable_name_path(db, client, selectable_name_path)
-                .map(EntityOrSelectable::Selectable)
-                .wrap_some()
+            selectable_for_selectable_name_path(
+                db,
+                client,
+                LiteralSource {
+                    path: literal_id.path,
+                    literal_start: document_iso_literal(db, literal_id)
+                        .as_ref()?
+                        .iso_literal_start_index,
+                },
+                selectable_name_path,
+            )
+            .map(EntityOrSelectable::Selectable)
+            .wrap_some()
         }
         IsographResolutionNode::SelectionNameWrapper(selection_name_path) => {
             selectable_for_selection_path(db, client, selection_name_path.parent.reference())
@@ -286,7 +298,10 @@ fn type_parameter_lists<'a>(
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{DefinitionLocation, Entity, FileSpan, Selectable, SelectableKind};
+    use isograph_compiler::{
+        DefinitionLocation, Entity, FieldOwner, FileSpan, ParentPattern, Selectable, SelectableKey,
+        SelectableKind,
+    };
     use prelude::Postfix;
     use span::Span;
 
@@ -313,13 +328,19 @@ mod tests {
             description: None,
             definition: selectable_definition,
             kind: SelectableKind::Opaque,
+            key: None,
+        };
+        let key = SelectableKey {
+            entity: FieldOwner::Entity("Pet".intern().to()),
+            selectable: "owner".intern().to(),
+            parent: ParentPattern::General,
         };
         assert_eq!(
             Declared::Entity(entity.reference()).definition(),
             entity_definition
         );
         assert_eq!(
-            Declared::Selectable(selectable.reference()).definition(),
+            Declared::Selectable((selectable.reference(), key)).definition(),
             selectable_definition
         );
     }

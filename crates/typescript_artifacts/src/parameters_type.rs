@@ -3,7 +3,7 @@ use crate::imports::{AliasOrigin, ModuleImports};
 use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
 use crate::names::{FieldArtifact, artifact_path, parameters_type_name};
 use crate::{TypeScriptLiteralContext, printed};
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use iso_types::Field;
 use iso_types_typescript::{TypeScriptTuple, typescript_parameters};
 use isograph_compiler::{
@@ -18,13 +18,11 @@ use prelude::Postfix;
 pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let field = SelectableKey { entity, selectable };
     let declared = declared_iso_field(db, client, field)?;
     if declared.parameters().is_empty() {
         return None.wrap_ok();

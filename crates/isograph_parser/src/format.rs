@@ -1,6 +1,8 @@
+use intern::Lookup;
+use prelude::Postfix;
 use span::WithOptionalSpan;
 
-use crate::IsographSemanticToken;
+use crate::{IsographSemanticToken, SelectableDeclaration, TypeAnnotation, TypeParameterList};
 
 pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticToken>]) -> String {
     let formatted = tokens.iter().fold(
@@ -119,6 +121,57 @@ impl Formatted {
             previous,
             open_groups,
         }
+    }
+}
+
+/// The header of `declaration` up to its name, in the spacing that the
+/// formatter writes: `field<T> Page<T>.contains`. A slot that did not parse is
+/// left out.
+pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
+    let mut header = "field".to_owned();
+    if let Some(parameters) = declaration.parent_type_parameters.as_ref() {
+        push_type_parameters(&mut header, parameters.item.reference());
+    }
+    header.push(' ');
+    push_type(&mut header, declaration.parent_type.item.reference());
+    header.push('.');
+    header.push_str(declaration.name.item.0.lookup());
+    header
+}
+
+fn push_type_parameters(header: &mut String, parameters: &TypeParameterList) {
+    header.push('<');
+    parameters
+        .slots
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .enumerate()
+        .for_each(|(index, parameter)| {
+            if index > 0 {
+                header.push_str(", ");
+            }
+            header.push_str(parameter.item.item.0.lookup());
+        });
+    header.push('>');
+}
+
+fn push_type(header: &mut String, annotation: &TypeAnnotation) {
+    header.push_str(annotation.name.item.0.lookup());
+    if let Some(arguments) = annotation.arguments.as_ref() {
+        header.push('<');
+        arguments
+            .item
+            .slots
+            .iter()
+            .filter_map(|slot| slot.item.as_ref().ok())
+            .enumerate()
+            .for_each(|(index, argument)| {
+                if index > 0 {
+                    header.push_str(", ");
+                }
+                push_type(header, argument.item.item.reference());
+            });
+        header.push('>');
     }
 }
 

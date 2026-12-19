@@ -1,10 +1,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
-    SelectionName, VariableName,
-};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectionName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use intern::string_key::Intern;
 use iso_types_typescript::TypeScriptMemberKey;
@@ -21,7 +18,7 @@ use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress,
 };
-use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
+use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, InvalidFieldError, IsographDb, SelectableDeclarationDirectiveSet,
@@ -102,17 +99,16 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// Returns the plan of `entrypoint entity.selectable`. The last value of the
+/// Returns the plan of the entrypoint of `entrypoint`. The last value of the
 /// plan is the value of the entrypoint's field.
 #[memo]
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    entrypoint: SelectableKey,
 ) -> Result<ExecutionPlan, PlanError> {
     let mut step_order = IndexMap::new();
-    let arguments = entrypoint_arguments(db, client, entity, selectable)
+    let arguments = entrypoint_arguments(db, client, entrypoint)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     insert_selection(
@@ -121,7 +117,7 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
         &mut step_order,
         &mut Vec::new(),
         StepKey {
-            field: SelectableKey { entity, selectable },
+            field: entrypoint,
             arguments: arguments.as_slice(),
         },
         None,
@@ -130,16 +126,16 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     steps(db, step_order, positions.reference()).wrap_ok()
 }
 
-/// Returns the arguments with which the plan of `entrypoint entity.selectable`
-/// calls the entrypoint's field: the entrypoint's own arguments, in order.
+/// Returns the arguments with which the plan of the entrypoint of
+/// `entrypoint` calls the entrypoint's field: the entrypoint's own
+/// arguments, in order.
 #[memo]
 pub fn entrypoint_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    entrypoint: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>> {
-    field_argument_definitions(db, client, entity, selectable)
+    field_argument_definitions(db, client, entrypoint)
         .clone_err()?
         .iter()
         .enumerate()
@@ -148,30 +144,29 @@ pub fn entrypoint_arguments<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// Returns the declaration selection set of `field entity.selectable` with
-/// every variable, at any depth, replaced by the item of `arguments` at the
-/// position of the variable's definition. `Err` when the selection set
-/// uses a variable that the field does not declare.
+/// Returns the declaration selection set of `field` with every variable, at
+/// any depth, replaced by the item of `arguments` at the position of the
+/// variable's definition. `Err` when the selection set uses a variable that
+/// the field does not declare.
 #[memo]
 pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
     arguments: Vec<ArgumentValue<PlanVariable>>,
 ) -> Result<Option<ReaderSelectionSet<PlanVariable>>, PlanError> {
-    let definitions = field_argument_definitions(db, client, entity, selectable)
+    let definitions = field_argument_definitions(db, client, field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     let composition = Composition {
-        field: SelectableKey { entity, selectable },
+        field,
         received: definitions
             .iter()
             .zip(arguments.iter())
             .map(|(definition, value)| (definition.name, value))
             .collect(),
     };
-    selectable_reader_selection_set(db, client, entity, selectable)
+    selectable_reader_selection_set(db, client, field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?
         .as_ref()
@@ -302,29 +297,17 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         return ().wrap_ok();
     }
     let field = key.field;
-    let declared = declared_field(db, client, field.entity, field.selectable)
+    let declared = declared_field(db, client, field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?
         .dereference();
-    let declaration_selection_set = composed_selection_set(
-        db,
-        client,
-        field.entity,
-        field.selectable,
-        key.arguments.to_vec(),
-    )
-    .clone_err()?
-    .as_ref();
+    let declaration_selection_set =
+        composed_selection_set(db, client, field, key.arguments.to_vec())
+            .clone_err()?
+            .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
         entered.push(field);
-        insert_selection_set(
-            db,
-            client,
-            step_order,
-            entered,
-            field.entity,
-            declaration_selection_set,
-        )?;
+        insert_selection_set(db, client, step_order, entered, declaration_selection_set)?;
         entered.pop();
     }
     step_order.insert(
@@ -338,30 +321,20 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     ().wrap_ok()
 }
 
-/// Returns the target and directive set of `field entity.selectable`. `Err`
-/// when the field is not defined, when it is declared with `to` and its
-/// declaration has an error, or when the directive list is not a directive
-/// set.
+/// Returns the target and directive set of `field`. `Err` when the field is
+/// not defined, when it is declared with `to` and its declaration has an
+/// error, or when the directive list is not a directive set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<DeclaredField> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
-    let target = match selectable_kind(db, client, entity, selectable).clone_err()? {
+    let target = match selectable_kind(db, client, field).clone_err()? {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
         SelectableKind::To(target) => DeclaredFieldTarget::To(written_name(target)),
         SelectableKind::UnresolvedTo => {
-            return Diagnostic::new(
-                InvalidFieldError(SelectableKey { entity, selectable }).to_string(),
-                None,
-            )
-            .wrap_err();
+            return Diagnostic::new(InvalidFieldError(field).to_string(), None).wrap_err();
         }
     };
     let directive_set = field_directive_set(db, client, field)
@@ -374,23 +347,19 @@ pub fn declared_field<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Inserts each selection of `selection_set`, a selection set on `entity`, into
-/// `step_order` in order. A selection of a field that `entered` holds is
-/// `Err`, because that field needs its own value on the same record.
+/// Inserts each selection of `selection_set` into `step_order` in order. A
+/// selection of a field that `entered` holds is `Err`, because that field
+/// needs its own value on the same record.
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
-    entity: EntityName,
     selection_set: &'db ReaderSelectionSet<PlanVariable>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, selection)| {
-        let key = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
-        let declared = field_argument_definitions(db, client, key.entity, key.selectable)
+        let key = selection.name;
+        let declared = field_argument_definitions(db, client, key)
             .clone_err()
             .map_err(InvalidDeclarationError::Lookup)?
             .len();
@@ -468,7 +437,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                 data: field
                     .declaration_selection_set
                     .map(|declaration_selection_set| {
-                        positions.plan_selection_set(key.field.entity, declaration_selection_set)
+                        positions.plan_selection_set(declaration_selection_set)
                     }),
                 target: step_target(db, field.selected),
             })
@@ -533,7 +502,6 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 client,
                 &mut step_order,
                 &mut entered,
-                key.entity,
                 nested_selection_set,
             )
         })?;
@@ -542,9 +510,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         steps: steps(db, step_order, positions.reference()),
         selection_sets: nested_selection_sets
             .iter()
-            .map(|nested_selection_set| {
-                positions.plan_selection_set(key.entity, nested_selection_set)
-            })
+            .map(|nested_selection_set| positions.plan_selection_set(nested_selection_set))
             .collect(),
     }
     .wrap_ok()
@@ -605,9 +571,7 @@ fn walk_plans<TProfile: CompilationProfile>(
     }
     entrypoint_keys(db, client)
         .iter()
-        .map(|entrypoint| {
-            entrypoint_execution_plan(db, client, entrypoint.entity, entrypoint.selectable)
-        })
+        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.dereference()))
         .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {
@@ -671,19 +635,16 @@ struct WrappedVariable {
 pub fn growing_argument_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Result<(), WithAddress<GrowingArgumentError>> {
+) -> Result<(), Box<WithAddress<GrowingArgumentError>>> {
     let selections = declared_field_keys(db, client)
         .iter()
         .map(|field| {
             let mut selections = Vec::new();
             if let Ok(Some(selection_set)) =
-                selectable_reader_selection_set(db, client, field.entity, field.selectable)
+                selectable_reader_selection_set(db, client, field.dereference())
             {
                 push_field_selections(
-                    db,
-                    client,
                     field.dereference(),
-                    field.entity,
                     &mut Vec::new(),
                     selection_set,
                     &mut selections,
@@ -714,6 +675,7 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
                 },
                 PlanErrorAddress::Argument(wrapped.address.clone()),
             )
+            .boxed()
             .wrap_some()
         });
     match growing {
@@ -722,24 +684,18 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
     }
 }
 
-/// Pushes one item for each selection of `selection_set`, a selection set on
-/// `entity` in the declaration of `field`, at any depth. `parents` holds the
-/// alias of each selection that holds `selection_set`, outermost first.
-fn push_field_selections<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
+/// Pushes one item for each selection of `selection_set`, a selection set in
+/// the declaration of `field`, at any depth. `parents` holds the alias of
+/// each selection that holds `selection_set`, outermost first.
+fn push_field_selections(
     field: SelectableKey,
-    entity: EntityName,
     parents: &mut Vec<SelectionName>,
     selection_set: &ReaderSelectionSet<VariableName>,
     selections: &mut Vec<FieldSelection>,
 ) {
     selection_set.0.iter().for_each(|(alias, selection)| {
         selections.push(FieldSelection {
-            selected: SelectableKey {
-                entity,
-                selectable: selection.name,
-            },
+            selected: selection.name,
             wrapped_variable: wrapped_variable(selection.arguments.as_slice()).map(
                 |(position, at)| WrappedVariable {
                     variable: at.variable,
@@ -755,19 +711,9 @@ fn push_field_selections<TProfile: CompilationProfile>(
                 },
             ),
         });
-        if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(target) = selection_set_target(db, client, entity, selection.name)
-        {
+        if let Some(nested) = selection.selection_set.as_ref() {
             parents.push(alias.dereference());
-            push_field_selections(
-                db,
-                client,
-                field,
-                written_name(target),
-                parents,
-                nested,
-                selections,
-            );
+            push_field_selections(field, parents, nested, selections);
             parents.pop();
         }
     });
@@ -997,10 +943,9 @@ impl<'db> ValuePositions<'db> {
     }
 
     /// Converts `selection_set` to value indices. `selection_set` must be a
-    /// selection set on `entity` that the plan was built from.
+    /// selection set that the plan was built from.
     fn plan_selection_set(
         &self,
-        entity: EntityName,
         selection_set: &'db ReaderSelectionSet<PlanVariable>,
     ) -> PlanSelectionSet {
         PlanSelectionSet(
@@ -1009,10 +954,7 @@ impl<'db> ValuePositions<'db> {
                 .iter()
                 .map(|(alias, selection)| {
                     let key = StepKey {
-                        field: SelectableKey {
-                            entity,
-                            selectable: selection.name,
-                        },
+                        field: selection.name,
                         arguments: selection.arguments.as_slice(),
                     };
                     let value_index = match self.0[key.reference()].reference() {
@@ -1030,7 +972,7 @@ impl<'db> ValuePositions<'db> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, SelectableName, SelectionName};
+    use common_lang_types::SelectionName;
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -1045,7 +987,7 @@ mod tests {
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         ValueStep,
     };
-    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
+    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, key};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -1078,18 +1020,11 @@ mod tests {
         db
     }
 
-    fn key(entity: &str, selectable: &str) -> SelectableKey {
-        SelectableKey {
-            entity: entity.intern().to::<EntityName>(),
-            selectable: selectable.intern().to::<SelectableName>(),
-        }
-    }
-
     fn plan_of(
         db: &IsographDb<TestProfile>,
         entrypoint: SelectableKey,
     ) -> Result<ExecutionPlan, String> {
-        entrypoint_execution_plan(db, CLIENT, entrypoint.entity, entrypoint.selectable)
+        entrypoint_execution_plan(db, CLIENT, entrypoint)
             .clone()
             .map_err(|error| error.to_string())
     }
@@ -1097,7 +1032,7 @@ mod tests {
     fn page_plan_error(sources: &str) -> PlanError {
         let db = page_db(sources);
         let page = key("Query", "Page");
-        entrypoint_execution_plan(db.reference(), CLIENT, page.entity, page.selectable)
+        entrypoint_execution_plan(db.reference(), CLIENT, page)
             .clone()
             .expect_err("the fixture's plan fails")
     }
@@ -1400,7 +1335,7 @@ mod tests {
         )]);
         let page = key("Query", "Page");
         assert_eq!(
-            declared_field(db.reference(), CLIENT, page.entity, page.selectable)
+            declared_field(db.reference(), CLIENT, page)
                 .clone_err()
                 .copied(),
             DeclaredField {
@@ -1483,7 +1418,7 @@ mod tests {
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
     ) -> &ReaderSelectionSet<PlanVariable> {
-        composed_selection_set(db, CLIENT, field.entity, field.selectable, Vec::new())
+        composed_selection_set(db, CLIENT, field, Vec::new())
             .clone_err()
             .expect("the fixture defines the field once")
             .as_ref()
@@ -1503,7 +1438,7 @@ mod tests {
                 "User",
                 &[declaration_selection_set_of(
                     db.reference(),
-                    key("Query", "Reader"),
+                    key("User", "Reader"),
                 )],
             ),
         )
@@ -1521,7 +1456,7 @@ mod tests {
     fn the_selection_sets_under_one_field_are_sorted_when_the_walk_meets_them_in_another_order() {
         assert_eq!(
             selection_sets_under_best_friend(
-                "iso(`field Query.Reader { A: bestFriend { name }, Card }`)"
+                "iso(`field User.Reader { A: bestFriend { name }, Card }`)"
             ),
             vec![
                 selections(vec![select("email", 0)]),
@@ -1536,7 +1471,7 @@ mod tests {
             "src/a.ts",
             [
                 USER_WITH_CARD_AND_BEST_FRIEND,
-                "iso(`field Query.First { name, email }`) iso(`field Query.Second { email }`)",
+                "iso(`field User.First { name, email }`) iso(`field User.Second { email }`)",
             ]
             .join(" ")
             .as_str(),
@@ -1548,8 +1483,8 @@ mod tests {
                 db.reference(),
                 "User",
                 &[
-                    declaration_selection_set_of(db.reference(), key("Query", "Second")),
-                    declaration_selection_set_of(db.reference(), key("Query", "First")),
+                    declaration_selection_set_of(db.reference(), key("User", "Second")),
+                    declaration_selection_set_of(db.reference(), key("User", "First")),
                 ],
             ),
         )
@@ -1774,22 +1709,22 @@ mod tests {
     }
 
     #[test]
-    fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
+    fn a_selection_of_a_field_whose_header_did_not_parse_is_an_error_of_the_selecting_field() {
+        let sources = "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)";
         assert_eq!(
-            page_plan(
-                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
-            ),
-            message("An argument definition of `Query.user` did not parse.").wrap_err()
+            page_plan(sources),
+            message(
+                "A selection in the selection set of `Query.Page` does not resolve to a field."
+            )
+            .wrap_err()
         );
         assert!(matches!(
-            page_plan_error(
-                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
-            ),
+            page_plan_error(sources),
             PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
         ));
     }
 
-    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree(1) } }`) iso(`entrypoint Query.Page`)";
+    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`entity Path`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree(1) } }`) iso(`entrypoint Query.Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -1898,12 +1833,7 @@ mod tests {
             message("Field `Query.nope` is not defined.").wrap_err()
         );
         assert!(matches!(
-            entrypoint_execution_plan(
-                db.reference(),
-                CLIENT,
-                key("Query", "nope").entity,
-                key("Query", "nope").selectable
-            ),
+            entrypoint_execution_plan(db.reference(), CLIENT, key("Query", "nope")),
             Err(PlanError::InvalidDeclaration(
                 InvalidDeclarationError::Lookup(_)
             ))

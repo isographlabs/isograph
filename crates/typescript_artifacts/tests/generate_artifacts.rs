@@ -711,14 +711,16 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
 }
 
 #[test]
-fn a_field_whose_parent_has_no_entity_literal_is_an_error() {
-    let db = project(&[(
+fn a_field_whose_parent_has_no_entity_literal_has_no_artifacts() {
+    let artifacts = generated(&[(
         HOME_PAGE,
         "export const a = iso(`field Query.a`)(() => null);",
     )]);
-    assert_eq!(
-        error_message(db.reference()),
-        "The declaration of field `Query.a` has an error."
+    assert!(
+        artifacts
+            .iter()
+            .all(|(path, _)| !path.as_str().starts_with("Query/")),
+        "{artifacts:?}"
     );
 }
 
@@ -811,7 +813,7 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "Field `Query.nope` is not defined."
+        "A selection in the selection set of `Query.Page` does not resolve to a field."
     );
 }
 
@@ -908,5 +910,66 @@ fn a_parameter_type_and_a_record_type_with_type_arguments_convert_with_their_arg
     assert!(
         iso.contains("IdentityWithInputTo<Root__pages__param,ReadonlyArray<Cursor>>"),
         "{iso}"
+    );
+}
+
+const OPTION_FIELDS: &str = "
+    iso(`struct Cursor(String)`);
+    iso(`struct Range { from: Number, to: Number }`);
+    iso(`struct Page<T> { items: Array<T> }`);
+    export const Root = iso(`entity Root`)<null>();
+    export const afterCursor = iso(`field Option<Cursor>.after`)(() => null);
+    export const afterRange = iso(`field Option<Range>.after`)(() => null);
+    export const page = iso(`field Root.page to Page<Number>`)(() => null);
+    export const sum = iso(`field Page<Number>.sum`)(() => null);
+    export const Home = iso(`field Root.Home { page { sum } }`)(() => null);
+    iso(`entrypoint Root.Home`);
+";
+
+#[test]
+fn a_field_on_a_specific_parent_has_the_encoded_arguments_in_its_folder_and_names() {
+    let artifacts = generated(&[(HOME_PAGE, OPTION_FIELDS)]);
+    for (folder, name) in [
+        ("Option/fields/after$Cursor", "Option__after$Cursor__param"),
+        ("Option/fields/after$Range", "Option__after$Range__param"),
+        ("Page/fields/sum$Number", "Page__sum$Number__param"),
+    ] {
+        let param = without_whitespace(text_at(
+            artifacts.as_slice(),
+            format!("{folder}/param_type.ts").as_str(),
+        ));
+        assert!(
+            param.contains(format!("exporttype{name}=").as_str()),
+            "{param}"
+        );
+    }
+}
+
+#[test]
+fn the_overload_of_a_field_is_keyed_by_its_header_with_the_parents_type_arguments() {
+    let artifacts = generated(&[(HOME_PAGE, OPTION_FIELDS)]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    for header in [
+        "fieldOption<Cursor>.after",
+        "fieldOption<Range>.after",
+        "fieldPage<Number>.sum",
+    ] {
+        assert!(
+            iso.contains(format!("MatchesWhitespaceAndString<'{header}',T>").as_str()),
+            "{iso}"
+        );
+    }
+}
+
+#[test]
+fn a_selection_reads_the_field_whose_parent_its_record_matches() {
+    let artifacts = generated(&[(HOME_PAGE, OPTION_FIELDS)]);
+    let home = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Root/fields/Home/param_type.ts",
+    ));
+    assert!(
+        home.contains("importtype{Page__sum$Number__output_type}from'../../../Page/fields/sum$Number/output_type';"),
+        "{home}"
     );
 }

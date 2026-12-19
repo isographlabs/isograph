@@ -8,7 +8,7 @@ use thiserror::Error;
 use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
-use crate::validation::SelectableKey;
+use crate::validation::{FieldOwner, ParentPattern, SelectableKey};
 use crate::{ArtifactPath, ClientId, FileMembership, IsographDb};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -107,9 +107,12 @@ pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     db
 }
 
+/// The key of the field `selectable` on the entity `entity` applied to
+/// distinct type parameters, or on `entity` alone.
 pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
     SelectableKey {
-        entity: entity.intern().to::<EntityName>(),
+        entity: FieldOwner::Entity(entity.intern().to::<EntityName>()),
         selectable: selectable.intern().to::<SelectableName>(),
+        parent: ParentPattern::General,
     }
 }

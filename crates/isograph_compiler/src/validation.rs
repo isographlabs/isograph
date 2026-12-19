@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
+    CanonicalTypeArguments, DeserializationError, EntityName, RelativePathToSourceFile,
+    SelectableName, SelectionName,
 };
 use intern::Lookup;
 use isograph_parser::{
@@ -71,11 +72,13 @@ pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("A selection in the selection set of `{0}` does not resolve to a field.")]
+pub struct UnresolvedSelectionError(pub SelectableKey);
+
 /// The iso syntax that the parser reads and the compiler does not check yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "type arguments of a field's parent")]
-    ParentTypeArguments,
     #[strum(to_string = "the type parameters of a field")]
     FieldTypeParameters,
     #[strum(to_string = "the type arguments of a selection")]
@@ -84,11 +87,36 @@ pub enum IsoSyntax {
     EntrypointTypeArguments,
 }
 
+/// Names one field declaration. Two declarations with one name on one
+/// entity have parents that cannot match one record type, so their
+/// canonical parents differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-#[display("{entity}.{selectable}")]
+#[display("{entity}.{selectable}{parent}")]
 pub struct SelectableKey {
-    pub entity: EntityName,
+    pub entity: FieldOwner,
     pub selectable: SelectableName,
+    pub parent: ParentPattern,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+pub enum FieldOwner {
+    #[display("{_0}")]
+    Entity(EntityName),
+    /// `field<T> T.describe`
+    #[display("$any")]
+    EveryType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+pub enum ParentPattern {
+    /// `User`, `Page<T>`, `T`: the entity applied to distinct parent type
+    /// parameters, or a parent type parameter alone.
+    #[display("")]
+    General,
+    /// `Option<Cursor>`, `Result<T, T>`: the encoded arguments, `$Cursor`
+    /// and `$$0$$0`.
+    #[display("{_0}")]
+    Specific(CanonicalTypeArguments),
 }
 
 #[memo]
@@ -166,20 +194,13 @@ fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
 pub(crate) fn header_unsupported_syntax(
     declaration: &SelectableDeclaration,
 ) -> impl Iterator<Item = WithSpan<IsoSyntax>> + '_ {
-    let type_parameters = [
+    [
         declaration.parent_type_parameters.as_ref(),
         declaration.type_parameters.as_ref(),
     ]
     .into_iter()
     .flatten()
-    .map(|parameters| IsoSyntax::FieldTypeParameters.with_span(parameters.location));
-    let parent = declaration
-        .parent_type
-        .item
-        .arguments
-        .as_ref()
-        .map(|arguments| IsoSyntax::ParentTypeArguments.with_span(arguments.location));
-    type_parameters.chain(parent)
+    .map(|parameters| IsoSyntax::FieldTypeParameters.with_span(parameters.location))
 }
 
 fn entrypoint_syntax_errors(
@@ -261,10 +282,11 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
             .wrap_some(),
         Some(_) => {
             let key = SelectableKey {
-                entity,
+                entity: FieldOwner::Entity(entity),
                 selectable: declaration.name.item.0,
+                parent: ParentPattern::General,
             };
-            match selectable_definitions(db, client, key.entity, key.selectable) {
+            match selectable_definitions(db, client, key) {
                 None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
                     .with_span(declaration.name.location)
                     .wrap_some(),
