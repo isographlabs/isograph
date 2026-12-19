@@ -450,3 +450,8 @@ These are the held options of #1203.
 8. `true` and `false` as entity names are untested.
 9. Whether the `F32` limit compares the parsed value or the written magnitude is undecided. Under the parsed value, a literal slightly above `f32::MAX` that rounds down to it is accepted.
 10. A variable fits a type only when the types are equal.
+
+Integration questions, not part of #1203:
+
+- The presidents demo declares `entity Int` and `entity String` with host self types, and `field String.uppercase`. Under this design `String` is built in, so `entity String` is a redeclared built-in, and `Int` does not exist. Whether a project may declare fields on a built-in type (`field String.uppercase`) is not decided.
+- What `` iso(`struct Cursor(String)`) `` and `` iso(`enum Size { Compact, Full }`) `` evaluate to in the host is not decided, and neither is how host code builds a value such as `{ kind: 'Cursor', value: 'abc' }` to pass as an entrypoint argument.
