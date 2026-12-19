@@ -1,8 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use indexmap::IndexMap;
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
+
+use crate::iso_type::TypeKind;
 use crate::{
-    Declarations, EntityName, IsoType, RecordKey, TypeError, TypeParameterName, VariableName,
-    VariantName, WrittenValueType,
+    Declarations, EntityName, IsoType, Payload, RecordKey, Shape, TypeError, TypeParameterName,
+    TypeProblem, VariableName, VariantName, WrittenType, WrittenValueType,
 };
 
 /// A value as an iso literal writes it.
@@ -105,10 +109,340 @@ pub struct Scope {
 
 impl Declarations {
     /// An error for each part of `value` that does not fit `expected`.
-    #[expect(unused_variables, reason = "the body is unimplemented")]
     pub fn check_value(&self, scope: &Scope, value: &Value, expected: &IsoType) -> Vec<ValueError> {
-        unimplemented!()
+        let mut check = ValueCheck {
+            declarations: self,
+            scope,
+            path: Vec::new(),
+            errors: Vec::new(),
+        };
+        check.value(value, expected);
+        check.errors
     }
+}
+
+/// The errors of a value so far, and the path from the checked value to
+/// the part being checked.
+struct ValueCheck<'a> {
+    declarations: &'a Declarations,
+    scope: &'a Scope,
+    path: Vec<ValueStep>,
+    errors: Vec<ValueError>,
+}
+
+impl<'a> ValueCheck<'a> {
+    fn error(&mut self, problem: ValueProblem) {
+        self.errors.push(ValueError {
+            path: self.path.clone(),
+            problem,
+        });
+    }
+
+    fn at(&mut self, step: ValueStep, value: &Value, expected: &IsoType) {
+        self.path.push(step);
+        self.value(value, expected);
+        self.path.pop();
+    }
+
+    fn value(&mut self, value: &Value, expected: &IsoType) {
+        match value {
+            Value::Variable(name) => match self.scope.variables.get(name) {
+                None => self.error(ValueProblem::UnknownVariable(name.clone())),
+                Some(variable_type) if variable_type == expected => {}
+                Some(variable_type) => {
+                    self.error(ValueProblem::VariableMismatch(VariableMismatch {
+                        variable_type: variable_type.clone(),
+                        expected: expected.clone(),
+                    }))
+                }
+            },
+            Value::String(_) => self.literal(TypeKind::String, expected, None),
+            Value::Boolean(_) => self.literal(TypeKind::Boolean, expected, None),
+            Value::Integer(literal) => {
+                self.literal(TypeKind::Number, expected, integer_problem(literal))
+            }
+            Value::Float(literal) => {
+                self.literal(TypeKind::Number, expected, float_problem(literal))
+            }
+            Value::List(list) => self.list(list, expected),
+            Value::Entity(entity) => self.entity(entity, expected),
+            Value::Variant(variant) => self.variant(variant, expected),
+        }
+    }
+
+    /// Checks a literal of type `found`, which has `problem` when it fits.
+    fn literal(&mut self, found: TypeKind, expected: &IsoType, problem: Option<ValueProblem>) {
+        let found = IsoType(found);
+        if found != *expected {
+            self.error(ValueProblem::LiteralMismatch(LiteralMismatch {
+                found,
+                expected: expected.clone(),
+            }));
+        } else if let Some(problem) = problem {
+            self.error(problem);
+        }
+    }
+
+    /// The type of a list or a constructed value that writes `written`, when
+    /// it is `expected`. A value that leaves its type arguments out has the
+    /// expected type's arguments when its name is the expected type's name.
+    fn written_type(&mut self, written: &WrittenValueType, expected: &IsoType) -> Option<IsoType> {
+        let Some(arguments) = written.arguments.reference() else {
+            return self.name_of(written.name.reference(), expected);
+        };
+        let written = WrittenType {
+            name: written.name.clone(),
+            arguments: arguments.iter().cloned().collect(),
+        };
+        match self
+            .declarations
+            .resolve_type(self.scope, written.reference())
+        {
+            Err(errors) => {
+                let path = self.path.clone();
+                self.errors
+                    .extend(errors.into_iter().map(|error| ValueError {
+                        path: path.clone(),
+                        problem: ValueProblem::Type(error),
+                    }));
+                None
+            }
+            Ok(found) if found == *expected => found.wrap_some(),
+            Ok(found) => {
+                self.error(ValueProblem::LiteralMismatch(LiteralMismatch {
+                    found,
+                    expected: expected.clone(),
+                }));
+                None
+            }
+        }
+    }
+
+    /// `expected`, when `name` is its name, or the error of a value whose
+    /// type is named `name` and whose type arguments are left out.
+    fn name_of(&mut self, name: &EntityName, expected: &IsoType) -> Option<IsoType> {
+        if name.0 == type_name(expected) {
+            return expected.clone().wrap_some();
+        }
+        let in_scope = self
+            .scope
+            .type_parameters
+            .contains(TypeParameterName(name.0.clone()).reference());
+        let problem = if in_scope || self.declarations.names_a_type(name) {
+            ValueProblem::NameMismatch(NameMismatch {
+                found: name.clone(),
+                expected: expected.clone(),
+            })
+        } else {
+            ValueProblem::Type(TypeError {
+                path: Vec::new(),
+                problem: TypeProblem::UnknownName(name.clone()),
+            })
+        };
+        self.error(problem);
+        None
+    }
+
+    /// The entity that `type_` names with the substitution of its type
+    /// arguments, or the error of a constructed value of `type_`, which
+    /// writes `written`.
+    fn entity_shape(
+        &mut self,
+        written: &WrittenValueType,
+        type_: &IsoType,
+    ) -> Option<(&'a Shape, BTreeMap<TypeParameterName, IsoType>)> {
+        let declarations = self.declarations;
+        match type_.kind() {
+            TypeKind::Entity(entity) => match declarations.entity(entity.name.reference()) {
+                Some(declared) => (
+                    declared.shape.reference(),
+                    declared
+                        .type_parameters
+                        .iter()
+                        .cloned()
+                        .zip(entity.arguments.iter().cloned())
+                        .collect(),
+                )
+                    .wrap_some(),
+                None => {
+                    self.error(ValueProblem::Type(TypeError {
+                        path: Vec::new(),
+                        problem: TypeProblem::UnknownName(entity.name.clone()),
+                    }));
+                    None
+                }
+            },
+            TypeKind::Array(_) => {
+                self.error(ValueProblem::ConstructorShape(
+                    ConstructorShapeMismatch::List(written.clone()),
+                ));
+                None
+            }
+            TypeKind::String | TypeKind::Number | TypeKind::Boolean | TypeKind::Parameter(_) => {
+                self.error(ValueProblem::ConstructorShape(
+                    ConstructorShapeMismatch::Unconstructed(written.clone()),
+                ));
+                None
+            }
+        }
+    }
+
+    fn list(&mut self, list: &ListValue, expected: &IsoType) {
+        let Some(written) = list.type_.reference() else {
+            return self.error(ValueProblem::ListWithoutType);
+        };
+        let Some(type_) = self.written_type(written, expected) else {
+            return;
+        };
+        let TypeKind::Array(item_type) = type_.kind() else {
+            if let Some((shape, _)) = self.entity_shape(written, type_.reference()) {
+                self.error(ValueProblem::ConstructorShape(shape_mismatch(
+                    written, shape,
+                )));
+            }
+            return;
+        };
+        for (index, item) in list.items.iter().enumerate() {
+            self.at(ValueStep::Item(index), item, item_type);
+        }
+    }
+
+    fn entity(&mut self, value: &EntityValue, expected: &IsoType) {
+        let Some(type_) = self.written_type(value.entity.reference(), expected) else {
+            return;
+        };
+        let Some((shape, substitution)) =
+            self.entity_shape(value.entity.reference(), type_.reference())
+        else {
+            return;
+        };
+        match (shape, value.payload.reference()) {
+            (
+                Shape::Payload(Payload::Wrapper(payload_type)),
+                ConstructorPayload::Wrapped(payload),
+            ) => {
+                let payload_type = payload_type.substitute(substitution.reference());
+                self.at(ValueStep::Payload, payload, payload_type.reference());
+            }
+            (Shape::Payload(Payload::Record(keys)), ConstructorPayload::Record(entries)) => {
+                self.record(entries.as_slice(), keys, substitution.reference());
+            }
+            (shape, _) => {
+                let mismatch = shape_mismatch(value.entity.reference(), shape);
+                self.error(ValueProblem::ConstructorShape(mismatch));
+            }
+        }
+    }
+
+    fn record(
+        &mut self,
+        entries: &[ValueEntry],
+        keys: &IndexMap<RecordKey, IsoType>,
+        substitution: &BTreeMap<TypeParameterName, IsoType>,
+    ) {
+        let mut written = BTreeSet::new();
+        for entry in entries {
+            if let Err(DuplicateKey(key)) =
+                insert_into_set_if_unique(&mut written, entry.key.reference())
+            {
+                self.error(ValueProblem::DuplicateKey(key.clone()));
+                continue;
+            }
+            match keys.get(entry.key.reference()) {
+                Some(key_type) => self.at(
+                    ValueStep::Key(entry.key.clone()),
+                    entry.value.reference(),
+                    key_type.substitute(substitution).reference(),
+                ),
+                None => self.error(ValueProblem::UnknownKey(entry.key.clone())),
+            }
+        }
+        for key in keys.keys().filter(|key| !written.contains(key)) {
+            self.error(ValueProblem::MissingKey(key.clone()));
+        }
+    }
+
+    fn variant(&mut self, value: &VariantValue, expected: &IsoType) {
+        let written = value.variant.entity.reference();
+        let Some(type_) = self.written_type(written, expected) else {
+            return;
+        };
+        let Some((shape, substitution)) = self.entity_shape(written, type_.reference()) else {
+            return;
+        };
+        let variants = match shape {
+            Shape::Enum(variants) => variants,
+            Shape::Opaque => {
+                return self.error(ValueProblem::ConstructorShape(
+                    ConstructorShapeMismatch::Opaque(written.clone()),
+                ));
+            }
+            Shape::Payload(_) => {
+                return self.error(ValueProblem::UnknownVariant(value.variant.clone()));
+            }
+        };
+        match (
+            variants.get(value.variant.variant.reference()),
+            value.payload.reference(),
+        ) {
+            (None, _) => self.error(ValueProblem::UnknownVariant(value.variant.clone())),
+            (Some(None), None) => {}
+            (Some(None), Some(_)) => self.error(ValueProblem::ConstructorShape(
+                ConstructorShapeMismatch::Unit(value.variant.clone()),
+            )),
+            (Some(Some(_)), None) => self.error(ValueProblem::ConstructorShape(
+                ConstructorShapeMismatch::Wrapper(Constructor::Variant(value.variant.clone())),
+            )),
+            (Some(Some(payload_type)), Some(payload)) => {
+                let payload_type = payload_type.substitute(substitution.reference());
+                self.at(ValueStep::Payload, payload, payload_type.reference());
+            }
+        }
+    }
+}
+
+/// The error of a constructed value that writes `written` and whose
+/// payload is not the form that `shape` takes.
+fn shape_mismatch(written: &WrittenValueType, shape: &Shape) -> ConstructorShapeMismatch {
+    match shape {
+        Shape::Opaque => ConstructorShapeMismatch::Opaque(written.clone()),
+        Shape::Payload(Payload::Wrapper(_)) => {
+            ConstructorShapeMismatch::Wrapper(Constructor::Entity(written.clone()))
+        }
+        Shape::Payload(Payload::Record(_)) => ConstructorShapeMismatch::Record(written.clone()),
+        Shape::Enum(_) => ConstructorShapeMismatch::Enum(written.clone()),
+    }
+}
+
+/// The name of `type_` without its type arguments: `Option` for
+/// `Option<Number>`, `T` for the type parameter `T`.
+fn type_name(type_: &IsoType) -> &str {
+    match type_.kind() {
+        TypeKind::String => "String",
+        TypeKind::Number => "Number",
+        TypeKind::Boolean => "Boolean",
+        TypeKind::Array(_) => "Array",
+        TypeKind::Entity(entity) => entity.name.0.as_str(),
+        TypeKind::Parameter(parameter) => parameter.0.as_str(),
+    }
+}
+
+/// The problem of an integer literal against `Number`: an integer that
+/// differs from the nearest `Number`.
+fn integer_problem(literal: &IntegerLiteral) -> Option<ValueProblem> {
+    let number = literal.0.parse::<f64>().unwrap_or(f64::NAN);
+    (format!("{:.0}", number.abs()) != literal.0.trim_start_matches('-'))
+        .to_option()
+        .map(|()| ValueProblem::InexactInteger)
+}
+
+/// The problem of a float literal against `Number`: a literal that rounds
+/// to no finite `Number`.
+fn float_problem(literal: &FloatLiteral) -> Option<ValueProblem> {
+    let number = literal.0.parse::<f64>().unwrap_or(f64::NAN);
+    (!number.is_finite())
+        .to_option()
+        .map(|()| ValueProblem::NotFinite)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -154,7 +488,7 @@ pub enum ValueProblem {
     ListWithoutType,
     #[error("This integer has no exact value as a `Number`.")]
     InexactInteger,
-    #[error("This number is beyond the finite values of a `Number`.")]
+    #[error("This number has no finite value as a `Number`.")]
     NotFinite,
 }
 

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use prelude::Postfix;
 
 use crate::written::type_arguments_text;
@@ -14,6 +16,40 @@ pub struct IsoType(pub(crate) TypeKind);
 impl IsoType {
     pub fn kind(&self) -> &TypeKind {
         self.0.reference()
+    }
+
+    pub(crate) fn entity(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
+        IsoType(TypeKind::Entity(EntityType { name, arguments }))
+    }
+
+    pub(crate) fn parameter(name: TypeParameterName) -> IsoType {
+        IsoType(TypeKind::Parameter(name))
+    }
+
+    /// `self` with each type parameter that `substitution` holds replaced
+    /// by its type.
+    pub(crate) fn substitute(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, IsoType>,
+    ) -> IsoType {
+        match self.kind() {
+            TypeKind::String | TypeKind::Number | TypeKind::Boolean => self.clone(),
+            TypeKind::Array(item) => {
+                IsoType(TypeKind::Array(item.substitute(substitution).boxed()))
+            }
+            TypeKind::Entity(entity) => IsoType::entity(
+                entity.name.clone(),
+                entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute(substitution))
+                    .collect(),
+            ),
+            TypeKind::Parameter(name) => substitution
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| self.clone()),
+        }
     }
 }
 
