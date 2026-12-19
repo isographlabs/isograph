@@ -296,6 +296,8 @@ field<T> Option<T>.orElse(fallback: T)
 field Option<Cursor>.after                            // only on Option<Cursor>
 field<T> T.id                                         // on every type
 field<T> Array<T>.length
+field<T> Option<Array<T>>.flatten                     // only on an Option of an Array
+field<T> Result<T, T>.either                          // only on a Result whose two type arguments are equal
 field String.uppercase
 field Size.label
 field Root.Nothing()                                  // compiles: empty parameters
@@ -317,8 +319,6 @@ field<T> Page<T>.contains(item: U)                    // No type is named `U`.
 field<Cursor> Page<Cursor>.count                      // The type parameter `Cursor` has the name of a type, so the name would refer to two types.
 field<T, T> Result<T, T>.both                         // This declaration declares the type parameter `T` more than once.
 field<T> Page<I32>.sum(x: T)                          // new error: the type parameter `T` does not appear in the parent `Page<I32>`
-field<T> Option<Array<T>>.flat                        // new error: a type argument of a field's parent is a type parameter or contains none
-field<T> Result<T, T>.same                            // new error: a type parameter appears in the parent more than once
 
 field<T> Page<T>.count
 field Page<I32>.count                                 // Field `Page.count` is defined more than once.
