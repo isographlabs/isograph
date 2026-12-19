@@ -1,12 +1,16 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use nonempty::NonEmpty;
 use prelude::Postfix;
 
-use crate::declarations::counted;
+use crate::declarations::{
+    Declared, all_ok, both, counted, distinct, names_a_type, no_problems, repeated, resolve_written,
+};
+use crate::iso_type::TypeKind;
 use crate::{
     Declarations, EntityName, FieldDeclaration, FieldName, IsoType, Scope, Selection, TypeError,
-    TypeParameterName, Value, ValueError, VariableName,
+    TypeParameterName, Value, ValueError, VariableName, WrittenType,
 };
 
 /// The fields whose declarations have no error, in which every type
@@ -54,28 +58,330 @@ impl Declarations {
     /// valid and the later one has `Overlap`. `invalid_names` are the names
     /// of the field declarations that did not convert, which a selection
     /// treats as fields with an error.
-    #[expect(
-        unused_variables,
-        reason = "a later commit of the stack writes the body"
-    )]
     pub fn validate_fields(
         &self,
         fields: &[FieldDeclaration],
         invalid_names: &[FieldName],
     ) -> ValidatedFields {
-        todo!()
+        let lookup = self.lookup();
+        let mut errors = Vec::new();
+        let validated = fields
+            .iter()
+            .enumerate()
+            .filter_map(|(index, field)| {
+                validate_field(lookup.reference(), field)
+                    .map(|field| (index, field))
+                    .map_err(|problems| {
+                        errors.extend(problems.into_iter().map(|problem| FieldError {
+                            field: index,
+                            problem,
+                        }))
+                    })
+                    .ok()
+            })
+            .collect::<Vec<_>>();
+        let mut accepted = without_overlaps(validated, &mut errors)
+            .into_iter()
+            .collect::<BTreeMap<_, _>>();
+        errors.sort_by_key(|error| error.field);
+        let by_name = accepted.iter().fold(
+            BTreeMap::<FieldName, Vec<usize>>::new(),
+            |mut by_name, (index, field)| {
+                by_name
+                    .entry(field.name.clone())
+                    .or_default()
+                    .push(index.dereference());
+                by_name
+            },
+        );
+        let invalid = fields
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !accepted.contains_key(index))
+            .map(|(_, field)| field.name.clone())
+            .chain(invalid_names.iter().cloned())
+            .collect();
+        let all = (0..fields.len())
+            .map(|index| accepted.remove(index.reference()))
+            .collect();
+        ValidatedFields {
+            fields: Fields {
+                all,
+                by_name,
+                invalid,
+            },
+            errors,
+        }
+    }
+}
+
+/// The field that `field` declares, or each problem of it.
+fn validate_field(
+    lookup: &impl Fn(&EntityName) -> Option<Declared>,
+    field: &FieldDeclaration,
+) -> Result<Field, NonEmpty<FieldProblem>> {
+    let parent_scope = field
+        .parent_type_parameters
+        .iter()
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let scope = parent_scope
+        .iter()
+        .chain(field.type_parameters.iter())
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let type_problem = |position: FieldTypePosition| {
+        move |errors: NonEmpty<TypeError>| {
+            errors.map(|error| {
+                FieldProblem::Type(
+                    FieldTypeError {
+                        position: position.clone(),
+                        error,
+                    }
+                    .boxed(),
+                )
+            })
+        }
+    };
+    let binders = field
+        .parent_type_parameters
+        .iter()
+        .chain(field.type_parameters.iter());
+    let own_type_parameter_uses = field
+        .parameters
+        .iter()
+        .map(|parameter| parameter.type_.reference())
+        .chain(field.to.iter())
+        .collect::<Vec<_>>();
+    let problems = repeated(binders.clone())
+        .map(FieldProblem::DuplicateTypeParameter)
+        .chain(
+            distinct(binders)
+                .filter(|binder| names_a_type(lookup, binder))
+                .cloned()
+                .map(FieldProblem::ShadowingTypeParameter),
+        )
+        .chain(
+            field
+                .parent_type_parameters
+                .iter()
+                .filter(|binder| !names(field.parent.reference(), binder))
+                .cloned()
+                .map(FieldProblem::ParentTypeParameterNotInParent),
+        )
+        .chain(
+            field
+                .type_parameters
+                .iter()
+                .filter(|binder| {
+                    !own_type_parameter_uses
+                        .iter()
+                        .any(|written| names(written, binder))
+                })
+                .cloned()
+                .map(FieldProblem::UnusedTypeParameter),
+        )
+        .chain(
+            repeated(
+                field
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.name.reference()),
+            )
+            .map(FieldProblem::DuplicateParameter),
+        )
+        .collect::<Vec<_>>();
+    let parent = resolve_written(lookup, parent_scope.reference(), field.parent.reference())
+        .map_err(type_problem(FieldTypePosition::Parent));
+    let parameters = all_ok(field.parameters.iter().map(|parameter| {
+        resolve_written(lookup, scope.reference(), parameter.type_.reference())
+            .map(|type_| Parameter {
+                name: parameter.name.clone(),
+                type_,
+            })
+            .map_err(type_problem(FieldTypePosition::Parameter(
+                parameter.name.clone(),
+            )))
+    }));
+    let to = field
+        .to
+        .as_ref()
+        .map(|to| {
+            resolve_written(lookup, scope.reference(), to)
+                .map_err(type_problem(FieldTypePosition::To))
+        })
+        .transpose();
+    both(no_problems(problems), both(both(parent, parameters), to)).map(
+        |((), ((parent, parameters), to))| Field {
+            parent_type_parameters: field.parent_type_parameters.clone(),
+            parent,
+            name: field.name.clone(),
+            type_parameters: field.type_parameters.clone(),
+            parameters,
+            to,
+        },
+    )
+}
+
+/// Whether `written` names `binder` anywhere.
+fn names(written: &WrittenType, binder: &TypeParameterName) -> bool {
+    written.name.0 == binder.0
+        || written
+            .arguments
+            .iter()
+            .any(|argument| names(argument, binder))
+}
+
+/// The fields of `fields` whose parent overlaps the parent of no earlier
+/// field of their name in the result, in order. Each field is with the
+/// index of its declaration. Pushes the error of each other field to
+/// `errors`.
+fn without_overlaps(
+    fields: Vec<(usize, Field)>,
+    errors: &mut Vec<FieldError>,
+) -> Vec<(usize, Field)> {
+    fields
+        .into_iter()
+        .fold(Vec::new(), |mut accepted, (index, field)| {
+            let before = errors.len();
+            errors.extend(
+                accepted
+                    .iter()
+                    .filter(|(_, earlier)| earlier.name == field.name)
+                    .filter_map(|(earlier_index, earlier)| {
+                        common_record(earlier, field.reference()).map(|record| FieldError {
+                            field: index,
+                            problem: FieldProblem::Overlap(FieldOverlap {
+                                other: earlier_index.dereference(),
+                                record,
+                            }),
+                        })
+                    }),
+            );
+            if errors.len() == before {
+                accepted.push((index, field));
+            }
+            accepted
+        })
+}
+
+/// The most general record type that both parents match, with the parent
+/// type parameters of `second` renamed apart from those of `first`. `None`
+/// when no record type matches both.
+fn common_record(first: &Field, second: &Field) -> Option<IsoType> {
+    let suffix = "'".repeat(
+        1 + first
+            .parent_type_parameters
+            .iter()
+            .map(|binder| binder.0.len() - binder.0.trim_end_matches('\'').len())
+            .max()
+            .unwrap_or_default(),
+    );
+    let renaming = second
+        .parent_type_parameters
+        .iter()
+        .map(|binder| {
+            (
+                binder.clone(),
+                IsoType::parameter(TypeParameterName(format!("{}{suffix}", binder.0))),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    unify(
+        first.parent.reference(),
+        second.parent.substitute(renaming.reference()).reference(),
+        BTreeMap::new(),
+    )
+    .map(|unifier| applied(first.parent.reference(), unifier.reference()))
+}
+
+/// `unifier` extended so that `first` and `second` become equal, where each
+/// type parameter may stand for any type. A type parameter of `second` binds
+/// to a type parameter of `first`. `None` when no extension does.
+fn unify(
+    first: &IsoType,
+    second: &IsoType,
+    unifier: BTreeMap<TypeParameterName, IsoType>,
+) -> Option<BTreeMap<TypeParameterName, IsoType>> {
+    let first = bound(first, unifier.reference());
+    let second = bound(second, unifier.reference());
+    match (first.kind(), second.kind()) {
+        (TypeKind::Parameter(first), TypeKind::Parameter(second)) if first == second => {
+            unifier.wrap_some()
+        }
+        (_, TypeKind::Parameter(variable)) => bind_variable(variable, first.reference(), unifier),
+        (TypeKind::Parameter(variable), _) => bind_variable(variable, second.reference(), unifier),
+        (TypeKind::String, TypeKind::String)
+        | (TypeKind::Number, TypeKind::Number)
+        | (TypeKind::Boolean, TypeKind::Boolean) => unifier.wrap_some(),
+        (TypeKind::Array(first), TypeKind::Array(second)) => unify(first, second, unifier),
+        (TypeKind::Entity(first), TypeKind::Entity(second)) if first.name == second.name => first
+            .arguments
+            .iter()
+            .zip(second.arguments.iter())
+            .try_fold(unifier, |unifier, (first, second)| {
+                unify(first, second, unifier)
+            }),
+        _ => None,
+    }
+}
+
+/// `unifier` with `variable` bound to `type_`, or `None` when `type_` holds
+/// `variable`, which would make the type infinite.
+fn bind_variable(
+    variable: &TypeParameterName,
+    type_: &IsoType,
+    mut unifier: BTreeMap<TypeParameterName, IsoType>,
+) -> Option<BTreeMap<TypeParameterName, IsoType>> {
+    let type_ = applied(type_, unifier.reference());
+    if occurs(type_.reference(), variable) {
+        return None;
+    }
+    unifier.insert(variable.clone(), type_);
+    unifier.wrap_some()
+}
+
+/// `type_`, or the type that `unifier` binds it to when it is a bound type
+/// parameter, followed to the end.
+fn bound(type_: &IsoType, unifier: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+    match type_.kind() {
+        TypeKind::Parameter(name) => match unifier.get(name) {
+            Some(bound_type) => bound(bound_type, unifier),
+            None => type_.clone(),
+        },
+        _ => type_.clone(),
+    }
+}
+
+/// `type_` with every type parameter that `unifier` binds replaced, until
+/// none is left.
+fn applied(type_: &IsoType, unifier: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+    let once = type_.substitute(unifier);
+    if once == *type_ {
+        once
+    } else {
+        applied(once.reference(), unifier)
+    }
+}
+
+/// Whether the type parameter `variable` occurs in `type_`.
+fn occurs(type_: &IsoType, variable: &TypeParameterName) -> bool {
+    match type_.kind() {
+        TypeKind::String | TypeKind::Number | TypeKind::Boolean => false,
+        TypeKind::Array(item) => occurs(item, variable),
+        TypeKind::Entity(entity) => entity
+            .arguments
+            .iter()
+            .any(|argument| occurs(argument, variable)),
+        TypeKind::Parameter(name) => name == variable,
     }
 }
 
 impl Fields {
     /// The field of the declaration at `index` in the input. `None` when
     /// that declaration has an error.
-    #[expect(
-        unused_variables,
-        reason = "a later commit of the stack writes the body"
-    )]
     pub fn field(&self, index: usize) -> Option<&Field> {
-        todo!()
+        self.all.get(index)?.as_ref()
     }
 
     /// The field that `selection` selects on a record of type `record`, with
@@ -83,10 +389,6 @@ impl Fields {
     /// it. `scope` is the scope of the field whose selection set holds
     /// `selection`, and `declarations` resolve its type arguments. The
     /// arguments of `selection` are not read.
-    #[expect(
-        unused_variables,
-        reason = "a later commit of the stack writes the body"
-    )]
     pub fn resolve_selection(
         &self,
         declarations: &Declarations,
@@ -94,7 +396,133 @@ impl Fields {
         record: &IsoType,
         selection: &Selection,
     ) -> Result<ResolvedSelection, NonEmpty<SelectionError>> {
-        todo!()
+        let name = selection.field.reference();
+        let invalid = || NonEmpty::new(SelectionError::InvalidField(name.clone()));
+        let candidates = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|index| {
+                self.field(index.dereference())
+                    .map(|field| (index.dereference(), field))
+            })
+            .collect::<Vec<_>>();
+        let Some(candidates) = NonEmpty::from_vec(candidates) else {
+            if self.invalid.contains(name) {
+                return invalid().wrap_err();
+            }
+            return NonEmpty::new(SelectionError::UnknownField(name.clone())).wrap_err();
+        };
+        let matched = candidates.iter().find_map(|(index, field)| {
+            bind(field.parent.reference(), record, BTreeMap::new())
+                .map(|bindings| (index.dereference(), field.dereference(), bindings))
+        });
+        let (index, field, bindings) = matched.ok_or_else(|| {
+            if self.invalid.contains(name) {
+                return invalid();
+            }
+            NonEmpty::new(SelectionError::ParentMismatch(
+                ParentMismatch {
+                    field: name.clone(),
+                    parents: candidates.map(|(_, field)| field.parent.clone()),
+                    record: record.clone(),
+                }
+                .boxed(),
+            ))
+        })?;
+        if selection.type_arguments.len() != field.type_parameters.len() {
+            return NonEmpty::new(SelectionError::TypeArgumentCount(
+                TypeArgumentCountMismatch {
+                    field: name.clone(),
+                    expected: field.type_parameters.len(),
+                    written: selection.type_arguments.len(),
+                },
+            ))
+            .wrap_err();
+        }
+        let own_type_arguments = all_ok(selection.type_arguments.iter().enumerate().map(
+            |(type_argument, written)| {
+                declarations.resolve_type(scope, written).map_err(|errors| {
+                    errors.map(|error| {
+                        SelectionError::TypeArgument(TypeArgumentError {
+                            type_argument,
+                            error,
+                        })
+                    })
+                })
+            },
+        ))?;
+        let substitution = bindings
+            .into_iter()
+            .chain(
+                field
+                    .type_parameters
+                    .iter()
+                    .cloned()
+                    .zip(own_type_arguments),
+            )
+            .collect::<BTreeMap<_, _>>();
+        ResolvedSelection {
+            field: index,
+            type_arguments: field
+                .parent_type_parameters
+                .iter()
+                .chain(field.type_parameters.iter())
+                .map(|binder| {
+                    IsoType::parameter(binder.clone()).substitute(substitution.reference())
+                })
+                .collect(),
+            parameters: field
+                .parameters
+                .iter()
+                .map(|parameter| Parameter {
+                    name: parameter.name.clone(),
+                    type_: parameter.type_.substitute(substitution.reference()),
+                })
+                .collect(),
+            record: field
+                .to
+                .as_ref()
+                .map(|to| to.substitute(substitution.reference())),
+        }
+        .wrap_ok()
+    }
+}
+
+/// `bindings` with each type parameter of `pattern`, a parent, bound to the
+/// part of `record` at its position, or `None` when `record` does not match
+/// `pattern`. A type parameter that `pattern` repeats binds to equal types.
+fn bind(
+    pattern: &IsoType,
+    record: &IsoType,
+    mut bindings: BTreeMap<TypeParameterName, IsoType>,
+) -> Option<BTreeMap<TypeParameterName, IsoType>> {
+    match (pattern.kind(), record.kind()) {
+        (TypeKind::Parameter(binder), _) => {
+            match bindings.entry(binder.clone()) {
+                Entry::Occupied(bound) if bound.get() != record => return None,
+                Entry::Occupied(_) => {}
+                Entry::Vacant(slot) => {
+                    slot.insert(record.clone());
+                }
+            }
+            bindings.wrap_some()
+        }
+        (TypeKind::String, TypeKind::String)
+        | (TypeKind::Number, TypeKind::Number)
+        | (TypeKind::Boolean, TypeKind::Boolean) => bindings.wrap_some(),
+        (TypeKind::Array(pattern), TypeKind::Array(record)) => bind(pattern, record, bindings),
+        (TypeKind::Entity(pattern), TypeKind::Entity(record)) if pattern.name == record.name => {
+            pattern
+                .arguments
+                .iter()
+                .zip(record.arguments.iter())
+                .try_fold(bindings, |bindings, (pattern, record)| {
+                    bind(pattern, record, bindings)
+                })
+        }
+        _ => None,
     }
 }
 
@@ -102,17 +530,32 @@ impl Declarations {
     /// An error for each of `arguments` that does not fit the parameter at
     /// its position in `parameters`, and for each argument that is missing
     /// or extra.
-    #[expect(
-        unused_variables,
-        reason = "a later commit of the stack writes the body"
-    )]
     pub fn check_arguments(
         &self,
         scope: &Scope,
         parameters: &[Parameter],
         arguments: &[Value],
     ) -> Vec<ArgumentListError> {
-        todo!()
+        let mismatches = parameters.iter().zip(arguments).enumerate().flat_map(
+            |(argument, (parameter, value))| {
+                self.check_value(scope, value, parameter.type_.reference())
+                    .into_iter()
+                    .map(move |error| {
+                        ArgumentListError::Argument(ArgumentError { argument, error })
+                    })
+            },
+        );
+        let missing = parameters
+            .iter()
+            .skip(arguments.len())
+            .map(|parameter| ArgumentListError::MissingArgument(parameter.name.clone()));
+        let extra = (arguments.len() > parameters.len()).to_option().map(|()| {
+            ArgumentListError::ArgumentCount(SelectionArgumentCountMismatch {
+                expected: parameters.len(),
+                written: arguments.len(),
+            })
+        });
+        mismatches.chain(missing).chain(extra).collect()
     }
 }
 
@@ -146,12 +589,52 @@ impl Field {
     /// in the list after `field`. `field<T> Result<T, T>.either` has the
     /// key `Result` applied to position 0 twice.
     pub fn parent_key(&self) -> ParentKey {
-        todo!()
+        parent_key(
+            self.parent.reference(),
+            self.parent_type_parameters.as_slice(),
+        )
     }
 
     /// The scope of the field's selection set.
     pub fn scope(&self) -> Scope {
-        todo!()
+        Scope {
+            type_parameters: self
+                .parent_type_parameters
+                .iter()
+                .chain(self.type_parameters.iter())
+                .cloned()
+                .collect(),
+            variables: self
+                .parameters
+                .iter()
+                .map(|parameter| (parameter.name.clone(), parameter.type_.clone()))
+                .collect(),
+        }
+    }
+}
+
+/// `type_` with each of `parent_type_parameters` replaced by the position of
+/// its first occurrence in that list.
+fn parent_key(type_: &IsoType, parent_type_parameters: &[TypeParameterName]) -> ParentKey {
+    match type_.kind() {
+        TypeKind::String => ParentKey::String,
+        TypeKind::Number => ParentKey::Number,
+        TypeKind::Boolean => ParentKey::Boolean,
+        TypeKind::Array(item) => ParentKey::Array(parent_key(item, parent_type_parameters).boxed()),
+        TypeKind::Entity(entity) => ParentKey::Entity(ParentKeyEntity {
+            name: entity.name.clone(),
+            arguments: entity
+                .arguments
+                .iter()
+                .map(|argument| parent_key(argument, parent_type_parameters))
+                .collect(),
+        }),
+        TypeKind::Parameter(name) => ParentKey::Position(
+            parent_type_parameters
+                .iter()
+                .take_while(|binder| *binder != name)
+                .count(),
+        ),
     }
 }
 
@@ -199,7 +682,23 @@ pub struct SpecificParent<'a> {
 
 impl ParentKey {
     pub fn kind(&self) -> ParentKeyKind<'_> {
-        todo!()
+        let (name, arguments) = match self {
+            ParentKey::Position(_) => return ParentKeyKind::EveryType,
+            ParentKey::String => ("String", [].as_slice()),
+            ParentKey::Number => ("Number", [].as_slice()),
+            ParentKey::Boolean => ("Boolean", [].as_slice()),
+            ParentKey::Array(item) => ("Array", std::slice::from_ref(item.as_ref())),
+            ParentKey::Entity(entity) => (entity.name.0.as_str(), entity.arguments.as_slice()),
+        };
+        let mut seen = BTreeSet::new();
+        let general = arguments.iter().all(
+            |argument| matches!(argument, ParentKey::Position(position) if seen.insert(position)),
+        );
+        if general {
+            ParentKeyKind::General(name)
+        } else {
+            ParentKeyKind::Specific(SpecificParent { name, arguments })
+        }
     }
 }
 

@@ -289,7 +289,7 @@ fn validate_declaration(
 }
 
 /// `Ok` when `problems` is empty, and every problem otherwise.
-fn no_problems<E>(problems: Vec<E>) -> Result<(), NonEmpty<E>> {
+pub(crate) fn no_problems<E>(problems: Vec<E>) -> Result<(), NonEmpty<E>> {
     match NonEmpty::from_vec(problems) {
         Some(problems) => problems.wrap_err(),
         None => ().wrap_ok(),
@@ -298,7 +298,7 @@ fn no_problems<E>(problems: Vec<E>) -> Result<(), NonEmpty<E>> {
 
 /// Each item that equals an earlier item, once, in the order of its second
 /// occurrence.
-fn repeated<'a, T: Ord + Clone + 'a>(
+pub(crate) fn repeated<'a, T: Ord + Clone + 'a>(
     items: impl Iterator<Item = &'a T>,
 ) -> impl Iterator<Item = T> {
     let mut seen = BTreeSet::new();
@@ -311,13 +311,15 @@ fn repeated<'a, T: Ord + Clone + 'a>(
 }
 
 /// Each item that equals no earlier item, in order.
-fn distinct<'a, T: Ord + 'a>(items: impl Iterator<Item = &'a T>) -> impl Iterator<Item = &'a T> {
+pub(crate) fn distinct<'a, T: Ord + 'a>(
+    items: impl Iterator<Item = &'a T>,
+) -> impl Iterator<Item = &'a T> {
     let mut seen = BTreeSet::new();
     items.filter(move |item| seen.insert(item.dereference()))
 }
 
 /// Every success of `results`, or every error.
-fn all_ok<T, E>(
+pub(crate) fn all_ok<T, E>(
     results: impl Iterator<Item = Result<T, NonEmpty<E>>>,
 ) -> Result<Vec<T>, NonEmpty<E>> {
     results.fold(Vec::new().wrap_ok(), |all, result| {
@@ -329,7 +331,7 @@ fn all_ok<T, E>(
 }
 
 /// Both successes, or every error of both.
-fn both<A, B, E>(
+pub(crate) fn both<A, B, E>(
     first: Result<A, NonEmpty<E>>,
     second: Result<B, NonEmpty<E>>,
 ) -> Result<(A, B), NonEmpty<E>> {
@@ -387,7 +389,7 @@ pub(crate) fn head(
 }
 
 /// Whether `parameter` has the name of a built-in type or of a declaration.
-fn names_a_type(
+pub(crate) fn names_a_type(
     lookup: &impl Fn(&EntityName) -> Option<Declared>,
     parameter: &TypeParameterName,
 ) -> bool {
@@ -396,7 +398,7 @@ fn names_a_type(
 }
 
 /// `written` with each name resolved by `head`.
-fn resolve_written(
+pub(crate) fn resolve_written(
     lookup: &impl Fn(&EntityName) -> Option<Declared>,
     type_parameters: &BTreeSet<TypeParameterName>,
     written: &WrittenType,
