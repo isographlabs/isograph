@@ -216,7 +216,7 @@ field Root.Nothing()                                      // no parameters
 field Size.label                                          // on an enum
 field Cursor.decode                                       // on a struct
 field Clock.now                                           // on an opaque entity
-field String.uppercase                                    // on a built-in type (open)
+field String.uppercase                                    // on a built-in type
 field<T> Page<T>.contains(item: T)                        // on every Page
 field Page<Number>.sum                                    // only on Page<Number>
 field<T> Array<T>.length                                  // on every Array
@@ -406,7 +406,7 @@ Size . Compact                                            // Size.Compact
 .5                                                        // error
 - 1                                                       // error: the minus sign belongs to the number
 (1)                                                       // error: parentheses do not group values
-entity entity                                             // an opaque entity named entity (open: contextual keywords)
+entity entity                                             // an opaque entity named entity: no name is reserved
 struct A(Number) struct B(Number)                         // error: declarations are separated by line breaks
 Option<Number>.Some { value: 5 }                          // error: a variant takes its payload in parentheses
 ```
