@@ -21,13 +21,14 @@ entity Handle<T>
 struct Cursor(String)
 struct Name { first: String, last: String, middle: Option<String> }
 struct Page<T> { items: Array<T>, next: Option<Cursor> }
+struct Range { from: U8, to: U8 }
 
 enum Size { Compact, Full }
 enum Era { Founding, Antebellum, Modern }
 enum Filter {
   All,
   InEra(Era),
-  Between { from: U8, to: U8 },
+  Between(Range),
 }
 
 field Root.president(number: U8) to President
@@ -78,14 +79,15 @@ presidents(Cursor("abc"), Size.Full, Filter.All)                        // first
 presidents(Option.Some("abc"), Size.Full, Filter.All)                   // first argument, in the payload: This value does not fit `Cursor`.
 presidents(Option.None, Size.Full, Filter.InEra(Era.Modern))            // fits
 presidents(Option.None, Size.Full, Filter.InEra)                        // third argument: `Filter.InEra` takes one value, so it is written `Filter.InEra(<value>)`.
-presidents(Option.None, Size.Full, Filter.Between { from: 1, to: 16 })  // fits
-presidents(Option.None, Size.Full, Filter.Between { from: 1 })          // third argument: This record does not write the key `to`.
-presidents(Option.None, Size.Full, Filter.Between { from: 1, to: 16, step: 2 })
-                                                                        // third argument: The constructor of this record declares no key `step`.
-presidents(Option.None, Size.Full, Filter.Between { from: 1, from: 2, to: 16 })
-                                                                        // third argument: This record writes the key `from` more than once.
-presidents(Option.None, Size.Full, Filter.Between { from: 1, to: 300 }) // third argument, at key `to`: This value does not fit `U8`.
-presidents(Option.None, Size.Full, Filter.Between(1))                   // third argument: `Filter.Between` is a record, so its value is written `Filter.Between { <key>: <value> }`.
+presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 16 }))  // fits
+presidents(Option.None, Size.Full, Filter.Between(Range { from: 1 }))          // third argument, in the payload: This record does not write the key `to`.
+presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 16, step: 2 }))
+                                                                               // third argument, in the payload: The constructor of this record declares no key `step`.
+presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, from: 2, to: 16 }))
+                                                                               // third argument, in the payload: This record writes the key `from` more than once.
+presidents(Option.None, Size.Full, Filter.Between(Range { from: 1, to: 300 })) // third argument, in the payload, at key `to`: This value does not fit `U8`.
+presidents(Option.None, Size.Full, Filter.Between(1))                          // third argument, in the payload: This value does not fit `Range`.
+presidents(Option.None, Size.Full, Filter.Between { from: 1, to: 16 })         // parse error: a variant value takes its payload in parentheses
 
 yearsInOffice(-32768)              // fits I16
 yearsInOffice(32768)               // This value does not fit `I16`.
@@ -199,7 +201,8 @@ enum Either<A, B> { Left(A), Right(B) }       // compiles
 enum Tagged<T> { Only }                       // compiles: an unused type parameter is not an error
 struct Settings { limit: Option<Option<I32>> }   // compiles
 struct Path { parent: Option<Path> }          // compiles
-enum Expr { Lit(I32), Neg(Expr), Add { left: Expr, right: Expr } }   // compiles
+struct Sum { left: Expr, right: Expr }
+enum Expr { Lit(I32), Neg(Expr), Add(Sum) }   // compiles: Expr reaches itself through Sum
 struct A(B)
 struct B(I32)                                 // compiles: a declaration may refer to a later one
 enum Size { Compact, Full }
@@ -247,7 +250,8 @@ Page<I32>                          -> Page<number>
 Cursor("abc")                      -> { kind: 'Cursor', value: 'abc' }
 Size.Full                          -> { kind: 'Size.Full' }
 Filter.InEra(Era.Modern)           -> { kind: 'Filter.InEra', value: { kind: 'Era.Modern' } }
-Filter.Between { from: 1, to: 16 } -> { kind: 'Filter.Between', value: { from: 1, to: 16 } }
+Filter.Between(Range { from: 1, to: 16 })
+                                   -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
 Option.Some(5)                     -> { kind: 'Option.Some', value: 5 }      (for Option<I32>)
 Option.Some(5)                     -> { kind: 'Option.Some', value: 5n }     (for Option<U64>)
 [1, 2]                             -> [1, 2]
@@ -282,6 +286,8 @@ entity entity                // parses: an opaque entity named `entity`
 struct Foo                   // error: a struct needs a payload
 struct A(I32) struct B(I32)  // error: declarations are separated by line breaks
 enum Size { a: I32 }         // error: a variant is expected
+enum Shape { Rect { w: I32 } }  // error: a variant's payload is a type in parentheses
+Shape.Rect { w: 1 }          // error: a variant value takes its payload in parentheses
 ```
 
 ## Tokens
@@ -309,7 +315,7 @@ There are no inline unions, inline object types, literal types, tuples, `null` o
 
 A type is written:
 - after `:` in a parameter: `field Root.president(number: U8)`
-- inside an entity declaration
+- inside a `struct` or `enum` declaration
 - as the parent in `field User.avatar`, and after `to`. Both name a declared entity. A full type after `to`, such as `to Array<President>`, is a separate design.
 
 ## Declarations
@@ -322,7 +328,7 @@ enum            = "enum" , name , [ type-parameters ] , "{" , variant , { separa
 type-parameters = "<" , name , { separator , name } , ">" ;
 payload         = "(" , type , ")"                       (* wrapper *)
                 | "{" , [ record-keys ] , "}" ;          (* record *)
-variant         = name , [ payload ] ;
+variant         = name , [ "(" , type , ")" ] ;
 record-keys     = name , ":" , type , { separator , name , ":" , type } ;
 ```
 
@@ -333,7 +339,8 @@ struct Cursor(String)
 struct User { name: String, friends: Array<String>, nick: Option<String> }
 struct Empty {}
 enum Size { Compact, Full }
-enum Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
+struct Rect { w: I32, h: I32 }
+enum Shape { Circle(I32), Rect(Rect), Point }
 enum Either<A, B> { Left(A), Right(B) }
 enum Option<T> { Some(T), None }      // built in
 enum Result<T, E> { Ok(T), Err(E) }   // built in
@@ -344,6 +351,7 @@ enum Result<T, E> { Ok(T), Err(E) }   // built in
 - Every struct and enum may be generic.
 - `struct Foo` without a payload is a parse error, because there are no standalone units. A type with exactly one value is an enum with one variant.
 - `enum Foo {}` is a parse error, because there is no bottom type.
+- A variant is a unit or takes one type in parentheses. A record payload is a named struct: `Rect(Rect)`, so every record type has a name.
 - A variant is not a type. `Size.Compact` is a value of `Size`, and `Compact` in type position is an unknown name.
 - A record key is not a selectable. `struct User { name: String }` declares no `User.name`. A selection `name` on `User` refers only to a `field User.name` declaration, and `field User.name` may be declared next to the record key `name`.
 - A declaration may refer to any declaration in the source, including itself and later ones. Recursion needs no rule: `tsc` 5.6.3 accepts the conversion of every recursive form, including non-regular ones such as `enum Foo<T> { Wrap(Foo<Foo<T>>) }`.
@@ -356,8 +364,7 @@ value        = variable | string | integer | float | "true" | "false"
              | name , "(" , value , ")"                           (* wrapper *)
              | name , "{" , [ record-entries ] , "}"              (* record *)
              | name , "." , name                                  (* unit variant *)
-             | name , "." , name , "(" , value , ")"              (* wrapper variant *)
-             | name , "." , name , "{" , [ record-entries ] , "}" ;  (* record variant *)
+             | name , "." , name , "(" , value , ")" ;            (* variant with a payload *)
 record-entries = name , ":" , value , { separator , name , ":" , value } ;
 ```
 
@@ -366,7 +373,7 @@ president(1)
 search(User { name: "a", friends: [], nick: Option.None })
 resize(Size.Compact)
 next(Option.Some(Cursor("abc")))
-draw(Shape.Rect { w: 1, h: -2 })
+draw(Shape.Rect(Rect { w: 1, h: -2 }))
 scale(1.5e-3)
 ```
 
@@ -387,7 +394,7 @@ A literal fits a type when:
 - an integer does not fit `F32` or `F64` (write `1.0`), and a float does not fit an integer type
 - a list fits `Array<T>` when every item fits `T`. `[]` fits every `Array<T>`, and `[1, "a"]` does not fit `Array<I32>`, with the error at item 1.
 - `Cursor(v)` or `User { ... }` fits that entity when its body matches the declaration after the type arguments are substituted: the payload fits, or the record has exactly the declared keys and each value fits
-- `E.V`, `E.V(v)` or `E.V { ... }` fits `E<args>` when `V` is a variant of `E` and the body matches the variant the same way
+- `E.V` or `E.V(v)` fits `E<args>` when `V` is a variant of `E`, `V` takes a payload exactly when the value writes one, and the payload fits the variant's type after the type arguments are substituted
 - no literal fits an opaque entity
 
 A variable fits a type only when its declared type equals the expected type. There is no implicit promotion: an `I32` does not fit `I64`, an `F32` does not fit `F64`, and an `I32` does not fit `Option<I32>` (write `Option.Some(x)`).
@@ -405,7 +412,7 @@ Declarations:
 
 Values:
 - a literal that does not fit the expected type
-- an unknown variant, a missing key, an extra key, a key written twice, or a body of the wrong kind (a payload where the variant is a record)
+- an unknown variant, a missing key, an extra key, a key written twice, or a body of the wrong kind (a payload on a unit variant, a missing payload, or record entries on a wrapper)
 - a variable that is not in scope, or whose type is not the expected type
 
 ## Conversion to TypeScript
@@ -424,7 +431,7 @@ type Cursor = { readonly kind: 'Cursor'; readonly value: string };
 type User = { readonly kind: 'User'; readonly value: { readonly name: string; readonly friends: ReadonlyArray<string>; readonly nick: Option<string> } };
 type Empty = { readonly kind: 'Empty'; readonly value: {} };
 type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' };
-type Shape = { readonly kind: 'Shape.Circle'; readonly value: number } | { readonly kind: 'Shape.Rect'; readonly value: { readonly w: number; readonly h: number } } | { readonly kind: 'Shape.Point' };
+type Shape = { readonly kind: 'Shape.Circle'; readonly value: number } | { readonly kind: 'Shape.Rect'; readonly value: Rect } | { readonly kind: 'Shape.Point' };
 type Either<A, B> = { readonly kind: 'Either.Left'; readonly value: A } | { readonly kind: 'Either.Right'; readonly value: B };
 type Option<T> = { readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' };
 type Result<T, E> = { readonly kind: 'Result.Ok'; readonly value: T } | { readonly kind: 'Result.Err'; readonly value: E };
