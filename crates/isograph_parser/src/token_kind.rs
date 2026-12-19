@@ -27,14 +27,11 @@ pub enum IsographLangTokenKind {
     #[display("at symbol ('@')")]
     At,
     #[token("}")]
-    #[display("closing brace ('}}')")]
     CloseBrace,
 
     #[token("]")]
-    #[display("closing bracket (']')")]
     CloseBracket,
     #[token(")")]
-    #[display("closing parenthesis (')')")]
     CloseParenthesis,
     #[token(":")]
     #[display("colon (':')")]
@@ -69,14 +66,11 @@ pub enum IsographLangTokenKind {
     ErrorFloatLiteralMissingZero,
 
     #[token("{")]
-    #[display("open brace ('{{')")]
     OpenBrace,
 
     #[token("[")]
-    #[display("open bracket ('[')")]
     OpenBracket,
     #[token("(")]
-    #[display("open parenthesis ('(')")]
     OpenParenthesis,
     #[token(".")]
     #[display("period ('.')")]
