@@ -457,6 +457,8 @@ These are the held options of #1203.
 8. `true` and `false` as entity names are untested.
 9. Whether the `F32` limit compares the parsed value or the written magnitude is undecided. Under the parsed value, a literal slightly above `f32::MAX` that rounds down to it is accepted.
 10. A variable fits a type only when the types are equal.
+11. Keywords are contextual: `entity entity` parses as an opaque entity named `entity`. `struct struct` and `enum enum` are untested.
+12. Type parameters follow the general separator rule, so `entity Handle<A, B,>` parses. No test covers it.
 
 Integration questions, not part of #1203:
 
