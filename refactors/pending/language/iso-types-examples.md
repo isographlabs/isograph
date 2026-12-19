@@ -23,7 +23,7 @@ enum Filter { All, Between(Range) }
 enum Either<A, B> { Left(A), Right(B) }
 enum Tagged<T> { Only }                       // T is unused
 enum Single { Only }                          // a type with one value
-enum Void {}                                  // a type with no values
+enum Void {}                                  // a type with no values, different from Never
 
 // built in
 String
@@ -32,6 +32,7 @@ Number
 Array<T>
 enum Option<T> { Some(T), None }
 enum Result<T, E> { Ok(T), Err(E) }
+enum Never {}
 
 // recursion needs no rule
 struct Path { parent: Option<Path> }
@@ -66,6 +67,7 @@ struct Box<T>(U)                              // error: no type is named U
 struct Box<String>(String)                    // error: a type parameter has the name of a type
 struct Pair<A, A> { a: A }                    // error: A is declared twice
 struct Number(String)                         // error: Number is built in
+enum Never {}                                 // error: Never is built in
 struct Cursor(String)
 entity Cursor                                 // error: Cursor is declared twice
 struct User { name: String, name: Number }    // error: name is declared twice
@@ -105,6 +107,7 @@ Option<Number>.None                                       // Option<Number>
 Option<Option<Number>>.Some(Option<Number>.None)          // Option<Option<Number>>
 Result<Option<Number>, String>.Ok(Option<Number>.Some(1)) // Result<Option<Number>, String>
 Result<Option<Number>, String>.Err("missing")             // Result<Option<Number>, String>
+Result<Number, Never>.Ok(1)                               // Result<Number, Never>
 Lookup<Number> { found: Result<Option<Number>, String>.Ok(Option<Number>.None) }   // Lookup<Number>
 ```
 
@@ -141,8 +144,9 @@ Filter.Between                                            // error: Between wrap
 // expected Clock
 Clock(1)                                                  // error: no literal is a value of an opaque entity
 
-// expected Void
-Void.Some                                                 // error: Void declares no variant Some
+// expected Never
+Never.Some                                                // error: Never declares no variant Some
+Void.Some                                                 // error: a Void is not a Never
 
 // expected Array<Number>
 [1, 2]                                                    // error: Array takes 1 type argument
@@ -168,16 +172,20 @@ Option<Option<Number>>.Some(Option<String>.None)          // error in the payloa
 Id("u1")                                                  // error: Id takes 1 type argument
 Id<Post>("u1")                                            // error: an Id<Post> is not an Id<User>
 
+// expected Result<Number, Never>
+Result<Number, Never>.Err(1)                              // error in the payload: 1 is not a Never
+Result<Number, String>.Ok(1)                              // error: a Result<Number, String> is not a Result<Number, Never>
+
 // expected Result<Option<Number>, String>
 Result<Option<Number>, String>.Ok(Option<Number>.Some(1e309))   // error in the payload of the payload: not finite
 ```
 
 ## Variables
 
-A variable fits only its exact type.
+A variable fits only its exact type. Never fits only Never: it is not a subtype of anything.
 
 ```text
-field Root.Example(n: Number, c: Cursor, o: Option<Number>, b: Box<Number>, h: Handle<Number>, x: Void) {
+field Root.Example(n: Number, c: Cursor, o: Option<Number>, b: Box<Number>, h: Handle<Number>, r: Result<User, Never>, x: Never) {
   takesNumber(n)                                          // fits
   takesString(c)                                          // error: a Cursor is not a String
   takesOptionNumber(o)                                    // fits
@@ -189,8 +197,11 @@ field Root.Example(n: Number, c: Cursor, o: Option<Number>, b: Box<Number>, h: H
   takesHandleString(h)                                    // error: a Handle<Number> is not a Handle<String>
   takesArrayNumber(Array<Number>[n, 7])                   // fits
   takesRange(Range { from: n, to: 46 })                   // fits
-  takesVoid(x)                                            // fits
-  takesString(x)                                          // error: a Void is not a String
+  takesResultNever(r)                                     // fits
+  takesResultString(r)                                    // error: a Result<User, Never> is not a Result<User, String>
+  takesNever(x)                                           // fits
+  takesString(x)                                          // error: a Never is not a String
+  takesResultString(Result<User, String>.Err(x))          // error in the payload: a Never is not a String
   takesNumber(missing)                                    // error: Example declares no missing
 }
 ```
@@ -211,7 +222,7 @@ field<T> Array<T>.length                                  // on every Array
 field<T, E> Result<T, E>.isOk                             // T and E are in the parent, and nothing else uses them
 field<T, E> Result<Option<T>, E>.isPresent                // only on a Result whose first type argument is an Option
 field<T> Result<T, T>.either                              // only on a Result whose two type arguments are equal
-field<T> Result<T, String>.errorText                      // only on a Result whose error type is String
+field<T> Result<T, Never>.value to T                      // only on a Result that cannot be an Err
 field<T> T.describe                                       // on every type
 field Root.printId<T>(id: Id<T>)                          // T is the field's own: the selection supplies it
 field<T> T.asOk<E> to Result<T, E>                        // T comes from the parent, E from the selection
@@ -219,7 +230,7 @@ field<T> Option<T>.isSome
 field<T> Page<T>.first to Option<T>                       // a parent type parameter in the type after to
 field Root.firstPage to Page<Number>                      // a generic type applied after to
 field<T> T.identity to T                                  // a type parameter alone after to
-field User.impossible to Void                             // allowed: its function can never construct the record
+field User.impossible to Never                            // allowed: its function can never construct the record
 ```
 
 ```text
@@ -281,10 +292,12 @@ field Root.Gallery(ints: Page<Number>, names: Page<String>, maybe: Option<Cursor
     asOk                                                  // error: asOk takes 1 type argument
     asOk<String> {                                        // the record is a Result<Page<Number>, String>
       isOk                                                // T = Page<Number>, E = String
-      errorText                                           // T = Page<Number>
+      value                                               // error: value is on Result<T, Never>, and this record is a Result<Page<Number>, String>
     }
-    asOk<Number> {                                        // the record is a Result<Page<Number>, Number>
-      errorText                                           // error: errorText is on Result<T, String>, and this record is a Result<Page<Number>, Number>
+    asOk<Never> {                                         // the record is a Result<Page<Number>, Never>
+      value {                                             // the record is a Page<Number>
+        sum
+      }
     }
     first {                                               // the record is an Option<Number>
       isSome                                              // T = Number
@@ -350,6 +363,7 @@ enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
                                 -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [typeArguments]?: [T] }
+enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
@@ -357,14 +371,18 @@ Option<number> and Option<string>
                                 -> not assignable to each other; comparable with ===, because the marker is optional
 Option<number> and Option<string>, each narrowed to None
                                 -> neither assignable nor comparable to the other
-Void and string                 -> a Void is not assignable to a string
-{ kind: 'Void', value: 1 }      -> not a Void: no value has the type never
+Result<number, Never> and Result<number, string>
+                                -> a Result<number, Never> is not assignable to a Result<number, string>
+Never and Void                  -> neither assignable to the other
+Never and string                -> a Never is not assignable to a string
+{ kind: 'Never', value: 1 }     -> not a Never: no value has the type never
 
 Cursor("abc")                   -> { kind: 'Cursor', value: 'abc' }
 Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
                                 -> { kind: 'Filter.Between', value: { kind: 'Range', value: { from: 1, to: 16 } } }
 Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
+Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
 Array<Number>[1, 2]             -> [1, 2]
 
 field Root.president(number: Number)
