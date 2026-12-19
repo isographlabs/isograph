@@ -1099,6 +1099,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "iso_types"
+version = "0.5.3"
+dependencies = [
+ "derive_more",
+ "indexmap",
+ "nonempty",
+ "prelude",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "iso_types_parser"
+version = "0.5.3"
+dependencies = [
+ "derive_more",
+ "iso_types",
+ "logos",
+ "nonempty",
+ "prelude",
+ "strum",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "iso_types_tests"
+version = "0.5.3"
+dependencies = [
+ "iso_types",
+ "iso_types_parser",
+ "iso_types_typescript",
+ "nonempty",
+ "prelude",
+]
+
+[[package]]
+name = "iso_types_typescript"
+version = "0.5.3"
+dependencies = [
+ "iso_types",
+]
+
+[[package]]
 name = "isograph_cli"
 version = "0.5.3"
 dependencies = [
