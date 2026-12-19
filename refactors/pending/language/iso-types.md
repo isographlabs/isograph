@@ -8,7 +8,7 @@ This doc supersedes the type model of [entity-shapes.md](../../past/language/ent
 
 ## Tokens
 
-The tokenizer adds `<` and `>`, which are matched brackets like `(`, `{` and `[`, and `|` and `=`.
+The tokenizer adds `<` and `>`, which are matched brackets like `(`, `{` and `[`. The keywords `struct` and `enum` join `entity`, `entrypoint` and `field`.
 
 Integer and float literals already exist in the iso tokenizer: `IntegerLiteral` and `FloatLiteral` in `crates/isograph_parser/src/token_kind.rs`, with GraphQL's number grammar. A number is signed, has no leading zero, and a float has a fraction, an exponent or both (`1.5`, `-0.25`, `1e10`, `1.5e-3`).
 
@@ -37,35 +37,38 @@ A type is written:
 ## Declarations
 
 ```ebnf
-entity-declaration = "entity" , name , [ type-parameters ] , [ body ] ;
-type-parameters    = "<" , name , { separator , name } , ">" ;
-body               = "(" , type , ")"                        (* wrapper *)
-                   | "{" , [ record-keys ] , "}"             (* record *)
-                   | "=" , variant , { "|" , variant } ;     (* enum *)
-variant            = name
-                   | name , "(" , type , ")"
-                   | name , "{" , [ record-keys ] , "}" ;
-record-keys        = name , ":" , type , { separator , name , ":" , type } ;
+declaration     = opaque | struct | enum ;
+opaque          = "entity" , name , [ type-parameters ] ;
+struct          = "struct" , name , [ type-parameters ] , payload ;
+enum            = "enum" , name , [ type-parameters ] , "{" , variant , { separator , variant } , "}" ;
+type-parameters = "<" , name , { separator , name } , ">" ;
+payload         = "(" , type , ")"                       (* wrapper *)
+                | "{" , [ record-keys ] , "}" ;          (* record *)
+variant         = name , [ payload ] ;
+record-keys     = name , ":" , type , { separator , name , ":" , type } ;
 ```
 
 ```text
 entity Clock                          // opaque, self type from the host
 entity Handle<A, B>                   // opaque generic
-entity Cursor(String)
-entity User { name: String, friends: Array<String>, nick: Option<String> }
-entity Empty {}
-entity Size = Compact | Full
-entity Shape = Circle(I32) | Rect { w: I32, h: I32 } | Point
-entity Either<A, B> = Left(A) | Right(B)
-entity Option<T> = Some(T) | None     // built in
-entity Result<T, E> = Ok(T) | Err(E)  // built in
+struct Cursor(String)
+struct User { name: String, friends: Array<String>, nick: Option<String> }
+struct Empty {}
+enum Size { Compact, Full }
+enum Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
+enum Either<A, B> { Left(A), Right(B) }
+enum Option<T> { Some(T), None }      // built in
+enum Result<T, E> { Ok(T), Err(E) }   // built in
 ```
 
-- An opaque entity takes its self type from the host: `` iso(`entity Clock`)<Date>() ``. An opaque entity may be generic.
-- Every shaped entity (wrapper, record, enum) may be generic.
-- A type with exactly one value is an enum with one variant. `entity Foo` alone is an opaque entity, so there is no standalone unit.
+- Every declaration declares an entity, in one namespace. `struct` and `enum` mean what they mean in Rust.
+- An opaque entity takes its self type from the host: `` iso(`entity Clock`)<Date>() ``. An opaque entity may be generic. Opaque is not written `struct Clock`, which in Rust is a unit struct.
+- Every struct and enum may be generic.
+- `struct Foo` without a payload is a parse error, because there are no standalone units. A type with exactly one value is an enum with one variant.
+- `enum Foo {}` is a parse error, because there is no bottom type.
 - A variant is not a type. `Size.Compact` is a value of `Size`, and `Compact` in type position is an unknown name.
-- A declaration may refer to any declaration in the source, including itself and later ones. Recursion needs no rule: `tsc` 5.6.3 accepts the conversion of every recursive form, including non-regular ones such as `entity Foo<T> = Wrap(Foo<Foo<T>>)`.
+- A record key is not a selectable. `struct User { name: String }` declares no `User.name`. A selection `name` on `User` refers only to a `field User.name` declaration, and `field User.name` may be declared next to the record key `name`.
+- A declaration may refer to any declaration in the source, including itself and later ones. Recursion needs no rule: `tsc` 5.6.3 accepts the conversion of every recursive form, including non-regular ones such as `enum Foo<T> { Wrap(Foo<Foo<T>>) }`.
 
 ## Values
 
@@ -157,76 +160,15 @@ The host pays for this uniformity: host code handles `{ kind: 'Option.Some', val
 
 ## Open questions
 
-### Enum syntax and declaration keywords
-
-Rust's enum body is the alternative to `=` and `|`. Braced enum bodies would collide with record bodies, so the open question is what tells the two apart. There are four options.
-
-Option 1 uses one keyword. The token after the first member's name decides the body:
-
-```text
-entity Clock
-entity Cursor(String)
-entity User { name: String }
-entity Size { Compact, Full }
-entity Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
-```
-
-`:` makes the body a record, and `,`, `(`, `{` or `}` makes it an enum. A body that mixes record keys and variants is a parse error. `{}` is the empty record. A reader tells a record from an enum by the first member, as the parser does.
-
-Option 2 uses `entity` and `enum`:
-
-```text
-entity Clock
-entity Cursor(String)
-entity User { name: String }
-enum Size { Compact, Full }
-enum Option<T> { Some(T), None }
-```
-
-`entity` covers opaque entities, wrappers and records, and `enum` covers enums. The only reason for the split is the shared braces.
-
-Option 3 uses `type` and `enum`:
-
-```text
-type Clock
-type Cursor(String)
-type User { name: String }
-enum Size { Compact, Full }
-```
-
-This renames the `entity` keyword in `crates/isograph_parser/src/parse_iso_literal.rs` and in mental-model.md. `type User { name: String }` is also GraphQL SDL's object type, in which `name` is a selectable field. A project that uses the GraphQL plugin has both forms, and in the iso form `name` is a record key. Whether a record key is also a selectable is not decided.
-
-Option 4 uses `entity`, `struct` and `enum`:
-
-```text
-entity Clock
-entity Handle<A, B>
-struct Cursor(String)
-struct User { name: String }
-struct Empty {}
-enum Size { Compact, Full }
-enum Shape { Circle(I32), Rect { w: I32, h: I32 }, Point }
-enum Option<T> { Some(T), None }
-enum Result<T, E> { Ok(T), Err(E) }
-```
-
-- `struct` and `enum` mean what they mean in Rust, which is also where the payload syntax, the number type names, `Option` and `Result` come from.
-- Opaque entities keep `entity Clock`, which is already the meaning of every `entity X` declaration in the parser today, so no existing source changes. Opaque cannot be `struct Clock`, because in Rust that is a unit struct with one value.
-- `struct Foo` without a body is a parse error, because there are no standalone units.
-- `enum Foo {}` is unambiguous under this keyword, and it would be a bottom type, converting to `never` with no literal fitting it. It is a parse error until something needs that type.
-
-Every keyword option drops `=` and `|` as tokens and removes held option 2, because a multi-line enum is a braced list like a multi-line record. Values are unchanged in every option. Each keyword option adds `enum` (and `struct` in option 4) to the iso literal keywords and their semantic tokens.
-
-### Held options in #1203
+These are the held options of #1203.
 
 1. Declarations are separated by line breaks, and two on one line is an error.
-2. Line breaks are allowed around `|` in an enum.
-3. A trailing comma is allowed in type arguments.
-4. A parse returns its first error, with no recovery.
-5. A value with a duplicate key parses, and the check reports the duplicate.
-6. `null` is an ordinary variable name.
-7. Block strings are not values.
-8. The check receives the variables in scope as name and type pairs.
-9. `true` and `false` as entity names are untested.
-10. Whether the `F32` limit compares the parsed value or the written magnitude is undecided. Under the parsed value, a literal slightly above `f32::MAX` that rounds down to it is accepted.
-11. A variable fits a type only when the types are equal.
+2. A trailing comma is allowed in type arguments.
+3. A parse returns its first error, with no recovery.
+4. A value with a duplicate key parses, and the check reports the duplicate.
+5. `null` is an ordinary variable name.
+6. Block strings are not values.
+7. The check receives the variables in scope as name and type pairs.
+8. `true` and `false` as entity names are untested.
+9. Whether the `F32` limit compares the parsed value or the written magnitude is undecided. Under the parsed value, a literal slightly above `f32::MAX` that rounds down to it is accepted.
+10. A variable fits a type only when the types are equal.
