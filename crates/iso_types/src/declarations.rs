@@ -282,6 +282,21 @@ pub(crate) fn all_ok<T, E>(
     })
 }
 
+/// Both successes, or every error of both.
+pub(crate) fn both<A, B, E>(
+    first: Result<A, NonEmpty<E>>,
+    second: Result<B, NonEmpty<E>>,
+) -> Result<(A, B), NonEmpty<E>> {
+    match (first, second) {
+        (Ok(first), Ok(second)) => (first, second).wrap_ok(),
+        (Err(errors), Ok(_)) | (Ok(_), Err(errors)) => errors.wrap_err(),
+        (Err(mut errors), Err(more)) => {
+            errors.extend(more);
+            errors.wrap_err()
+        }
+    }
+}
+
 /// The first part of a written type: the type that its name refers to,
 /// before its type arguments are applied.
 enum Head {
