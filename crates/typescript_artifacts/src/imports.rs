@@ -66,8 +66,6 @@ pub(crate) enum AliasOrigin {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 pub(crate) enum RuntimeTypeName {
-    ArgumentMismatch,
-    CheckedArguments,
     CheckedConstructedField,
     ConstructedOnRecord,
     DisposableIdentityWithInput,

@@ -1,6 +1,4 @@
 import type {
-  ArgumentMismatch,
-  CheckedArguments,
   DisposableIdentityWithInput,
   DisposableIdentityWithInputTo,
   Entity,
@@ -33,7 +31,6 @@ import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmore
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
 import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
-import type { Root__president__parameters } from './Root/fields/president/parameters_type';
 import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
@@ -104,29 +101,7 @@ export function iso<T>(
 ): IdentityWithInput<Root__LineagePage__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.MountRushmorePage', T>,
-): CheckedArguments<
-  IdentityWithInput<Root__MountRushmorePage__param>,
-  | ArgumentMismatch<
-    3,
-    Root__president__parameters[0],
-    'president(3): 3 does not fit number'
-  >
-  | ArgumentMismatch<
-    16,
-    Root__president__parameters[0],
-    'president(16): 16 does not fit number'
-  >
-  | ArgumentMismatch<
-    26,
-    Root__president__parameters[0],
-    'president(26): 26 does not fit number'
-  >
-  | ArgumentMismatch<
-    1,
-    Root__president__parameters[0],
-    'president(1): 1 does not fit number'
-  >
->;
+): IdentityWithInput<Root__MountRushmorePage__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
 ): IdentityWithInput<Root__Stepper__param>;

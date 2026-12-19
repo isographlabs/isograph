@@ -1,23 +1,19 @@
 use std::cmp::Ordering;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
-use intern::Lookup;
-use intern::string_key::Intern;
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage,
-    IsographDb, ReaderSelection, ReaderSelectionSet, SelectableDeclarationDirectiveSet,
-    SelectableKey, declared_entity_names, declared_field, declared_field_keys, declared_iso_field,
-    entity_keyword, entrypoint_keys, field_argument_definitions, iso_declarations,
-    selectable_reader_selection_set, selection_set_target, written_name,
+    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
+    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
+    declared_field_keys, declared_iso_field, entity_keyword, entrypoint_keys, iso_declarations,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::identifier::{Identifier, IdentifierError};
 use crate::imports::{ModuleImports, RuntimeTypeName};
 use crate::module::{
-    BooleanLiteral, FunctionSignature, IndexedAccess, ThrowingFunction, TypeParam, TypeScriptItem,
-    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    FunctionSignature, ThrowingFunction, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -55,20 +51,6 @@ where
         .iter()
         .map(|key| {
             let declared = declared_field(db, client, key.entity, key.selectable).clone_err()?;
-            let mut mismatches = Vec::new();
-            if let Some(selection_set) =
-                selectable_reader_selection_set(db, client, key.entity, key.selectable)
-                    .clone_err()?
-            {
-                push_argument_mismatches(
-                    db,
-                    client,
-                    key.entity,
-                    selection_set,
-                    &mut imports,
-                    &mut mismatches,
-                )?;
-            }
             let record = declared_iso_field(db, client, key.dereference())?
                 .to()
                 .map(|to| {
@@ -85,7 +67,6 @@ where
                 key.dereference(),
                 declared.directive_set,
                 record,
-                mismatches,
                 &mut imports,
             )
             .map_err(Diagnostic::from)
@@ -177,14 +158,11 @@ impl Overload {
 }
 
 /// `record` is the type after `to`, and `None` for a field declared without
-/// `to`. `mismatches` holds one `ArgumentMismatch` for each argument in the
-/// declaration selection set of the field that is not a variable. When it
-/// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
+/// `to`.
 fn field_overload(
     key: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
     record: Option<TypeScriptType>,
-    mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<Overload, IdentifierError> {
     let identity = match (record.as_ref(), directive_set) {
@@ -201,145 +179,11 @@ fn field_overload(
     };
     let param = imports.param_type(key)?;
     let args = std::iter::once(param).chain(record).collect();
-    let identity = imports.generic_runtime_type(identity, args)?;
-    let returns = if mismatches.is_empty() {
-        identity
-    } else {
-        imports.generic_runtime_type(
-            RuntimeTypeName::CheckedArguments,
-            vec![identity, TypeScriptType::Union(mismatches)],
-        )?
-    };
     Overload {
         literal: format!("field {}.{}", key.entity, key.selectable),
-        returns,
+        returns: imports.generic_runtime_type(identity, args)?,
     }
     .wrap_ok()
-}
-
-/// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
-/// argument that is not a variable, of each selection of `selection_set`, a
-/// selection set on `entity`, at any depth. `<argument>` is the type of the
-/// value, with `never` for a variable inside a list or an object, which
-/// every type accepts. `<parameter>` is the type of the parameter that the
-/// argument fills.
-fn push_argument_mismatches<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selection_set: &ReaderSelectionSet<VariableName>,
-    imports: &mut ModuleImports,
-    mismatches: &mut Vec<TypeScriptType>,
-) -> DiagnosticResult<()> {
-    selection_set.0.values().try_for_each(|selection| {
-        let selected = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
-        if selection
-            .arguments
-            .iter()
-            .any(|argument| !matches!(argument, ArgumentValue::Variable(_)))
-        {
-            let definitions =
-                field_argument_definitions(db, client, entity, selection.name).clone_err()?;
-            selection
-                .arguments
-                .iter()
-                .zip(definitions.iter())
-                .enumerate()
-                .filter(|(_, (argument, _))| !matches!(argument, ArgumentValue::Variable(_)))
-                .try_for_each(|(position, (argument, definition))| {
-                    let mut message = String::new();
-                    write_selection(selection, &mut message);
-                    message.push_str(": ");
-                    message.push_str(argument.to_string().as_str());
-                    message.push_str(" does not fit ");
-                    message.push_str(definition.name.lookup());
-                    let parameter = TypeScriptType::IndexedAccess(
-                        IndexedAccess {
-                            object: imports.parameters_type(selected)?,
-                            index: position,
-                        }
-                        .boxed(),
-                    );
-                    mismatches.push(imports.generic_runtime_type(
-                        RuntimeTypeName::ArgumentMismatch,
-                        vec![
-                            argument_type(argument)?,
-                            parameter,
-                            TypeScriptType::StringLiteral(message),
-                        ],
-                    )?);
-                    ().wrap_ok::<IdentifierError>()
-                })?;
-        }
-        if let Some(nested) = selection.selection_set.as_ref() {
-            let target =
-                written_name(selection_set_target(db, client, entity, selection.name).clone_err()?);
-            push_argument_mismatches(db, client, target, nested, imports, mismatches)?;
-        }
-        ().wrap_ok()
-    })
-}
-
-fn argument_type(
-    value: &ArgumentValue<VariableName>,
-) -> Result<TypeScriptType, NotIdentifierNameError> {
-    match value {
-        ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.0.clone()),
-        ArgumentValue::Number(text) => TypeScriptType::IntegerLiteral(text.as_str().intern().to()),
-        ArgumentValue::Boolean(iso_types::BooleanLiteral::True) => {
-            TypeScriptType::BooleanLiteral(BooleanLiteral::True)
-        }
-        ArgumentValue::Boolean(iso_types::BooleanLiteral::False) => {
-            TypeScriptType::BooleanLiteral(BooleanLiteral::False)
-        }
-        ArgumentValue::Kind(kind) => TypeScriptType::StringLiteral(kind.text()),
-        ArgumentValue::Object(entries) => {
-            return entries
-                .iter()
-                .map(|(key, entry)| {
-                    (
-                        PropertyName::try_from(key.to_string())?,
-                        argument_type(entry)?,
-                    )
-                        .wrap_ok()
-                })
-                .collect::<Result<_, _>>()
-                .map(TypeScriptType::Object);
-        }
-        ArgumentValue::Array(items) => {
-            return items
-                .iter()
-                .map(argument_type)
-                .collect::<Result<_, _>>()
-                .map(TypeScriptType::UnlabelledTuple);
-        }
-    }
-    .wrap_ok()
-}
-
-/// `<name>(<argument>, ...)`, or `<name>` without arguments, with each
-/// argument as its JavaScript value.
-fn write_selection(selection: &ReaderSelection<VariableName>, out: &mut String) {
-    out.push_str(selection.name.lookup());
-    if selection.arguments.is_empty() {
-        return;
-    }
-    out.push('(');
-    selection
-        .arguments
-        .iter()
-        .enumerate()
-        .for_each(|(index, argument)| {
-            if index > 0 {
-                out.push_str(", ");
-            }
-            out.push_str(argument.to_string().as_str());
-        });
-    out.push(')');
 }
 
 /// A `struct` or `enum` literal is a statement, so its overload returns

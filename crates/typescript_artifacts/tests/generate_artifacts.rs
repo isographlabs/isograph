@@ -588,20 +588,18 @@ fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
 }
 
 #[test]
-fn the_overload_of_a_field_that_passes_a_literal_checks_it_against_the_parameter() {
+fn the_overload_of_a_field_that_passes_a_literal_is_its_identity() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
-            export const Int = iso(`entity Int`)<number>();
-            export const Tags = iso(`entity Tags`)<ReadonlyArray<number>>();
-            export const a = iso(`field Query.a(size: Int, tags: Tags)`)(() => null);
-            export const Page = iso(`field Query.Page(n: Int) { a(n, [n, \"x\"]) }`)(() => null);
+            export const a = iso(`field Query.a(size: Number, tags: Array<Number>)`)(() => null);
+            export const Page = iso(`field Query.Page(n: Number) { a(n, Array[n, 2]) }`)(() => null);
         ",
     )]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     let expected = without_whitespace(
-        "CheckedArguments<IdentityWithInput<Query__Page__param>, ArgumentMismatch<readonly [never, 'x'], Query__a__parameters[1], \"a(n, [n, 'x']): [n, 'x'] does not fit tags\">>",
+        "MatchesWhitespaceAndString<'field Query.Page', T>,): IdentityWithInput<Query__Page__param>;",
     );
     assert!(iso.contains(expected.as_str()), "{expected}\n{iso}");
 }
