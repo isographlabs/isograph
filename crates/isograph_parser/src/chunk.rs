@@ -605,6 +605,18 @@ mod tests {
     }
 
     #[test]
+    fn a_comma_inside_angle_brackets_does_not_split_a_chunk() {
+        let text = "(r: Result<A, B>)";
+        let tree = chunked(text);
+        let interior = as_group(&tree.item.0[0].item).children.item.0.reference();
+        assert_eq!(interior.len(), 1);
+        assert_eq!(
+            render_chunk(text, interior[0].item.reference()),
+            "r: Result<A, B>"
+        );
+    }
+
+    #[test]
     fn multiple_groups_share_one_chunk_and_empty_interiors_are_zero_chunks() {
         let text = "foo { } { }";
         let tree = chunked(text);

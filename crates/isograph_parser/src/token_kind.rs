@@ -31,6 +31,8 @@ pub enum IsographLangTokenKind {
 
     #[token("]")]
     CloseBracket,
+    #[token(">")]
+    GreaterThan,
     #[token(")")]
     CloseParenthesis,
     #[token(":")]
@@ -70,6 +72,8 @@ pub enum IsographLangTokenKind {
 
     #[token("[")]
     OpenBracket,
+    #[token("<")]
+    LessThan,
     #[token("(")]
     OpenParenthesis,
     #[token(".")]
