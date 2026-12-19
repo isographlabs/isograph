@@ -601,7 +601,7 @@ fn the_overload_of_a_field_that_passes_a_literal_checks_it_against_the_parameter
     )]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     let expected = without_whitespace(
-        "CheckedArguments<IdentityWithInput<Query__Page__param>, ArgumentMismatch<readonly [never, 'x'], Query__a__parameters[1], 'a(n, [n, \"x\"]): [n, \"x\"] does not fit tags'>>",
+        "CheckedArguments<IdentityWithInput<Query__Page__param>, ArgumentMismatch<readonly [never, 'x'], Query__a__parameters[1], \"a(n, [n, 'x']): [n, 'x'] does not fit tags\">>",
     );
     assert!(iso.contains(expected.as_str()), "{expected}\n{iso}");
 }
@@ -611,6 +611,8 @@ fn plan_of_page(page: &str) -> String {
         "
             export const Query = iso(`entity Query`)<null>();
             export const Int = iso(`entity Int`)<number>();
+            iso(`struct Range {{ from: Number }}`);
+            iso(`enum Size {{ Compact }}`);
             export const a = iso(`field Query.a(value: Int)`)(() => null);
             export const Page = iso(`{page}`)(() => null);
             iso(`entrypoint Query.Page`);
@@ -625,13 +627,18 @@ fn plan_of_page(page: &str) -> String {
 
 #[test]
 fn a_step_prints_literal_list_and_variable_argument_values() {
-    let plan = plan_of_page("field Query.Page(x: Int) { a([true, false, 1, [x], \"text\"]) }");
+    let plan = plan_of_page(
+        "field Query.Page(x: Int) { a([true, false, 1, 1.5, [x], \"text\", Range { from: 2 }, Size.Compact]) }",
+    );
     for expected in [
         "args:[{kind:'List',value:[{kind:'Literal',value:true",
         "{kind:'Literal',value:false",
-        "{kind:'Literal',value:1",
+        "{kind:'Literal',value:1,}",
+        "{kind:'Literal',value:1.5,}",
         "{kind:'List',value:[{kind:'Variable',index:0",
         "{kind:'Literal',value:'text'",
+        "{kind:'Object',value:[['kind',{kind:'Literal',value:'Range',},],['from',{kind:'Literal',value:2,},],],}",
+        "{kind:'Object',value:[['kind',{kind:'Literal',value:'Size.Compact',},],],}",
     ] {
         assert!(plan.contains(expected), "{expected}\n{plan}");
     }

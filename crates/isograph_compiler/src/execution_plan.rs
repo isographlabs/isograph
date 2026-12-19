@@ -6,14 +6,16 @@ use common_lang_types::{
     SelectionName, VariableName,
 };
 use indexmap::{IndexMap, IndexSet};
+use intern::string_key::Intern;
+use iso_types_typescript::TypeScriptMemberKey;
 use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentDefinition, ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
-    field_argument_definitions, selectable_reader_selection_set,
+    ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet, field_argument_definitions,
+    selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -148,9 +150,8 @@ pub fn entrypoint_arguments<TProfile: CompilationProfile>(
 
 /// Returns the declaration selection set of `field entity.selectable` with
 /// every variable, at any depth, replaced by the item of `arguments` at the
-/// position of the variable's definition. `Err` when the declared type of a
-/// variable does not fit the position that the variable fills in a
-/// selection that the planner plans.
+/// position of the variable's definition. `Err` when the selection set
+/// uses a variable that the field does not declare.
 #[memo]
 pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -159,60 +160,23 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     selectable: SelectableName,
     arguments: Vec<ArgumentValue<PlanVariable>>,
 ) -> Result<Option<ReaderSelectionSet<PlanVariable>>, PlanError> {
-    let field = SelectableKey { entity, selectable };
     let definitions = field_argument_definitions(db, client, entity, selectable)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     let composition = Composition {
-        db,
-        client,
-        field,
+        field: SelectableKey { entity, selectable },
         received: definitions
             .iter()
             .zip(arguments.iter())
-            .map(|(definition, value)| {
-                (
-                    definition.name,
-                    Received {
-                        type_: definition.type_,
-                        value,
-                    },
-                )
-            })
+            .map(|(definition, value)| (definition.name, value))
             .collect(),
     };
     selectable_reader_selection_set(db, client, entity, selectable)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?
         .as_ref()
-        .map(|selection_set| {
-            compose_selection_set(
-                composition.reference(),
-                VariableCheck::On(entity),
-                &mut Vec::new(),
-                selection_set,
-            )
-        })
+        .map(|selection_set| compose_selection_set(composition.reference(), selection_set))
         .transpose()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
-)]
-pub struct VariableTypeMismatch {
-    pub field: SelectableKey,
-    pub variable: VariableName,
-    pub variable_type: EntityName,
-    pub selected: SelectableKey,
-    pub expected: EntityName,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("`{field}` uses the variable `{variable}`, which it does not declare.")]
-pub struct UndeclaredVariableError {
-    pub field: SelectableKey,
-    pub variable: VariableName,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -235,37 +199,15 @@ fn self_selection_route_text(route: &[SelectableKey]) -> String {
         .collect::<String>()
 }
 
-/// The field whose declaration selection set is composed, and the value and
-/// declared type of each of its variables.
-struct Composition<'a, TProfile: CompilationProfile> {
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
+/// The field whose declaration selection set is composed, and the value of
+/// each of its variables.
+struct Composition<'a> {
     field: SelectableKey,
-    received: BTreeMap<VariableName, Received<'a>>,
+    received: BTreeMap<VariableName, &'a ArgumentValue<PlanVariable>>,
 }
 
-struct Received<'a> {
-    type_: EntityName,
-    value: &'a ArgumentValue<PlanVariable>,
-}
-
-/// Whether the variables that the selections of a selection set pass are
-/// compared with the types of the positions that they fill.
-#[derive(Clone, Copy)]
-enum VariableCheck {
-    /// The selection set is on this entity.
-    On(EntityName),
-    /// The selection set passes no variable, or it is under a field without
-    /// `to` and the planner reads none of its selections.
-    Skipped,
-}
-
-/// `parents` holds the alias of each selection that holds `selection_set`,
-/// outermost first.
-fn compose_selection_set<TProfile: CompilationProfile>(
-    composition: &Composition<'_, TProfile>,
-    check: VariableCheck,
-    parents: &mut Vec<SelectionName>,
+fn compose_selection_set(
+    composition: &Composition<'_>,
     selection_set: &ReaderSelectionSet<VariableName>,
 ) -> Result<ReaderSelectionSet<PlanVariable>, PlanError> {
     selection_set
@@ -274,7 +216,7 @@ fn compose_selection_set<TProfile: CompilationProfile>(
         .map(|(alias, selection)| {
             (
                 alias.dereference(),
-                compose_selection(composition, check, parents, alias.dereference(), selection)?,
+                compose_selection(composition, selection)?,
             )
                 .wrap_ok()
         })
@@ -282,225 +224,58 @@ fn compose_selection_set<TProfile: CompilationProfile>(
         .map(ReaderSelectionSet)
 }
 
-fn compose_selection<TProfile: CompilationProfile>(
-    composition: &Composition<'_, TProfile>,
-    check: VariableCheck,
-    parents: &mut Vec<SelectionName>,
-    alias: SelectionName,
+fn compose_selection(
+    composition: &Composition<'_>,
     selection: &ReaderSelection<VariableName>,
 ) -> Result<ReaderSelection<PlanVariable>, PlanError> {
-    let db = composition.db;
-    let client = composition.client;
-    let selected = match check {
-        VariableCheck::On(entity) => SelectableKey {
-            entity,
-            selectable: selection.name,
-        }
-        .wrap_some(),
-        VariableCheck::Skipped => None,
-    };
-    let callee = selected
-        .filter(|_| {
-            selection
-                .arguments
-                .iter()
-                .find_map(first_variable)
-                .is_some()
-        })
-        .map(|selected| {
-            field_argument_definitions(db, client, selected.entity, selected.selectable)
-                .clone_err()
-                .map(|definitions| Callee {
-                    selected,
-                    definitions: definitions.as_slice(),
-                })
-        })
-        .transpose()
-        .map_err(InvalidDeclarationError::Lookup)?;
-    let nested_check = match (selected, selection.selection_set.as_ref()) {
-        (Some(selected), Some(nested)) if selection_set_first_variable(nested).is_some() => {
-            match declared_field(db, client, selected.entity, selected.selectable)
-                .clone_err()
-                .map_err(InvalidDeclarationError::Lookup)?
-                .target
-            {
-                DeclaredFieldTarget::Opaque => VariableCheck::Skipped,
-                DeclaredFieldTarget::To(target) => VariableCheck::On(target),
-            }
-        }
-        (Some(_) | None, Some(_) | None) => VariableCheck::Skipped,
-    };
     ReaderSelection {
         name: selection.name,
         arguments: selection
             .arguments
             .iter()
-            .enumerate()
-            .map(|(position, argument)| {
-                let expected = callee.and_then(|callee| callee.expected(position));
-                let place = ArgumentPlace {
-                    field: composition.field,
-                    parents: parents.as_slice(),
-                    alias,
-                    position,
-                };
-                compose_value(composition, place, &mut Vec::new(), argument, expected)
-            })
+            .map(|argument| compose_value(composition, argument))
             .collect::<Result<Vec<_>, _>>()?,
         selection_set: selection
             .selection_set
             .as_ref()
-            .map(|nested| {
-                parents.push(alias);
-                let composed = compose_selection_set(composition, nested_check, parents, nested);
-                parents.pop();
-                composed
-            })
+            .map(|nested| compose_selection_set(composition, nested))
             .transpose()?,
     }
     .wrap_ok()
 }
 
-/// The first variable that a selection of `selection_set` passes, at any
-/// depth.
-fn selection_set_first_variable(
-    selection_set: &ReaderSelectionSet<VariableName>,
-) -> Option<VariableName> {
-    selection_set.0.values().find_map(|selection| {
-        selection
-            .arguments
-            .iter()
-            .find_map(first_variable)
-            .or_else(|| {
-                selection
-                    .selection_set
-                    .as_ref()
-                    .and_then(selection_set_first_variable)
-            })
-    })
-}
-
-/// A field that a selection passes a variable to, and its argument
-/// definitions.
-#[derive(Clone, Copy)]
-struct Callee<'a> {
-    selected: SelectableKey,
-    definitions: &'a [ArgumentDefinition],
-}
-
-impl<'a> Callee<'a> {
-    /// `None` when the field declares no argument at `position`.
-    fn expected(self, position: usize) -> Option<Expected> {
-        Expected {
-            selected: self.selected,
-            type_: self.definitions.get(position)?.type_,
-        }
-        .wrap_some()
-    }
-}
-
-/// The type of the position that a value fills in the arguments of a
-/// selection of `selected`.
-#[derive(Clone, Copy)]
-struct Expected {
-    selected: SelectableKey,
-    type_: EntityName,
-}
-
-/// The argument of a selection in the declaration selection set of `field`.
-#[derive(Clone, Copy)]
-struct ArgumentPlace<'a> {
-    field: SelectableKey,
-    parents: &'a [SelectionName],
-    alias: SelectionName,
-    position: usize,
-}
-
-impl ArgumentPlace<'_> {
-    /// `steps` lead from the argument to the value that has `error`.
-    fn error(self, steps: &[ValueStep], error: AddressedPlanError) -> PlanError {
-        PlanError::Addressed(
-            WithAddress::new(
-                error,
-                PlanErrorAddress::Argument(ArgumentAddress {
-                    selection: SelectionAddress {
-                        field: self.field,
-                        parents: self.parents.to_vec(),
-                        alias: self.alias,
-                    },
-                    position: self.position,
-                    steps: steps.to_vec(),
-                }),
-            )
-            .boxed(),
-        )
-    }
-}
-
-/// `steps` holds the steps from the argument of `place` to `value`.
-fn compose_value<TProfile: CompilationProfile>(
-    composition: &Composition<'_, TProfile>,
-    place: ArgumentPlace<'_>,
-    steps: &mut Vec<ValueStep>,
+/// `Err` for a variable that the field does not declare, which the check of
+/// the selection's arguments reports at the variable.
+fn compose_value(
+    composition: &Composition<'_>,
     value: &ArgumentValue<VariableName>,
-    expected: Option<Expected>,
 ) -> Result<ArgumentValue<PlanVariable>, PlanError> {
     match value {
         ArgumentValue::Variable(name) => {
-            let received = composition.received.get(name).ok_or_else(|| {
-                place.error(
-                    steps,
-                    AddressedPlanError::UndeclaredVariable(UndeclaredVariableError {
-                        field: composition.field,
-                        variable: name.dereference(),
-                    }),
-                )
-            })?;
-            if let Some(expected) = expected
-                && received.type_ != expected.type_
-            {
-                return place
-                    .error(
-                        steps,
-                        AddressedPlanError::VariableTypeMismatch(
-                            VariableTypeMismatch {
-                                field: composition.field,
-                                variable: name.dereference(),
-                                variable_type: received.type_,
-                                selected: expected.selected,
-                                expected: expected.type_,
-                            }
-                            .boxed(),
-                        ),
-                    )
-                    .wrap_err();
-            }
-            ArgumentValue::clone(received.value)
+            ArgumentValue::clone(composition.received.get(name).ok_or_else(|| {
+                InvalidDeclarationError::Lookup(Diagnostic::new(
+                    format!(
+                        "`{}` uses the variable `{name}`, which it does not declare.",
+                        composition.field
+                    ),
+                    None,
+                ))
+            })?)
         }
-        ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
-        ArgumentValue::Integer(integer) => ArgumentValue::Integer(integer.dereference()),
+        ArgumentValue::String(string) => ArgumentValue::String(string.clone()),
+        ArgumentValue::Number(text) => ArgumentValue::Number(text.clone()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
+        ArgumentValue::Kind(kind) => ArgumentValue::Kind(kind.clone()),
         ArgumentValue::Object(entries) => ArgumentValue::Object(
             entries
                 .iter()
-                .map(|(key, entry)| {
-                    steps.push(ValueStep::Entry(key.dereference()));
-                    let composed = compose_value(composition, place, steps, entry, None);
-                    steps.pop();
-                    (key.dereference(), composed?).wrap_ok::<PlanError>()
-                })
-                .collect::<Result<BTreeMap<_, _>, _>>()?,
+                .map(|(key, entry)| (key.clone(), compose_value(composition, entry)?).wrap_ok())
+                .collect::<Result<Vec<_>, PlanError>>()?,
         ),
-        ArgumentValue::List(items) => ArgumentValue::List(
+        ArgumentValue::Array(items) => ArgumentValue::Array(
             items
                 .iter()
-                .enumerate()
-                .map(|(index, item)| {
-                    steps.push(ValueStep::Item(index));
-                    let composed = compose_value(composition, place, steps, item, None);
-                    steps.pop();
-                    composed
-                })
+                .map(|item| compose_value(composition, item))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
     }
@@ -1008,9 +783,10 @@ fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<(usize,
         .find_map(|(position, argument)| match argument {
             ArgumentValue::Variable(_)
             | ArgumentValue::String(_)
-            | ArgumentValue::Integer(_)
-            | ArgumentValue::Boolean(_) => None,
-            ArgumentValue::Object(_) | ArgumentValue::List(_) => {
+            | ArgumentValue::Number(_)
+            | ArgumentValue::Boolean(_)
+            | ArgumentValue::Kind(_) => None,
+            ArgumentValue::Object(_) | ArgumentValue::Array(_) => {
                 first_variable_at(argument).map(|at| (position, at))
             }
         })
@@ -1029,7 +805,8 @@ impl VariableAt {
     }
 }
 
-/// The variable that `first_variable` returns, and the steps to it.
+/// The first variable of `value`, at any depth, and the steps to it. The
+/// `kind` of an object holds no variable.
 fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> {
     match value {
         ArgumentValue::Variable(name) => VariableAt {
@@ -1037,23 +814,21 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
             steps: Vec::new(),
         }
         .wrap_some(),
-        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
+        ArgumentValue::String(_)
+        | ArgumentValue::Number(_)
+        | ArgumentValue::Boolean(_)
+        | ArgumentValue::Kind(_) => None,
         ArgumentValue::Object(entries) => entries.iter().find_map(|(key, entry)| {
-            first_variable_at(entry).map(|at| at.inside(ValueStep::Entry(key.dereference())))
+            let step = match key {
+                TypeScriptMemberKey::Named(key) => ValueStep::Entry(key.0.as_str().intern().to()),
+                TypeScriptMemberKey::Value => ValueStep::Payload,
+                TypeScriptMemberKey::Kind => return None,
+            };
+            first_variable_at(entry).map(|at| at.inside(step))
         }),
-        ArgumentValue::List(items) => items.iter().enumerate().find_map(|(index, item)| {
+        ArgumentValue::Array(items) => items.iter().enumerate().find_map(|(index, item)| {
             first_variable_at(item).map(|at| at.inside(ValueStep::Item(index)))
         }),
-    }
-}
-
-/// The first variable of `value`, at any depth.
-fn first_variable(value: &ArgumentValue<VariableName>) -> Option<VariableName> {
-    match value {
-        ArgumentValue::Variable(name) => name.dereference().wrap_some(),
-        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
-        ArgumentValue::Object(entries) => entries.values().find_map(first_variable),
-        ArgumentValue::List(items) => items.iter().find_map(first_variable),
     }
 }
 
@@ -1916,11 +1691,11 @@ mod tests {
             vec![
                 (
                     key("Query", "user"),
-                    ArgumentValue::Integer("1".intern().to()).wrap_vec()
+                    ArgumentValue::Number("1".to_owned()).wrap_vec()
                 ),
                 (
                     key("Query", "user"),
-                    ArgumentValue::Integer("2".intern().to()).wrap_vec()
+                    ArgumentValue::Number("2".to_owned()).wrap_vec()
                 ),
                 (key("Query", "Page"), vec![]),
             ]
@@ -1938,15 +1713,15 @@ mod tests {
             vec![
                 (
                     key("Query", "leaf"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".to_owned()).wrap_vec()
                 ),
                 (
                     key("Query", "Inner"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".to_owned()).wrap_vec()
                 ),
                 (
                     key("Query", "Outer"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".to_owned()).wrap_vec()
                 ),
                 (key("Query", "Page"), vec![]),
             ]
@@ -1973,46 +1748,29 @@ mod tests {
     }
 
     #[test]
-    fn two_records_with_the_same_entries_in_another_order_are_unsupported_iso_syntax() {
+    fn two_records_with_the_same_entries_in_another_order_are_one_step() {
+        let plan = page_plan(
+            "iso(`entity Query`) iso(`entity User`) iso(`struct Filter { x: Number, y: Number }`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user(Filter { x: 1, y: 2 }), b: user(Filter { y: 2, x: 1 }) }`)",
+        )
+        .expect("the fixture's plan derives");
         assert_eq!(
-            page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user(Filter { x: 1, y: 2 }), b: user(Filter { y: 2, x: 1 }) }`)",
-            )
-            .map(|_| ()),
-            message("Isograph does not check a constructed value yet.").wrap_err()
+            fields(plan.reference()).collect::<Vec<_>>(),
+            vec![key("Query", "user"), key("Query", "Page")]
         );
     }
 
     #[test]
-    fn a_variable_that_the_field_does_not_declare_is_an_error() {
+    fn a_variable_that_the_field_does_not_declare_is_an_error_of_its_declaration() {
+        let sources = "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)";
         assert_eq!(
-            page_plan(
-                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)",
-            ),
+            page_plan(sources),
             message("`Query.Page` uses the variable `missing`, which it does not declare.")
                 .wrap_err()
         );
-    }
-
-    fn plan_with_outer_argument(type_: &str) -> Result<ExecutionPlan, String> {
-        page_plan(
-            format!(
-                "iso(`entity Query`) iso(`entity Int`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
-            )
-            .as_str(),
-        )
-    }
-
-    #[test]
-    fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
-        assert_eq!(
-            plan_with_outer_argument("String"),
-            message(
-                "`Query.Outer` passes the variable `a`, of type `String`, to `Query.leaf` at a position of type `Int`."
-            )
-            .wrap_err()
-        );
-        assert!(plan_with_outer_argument("Int").is_ok());
+        assert!(matches!(
+            page_plan_error(sources),
+            PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
+        ));
     }
 
     #[test]
@@ -2057,12 +1815,15 @@ mod tests {
     }
 
     #[test]
-    fn a_field_that_reaches_itself_through_a_record_is_unsupported_iso_syntax() {
+    fn a_field_that_reaches_itself_through_another_field_with_a_larger_argument_is_an_error() {
         assert_eq!(
             tree_keys(
                 "iso(`field Node.Tree(path: Path) { children { Branch(Parent { parent: path }) } }`) iso(`field Node.Branch(path: Path) { Tree(path) }`)"
             ),
-            message("Isograph does not check a constructed value yet.").wrap_err()
+            message(
+                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Branch` with `path` inside a list or an object, which selects `Node.Tree`."
+            )
+            .wrap_err()
         );
     }
 
@@ -2205,35 +1966,6 @@ mod tests {
                 field: key("Query", "Second"),
                 parents: Vec::new(),
                 alias: selection_name("Second"),
-            })
-        );
-    }
-
-    #[test]
-    fn an_undeclared_variable_inside_a_record_is_unsupported_iso_syntax() {
-        assert_eq!(
-            page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user(Filter { id: missing }) }`)",
-            )
-            .to_string(),
-            message("Isograph does not check a constructed value yet.")
-        );
-    }
-
-    #[test]
-    fn an_undeclared_variable_in_a_nested_selection_set_has_the_aliases_of_its_parents() {
-        assert_eq!(
-            address(page_plan_error(
-                "iso(`entity Query`) iso(`entity ID`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field User.friend(id: ID) to User`) iso(`field Query.Page { u: user(1) { f: friend(missing) } }`)",
-            )),
-            PlanErrorAddress::Argument(ArgumentAddress {
-                selection: SelectionAddress {
-                    field: key("Query", "Page"),
-                    parents: selection_name("u").wrap_vec(),
-                    alias: selection_name("f"),
-                },
-                position: 0,
-                steps: Vec::new(),
             })
         );
     }

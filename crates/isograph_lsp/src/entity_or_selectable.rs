@@ -1,13 +1,15 @@
 use common_lang_types::{DiagnosticResult, EntityName};
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, LiteralSpan, NamedType,
-    ReferenceTarget, Selectable, SelectableKey, entity_definitions, named_type,
-    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
+    LiteralSpan, MemberName, NamedType, ReferenceTarget, Selectable, SelectableKey,
+    entity_definitions, member_definitions, named_type, selectable_definitions,
+    selectable_for_selectable_name_path, selectable_for_selection_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, TypeArgumentListParent, TypeParameterList, WrappedTypeParent,
+    TypeAnnotationPath, TypeArgumentListParent, TypeParameterList, ValueKeyNameWrapperParent,
+    VariantNameWrapperParent, WrappedTypeParent,
 };
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
@@ -24,6 +26,8 @@ pub(crate) enum EntityOrSelectable {
     /// A type parameter, at the span of its declaration in the literal of
     /// the name.
     TypeParameter(LiteralSpan),
+    /// A variant or a record key that a value names.
+    Member(EntityMember),
 }
 
 /// An item that a literal declares.
@@ -41,7 +45,9 @@ impl EntityOrSelectable {
             EntityOrSelectable::Selectable(selectable) => {
                 Declared::Selectable(selectable).wrap_some()
             }
-            EntityOrSelectable::BuiltIn(_) | EntityOrSelectable::TypeParameter(_) => None,
+            EntityOrSelectable::BuiltIn(_)
+            | EntityOrSelectable::TypeParameter(_)
+            | EntityOrSelectable::Member(_) => None,
         }
     }
 
@@ -67,6 +73,9 @@ impl EntityOrSelectable {
                     .collect()
             }
             EntityOrSelectable::BuiltIn(_) => Vec::new(),
+            EntityOrSelectable::Member(member) => {
+                member_definitions(db, client, member.dereference()).clone()
+            }
             EntityOrSelectable::TypeParameter(span) => {
                 file_span_of_literal_span(db, literal_id, span.dereference())
                     .map(|span| DefinitionLocation {
@@ -129,6 +138,32 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                 .map(EntityOrSelectable::Selectable)
                 .wrap_some()
         }
+        IsographResolutionNode::VariantNameWrapper(variant_name_path) => {
+            match variant_name_path.parent.reference() {
+                VariantNameWrapperParent::Value(value) => {
+                    EntityOrSelectable::Member(EntityMember {
+                        entity: value.inner.entity.item.name.item.0,
+                        member: MemberName::Variant(variant_name_path.inner.0),
+                    })
+                    .wrap_ok()
+                    .wrap_some()
+                }
+                VariantNameWrapperParent::Declaration(_) => None,
+            }
+        }
+        IsographResolutionNode::ValueKeyNameWrapper(key_name_path) => {
+            match key_name_path.parent.reference() {
+                ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+                    EntityOrSelectable::Member(EntityMember {
+                        entity: entry.parent.parent.parent.inner.entity.item.name.item.0,
+                        member: MemberName::Key(key_name_path.inner.0),
+                    })
+                    .wrap_ok()
+                    .wrap_some()
+                }
+                ValueKeyNameWrapperParent::RecordKeyDeclaration(_) => None,
+            }
+        }
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
@@ -149,7 +184,6 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::ObjectLiteral(_)
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
-        | IsographResolutionNode::ValueKeyNameWrapper(_)
         | IsographResolutionNode::VariableNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
         | IsographResolutionNode::VariableDeclarationList(_)
@@ -188,7 +222,6 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantList(_)
         | IsographResolutionNode::VariantDeclarationSlot(_)
         | IsographResolutionNode::VariantDeclaration(_)
-        | IsographResolutionNode::VariantNameWrapper(_)
         | IsographResolutionNode::ListLiteralValueSlot(_) => None,
     }
 }

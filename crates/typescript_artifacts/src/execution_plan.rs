@@ -1,12 +1,12 @@
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
+use intern::string_key::Intern;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan, PlanSelectionSet, PlanVariable,
     RecordPlanKey, SelectableDeclarationDirectiveSet, SelectableKey, ToStep,
     entrypoint_execution_plan, nested_record_plan,
 };
-use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -201,8 +201,9 @@ fn step_expression<TProfile: CompilationProfile>(
 }
 
 /// `{ kind: 'Literal', value: 48 }`, `{ kind: 'Literal', value: 'abc' }`,
+/// `{ kind: 'Literal', value: 'Size.Compact' }`,
 /// `{ kind: 'Variable', index: 0 }`,
-/// `{ kind: 'Object', value: [['first', ...]] }` or
+/// `{ kind: 'Object', value: [['kind', ...], ['from', ...]] }` or
 /// `{ kind: 'List', value: [...] }`.
 fn argument_value_expression(
     value: &ArgumentValue<PlanVariable>,
@@ -218,26 +219,25 @@ fn argument_value_expression(
         ArgumentValue::Variable(variable) => {
             tagged("Variable", "index", Expression::Number(variable.0))
         }
-        ArgumentValue::String(string) => tagged(
+        ArgumentValue::String(string) => {
+            tagged("Literal", "value", Expression::String(string.0.clone()))
+        }
+        ArgumentValue::Number(text) => tagged(
             "Literal",
             "value",
-            Expression::String(string.lookup().to_owned()),
+            Expression::Integer(text.as_str().intern().to()),
         ),
-        ArgumentValue::Integer(integer) => tagged(
-            "Literal",
-            "value",
-            Expression::Integer(integer.dereference()),
-        ),
-        ArgumentValue::Boolean(Boolean::True) => tagged(
+        ArgumentValue::Boolean(iso_types::BooleanLiteral::True) => tagged(
             "Literal",
             "value",
             Expression::Boolean(BooleanLiteral::True),
         ),
-        ArgumentValue::Boolean(Boolean::False) => tagged(
+        ArgumentValue::Boolean(iso_types::BooleanLiteral::False) => tagged(
             "Literal",
             "value",
             Expression::Boolean(BooleanLiteral::False),
         ),
+        ArgumentValue::Kind(kind) => tagged("Literal", "value", Expression::String(kind.text())),
         ArgumentValue::Object(entries) => tagged(
             "Object",
             "value",
@@ -246,7 +246,7 @@ fn argument_value_expression(
                     .iter()
                     .map(|(key, entry)| {
                         Expression::Array(vec![
-                            Expression::String(key.lookup().to_owned()),
+                            Expression::String(key.to_string()),
                             argument_value_expression(entry)?,
                         ])
                         .wrap_ok()
@@ -254,7 +254,7 @@ fn argument_value_expression(
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         ),
-        ArgumentValue::List(items) => tagged(
+        ArgumentValue::Array(items) => tagged(
             "List",
             "value",
             Expression::Array(

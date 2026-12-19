@@ -2,22 +2,21 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, NumberLiteralText,
-    RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
-    VariableName,
+    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    RelativePathToSourceFile, SelectableName, SelectionName, VariableName,
 };
+use intern::string_key::Intern;
+use iso_types::Declarations;
+use iso_types_typescript::{JavaScriptValue, javascript_value};
 use isograph_parser::{
-    Boolean, IsoLiteralItem, ListLiteral, NonConstantValue, SelectableDeclaration, Selection,
-    SelectionSet, every_item,
+    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, every_item, written_selection,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
-use crate::validation::{
-    IsoSyntax, SelectableKey, UnknownSelectableError, UnparsedSelectionError, ValidationError,
-};
-use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb};
+use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
+use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, iso_declarations};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
@@ -80,17 +79,8 @@ pub struct ReaderSelection<TVariable> {
     pub selection_set: Option<ReaderSelectionSet<TVariable>>,
 }
 
-/// A value that a selection passes.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ArgumentValue<TVariable> {
-    Variable(TVariable),
-    String(StringLiteralValue),
-    /// The text of the integer with its sign, `-0`, `42`.
-    Integer(NumberLiteralText),
-    Boolean(Boolean),
-    Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
-    List(Vec<ArgumentValue<TVariable>>),
-}
+/// A value that a selection passes, as the JavaScript value of its type.
+pub type ArgumentValue<TVariable> = JavaScriptValue<TVariable>;
 
 /// A position in the arguments of the entrypoint whose plan holds the
 /// variable.
@@ -157,111 +147,73 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
+    let declarations = iso_declarations(db, client)
+        .validated
+        .declarations
+        .reference();
     field_declaration(db, client, field)
         .as_ref()
         .ok_or_else(|| field_declaration_diagnostic(field))?
         .declaration
         .selection_set
         .as_ref()
-        .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-        .transpose()
-        .map_err(|error| {
-            let field = SelectableKey { entity, selectable };
-            Diagnostic::new(
-                match error {
-                    ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
-                    ReaderSelectionSetError::UnsupportedIsoSyntax(syntax) => {
-                        ValidationError::UnsupportedIsoSyntax(syntax).to_string()
-                    }
-                },
-                None,
-            )
+        .map(|selection_set| {
+            reader_selection_set(declarations, selection_set.item.reference()).ok_or_else(|| {
+                Diagnostic::new(
+                    UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
+                    None,
+                )
+            })
         })
+        .transpose()
 }
 
-enum ReaderSelectionSetError {
-    Unparsed,
-    UnsupportedIsoSyntax(IsoSyntax),
-}
-
+/// `None` when a selection, at any depth, did not parse.
 fn reader_selection_set(
+    declarations: &Declarations,
     selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet<VariableName>, ReaderSelectionSetError> {
+) -> Option<ReaderSelectionSet<VariableName>> {
     selection_set
         .0
         .iter()
         .try_fold(BTreeMap::new(), |mut selections, slot| {
-            let selection = slot
-                .item
-                .as_ref()
-                .map_err(|_| ReaderSelectionSetError::Unparsed)?
-                .item
-                .item
-                .reference();
+            let selection = slot.item.as_ref().ok()?.item.item.reference();
             let alias = selection
                 .reader_alias
                 .as_ref()
                 .map_or(selection.name.item.0, |alias| alias.item.0);
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(reader_selection(selection)?);
+                entry.insert(reader_selection(declarations, selection)?);
             }
-            selections.wrap_ok()
+            selections.wrap_some()
         })
         .map(ReaderSelectionSet)
 }
 
+/// Each argument holds the JavaScript value of its type. An argument with
+/// an error lowers too, and a project with an error has no artifacts.
 fn reader_selection(
+    declarations: &Declarations,
     selection: &Selection,
-) -> Result<ReaderSelection<VariableName>, ReaderSelectionSetError> {
+) -> Option<ReaderSelection<VariableName>> {
     ReaderSelection {
         name: selection.name.item.0.unchecked_conversion(),
-        arguments: selection
+        arguments: written_selection(selection)?
             .arguments
-            .as_ref()
-            .map_or_else(
-                || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.slots.reference()),
-            )
-            .map_err(|_| ReaderSelectionSetError::Unparsed)?
-            .into_iter()
-            .map(|argument| argument_value(argument.item.0.item.reference()))
-            .collect::<Result<Vec<_>, _>>()?,
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference()))
-            .transpose()?,
+            .iter()
+            .map(|argument| {
+                javascript_value(declarations, argument)
+                    .map_variables(&mut |name| name.0.as_str().intern().to())
+            })
+            .collect(),
+        selection_set: match selection.selection_set.as_ref() {
+            None => None,
+            Some(nested) => {
+                reader_selection_set(declarations, nested.item.reference())?.wrap_some()
+            }
+        },
     }
-    .wrap_ok()
-}
-
-fn argument_value(
-    value: &NonConstantValue,
-) -> Result<ArgumentValue<VariableName>, ReaderSelectionSetError> {
-    match value {
-        NonConstantValue::Variable(variable) => ArgumentValue::Variable(variable.0),
-        NonConstantValue::String(string) => ArgumentValue::String(string.0),
-        NonConstantValue::Integer(integer) => ArgumentValue::Integer(integer.0),
-        NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
-        NonConstantValue::Float(_) => {
-            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::Float).wrap_err();
-        }
-        NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
-            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::ConstructedValue)
-                .wrap_err();
-        }
-        NonConstantValue::List(ListLiteral { type_: Some(_), .. }) => {
-            return ReaderSelectionSetError::UnsupportedIsoSyntax(IsoSyntax::TypedList).wrap_err();
-        }
-        NonConstantValue::List(ListLiteral { type_: None, items }) => ArgumentValue::List(
-            every_item(items.item.slots.reference())
-                .map_err(|_| ReaderSelectionSetError::Unparsed)?
-                .into_iter()
-                .map(|item| argument_value(item.item.value.item.reference()))
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
-    }
-    .wrap_ok()
+    .wrap_some()
 }
 
 #[cfg(test)]
@@ -273,6 +225,8 @@ mod tests {
     };
     use intern::Lookup;
     use intern::string_key::Intern;
+    use iso_types::RecordKey;
+    use iso_types_typescript::{Kind, TypeScriptMemberKey};
     use prelude::Postfix;
 
     use super::{
@@ -438,7 +392,7 @@ mod tests {
                     "user".intern().to(),
                     ReaderSelection {
                         name: "user".intern().to(),
-                        arguments: ArgumentValue::Integer("1".intern().to()).wrap_vec(),
+                        arguments: ArgumentValue::Number("1".to_owned()).wrap_vec(),
                         selection_set: None,
                     },
                 ),
@@ -457,9 +411,12 @@ mod tests {
     }
 
     /// Returns the arguments of the one selection of `field Query.A`, whose
-    /// selection set is `selection_set`.
-    fn arguments_of(selection_set: &str) -> DiagnosticResult<Vec<ArgumentValue<VariableName>>> {
-        let sources = format!("iso(`field Query.A {selection_set}`)");
+    /// selection set is `selection_set`, beside the literals `declarations`.
+    fn arguments_of(
+        declarations: &str,
+        selection_set: &str,
+    ) -> DiagnosticResult<Vec<ArgumentValue<VariableName>>> {
+        let sources = format!("{declarations} iso(`field Query.A {selection_set}`)");
         let db = db_with(&[("src/a.ts", sources.as_str())]);
         declaration_selection_set_of(db.reference(), key("Query", "A")).map(|selection_set| {
             selection_set
@@ -472,26 +429,33 @@ mod tests {
     }
 
     #[test]
-    fn a_record_argument_in_any_entry_order_is_unsupported_iso_syntax() {
+    fn the_entries_of_a_record_argument_are_in_the_order_of_its_declaration() {
+        let declaration = "iso(`struct Filter { a: String, b: Number }`)";
         assert_eq!(
-            arguments_of("{ user(Filter { b: 2, a: after }) }"),
-            Diagnostic::new(
-                "Isograph does not check a constructed value yet.".to_owned(),
-                None
-            )
-            .wrap_err()
+            arguments_of(declaration, "{ user(Filter { b: 2, a: after }) }"),
+            arguments_of(declaration, "{ user(Filter { a: after, b: 2 }) }")
         );
-    }
-
-    #[test]
-    fn two_entries_of_a_record_argument_with_one_key_are_unsupported_iso_syntax() {
         assert_eq!(
-            arguments_of("{ user([Filter { first: 10, first: 20 }]) }"),
-            Diagnostic::new(
-                "Isograph does not check a constructed value yet.".to_owned(),
-                None
-            )
-            .wrap_err()
+            arguments_of(declaration, "{ user(Filter { b: 2, a: after }) }"),
+            ArgumentValue::Object(vec![
+                (
+                    TypeScriptMemberKey::Kind,
+                    ArgumentValue::Kind(Kind {
+                        entity: iso_types::EntityName("Filter".to_owned()),
+                        variant: None,
+                    })
+                ),
+                (
+                    TypeScriptMemberKey::Named(RecordKey("a".to_owned())),
+                    ArgumentValue::Variable("after".intern().to())
+                ),
+                (
+                    TypeScriptMemberKey::Named(RecordKey("b".to_owned())),
+                    ArgumentValue::Number("2".to_owned())
+                ),
+            ])
+            .wrap_vec()
+            .wrap_ok()
         );
     }
 

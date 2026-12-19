@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName,
+    RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use iso_types::{Field, IsoType};
-use isograph_parser::{EntityBody, IsoLiteralItem, SelectableDeclaration};
+use isograph_parser::{EntityBody, IsoLiteralItem, SelectableDeclaration, items_that_parsed};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -372,6 +372,57 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .into_values()
         .collect::<Vec<_>>()
         .wrap_ok()
+}
+
+/// A variant of an enum, or a key of a struct, that a value names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EntityMember {
+    pub entity: EntityName,
+    pub member: MemberName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Variant(VariantName),
+    Key(ValueKeyName),
+}
+
+/// The location of the name of the variant or of the key in each
+/// declaration of its entity that declares it, in source order.
+#[memo]
+pub fn member_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Vec<DefinitionLocation> {
+    source_iso_literal_items(db, client)
+        .filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Entity(declaration) if declaration.name.item.0 == member.entity => {
+                let name = match (declaration.body.as_ref()?.item.reference(), member.member) {
+                    (EntityBody::Enum(variants), MemberName::Variant(variant)) => {
+                        items_that_parsed(variants.slots.reference())
+                            .map(|declared| declared.item.name.reference())
+                            .find(|name| name.item.0 == variant)?
+                            .location
+                    }
+                    (EntityBody::Record(record), MemberName::Key(key)) => {
+                        items_that_parsed(record.slots.reference())
+                            .map(|declared| declared.item.key.reference())
+                            .find(|name| name.item.0 == key)?
+                            .location
+                    }
+                    (EntityBody::Enum(_), MemberName::Key(_))
+                    | (EntityBody::Record(_), MemberName::Variant(_))
+                    | (EntityBody::Wrapper(_), _) => return None,
+                };
+                DefinitionLocation::of_name(source_item.path, source_item.literal_start, name)
+                    .wrap_some()
+            }
+            IsoLiteralItem::Entity(_)
+            | IsoLiteralItem::Entrypoint(_)
+            | IsoLiteralItem::Selectable(_) => None,
+        })
+        .collect()
 }
 
 #[memo]

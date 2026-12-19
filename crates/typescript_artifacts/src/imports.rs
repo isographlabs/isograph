@@ -239,12 +239,7 @@ impl ModuleImports {
             ConvertedType::Parameter(name) => {
                 TypeScriptType::reference(Identifier::try_from(name.0.as_str())?)
             }
-            ConvertedType::Kind(kind) => {
-                TypeScriptType::StringLiteral(match kind.variant.as_ref() {
-                    None => kind.entity.0.clone(),
-                    Some(variant) => format!("{}.{variant}", kind.entity),
-                })
-            }
+            ConvertedType::Kind(kind) => TypeScriptType::StringLiteral(kind.text()),
             ConvertedType::Object(members) => TypeScriptType::OrderedObject(
                 members
                     .iter()

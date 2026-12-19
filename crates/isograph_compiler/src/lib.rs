@@ -32,9 +32,9 @@ pub use directive_set::{
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
     GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, SelfSelectionError, ToStep,
-    UndeclaredVariableError, ValueIndex, VariableTypeMismatch, composed_selection_set,
-    declared_field, entrypoint_arguments, entrypoint_execution_plan, growing_argument_check,
-    nested_record_plan, plan_errors, record_plan_keys,
+    ValueIndex, composed_selection_set, declared_field, entrypoint_arguments,
+    entrypoint_execution_plan, growing_argument_check, nested_record_plan, plan_errors,
+    record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, PlanVariable, ReaderSelection,
@@ -61,10 +61,11 @@ pub use plan_error::{
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
-    DefinitionLocation, Entity, EntityKeyword, LiteralContextOf, NamedType, Selectable,
-    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions, entity_keyword,
-    entity_literal_context, entity_named, entrypoint_keys, named_type, selectable_definitions,
-    selectable_kind, selectable_named, selectables_for_entity, selection_set_target,
+    DefinitionLocation, Entity, EntityKeyword, EntityMember, LiteralContextOf, MemberName,
+    NamedType, Selectable, SelectableKind, declared_entity_names, declared_field_keys,
+    entity_definitions, entity_keyword, entity_literal_context, entity_named, entrypoint_keys,
+    member_definitions, named_type, selectable_definitions, selectable_kind, selectable_named,
+    selectables_for_entity, selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
@@ -72,7 +73,7 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    DuplicateResponseName, IsoSyntax, MissingFieldArgument, SelectableKey,
-    SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments, UnknownEntityError,
-    UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+    DuplicateResponseName, IsoSyntax, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    UnknownEntityError, UnknownSelectableError, ValidationError,
+    iso_literal_validation_errors_in_file,
 };

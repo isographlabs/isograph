@@ -198,7 +198,7 @@ mod tests {
     const BROKEN: &str = "iso(`entrypoint`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const ID = iso(`entity ID`) export const id = iso(`field Query.id(id: ID)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
+    const SELF_SELECTION: &str = "export const Query = iso(`entity Query`) export const Page = iso(`field Query.Page { Page }`)(() => null) iso(`entrypoint Query.Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
@@ -375,20 +375,22 @@ mod tests {
     #[test]
     fn project_errors_include_a_plan_error_with_its_absolute_path_and_range() {
         let mut state = state();
-        present(&mut state, "/tmp/proj/src/a.ts", UNDECLARED_VARIABLE);
-        let start = UNDECLARED_VARIABLE
-            .find("missing")
-            .expect("the fixture passes missing") as u32;
+        present(&mut state, "/tmp/proj/src/a.ts", SELF_SELECTION);
+        let start = SELF_SELECTION
+            .find("{ Page")
+            .expect("the fixture selects Page") as u32
+            + 2;
         assert_eq!(
             errors(state.reference()),
             CompilerErrorReport {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
                 range: lsp_types::Range::new(
                     lsp_types::Position::new(0, start),
-                    lsp_types::Position::new(0, start + 7)
+                    lsp_types::Position::new(0, start + 4)
                 ),
-                message: "`Query.Page` uses the variable `missing`, which it does not declare."
-                    .to_owned(),
+                message:
+                    "`Query.Page` selects itself on the same record: `Query.Page` selects `Query.Page`."
+                        .to_owned(),
             }
             .wrap_vec()
         );

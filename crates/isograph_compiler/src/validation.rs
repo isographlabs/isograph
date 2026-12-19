@@ -1,14 +1,12 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
-    SelectableName, SelectionName, VariableName,
+    DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    Argument, ArgumentList, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
-    NonConstantValue, SelectableDeclaration, Selection, SelectionSet, Slot, UnparsedChunkItems,
-    VariableDeclaration, VariableDeclarationList, every_item, items_that_parsed,
+    EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration,
+    Selection, SelectionSet, VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -24,7 +22,7 @@ use crate::schema::{entity_definitions, selectable_definitions};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
-    field_declaration, parsed_iso_literals_in_file,
+    parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -38,15 +36,9 @@ pub enum ValidationError {
     #[error("Isograph does not check {0} yet.")]
     UnsupportedIsoSyntax(IsoSyntax),
     #[error("{0}")]
-    MissingFieldArgument(MissingFieldArgument),
-    #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
-    #[error("This integer does not fit in a 64-bit signed integer.")]
-    IntegerDoesNotFitI64,
     #[error("Naming variables `true` or `false` is not allowed.")]
     LiteralArgumentName,
-    #[error("{0}")]
-    TooManyFieldArguments(TooManyFieldArguments),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
 }
@@ -54,21 +46,6 @@ pub enum ValidationError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A field with name or alias `{0}` has already been defined")]
 pub struct DuplicateResponseName(pub SelectionName);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `{variable}`, and this selection does not pass it.")]
-pub struct MissingFieldArgument {
-    pub field: SelectableKey,
-    pub variable: VariableName,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Too many arguments: `{field}` takes {declared}, and this selection passes {passed}.")]
-pub struct TooManyFieldArguments {
-    pub field: SelectableKey,
-    pub declared: usize,
-    pub passed: usize,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("Wrong number of arguments: `{field}` takes {declared}, and a selection passes {passed}.")]
@@ -97,12 +74,6 @@ pub struct UnparsedSelectionError(pub SelectableKey);
 /// The iso syntax that the parser reads and the compiler does not check yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a float")]
-    Float,
-    #[strum(to_string = "a constructed value")]
-    ConstructedValue,
-    #[strum(to_string = "a list that writes its type")]
-    TypedList,
     #[strum(to_string = "type arguments of a field's parent")]
     ParentTypeArguments,
     #[strum(to_string = "the type parameters of a field")]
@@ -239,9 +210,6 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
         Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
             .with_span(list.location)
             .wrap_some(),
-        Err(DirectiveSetError::IntegerDoesNotFitI64(span)) => ValidationError::IntegerDoesNotFitI64
-            .with_span(span)
-            .wrap_some(),
     }
 }
 
@@ -347,29 +315,15 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
         .flatten()
 }
 
-/// The errors of the arguments and of the selection set of `selection`,
-/// which resolves to `resolution`.
+/// The errors of the selection set of `selection`, which resolves to
+/// `resolution`.
 fn resolved_selection_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     resolution: &'a SelectionResolution,
     selection: &'a Selection,
 ) -> ValidationErrors<'a> {
-    let field = resolution.field;
-    let arguments: ValidationErrors<'a> = match field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    ) {
-        Some(declaration) => {
-            field_argument_errors(field, declaration.declaration.reference(), selection).boxed()
-        }
-        None => std::iter::empty().boxed(),
-    };
-    let nested: ValidationErrors<'a> = match (
+    match (
         selection.selection_set.as_ref(),
         resolution.selection_set.as_ref(),
     ) {
@@ -382,127 +336,5 @@ fn resolved_selection_errors<'a, TProfile: CompilationProfile>(
         )
         .boxed(),
         (None, _) | (Some(_), None) => std::iter::empty().boxed(),
-    };
-    arguments.chain(nested).boxed()
-}
-
-fn field_argument_errors<'a>(
-    field: SelectableKey,
-    declaration: &'a SelectableDeclaration,
-    selection: &'a Selection,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let field_variables = declaration.variable_definitions.as_ref();
-    let passed = argument_slots(selection.arguments.as_ref());
-    let too_many = declared_variables(field_variables)
-        .ok()
-        .into_iter()
-        .flat_map(move |declared| {
-            let declared = declared.len();
-            passed.iter().skip(declared).map(move |argument| {
-                ValidationError::TooManyFieldArguments(TooManyFieldArguments {
-                    field,
-                    declared,
-                    passed: passed.len(),
-                })
-                .with_span(argument.location)
-            })
-        });
-    missing_field_arguments(field, declaration, selection)
-        .map(move |missing| {
-            ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
-        })
-        .chain(too_many)
-        .chain(argument_value_errors(selection.arguments.as_ref()))
-}
-
-fn declared_variables(
-    variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> Result<Vec<&WithSpan<VariableDeclaration>>, &UnparsedChunkItems> {
-    variables.map_or_else(
-        || Vec::new().wrap_ok(),
-        |list| every_item(list.item.slots.reference()),
-    )
-}
-
-type DefinitionSlot =
-    WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>;
-type ArgumentSlot = WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>;
-
-fn definition_slots(variables: Option<&WithSpan<VariableDeclarationList>>) -> &[DefinitionSlot] {
-    variables
-        .map(|list| list.item.slots.as_slice())
-        .unwrap_or_default()
-}
-
-fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot] {
-    arguments
-        .map(|list| list.item.slots.as_slice())
-        .unwrap_or_default()
-}
-
-fn argument_value_errors(
-    arguments: Option<&WithSpan<ArgumentList>>,
-) -> Vec<WithSpan<ValidationError>> {
-    let mut errors = Vec::new();
-    items_that_parsed(argument_slots(arguments)).for_each(|argument| {
-        untyped_value_errors(argument.item.0.reference(), &mut |error| errors.push(error));
-    });
-    errors
-}
-
-/// Reports each integer in `value` that does not fit in an `i64`, and the
-/// syntax in `value` that the compiler does not check yet.
-fn untyped_value_errors(
-    value: &WithSpan<NonConstantValue>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) {
-    match value.item.reference() {
-        NonConstantValue::Variable(_)
-        | NonConstantValue::String(_)
-        | NonConstantValue::Boolean(_) => {}
-        NonConstantValue::Integer(integer) => {
-            if integer.0.lookup().parse::<i64>().is_err() {
-                report(ValidationError::IntegerDoesNotFitI64.with_span(value.location));
-            }
-        }
-        NonConstantValue::Float(_) => report(unsupported(IsoSyntax::Float, value.location)),
-        NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
-            report(unsupported(IsoSyntax::ConstructedValue, value.location));
-        }
-        NonConstantValue::List(list) => {
-            if let Some(type_) = list.type_.as_ref() {
-                report(unsupported(IsoSyntax::TypedList, type_.location));
-            }
-            items_that_parsed(list.items.item.slots.reference())
-                .for_each(|item| untyped_value_errors(item.item.value.reference(), report));
-        }
     }
-}
-
-/// The variables are in declaration order. The result is empty when an argument
-/// of `selection` did not parse.
-fn missing_field_arguments<'a>(
-    field: SelectableKey,
-    declaration: &'a SelectableDeclaration,
-    selection: &'a Selection,
-) -> impl Iterator<Item = MissingFieldArgument> + 'a {
-    selection
-        .arguments
-        .as_ref()
-        .map_or_else(
-            || Vec::new().wrap_ok(),
-            |arguments| every_item(arguments.item.slots.reference()),
-        )
-        .ok()
-        .into_iter()
-        .flat_map(move |passed| {
-            definition_slots(declaration.variable_definitions.as_ref())
-                .iter()
-                .skip(passed.len())
-                .filter_map(|definition| definition.item.as_ref().ok())
-                .map(move |definition| MissingFieldArgument {
-                    field,
-                    variable: definition.item.item.name.item.0,
-                })
-        })
 }

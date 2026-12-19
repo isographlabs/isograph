@@ -11,8 +11,8 @@ use crate::{Kind, TypeScriptMemberKey};
 
 /// A JavaScript value as data, with each variable left in place. Its
 /// `Display` prints the value as JavaScript.
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
-pub enum JavaScriptValue<V: Display> {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+pub enum JavaScriptValue<V> {
     #[display("{_0}")]
     Variable(V),
     /// The characters between the quotes of an iso string, printed in single
@@ -33,6 +33,31 @@ pub enum JavaScriptValue<V: Display> {
     Object(Vec<(TypeScriptMemberKey, JavaScriptValue<V>)>),
     #[display("[{}]", joined(_0, ", "))]
     Array(Vec<JavaScriptValue<V>>),
+}
+
+impl<V> JavaScriptValue<V> {
+    /// The value with each variable `v` replaced by `variable(v)`.
+    pub fn map_variables<W>(&self, variable: &mut impl FnMut(&V) -> W) -> JavaScriptValue<W> {
+        match self {
+            JavaScriptValue::Variable(name) => JavaScriptValue::Variable(variable(name)),
+            JavaScriptValue::String(literal) => JavaScriptValue::String(literal.clone()),
+            JavaScriptValue::Number(text) => JavaScriptValue::Number(text.clone()),
+            JavaScriptValue::Boolean(literal) => JavaScriptValue::Boolean(literal.dereference()),
+            JavaScriptValue::Kind(kind) => JavaScriptValue::Kind(kind.clone()),
+            JavaScriptValue::Object(entries) => JavaScriptValue::Object(
+                entries
+                    .iter()
+                    .map(|(key, entry)| (key.clone(), entry.map_variables(variable)))
+                    .collect(),
+            ),
+            JavaScriptValue::Array(items) => JavaScriptValue::Array(
+                items
+                    .iter()
+                    .map(|item| item.map_variables(variable))
+                    .collect(),
+            ),
+        }
+    }
 }
 
 /// The JavaScript value of `value`, a value that `Declarations::check_value`

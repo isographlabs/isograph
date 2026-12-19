@@ -3,11 +3,11 @@
 
 use common_lang_types::EntityName;
 use intern::Lookup;
+use iso_types::BooleanLiteral;
 use isograph_compiler::{
     ArgumentValue, CompilationProfile, IsographDb, PlanVariable, ReaderSelectionSet, RecordPlanKey,
     SelectableKey,
 };
-use isograph_parser::Boolean;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -185,8 +185,9 @@ fn push_separated<T>(
     });
 }
 
-/// Appends `value` as `48`, `"abc"`, `true`, `$0`, `{after:$0 first:10}` or
-/// `[1 2]`. A string is quoted and escaped, so no two values have one text.
+/// Appends `value` as `48`, `"abc"`, `true`, `$0`, `'Size.Compact'`,
+/// `{kind:'Range' from:$0 to:10}` or `[1 2]`. A string is quoted and escaped,
+/// so no two values have one text.
 fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariable>) {
     match value {
         ArgumentValue::Variable(variable) => {
@@ -195,22 +196,23 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
         }
         ArgumentValue::String(string) => {
             text.push('"');
-            text.extend(string.lookup().escape_debug());
+            text.extend(string.0.escape_debug());
             text.push('"');
         }
-        ArgumentValue::Integer(integer) => text.push_str(integer.lookup()),
-        ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
-        ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
+        ArgumentValue::Number(number) => text.push_str(number),
+        ArgumentValue::Boolean(BooleanLiteral::True) => text.push_str("true"),
+        ArgumentValue::Boolean(BooleanLiteral::False) => text.push_str("false"),
+        ArgumentValue::Kind(kind) => text.push_str(kind.to_string().as_str()),
         ArgumentValue::Object(entries) => {
             text.push('{');
             push_separated(text, entries.iter(), |text, (key, entry)| {
-                text.push_str(key.lookup());
+                text.push_str(key.to_string().as_str());
                 text.push(':');
                 push_argument_value_text(text, entry);
             });
             text.push('}');
         }
-        ArgumentValue::List(items) => {
+        ArgumentValue::Array(items) => {
             text.push('[');
             push_separated(text, items.iter(), push_argument_value_text);
             text.push(']');

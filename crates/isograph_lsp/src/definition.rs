@@ -444,4 +444,50 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_variant_a_record_key_and_a_type_name_in_a_value_lead_to_their_declarations() {
+        let declarations =
+            "iso(`enum Size { Compact, Full(Number) }`) iso(`struct Range { from: Number }`)";
+        let contents = "iso(`entity Root`) iso(`field Root.paint(size: Size, range: Range)`) iso(`field Root.A { paint(Size.Full(1), Range { from: 2 }) }`)";
+        let db = db_with(&[("src/types.ts", declarations), ("src/a.ts", contents)]);
+        for (needle, declared) in [
+            ("Full(1)", "Full"),
+            ("from: 2", "from"),
+            ("Range {", "Range"),
+            ("Size.Full", "Size"),
+        ] {
+            assert_eq!(
+                definition(&db, "src/a.ts", position_of(contents, needle)),
+                located("src/types.ts", declarations, declared).wrap_vec(),
+                "{needle}"
+            );
+        }
+        assert_eq!(
+            hover_text(&db, "src/a.ts", position_of(contents, "Full(1)")),
+            "variant **Full** of `Size`, with a payload of type `Number`"
+                .to_owned()
+                .wrap_some()
+        );
+        assert_eq!(
+            hover_text(&db, "src/a.ts", position_of(contents, "from: 2")),
+            "key **from** of `Range`, of type `Number`"
+                .to_owned()
+                .wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_variant_of_a_built_in_enum_hovers_with_its_type_parameters_and_has_no_definition() {
+        let contents = "iso(`entity Root`) iso(`field Root.page(after: Option<Number>)`) iso(`field Root.A { page(Option.Some(1)) }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let some = position_of(contents, "Some");
+        assert_eq!(
+            hover_text(&db, "src/a.ts", some),
+            "variant **Some** of `Option<T>`, with a payload of type `T`"
+                .to_owned()
+                .wrap_some()
+        );
+        assert_eq!(definition(&db, "src/a.ts", some), vec![]);
+    }
 }

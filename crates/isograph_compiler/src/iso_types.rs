@@ -7,8 +7,8 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{
-    Declarations, Field, FieldName, Fields, IsoType, Scope, SelectionError, TypeKind,
-    ValidatedDeclarations, ValidatedFields, validate_declarations,
+    ArgumentListError, Declarations, Field, FieldName, Fields, IsoType, Scope, SelectionError,
+    TypeKind, ValidatedDeclarations, ValidatedFields, validate_declarations,
 };
 use isograph_parser::{
     IsoLiteralItem, Selection, SelectionSet, items_that_parsed, written_entity_declaration,
@@ -120,7 +120,8 @@ pub struct LiteralSource {
 }
 
 /// The resolution of each selection of the field's declaration selection
-/// set. `None` when the field has no selection set.
+/// set, and each error of its arguments. `None` when the field has no
+/// selection set.
 #[memo]
 pub fn field_selection_checks<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -172,6 +173,9 @@ pub struct SelectionChecks(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionResolution {
     pub field: SelectableKey,
+    /// Each error of the selection's arguments against the field's
+    /// parameters.
+    pub argument_errors: Vec<ArgumentListError>,
     /// `None` when the selection has no selection set. `Err` when it has
     /// one and its field has no `to`.
     pub selection_set: Option<Result<SelectionChecks, SelectionSetOnFieldWithoutTargetError>>,
@@ -293,6 +297,11 @@ impl SelectionCheckContext<'_> {
         let key = field_key(field);
         SelectionResolution {
             field: key,
+            argument_errors: self.declarations.check_arguments(
+                self.scope.reference(),
+                resolved.parameters.as_slice(),
+                written.arguments.as_slice(),
+            ),
             selection_set: selection.selection_set.as_ref().map(|nested| {
                 match resolved.record.as_ref() {
                     Some(nested_record) => self

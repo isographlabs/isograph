@@ -1174,6 +1174,7 @@ dependencies = [
  "indexmap",
  "intern",
  "iso_types",
+ "iso_types_typescript",
  "isograph_parser",
  "nonempty",
  "pico",
@@ -1219,6 +1220,7 @@ version = "0.5.3"
 dependencies = [
  "common_lang_types",
  "intern",
+ "iso_types",
  "isograph_compiler",
  "isograph_extract_typescript",
  "isograph_parser",

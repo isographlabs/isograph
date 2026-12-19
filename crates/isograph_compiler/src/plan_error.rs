@@ -2,16 +2,14 @@ use common_lang_types::{
     Diagnostic, EntityNameAndSelectableName, RelativePathToSourceFile, SelectionName, ValueKeyName,
 };
 use isograph_parser::{
-    NonConstantValue, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
+    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet, Slot,
+    UnparsedChunkItems, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithGenericLocation, WithSpan};
 
-use crate::execution_plan::{
-    GrowingArgumentError, SelfSelectionError, UndeclaredVariableError, VariableTypeMismatch,
-    plan_errors,
-};
+use crate::execution_plan::{GrowingArgumentError, SelfSelectionError, plan_errors};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, WithFileSpan, field_declaration,
@@ -34,10 +32,6 @@ pub enum PlanError {
 pub enum AddressedPlanError {
     #[error("{0}")]
     SelfSelection(SelfSelectionError),
-    #[error("{0}")]
-    UndeclaredVariable(UndeclaredVariableError),
-    #[error("{0}")]
-    VariableTypeMismatch(Box<VariableTypeMismatch>),
     #[error("{0}")]
     GrowingArgument(Box<GrowingArgumentError>),
 }
@@ -80,10 +74,12 @@ pub struct ArgumentAddress {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ValueStep {
-    /// The value of the entry with this key of an object.
+    /// The value of the first entry with this key of a record.
     Entry(ValueKeyName),
     /// The item at this position of a list.
     Item(usize),
+    /// The payload of a wrapper or of a variant.
+    Payload,
 }
 
 impl PlanErrorAddress {
@@ -210,32 +206,57 @@ fn argument_value_span(
     LiteralSpan(value.location).wrap_some()
 }
 
-fn value_at_step(
+pub(crate) fn value_at_step(
     value: &WithSpan<NonConstantValue>,
     step: ValueStep,
 ) -> Option<&WithSpan<NonConstantValue>> {
     match (value.item.reference(), step) {
-        (NonConstantValue::List(list), ValueStep::Item(index)) => list
-            .items
-            .item
-            .slots
-            .get(index)?
-            .item
-            .as_ref()
-            .ok()
-            .map(|slot| slot.item.item.value.reference()),
-        (NonConstantValue::List(_), ValueStep::Entry(_))
+        (NonConstantValue::List(list), ValueStep::Item(index)) => {
+            parsed_slot(list.items.item.slots.get(index)?).map(|item| item.item.value.reference())
+        }
+        (NonConstantValue::Entity(entity), ValueStep::Entry(key)) => {
+            match entity.payload.item.reference() {
+                ConstructorPayload::Record(record) => items_that_parsed(record.slots.reference())
+                    .find(|entry| entry.item.name.item.0 == key)
+                    .map(|entry| entry.item.value.reference()),
+                ConstructorPayload::Wrapped(_) => None,
+            }
+        }
+        (NonConstantValue::Entity(entity), ValueStep::Payload) => {
+            match entity.payload.item.reference() {
+                ConstructorPayload::Wrapped(wrapped) => wrapped_payload(wrapped),
+                ConstructorPayload::Record(_) => None,
+            }
+        }
+        (NonConstantValue::Variant(variant), ValueStep::Payload) => {
+            wrapped_payload(variant.payload.as_ref()?.item.reference())
+        }
+        (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
+        | (NonConstantValue::Entity(_), ValueStep::Item(_))
+        | (NonConstantValue::Variant(_), ValueStep::Item(_) | ValueStep::Entry(_))
         | (
             NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Integer(_)
             | NonConstantValue::Float(_)
-            | NonConstantValue::Boolean(_)
-            | NonConstantValue::Entity(_)
-            | NonConstantValue::Variant(_),
+            | NonConstantValue::Boolean(_),
             _,
         ) => None,
     }
+}
+
+fn wrapped_payload(wrapped: &WrappedValue) -> Option<&WithSpan<NonConstantValue>> {
+    parsed_slot(wrapped.item.reference()).map(|payload| payload.item.0.reference())
+}
+
+/// The item of a slot that parsed.
+fn parsed_slot<T>(
+    slot: &WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>,
+) -> Option<&WithSpan<T>> {
+    slot.item
+        .as_ref()
+        .ok()
+        .map(|parsed| parsed.item.reference())
 }
 
 #[cfg(test)]
@@ -245,11 +266,12 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
+    use iso_types::ArgumentListError;
+
     use super::{InvalidDeclarationError, PlanError, plan_errors_in_file};
     use crate::test_profile::{CLIENT, TestProfile, db_with};
-    use crate::validation::IsoSyntax;
     use crate::{
-        CompilerError, FileSpan, IsographDb, ValidationError, compiler_errors_in_file, plan_errors,
+        CompilerError, FileSpan, IsoTypeError, IsographDb, compiler_errors_in_file, plan_errors,
     };
 
     fn path(relative: &str) -> RelativePathToSourceFile {
@@ -277,21 +299,19 @@ mod tests {
     const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`entity ID`) iso(`field Query.user(id: ID) to User`) iso(`entrypoint Query.Page`)";
 
     #[test]
-    fn an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it() {
-        let page = "iso(`field Query.Page { user(missing) }`)";
-        let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
+    fn a_plan_error_is_in_the_file_of_the_field_whose_selection_has_it() {
+        let second = "iso(`field Query.Second { Second }`)";
+        let page = "iso(`field Query.Page { Second }`)";
+        let db = db_with(&[
+            ("src/a.ts", SCHEMA),
+            ("src/b.ts", page),
+            ("src/c.ts", second),
+        ]);
         assert_eq!(
-            plan_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
-                .iter()
-                .map(|error| (error.item.to_string(), error.location))
-                .collect::<Vec<_>>(),
-            (
-                "`Query.Page` uses the variable `missing`, which it does not declare.".to_owned(),
-                span_of(page, "missing", 0)
-            )
-                .wrap_vec()
+            spans_in(db.reference(), "src/c.ts"),
+            span_of(second, "Second", 1).wrap_vec()
         );
-        assert_eq!(spans_in(db.reference(), "src/a.ts"), Vec::new());
+        assert_eq!(spans_in(db.reference(), "src/b.ts"), Vec::new());
     }
 
     #[test]
@@ -305,22 +325,20 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_inside_a_list_inside_a_record_is_unsupported_iso_syntax_at_the_record() {
-        let page = "iso(`field Query.Page { user(Filter { ids: [1, missing] }) }`)";
-        let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
+    fn a_variable_inside_a_list_inside_a_record_is_at_the_variable() {
+        let schema = "iso(`entity Query`) iso(`entity User`) iso(`struct Filter { ids: Array<Number> }`) iso(`field Query.user(filter: Filter) to User`)";
+        let page = "iso(`field Query.Page { user(Filter { ids: Array[1, missing] }) }`)";
+        let db = db_with(&[("src/a.ts", schema), ("src/b.ts", page)]);
         assert_eq!(
             compiler_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
                 .as_ref()
                 .expect("the fixture's file has text")
                 .iter()
-                .map(|error| (error.item.reference(), error.location))
+                .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                CompilerError::Validation(ValidationError::UnsupportedIsoSyntax(
-                    IsoSyntax::ConstructedValue
-                ))
-                .reference(),
-                span_of(page, "Filter { ids: [1, missing] }", 0)
+                "No variable `missing` is in scope.".to_owned(),
+                span_of(page, "missing", 0)
             )
                 .wrap_vec()
         );
@@ -345,9 +363,9 @@ mod tests {
                 .map(|error| error.item.reference())
                 .collect::<Vec<_>>()
                 .as_slice(),
-            [CompilerError::Validation(
-                ValidationError::TooManyFieldArguments(_)
-            )]
+            [CompilerError::IsoType(IsoTypeError::Argument(
+                ArgumentListError::ArgumentCount(_)
+            ))]
         ));
     }
 }

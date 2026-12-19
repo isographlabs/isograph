@@ -1,6 +1,9 @@
 use common_lang_types::RelativePathToSourceFile;
+use intern::Lookup;
+use iso_types::{Declarations, Payload, RecordKey, Shape, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, Entity, FileSpan, IsographDb, LiteralSpan, Selectable,
+    ClientId, CompilationProfile, Entity, EntityMember, FileSpan, IsographDb, LiteralSpan,
+    MemberName, Selectable, iso_declarations, iso_entity_name,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
@@ -43,13 +46,18 @@ fn hover_markdown<TProfile: CompilationProfile>(
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(lookup) => lookup
             .ok()
-            .and_then(|item| entity_or_selectable_hover_markdown(item.reference())),
+            .and_then(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
         None => node.to_string().wrap_some(),
     }
 }
 
-/// `None` for a type parameter.
-fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> Option<String> {
+/// `None` for a type parameter, and for a variant or a key that its
+/// entity, when the entity has no error, does not declare.
+fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    item: &EntityOrSelectable,
+) -> Option<String> {
     match item {
         EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity).wrap_some(),
         EntityOrSelectable::Selectable(selectable) => {
@@ -57,6 +65,51 @@ fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> Option<Stri
         }
         EntityOrSelectable::BuiltIn(name) => format!("built-in type `{name}`").wrap_some(),
         EntityOrSelectable::TypeParameter(_) => None,
+        EntityOrSelectable::Member(member) => member_hover_markdown(
+            iso_declarations(db, client)
+                .validated
+                .declarations
+                .reference(),
+            member.dereference(),
+        ),
+    }
+}
+
+/// `variant **Some** of `Option<T>`, with a payload of type `T``, or
+/// `key **from** of `Range`, of type `Number``.
+fn member_hover_markdown(declarations: &Declarations, member: EntityMember) -> Option<String> {
+    let entity = declarations.entity(iso_entity_name(member.entity).reference())?;
+    let declared = format!(
+        "{}{}",
+        member.entity,
+        match entity.type_parameters() {
+            [] => String::new(),
+            parameters => format!(
+                "<{}>",
+                parameters
+                    .iter()
+                    .map(|parameter| parameter.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
+    );
+    match (entity.shape(), member.member) {
+        (Shape::Enum(variants), MemberName::Variant(variant)) => {
+            let payload = variants
+                .get(VariantName(variant.lookup().to_owned()).reference())?
+                .as_ref()
+                .map(|payload| format!(", with a payload of type `{payload}`"))
+                .unwrap_or_default();
+            format!("variant **{variant}** of `{declared}`{payload}").wrap_some()
+        }
+        (Shape::Payload(Payload::Record(keys)), MemberName::Key(key)) => {
+            let type_ = keys.get(RecordKey(key.lookup().to_owned()).reference())?;
+            format!("key **{key}** of `{declared}`, of type `{type_}`").wrap_some()
+        }
+        (Shape::Enum(_), MemberName::Key(_))
+        | (Shape::Payload(_) | Shape::Opaque, MemberName::Variant(_))
+        | (Shape::Payload(Payload::Wrapper(_)) | Shape::Opaque, MemberName::Key(_)) => None,
     }
 }
 

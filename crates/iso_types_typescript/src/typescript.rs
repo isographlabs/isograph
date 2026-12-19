@@ -52,11 +52,21 @@ pub struct TypeScriptAlias {
 
 /// The `kind` of a struct, `'Range'`, or of a variant, `'Size.Compact'`, as
 /// a string literal.
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
-#[display("'{entity}{}'", variant_text(variant))]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+#[display("'{}'", self.text())]
 pub struct Kind {
     pub entity: EntityName,
     pub variant: Option<VariantName>,
+}
+
+impl Kind {
+    /// The characters of the string, `Range` or `Size.Compact`.
+    pub fn text(&self) -> String {
+        match self.variant.as_ref() {
+            None => self.entity.0.clone(),
+            Some(variant) => format!("{}.{variant}", self.entity),
+        }
+    }
 }
 
 /// The type-only object that makes a struct or a generic enum nominal: its
@@ -77,7 +87,7 @@ pub struct TypeScriptMember {
     pub type_: TypeScriptType,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 pub enum TypeScriptMemberKey {
     #[display("{_0}")]
     Named(RecordKey),
@@ -287,13 +297,6 @@ fn brand_text(name: &EntityName, type_arguments: &[TypeScriptType]) -> String {
 }
 
 /// `.Compact`, or nothing without a variant.
-fn variant_text(variant: &Option<VariantName>) -> String {
-    variant
-        .as_ref()
-        .map(|variant| format!(".{variant}"))
-        .unwrap_or_default()
-}
-
 /// `typeof Clock__entity`, or `ReturnType<typeof Handle__entity<T>>` with
 /// type arguments.
 fn export_type_text(alias: &TypeScriptAlias) -> String {

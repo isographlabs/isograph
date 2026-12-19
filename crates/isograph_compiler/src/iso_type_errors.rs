@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
+use intern::string_key::Intern;
 use iso_types::{
-    DeclarationError, DeclarationProblem, FieldError, FieldProblem, FieldTypePosition,
-    PayloadPosition, SelectionError, TypeError, TypePosition, TypeProblem,
+    ArgumentListError, DeclarationError, DeclarationProblem, FieldError, FieldProblem,
+    FieldTypePosition, PayloadPosition, SelectionError, TypeError, TypePosition, TypeProblem,
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, ParsedIsoLiteral, SelectableDeclaration,
@@ -19,6 +20,7 @@ use crate::iso_types::{
     LiteralSource, SelectionChecks, field_key, field_selection_checks, iso_declarations, iso_field,
     iso_fields, selection_alias,
 };
+use crate::plan_error::{ValueStep, value_at_step};
 use crate::{
     ClientId, CompilationProfile, DefinitionLocation, HostLanguage, IsoLiteralExtraction,
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan, parsed_iso_literals_in_file,
@@ -32,6 +34,8 @@ pub enum IsoTypeError {
     Field(FieldProblem),
     #[error("{0}")]
     Selection(SelectionError),
+    #[error("{0}")]
+    Argument(ArgumentListError),
 }
 
 impl IsoTypeError {
@@ -58,9 +62,10 @@ impl IsoTypeError {
                     IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
                 }
             }
-            IsoTypeError::Declaration(_) | IsoTypeError::Field(_) | IsoTypeError::Selection(_) => {
-                None
-            }
+            IsoTypeError::Declaration(_)
+            | IsoTypeError::Field(_)
+            | IsoTypeError::Selection(_)
+            | IsoTypeError::Argument(_) => None,
         }
     }
 }
@@ -313,6 +318,11 @@ fn push_selection_errors(
                     }
                 }),
                 Some(Ok(resolution)) => {
+                    resolution.argument_errors.iter().for_each(|error| {
+                        if let Some(span) = argument_error_span(selection, error) {
+                            push(IsoTypeError::Argument(error.clone()).with_span(span));
+                        }
+                    });
                     if let (Some(nested), Some(Ok(nested_checks))) = (
                         selection.selection_set.as_ref(),
                         resolution.selection_set.as_ref(),
@@ -341,6 +351,55 @@ fn selection_error_span(selection: &Selection, error: &SelectionError) -> Option
             )?,
             type_argument.error.reference(),
         ),
+    }
+}
+
+/// The span of the argument list, or of the selection's name when it
+/// writes no list, for a missing argument, of the first extra argument, and
+/// of the value at the end of the path of a value error.
+fn argument_error_span(selection: &Selection, error: &ArgumentListError) -> Option<Span> {
+    match error {
+        ArgumentListError::MissingArgument(_) => selection
+            .arguments
+            .as_ref()
+            .map_or(selection.name.location, |list| list.location)
+            .wrap_some(),
+        ArgumentListError::ArgumentCount(count) => selection
+            .arguments
+            .as_ref()?
+            .item
+            .slots
+            .get(count.expected)
+            .map(|slot| slot.location),
+        ArgumentListError::Argument(argument) => {
+            let value = parsed_slot(
+                selection
+                    .arguments
+                    .as_ref()?
+                    .item
+                    .slots
+                    .get(argument.argument)?,
+            )?;
+            argument
+                .error
+                .path
+                .iter()
+                .try_fold(value.item.0.reference(), |value, step| {
+                    value_at_step(
+                        value,
+                        match step {
+                            iso_types::ValueStep::Item(index) => {
+                                ValueStep::Item(index.dereference())
+                            }
+                            iso_types::ValueStep::Key(key) => {
+                                ValueStep::Entry(key.0.as_str().intern().to())
+                            }
+                            iso_types::ValueStep::Payload => ValueStep::Payload,
+                        },
+                    )
+                })
+                .map(|value| value.location)
+        }
     }
 }
 
@@ -558,6 +617,79 @@ mod tests {
                 error("No field is named `nope`.", "nope"),
                 error("A field named `b` has an error in its declaration.", "b"),
             ]
+        );
+    }
+
+    const ARGUMENTS: &str = "iso(`entity Root`) iso(`struct Filter { id: String }`) iso(`field Root.leaf(c: Number)`) iso(`field Root.user(filter: Filter) to Root`) iso(`field Root.page(after: Option<Number>)`)";
+
+    #[test]
+    fn a_value_error_is_at_the_value_at_the_end_of_its_path() {
+        assert_eq!(
+            errors(
+                format!(
+                    "{ARGUMENTS} iso(`field Root.Outer(a: String) {{ leaf(a), user(Filter {{ id: missing }}) {{ page(Option.Some(gone)) }} }}`)"
+                )
+                .as_str()
+            ),
+            vec![
+                error("A variable of type `String` does not fit `Number`.", "a"),
+                error("No variable `missing` is in scope.", "missing"),
+                error("No variable `gone` is in scope.", "gone"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_missing_argument_is_at_the_argument_list_or_else_at_the_name() {
+        assert_eq!(
+            errors(format!("{ARGUMENTS} iso(`field Root.A {{ x: leaf, y: leaf() }}`)").as_str()),
+            vec![
+                error("This selection does not pass `c`.", "leaf"),
+                error("This selection does not pass `c`.", "()"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_extra_argument_is_an_error_at_the_first_extra_argument() {
+        assert_eq!(
+            errors(format!("{ARGUMENTS} iso(`field Root.A {{ leaf(1, 2, 3) }}`)").as_str()),
+            error(
+                "The field takes 1 argument, and this selection passes 3.",
+                "2"
+            )
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn two_entries_of_a_record_argument_with_one_key_are_an_error() {
+        assert_eq!(
+            errors(
+                format!(
+                    "{ARGUMENTS} iso(`field Root.A {{ user(Filter {{ id: \"a\", id: \"b\" }}) }}`)"
+                )
+                .as_str()
+            ),
+            error(
+                "This record writes the key `id` more than once.",
+                "Filter { id: \"a\", id: \"b\" }"
+            )
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_integer_that_a_number_does_not_hold_exactly_is_an_error() {
+        assert_eq!(
+            errors(
+                format!("{ARGUMENTS} iso(`field Root.A {{ leaf(9007199254740993) }}`)").as_str()
+            ),
+            error(
+                "This integer has no exact value as a `Number`.",
+                "9007199254740993"
+            )
+            .wrap_vec()
         );
     }
 

@@ -131,13 +131,12 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const ID = iso(`entity ID`) export const user = iso(`field Query.user(id: ID) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
+            "export const Query = iso(`entity Query`) iso(`entrypoint Query.Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
             SOURCE_FILE,
-            "export const Page = iso(`field Query.Page {\n  user(missing)\n}`)(() => null)"
-                .to_owned(),
+            "export const Page = iso(`field Query.Page {\n  Page\n}`)(() => null)".to_owned(),
         );
         let diagnostics = lsp_diagnostics_for_file(&db, client(), page)
             .clone()
@@ -151,10 +150,10 @@ mod tests {
                 .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.range))
                 .collect::<Vec<_>>(),
             (
-                "`Query.Page` uses the variable `missing`, which it does not declare.",
+                "`Query.Page` selects itself on the same record: `Query.Page` selects `Query.Page`.",
                 lsp_types::Range::new(
-                    lsp_types::Position::new(1, 7),
-                    lsp_types::Position::new(1, 14)
+                    lsp_types::Position::new(1, 2),
+                    lsp_types::Position::new(1, 6)
                 )
             )
                 .wrap_vec()
@@ -443,96 +442,84 @@ mod validation_tests {
         );
     }
 
-    fn too_many(
-        field: &str,
-        declared: usize,
-        passed: usize,
-        text: &str,
-    ) -> (ValidationError, String) {
+    fn count(declared: usize, passed: usize, text: &str) -> (String, String) {
         (
-            ValidationError::TooManyFieldArguments(isograph_compiler::TooManyFieldArguments {
-                field: key("Owner", field),
-                declared,
-                passed,
-            }),
+            format!(
+                "The field takes {declared} argument{}, and this selection passes {passed}.",
+                if declared == 1 { "" } else { "s" }
+            ),
             text.to_owned(),
         )
     }
 
     #[test]
-    fn each_argument_past_the_last_definition_is_an_error_on_that_argument() {
-        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Int)`)");
+    fn arguments_past_the_last_parameter_are_an_error_on_the_first_extra_argument() {
+        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Number)`)");
         assert_eq!(
-            errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
-            vec![too_many("whole", 1, 3, "2"), too_many("whole", 1, 3, "3")]
+            iso_errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
+            count(1, 3, "2").wrap_vec()
+        );
+        assert_eq!(
+            iso_errors_in("iso(`field Owner.x { displayName(1) }`)", &[]),
+            count(0, 1, "1").wrap_vec()
         );
     }
 
     #[test]
-    fn an_argument_to_a_field_without_definitions_is_an_error_on_that_argument() {
-        assert_eq!(
-            errors_in("iso(`field Owner.x { displayName(1) }`)", &[]),
-            too_many("displayName", 0, 1, "1").wrap_vec()
-        );
-    }
-
-    #[test]
-    fn too_many_arguments_are_not_reported_while_a_declared_variable_does_not_parse() {
+    fn the_arguments_of_a_selection_of_a_field_with_an_error_are_not_checked() {
         let fields = (
             "src/Fields.ts",
-            "iso(`field Owner.whole(x: Int)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int, y Int)`) iso(`field Owner.failed(y Int)`)",
+            "iso(`field Owner.partial(x: Number, y Number)`) iso(`field Owner.failed(y Number)`)",
         );
-        assert_eq!(
-            errors_in("iso(`field Owner.a { whole(1, 2) }`)", &[fields]),
-            too_many("whole", 1, 2, "2").wrap_vec()
-        );
-        assert_eq!(
-            errors_in("iso(`field Owner.a { empty(2) }`)", &[fields]),
-            too_many("empty", 0, 1, "2").wrap_vec()
-        );
-        assert_eq!(
-            errors_in("iso(`field Owner.a { partial(1, 2, 3) }`)", &[fields]),
-            vec![]
-        );
-        assert_eq!(
-            errors_in("iso(`field Owner.a { failed(2, 3) }`)", &[fields]),
-            vec![]
-        );
+        for selection in ["partial", "failed"] {
+            assert_eq!(
+                iso_errors_in(
+                    format!("iso(`field Owner.a {{ {selection}(1, 2, 3) }}`)").as_str(),
+                    &[fields]
+                ),
+                (
+                    format!("A field named `{selection}` has an error in its declaration."),
+                    selection.to_owned()
+                )
+                    .wrap_vec(),
+                "{selection}"
+            );
+        }
     }
 
     #[test]
     fn a_missing_argument_is_not_reported_while_a_passed_argument_does_not_parse() {
-        let missing = |variable: &str| {
+        let missing = |variable: &str, text: &str| {
             (
-                ValidationError::MissingFieldArgument(isograph_compiler::MissingFieldArgument {
-                    field: key("Owner", "both"),
-                    variable: variable.intern().to(),
-                }),
-                "both".to_owned(),
+                format!("This selection does not pass `{variable}`."),
+                text.to_owned(),
             )
         };
-        let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int, y: Int)`)");
+        let fields = (
+            "src/Fields.ts",
+            "iso(`field Owner.both(x: Number, y: Number)`)",
+        );
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
+            iso_errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(1) }`)", &[fields]),
-            missing("y").wrap_vec()
+            iso_errors_in("iso(`field Owner.a { both(1) }`)", &[fields]),
+            missing("y", "(1)").wrap_vec()
         );
-        for selection in ["both", "both()"] {
+        for (selection, text) in [("both", "both"), ("both()", "()")] {
             assert_eq!(
-                errors_in(
+                iso_errors_in(
                     format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
                     &[fields]
                 ),
-                vec![missing("x"), missing("y")],
+                vec![missing("x", text), missing("y", text)],
                 "{selection}"
             );
         }
         for selection in ["both(1, : 2)", "both(: 2)"] {
             assert_eq!(
-                errors_in(
+                iso_errors_in(
                     format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
                     &[fields]
                 ),
@@ -579,31 +566,24 @@ mod validation_tests {
         assert_eq!(errors_in("iso(`field Owner.x(null: Int)`)", &[]), vec![]);
     }
 
-    const ARGUMENT_FIELDS: (&str, &str) =
-        ("src/Arguments.ts", "iso(`field Owner.limited(limit: Int)`)");
+    const ARGUMENT_FIELDS: (&str, &str) = (
+        "src/Arguments.ts",
+        "iso(`struct Range { first: Number }`) iso(`field Owner.limited(limit: Number)`) iso(`field Owner.all(s: String, n: Number, b: Boolean, r: Range, l: Array<Number>)`)",
+    );
 
-    /// Returns the validation errors of `field Owner.x` with the selection
-    /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
-    fn argument_value_errors(body: &str) -> Vec<(ValidationError, String)> {
-        errors_in(
-            format!("iso(`field Owner.x {{ {body} }}`)").as_str(),
-            &[ARGUMENT_FIELDS],
-        )
+    #[test]
+    fn a_value_of_each_parameter_type_has_no_error() {
+        assert_eq!(
+            iso_errors_in(
+                "iso(`field Owner.x { all(\"x\", -1.5, true, Range { first: 1 }, Array[1, 2]) }`)",
+                &[ARGUMENT_FIELDS]
+            ),
+            vec![]
+        );
     }
 
     #[test]
-    fn a_string_integer_boolean_or_object_literal_has_no_value_error() {
-        for value in ["5", "\"x\"", "true", "{ a: 1 }", "[1]"] {
-            assert_eq!(
-                argument_value_errors(format!("limited({value})").as_str()),
-                vec![],
-                "{value}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_undeclared_variable_has_no_diagnostic_and_its_selection_has_a_hover() {
+    fn an_undeclared_variable_is_a_diagnostic_and_its_selection_has_a_hover() {
         let contents = "export const x = iso(`field Owner.x { limited(missing) }`)(() => 1)";
         let db = db_with(&[
             ("src/Owner.ts", OWNER),
@@ -611,8 +591,13 @@ mod validation_tests {
             ("src/a.ts", contents),
         ]);
         assert_eq!(
-            lsp_diagnostics_for_file(&db, client(), path("src/a.ts")).clone(),
-            Vec::new().wrap_some()
+            lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
+                .clone()
+                .expect("the test inserted the file")
+                .into_iter()
+                .map(|file_diagnostic| file_diagnostic.diagnostic.message)
+                .collect::<Vec<_>>(),
+            "No variable `missing` is in scope.".to_owned().wrap_vec()
         );
         let limited = lsp_types::Position::new(
             0,
@@ -634,21 +619,6 @@ mod validation_tests {
     #[test]
     fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
         for (literal, syntax, text) in [
-            (
-                "iso(`field Owner.x { displayName(1.5) }`)",
-                IsoSyntax::Float,
-                "1.5",
-            ),
-            (
-                "iso(`field Owner.x { displayName(Size.Compact) }`)",
-                IsoSyntax::ConstructedValue,
-                "Size.Compact",
-            ),
-            (
-                "iso(`field Owner.x { displayName(Array[1]) }`)",
-                IsoSyntax::TypedList,
-                "Array",
-            ),
             (
                 "iso(`field Owner<Int>.x`)",
                 IsoSyntax::ParentTypeArguments,
@@ -687,50 +657,13 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_constructed_value_argument_is_unsupported_iso_syntax() {
-        assert!(
-            errors_in(
-                "iso(`field Owner.x { displayName(Range { first: 10 }) }`)",
-                &[]
-            )
-            .contains(&(
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::ConstructedValue),
-                "Range { first: 10 }".to_owned()
-            ))
-        );
-    }
-
-    #[test]
-    fn an_integer_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
-        let errors = errors_in(
-            "iso(`field Owner.x { displayName(99999999999999999999) }`)",
-            &[],
-        )
-        .into_iter()
-        .filter(|(error, _)| matches!(error, ValidationError::IntegerDoesNotFitI64))
-        .collect::<Vec<_>>();
+    fn a_number_in_a_directive_that_does_not_fit_an_i64_is_a_float() {
         assert_eq!(
-            errors,
-            (
-                ValidationError::IntegerDoesNotFitI64,
-                "99999999999999999999".to_owned()
-            )
-                .wrap_vec()
-        );
-    }
-
-    #[test]
-    fn an_integer_in_a_directive_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
-        assert_eq!(
-            errors_in(
+            directive_set_texts(&errors_in(
                 "iso(`field Owner.x @disposable(99999999999999999999)`)",
                 &[]
-            ),
-            (
-                ValidationError::IntegerDoesNotFitI64,
-                "99999999999999999999".to_owned()
-            )
-                .wrap_vec()
+            )),
+            "@disposable(99999999999999999999)".wrap_vec()
         );
     }
 

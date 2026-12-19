@@ -20,7 +20,7 @@ pub enum Value {
 
 /// The characters between the quotes of a string, as written, with each
 /// escape sequence.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StringLiteral(pub String);
 
 /// A number without a fraction and without an exponent, as written with its
@@ -88,7 +88,7 @@ impl FloatLiteral {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BooleanLiteral {
     True,
     False,

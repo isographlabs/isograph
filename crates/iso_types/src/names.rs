@@ -1,5 +1,5 @@
 /// The name of an entity or of a built-in type, which share one namespace.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 pub struct EntityName(pub String);
 
 /// A key of a record entity or of a record literal.

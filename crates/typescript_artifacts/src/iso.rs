@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
+use intern::string_key::Intern;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage,
     IsographDb, ReaderSelection, ReaderSelectionSet, SelectableDeclarationDirectiveSet,
@@ -9,7 +10,6 @@ use isograph_compiler::{
     entity_keyword, entrypoint_keys, field_argument_definitions, iso_declarations,
     selectable_reader_selection_set, selection_set_target, written_name,
 };
-use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -253,7 +253,7 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
                     let mut message = String::new();
                     write_selection(selection, &mut message);
                     message.push_str(": ");
-                    write_value(argument, &mut message);
+                    message.push_str(argument.to_string().as_str());
                     message.push_str(" does not fit ");
                     message.push_str(definition.name.lookup());
                     let parameter = TypeScriptType::IndexedAccess(
@@ -288,24 +288,29 @@ fn argument_type(
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
     match value {
         ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
-        ArgumentValue::Integer(integer) => TypeScriptType::IntegerLiteral(integer.dereference()),
-        ArgumentValue::Boolean(Boolean::True) => {
+        ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.0.clone()),
+        ArgumentValue::Number(text) => TypeScriptType::IntegerLiteral(text.as_str().intern().to()),
+        ArgumentValue::Boolean(iso_types::BooleanLiteral::True) => {
             TypeScriptType::BooleanLiteral(BooleanLiteral::True)
         }
-        ArgumentValue::Boolean(Boolean::False) => {
+        ArgumentValue::Boolean(iso_types::BooleanLiteral::False) => {
             TypeScriptType::BooleanLiteral(BooleanLiteral::False)
         }
+        ArgumentValue::Kind(kind) => TypeScriptType::StringLiteral(kind.text()),
         ArgumentValue::Object(entries) => {
             return entries
                 .iter()
                 .map(|(key, entry)| {
-                    (PropertyName::try_from(key.lookup())?, argument_type(entry)?).wrap_ok()
+                    (
+                        PropertyName::try_from(key.to_string())?,
+                        argument_type(entry)?,
+                    )
+                        .wrap_ok()
                 })
                 .collect::<Result<_, _>>()
                 .map(TypeScriptType::Object);
         }
-        ArgumentValue::List(items) => {
+        ArgumentValue::Array(items) => {
             return items
                 .iter()
                 .map(argument_type)
@@ -316,61 +321,25 @@ fn argument_type(
     .wrap_ok()
 }
 
-/// `<name>(<argument>, ...)`, or `<name>` without arguments.
+/// `<name>(<argument>, ...)`, or `<name>` without arguments, with each
+/// argument as its JavaScript value.
 fn write_selection(selection: &ReaderSelection<VariableName>, out: &mut String) {
     out.push_str(selection.name.lookup());
     if selection.arguments.is_empty() {
         return;
     }
     out.push('(');
-    write_separated(selection.arguments.iter(), out, write_value);
-    out.push(')');
-}
-
-/// The value as an iso literal writes it.
-fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
-    match value {
-        ArgumentValue::Variable(name) => out.push_str(name.lookup()),
-        ArgumentValue::String(string) => {
-            out.push('"');
-            out.push_str(string.lookup());
-            out.push('"');
-        }
-        ArgumentValue::Integer(integer) => out.push_str(integer.lookup()),
-        ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
-        ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
-        ArgumentValue::Object(entries) => {
-            if entries.is_empty() {
-                out.push_str("{}");
-                return;
+    selection
+        .arguments
+        .iter()
+        .enumerate()
+        .for_each(|(index, argument)| {
+            if index > 0 {
+                out.push_str(", ");
             }
-            out.push_str("{ ");
-            write_separated(entries.iter(), out, |(key, entry), out| {
-                out.push_str(key.lookup());
-                out.push_str(": ");
-                write_value(entry, out);
-            });
-            out.push_str(" }");
-        }
-        ArgumentValue::List(items) => {
-            out.push('[');
-            write_separated(items.iter(), out, write_value);
-            out.push(']');
-        }
-    }
-}
-
-fn write_separated<T>(
-    items: impl Iterator<Item = T>,
-    out: &mut String,
-    mut write: impl FnMut(T, &mut String),
-) {
-    items.enumerate().for_each(|(index, item)| {
-        if index > 0 {
-            out.push_str(", ");
-        }
-        write(item, out);
-    });
+            out.push_str(argument.to_string().as_str());
+        });
+    out.push(')');
 }
 
 /// A `struct` or `enum` literal is a statement, so its overload returns

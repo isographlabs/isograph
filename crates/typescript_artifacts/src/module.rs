@@ -104,7 +104,7 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
-    /// The text of an integer, with `-` before a negative one.
+    /// The text of a number, with `-` before a negative one.
     IntegerLiteral(NumberLiteralText),
     /// `true` or `false`
     BooleanLiteral(BooleanLiteral),
@@ -192,7 +192,7 @@ pub(crate) enum Expression {
     Identifier(Identifier),
     String(String),
     Number(usize),
-    /// The text of an integer, with `-` before a negative one. `-` prints as
+    /// The text of a number, with `-` before a negative one. `-` prints as
     /// unary minus applied to the digits after it, so `-0` is negative zero.
     Integer(NumberLiteralText),
     Boolean(BooleanLiteral),

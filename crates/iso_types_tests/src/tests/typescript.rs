@@ -448,3 +448,16 @@ fn a_record_value_is_data_with_each_variable_in_place() {
         ])
     );
 }
+
+#[test]
+fn map_variables_replaces_each_variable_at_any_depth_and_keeps_the_rest() {
+    assert_eq!(
+        javascript_value(
+            compiled(DECLARATIONS).reference(),
+            value("Array[n, Option.Some(item), 3]").reference(),
+        )
+        .map_variables(&mut |name| name.0.len())
+        .to_string(),
+        "[1, { kind: 'Option.Some', value: 4 }, 3]"
+    );
+}

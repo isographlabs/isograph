@@ -1,23 +1,23 @@
 use std::fmt;
 
+use common_lang_types::NumberLiteralText;
 use common_lang_types::{
     DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
     IsographDirectiveName,
 };
 use intern::Lookup;
 use isograph_parser::{
-    Argument, Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    every_item,
+    Argument, Boolean, FloatValue, IntegerValue, IsographFieldDirective,
+    IsographFieldDirectiveList, NonConstantValue, every_item,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::{MapDeserializer, SeqDeserializer};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
-use span::{Span, WithSpan};
+use span::WithSpan;
 
 use crate::field_declaration::field_declaration_diagnostic;
-use crate::validation::ValidationError;
 use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -51,10 +51,6 @@ pub enum DirectiveSetError {
     UnparsedArgument(UnparsedDirectiveArgumentError),
     #[error("{0}")]
     Deserialization(DeserializationError),
-    /// The span of the integer in its literal.
-    #[from(skip)]
-    #[error("{}", ValidationError::IntegerDoesNotFitI64)]
-    IntegerDoesNotFitI64(Span),
 }
 
 impl Error for DirectiveSetError {
@@ -161,13 +157,11 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DirectiveSetError> {
         match self.0.item.reference() {
             NonConstantValue::String(value) => visitor.visit_borrowed_str(value.0.lookup()),
-            NonConstantValue::Integer(value) => visitor.visit_i64(
-                value
-                    .0
-                    .lookup()
-                    .parse()
-                    .map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
-            ),
+            NonConstantValue::Integer(IntegerValue(text)) => match text.lookup().parse::<i64>() {
+                Ok(integer) => visitor.visit_i64(integer),
+                Err(_) => visitor.visit_f64(number(text)?),
+            },
+            NonConstantValue::Float(FloatValue(text)) => visitor.visit_f64(number(text)?),
             NonConstantValue::Boolean(value) => visitor.visit_bool(match value.0 {
                 Boolean::True => true,
                 Boolean::False => false,
@@ -175,16 +169,19 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
             NonConstantValue::Variable(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a variable.").wrap_err()
             }
-            NonConstantValue::Float(_) => {
-                DirectiveSetError::custom("A directive argument cannot be a float.").wrap_err()
-            }
             NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a constructed value.")
                     .wrap_err()
             }
-            NonConstantValue::List(_) => {
-                DirectiveSetError::custom("A directive argument cannot be a list.").wrap_err()
-            }
+            NonConstantValue::List(list) => SeqDeserializer::new(
+                every_item(list.items.item.slots.reference())
+                    .map_err(|_| {
+                        DirectiveSetError::custom("An item of a list in a directive did not parse.")
+                    })?
+                    .into_iter()
+                    .map(|item| ValueDeserializer(item.item.value.reference())),
+            )
+            .deserialize_any(visitor),
         }
     }
 
@@ -202,6 +199,13 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     }
 }
 
+/// The `f64` nearest to the text of a number.
+fn number(text: &NumberLiteralText) -> Result<f64, DirectiveSetError> {
+    text.lookup()
+        .parse()
+        .map_err(|_| DirectiveSetError::custom("This number did not parse."))
+}
+
 #[cfg(test)]
 mod tests {
     use common_lang_types::{Diagnostic, EntityNameAndSelectableName};
@@ -210,6 +214,8 @@ mod tests {
         IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, parse_iso_literal,
     };
     use prelude::Postfix;
+
+    use serde::Deserialize;
 
     use super::{
         DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
@@ -258,21 +264,35 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_a_constructed_value_or_a_list_argument_is_an_error() {
-        let accepted = [
-            "@disposable(v)",
-            "@disposable(Range { a: 1 })",
-            "@disposable([1])",
-        ]
-        .into_iter()
-        .filter(|directives| {
-            directive_set::<SelectableDeclarationDirectiveSet>(
-                declaration_directives(directives).reference(),
-            )
-            .is_ok()
-        })
-        .collect::<Vec<&str>>();
+    fn a_variable_or_a_constructed_value_argument_is_an_error() {
+        let accepted = ["@disposable(v)", "@disposable(Range { a: 1 })"]
+            .into_iter()
+            .filter(|directives| {
+                directive_set::<SelectableDeclarationDirectiveSet>(
+                    declaration_directives(directives).reference(),
+                )
+                .is_ok()
+            })
+            .collect::<Vec<&str>>();
         assert_eq!(accepted, Vec::<&str>::new());
+    }
+
+    #[derive(Debug, PartialEq, Deserialize)]
+    struct TagsDirectiveSet {
+        tags: Vec<Vec<i64>>,
+    }
+
+    #[test]
+    fn a_list_argument_deserializes_as_a_sequence_of_its_items() {
+        assert_eq!(
+            directive_set::<TagsDirectiveSet>(
+                selection_directives("@tags([1, 2], Array[3], [])").reference()
+            ),
+            TagsDirectiveSet {
+                tags: vec![vec![1, 2], vec![3], vec![]],
+            }
+            .wrap_ok()
+        );
     }
 
     #[test]
