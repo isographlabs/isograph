@@ -1,4 +1,5 @@
 mod brackets;
+mod grammar;
 mod lexeme;
 
 #[cfg(test)]
@@ -7,23 +8,40 @@ mod tests;
 use std::ops::Range;
 
 use iso_types::{EntityDeclaration, Value, WrittenType};
+use prelude::Postfix;
+
+use crate::brackets::match_brackets;
+use crate::grammar::Cursor;
 
 /// The declarations of `source`, each starting on its own line.
-#[expect(unused_variables, reason = "the body is unimplemented")]
 pub fn parse_declarations(source: &str) -> Result<Vec<EntityDeclaration>, ParseError> {
-    unimplemented!()
+    let items = match_brackets(source)?;
+    grammar::declarations(&mut Cursor::top_level(source, items.as_slice()))
 }
 
 /// The one type that `source` writes, `Option<Array<Number>>`.
-#[expect(unused_variables, reason = "the body is unimplemented")]
 pub fn parse_type(source: &str) -> Result<WrittenType, ParseError> {
-    unimplemented!()
+    parse_one(source, grammar::written_type)
 }
 
-/// The one value that `source` writes, `Shape.Rect(Rect { w: 1, h: 2 })`.
-#[expect(unused_variables, reason = "the body is unimplemented")]
+/// The one value that `source` writes,
+/// `Filter.Between(Range { from: 1, to: 16 })`.
 pub fn parse_value(source: &str) -> Result<Value, ParseError> {
-    unimplemented!()
+    parse_one(source, grammar::value)
+}
+
+/// The one item that `parse` reads from `source`, followed by nothing.
+fn parse_one<T>(
+    source: &str,
+    parse: impl FnOnce(&mut Cursor) -> Result<T, ParseError>,
+) -> Result<T, ParseError> {
+    let items = match_brackets(source)?;
+    let mut cursor = Cursor::top_level(source, items.as_slice());
+    let parsed = parse(&mut cursor)?;
+    if !cursor.at_end() {
+        return cursor.expected(Expectation::EndOfInput).wrap_err();
+    }
+    parsed.wrap_ok()
 }
 
 /// The first error in `source`, in source order.
@@ -73,7 +91,7 @@ pub enum Expectation {
     Name,
     #[strum(to_string = "a type, like `Number` or `Array<String>`")]
     Type,
-    #[strum(to_string = "a value, like `x`, `1`, `\"a\"`, `[1]` or `Size.Compact`")]
+    #[strum(to_string = "a value, like `x`, `1`, `\"a\"`, `Array<Number>[1]` or `Size.Compact`")]
     Value,
     #[strum(to_string = "`:`")]
     Colon,
