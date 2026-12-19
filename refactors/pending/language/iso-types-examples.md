@@ -206,6 +206,8 @@ field<T, E> Result<T, E>.isOk                             // T and E are in the 
 field<T, E> Result<Option<T>, E>.isPresent                // only on a Result whose first type argument is an Option
 field<T> Result<T, T>.either                              // only on a Result whose two type arguments are equal
 field<T> T.describe                                       // on every type
+field<T> Root.printId(id: Id<T>)                          // T is in a parameter type and not in the parent
+field<T, E> T.asOk to Result<T, E>                        // E is only in the result type (needs full types after to)
 ```
 
 ```text
@@ -214,32 +216,26 @@ field Page<T>.count                                       // error: no type is n
 field<T> Cursor<T>.count                                  // error: Cursor takes no type arguments
 field<T, T> Result<T, T>.both                             // error: T is declared twice
 field<Cursor> Page<Cursor>.count                          // error: a type parameter has the name of a type
-field<T> Page<I32>.total                                  // error: T is not in the parent
-field<T> Page<I32>.add(x: T)                              // error: T is not in the parent
+field<T> Page<I32>.total                                  // error: T is not in the parent, a parameter type or the result type
 field<T> Page<T>.add(x: U)                                // error: no type is named U
 field Root.president(number: Int)                         // error: no type is named Int
 field Root.president(number: U8, number: U16)             // error: number is declared twice
 field Root.paint(size: Size.Compact)                      // error: Size.Compact is a value, not a type
 ```
 
-Two declarations of one field name conflict when one record could match both parents.
+A field name is declared once per entity, whatever the parent's type arguments. A field on every type takes a name that no other field uses.
 
 ```text
 field Option<Cursor>.after
-field Option<Range>.after                                 // fits: no record is both
-field<T> Option<T>.after                                  // error: overlaps Option<Cursor>.after
+field Option<Range>.after                                 // error: Option.after is declared twice
+field Option<Range>.afterRange                            // fits
 
-field<T> Option<Array<T>>.first
-field Option<String>.first                                // fits: no record is both
-field Option<Array<I32>>.first                            // error: overlaps Option<Array<T>>.first
-
-field<T> Result<T, T>.either
-field Result<I32, String>.either                          // fits: I32 and String differ
-field Result<I32, I32>.either                             // error: overlaps Result<T, T>.either
+field<T> Page<T>.count
+field Page<I32>.count                                     // error: Page.count is declared twice
 
 field<T> T.describe
-field User.describe                                       // error: overlaps T.describe
-field<T> Page<T>.describe                                 // error: overlaps T.describe
+field User.describe                                       // error: describe is declared on every type
+field<T> Page<T>.describe                                 // error: describe is declared on every type
 
 struct User { name: String }
 field User.name                                           // fits: a record key is not a selectable
@@ -247,43 +243,52 @@ field User.name                                           // fits: a record key 
 
 ## Selections
 
+A selection of a generic field writes the field's type arguments, in the order of its `field<...>` list. The parent with those arguments substituted must equal the record's type.
+
 ```text
-field Root.Gallery(ints: Page<I32>, names: Page<String>, maybe: Option<Cursor>, other: Option<Range>, pairs: Result<I32, I32>) {
+field Root.Gallery(ints: Page<I32>, names: Page<String>, maybe: Option<Cursor>, pairs: Result<I32, I32>, mixed: Result<I32, String>, user: Id<User>, post: Id<Post>) {
   president(1)
   president()                                             // error: number is not passed
   president(1, 2)                                         // error: president takes 1 argument
+  printId<User>(user)                                     // the parameter is an Id<User>
+  printId<User>(post)                                     // error: an Id<Post> is not an Id<User>
+  printId(user)                                           // error: printId takes 1 type argument
   ints {
-    contains(5)                                           // Page<T>.contains with T = I32 from the record's type
-    contains("a")                                         // error: a String is not an I32
+    contains<I32>(5)                                      // the parent is Page<I32>, which equals the record's type
+    contains<I32>("a")                                    // error: a String is not an I32
+    contains<String>("a")                                 // error: the parent Page<String> is not this record's type Page<I32>
+    contains(5)                                           // error: contains takes 1 type argument
     sum                                                   // Page<I32>.sum
-    describe                                              // T.describe with T = Page<I32>
+    describe<Page<I32>>                                   // T.describe with T = Page<I32>
+    asOk<Page<I32>, String>                               // a Result<Page<I32>, String>
   }
   names {
-    contains("a")                                         // T = String
-    sum                                                   // error: sum is only on Page<I32>
+    contains<String>("a")
+    sum                                                   // error: the parent Page<I32> is not this record's type Page<String>
   }
   maybe {
-    after                                                 // Option<Cursor>.after
-  }
-  other {
-    after                                                 // Option<Range>.after
+    after                                                 // the parent Option<Cursor> equals the record's type
   }
   pairs {
-    either                                                // Result<T, T>.either with T = I32
+    either<I32>                                           // the parent is Result<I32, I32>
+  }
+  mixed {
+    either<I32>                                           // error: the parent Result<I32, I32> is not this record's type Result<I32, String>
   }
 }
 
 field<T> Page<T>.Summary(item: T) {
-  contains(item)                                          // fits: item is a T
-  contains(5)                                             // error: no literal is a T
-  contains(Option<T>.Some(item))                          // error: an Option<T> is not a T
-  describe                                                // T.describe on a Page<T>
-  sum                                                     // error: sum is only on Page<I32>, and this record is a Page<T>
+  contains<T>(item)                                       // item is a T
+  contains<T>(5)                                          // error: no literal is a T
+  contains<T>(Option<T>.Some(item))                       // error: an Option<T> is not a T
+  describe<Page<T>>
+  sum                                                     // error: the parent Page<I32> is not this record's type Page<T>
 }
 
-field<T> T.Echo(value: T) {
-  describe                                                // T.describe
-  label                                                   // error: label is only on Size, and this record is a T
+field<A, B> Root.Pairs(r: Result<A, B>) {
+  r {
+    either<A>                                             // error: the parent Result<A, A> is not this record's type Result<A, B>
+  }
 }
 ```
 
@@ -327,6 +332,7 @@ field Root.president(number: U8)
                                 -> parameters: readonly [number: number]
 field<T> Page<T>.contains(item: T)
                                 -> parameters: readonly [item: T], in types generic over T
+contains<I32>(5)                -> the generated reader writes Page__contains<number>
 ```
 
 ## Parsing
