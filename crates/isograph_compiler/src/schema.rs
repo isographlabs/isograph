@@ -5,17 +5,16 @@ use common_lang_types::{
     SelectableName, ValueKeyName, VariantName,
 };
 use iso_types::{Field, FieldProblem, IsoType};
-use isograph_parser::{
-    EntityBody, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, items_that_parsed,
-};
+use isograph_parser::{EntityBody, IsoLiteralItem, SelectableDeclaration, items_that_parsed};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::iso_types::{
-    LiteralSource, field_key, iso_entity_name, iso_field, iso_fields, written_name,
+    EntrypointKey, LiteralSource, entrypoint_resolution, field_key, iso_entity_name, iso_field,
+    iso_fields, written_name,
 };
-use crate::validation::{FieldOwner, ParentPattern, SelectableKey, UnknownEntityError};
+use crate::validation::{SelectableKey, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
@@ -205,26 +204,20 @@ pub fn named_type<TProfile: CompilationProfile>(
         .map(NamedType::Entity)
 }
 
+/// The key of each entrypoint that resolves.
 #[memo]
 pub fn entrypoint_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeSet<SelectableKey> {
+) -> BTreeSet<EntrypointKey> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => entrypoint_key(declaration).wrap_some(),
+            IsoLiteralItem::Entrypoint(declaration) => {
+                entrypoint_resolution(db, client, declaration)?.ok()
+            }
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         })
         .collect()
-}
-
-/// The key of the field that `declaration` names on its entity.
-pub fn entrypoint_key(declaration: &EntrypointDeclaration) -> SelectableKey {
-    SelectableKey {
-        entity: FieldOwner::Entity(declaration.parent_type.item.name.item.0),
-        selectable: declaration.name.item.0,
-        parent: ParentPattern::General,
-    }
 }
 
 /// The key of each field without an error.
@@ -554,7 +547,7 @@ mod tests {
         SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
         entrypoint_keys, selectable_definitions, selectable_kind,
     };
-    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
+    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint_key, key};
 
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
@@ -718,7 +711,7 @@ mod tests {
         }
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
-            &BTreeSet::from([key("Query", "HomePage")])
+            &BTreeSet::from([entrypoint_key(db.reference(), "Query", "HomePage")])
         );
     }
 
@@ -731,7 +724,7 @@ mod tests {
         ]);
         assert_eq!(
             entrypoint_keys(db.reference(), CLIENT),
-            &BTreeSet::from([key("Query", "HomePage")])
+            &BTreeSet::from([entrypoint_key(db.reference(), "Query", "HomePage")])
         );
     }
 
@@ -777,6 +770,55 @@ mod tests {
                 "Option.flat$Option$Cursor",
                 "User.name",
             ]
+        );
+    }
+
+    #[test]
+    fn a_parent_type_parameter_is_written_as_its_position_in_the_key() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`struct Page<T> { items: Array<T> }`) iso(`field<T> Result<T, T>.either`) iso(`field<T> Option<Option<T>>.flat`) iso(`field<T> Page<T>.contains(item: T)`) iso(`field<T> T.describe`) iso(`field Page<Number>.sum`)",
+        )]);
+        assert_eq!(
+            declared_field_keys(db.reference(), CLIENT)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            vec![
+                "Option.flat$Option$$0",
+                "Page.contains",
+                "Page.sum$Number",
+                "Result.either$$0$$0",
+                "$any.describe",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entrypoint_key_holds_its_record_type_and_the_type_arguments_of_its_field() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`struct Page<T> { items: Array<T> }`) iso(`field<T> Page<T>.first<U>(fallback: U)`) iso(`entrypoint Page<Number>.first<String>`) iso(`entrypoint Page.first<String>`)",
+        )]);
+        assert_eq!(
+            entrypoint_keys(db.reference(), CLIENT)
+                .iter()
+                .map(|key| {
+                    (
+                        key.record.to_string(),
+                        key.field.to_string(),
+                        key.type_arguments
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            vec![(
+                "Page<Number>".to_owned(),
+                "Page.first".to_owned(),
+                vec!["Number".to_owned(), "String".to_owned()],
+            )]
         );
     }
 

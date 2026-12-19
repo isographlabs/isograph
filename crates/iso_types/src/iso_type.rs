@@ -9,7 +9,7 @@ use crate::{EntityName, TypeParameterName};
 /// `Declarations` that resolved it, each with the number of type arguments
 /// that it takes, or to type parameters in scope. Printed in the syntax of
 /// an iso literal.
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{_0}")]
 pub struct IsoType(pub(crate) TypeKind);
 
@@ -53,7 +53,7 @@ impl IsoType {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 pub enum TypeKind {
     #[display("String")]
     String,
@@ -71,7 +71,7 @@ pub enum TypeKind {
 }
 
 /// An entity with its type arguments.
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{name}{}", type_arguments_text(arguments))]
 pub struct EntityType {
     pub(crate) name: EntityName,

@@ -2,9 +2,9 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan, PlanSelectionSet, PlanVariable,
-    RecordPlanKey, SelectableDeclarationDirectiveSet, SelectableKey, ToStep,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntrypointKey, ExecutionPlan,
+    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan,
+    PlanSelectionSet, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep,
     entrypoint_execution_plan, nested_record_plan,
 };
 use pico_macros::memo;
@@ -17,8 +17,8 @@ use crate::module::{
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
-    EXECUTION_PLAN, EntrypointArtifact, RECORD_PLAN, entrypoint_artifact_path, record_plan_file,
-    record_plan_module_path,
+    EXECUTION_PLAN, EntrypointArtifact, RECORD_PLAN, entrypoint_artifact_path, entrypoint_folder,
+    record_plan_file, record_plan_module_path,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -26,7 +26,7 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: SelectableKey,
+    entrypoint: EntrypointKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -34,22 +34,22 @@ where
     printed(execution_plan_module(db, client, entrypoint)?)
 }
 
-/// The module `<E>/entrypoints/<f>/execution_plan.ts` default-exports a
-/// function that builds the entrypoint's plan on the first call and returns
-/// the same plan on every later call.
+/// The module `<T>/entrypoints/<f><arguments>/execution_plan.ts`
+/// default-exports a function that builds the entrypoint's plan on the first
+/// call and returns the same plan on every later call.
 pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: SelectableKey,
+    entrypoint: EntrypointKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let plan = entrypoint_execution_plan(db, client, entrypoint).clone_err()?;
     let path = ArtifactPath::try_from(entrypoint_artifact_path(
-        entrypoint,
+        entrypoint_folder(db, client, entrypoint.reference())?,
         EntrypointArtifact::ExecutionPlan,
     ))?;
+    let plan = entrypoint_execution_plan(db, client, entrypoint).clone_err()?;
     let mut imports = ModuleImports::default();
     let type_ = imports.runtime_type(RuntimeTypeName::ExecutionPlan)?;
     let value = plan_expression(db, plan, &mut imports)?;

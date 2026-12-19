@@ -3,8 +3,9 @@ use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
     LiteralSource, LiteralSpan, MemberName, NamedType, ReferenceTarget, Selectable, SelectableKey,
-    entity_definitions, member_definitions, named_type, selectable_definitions,
-    selectable_for_selectable_name_path, selectable_for_selection_path,
+    SelectionResolution, entity_definitions, member_definitions, named_type,
+    selectable_definitions, selectable_for_selectable_name_path, selectable_named,
+    selection_resolution,
 };
 use isograph_parser::{
     EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, TypeAnnotationParent,
@@ -21,6 +22,8 @@ use crate::markdown::{LiteralId, document_iso_literal};
 pub(crate) enum EntityOrSelectable {
     Entity(Entity),
     Selectable(Selectable),
+    /// The name of a selection.
+    Selection(Box<SelectedField>),
     /// A built-in type, which no literal declares.
     BuiltIn(EntityName),
     /// A type parameter, at the span of its declaration in the literal of
@@ -28,6 +31,13 @@ pub(crate) enum EntityOrSelectable {
     TypeParameter(LiteralSpan),
     /// A variant or a record key that a value names.
     Member(EntityMember),
+}
+
+/// The field that a selection resolves to, and its resolution.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelectedField {
+    pub(crate) selectable: Selectable,
+    pub(crate) resolution: SelectionResolution,
 }
 
 /// An item that a literal declares.
@@ -47,6 +57,10 @@ impl EntityOrSelectable {
             EntityOrSelectable::Selectable(selectable) => selectable
                 .key
                 .map(|key| Declared::Selectable((selectable, key))),
+            EntityOrSelectable::Selection(selected) => {
+                Declared::Selectable((selected.selectable.reference(), selected.resolution.field))
+                    .wrap_some()
+            }
             EntityOrSelectable::BuiltIn(_)
             | EntityOrSelectable::TypeParameter(_)
             | EntityOrSelectable::Member(_) => None,
@@ -75,6 +89,14 @@ impl EntityOrSelectable {
                     .collect(),
                 None => selectable.definition.wrap_vec(),
             },
+            EntityOrSelectable::Selection(selected) => {
+                selectable_definitions(db, client, selected.resolution.field)
+                    .iter()
+                    .flat_map(|definitions| {
+                        definitions.iter().map(|selectable| selectable.definition)
+                    })
+                    .collect()
+            }
             EntityOrSelectable::BuiltIn(_) => Vec::new(),
             EntityOrSelectable::Member(member) => {
                 member_definitions(db, client, member.dereference()).clone()
@@ -146,8 +168,19 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             .wrap_some()
         }
         IsographResolutionNode::SelectionNameWrapper(selection_name_path) => {
-            selectable_for_selection_path(db, client, selection_name_path.parent.reference())
-                .map(EntityOrSelectable::Selectable)
+            selection_resolution(db, client, selection_name_path.parent.reference())
+                .and_then(|resolution| {
+                    EntityOrSelectable::Selection(
+                        SelectedField {
+                            selectable: selectable_named(db, client, resolution.field)
+                                .clone_err()?
+                                .clone(),
+                            resolution,
+                        }
+                        .boxed(),
+                    )
+                    .wrap_ok()
+                })
                 .wrap_some()
         }
         IsographResolutionNode::VariantNameWrapper(variant_name_path) => {

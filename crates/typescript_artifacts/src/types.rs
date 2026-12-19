@@ -46,7 +46,9 @@ where
                 type_params: declaration
                     .type_parameters
                     .iter()
-                    .map(|parameter| Identifier::try_from(parameter.0.as_str()).map(TypeParam))
+                    .map(|parameter| {
+                        Identifier::try_from(parameter.0.as_str()).map(TypeParam::plain)
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
                 aliased: imports
                     .converted_type(declaration.aliased.reference(), AliasOrigin::ThisModule)?,

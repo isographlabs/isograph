@@ -3,12 +3,14 @@ use intern::Lookup;
 use iso_types::{Declarations, Payload, RecordKey, Shape, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, Entity, EntityMember, FileSpan, IsographDb, LiteralSpan,
-    MemberName, Selectable, iso_declarations, iso_entity_name,
+    MemberName, Selectable, declared_iso_field, iso_declarations, iso_entity_name,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{
+    EntityOrSelectable, SelectedField, entity_or_selectable_of_node,
+};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
     LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
@@ -63,6 +65,9 @@ fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
         EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity).wrap_some(),
         EntityOrSelectable::Selectable(selectable) => {
             selectable_hover_markdown(selectable).wrap_some()
+        }
+        EntityOrSelectable::Selection(selected) => {
+            selection_hover_markdown(db, client, selected).wrap_some()
         }
         EntityOrSelectable::BuiltIn(name) => format!("built-in type `{name}`").wrap_some(),
         EntityOrSelectable::TypeParameter(_) => None,
@@ -129,6 +134,45 @@ fn selectable_hover_markdown(selectable: &Selectable) -> String {
         .unwrap_or_default();
     format!(
         "field **{}.{}**{target}{description}",
+        selectable.parent_entity, selectable.name
+    )
+}
+
+/// `field **Page.first**: **Option<Number>**`, the record type under the
+/// selection in place of the type after `to`, then the type argument of
+/// each type parameter of the field.
+fn selection_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selected: &SelectedField,
+) -> String {
+    let selectable = selected.selectable.reference();
+    let resolved = selected.resolution.resolved.reference();
+    let record = resolved
+        .record
+        .as_ref()
+        .map(|record| format!(": **{record}**"))
+        .unwrap_or_default();
+    let type_arguments = declared_iso_field(db, client, selected.resolution.field)
+        .ok()
+        .map(|field| {
+            field
+                .parent_type_parameters()
+                .iter()
+                .chain(field.type_parameters())
+                .zip(resolved.type_arguments.iter())
+                .map(|(parameter, argument)| format!("`{parameter}` is `{argument}`"))
+                .collect::<Vec<_>>()
+        })
+        .filter(|type_arguments| !type_arguments.is_empty())
+        .map(|type_arguments| format!("\n\n{}", type_arguments.join(", ")))
+        .unwrap_or_default();
+    let description = selectable
+        .description
+        .map(|description| format!("\n\n{description}"))
+        .unwrap_or_default();
+    format!(
+        "field **{}.{}**{record}{type_arguments}{description}",
         selectable.parent_entity, selectable.name
     )
 }

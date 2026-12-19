@@ -24,9 +24,9 @@ use swc_ecma_codegen::{Config, Emitter};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
-    BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
-    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType, TypedName,
+    BooleanLiteral, Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 use crate::names::NOMINAL;
 
@@ -130,13 +130,13 @@ fn string(value: &str) -> Str {
 fn module_item(item: &TypeScriptItem) -> ModuleItem {
     match item {
         TypeScriptItem::ExportedTypeAlias(alias) => exported(Decl::TsTypeAlias(type_alias(alias))),
-        TypeScriptItem::DeclaredConst(declared) => {
-            ModuleItem::Stmt(Stmt::Decl(declared_const(declared)))
-        }
-        TypeScriptItem::ExportedDeclaredConst(declared) => exported(declared_const(declared)),
         TypeScriptItem::ExportedFunctionOverload(signature) => {
             exported(Decl::Fn(function_decl(signature, None)))
         }
+        TypeScriptItem::ExportedDeclaredFunction(signature) => exported(Decl::Fn(FnDecl {
+            declare: true,
+            ..function_decl(signature, None)
+        })),
         TypeScriptItem::ExportedThrowingFunction(function) => throwing_function(function),
         TypeScriptItem::NullInitializedLet(name) => ModuleItem::Stmt(Stmt::Decl(Decl::Var(
             VarDecl {
@@ -325,7 +325,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .iter()
                     .map(|param| TsFnParam::Ident(binding(param)))
                     .collect(),
-                type_params: None,
+                type_params: type_param_decl(function.type_params.as_slice()),
                 type_ann: type_annotation(function.return_type.reference()),
             }))
         }
@@ -402,29 +402,6 @@ fn boolean(value: BooleanLiteral) -> Bool {
     }
 }
 
-/// `declare const <name>: <type>;`
-fn declared_const(declared: &DeclaredConst) -> Decl {
-    Decl::Var(
-        VarDecl {
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            kind: VarDeclKind::Const,
-            declare: true,
-            decls: VarDeclarator {
-                span: DUMMY_SP,
-                name: Pat::Ident(BindingIdent {
-                    id: ident(declared.name.reference()),
-                    type_ann: type_annotation(declared.type_.reference()).wrap_some(),
-                }),
-                init: None,
-                definite: false,
-            }
-            .wrap_vec(),
-        }
-        .boxed(),
-    )
-}
-
 /// The declaration prints as `function <name><type_params>(<params>): <type>`
 /// followed by `body`, or followed by `;` when `body` is `None`.
 fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
@@ -472,11 +449,11 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
             .iter()
             .map(|param| TsTypeParam {
                 span: DUMMY_SP,
-                name: ident(param.0.reference()),
+                name: ident(param.name.reference()),
                 is_in: false,
                 is_out: false,
                 is_const: false,
-                constraint: None,
+                constraint: param.constraint.as_ref().map(ts_type),
                 default: None,
             })
             .collect(),

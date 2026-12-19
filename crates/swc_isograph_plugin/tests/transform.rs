@@ -187,6 +187,37 @@ function test() {
 }
 
 #[test]
+fn the_type_arguments_of_an_entrypoint_are_in_its_folder() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        r#"
+const a = iso(`entrypoint Page<Number>.sum`);
+const b = iso(`entrypoint Root.printId<Option<User>> @loadable`);
+"#,
+        r#"
+import _Page__sum$Number from "../../__isograph/Page/entrypoints/sum$Number/entrypoint.ts";
+import _Root__printId$Option$User from "../../__isograph/Root/entrypoints/printId$Option$User/entrypoint.ts";
+
+const a = _Page__sum$Number;
+const b = _Root__printId$Option$User;
+"#,
+    );
+}
+
+#[test]
+fn a_field_with_type_parameters_becomes_its_argument() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "export const first = iso(`field<T> Page<T>.first to Option<T>`)((x) => x);",
+        "export const first = (x) => x;",
+    );
+}
+
+#[test]
 fn an_entrypoint_in_a_script_becomes_a_require_call() {
     assert_transform(
         no_output_directory().reference(),

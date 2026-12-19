@@ -1,5 +1,4 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { ConstructedField } from './executionPlan';
 
 // The generated `iso.ts` and the generated output types use these types.
 
@@ -9,24 +8,6 @@ type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}`
   : In;
 export type MatchesWhitespaceAndString<TString extends string, T> =
   Whitespace<T> extends `${TString}${string}` ? T : never;
-
-/**
- * The type of `iso` for a field declared with `to`. `TRecord` is the backing
- * type of the entity that the field points to. The return types of the three
- * functions are inferred from the field's function.
- */
-export type IdentityWithInputTo<TInput, TRecord> = <
-  TConstructedField extends ConstructedField<TRecord>,
->(
-  field: (input: TInput) => TConstructedField,
-) => (input: TInput) => TConstructedField;
-
-/** The type of `iso` for a field declared with `to` and `@disposable`. */
-export type DisposableIdentityWithInputTo<TInput, TRecord> = <
-  TConstructedField extends ConstructedField<TRecord>,
->(
-  field: (input: TInput) => ItemCleanupPair<TConstructedField>,
-) => (input: TInput) => ItemCleanupPair<TConstructedField>;
 
 /**
  * The type of `iso` for a field declared without `to`. The type of the field's

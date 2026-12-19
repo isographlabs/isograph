@@ -19,11 +19,11 @@ use crate::module::{
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
-    ITEM_CLEANUP_PAIR, NOMINAL, READONLY_ARRAY, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanFile,
-    TYPES, VALUE, artifact_module, constructed_field_name, entity_alias,
-    entrypoint_artifact_module, entrypoint_import_name, output_type_name, param_type_name,
-    parameters_type_name, record_plan_alias, record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, EntrypointFolder,
+    FieldArtifact, ITEM_CLEANUP_PAIR, NOMINAL, READONLY_ARRAY, RESOLVER, RETURN_TYPE, RUNTIME,
+    RecordPlanFile, TYPES, VALUE, artifact_module, entity_alias, entrypoint_artifact_module,
+    entrypoint_import_name, no_selection_set_name, output_type_name, param_type_name,
+    parameters_type_name, read_name, record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -42,11 +42,12 @@ enum ImportedName {
     ResolverType(SelectableKey),
     EntityType(EntityName),
     OutputType(SelectableKey),
-    ConstructedField(SelectableKey),
+    Read(SelectableKey),
+    NoSelectionSet(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
-    ExecutionPlan(SelectableKey),
-    Entrypoint(SelectableKey),
+    ExecutionPlan(EntrypointFolder),
+    Entrypoint(EntrypointFolder),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
     /// `import type { nominal } from '@isograph/runtime'`
@@ -67,13 +68,12 @@ pub(crate) enum AliasOrigin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 pub(crate) enum RuntimeTypeName {
     CheckedConstructedField,
+    ConstructedField,
     ConstructedOnRecord,
     DisposableIdentityWithInput,
-    DisposableIdentityWithInputTo,
     Entity,
     ExecutionPlan,
     IdentityWithInput,
-    IdentityWithInputTo,
     MatchesWhitespaceAndString,
     NestedPlan,
     SelectionName,
@@ -118,7 +118,7 @@ impl ModuleImports {
     /// `entrypoint`.
     pub(crate) fn execution_plan(
         &mut self,
-        entrypoint: SelectableKey,
+        entrypoint: EntrypointFolder,
     ) -> Result<Expression, IdentifierError> {
         self.0.insert(ImportedName::ExecutionPlan(entrypoint));
         Identifier::try_from(EXECUTION_PLAN).map(Expression::Identifier)
@@ -139,43 +139,37 @@ impl ModuleImports {
         TypeScriptType::generic(Identifier::try_from(ITEM_CLEANUP_PAIR)?, item.wrap_vec()).wrap_ok()
     }
 
-    /// The type that the `param_type.ts` of `field` exports.
+    /// The type that the `param_type.ts` of `field` exports, applied to
+    /// `type_arguments`.
     pub(crate) fn param_type(
         &mut self,
         field: SelectableKey,
+        type_arguments: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::ParamType(field));
-        param_type_name(field).map(TypeScriptType::reference)
+        TypeScriptType::generic(param_type_name(field)?, type_arguments).wrap_ok()
     }
 
-    /// The type that the `parameters_type.ts` of `field` exports.
+    /// The type that the `parameters_type.ts` of `field` exports, applied to
+    /// `type_arguments`.
     pub(crate) fn parameters_type(
         &mut self,
         field: SelectableKey,
+        type_arguments: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::ParametersType(field));
-        parameters_type_name(field).map(TypeScriptType::reference)
+        TypeScriptType::generic(parameters_type_name(field)?, type_arguments).wrap_ok()
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
     /// `entrypoint.ts` of `entrypoint`, imported as a type.
     pub(crate) fn entrypoint_type(
         &mut self,
-        entrypoint: SelectableKey,
+        entrypoint: EntrypointFolder,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::Entrypoint(entrypoint));
         TypeScriptType::typeof_query(entrypoint_import_name(entrypoint)?, Vec::new(), Vec::new())
             .wrap_ok()
-    }
-
-    /// `typeof <E>__entity`, where `<E>__entity` is the exported const of
-    /// `entity`, imported as a type.
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
     }
 
     /// The TypeScript type of a value of `type_`, which names each alias
@@ -260,6 +254,7 @@ impl ModuleImports {
                         let argument = self.converted_type(argument, aliases)?;
                         TypeScriptType::Function(
                             FunctionType {
+                                type_params: Vec::new(),
                                 params: TypedName {
                                     name: value.clone(),
                                     type_: argument.clone(),
@@ -304,39 +299,62 @@ impl ModuleImports {
             .collect()
     }
 
-    /// The type that the `output_type.ts` of `field` exports.
+    /// The type that the `output_type.ts` of `field`, a field declared
+    /// without `to`, exports, applied to `type_arguments`.
     pub(crate) fn output_type(
         &mut self,
         field: SelectableKey,
+        type_arguments: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::OutputType(field));
-        output_type_name(field).map(TypeScriptType::reference)
+        TypeScriptType::generic(output_type_name(field)?, type_arguments).wrap_ok()
     }
 
-    /// `typeof <E>__<f>__constructed_field.<function><args>`
-    pub(crate) fn constructed_field_function(
+    /// `ReturnType<typeof <E>__<f>__read<type_arguments, read>>`: what a
+    /// selection of `field`, a field declared with `to`, with a selection set
+    /// that reads `read` receives.
+    pub(crate) fn read(
         &mut self,
         field: SelectableKey,
-        function: &str,
-        args: Vec<TypeScriptType>,
+        type_arguments: Vec<TypeScriptType>,
+        read: TypeScriptType,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ConstructedField(field));
-        TypeScriptType::typeof_query(
-            constructed_field_name(field)?,
-            PropertyName::try_from(function)?.wrap_vec(),
-            args,
-        )
-        .wrap_ok()
+        self.0.insert(ImportedName::Read(field));
+        return_type(TypeScriptType::typeof_query(
+            read_name(field)?,
+            Vec::new(),
+            type_arguments
+                .into_iter()
+                .chain(std::iter::once(read))
+                .collect(),
+        ))
     }
 
-    /// `typeof resolver`, where `resolver` is the function of `field`, imported
-    /// as a type.
+    /// `ReturnType<typeof <E>__<f>__no_selection_set<type_arguments>>`: what a
+    /// selection of `field`, a field declared with `to`, without a selection
+    /// set receives.
+    pub(crate) fn no_selection_set(
+        &mut self,
+        field: SelectableKey,
+        type_arguments: Vec<TypeScriptType>,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.0.insert(ImportedName::NoSelectionSet(field));
+        return_type(TypeScriptType::typeof_query(
+            no_selection_set_name(field)?,
+            Vec::new(),
+            type_arguments,
+        ))
+    }
+
+    /// `typeof resolver<type_arguments>`, where `resolver` is the function of
+    /// `field`, imported as a type.
     pub(crate) fn resolver_type(
         &mut self,
         field: SelectableKey,
+        type_arguments: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::ResolverType(field));
-        TypeScriptType::typeof_query(Identifier::try_from(RESOLVER)?, Vec::new(), Vec::new())
+        TypeScriptType::typeof_query(Identifier::try_from(RESOLVER)?, Vec::new(), type_arguments)
             .wrap_ok()
     }
 
@@ -402,6 +420,11 @@ impl ModuleImports {
     }
 }
 
+/// `ReturnType<function>`
+pub(crate) fn return_type(function: TypeScriptType) -> Result<TypeScriptType, IdentifierError> {
+    TypeScriptType::generic(Identifier::try_from(RETURN_TYPE)?, function.wrap_vec()).wrap_ok()
+}
+
 /// The derived `Ord` orders import statements. Packages come before relative
 /// modules, and the specifiers of one variant are in byte order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -465,8 +488,11 @@ where
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, artifact_module(key, artifact).as_str())
     };
-    let entrypoint_artifact = |key: SelectableKey, artifact: EntrypointArtifact| {
-        relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
+    let entrypoint_artifact = |folder: EntrypointFolder, artifact: EntrypointArtifact| {
+        relative_module(
+            importer,
+            entrypoint_artifact_module(folder, artifact).as_str(),
+        )
     };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
         from,
@@ -518,9 +544,13 @@ where
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::plain(output_type_name(key)?),
         ),
-        ImportedName::ConstructedField(key) => named_type(
+        ImportedName::Read(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(constructed_field_name(key)?),
+            ImportSpecifier::plain(read_name(key)?),
+        ),
+        ImportedName::NoSelectionSet(key) => named_type(
+            artifact(key, FieldArtifact::OutputType),
+            ImportSpecifier::plain(no_selection_set_name(key)?),
         ),
         ImportedName::ParamType(key) => named_type(
             artifact(key, FieldArtifact::ParamType),

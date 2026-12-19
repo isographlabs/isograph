@@ -4,10 +4,12 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::iso_types::{declaration_selection_checks, for_each_resolved_selection};
+use crate::iso_types::{
+    declaration_selection_checks, entrypoint_resolution, for_each_resolved_selection,
+};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, entrypoint_key, iso_declarations,
-    parsed_iso_literal, selectable_kind,
+    ClientId, CompilationProfile, IsographDb, SelectableKind, iso_declarations, parsed_iso_literal,
+    selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -37,7 +39,9 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
     match item {
         IsoLiteralItem::Entity(_) => {}
         IsoLiteralItem::Entrypoint(declaration) => {
-            if let Ok(kind) = selectable_kind(db, client, entrypoint_key(declaration)) {
+            if let Some(Ok(key)) = entrypoint_resolution(db, client, declaration)
+                && let Ok(kind) = selectable_kind(db, client, key.field)
+            {
                 push(kind.clone().with_span(declaration.name.location));
             }
         }

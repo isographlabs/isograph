@@ -1,7 +1,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectionName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectionName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use intern::string_key::Intern;
 use iso_types_typescript::TypeScriptMemberKey;
@@ -21,8 +21,8 @@ use crate::plan_error::{
 use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
-    ClientId, CompilationProfile, InvalidFieldError, IsographDb, SelectableDeclarationDirectiveSet,
-    SelectableKind, written_name,
+    ClientId, CompilationProfile, EntrypointKey, FieldOwner, InvalidFieldError, IsographDb,
+    SelectableDeclarationDirectiveSet, SelectableKind, record_owner,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +36,9 @@ pub struct DeclaredField {
 pub enum DeclaredFieldTarget {
     /// The field is declared without `to`.
     Opaque,
-    /// The first entity that the type after `to` names.
-    To(EntityName),
+    /// The outermost name of the type after `to`, or `$any` when that type
+    /// is a type parameter.
+    To(FieldOwner),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +82,7 @@ pub struct ToStep {
 /// record. Two steps with equal keys have the same record plan.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
-    pub entity: EntityName,
+    pub entity: FieldOwner,
     /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
     pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable>>>,
 }
@@ -99,16 +100,16 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// Returns the plan of the entrypoint of `entrypoint`. The last value of the
-/// plan is the value of the entrypoint's field.
+/// Returns the plan of `entrypoint`. The last value of the plan is the value
+/// of the entrypoint's field.
 #[memo]
 pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: SelectableKey,
+    entrypoint: EntrypointKey,
 ) -> Result<ExecutionPlan, PlanError> {
     let mut step_order = IndexMap::new();
-    let arguments = entrypoint_arguments(db, client, entrypoint)
+    let arguments = entrypoint_arguments(db, client, entrypoint.field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
     insert_selection(
@@ -117,7 +118,7 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
         &mut step_order,
         &mut Vec::new(),
         StepKey {
-            field: entrypoint,
+            field: entrypoint.field,
             arguments: arguments.as_slice(),
         },
         None,
@@ -126,16 +127,15 @@ pub fn entrypoint_execution_plan<TProfile: CompilationProfile>(
     steps(db, step_order, positions.reference()).wrap_ok()
 }
 
-/// Returns the arguments with which the plan of the entrypoint of
-/// `entrypoint` calls the entrypoint's field: the entrypoint's own
-/// arguments, in order.
+/// Returns the arguments with which the plan of an entrypoint of `field`
+/// calls `field`: the entrypoint's own arguments, in order.
 #[memo]
 pub fn entrypoint_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: SelectableKey,
+    field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>> {
-    field_argument_definitions(db, client, entrypoint)
+    field_argument_definitions(db, client, field)
         .clone_err()?
         .iter()
         .enumerate()
@@ -332,7 +332,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<DeclaredField> {
     let target = match selectable_kind(db, client, field).clone_err()? {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(written_name(target)),
+        SelectableKind::To(target) => DeclaredFieldTarget::To(record_owner(target)),
         SelectableKind::UnresolvedTo => {
             return Diagnostic::new(InvalidFieldError(field).to_string(), None).wrap_err();
         }
@@ -571,7 +571,7 @@ fn walk_plans<TProfile: CompilationProfile>(
     }
     entrypoint_keys(db, client)
         .iter()
-        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.dereference()))
+        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.clone()))
         .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {
@@ -839,7 +839,7 @@ enum Selected<'db> {
 }
 
 struct ToSelected<'db> {
-    target: EntityName,
+    target: FieldOwner,
     selected_without_selection_set: bool,
     nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable>>,
 }
@@ -973,6 +973,7 @@ impl<'db> ValuePositions<'db> {
 #[cfg(test)]
 mod tests {
     use common_lang_types::SelectionName;
+    use intern::Lookup;
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -987,8 +988,8 @@ mod tests {
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         ValueStep,
     };
-    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, key};
-    use crate::validation::SelectableKey;
+    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, entrypoint_key, key};
+    use crate::validation::{FieldOwner, SelectableKey};
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
         FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
@@ -1020,19 +1021,34 @@ mod tests {
         db
     }
 
+    /// The plan of an entrypoint of `entrypoint`, a field on an entity that
+    /// takes no type arguments.
     fn plan_of(
         db: &IsographDb<TestProfile>,
         entrypoint: SelectableKey,
     ) -> Result<ExecutionPlan, String> {
-        entrypoint_execution_plan(db, CLIENT, entrypoint)
+        entrypoint_plan(db, entrypoint)
             .clone()
             .map_err(|error| error.to_string())
     }
 
+    fn entrypoint_plan(
+        db: &IsographDb<TestProfile>,
+        entrypoint: SelectableKey,
+    ) -> &Result<ExecutionPlan, PlanError> {
+        let FieldOwner::Entity(entity) = entrypoint.entity else {
+            panic!("the test's entrypoint is on an entity");
+        };
+        entrypoint_execution_plan(
+            db,
+            CLIENT,
+            entrypoint_key(db, entity.lookup(), entrypoint.selectable.lookup()),
+        )
+    }
+
     fn page_plan_error(sources: &str) -> PlanError {
         let db = page_db(sources);
-        let page = key("Query", "Page");
-        entrypoint_execution_plan(db.reference(), CLIENT, page)
+        entrypoint_plan(db.reference(), key("Query", "Page"))
             .clone()
             .expect_err("the fixture's plan fails")
     }
@@ -1164,7 +1180,7 @@ mod tests {
         nested_selection_sets: &[&ReaderSelectionSet<PlanVariable>],
     ) -> RecordPlanKey {
         RecordPlanKey {
-            entity: entity.intern().to(),
+            entity: FieldOwner::Entity(entity.intern().to()),
             nested_selection_sets: nested_selection_sets
                 .iter()
                 .map(|nested_selection_set| {
@@ -1833,7 +1849,7 @@ mod tests {
             message("Field `Query.nope` is not defined.").wrap_err()
         );
         assert!(matches!(
-            entrypoint_execution_plan(db.reference(), CLIENT, key("Query", "nope")),
+            entrypoint_plan(db.reference(), key("Query", "nope")),
             Err(PlanError::InvalidDeclaration(
                 InvalidDeclarationError::Lookup(_)
             ))

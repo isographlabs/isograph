@@ -1,12 +1,14 @@
 //! Names that artifacts use, defined once so that two files that refer to
 //! the same thing use the same name.
 
-use common_lang_types::EntityName;
+use common_lang_types::{CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
-use iso_types::BooleanLiteral;
+use intern::string_key::Intern;
+use iso_types::{BooleanLiteral, IsoType, TypeKind};
 use isograph_compiler::{
-    ArgumentValue, CompilationProfile, IsographDb, PlanVariable, ReaderSelectionSet, RecordPlanKey,
-    SelectableKey,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, FieldOwner, IsographDb,
+    PlanVariable, ReaderSelectionSet, RecordPlanKey, SelectableKey, declared_iso_field,
+    written_name,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -24,6 +26,8 @@ pub(crate) const NOMINAL: &str = "nominal";
 pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
 pub(crate) const RETURN_TYPE: &str = "ReturnType";
 pub(crate) const VALUE: &str = "value";
+/// The type parameter of a `read` function for the reader's object.
+pub(crate) const READ_TYPE_PARAM: &str = "TRead";
 /// The module that declares the alias of each iso type, relative to the
 /// artifact folder and without an extension.
 pub(crate) const TYPES: &str = "types";
@@ -87,6 +91,14 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> Result<Identifier, Identifie
     field_name(key, "resolver")
 }
 
+pub(crate) fn read_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
+    field_name(key, "read")
+}
+
+pub(crate) fn no_selection_set_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
+    field_name(key, "no_selection_set")
+}
+
 fn field_name(key: SelectableKey, suffix: &str) -> Result<Identifier, IdentifierError> {
     Identifier::try_from(format!(
         "{}__{}{}__{suffix}",
@@ -94,11 +106,92 @@ fn field_name(key: SelectableKey, suffix: &str) -> Result<Identifier, Identifier
     ))
 }
 
-pub(crate) fn entrypoint_import_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
+pub(crate) fn entrypoint_import_name(
+    folder: EntrypointFolder,
+) -> Result<Identifier, IdentifierError> {
     Identifier::try_from(format!(
         "entrypoint_{}__{}{}",
-        key.entity, key.selectable, key.parent
+        folder.record, folder.field, folder.arguments
     ))
+}
+
+/// The folder `{Type}/entrypoints/{name}{arguments}` of the artifacts of an
+/// entrypoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct EntrypointFolder {
+    /// The outermost name of the record type.
+    pub record: EntityName,
+    pub field: SelectableName,
+    /// The type arguments of the record type, then the field's own type
+    /// arguments, each as `$` and its name and then its own arguments.
+    pub arguments: CanonicalTypeArguments,
+}
+
+pub(crate) fn entrypoint_folder<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: &EntrypointKey,
+) -> DiagnosticResult<EntrypointFolder> {
+    let parent_type_parameters = declared_iso_field(db, client, entrypoint.field)?
+        .parent_type_parameters()
+        .len();
+    let record_arguments = match entrypoint.record.kind() {
+        TypeKind::Array(item) => std::slice::from_ref(item.as_ref()),
+        TypeKind::Entity(entity) => entity.arguments(),
+        TypeKind::String | TypeKind::Number | TypeKind::Boolean | TypeKind::Parameter(_) => {
+            [].as_slice()
+        }
+    };
+    EntrypointFolder {
+        record: written_name(entrypoint.record.reference()),
+        field: entrypoint.field.selectable,
+        arguments: record_arguments
+            .iter()
+            .chain(
+                entrypoint
+                    .type_arguments
+                    .iter()
+                    .skip(parent_type_parameters),
+            )
+            .fold(String::new(), push_encoded_type)
+            .intern()
+            .to(),
+    }
+    .wrap_ok()
+}
+
+/// `type_` as `$` and its name, then each of its arguments the same way. A
+/// type parameter is `$` and `$` and its name.
+fn push_encoded_type(mut text: String, type_: &IsoType) -> String {
+    text.push('$');
+    let arguments = match type_.kind() {
+        TypeKind::String => {
+            text.push_str("String");
+            [].as_slice()
+        }
+        TypeKind::Number => {
+            text.push_str("Number");
+            [].as_slice()
+        }
+        TypeKind::Boolean => {
+            text.push_str("Boolean");
+            [].as_slice()
+        }
+        TypeKind::Entity(entity) => {
+            text.push_str(entity.name().0.as_str());
+            entity.arguments()
+        }
+        TypeKind::Array(item) => {
+            text.push_str("Array");
+            std::slice::from_ref(item.as_ref())
+        }
+        TypeKind::Parameter(parameter) => {
+            text.push('$');
+            text.push_str(parameter.0.as_str());
+            [].as_slice()
+        }
+    };
+    arguments.iter().fold(text, push_encoded_type)
 }
 
 pub(crate) fn entity_alias(name: EntityName) -> Result<Identifier, IdentifierError> {
@@ -113,7 +206,7 @@ pub(crate) fn artifact_path(key: SelectableKey, artifact: FieldArtifact) -> Stri
 /// The file of one record plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanFile {
-    pub entity: EntityName,
+    pub entity: FieldOwner,
     /// The first 8 bytes of the SHA-256 of the text of the key, most
     /// significant byte first.
     pub hash: u64,
@@ -239,28 +332,36 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> Result<Identifier, Iden
     Identifier::try_from(format!("{}__record_plan__{:016x}", file.entity, file.hash))
 }
 
-/// The path is relative to the artifact folder and has no `.ts` extension.
+/// `{Type}/fields/{name}{parent}/{stem}`, relative to the artifact folder,
+/// without the `.ts` extension.
 pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> String {
-    module_in_folder(key, "fields", artifact.stem())
+    format!(
+        "{}/fields/{}{}/{}",
+        key.entity,
+        key.selectable,
+        key.parent,
+        artifact.stem()
+    )
 }
 
 /// The path is relative to the artifact folder.
-pub(crate) fn entrypoint_artifact_path(key: SelectableKey, artifact: EntrypointArtifact) -> String {
-    format!("{}.ts", entrypoint_artifact_module(key, artifact))
+pub(crate) fn entrypoint_artifact_path(
+    folder: EntrypointFolder,
+    artifact: EntrypointArtifact,
+) -> String {
+    format!("{}.ts", entrypoint_artifact_module(folder, artifact))
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn entrypoint_artifact_module(
-    key: SelectableKey,
+    folder: EntrypointFolder,
     artifact: EntrypointArtifact,
 ) -> String {
-    module_in_folder(key, "entrypoints", artifact.stem())
-}
-
-/// `{Type}/{folder}/{name}{parent}/{stem}`, relative to the artifact folder.
-fn module_in_folder(key: SelectableKey, folder: &str, stem: &str) -> String {
     format!(
-        "{}/{folder}/{}{}/{stem}",
-        key.entity, key.selectable, key.parent
+        "{}/entrypoints/{}{}/{}",
+        folder.record,
+        folder.field,
+        folder.arguments,
+        artifact.stem()
     )
 }

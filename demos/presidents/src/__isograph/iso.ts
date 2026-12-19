@@ -1,9 +1,9 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
+  ConstructedField,
   DisposableIdentityWithInput,
-  DisposableIdentityWithInputTo,
   Entity,
   IdentityWithInput,
-  IdentityWithInputTo,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type {
@@ -56,7 +56,9 @@ export function iso<T>(
 ): typeof entrypoint_Root__MountRushmorePage;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
-): IdentityWithInputTo<Name__asString__param, string>;
+): <F extends (input: Name__asString__param) => ConstructedField<string>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Card', T>,
 ): IdentityWithInput<President__Card__param>;
@@ -74,25 +76,42 @@ export function iso<T>(
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
-): IdentityWithInputTo<President__name__param, typeof Name__entity>;
+): <
+  F extends (
+    input: President__name__param,
+  ) => ConstructedField<typeof Name__entity>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
-): IdentityWithInputTo<President__number__param, number>;
+): <F extends (input: President__number__param) => ConstructedField<number>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitCredit', T>,
-): IdentityWithInputTo<President__portraitCredit__param, string>;
+): <
+  F extends (
+    input: President__portraitCredit__param,
+  ) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitUrl', T>,
-): IdentityWithInputTo<President__portraitUrl__param, string>;
+): <
+  F extends (input: President__portraitUrl__param) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
-): DisposableIdentityWithInputTo<
-  President__predecessor__param,
-  typeof President__entity
->;
+): <
+  F extends (
+    input: President__predecessor__param,
+  ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.yearsInOffice', T>,
-): IdentityWithInputTo<President__yearsInOffice__param, string>;
+): <
+  F extends (
+    input: President__yearsInOffice__param,
+  ) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
@@ -107,25 +126,30 @@ export function iso<T>(
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
-): DisposableIdentityWithInputTo<
-  Root__predecessor__param,
-  typeof President__entity
->;
+): <
+  F extends (
+    input: Root__predecessor__param,
+  ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
-): DisposableIdentityWithInputTo<
-  Root__president__param,
-  typeof President__entity
->;
+): <
+  F extends (
+    input: Root__president__param,
+  ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.successor', T>,
-): DisposableIdentityWithInputTo<
-  Root__successor__param,
-  typeof President__entity
->;
+): <
+  F extends (
+    input: Root__successor__param,
+  ) => ItemCleanupPair<ConstructedField<typeof President__entity>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
-): IdentityWithInputTo<String__uppercase__param, string>;
+): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
+  field: F,
+) => F;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

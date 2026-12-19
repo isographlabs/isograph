@@ -165,6 +165,24 @@ mod tests {
     }
 
     #[test]
+    fn hover_on_a_selection_shows_its_record_type_and_its_type_arguments() {
+        let selecting = "iso(`field Root.Page { page { first<String> } }`)";
+        let db = db_with(&[
+            (
+                "src/types.ts",
+                "iso(`entity Root`) iso(`struct Page<T> { items: Array<T> }`) iso(`field Root.page to Page<Number>`) iso(`field<T> Page<T>.first<U>(fallback: U) to Option<T>`)",
+            ),
+            ("src/x.ts", selecting),
+        ]);
+        assert_eq!(
+            hover_text(&db, "src/x.ts", position_of(selecting, "first")),
+            "field **Page.first**: **Option<Number>**\n\n`T` is `Number`, `U` is `String`"
+                .to_owned()
+                .wrap_some()
+        );
+    }
+
+    #[test]
     fn a_nested_selection_selects_on_the_target_of_its_parent() {
         let selecting = "iso(`field Pet.x { owner { fullName } }`)";
         let db = db_with(&[

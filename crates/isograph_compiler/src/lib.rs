@@ -51,9 +51,9 @@ pub use iso_literals::{
 };
 pub use iso_type_errors::{IsoTypeError, iso_type_errors_in_file};
 pub use iso_types::{
-    InvalidFieldError, IsoDeclarations, IsoFields, LiteralSource, SelectionChecks,
-    SelectionResolution, declared_iso_field, field_key, field_selection_checks, iso_declarations,
-    iso_entity_name, iso_field, iso_fields, written_name,
+    EntrypointError, EntrypointKey, InvalidFieldError, IsoDeclarations, IsoFields, LiteralSource,
+    SelectionChecks, SelectionResolution, declared_iso_field, field_key, field_selection_checks,
+    iso_declarations, iso_entity_name, iso_field, iso_fields, record_owner, written_name,
 };
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -63,17 +63,17 @@ pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, Entity, EntityKeyword, EntityMember, LiteralContextOf, MemberName,
     NamedType, Selectable, SelectableKind, declared_entity_names, declared_field_keys,
-    entity_definitions, entity_keyword, entity_literal_context, entity_named, entrypoint_key,
-    entrypoint_keys, member_definitions, named_type, selectable_definitions, selectable_kind,
-    selectable_named, selectables_for_entity,
+    entity_definitions, entity_keyword, entity_literal_context, entity_named, entrypoint_keys,
+    member_definitions, named_type, selectable_definitions, selectable_kind, selectable_named,
+    selectables_for_entity,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
-    selectable_for_selection_path, selectable_target,
+    selectable_for_selection_path, selectable_target, selection_resolution,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    DuplicateResponseName, FieldOwner, IsoSyntax, ParentPattern, SelectableKey,
+    DuplicateResponseName, FieldOwner, ParentPattern, SelectableKey,
     SelectionSetOnFieldWithoutTargetError, UnknownEntityError, UnknownSelectableError,
     UnresolvedSelectionError, ValidationError, iso_literal_validation_errors_in_file,
 };

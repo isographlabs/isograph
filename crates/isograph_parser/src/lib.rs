@@ -100,4 +100,6 @@ pub(crate) use types::{
     parse_record_declaration, parse_type_annotation, parse_variant_list,
 };
 pub(crate) use variables::consume_variable_declaration_list;
-pub use written::{written_entity_declaration, written_field_declaration, written_selection};
+pub use written::{
+    written_entity_declaration, written_entrypoint, written_field_declaration, written_selection,
+};

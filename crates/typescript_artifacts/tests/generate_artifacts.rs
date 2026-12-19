@@ -174,14 +174,13 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
     let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/user/entrypoint.ts");
     assert!(
         entrypoint.contains(
-            "import type { Query__user__constructed_field } from '../../../Query/fields/user/output_type';"
+            "import type { Query__user__no_selection_set } from '../../../Query/fields/user/output_type';"
         ),
         "{entrypoint}"
     );
     assert!(
-        without_whitespace(entrypoint).contains(
-            "asItemCleanupPair<ReturnType<typeofQuery__user__constructed_field.noSelectionSet>>;"
-        ),
+        without_whitespace(entrypoint)
+            .contains("asItemCleanupPair<ReturnType<typeofQuery__user__no_selection_set>>;"),
         "{entrypoint}"
     );
     let plan = text_at(
@@ -201,12 +200,12 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
 #[test]
 fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     for return_type in [
-        "): IdentityWithInput<Query__a__param>;",
-        "): DisposableIdentityWithInput<Query__b__param>;",
-        "): IdentityWithInputTo<Query__c__param, typeof User__entity>;",
-        "): DisposableIdentityWithInputTo<Query__d__param, typeof User__entity>;",
+        "):IdentityWithInput<Query__a__param>;",
+        "):DisposableIdentityWithInput<Query__b__param>;",
+        "):<Fextends(input:Query__c__param)=>ConstructedField<typeofUser__entity>,>(field:F)=>F;",
+        "):<Fextends(input:Query__d__param,)=>ItemCleanupPair<ConstructedField<typeofUser__entity>>,>(field:F)=>F;",
     ] {
         assert!(iso.contains(return_type), "{return_type}\n{iso}");
     }
@@ -243,11 +242,11 @@ fn the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_functi
         ),
         (
             "Query/fields/c/output_type.ts",
-            "ReturnType<typeof resolver>;",
+            "constructedField: ReturnType<typeof resolver>,",
         ),
         (
             "Query/fields/d/output_type.ts",
-            "ReturnType<typeof resolver>[0];",
+            "constructedField: ReturnType<typeof resolver>[0],",
         ),
     ] {
         let output_type = text_at(artifacts.as_slice(), path);
@@ -869,7 +868,7 @@ fn a_parameter_and_a_record_type_name_the_alias_from_types_ts() {
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     assert!(iso.contains("importtype{Cursor}from'./types';"), "{iso}");
     assert!(
-        iso.contains("IdentityWithInputTo<Root__paint__param,Cursor>"),
+        iso.contains("(input:Root__paint__param)=>ConstructedField<Cursor>"),
         "{iso}"
     );
 }
@@ -908,7 +907,7 @@ fn a_parameter_type_and_a_record_type_with_type_arguments_convert_with_their_arg
     );
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     assert!(
-        iso.contains("IdentityWithInputTo<Root__pages__param,ReadonlyArray<Cursor>>"),
+        iso.contains("(input:Root__pages__param,)=>ConstructedField<ReadonlyArray<Cursor>>"),
         "{iso}"
     );
 }
@@ -971,5 +970,105 @@ fn a_selection_reads_the_field_whose_parent_its_record_matches() {
     assert!(
         home.contains("importtype{Page__sum$Number__output_type}from'../../../Page/fields/sum$Number/output_type';"),
         "{home}"
+    );
+}
+
+const GENERIC_FIELDS: &str = "
+    iso(`struct Page<T> { items: Array<T> }`);
+    export const Root = iso(`entity Root`)<null>();
+    export const page = iso(`field Root.page to Page<Number>`)(() => null);
+    export const first = iso(`field<T> Page<T>.first to Option<T>`)(() => null);
+    export const count = iso(`field<T> Page<T>.count`)(() => null);
+    export const wrap = iso(`field<T> T.wrap to T`)(() => null);
+    export const isSome = iso(`field<T> Option<T>.isSome`)(() => null);
+    export const Home = iso(`field Root.Home { page { first { isSome }, count, wrap { count } } }`)(() => null);
+    iso(`entrypoint Root.Home`);
+    iso(`entrypoint Page<Number>.count`);
+";
+
+#[test]
+fn each_type_of_a_generic_field_is_generic_over_its_type_parameters() {
+    let artifacts = generated(&[(HOME_PAGE, GENERIC_FIELDS)]);
+    let param = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Page/fields/first/param_type.ts",
+    ));
+    assert!(
+        param.contains("exporttypePage__first__param<T>={readonlydata:null;readonlyparameters:readonly[];readonlyself:Page<T>;};"),
+        "{param}"
+    );
+    let output = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Page/fields/first/output_type.ts",
+    ));
+    assert!(
+        output.contains("exportdeclarefunctionPage__first__read<T,TReadextendsobject>(constructedField:ReturnType<typeofresolver<T>>,):ReturnType<typeofconstructedField.readerSelectionSet<unknown,TRead>>;"),
+        "{output}"
+    );
+    let count = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Page/fields/count/output_type.ts",
+    ));
+    assert!(
+        count.contains("exporttypePage__count__output_type<T>=ReturnType<typeofresolver<T>>;"),
+        "{count}"
+    );
+}
+
+#[test]
+fn the_overload_of_a_generic_field_takes_a_generic_function() {
+    let artifacts = generated(&[(HOME_PAGE, GENERIC_FIELDS)]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    for overload in [
+        "MatchesWhitespaceAndString<'field<T>Page<T>.first',T>,):<Fextends<T>(input:Page__first__param<T>)=>ConstructedField<Option<T>>>(field:F,)=>F;",
+        "MatchesWhitespaceAndString<'field<T>Page<T>.count',T>,):<Fextends<T>(input:Page__count__param<T>)=>unknown>(field:F)=>F;",
+    ] {
+        assert!(iso.contains(overload), "{overload}\n{iso}");
+    }
+}
+
+#[test]
+fn a_selection_of_a_generic_field_applies_its_types_to_the_type_arguments_of_the_selection() {
+    let artifacts = generated(&[(HOME_PAGE, GENERIC_FIELDS)]);
+    let home = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Root/fields/Home/param_type.ts",
+    ));
+    for read in [
+        "readonlycount:Page__count__output_type<number>;",
+        "typeofPage__first__read<number,{readonlyisSome:Option__isSome__output_type<number>;}>",
+        "typeof$any__wrap__read<Page<number>,{readonlycount:Page__count__output_type<number>;}>",
+    ] {
+        assert!(home.contains(read), "{read}\n{home}");
+    }
+}
+
+#[test]
+fn an_entrypoint_with_type_arguments_has_them_in_its_folder() {
+    let artifacts = generated(&[(HOME_PAGE, GENERIC_FIELDS)]);
+    let entrypoint = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Page/entrypoints/count$Number/entrypoint.ts",
+    ));
+    assert!(
+        entrypoint.contains("(record:Page<number>)=>executeEntrypoint(executionPlan(),[],record)asItemCleanupPair<Page__count__output_type<number>>;"),
+        "{entrypoint}"
+    );
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    assert!(
+        iso.contains("MatchesWhitespaceAndString<'entrypointPage<Number>.count',T>,):typeofentrypoint_Page__count$Number;"),
+        "{iso}"
+    );
+}
+
+#[test]
+fn the_record_plan_under_a_field_to_a_type_parameter_is_in_the_folder_of_every_type() {
+    let artifacts = generated(&[(HOME_PAGE, GENERIC_FIELDS)]);
+    assert!(
+        record_plan_paths(artifacts.as_slice())
+            .iter()
+            .any(|path| path.starts_with("$any/record_plans/")),
+        "{:?}",
+        record_plan_paths(artifacts.as_slice())
     );
 }

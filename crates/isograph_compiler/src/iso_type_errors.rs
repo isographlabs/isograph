@@ -8,17 +8,17 @@ use iso_types::{
     FieldTypePosition, PayloadPosition, SelectionError, TypeError, TypePosition, TypeProblem,
 };
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, ParsedIsoLiteral, SelectableDeclaration,
-    Selection, SelectionSet, Slot, TypeAnnotation, TypeParameterList, UnparsedChunkItems,
-    WrappedType, items_that_parsed,
+    EntityBody, EntityDeclaration, EntrypointDeclaration, IsoLiteralItem, ParsedIsoLiteral,
+    SelectableDeclaration, Selection, SelectionSet, Slot, TypeAnnotation, TypeParameterList,
+    UnparsedChunkItems, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::iso_types::{
-    LiteralSource, SelectionChecks, field_key, field_selection_checks, iso_declarations, iso_field,
-    iso_fields, selection_alias,
+    EntrypointError, LiteralSource, SelectionChecks, entrypoint_resolution, field_key,
+    field_selection_checks, iso_declarations, iso_field, iso_fields, selection_alias,
 };
 use crate::plan_error::{ValueStep, value_at_step};
 use crate::{
@@ -30,6 +30,9 @@ use crate::{
 pub enum IsoTypeError {
     #[error("{0}")]
     Declaration(DeclarationProblem),
+    /// An error of the record type of an entrypoint.
+    #[error("{0}")]
+    Type(TypeProblem),
     #[error("{0}")]
     Field(FieldProblem),
     #[error("{0}")]
@@ -63,6 +66,7 @@ impl IsoTypeError {
                 }
             }
             IsoTypeError::Declaration(_)
+            | IsoTypeError::Type(_)
             | IsoTypeError::Field(_)
             | IsoTypeError::Selection(_)
             | IsoTypeError::Argument(_) => None,
@@ -70,9 +74,9 @@ impl IsoTypeError {
     }
 }
 
-/// The errors of `iso_declarations`, `iso_fields` and
-/// `field_selection_checks` whose literal is in `path`, each at the span
-/// of the name, type, key or variant that has it.
+/// The errors of `iso_declarations`, `iso_fields`, `field_selection_checks`
+/// and of each entrypoint whose literal is in `path`, each at the span of the
+/// name, type, key or variant that has it.
 #[memo]
 pub fn iso_type_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -147,7 +151,68 @@ pub fn iso_type_errors_in_file<TProfile: CompilationProfile>(
                 push(literal_start, error)
             })
         });
+    literals
+        .iter()
+        .filter_map(|(extraction, parsed)| {
+            match parsed.item.as_ref().ok()?.item.item.item.reference() {
+                IsoLiteralItem::Entrypoint(declaration) => (
+                    extraction.iso_literal_start_index,
+                    declaration,
+                    entrypoint_resolution(db, client, declaration)?.err()?,
+                )
+                    .wrap_some(),
+                IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
+            }
+        })
+        .for_each(|(literal_start, declaration, error)| {
+            push_entrypoint_errors(declaration, error, &mut |error| push(literal_start, error))
+        });
     errors.wrap_some()
+}
+
+/// Pushes each error of `error`, the error of the resolution of
+/// `declaration`, at the name in the record type, at the type argument, or
+/// at the name of the field that has it.
+fn push_entrypoint_errors(
+    declaration: &EntrypointDeclaration,
+    error: EntrypointError,
+    push: &mut impl FnMut(WithSpan<IsoTypeError>),
+) {
+    match error {
+        EntrypointError::Record(errors) => errors.into_iter().for_each(|error| {
+            if let Some(span) = type_error_span(declaration.parent_type.reference(), &error) {
+                push(IsoTypeError::Type(error.problem).with_span(span));
+            }
+        }),
+        EntrypointError::Selection(errors) => errors.into_iter().for_each(|error| {
+            if let Some(span) = entrypoint_selection_error_span(declaration, &error) {
+                push(IsoTypeError::Selection(error).with_span(span));
+            }
+        }),
+    }
+}
+
+fn entrypoint_selection_error_span(
+    declaration: &EntrypointDeclaration,
+    error: &SelectionError,
+) -> Option<Span> {
+    match error {
+        SelectionError::UnknownField(_)
+        | SelectionError::ParentMismatch(_)
+        | SelectionError::TypeArgumentCount(_)
+        | SelectionError::InvalidField(_) => declaration.name.location.wrap_some(),
+        SelectionError::TypeArgument(type_argument) => type_error_span(
+            parsed_slot(
+                declaration
+                    .type_arguments
+                    .as_ref()?
+                    .item
+                    .slots
+                    .get(type_argument.type_argument)?,
+            )?,
+            type_argument.error.reference(),
+        ),
+    }
 }
 
 /// The item of the literal of `source`, when it parsed.

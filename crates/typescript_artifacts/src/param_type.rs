@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::Lookup;
+use iso_types::Declarations;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, declared_iso_field, iso_declarations,
-    selectable_kind, selectable_reader_selection_set,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
+    SelectableKind, SelectionChecks, SelectionResolution, declared_iso_field,
+    field_selection_checks, iso_declarations, selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -13,9 +14,10 @@ use prelude::{ErrClone, Postfix};
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::ModuleImports;
 use crate::module::{
-    TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
 use crate::names::{FieldArtifact, artifact_path, param_type_name};
+use crate::output_type::field_type_parameters;
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -31,7 +33,7 @@ where
 }
 
 /// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that
-/// the field's function receives.
+/// the field's function receives, generic over the field's type parameters.
 pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -40,30 +42,33 @@ pub(crate) fn param_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let data = selectable_reader_selection_set(db, client, field)
-        .clone_err()?
-        .as_ref();
-    let mut imports = ModuleImports::default();
-    let data_type = match data {
-        None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, data, &mut imports)?,
-    };
+    let declarations = iso_declarations(db, client)
+        .validated
+        .declarations
+        .reference();
     let declared = declared_iso_field(db, client, field)?;
+    let type_parameters = field_type_parameters(declared)?;
+    let mut imports = ModuleImports::default();
+    let data_type = match field_selection_checks(db, client, field).clone_err()? {
+        None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
+        Some(checks) => object_type(db, client, declarations, checks, &mut imports)?,
+    };
     let parameters_type = if declared.parameters().is_empty() {
         TypeScriptType::Tuple(Vec::new())
     } else {
-        imports.parameters_type(field)?
+        imports.parameters_type(
+            field,
+            type_parameters
+                .iter()
+                .cloned()
+                .map(TypeScriptType::reference)
+                .collect(),
+        )?
     };
-    let self_type = imports.iso_type(
-        iso_declarations(db, client)
-            .validated
-            .declarations
-            .reference(),
-        declared.parent(),
-    )?;
+    let self_type = imports.iso_type(declarations, declared.parent())?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: param_type_name(field)?,
-        type_params: Vec::new(),
+        type_params: type_parameters.into_iter().map(TypeParam::plain).collect(),
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type)?,
             property("parameters", parameters_type)?,
@@ -80,23 +85,28 @@ where
     .wrap_ok()
 }
 
+/// The object that a reader reads through the selection set of `checks`.
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_set: &ReaderSelectionSet<VariableName>,
+    declarations: &Declarations,
+    checks: &SelectionChecks,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    if selection_set.0.is_empty() {
+    if checks.0.is_empty() {
         return empty_object().map_err(Diagnostic::from);
     }
     TypeScriptType::Object(
-        selection_set
+        checks
             .0
             .iter()
-            .map(|(alias, selection)| {
+            .map(|(alias, check)| {
+                let resolution = check
+                    .as_ref()
+                    .map_err(|errors| Diagnostic::new(errors.head.to_string(), None))?;
                 property(
                     alias.lookup(),
-                    selected_type(db, client, selection, imports)?,
+                    selected_type(db, client, declarations, resolution, imports)?,
                 )
                 .map_err(Diagnostic::from)
             })
@@ -123,32 +133,35 @@ fn property(
     (PropertyName::try_from(name)?, type_).wrap_ok()
 }
 
+/// A selection set under a field declared without `to` is not read.
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection: &ReaderSelection<VariableName>,
+    declarations: &Declarations,
+    resolution: &SelectionResolution,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let field = selection.name;
-    match selection.selection_set.as_ref() {
-        None => type_without_selection_set(
+    let field = resolution.field;
+    let type_arguments = resolution
+        .resolved
+        .type_arguments
+        .iter()
+        .map(|type_argument| imports.iso_type(declarations, type_argument))
+        .collect::<Result<Vec<_>, _>>()?;
+    match resolution.selection_set.as_ref() {
+        Some(Ok(nested)) => {
+            let read = object_type(db, client, declarations, nested, imports)?;
+            imports
+                .read(field, type_arguments, read)
+                .map_err(Diagnostic::from)
+        }
+        None | Some(Err(_)) => type_without_selection_set(
             field,
             selectable_kind(db, client, field).clone_err()?,
+            type_arguments,
             imports,
         )
         .map_err(Diagnostic::from),
-        Some(nested) => {
-            let nested_type = object_type(db, client, nested, imports)?;
-            return_type(imports.constructed_field_function(
-                field,
-                "readerSelectionSet",
-                vec![
-                    TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                    nested_type,
-                ],
-            )?)
-            .map_err(Diagnostic::from)
-        }
     }
 }
 
@@ -157,16 +170,13 @@ fn selected_type<TProfile: CompilationProfile>(
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: &SelectableKind,
+    type_arguments: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     match kind {
-        SelectableKind::Opaque => imports.output_type(field),
+        SelectableKind::Opaque => imports.output_type(field, type_arguments),
         SelectableKind::To(_) | SelectableKind::UnresolvedTo => {
-            return_type(imports.constructed_field_function(field, "noSelectionSet", Vec::new())?)
+            imports.no_selection_set(field, type_arguments)
         }
     }
-}
-
-fn return_type(function: TypeScriptType) -> Result<TypeScriptType, IdentifierError> {
-    TypeScriptType::generic(Identifier::try_from("ReturnType")?, function.wrap_vec()).wrap_ok()
 }

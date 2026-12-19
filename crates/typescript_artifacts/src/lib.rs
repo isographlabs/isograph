@@ -75,8 +75,8 @@ where
     });
     let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
         [
-            execution_plan::execution_plan_artifact(db, client, key.dereference()),
-            entrypoint::entrypoint_artifact(db, client, key.dereference()),
+            execution_plan::execution_plan_artifact(db, client, key.clone()),
+            entrypoint::entrypoint_artifact(db, client, key.clone()),
         ]
     });
     let record_plans = record_plan_keys(db, client)

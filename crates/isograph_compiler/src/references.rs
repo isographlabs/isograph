@@ -7,10 +7,12 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::iso_types::{declaration_selection_checks, for_each_resolved_selection};
+use crate::iso_types::{
+    declaration_selection_checks, entrypoint_resolution, for_each_resolved_selection,
+};
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
-    WithLiteralSpan, entrypoint_key, parsed_iso_literals_in_file,
+    WithLiteralSpan, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +53,7 @@ fn item_references<'a, TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = WithLiteralSpan<ReferenceTarget>> + 'a {
     let references: ReferenceIter<'a> = match item {
         IsoLiteralItem::Entity(_) => std::iter::empty().boxed(),
-        IsoLiteralItem::Entrypoint(declaration) => entrypoint_references(declaration).boxed(),
+        IsoLiteralItem::Entrypoint(declaration) => entrypoint_references(db, client, declaration),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_references(db, client, declaration)
         }
@@ -59,16 +61,27 @@ fn item_references<'a, TProfile: CompilationProfile>(
     references.map(|reference| reference.map_location(LiteralSpan))
 }
 
-/// In `entrypoint E.x`, returns `E` and then `E.x`.
-fn entrypoint_references(
-    declaration: &EntrypointDeclaration,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
-    [
-        entity_reference(declaration.parent_type.item.name),
-        ReferenceTarget::Selectable(entrypoint_key(declaration))
-            .with_span(declaration.name.location),
-    ]
-    .into_iter()
+/// In `entrypoint E<A>.x<B>`, returns `E`, `A`, `B`, and then the field
+/// that `x` resolves to.
+fn entrypoint_references<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &'a EntrypointDeclaration,
+) -> ReferenceIter<'a> {
+    let field = entrypoint_resolution(db, client, declaration)
+        .and_then(Result::ok)
+        .map(|key| ReferenceTarget::Selectable(key.field).with_span(declaration.name.location));
+    type_references(declaration.parent_type.item.reference())
+        .chain(
+            declaration
+                .type_arguments
+                .iter()
+                .flat_map(|arguments| arguments.item.slots.iter())
+                .filter_map(|slot| slot.item.as_ref().ok())
+                .flat_map(|argument| type_references(argument.item.item.reference())),
+        )
+        .chain(field)
+        .boxed()
 }
 
 fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarget> {
@@ -196,7 +209,6 @@ mod tests {
             references_beside(&[], contents),
             vec![
                 named(entity("Query"), "Query"),
-                named(selectable("Query", "Home"), "Home"),
                 named(entity("Pet"), "Pet"),
                 named(entity("ID"), "ID"),
                 named(entity("Key"), "Key"),

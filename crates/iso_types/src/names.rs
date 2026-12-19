@@ -11,7 +11,7 @@ pub struct VariableName(pub String);
 
 /// A type parameter of a declaration or of a field, `T` in
 /// `entity Pair<T, E>` and in `field<T> Page<T>.count`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 pub struct TypeParameterName(pub String);
 
 /// The name of a variant of an enum, `Compact` in

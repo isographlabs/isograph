@@ -9,7 +9,7 @@ use crate::host_language::{
     CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction, IsoLiteralStartIndex,
 };
 use crate::validation::{FieldOwner, ParentPattern, SelectableKey};
-use crate::{ArtifactPath, ClientId, FileMembership, IsographDb};
+use crate::{ArtifactPath, ClientId, EntrypointKey, FileMembership, IsographDb, iso_declarations};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("test host")]
@@ -114,5 +114,30 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
         entity: FieldOwner::Entity(entity.intern().to::<EntityName>()),
         selectable: selectable.intern().to::<SelectableName>(),
         parent: ParentPattern::General,
+    }
+}
+
+/// The key of an entrypoint of `selectable` on the entity `entity`, which
+/// takes no type arguments.
+pub(crate) fn entrypoint_key(
+    db: &IsographDb<TestProfile>,
+    entity: &str,
+    selectable: &str,
+) -> EntrypointKey {
+    EntrypointKey {
+        record: iso_declarations(db, CLIENT)
+            .validated
+            .declarations
+            .resolve_type(
+                iso_types::Scope::default().reference(),
+                iso_types::WrittenType {
+                    name: iso_types::EntityName(entity.to_owned()),
+                    arguments: Vec::new(),
+                }
+                .reference(),
+            )
+            .expect("the test declares the entity"),
+        field: key(entity, selectable),
+        type_arguments: Vec::new(),
     }
 }

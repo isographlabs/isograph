@@ -11,9 +11,9 @@ use span::WithSpan;
 
 use crate::{
     ArgumentList, Boolean, CommaWithoutItem, ConstructorPayload, EntityBody, EntityDeclaration,
-    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, Slot,
-    TypeAnnotation, TypeArgumentList, TypeParameterList, UnparsedChunkItems, ValueType,
-    WrappedType, WrappedValue,
+    EntrypointDeclaration, IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration,
+    Selection, Slot, TypeAnnotation, TypeArgumentList, TypeParameterList, UnparsedChunkItems,
+    ValueType, WrappedType, WrappedValue,
 };
 
 type Parsed<T> = WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>;
@@ -108,6 +108,23 @@ pub fn written_selection(selection: &Selection) -> Option<iso_types::Selection> 
         arguments,
     }
     .wrap_some()
+}
+
+/// The record type of `declaration` and the selection of its field, with
+/// the field's own type arguments and without arguments. `None` when the
+/// header has a parse error.
+pub fn written_entrypoint(
+    declaration: &EntrypointDeclaration,
+) -> Option<(WrittenType, iso_types::Selection)> {
+    (
+        written_type(declaration.parent_type.item.reference())?,
+        iso_types::Selection {
+            field: FieldName(declaration.name.item.0.lookup().to_string()),
+            type_arguments: written_type_arguments(declaration.type_arguments.as_ref())?,
+            arguments: Vec::new(),
+        },
+    )
+        .wrap_some()
 }
 
 fn written_arguments(list: &ArgumentList) -> Option<Vec<Value>> {

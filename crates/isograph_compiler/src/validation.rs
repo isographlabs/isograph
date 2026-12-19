@@ -6,20 +6,19 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_parser::{
-    EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration,
-    Selection, SelectionSet, VariableDeclarationList, items_that_parsed,
+    IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, Selection, SelectionSet,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::iso_types::{
     LiteralSource, SelectionChecks, SelectionResolution, field_key, field_selection_checks,
     iso_field,
 };
-use crate::schema::{entity_definitions, selectable_definitions};
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
@@ -29,13 +28,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
     #[error("{0}")]
-    UnknownEntity(UnknownEntityError),
-    #[error("{0}")]
-    UnknownSelectable(UnknownSelectableError),
-    #[error("{0}")]
     SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
-    #[error("Isograph does not check {0} yet.")]
-    UnsupportedIsoSyntax(IsoSyntax),
     #[error("{0}")]
     DuplicateResponseName(DuplicateResponseName),
     #[error("Naming variables `true` or `false` is not allowed.")]
@@ -75,17 +68,6 @@ pub struct UnparsedSelectionError(pub SelectableKey);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` does not resolve to a field.")]
 pub struct UnresolvedSelectionError(pub SelectableKey);
-
-/// The iso syntax that the parser reads and the compiler does not check yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
-pub enum IsoSyntax {
-    #[strum(to_string = "the type parameters of a field")]
-    FieldTypeParameters,
-    #[strum(to_string = "the type arguments of a selection")]
-    SelectionTypeArguments,
-    #[strum(to_string = "the type arguments of an entrypoint")]
-    EntrypointTypeArguments,
-}
 
 /// Names one field declaration. Two declarations with one name on one
 /// entity have parents that cannot match one record type, so their
@@ -161,65 +143,20 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .into_iter()
                 .boxed()
         }
-        IsoLiteralItem::Selectable(declaration) => header_unsupported_syntax(declaration)
-            .map(|syntax| syntax.map(ValidationError::UnsupportedIsoSyntax))
-            .chain(selectable_declaration_errors(
-                db,
-                client,
-                source,
-                declaration,
-            ))
-            .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
-                declaration.directive_set.as_ref(),
-            ))
-            .boxed(),
-        IsoLiteralItem::Entrypoint(declaration) => {
-            entrypoint_declaration_error(db, client, declaration)
-                .into_iter()
-                .chain(entrypoint_syntax_errors(declaration))
-                .chain(directive_set_error::<EmptyDirectiveSet>(
+        IsoLiteralItem::Selectable(declaration) => {
+            selectable_declaration_errors(db, client, source, declaration)
+                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
                 .boxed()
         }
+        IsoLiteralItem::Entrypoint(declaration) => {
+            directive_set_error::<EmptyDirectiveSet>(declaration.directive_set.as_ref())
+                .into_iter()
+                .boxed()
+        }
     };
     errors.map(|error| error.map_location(LiteralSpan))
-}
-
-fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
-    ValidationError::UnsupportedIsoSyntax(syntax).with_span(location)
-}
-
-/// The syntax in the header of a field that Isograph does not check yet.
-pub(crate) fn header_unsupported_syntax(
-    declaration: &SelectableDeclaration,
-) -> impl Iterator<Item = WithSpan<IsoSyntax>> + '_ {
-    [
-        declaration.parent_type_parameters.as_ref(),
-        declaration.type_parameters.as_ref(),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|parameters| IsoSyntax::FieldTypeParameters.with_span(parameters.location))
-}
-
-fn entrypoint_syntax_errors(
-    declaration: &EntrypointDeclaration,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
-    declaration
-        .parent_type
-        .item
-        .arguments
-        .as_ref()
-        .map(|arguments| arguments.location)
-        .into_iter()
-        .chain(
-            declaration
-                .type_arguments
-                .as_ref()
-                .map(|arguments| arguments.location),
-        )
-        .map(|location| unsupported(IsoSyntax::EntrypointTypeArguments, location))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -270,32 +207,6 @@ fn literal_argument_name_errors<'a>(
         .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
 }
 
-fn entrypoint_declaration_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.name.item.0;
-    match entity_definitions(db, client, entity) {
-        None => ValidationError::UnknownEntity(UnknownEntityError(entity))
-            .with_span(declaration.parent_type.location)
-            .wrap_some(),
-        Some(_) => {
-            let key = SelectableKey {
-                entity: FieldOwner::Entity(entity),
-                selectable: declaration.name.item.0,
-                parent: ParentPattern::General,
-            };
-            match selectable_definitions(db, client, key) {
-                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(declaration.name.location)
-                    .wrap_some(),
-                Some(_) => None,
-            }
-        }
-    }
-}
-
 /// `checks` are the selection checks of `selection_set`. A selection after
 /// the first of its alias is not checked against them.
 fn validate_selection_set<'a, TProfile: CompilationProfile>(
@@ -328,9 +239,6 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
             };
             directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
                 .into_iter()
-                .chain(selection.type_arguments.as_ref().map(|arguments| {
-                    unsupported(IsoSyntax::SelectionTypeArguments, arguments.location)
-                }))
                 .chain(errors)
                 .wrap_some()
         })

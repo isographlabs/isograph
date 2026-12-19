@@ -181,7 +181,7 @@ mod tests {
         db.insert_disk_file(
             path(),
             SOURCE_FILE,
-            "iso(`entrypoint Query.Missing`) iso(` `)".to_owned(),
+            "iso(`entity Query @nope`) iso(` `)".to_owned(),
         );
         let errors = errors(db.reference()).expect("the file has text");
         assert!(matches!(

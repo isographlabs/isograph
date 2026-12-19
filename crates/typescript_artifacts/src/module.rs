@@ -42,12 +42,10 @@ pub(crate) enum ImportClause {
 pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
-    /// `declare const <name>: <type>;`
-    DeclaredConst(DeclaredConst),
-    /// `export declare const <name>: <type>;`
-    ExportedDeclaredConst(DeclaredConst),
     /// `export function <name><type_params>(<params>): <type>;`
     ExportedFunctionOverload(FunctionSignature),
+    /// `export declare function <name><type_params>(<params>): <type>;`
+    ExportedDeclaredFunction(FunctionSignature),
     /// ```ts
     /// export function <name>(<params>): <type> {
     ///   throw new Error("<message>");
@@ -69,19 +67,17 @@ pub(crate) struct TypeAlias {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct DeclaredConst {
-    pub name: Identifier,
-    pub type_: TypeScriptType,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypedName {
     pub name: Identifier,
     pub type_: TypeScriptType,
 }
 
+/// `<name>`, or `<name> extends <constraint>`.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypeParam(pub Identifier);
+pub(crate) struct TypeParam {
+    pub name: Identifier,
+    pub constraint: Option<TypeScriptType>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
@@ -122,7 +118,7 @@ pub(crate) enum TypeScriptType {
     /// `{ readonly <key>: <type>; ... }`, with the members in the order of
     /// the list.
     OrderedObject(Vec<ObjectMember>),
-    /// `(<params>) => <return_type>`
+    /// `<type_params>(<params>) => <return_type>`
     Function(Box<FunctionType>),
 }
 
@@ -141,6 +137,7 @@ pub(crate) enum MemberKey {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionType {
+    pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
 }
@@ -244,6 +241,15 @@ pub(crate) struct ArrowFunction {
 pub(crate) struct NullishAssign {
     pub target: Identifier,
     pub value: Expression,
+}
+
+impl TypeParam {
+    pub(crate) fn plain(name: Identifier) -> Self {
+        TypeParam {
+            name,
+            constraint: None,
+        }
+    }
 }
 
 impl TypeScriptType {

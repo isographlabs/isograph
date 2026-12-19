@@ -8,11 +8,13 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{
     ArgumentListError, Declarations, Field, FieldName, Fields, IsoType, ParentKey, ParentKeyKind,
-    Scope, SelectionError, TypeKind, ValidatedDeclarations, ValidatedFields, validate_declarations,
+    ResolvedSelection, Scope, SelectionError, TypeError, TypeKind, ValidatedDeclarations,
+    ValidatedFields, validate_declarations,
 };
 use isograph_parser::{
-    IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
-    written_entity_declaration, written_field_declaration, written_selection,
+    EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, Selection, SelectionSet,
+    items_that_parsed, written_entity_declaration, written_entrypoint, written_field_declaration,
+    written_selection,
 };
 use nonempty::NonEmpty;
 use pico_macros::memo;
@@ -21,7 +23,7 @@ use prelude::Postfix;
 use crate::schema::source_iso_literal_items;
 use crate::validation::{
     FieldOwner, ParentPattern, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    UnknownSelectableError, header_unsupported_syntax,
+    UnknownSelectableError,
 };
 use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, field_declaration};
 
@@ -68,8 +70,8 @@ pub struct IsoDeclarations {
 }
 
 /// Every `field` literal that parsed, in source order, validated against
-/// `iso_declarations`. A field whose header did not convert, or holds
-/// syntax that Isograph does not check yet, is a field with an error.
+/// `iso_declarations`. A field whose header did not convert is a field with
+/// an error.
 #[memo]
 pub fn iso_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -79,22 +81,16 @@ pub fn iso_fields<TProfile: CompilationProfile>(
     let mut fields = Vec::new();
     let mut invalid_names = Vec::new();
     source_iso_literal_items(db, client).for_each(|source_item| match source_item.item {
-        IsoLiteralItem::Selectable(declaration) => {
-            let written = match header_unsupported_syntax(declaration).next() {
-                Some(_) => None,
-                None => written_field_declaration(declaration),
-            };
-            match written {
-                Some(written) => {
-                    sources.push(LiteralSource {
-                        path: source_item.path,
-                        literal_start: source_item.literal_start,
-                    });
-                    fields.push(written);
-                }
-                None => invalid_names.push(FieldName(declaration.name.item.0.lookup().to_owned())),
+        IsoLiteralItem::Selectable(declaration) => match written_field_declaration(declaration) {
+            Some(written) => {
+                sources.push(LiteralSource {
+                    path: source_item.path,
+                    literal_start: source_item.literal_start,
+                });
+                fields.push(written);
             }
-        }
+            None => invalid_names.push(FieldName(declaration.name.item.0.lookup().to_owned())),
+        },
         IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => {}
     });
     let validated = iso_declarations(db, client)
@@ -162,15 +158,12 @@ pub fn field_selection_checks<TProfile: CompilationProfile>(
 
 /// The field of `declaration`, a field declaration in any literal, validated
 /// alone against `iso_declarations`. `None` when its header does not
-/// resolve or holds syntax that Isograph does not check yet.
+/// resolve.
 fn declaration_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
 ) -> Option<Field> {
-    if header_unsupported_syntax(declaration).next().is_some() {
-        return None;
-    }
     iso_declarations(db, client)
         .validated
         .declarations
@@ -253,8 +246,8 @@ pub struct InvalidFieldError(pub SelectableKey);
 
 /// The first selection of each alias of a selection set, by alias, with
 /// the field that it resolves to or each error of its resolution. A
-/// selection with type arguments, or whose name or arguments did not parse,
-/// has no entry.
+/// selection whose name, type arguments or arguments did not parse has no
+/// entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionChecks(
     pub BTreeMap<SelectionName, Result<SelectionResolution, NonEmpty<SelectionError>>>,
@@ -263,6 +256,7 @@ pub struct SelectionChecks(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionResolution {
     pub field: SelectableKey,
+    pub resolved: ResolvedSelection,
     /// Each error of the selection's arguments against the field's
     /// parameters.
     pub argument_errors: Vec<ArgumentListError>,
@@ -368,6 +362,19 @@ fn push_canonical_type(mut text: String, type_: &ParentKey) -> String {
     arguments.iter().fold(text, push_canonical_type)
 }
 
+/// The owner of the fields on a record of type `type_`: its outermost name,
+/// or `$any` for a type parameter.
+pub fn record_owner(type_: &IsoType) -> FieldOwner {
+    match type_.kind() {
+        TypeKind::Parameter(_) => FieldOwner::EveryType,
+        TypeKind::String
+        | TypeKind::Number
+        | TypeKind::Boolean
+        | TypeKind::Array(_)
+        | TypeKind::Entity(_) => FieldOwner::Entity(written_name(type_)),
+    }
+}
+
 /// The name that `type_` is written with, without its type arguments.
 pub fn written_name(type_: &IsoType) -> EntityName {
     let name = match type_.kind() {
@@ -397,7 +404,6 @@ impl SelectionCheckContext<'_> {
         SelectionChecks(
             items_that_parsed(selection_set.0.reference())
                 .map(|selection| selection.item.reference())
-                .filter(|selection| selection.type_arguments.is_none())
                 .filter_map(|selection| {
                     let written = written_selection(selection)?;
                     (
@@ -445,9 +451,70 @@ impl SelectionCheckContext<'_> {
                     None => SelectionSetOnFieldWithoutTargetError(key).wrap_err(),
                 }
             }),
+            resolved,
         }
         .wrap_ok()
     }
+}
+
+/// An entrypoint: its record type, the field that it names on that type,
+/// and the type arguments of that field, those of the parent type
+/// parameters and then its own, as `ResolvedSelection::type_arguments`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntrypointKey {
+    pub record: IsoType,
+    pub field: SelectableKey,
+    pub type_arguments: Vec<IsoType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EntrypointError {
+    /// The record type does not resolve.
+    Record(NonEmpty<TypeError>),
+    /// The field does not resolve on the record type.
+    Selection(NonEmpty<SelectionError>),
+}
+
+/// The entrypoint that `declaration` declares, resolved with
+/// `Declarations::resolve_type` and `Fields::resolve_selection`. `None` when
+/// its header has a parse error.
+pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntrypointDeclaration,
+) -> Option<Result<EntrypointKey, EntrypointError>> {
+    let (written_record, selection) = written_entrypoint(declaration)?;
+    let declarations = iso_declarations(db, client)
+        .validated
+        .declarations
+        .reference();
+    let fields = iso_fields(db, client).validated.fields.reference();
+    let scope = Scope::default();
+    let resolve = || {
+        let record = declarations
+            .resolve_type(scope.reference(), written_record.reference())
+            .map_err(EntrypointError::Record)?;
+        let resolved = fields
+            .resolve_selection(
+                declarations,
+                scope.reference(),
+                record.reference(),
+                &selection,
+            )
+            .map_err(EntrypointError::Selection)?;
+        let field = fields.field(resolved.field).ok_or_else(|| {
+            EntrypointError::Selection(NonEmpty::new(SelectionError::InvalidField(
+                selection.field.clone(),
+            )))
+        })?;
+        EntrypointKey {
+            record,
+            field: field_key(field),
+            type_arguments: resolved.type_arguments,
+        }
+        .wrap_ok()
+    };
+    resolve().wrap_some()
 }
 
 /// The name under which the reader reads the value of `selection`.

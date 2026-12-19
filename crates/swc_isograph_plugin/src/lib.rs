@@ -21,10 +21,15 @@ use swc_core::{
 };
 use thiserror::Error;
 
-static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*(?:(?<entrypoint>entrypoint)|field)\s+([^\.\s]+)\.([^\s\(]+)")
-        .expect("OPERATION_REGEX is a valid regex")
+static FIELD_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*field[\s<]").expect("FIELD_REGEX is a valid regex"));
+
+static ENTRYPOINT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*entrypoint\s+(?<header>[^@]*)").expect("ENTRYPOINT_REGEX is a valid regex")
 });
+
+static NAME_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[A-Za-z_][A-Za-z0-9_]*").expect("NAME_REGEX is a valid regex"));
 
 static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:(?<entity>entity)|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
@@ -239,7 +244,8 @@ enum IsoLiteral {
     /// `struct Cursor(String)` or `enum Size { Compact, Full }`: its statement,
     /// `iso(...);`, is removed.
     TypeDeclaration,
-    /// `field Type.name`: its call is replaced with the call's argument.
+    /// `field Type.name` or `field<T> Type<T>.name`: its call is replaced with
+    /// the call's argument.
     Field,
     /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
     Entrypoint(EntrypointLiteral),
@@ -254,15 +260,11 @@ impl IsoLiteral {
             }
             .wrap_some();
         }
-        let capture_group = OPERATION_REGEX.captures(text)?;
-        match capture_group.name("entrypoint") {
-            Some(_) => IsoLiteral::Entrypoint(EntrypointLiteral {
-                field_type: capture_group[2].to_string(),
-                field_name: capture_group[3].to_string(),
-            })
-            .wrap_some(),
-            None => IsoLiteral::Field.wrap_some(),
+        if FIELD_REGEX.is_match(text) {
+            return IsoLiteral::Field.wrap_some();
         }
+        EntrypointLiteral::parse(ENTRYPOINT_REGEX.captures(text)?.name("header")?.as_str())
+            .map(IsoLiteral::Entrypoint)
     }
 }
 
@@ -275,13 +277,39 @@ fn build_ident_expr_for_hoisted_import(ident_name: &str, unresolved_ctxt: Syntax
     })
 }
 
+/// The folder `{field_type}/entrypoints/{folder_name}` of an entrypoint's
+/// artifacts.
 #[derive(Debug, Clone)]
 struct EntrypointLiteral {
     pub field_type: String,
-    pub field_name: String,
+    /// The name of the field, then `$` and each other name of the header.
+    pub folder_name: String,
 }
 
 impl EntrypointLiteral {
+    /// `header` is the text after `entrypoint`. The first name is the type,
+    /// the name after the period is the field, and every other name, in
+    /// order, is written as `$` followed by the name. `None` when the header
+    /// has no period, or no name on either side of it.
+    fn parse(header: &str) -> Option<EntrypointLiteral> {
+        let (record, selection) = header.split_once('.')?;
+        let mut record_names = NAME_REGEX.find_iter(record).map(|name| name.as_str());
+        let mut selection_names = NAME_REGEX.find_iter(selection).map(|name| name.as_str());
+        let field_type = record_names.next()?.to_owned();
+        let field_name = selection_names.next()?;
+        EntrypointLiteral {
+            field_type,
+            folder_name: std::iter::once(field_name.to_owned())
+                .chain(
+                    record_names
+                        .chain(selection_names)
+                        .map(|name| format!("${name}")),
+                )
+                .collect(),
+        }
+        .wrap_some()
+    }
+
     fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
         Expr::Member(MemberExpr {
             span: DUMMY_SP,
@@ -331,7 +359,7 @@ impl EntrypointLiteral {
             "{}/{}/entrypoints/{}/entrypoint.ts",
             file_to_artifact_dir.display(),
             self.field_type,
-            self.field_name,
+            self.folder_name,
         ));
 
         if cfg!(target_os = "windows") {
@@ -373,7 +401,7 @@ impl IsoLiteralCompilerVisitor<'_> {
                 let path: Atom = file_to_artifact.display().to_string().to();
                 let ident_name = format!(
                     "_{}__{}",
-                    iso_template_literal.field_type, iso_template_literal.field_name
+                    iso_template_literal.field_type, iso_template_literal.folder_name
                 );
 
                 if !imports.iter().any(|import| import.path == path) {

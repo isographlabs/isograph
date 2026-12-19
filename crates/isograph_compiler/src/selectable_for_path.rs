@@ -6,32 +6,29 @@ use isograph_parser::{
 use prelude::{ErrClone, Postfix};
 
 use crate::iso_types::{
-    LiteralSource, SelectionChecks, SelectionResolution, declaration_selection_checks,
-    selection_alias,
+    EntrypointError, LiteralSource, SelectionChecks, SelectionResolution,
+    declaration_selection_checks, entrypoint_resolution, selection_alias,
 };
 use crate::schema::selectable_of_declaration;
 use crate::validation::SelectionSetOnFieldWithoutTargetError;
-use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKey, entrypoint_key,
-    named_type, selectable_named,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, Selectable, named_type, selectable_named};
 
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_path: &SelectionPath<'_>,
 ) -> DiagnosticResult<Selectable> {
-    let field = selection_field(db, client, selection_path)?;
+    let field = selection_resolution(db, client, selection_path)?.field;
     selectable_named(db, client, field).clone()
 }
 
-/// The field that the selection of `selection_path` resolves to, from the
-/// selection checks of the declaration that holds it.
-fn selection_field<TProfile: CompilationProfile>(
+/// The resolution of the selection of `selection_path`, from the selection
+/// checks of the declaration that holds it.
+pub fn selection_resolution<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_path: &SelectionPath<'_>,
-) -> DiagnosticResult<SelectableKey> {
+) -> DiagnosticResult<SelectionResolution> {
     let (declaration, outer) = declaration_and_outer_aliases(selection_path);
     let checks = declaration_selection_checks(db, client, declaration).ok_or_else(|| {
         Diagnostic::new(
@@ -50,7 +47,7 @@ fn selection_field<TProfile: CompilationProfile>(
             .as_ref()
             .map_err(|error| Diagnostic::new(error.to_string(), None))
     })?;
-    resolution(innermost, selection_alias(selection_path.inner)).map(|resolution| resolution.field)
+    resolution(innermost, selection_alias(selection_path.inner)).cloned()
 }
 
 /// The resolution of the selection with `alias` in the selection set of
@@ -65,6 +62,14 @@ fn resolution(
         }
         Some(Err(errors)) => Diagnostic::new(errors.head.to_string(), None).wrap_err(),
         Some(Ok(resolution)) => resolution.wrap_ok(),
+    }
+}
+
+/// The first error of `error`.
+fn entrypoint_error_message(error: &EntrypointError) -> String {
+    match error {
+        EntrypointError::Record(errors) => errors.head.to_string(),
+        EntrypointError::Selection(errors) => errors.head.to_string(),
     }
 }
 
@@ -136,12 +141,10 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Selectable> {
     match selectable_name_path.parent.reference() {
         SelectableNameWrapperParent::EntrypointDeclaration(entrypoint_declaration_path) => {
-            selectable_named(
-                db,
-                client,
-                entrypoint_key(entrypoint_declaration_path.inner),
-            )
-            .clone()
+            let key = entrypoint_resolution(db, client, entrypoint_declaration_path.inner)
+                .ok_or_else(|| Diagnostic::new("The entrypoint did not parse.".to_owned(), None))?
+                .map_err(|error| Diagnostic::new(entrypoint_error_message(&error), None))?;
+            selectable_named(db, client, key.field).clone()
         }
         SelectableNameWrapperParent::SelectableDeclaration(selectable_declaration_path) => {
             selectable_of_declaration(

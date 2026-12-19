@@ -1,7 +1,10 @@
 use crate::identifier::Identifier;
 use crate::imports::{AliasOrigin, ModuleImports};
-use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
+use crate::module::{
+    TupleMember, TypeAlias, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType,
+};
 use crate::names::{FieldArtifact, artifact_path, parameters_type_name};
+use crate::output_type::field_type_parameters;
 use crate::{TypeScriptLiteralContext, printed};
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use iso_types::Field;
@@ -33,7 +36,8 @@ where
 }
 
 /// The module `<E>/fields/<f>/parameters_type.ts` exports the tuple type of
-/// the arguments that the field's function receives as `parameters`.
+/// the arguments that the field's function receives as `parameters`, generic
+/// over the field's type parameters.
 fn parameters_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -70,7 +74,10 @@ where
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: parameters_type_name(field)?,
-        type_params: Vec::new(),
+        type_params: field_type_parameters(declared)?
+            .into_iter()
+            .map(TypeParam::plain)
+            .collect(),
         aliased: TypeScriptType::Tuple(members),
     })
     .wrap_vec();

@@ -278,10 +278,9 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, FieldOwner, FileMembership, IncludeFile, IsoSyntax, IsographDb, ParentPattern,
-        SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
-        iso_type_errors_in_file,
+        ClientId, FieldOwner, FileMembership, IncludeFile, IsographDb, ParentPattern,
+        SelectableKey, SelectionSetOnFieldWithoutTargetError, ValidationError,
+        iso_literal_validation_errors_in_file, iso_type_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -387,14 +386,6 @@ mod validation_tests {
             .concat(),
         );
         iso_errors_of(&db, "src/a.ts", contents)
-    }
-
-    fn unknown_entity(name: &str) -> ValidationError {
-        ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
-    }
-
-    fn unknown_selectable(entity_name: &str, selectable: &str) -> ValidationError {
-        ValidationError::UnknownSelectable(UnknownSelectableError(key(entity_name, selectable)))
     }
 
     fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
@@ -619,41 +610,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
-        for (literal, syntax, text) in [
-            (
-                "iso(`field<T> Owner.x`)",
-                IsoSyntax::FieldTypeParameters,
-                "<T>",
-            ),
-            (
-                "iso(`field Owner.x<T>`)",
-                IsoSyntax::FieldTypeParameters,
-                "<T>",
-            ),
-            (
-                "iso(`field Owner.x { displayName<Int> }`)",
-                IsoSyntax::SelectionTypeArguments,
-                "<Int>",
-            ),
-            (
-                "iso(`entrypoint Owner.displayName<Int>`)",
-                IsoSyntax::EntrypointTypeArguments,
-                "<Int>",
-            ),
-        ] {
-            assert!(
-                errors_in(literal, &[]).contains(&(
-                    ValidationError::UnsupportedIsoSyntax(syntax),
-                    text.to_owned()
-                )),
-                "{literal}: {:?}",
-                errors_in(literal, &[])
-            );
-        }
-    }
-
-    #[test]
     fn a_number_in_a_directive_that_does_not_fit_an_i64_is_a_float() {
         assert_eq!(
             directive_set_texts(&errors_in(
@@ -766,17 +722,29 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_entrypoint_checks_its_entity_then_its_field() {
+    fn an_entrypoint_resolves_its_record_type_then_its_field() {
         assert_eq!(
-            errors_in("iso(`entrypoint Owner.missing`)", &[]),
-            (unknown_selectable("Owner", "missing"), "missing".to_owned()).wrap_vec()
+            iso_errors_in("iso(`entrypoint Owner.missing`)", &[]),
+            (
+                "No field is named `missing`.".to_owned(),
+                "missing".to_owned()
+            )
+                .wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`entrypoint Ownr.missing`)", &[]),
-            (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
+            iso_errors_in("iso(`entrypoint Ownr.missing`)", &[]),
+            ("No type is named `Ownr`.".to_owned(), "Ownr".to_owned()).wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`entrypoint Owner.displayName`)", &[]),
+            iso_errors_in("iso(`entrypoint Owner.displayName<Nope>`)", &[]),
+            (
+                "`displayName` takes 0 type arguments, and this selection writes 1.".to_owned(),
+                "displayName".to_owned()
+            )
+                .wrap_vec()
+        );
+        assert_eq!(
+            iso_errors_in("iso(`entrypoint Owner.displayName`)", &[]),
             vec![]
         );
     }

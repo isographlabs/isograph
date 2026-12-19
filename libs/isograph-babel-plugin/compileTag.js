@@ -37,14 +37,13 @@ function compileTag(t, path, config) {
       statement.remove();
       return;
     }
-    const { keyword, parentObjectEntityName, selectableName } = literal;
-    switch (keyword) {
+    switch (literal.kind) {
       case 'entrypoint':
         compileImportStatement(
           t,
           path,
-          parentObjectEntityName,
-          selectableName,
+          literal.type,
+          literal.folderName,
           'entrypoint',
           config,
         );
@@ -71,13 +70,45 @@ function compileTag(t, path, config) {
 
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
-const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
-  '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
-);
+const fieldRegex = /^\s*field[\s<]/;
+
+const entrypointRegex = /^\s*entrypoint\s+([^@]*)/;
+
+const nameRegex = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+/**
+ * The type and the folder name of the artifacts of an entrypoint whose header,
+ * the text after `entrypoint`, is `header`: the first name is the type, the
+ * name after the period is the field, and every other name, in order, is `$`
+ * followed by the name. `null` when the header has no period, or no name on
+ * either side of it.
+ *
+ * @param {string} header
+ * @returns {{ type: string, folderName: string } | null}
+ */
+function entrypointFolder(header) {
+  const period = header.indexOf('.');
+  if (period === -1) {
+    return null;
+  }
+  const [type, ...recordArguments] =
+    header.slice(0, period).match(nameRegex) ?? [];
+  const [field, ...typeArguments] =
+    header.slice(period + 1).match(nameRegex) ?? [];
+  if (type == null || field == null) {
+    return null;
+  }
+  return {
+    type,
+    folderName:
+      field +
+      [...recordArguments, ...typeArguments].map((name) => '$' + name).join(''),
+  };
+}
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'typeDeclaration' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
+ * @returns {{ kind: 'entity' } | { kind: 'typeDeclaration' } | { kind: 'field' } | { kind: 'entrypoint', type: string, folderName: string }}
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -108,39 +139,35 @@ function parseIsoLiteral(path) {
       ? { kind: 'entity' }
       : { kind: 'typeDeclaration' };
   }
-  const typeAndField =
-    parentObjectEntityNameAndSelectableNameRegex.exec(content);
-
-  const keyword = typeAndField?.[1];
-  const parentObjectEntityName = typeAndField?.[2];
-  const selectableName = typeAndField?.[3];
-
-  if (
-    (keyword !== 'entrypoint' && keyword !== 'field') ||
-    parentObjectEntityName == null ||
-    selectableName == null
-  ) {
+  if (fieldRegex.test(content)) {
+    return { kind: 'field' };
+  }
+  const header = entrypointRegex.exec(content)?.[1];
+  const folder = header == null ? null : entrypointFolder(header);
+  if (folder == null) {
     throw new Error(
       'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
     );
   }
-  return {
-    kind: 'selectable',
-    keyword,
-    parentObjectEntityName,
-    selectableName,
-  };
+  return { kind: 'entrypoint', ...folder };
 }
 
 /**
  * @param {typeof babel.types} t
  * @param {babel.NodePath<babel.types.CallExpression>} path
  * @param {string} type
- * @param {string} field
+ * @param {string} folderName
  * @param {string} artifactType
  * @param {NonNullable<import("cosmiconfig").CosmiconfigResult>} config
  */
-function compileImportStatement(t, path, type, field, artifactType, config) {
+function compileImportStatement(
+  t,
+  path,
+  type,
+  folderName,
+  artifactType,
+  config,
+) {
   const filename = path.state.filename;
   const folder = pathModule.dirname(filename);
   const cwd = pathModule.dirname(config.filepath);
@@ -150,7 +177,7 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
   );
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/${type}/entrypoints/${field}/${artifactType}.ts`;
+  const artifactDirToArtifact = `/__isograph/${type}/entrypoints/${folderName}/${artifactType}.ts`;
   let fileToArtifact = pathModule.join(
     fileToArtifactDir,
     artifactDirToArtifact,
@@ -180,7 +207,7 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
 
     let id = imports.get(fileToArtifact);
     if (id == null) {
-      id = addDefault(path, fileToArtifact, { nameHint: field }).name;
+      id = addDefault(path, fileToArtifact, { nameHint: folderName }).name;
       imports.set(fileToArtifact, id);
     }
 

@@ -113,6 +113,27 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('should put the type arguments of an entrypoint in its folder', () => {
+    const code =
+      'const a = iso(`entrypoint Page<Number>.sum`); const b = iso(`entrypoint Root.printId<Option<User>> @loadable`);';
+
+    expect(transformIn(code, project)).toBe(
+      [
+        'import _printId$Option$User from "../../../../__isograph/Root/entrypoints/printId$Option$User/entrypoint.ts";',
+        'import _sum$Number from "../../../../__isograph/Page/entrypoints/sum$Number/entrypoint.ts";',
+        'const a = _sum$Number;',
+        'const b = _printId$Option$User;',
+      ].join('\n'),
+    );
+  });
+
+  test('should replace a field with type parameters with its function', () => {
+    const code =
+      'const first = iso(`field<T> Page<T>.first to Option<T>`)((x) => x);';
+
+    expect(transformIn(code, project)).toBe('const first = x => x;');
+  });
+
   test('should import an entrypoint once when it appears twice', () => {
     const code =
       'const a = iso(`entrypoint Query.HomeRoute`); const b = iso(`entrypoint Query.HomeRoute`);';
