@@ -321,7 +321,7 @@ field<T, T> Result<T, T>.both                         // This declaration declar
 field<T> Page<I32>.sum(x: T)                          // new error: the type parameter `T` does not appear in the parent `Page<I32>`
 
 field<T> Page<T>.count
-field Page<I32>.count                                 // Field `Page.count` is defined more than once.
+field Page<I32>.count                                 // new error: `Page<T>.count` and `Page<I32>.count` can both match one record
 
 field Option<Cursor>.after
 field Option<Name>.after                              // compiles: no record is both
