@@ -97,8 +97,6 @@ pub struct UnparsedSelectionError(pub SelectableKey);
 /// The iso syntax that the parser reads and the compiler does not check yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "type arguments")]
-    TypeArguments,
     #[strum(to_string = "a float")]
     Float,
     #[strum(to_string = "a constructed value")]
@@ -210,15 +208,7 @@ pub(crate) fn header_unsupported_syntax(
         .arguments
         .as_ref()
         .map(|arguments| IsoSyntax::ParentTypeArguments.with_span(arguments.location));
-    let types = declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| items_that_parsed(list.item.slots.reference()))
-        .map(|variable| variable.item.type_.reference())
-        .chain(declaration.target_type.as_ref())
-        .filter_map(|type_| type_.item.arguments.as_ref())
-        .map(|arguments| IsoSyntax::TypeArguments.with_span(arguments.location));
-    type_parameters.chain(parent).chain(types)
+    type_parameters.chain(parent)
 }
 
 fn entrypoint_syntax_errors(

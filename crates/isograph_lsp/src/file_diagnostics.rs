@@ -635,16 +635,6 @@ mod validation_tests {
     fn each_unchecked_iso_syntax_is_an_error_at_its_span() {
         for (literal, syntax, text) in [
             (
-                "iso(`field Owner.x(a: Page<Int>)`)",
-                IsoSyntax::TypeArguments,
-                "<Int>",
-            ),
-            (
-                "iso(`field Owner.x to Page<Int>`)",
-                IsoSyntax::TypeArguments,
-                "<Int>",
-            ),
-            (
                 "iso(`field Owner.x { displayName(1.5) }`)",
                 IsoSyntax::Float,
                 "1.5",

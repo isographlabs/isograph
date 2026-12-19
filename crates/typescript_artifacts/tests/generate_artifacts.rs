@@ -880,3 +880,28 @@ fn the_self_of_a_field_on_a_built_in_type_is_its_typescript_type() {
     assert!(param.contains("readonly self: string;"), "{param}");
     assert!(!param.contains("import"), "{param}");
 }
+
+#[test]
+fn a_parameter_type_and_a_record_type_with_type_arguments_convert_with_their_arguments() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Cursor(String)`);
+            export const Root = iso(`entity Root`)<null>();
+            export const pages = iso(`field Root.pages(after: Option<Cursor>) to Array<Cursor>`)(() => null);
+        ",
+    )]);
+    let parameters = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "Root/fields/pages/parameters_type.ts",
+    ));
+    assert!(
+        parameters.contains("exporttypeRoot__pages__parameters=readonly[after:Option<Cursor>]"),
+        "{parameters}"
+    );
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    assert!(
+        iso.contains("IdentityWithInputTo<Root__pages__param,ReadonlyArray<Cursor>>"),
+        "{iso}"
+    );
+}

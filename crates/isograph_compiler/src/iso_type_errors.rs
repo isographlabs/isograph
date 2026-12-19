@@ -500,6 +500,33 @@ mod tests {
     }
 
     #[test]
+    fn a_type_error_inside_the_type_arguments_of_a_field_header_is_at_its_name() {
+        assert_eq!(
+            errors(
+                "iso(`entity Root`) iso(`field Root.b(x: Option<Nope>) to Array<Result<Number, Nope2>>`) iso(`field Root.c(y: Array<Option>)`)"
+            ),
+            vec![
+                error("No type is named `Nope`.", "Nope"),
+                error("No type is named `Nope2`.", "Nope2"),
+                error(
+                    "`Option` takes 1 type argument, and this type writes 0.",
+                    "Option"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_field_header_with_type_arguments_has_no_error() {
+        assert_eq!(
+            errors(
+                "iso(`struct Cursor(String)`) iso(`entity Root`) iso(`field Root.pages(after: Option<Cursor>) to Array<Cursor>`) iso(`field Root.a(after: Option<Cursor>) { pages(after) }`)"
+            ),
+            vec![]
+        );
+    }
+
+    #[test]
     fn an_overlap_refers_to_the_name_of_the_earlier_field() {
         let earlier = "iso(`entity Root`) iso(`field Root.c`)";
         let db = db_with(&[("src/a.ts", earlier), ("src/b.ts", "iso(`field Root.c`)")]);

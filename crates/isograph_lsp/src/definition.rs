@@ -423,4 +423,25 @@ mod tests {
             located("src/a.ts", contents, "Tree").wrap_vec()
         );
     }
+
+    #[test]
+    fn a_name_in_the_type_arguments_of_a_field_header_leads_to_its_declaration() {
+        let cursor = "iso(`struct Cursor(String)`)";
+        let contents =
+            "iso(`entity Root`) iso(`field Root.pages(after: Option<Cursor>) to Array<Cursor>`)";
+        let db = db_with(&[("src/cursor.ts", cursor), ("src/a.ts", contents)]);
+        for at in [
+            position_of(contents, "Cursor>)"),
+            position_of(contents, "Cursor>`"),
+        ] {
+            assert_eq!(
+                definition(&db, "src/a.ts", at),
+                located("src/cursor.ts", cursor, "Cursor").wrap_vec()
+            );
+            assert_eq!(
+                hover_text(&db, "src/a.ts", at),
+                "entity **Cursor**".to_owned().wrap_some()
+            );
+        }
+    }
 }

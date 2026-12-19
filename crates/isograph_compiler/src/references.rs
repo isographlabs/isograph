@@ -1,7 +1,7 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
     EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, Selection,
-    SelectionSet, items_that_parsed,
+    SelectionSet, TypeAnnotation, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -77,9 +77,9 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// In `field E.x(v: T) to U { .. }`, returns `E`, `T`, `U`, and then the
-/// references in the selections. The selections are walked only when `E`
-/// resolves.
+/// In `field E.x(v: T<A>) to U { .. }`, returns `E`, `T`, `A`, `U`, and
+/// then the references in the selections. The selections are walked only
+/// when `E` resolves.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -89,11 +89,11 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.slots.reference()))
-        .map(|variable| entity_reference(variable.item.type_.item.name));
+        .flat_map(|variable| type_references(variable.item.type_.item.reference()));
     let target = declaration
         .target_type
-        .as_ref()
-        .map(|target| entity_reference(target.item.name));
+        .iter()
+        .flat_map(|target| type_references(target.item.reference()));
     let selections = declaration
         .selection_set
         .iter()
@@ -109,6 +109,21 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .chain(variables)
         .chain(target)
         .chain(selections)
+        .boxed()
+}
+
+/// The name of `annotation`, then each name in its type arguments, in
+/// source order.
+fn type_references(annotation: &TypeAnnotation) -> ReferenceIter<'_> {
+    std::iter::once(entity_reference(annotation.name))
+        .chain(
+            annotation
+                .arguments
+                .iter()
+                .flat_map(|arguments| arguments.item.slots.iter())
+                .filter_map(|slot| slot.item.as_ref().ok())
+                .flat_map(|argument| type_references(argument.item.item.reference())),
+        )
         .boxed()
 }
 
@@ -247,6 +262,22 @@ mod tests {
                 named(entity("Pet"), "Pet"),
                 named(entity("Pet"), "Pet"),
                 named(entity("Pet"), "Pet"),
+                named(entity("Pet"), "Pet"),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_name_in_the_type_arguments_of_a_field_header_is_an_entity_reference() {
+        let contents = "iso(`field Pet.x(after: Option<Cursor>) to Page<Array<Pet>>`)";
+        assert_eq!(
+            references_beside(&[], contents),
+            vec![
+                named(entity("Pet"), "Pet"),
+                named(entity("Option"), "Option"),
+                named(entity("Cursor"), "Cursor"),
+                named(entity("Page"), "Page"),
+                named(entity("Array"), "Array"),
                 named(entity("Pet"), "Pet"),
             ]
         );
