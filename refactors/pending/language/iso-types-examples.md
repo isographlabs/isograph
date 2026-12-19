@@ -51,8 +51,9 @@ field Page<I32>.sum                           // only on Page<I32>
 field<T> T.describe                           // on every type
 field User.describe                           // error: overlaps T.describe
 field<T, E> Result<Option<T>, E>.isPresent    // parents nest
-field<T> Page<I32>.total                      // T is unused: allowed
-field<T> Page<I32>.add(x: T)                  // error: T is in a parameter type and not in the parent
+field<T, E> Result<T, E>.isOk                 // T and E are in the parent, and nothing else uses them
+field<T> Page<I32>.total                      // error: T is not in the parent
+field<T> Page<I32>.add(x: T)                  // error: T is not in the parent
 
 field Option<Cursor>.after
 field Option<Range>.after                     // allowed: no record is both

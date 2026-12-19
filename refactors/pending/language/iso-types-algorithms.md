@@ -35,7 +35,7 @@ Input: every `field` declaration, and the namespace from step 3.
 - Type parameters (`field<T, E>`): a duplicate is an error, and so is one with the name of a type.
 - Resolve the parent with those type parameters in scope (step 2). The parent is a type: an applied entity, a built-in, or a bare type parameter (`field<T> T.describe`).
 - Resolve every parameter type with the same scope.
-- A type parameter that a parameter type uses must appear in the parent. A type parameter that nothing uses is allowed.
+- Every type parameter must appear in the parent. A selection binds the type parameters by matching the parent (step 6), so a type parameter outside the parent would never have a value.
 - A parameter declared twice is an error.
 
 ## 5. Check overlap
