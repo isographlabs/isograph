@@ -30,7 +30,8 @@ Do not iterate `untracked()`. A newly inserted key is not seen. pico `tracking_f
 
 ## Review before a PR is ready
 
-A PR is ready for the owner only after a reviewer subagent that did not write it has reviewed its exact commit against the refactor doc, this file, the owner's global instructions and the review standards in `../pico/plan-iso/i2/review-standards.md`, and its findings are fixed. A change to the commit after the review gets a new review before the PR is reported ready again. The review covers the PR's structure (whether it should exist in this form) as well as its lines.
+An important PR (a feature, the parser, the type system, code generation) is ready for the owner only after a reviewer subagent that did not write it has reviewed its exact commit against the refactor doc, this file, the owner's global instructions and the review standards in `../pico/plan-iso/i2/review-standards.md`, and its findings are fixed. A change to the commit after the review gets a new review before the PR is reported ready again. The review covers the PR's structure (whether it should exist in this form) as well as its lines.
+A simple PR (a rename, a mechanical sweep, a one-line fix) does not need this review.
 
 ## Commits
 
