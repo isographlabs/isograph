@@ -564,7 +564,7 @@ The constants `PARAM_TYPE`, `PARAMETERS_TYPE`, `OUTPUT_TYPE`, `EXECUTION_PLAN_FI
 
 ## The parser of the iso syntax
 
-This section is the parser of the earlier #1224 (`origin/iso-types/parser`), which the parser PRs of "The PRs" add one syntax at a time. After PR 45, the user writes every literal of iso-types-examples.md, and `parse_iso_literal` returns its AST, every parse error, and its semantic tokens. `isograph_parser` depends on `iso_types`, which holds the names from PR 2. A number in a value is its text, `NumberLiteralText`: an integer since E5, and a float, `FloatValue`, from PR 33 on. The parser parses no number.
+This section is the parser of the earlier #1224 (`origin/iso-types/parser`), which the parser PRs of "The PRs" add one syntax at a time. After PR 45, the user writes every literal of iso-types-examples.md, and `parse_iso_literal` returns its AST, every parse error, and its semantic tokens. `isograph_parser` reads the names through `common_lang_types`, which re-exports them from `iso_types` (PR 2). PR 13 adds `VariantName` to the re-export and PR 16 adds `TypeParameterName`. A number in a value is its text, `NumberLiteralText`: an integer since E5, and a float, `FloatValue`, from PR 33 on. The parser parses no number.
 
 A malformed item of a list is an `Err` slot, and the other items of the list parse. The parser resolves no name and checks no arity: `Option`, `Page<Number, String>` and `Foo<Bar>` all parse.
 
@@ -1088,7 +1088,7 @@ pub enum ValueKeyNameWrapperParent<'a> {
 }
 ```
 
-`EntityNameWrapperParent` loses `EntrypointDeclaration`, `SelectableDeclaration` and `VariableDeclaration`, because each of those holds a `TypeAnnotation`. `ValueKeyNameWrapper` takes `ValueKeyNameWrapperParent<'a>` in place of `ObjectEntryPath<'a>`. `common_lang_types` gains `TypeParameterName` and `VariantName` (`string_key_newtype!`).
+`EntityNameWrapperParent` loses `EntrypointDeclaration`, `SelectableDeclaration` and `VariableDeclaration`, because each of those holds a `TypeAnnotation`. `ValueKeyNameWrapper` takes `ValueKeyNameWrapperParent<'a>` in place of `ObjectEntryPath<'a>`. `common_lang_types` re-exports `TypeParameterName` and `VariantName` from `iso_types`.
 
 #### Grammar functions
 
@@ -1731,17 +1731,15 @@ About 350 lines and 350 lines of tests.
 - Errors: `Expectation` gains `StructPayload` and `EndOfGroup`. `StructPayload` reads "a payload, like '(String)'" until PR 11. `TypeAnnotation` keeps its message, "an entity name, like 'Int'", until PR 16.
 - Tokens: `Keyword` for `struct`, `Type(Declaration)` for the declared name, and `Type(Reference)` for the name of the wrapped type.
 - Tests: `a_wrapper_declaration_parses`, the declaration errors of "The parser of the iso syntax", "Tests", that a wrapper reaches (`a_struct_without_a_payload_is_an_error`, `a_struct_payload_in_square_brackets_is_an_error`, `an_empty_payload_is_an_error`, `a_payload_of_two_types_is_an_error`, `an_unclosed_parenthesis_is_an_error`, `an_extra_closing_parenthesis_is_an_error`, `an_opaque_declaration_with_a_wrapper_payload_is_an_error`, `two_declarations_in_one_literal_are_an_error`), the `ResolvePosition` of `String` in `struct Cursor(String)` through `TypeAnnotation`, `WrappedTypeItem`, its slot and `WrappedTypeParent::Struct` to the declaration named `Cursor`, the semantic tokens of `struct Cursor(String)`, and its formatting as `struct Cursor(`, `String,`, `)`.
-- Compiler: `EntityKeyword` with `Entity` and `Struct`, and the memo `entity_keyword`, below. `entity_keyword` reads the body of the first declaration of the name: `None` is `Entity`, and a wrapper is `Struct`. `isograph_compiler` does not export either until PR 10.
+- Compiler: `EntityKeyword` with `Entity` and `Struct`, and the memo `entity_keyword`, below. `entity_keyword` reads the body of the first declaration of the name: `None` is `Entity`, and a wrapper is `Struct`. `isograph_compiler` does not export either until PR 10, and `EntityKeyword` has no `Display` until PR 10, whose overload key reads it.
 - Interim: `StructWrapper` and `StructOrEnumReference`. A name gets `StructOrEnumReference` when its `entity_keyword` is `Struct`, and from PR 13 `Enum`. `MissingEntityExport` in `isograph_extract_typescript` applies only to a declaration whose `body` is `None`.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 9
 /// The keyword of a declaration of an entity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntityKeyword {
-    #[strum(to_string = "entity")]
     Entity,
-    #[strum(to_string = "struct")]
     Struct,
 }
 
@@ -1761,10 +1759,22 @@ About 1,200 lines and 400 lines of tests. The user writes `` iso(`struct Cursor(
 - Memos and functions, in `isograph_compiler`: `entity_declaration`, `named_type_head`, `entity_dependencies`, `entity_validity`, `entity_validity_without`, `entity_shape`, `entity_declaration_check` with `DeclarationCheck` and `PartsParse`, `DeclarationProblem` with `ReservedName`, `Redeclared` and `Type`, `resolve_type`, `resolve_type_arguments`, `type_lookup`, `declared_type_lookup`, `type_lookup_without`, `CheckFailure`, `TypeProblem`, `NameProblem`, and `iso_type_errors_in_file` with `IsoTypeError::Declaration` and `related_definition` (iso-types.md, "Declarations" and "The errors of a file"). `resolve_type` resolves a declaration's types with its type parameters in scope, which are none until PR 17.
 - `iso_type_errors_in_file` reports `ReservedName` and the problems of `entity_declaration_check` for a `struct` declaration, and `Redeclared` for each later declaration of a name of any keyword, which replaces `ValidationError::DuplicateDefinition` for entities. An `entity` declaration gets `ReservedName` from PR 38, because the demo's `entity String` is the parent of `field String.uppercase` until a parent resolves as a type.
 - Errors: `CompilerError` (`crates/isograph_compiler/src/compiler_errors.rs`) gains `IsoType(IsoTypeError)` and a `related_definition` method, and `compiler_errors_in_file` chains `iso_type_errors_in_file`. `lsp_diagnostics_for_file` and its markdown variant (`crates/isograph_lsp/src/file_diagnostics.rs`) return `FileDiagnostic { diagnostic: lsp_types::Diagnostic, related_definition: Option<DefinitionLocation> }`, and `document_diagnostics` in `isograph_cli` turns `related_definition` into the related information "The earlier declaration.", because only `isograph_cli` builds file URIs.
-- `iso()`: a `struct` literal has an overload keyed by `'struct Cursor'` that returns `void`, from `entity_keyword` (PR 9), which `isograph_compiler` exports from PR 10, and `module.rs` gains the keyword `Void`. The babel plugin (`libs/isograph-babel-plugin/compileTag.js:62`) and the swc plugin (`crates/swc_isograph_plugin/src/lib.rs:29-30`) match `^\s*(entity|struct)\s+\S`, replace an `entity` call with `undefined` as today, and remove a `struct` statement. A `struct` statement that is the body of another statement, as in `` if (x) iso(`struct A(String)`); ``, becomes an empty block, and each plugin has a test of it.
+- `iso()`: a `struct` literal has an overload keyed by `'struct Cursor'` that returns `void`, from `entity_keyword` (PR 9), which `isograph_compiler` exports from PR 10, and `module.rs` gains the keyword `Void`. `EntityKeyword` derives `strum::Display`, below, which writes the keyword of the key. The babel plugin (`libs/isograph-babel-plugin/compileTag.js:62`) and the swc plugin (`crates/swc_isograph_plugin/src/lib.rs:29-30`) match `^\s*(entity|struct)\s+\S`, replace an `entity` call with `undefined` as today, and remove a `struct` statement. A `struct` statement that is the body of another statement, as in `` if (x) iso(`struct A(String)`); ``, becomes an empty block, and each plugin has a test of it.
 - LSP: hover on the name of a `struct` declaration or on a type name in a payload shows the entity, a built-in type shows the form of an opaque entity's hover with "built-in", and go to definition leads to every declaration of the name, or to no location for a built-in name. Find references lists the names in the payload (`entity_declaration_references`, `wrapped_type_references` and `type_references` of E8).
 - Tests: the declaration examples of iso-types-examples.md that a wrapper reaches, through `iso_type_errors_in_file` with each error's text, `ReservedName` and `Redeclared` with its related location, `InvalidDeclaration` through a chain of wrappers and through a cycle, the overload and the plugin tests above.
 - Interim: PR 10 removes `StructWrapper`.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs, after PR 10
+/// The keyword of a declaration of an entity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum EntityKeyword {
+    #[strum(to_string = "entity")]
+    Entity,
+    #[strum(to_string = "struct")]
+    Struct,
+}
+```
 
 ```rust
 // from crates/isograph_lsp/src/entity_or_selectable.rs, after PR 10
@@ -1810,6 +1820,7 @@ About 200 lines and 250 lines of tests.
 
 - Grammar: `enum = "enum" , name , "{" , list( variant ) , "}" , directives ;` and `variant = name , [ wrapped-type ] ;`. `DECLARATION_KEYWORD` gains `enum`.
 - Nodes: `EntityBody::Enum`, `VariantList`, `VariantDeclaration`, `VariantNameWrapper` with `VariantNameWrapperParent::Declaration`, `WrappedTypeParent::Variant`, their paths and `Slot` pair. `parse_variant_list` and `parse_variant_declaration` in `types.rs`. `Expectation` gains `EnumVariants` and `VariantDeclaration`.
+- `common_lang_types` re-exports `VariantName` from `iso_types`, and `VariantNameWrapper` wraps `common_lang_types::VariantName`.
 - Compiler: `EntityKeyword` gains `Enum`, which `entity_keyword` gives for an enum body, so a name whose first declaration is an `enum` gets `StructOrEnumReference`.
 - Tokens: `Keyword` for `enum` and `EnumMember(Declaration)` for a variant.
 - Tests: `an_enum_declaration_parses`, `enum_variants_may_be_separated_by_line_breaks`, `a_trailing_comma_in_an_enum_declaration_parses`, `enum_variants_with_payloads_parse`, `an_enum_without_variants_parses`, `an_enum_without_braces_is_an_error`, `a_variant_that_is_not_a_name_is_an_error` with `enum Size { 5 }`, `a_record_key_in_an_enum_is_an_error`, `a_record_variant_declaration_is_an_error`, `a_variant_declaration_payload_in_square_brackets_is_an_error`, the per-slot recovery of `enum Size { Compact Full, Large }`, which asserts the error of two variants without a separator, the `ResolvePosition` of `Compact` in `enum Size { Compact }` through its parent chain to the declaration named `Size`, and the formatting of `enum Size { Compact, Between(Range) }`.
@@ -1820,7 +1831,7 @@ About 200 lines and 250 lines of tests.
 About 300 lines and 200 lines of tests. The user writes `` iso(`enum Size { Compact, Between(Range) }`); `` and `enum Void {}`, and names `Never` in a payload; `Option` and `Result` take type arguments, which PR 17 checks, so a bare `Option` is an `ArgumentCount` error.
 
 - `entity_declaration_check` reads an enum: `DuplicateVariant` on each later variant and the problems of each payload type. `entity_shape` gives `Shape::Enum` and the built-in enums through `built_in_enum`.
-- `iso()` overload keyed by `'enum Size'` that returns `void`. The plugins match `^\s*(entity|struct|enum)\s+\S` and remove an `enum` statement, with the empty-block test.
+- `iso()` overload keyed by `'enum Size'` that returns `void`, and `EntityKeyword::Enum` gains `#[strum(to_string = "enum")]`. The plugins match `^\s*(entity|struct|enum)\s+\S` and remove an `enum` statement, with the empty-block test.
 - LSP: hover on `Option`, `Result` and `Never` shows the text that a declared enum shows. Find references lists the names in the payload types of the variants.
 - Tests: the enum examples, `enum Void {}` and `Never` as different entities, a repeated variant. PR 14 removes `Enum`.
 
@@ -1864,7 +1875,7 @@ export function brand<T extends Branded>(value: Unbranded<T>): T {
 About 350 lines and 350 lines of tests.
 
 - Grammar: `type-parameters` after the name of an `entity`, a `struct` and an `enum`, and `type = name , [ type-arguments ] ;` in a payload, a record key and a variant's payload.
-- Nodes: `EntityDeclaration::type_parameters`, `TypeParameterList`, `TypeParameterNameWrapper`, `TypeParameterListParent::EntityDeclaration`, `TypeAnnotation::arguments`, `TypeArgumentList`, `TypeArgumentListParent::TypeAnnotation`, `TypeAnnotationParent::TypeArgumentSlot`, their paths and `Slot` pairs. `consume_type_parameter_list` and `consume_type_argument_list`. `items_that_parsed` takes any iterator of slots (E8), so the `NonEmpty` slots of a type argument list use it. `Expectation` gains `TypeParameter`, and `TypeAnnotation` reads "a type, like 'Number' or 'Option<Cursor>'".
+- Nodes: `EntityDeclaration::type_parameters`, `TypeParameterList`, `TypeParameterNameWrapper` over `common_lang_types::TypeParameterName`, which `common_lang_types` re-exports from `iso_types` from PR 16, `TypeParameterListParent::EntityDeclaration`, `TypeAnnotation::arguments`, `TypeArgumentList`, `TypeArgumentListParent::TypeAnnotation`, `TypeAnnotationParent::TypeArgumentSlot`, their paths and `Slot` pairs. `consume_type_parameter_list` and `consume_type_argument_list`. `items_that_parsed` takes any iterator of slots (E8), so the `NonEmpty` slots of a type argument list use it. `Expectation` gains `TypeParameter`, and `TypeAnnotation` reads "a type, like 'Number' or 'Option<Cursor>'".
 - Tokens: `TypeParameter` for a name in a type parameter list, and `AngleBracket` for `<` and `>`.
 - Tests: the type grammar tests of "The parser of the iso syntax", "Tests" (`a_name_parses_as_a_type` to `a_name_after_a_type_is_an_error`), each with its fixture in a record key, `struct S { x: ... }`, `type_parameters_parse_in_order`, `an_entity_named_entity_parses`, a trailing comma in a type parameter list and in a type argument list, the `ResolvePosition` of `E` in `entity Pair<T, E>` and of `Number` in `struct S { x: Option<Page<Number>> }`, the semantic tokens of `enum Option<T> { Some(T), None }` and `struct Range<T> { from: T }`, and the formatting of `struct Page<T> { items: Array<T> }` in the layout of today.
 - Interim: `DeclarationTypeParameters` and `DeclarationTypeArguments`.
