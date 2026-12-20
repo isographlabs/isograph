@@ -13,70 +13,13 @@ on:
       artifact-name:
         required: true
         type: string
-      artifact-file:
-        required: true
-        type: string
       longpaths:
         required: false
         type: boolean
 
 jobs:
   build:
-    name: Build ${{ inputs.artifact-name }}
-    timeout-minutes: 15
-    runs-on: ${{ inputs.os }}
-    # The environment actions-rust-lang/setup-rust-toolchain set. These jobs do
-    # not use that action because on macOS it runs `brew install bash`, which
-    # builds from source on Intel runners.
-    env:
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_TERM_COLOR: always
-      RUST_BACKTRACE: short
-      RUSTFLAGS: -D warnings
-    steps:
-      - uses: actions/checkout@v4
-      # The key hashes every input of the build. On an exact hit, the binary
-      # comes from the cache and the build steps are skipped.
-      - name: Restore isograph binary
-        id: binary-cache
-        uses: actions/cache@v4
-        with:
-          path: artifact/${{ inputs.artifact-file }}
-          key: isograph-bin-${{ inputs.target }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/build-cli.yml') }}
-      - name: Install Rust
-        if: steps.binary-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal --target ${{ inputs.target }} --no-self-update
-          rustup override set stable
-      - name: Cache Rust build
-        if: steps.binary-cache.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-        with:
-          cache-on-failure: true
-      - name: Enable longer pathnames for git
-        if: steps.binary-cache.outputs.cache-hit != 'true' && inputs.longpaths
-        run: git config --system core.longpaths true
-      - name: 'Build isograph (${{inputs.target}})'
-        if: steps.binary-cache.outputs.cache-hit != 'true'
-        run: cargo build --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --release --target ${{ inputs.target }}
-      - name: Name the artifact isograph_cli
-        if: steps.binary-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          src="target/${{ inputs.target }}/release/${{ inputs.build-name }}"
-          mkdir -p artifact
-          cp "$src" "artifact/${{ inputs.artifact-file }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ inputs.artifact-name }}
-          path: artifact/${{ inputs.artifact-file }}
-          if-no-files-found: error
-
-  test:
-    name: Test ${{ inputs.artifact-name }}
-    needs: build
+    name: Build and test ${{ inputs.artifact-name }}
     timeout-minutes: 15
     runs-on: ${{ inputs.os }}
     # The environment actions-rust-lang/setup-rust-toolchain set. These jobs do
@@ -102,25 +45,24 @@ jobs:
         if: steps.passed.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install stable --profile minimal --target ${{ inputs.target }} --no-self-update
           rustup override set stable
       - name: Cache Rust build
         if: steps.passed.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           cache-on-failure: true
-      - uses: actions/download-artifact@v4
+          save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
+      - name: Enable longer pathnames for git
+        if: steps.passed.outputs.cache-hit != 'true' && inputs.longpaths
+        run: git config --system core.longpaths true
+      - name: 'Build isograph (${{inputs.target}})'
         if: steps.passed.outputs.cache-hit != 'true'
-        with:
-          name: ${{ inputs.artifact-name }}
-          path: artifact
-      - name: Make the artifact executable
-        if: steps.passed.outputs.cache-hit != 'true' && runner.os != 'Windows'
-        run: chmod +x "artifact/${{ inputs.artifact-file }}"
+        run: cargo build --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --release --target ${{ inputs.target }}
       - name: 'Test isograph (${{inputs.target}})'
         if: steps.passed.outputs.cache-hit != 'true'
         env:
-          ISOGRAPH_BIN: ${{ github.workspace }}/artifact/${{ inputs.artifact-file }}
+          ISOGRAPH_BIN: ${{ github.workspace }}/target/${{ inputs.target }}/release/${{ inputs.build-name }}
         run: cargo test --manifest-path crates/ts_graphql_react_isograph_cli/Cargo.toml --tests
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'

@@ -1,11 +1,11 @@
 name: CI
 
-on: [push, pull_request]
+on: push
 
 # A push to a branch cancels the runs still in progress for the previous push to that branch.
 # `main` and `i2` are exempt: the run id makes each of their runs its own group.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/i2') && github.run_id || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/i2') && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 permissions:
@@ -38,7 +38,6 @@ jobs:
       os: ubuntu-latest
       build-name: isograph
       artifact-name: isograph_cli-linux-x64
-      artifact-file: isograph_cli
 
   cli-linux-arm64:
     uses: ./.github/workflows/build-cli.yml
@@ -47,34 +46,33 @@ jobs:
       os: ubuntu-24.04-arm
       build-name: isograph
       artifact-name: isograph_cli-bin-linux-arm64
-      artifact-file: isograph_cli
 
   cli-macos-x64:
+    needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
       target: x86_64-apple-darwin
       os: macos-15-intel
       build-name: isograph
       artifact-name: isograph_cli-macos-x64
-      artifact-file: isograph_cli
 
   cli-macos-arm64:
+    needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
       target: aarch64-apple-darwin
       os: macos-latest
       build-name: isograph
       artifact-name: isograph_cli-macos-arm64
-      artifact-file: isograph_cli
 
   cli-win-x64:
+    needs: [rust]
     uses: ./.github/workflows/build-cli.yml
     with:
       target: x86_64-pc-windows-msvc
       os: windows-latest
       build-name: isograph.exe
       artifact-name: isograph_cli-bin-win-x64
-      artifact-file: isograph_cli.exe
       longpaths: true
 
   vscode-extension:
@@ -130,6 +128,7 @@ jobs:
           toolchain: stable
           target: wasm32-wasip2
           components: rustfmt, clippy
+          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - name: Run cargo fmt --check
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo fmt --manifest-path zed-extension/Cargo.toml -- --check
