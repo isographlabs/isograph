@@ -4045,6 +4045,9 @@ dependencies = [
 [[package]]
 name = "u64_newtypes"
 version = "0.6.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "unicase"
