@@ -724,7 +724,7 @@ dependencies = [
 [[package]]
 name = "freddie_cli"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=fb083a319970d468d87ccdd85ee08a47f24af3d1#fb083a319970d468d87ccdd85ee08a47f24af3d1"
+source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
 dependencies = [
  "clap",
  "freddie_single_instance",
@@ -739,12 +739,12 @@ dependencies = [
 [[package]]
 name = "freddie_single_instance"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=fb083a319970d468d87ccdd85ee08a47f24af3d1#fb083a319970d468d87ccdd85ee08a47f24af3d1"
+source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
 
 [[package]]
 name = "freddie_timer"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=fb083a319970d468d87ccdd85ee08a47f24af3d1#fb083a319970d468d87ccdd85ee08a47f24af3d1"
+source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
 dependencies = [
  "tokio",
 ]

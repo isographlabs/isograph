@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
 use freddie_cli::{App, Instance};
+use freddie_single_instance::Pid;
 use isograph_compiler::CompilationProfile;
 use prelude::Postfix;
 
@@ -147,6 +148,15 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     fn instance(id: &ConfigFlag) -> Result<Instance, Box<dyn std::error::Error + Send + Sync>> {
         let (_, instance) = discover::instance_for_config_path(id.config.as_deref())?;
         instance.wrap_ok()
+    }
+
+    fn wait_until_ready(
+        instance: &Instance,
+        pid: Pid,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let port_path = discover::port_file(instance.lock_file());
+        start::wait_until_listening(port_path.reference(), instance.lock_file(), pid)?;
+        ().wrap_ok()
     }
 
     fn run_daemon(id: &ConfigFlag, args: &IsographArgs) {

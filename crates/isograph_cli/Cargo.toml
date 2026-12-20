@@ -15,9 +15,9 @@ nonempty = { workspace = true, features = ["serialize"] }
 notify = { workspace = true }
 notify-debouncer-full = { workspace = true }
 pathdiff = { workspace = true }
-freddie_cli = { git = "https://github.com/freddiehg/freddie", rev = "fb083a319970d468d87ccdd85ee08a47f24af3d1" }
-freddie_single_instance = { git = "https://github.com/freddiehg/freddie", rev = "fb083a319970d468d87ccdd85ee08a47f24af3d1" }
-freddie_timer = { git = "https://github.com/freddiehg/freddie", rev = "fb083a319970d468d87ccdd85ee08a47f24af3d1" }
+freddie_cli = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
+freddie_single_instance = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
+freddie_timer = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
 common_lang_types = { path = "../common_lang_types" }
 intern = { path = "../../relay-crates/intern" }
 isograph_compiler = { path = "../isograph_compiler" }

@@ -1,6 +1,7 @@
 //! These tests run the built `isograph` binary with `HOME` set to a temporary
 //! directory, so each daemon's lock and log are private to one test.
 
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::PathBuf;
@@ -348,6 +349,23 @@ fn start_with_missing_source_files_exits_1() {
     assert!(!output.status.success());
     let err = stderr(output.reference());
     assert!(err.contains("source_files"), "{err}");
+}
+
+#[test]
+fn start_with_an_invalid_glob_reports_that_the_daemon_exited() {
+    let dir = tempfile::tempdir().expect("a test can create a temp directory");
+    std::fs::write(
+        dir.path().join("isograph.config.json"),
+        r#"{"source_files":["src/[*.ts"]}"#,
+    )
+    .expect("a test can write a config file");
+    let output = Daemon(dir).isograph(["start"].reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let err = stderr(output.reference());
+    assert!(
+        err.contains("the daemon exited before it opened the lsp port"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -933,6 +951,31 @@ fn a_second_start_adopts_the_running_daemon() {
         stdout(sent.reference()),
         stderr(sent.reference())
     );
+}
+
+#[test]
+fn simultaneous_starts_name_the_same_pid() {
+    let dir = tempfile::tempdir().expect("a test can create a temp directory");
+    std::fs::write(
+        dir.path().join("isograph.config.json"),
+        "{\"source_files\":[]}\n",
+    )
+    .expect("a test can write a config file");
+    let daemon = Daemon(dir);
+    let starts = std::iter::repeat_with(|| daemon.spawn(["start"].reference()))
+        .take(4)
+        .collect::<Vec<_>>();
+    let pids = starts
+        .into_iter()
+        .map(|start| {
+            let output = start.wait_with_output().expect("start exits");
+            assert!(output.status.success());
+            let text = stdout(output.reference());
+            let (_, pid) = text.rsplit_once("(pid ").expect("start names a pid");
+            pid.to_owned()
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(pids.len(), 1, "{pids:?}");
 }
 
 #[test]

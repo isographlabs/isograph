@@ -193,13 +193,6 @@ pub fn instance_for_config_path(flag: Option<&Path>) -> Result<(PathBuf, Instanc
     (config_path, instance).wrap_ok()
 }
 
-/// A config that fails to load must leave the current daemon running.
-pub(crate) fn instance_for_start(flag: Option<&Path>) -> Result<Instance, DiscoverError> {
-    let (config_path, instance) = instance_for_config_path(flag)?;
-    load_config(config_path.reference()).map_err(DiscoverError::Load)?;
-    instance.wrap_ok()
-}
-
 fn slug(config: &Path) -> String {
     let mut hasher = DefaultHasher::new();
     config.hash(&mut hasher);
