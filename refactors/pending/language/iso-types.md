@@ -248,8 +248,8 @@ The resolution of a written type is in the compiler, because it walks the parse:
 /// Why a type or a selection has no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckFailure<TProblem> {
-    /// A slot under it did not parse: an `Err` slot, a slot with `extra`,
-    /// or a wrapped group with `extra`. The parse error is its only error.
+    /// A slot under it did not parse: an `Err` slot or a slot with
+    /// `extra`. The parse error is its only error.
     Unparsed,
     Problems(NonEmpty<WithSpan<TProblem>>),
 }
@@ -329,6 +329,7 @@ record-keys     = name , ":" , type , { separator , name , ":" , type } , [ sepa
 
 - Every declaration declares an entity, in one namespace with the built-in types. `entity` is opaque: the host gives its self type. `struct` is a wrapper or a record. `enum` is a list of variants, each a unit or one wrapped type.
 - An enum may have no variants. `enum Void {}` is a type with no values, and it is a different type from `Never`.
+- A payload in parentheses holds exactly one type. The parser reads it as a list, so `struct Pair(Number, String)`, `struct Cursor()` and `enum Shape { Pair(Number, String) }` parse, and each does not compile, with `WrappedTypeCount`.
 - A struct needs a payload, so `struct Clock` is a parse error. A variant is not a record, so `enum Shape { Rect { w: Number } }` is a parse error. An opaque entity has no payload, so `entity Clock(Number)` is a parse error.
 - A variant is not a type. `struct A(Compact)` does not compile when `Compact` is only a variant.
 - A record key is not named `kind`, because the TypeScript object of a record holds its `kind` next to its keys. `struct User { kind: String }` does not compile.
@@ -336,7 +337,7 @@ record-keys     = name , ":" , type , { separator , name , ":" , type } , [ sepa
 - A type parameter that no payload uses is allowed. `Id<User>` and `Id<Post>` are different types.
 - No name is reserved as a keyword: `entity entity` declares an opaque entity named `entity`. Declaring a built-in type (`String`, `Boolean`, `Number`, `Array`, `Option`, `Result`, `Never`) is an error.
 
-A declaration does not compile when it declares a built-in name, a name declared earlier, a type parameter twice, a type parameter with the name of a type, a record key twice, a record key named `kind` or a variant twice, when one of its types does not resolve, or when a part of it did not parse. A type does not resolve when a name is unknown, when it names a declaration that does not compile, or when the number of type arguments is wrong.
+A declaration does not compile when it declares a built-in name, a name declared earlier, a type parameter twice, a type parameter with the name of a type, a record key twice, a record key named `kind` or a variant twice, when a payload in parentheses does not hold exactly one type, when one of its types does not resolve, or when a part of it did not parse. A type does not resolve when a name is unknown, when it names a declaration that does not compile, or when the number of type arguments is wrong.
 
 The parse of a declaration is the parser's `EntityDeclaration`. Every literal whose item parsed is a definition of its name, whether or not a part under the name has a parse error, and the first definition in source order is the definition of the name (E1). The shape of an entity is resolved data in `iso_types`:
 
@@ -523,10 +524,15 @@ pub enum DeclarationProblem {
     KindKey,
     #[error("This enum declares the variant `{0}` more than once.")]
     DuplicateVariant(VariantName),
+    /// A payload in parentheses that holds no type or more than one.
+    #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
+    WrappedTypeCount,
     #[error("{0}")]
     Type(TypeProblem),
 }
 ```
+
+`WrappedTypeCount` is at the second type of the payload, or at the payload's parentheses when it holds none, and each type of the payload is resolved and reports its problems: `struct Pair(Number, Missing)` reports `WrappedTypeCount` and `UnknownName`, both at `Missing`. A wrapper with `WrappedTypeCount` has an error of its own, so `entity_shape` reads only the payload of a wrapper that holds one type.
 
 `ReservedName` and `Redeclared` are on the name, and a declaration that has either has no other error. The errors of a file call `entity_declaration_check` with `type_lookup_without(db, client, name)`, so a type in the declaration of `A` that names `B` has `InvalidDeclaration` when `B` is invalid without passing through `A`: `struct Path { parent: Option<Path>, x: Missing }` reports only `Missing`, and of `struct A { b: B }` and `struct B { a: A, c: C }` with `struct C(Int)`, `A` reports `InvalidDeclaration` of `B` and `B` reports `InvalidDeclaration` of `C`, not of `A`. The first item of a name in one list wins, and each later item of that name has its own error at its own span: `struct Triple<A, A, A>` has `DuplicateTypeParameter` on the second and on the third `A`. `ShadowingTypeParameter` is on the first occurrence of a distinct name and `KindKey` on the first key named `kind`, so `struct Box<String, String>(String)` has one `DuplicateTypeParameter`, on the second `String`, and one `ShadowingTypeParameter`, and `struct User { kind: String, kind: Number }` has one `DuplicateKey`, on the second `kind`, and one `KindKey`. A type parameter has the name of a type when `lookup` gives anything other than `UnknownName` for it.
 
@@ -556,6 +562,7 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - A block string is not a value.
 - A record value may write a key twice. It parses, and the check reports each later entry of the key.
 - Variants are qualified by their enum's type: `Size.Compact`, `Option<Number>.None`. `Some(5)` is a wrapper value of an entity named `Some`.
+- A payload in parentheses holds exactly one value. The parser reads it as a list, so `Cursor("a", "b")`, `Cursor()` and `Option.Some(1, 2)` parse, and the check reports each.
 - No literal is a value of an opaque entity or of a type parameter.
 
 A value as written is the parser's `NonConstantValue`, and the type that a list or a constructed value writes is its `ValueType`, whose `arguments` is `None` when no `<...>` is written:
@@ -739,6 +746,7 @@ How each error arises, and where it is:
 - `ListWithoutType` for a list without its type's name (`[1, 2]`), at the list.
 - `InexactInteger` and `NotFinite` for a number literal where `Number` is expected, at the number.
 - `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct (`Cursor.Foo`), of `String`, `Number`, `Boolean` or `Array` (`String.Foo`, `Array.Foo`) or of a type parameter (`T.Foo`), at the variant's name. A variant value of an opaque entity is `ConstructorShape`.
+- `ConstructorShapeMismatch::Wrapper` for a payload in parentheses that does not hold exactly one value, at its second value, or at its parentheses when it holds none. Each value of the payload is checked against the payload type.
 - `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a list of a type that is not `Array`, an `Array` written as a wrapper or a record (`List`, `Array(1)`), any constructed value of an opaque entity, and a wrapper or a record of `String`, `Number`, `Boolean` or a type parameter (`Unconstructed`, `String("a")`).
 - `MissingKey` at the record, and `UnknownKey` and `DuplicateKey` at the key of the entry. The first entry of a key wins, and each later entry of that key has its own `DuplicateKey`. A later entry's value and an unknown key's value are not checked.
 
@@ -1547,6 +1555,7 @@ pub(crate) enum UnloweredValue {
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
 - A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
 - A malformed item of a list is an error at that item, and the other items of the list parse.
+- A payload in parentheses, of a declaration or of a value, is a list, so `()` and `(Number, String)` parse. The check of the declaration or of the value reports a payload that does not hold exactly one item ("Validate on demand" in AGENTS.md).
 
 ## Fields that the framework provides
 
@@ -1764,6 +1773,7 @@ pub enum DeclarationProblem {
     DuplicateKey(ValueKeyName),
     KindKey,
     DuplicateVariant(VariantName),
+    WrappedTypeCount,
     Type(TypeProblem),
 }
 pub enum TypeProblem {
@@ -1780,7 +1790,7 @@ pub enum CheckFailure<TProblem> {
 }
 ```
 
-`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` stays in `iso_types`, because `IsoType::apply` returns it, and `counted` becomes `pub`, because the compiler's messages read it.
+`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `WrappedTypeCount` is new, because the parser of the earlier stack rejected a payload that does not hold one type, and `isograph_parser` reads a payload in parentheses as a list. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` stays in `iso_types`, because `IsoType::apply` returns it, and `counted` becomes `pub`, because the compiler's messages read it.
 
 `iso_types`, `IsoType`, in PR 4:
 

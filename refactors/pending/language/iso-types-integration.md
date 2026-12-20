@@ -249,7 +249,7 @@ The user decided each of these questions.
 - R. The stack is sliced by feature, and each PR has one purpose. The core PRs land first, with unit tests as their only reader, and a core item or a compiler item may land before the PR that reads it. A parser PR is directly below the integration PR of its syntax, and between the two the compiler reports the new syntax as `ValidationError::UnsupportedIsoSyntax` ("The PRs", "Interim errors"). No syntax is ignored silently, and PR 46 removes the error.
 - V. A declaration whose literal's item parsed is a definition of its name, whatever the parse errors under the name, and it is invalid when a part of it did not parse, so a type that names it gets `NameProblem::InvalidDeclaration`, as for a declaration with a validation error (question 3). No list of names that did not convert exists.
 - T. The parser records `Type(Reference)` for every name in a type, because it does not resolve names (AGENTS.md, "Validate on demand"), so a type parameter reference is colored as a type.
-- W. No check reads text that the user did not write. The unit is one type annotation, which is `CheckFailure::Unparsed` when a slot under it did not parse (an `Err` slot, a slot with leftover `extra`, or a wrapped group with `extra`), and one value slot, which the value check skips (iso-types.md, "Behaviors that the per-name memos change").
+- W. No check reads text that the user did not write. The unit is one type annotation, which is `CheckFailure::Unparsed` when a slot under it did not parse (an `Err` slot or a slot with leftover `extra`), and one value slot, which the value check skips (iso-types.md, "Behaviors that the per-name memos change").
 - P. Each test is in the PR that adds what it asserts: a unit test of a core function in its core PR, a parser test in the parser PR of its syntax, and a test of the iso type checks, which builds a test database from source text, in the integration PR of its feature. No PR has a stub or a `todo!()`.
 - B. `EntityDeclaration` holds its payload as `body: Option<WithSpan<EntityBody>>`. `None` is the absent body of an opaque entity. The `ResolvePosition` derive supports only enum variants with one unnamed field (`crates/resolve_position_macros/src/resolve_position_macro.rs:363-373`).
 - O. mental-model.md orders the definitions of a name by path text, then position (E1).
@@ -589,7 +589,7 @@ entrypoint      = "entrypoint" , type , "." , name , [ type-arguments ] , direct
 type-parameters = "<" , list1( name ) , ">" ;
 type-arguments  = "<" , list1( type ) , ">" ;
 type            = name , [ type-arguments ] ;
-wrapped-type    = "(" , type , ")" ;
+wrapped-type    = "(" , list( type ) , ")" ;
 record-keys     = "{" , list( name , ":" , type ) , "}" ;
 variant         = name , [ wrapped-type ] ;
 parameter       = name , ":" , type ;
@@ -598,9 +598,9 @@ selection       = [ name , ":" ] , name , [ type-arguments ] , [ "(" , list( val
                   directives , [ selection-set ] ;
 value           = name | string | integer | float
                 | [ value-type ] , "[" , list( value ) , "]"
-                | value-type , "(" , value , ")"
+                | value-type , "(" , list( value ) , ")"
                 | value-type , "{" , list( name , ":" , value ) , "}"
-                | value-type , "." , name , [ "(" , value , ")" ] ;
+                | value-type , "." , name , [ "(" , list( value ) , ")" ] ;
 value-type      = name , [ type-arguments ] ;
 list( x )       = [ x , { separator , x } , [ separator ] ] ;
 list1( x )      = x , { separator , x } , [ separator ] ;
@@ -610,7 +610,7 @@ list1( x )      = x , { separator , x } , [ separator ] ;
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
 - A name as a value is a variable, except `true` and `false`, which are booleans. `null` is a variable (E3).
 - A name followed directly by an angle group, a parenthesis group, a brace group, a square bracket group or a period starts a constructed value or a typed list. After a value type with type arguments, the value continues with `(`, `{`, `[` or `.`; otherwise the error is `Expected '(', '{', '[' or '.' after the type of a value`. A brace group alone is not a value: a record writes its type.
-- A wrapped type and a wrapped value hold one item. An empty group is `Expected a type` or `Expected a value`, found nothing more. Each chunk after the first is `Expected ')'` at its first item and is kept in `extra`.
+- A wrapped type and a wrapped value are lists, parsed as an argument list is, so `()` and `(Number, String)` parse. That a wrapped type holds exactly one type is a check of the declaration, `DeclarationProblem::WrappedTypeCount` (PR 10 for a struct, PR 14 for a variant), and that a wrapped value holds exactly one value is a check of the value, `ConstructorShapeMismatch::Wrapper` (PR 28 for a wrapper value, PR 32 for a variant value).
 - A block string is not a value (iso-types.md, "Values"). A string keeps its text between the quotes, with the escapes of the isograph lexer (question 13).
 - A number keeps its text with its sign. A number token that the lexer rejects (`01`, `1a`, `1.`, `.5`) and a character outside the iso syntax (`-` apart from its number, `$`) are `Expected a value` at that token.
 
@@ -719,7 +719,7 @@ pub struct SelectableDeclaration {
 }
 ```
 
-`ChunkedLevel` keeps its shape. A list node is a tuple struct of its slots, as `ListLiteral` and `ArgumentList` are on i2, and its readers read `.0`: `TypeArgumentList`, `TypeParameterList`, `RecordDeclaration`, `VariantList` and `ListItems`. `WrappedType` and `WrappedValue` are named structs, because each holds its one slot and the chunks after it.
+`ChunkedLevel` keeps its shape. A list node is a tuple struct of its slots, as `ListLiteral` and `ArgumentList` are on i2, and its readers read `.0`: `TypeArgumentList`, `TypeParameterList`, `WrappedType`, `RecordDeclaration`, `VariantList`, `ListItems` and `WrappedValue`. `WrappedType` and `WrappedValue` are `Vec`s, as `ArgumentList` is, so that `()` parses.
 
 The variants of `EntityBody` pass `EntityDeclarationPath` to their payloads: `WrappedType` wraps it in `WrappedTypeParent::Struct`, and `RecordDeclaration` and `VariantList` take it as their parent.
 
@@ -759,15 +759,10 @@ pub struct TypeParameterNameWrapper(pub common_lang_types::TypeParameterName);
 
 /// `(String)`
 #[resolve_position(parent_type = WrappedTypeParent<'a>)]
-pub struct WrappedType {
+pub struct WrappedType(
     #[resolve_field]
-    pub item: WithSpan<Result<Slot<WrappedTypeItem, UnparsedChunkItems>, UnparsedChunkItems>>,
-    /// The chunks after the first, `Number` in `(String, Number)`. Each is
-    /// an error.
-    #[resolve_field]
-    #[parent_variant(WrappedTypeExtra)]
-    pub extra: Vec<WithSpan<UnparsedChunkItems>>,
-}
+    pub Vec<WithSpan<Result<Slot<WrappedTypeItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
 /// The type in a `WrappedType`. It is a slot item of its own, as `Argument`
 /// and `ListLiteralValue` are, because the `ResolvePosition` derive of `Slot`
@@ -899,7 +894,7 @@ pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 ```
 
-The derive of `Slot` (`crates/isograph_parser/src/chunk.rs:185-196`) gains the pairs `(<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>)`, `(<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>)`, `(<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>)`, `(<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>)`, `(<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>)` and `(<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>)`, and its `ListLiteralValue` pair takes `ListItemsPath<'a>` in place of `ListLiteralPath<'a>`. `UnparsedChunkItemsParent` gains a variant for each new list path and slot path, and `WrappedTypeExtra(WrappedTypePath<'a>)` and `WrappedValueExtra(WrappedValuePath<'a>)` for the chunks after the first of a wrapped group. `IsographResolutionNode` gains a variant for each new path, with `#[from]` on each slot path, as today.
+The derive of `Slot` (`crates/isograph_parser/src/chunk.rs:185-196`) gains the pairs `(<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>)`, `(<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>)`, `(<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>)`, `(<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>)`, `(<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>)` and `(<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>)`, and its `ListLiteralValue` pair takes `ListItemsPath<'a>` in place of `ListLiteralPath<'a>`. `UnparsedChunkItemsParent` gains a variant for each new list path and slot path, as it has `ArgumentList` and `ArgumentSlot`: `WrappedType` and `WrappedTypeItemSlot` in PR 9, and the others in the parser PR of each list. `IsographResolutionNode` gains a variant for each new path, with `#[from]` on each slot path, as today.
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs, after E5
@@ -976,21 +971,17 @@ pub struct EntityValue {
 #[resolve_position(parent_type = EntityValuePath<'a>)]
 pub enum ConstructorPayload {
     /// `("a")`
-    Wrapped(#[parent_variant(Entity)] Box<WrappedValue>),
+    Wrapped(#[parent_variant(Entity)] WrappedValue),
     /// `{ from: 1 }`, in source order.
     Record(ObjectLiteral),
 }
 
 /// `("a")` or `(5)`
 #[resolve_position(parent_type = WrappedValueParent<'a>)]
-pub struct WrappedValue {
+pub struct WrappedValue(
     #[resolve_field]
-    pub item: WithSpan<Result<Slot<PayloadValue, UnparsedChunkItems>, UnparsedChunkItems>>,
-    /// The chunks after the first, `2` in `(1, 2)`. Each is an error.
-    #[resolve_field]
-    #[parent_variant(WrappedValueExtra)]
-    pub extra: Vec<WithSpan<UnparsedChunkItems>>,
-}
+    pub Vec<WithSpan<Result<Slot<PayloadValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
 
 #[resolve_position(parent_type = PayloadValueSlotPath<'a>)]
 pub struct PayloadValue(
@@ -1034,7 +1025,7 @@ pub enum NonConstantValueParent<'a> {
 }
 ```
 
-`ConstructorPayload::Wrapped` boxes its `WrappedValue`, which is larger than an `ObjectLiteral` by more than clippy's `large_enum_variant` allows.
+`ConstructorPayload::Wrapped` holds its `WrappedValue` unboxed, because a `WrappedValue` and an `ObjectLiteral` are each one `Vec`.
 
 `ListLiteral`, `EntityValue` and `VariantValue` take `NonConstantValueParent<'a>` as their parent, as `ListLiteral` and `ObjectLiteral` do today, because the `ResolvePosition` derive of an enum passes the enum's parent to each payload. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; `ObjectLiteral` takes `EntityValuePath<'a>` as its parent in place of `NonConstantValueParent<'a>`. `ObjectEntry` and `ListLiteralValue` are unchanged. The paths `ListLiteralPath`, `ListItemsPath`, `EntityValuePath`, `WrappedValuePath`, `PayloadValueSlotPath`, `PayloadValuePath`, `VariantValuePath`, `ValueTypePath` and `FloatValuePath` follow the pattern above.
 
@@ -1107,19 +1098,7 @@ pub(crate) fn consume_type_parameter_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<Option<WithSpan<TypeParameterList>>, WithSpan<AstError>>;
 
-pub(crate) fn consume_wrapped_type(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<Option<WithSpan<WrappedType>>, WithSpan<AstError>>;
-
-/// The first chunk of a parenthesis group that holds one item, parsed with
-/// `parse_item`, and each later chunk, unparsed. An empty group is the error
-/// `Expected {missing}, found nothing more` at its interior.
-pub(crate) fn first_chunk<P>(
-    cursor: &mut ItemCursor<'_>,
-    children: &WithSpan<ChunkedLevel>,
-    missing: Expectation,
-    parse_item: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
-) -> Result<FirstChunk<P>, WithSpan<AstError>>;
+pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>>;
 
 pub(crate) fn parse_record_declaration(
     cursor: &mut ItemCursor<'_>,
@@ -1153,54 +1132,38 @@ enum BodyKeyword {
     Enum,
 }
 
-// from crates/isograph_parser/src/chunk.rs
-impl ChunkedLevel {
-    /// The first chunk, parsed with `parse_item`, and each later chunk,
-    /// unparsed and reported as `Expected {leftover}` at its first item.
-    /// `None` when the level has no chunk.
-    pub(crate) fn parse_first_chunk<P>(
-        &self,
-        parent: &mut ItemCursor<'_>,
-        leftover: Expectation,
-        parse_item: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
-    ) -> Option<FirstChunk<P>>;
-}
-
-/// The slot of the first chunk of a group, and each later chunk, unparsed.
-pub(crate) type FirstChunk<P> = (
-    WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>,
-    Vec<WithSpan<UnparsedChunkItems>>,
-);
-
-/// Records the comma marker after `slot` when it parsed. The formatter writes
-/// a comma for each marker.
-fn record_comma_marker<P>(
-    cursor: &mut ItemCursor<'_>,
-    slot: &WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>,
-);
-
-/// `contents` as unparsed items, reported as `Expected {leftover}` at the
-/// first item.
-fn leftover_items(
-    cursor: &mut ItemCursor<'_>,
-    leftover: Expectation,
-    contents: NonEmpty<WithSpan<ChunkContentItem>>,
-) -> WithSpan<UnparsedChunkItems>;
-
 // from crates/isograph_parser/src/arguments.rs
 fn parse_constructed_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<NonConstantValue, WithSpan<AstError>>;
 
-fn consume_wrapped_value(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<Option<WithSpan<WrappedValue>>, WithSpan<AstError>>;
+fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>>;
 ```
+
+`consume_wrapped_type` parses its group as `consume_argument_list` (`crates/isograph_parser/src/arguments.rs:203-215`) does. `consume_wrapped_value` parses its group the same way, and each slot reads a `NonConstantValue` with `parse_non_constant_value` and wraps it in `PayloadValue`:
+
+```rust
+// from crates/isograph_parser/src/types.rs, in PR 9
+pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {
+    cursor.consume_group_if(
+        BracketKind::Parenthesis,
+        IsographSemanticToken::Parenthesis,
+        |cursor, children| {
+            WrappedType(children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Parenthesis),
+                |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
+            ))
+        },
+    )
+}
+```
+
+`chunk.rs` keeps `parse_each_chunk` and `parse_stream` as they are on i2. It gains only the `UnparsedChunkItemsParent` variants and the `Slot` pairs of the new lists.
 
 - `consume_type_argument_list` and `consume_type_parameter_list` return `Ok(None)` when no angle group is next, and the error `Expected a type` or `Expected a type parameter`, found nothing more, at the group's interior when the group is empty.
 - The grammar of a type, of a wrapped type, of record keys and of variants is in `types.rs`. `parse_entity_body` reads the brace group of a `struct` with `parse_record_declaration` and of an `enum` with `parse_variant_list`.
-- `parse_each_chunk` and `parse_first_chunk` record the comma marker after each slot that parsed with `record_comma_marker`, so the formatter writes a wrapped group one item per line until PR 50. `parse_stream` and `parse_first_chunk` report and record the items after an item with `leftover_items`.
-- `consume_wrapped_type` and `consume_wrapped_value` return `Ok(None)` when no parenthesis group is next. They parse the first chunk of the group with `first_chunk`, report `Expected ')'` at the first item of each later chunk, and keep those chunks in `extra`. An empty group is an error of the enclosing parse, `Expected a type` or `Expected a value`, found nothing more, at the group's interior.
+- `consume_wrapped_type` and `consume_wrapped_value` return `None` when no parenthesis group is next. Each chunk of the group is a slot, so `()` is an empty list, `(Number, String)` is two slots, and two items without a separator are `Expected a comma, a line break, or ')'` at the second item, the slot's `extra`. `parse_each_chunk` records the comma marker after each slot that parsed, so the formatter writes a wrapped group one item per line until PR 50.
 - `parse_iso_literal_item` dispatches on `entity`, `struct`, `enum`, `entrypoint` and `field`. `parse_entity` (`parse_iso_literal.rs:265`) becomes the parse of all three declaration keywords, with `parse_entity_body`. `parse_type_dot_name` (`parse_iso_literal.rs:239`) reads a `TypeAnnotation` before the period and the type parameters or type arguments after the name. `parse_selectable_declaration` reads the type parameters after `field`. `consume_to_target` reads a `TypeAnnotation`. `parse_selection` reads type arguments after the name.
 - `parse_non_constant_value` (`arguments.rs:326`) reads a float, and calls `parse_constructed_value` when an identifier is followed by an angle group, a group of another kind or a period (`ItemCursor::peek_kind_after_next`).
 
@@ -1230,7 +1193,6 @@ pub enum Expectation {
     RecordKeyDeclaration,
     Variant,
     Constructor,
-    EndOfGroup(BracketKind),
 }
 ```
 
@@ -1253,7 +1215,6 @@ Expectation::Variant => write!(f, "a variant, like 'Compact'"),
 Expectation::Constructor => {
     write!(f, "'(', '{{', '[' or '.' after the type of a value")
 }
-Expectation::EndOfGroup(kind) => write!(f, "{}", kind.closing()),
 ```
 
 ```rust
@@ -1345,8 +1306,8 @@ enum BracketSide {
 }
 
 /// The layout of the group that an opening bracket of `role` starts after
-/// `previous`. A parenthesis after a type or a variant wraps one type or
-/// value.
+/// `previous`. A parenthesis after a type or a variant starts a wrapped type
+/// or a wrapped value.
 fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout;
 ```
 
@@ -1358,7 +1319,7 @@ fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout;
 
 The compiler, the LSP and `isograph_extract_typescript` read `VariableDeclaration::type_`, `SelectableDeclaration::parent_type` and `target_type`, `EntrypointDeclaration::parent_type` and `NonConstantValue` (`crates/isograph_compiler/src/field_declaration.rs:141-156`, `:276-282`, `validation.rs:247-256`, `:520-540`, `directive_set.rs:157-171`, `plan_error.rs:219-238`, `references.rs:90-94`, `schema.rs:190-235`, `:397`, `crates/isograph_lsp/src/completion.rs`, `entity_or_selectable.rs`, `crates/isograph_extract_typescript/src/lib.rs:138-170`). Between a parser PR and its integration PR, the reader that meets the new syntax reports it ("The PRs", "Interim errors"). Every reader of a type reads `annotation.name` where it read the `EntityNameWrapper`. Every reader matches the new `IsographResolutionNode` variants and the new semantic tokens exhaustively: the LSP maps `TypeParameter` to `typeParameter` with the declaration modifier, `EnumMember` to `enumMember`, `Float` to `number` and `AngleBracket` to `operator`. `MissingEntityExport` in `isograph_extract_typescript` applies only to an `entity` declaration, whose `body` is `None`.
 
-An untyped object literal is no longer a value from PR 23 on, which states what that changes. `ChunkedLevel::parse_first_chunk` returns `Option<FirstChunk<P>>` from PR 9 on, where `FirstChunk<P>` is the slot of the first chunk and each later chunk, unparsed.
+An untyped object literal is no longer a value from PR 23 on, which states what that changes.
 
 #### Tests
 
@@ -1402,8 +1363,6 @@ Covering `crates/isograph_parser/src/parse_iso_literal.rs`, each fixture as one 
 - `a_record_key_without_a_type_is_an_error`: `struct User { name, age: Number }`: Expected colon, found nothing more, at the end of `name` (before: at the `}`); the slot of `name` is `Err`, and the slot of `age` is `age: Number`.
 - `a_record_key_that_is_not_a_name_is_an_error`: `struct User { 5: Number }`: Expected a record key, found integer value, at `5`.
 - `a_record_key_with_a_colon_and_no_type_is_an_error`: Expected a type, found nothing more (before: found the `}`).
-- `an_empty_payload_is_an_error`: `struct Cursor()`: Expected a type, found nothing more, at the interior of `()`.
-- `a_payload_of_two_types_is_an_error`: `struct Cursor(Number, String)`: Expected ')', found identifier, at `String` (before: at the comma); the item is `Number`, and `extra` holds one chunk that spans `String`.
 - `an_unclosed_parenthesis_is_an_error`: `BracketError::UnmatchedOpen` at `(`, and Expected a payload, found nothing more, because the level after an unclosed group yields no items.
 - `an_extra_closing_parenthesis_is_an_error`: `BracketError::UnmatchedClose` at the second `)`.
 - `a_doubled_comma_in_a_record_declaration_is_an_error`: `CommaWithoutItem`, as before.
@@ -1414,6 +1373,8 @@ Covering the grammar of a declaration (`crates/isograph_parser/src/parse_iso_lit
 - `an_opaque_declaration_parses`
 - `type_parameters_parse_in_order`
 - `a_wrapper_declaration_parses`
+- `a_payload_of_two_types_parses_as_two_slots`: `struct Pair(Number, String)` has no error, and its payload's slots are `Number` and `String`.
+- `an_empty_payload_parses_as_no_slots`: `struct Cursor()` has no error, and its payload has no slot.
 - `a_record_declaration_parses`
 - `record_keys_may_be_separated_by_line_breaks`
 - `a_trailing_comma_in_a_record_declaration_parses`
@@ -1450,6 +1411,8 @@ Covering the grammar of a value (`crates/isograph_parser/src/arguments.rs`), eac
 - `list_items_may_be_separated_by_line_breaks`
 - `a_comma_and_a_line_break_between_list_items_are_one_separator`
 - `a_wrapper_value_parses`
+- `a_payload_of_two_values_parses_as_two_slots`: `Cursor(1, 2)` has no error, and its payload's slots are `1` and `2`.
+- `an_empty_payload_value_parses_as_no_slots`: `Cursor()` has no error, and its payload has no slot.
 - `a_wrapper_value_with_type_arguments_parses`
 - `an_empty_record_value_parses`
 - `a_record_value_parses_in_source_order`
@@ -1484,8 +1447,6 @@ Covering `crates/isograph_parser/src/arguments.rs`, each fixture inside `field R
 - `a_list_closed_by_a_parenthesis_is_an_error`: `t([1))`: `BracketError::UnmatchedOpen` at `[`, then `BracketError::UnmatchedClose` at the last `)` (before: one error at the `)`).
 - `a_record_entry_without_a_value_is_an_error`: `Range { from }`: Expected colon, found nothing more.
 - `a_record_entry_with_a_colon_and_no_value_is_an_error`: `Range { from: }`: Expected a value, found nothing more.
-- `an_empty_payload_value_is_an_error`: `Cursor()`: Expected a value, found nothing more.
-- `a_payload_of_two_values_is_an_error`: `Cursor(1, 2)`: Expected ')', found integer value, at `2`.
 - `a_type_without_a_constructor_is_an_error`: `Option<Number>`: Expected '(', '{', '[' or '.' after the type of a value, found nothing more.
 - `a_variant_value_with_its_payload_in_braces_is_an_error`: `Option.Some { value: 5 }`: Expected a comma, a line break, or ')', found a group opened by '{'.
 - `a_line_break_after_the_period_of_a_variant_is_an_error`: `Size.` then a line break then `Compact`: the line break is a separator, so `Size.` is Expected a variant, found nothing more, and `Compact` is a second argument, a variable.
@@ -1510,7 +1471,7 @@ The previous version of the stack had `crates/iso_types_parser` in #1203 and #12
 - Every error is reported, not the first one: bracket errors, comma errors and one grammar error per slot, in `ParsedIsoLiteral::errors`. A malformed item of a list is an `Err` slot, and the other items parse. This answers open question 3 of the previous iso-types.md ("A parse returns its first error, with no recovery").
 - `<` and `>` are brackets. An unclosed `<` is `BracketError::UnmatchedOpen` at the `<`, and the matcher's recovery applies (a closer of an enclosing kind closes that group, and the level after an unclosed group yields no items). Before, an unclosed type argument list was `Expected TypeArgumentSeparator` at the end of the input.
 - Two items without a separator are the slot's `extra`, `Expected a comma, a line break, or '>'`, where before they were `Expected TypeArgumentSeparator` or `ItemSeparator`.
-- A wrapped payload of two items is `Expected ')'` at the second item, where before it was `Expected EndOfGroup` at the comma. A missing value or type before a closing bracket is found as "nothing more" at the end of the chunk, where before it was found as the closing bracket.
+- A wrapped payload is a list, so `(Number, String)` and `()` parse, and the check of the declaration or of the value reports that the payload does not hold one item, where before a second item was `Expected EndOfGroup` at the comma. A missing value or type before a closing bracket is found as "nothing more" at the end of the chunk, where before it was found as the closing bracket.
 - A line break inside a group is a separator, so a line break after the period of a variant splits the value in two items.
 - The lexer is the isograph lexer. A string accepts only the escapes `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t` and `\uXXXX`; before, any character after `\` was accepted. A rejected number (`01`, `1a`, `1.`, `.5`) and an unsupported character (`-` apart from its number, `$`) are tokens that the grammar reports as `Expected a value, found ...`, where before they were the lexical errors `LeadingZero`, `TrailingCharacters`, `MissingIntegerPart` and `UnsupportedCharacter`. A block string lexes and is `Expected a value, found block string`.
 - An error's span is relative to the literal, as `WithSpan`, in place of a `Range<usize>` into a source.
@@ -1543,7 +1504,7 @@ fn type_references(annotation: &TypeAnnotation) -> ReferenceIter<'_>;
 - A type, a record key, a variant or a type argument whose slot did not parse contributes nothing, and its parsed siblings still contribute.
 - A name in a type that refers to a type parameter is a `ReferenceTarget::Entity`, because hover and go to definition resolve a name in a type by its text today, and a type parameter is an `EntityNameWrapper` in the parse (decision T).
 
-`items_that_parsed` (`crates/isograph_parser/src/chunk.rs`) takes any iterator of slots, so a `NonEmpty` list of type arguments and the single slot of a `WrappedType` use it:
+`items_that_parsed` (`crates/isograph_parser/src/chunk.rs`) takes any iterator of slots, so a `NonEmpty` list of type arguments uses it as a `Vec` of slots does:
 
 ```rust
 // from crates/isograph_parser/src/chunk.rs
@@ -1725,13 +1686,13 @@ About 80 lines and no tests. The new crate `crates/iso_types` defines `EntityNam
 
 About 350 lines and 350 lines of tests.
 
-- Grammar: `struct = "struct" , name , wrapped-type , directives ;` and `wrapped-type = "(" , type , ")" ;`, with `type = name ;`. `parse_iso_literal_item` dispatches on `struct`, and `DECLARATION_KEYWORD` gains it.
-- Nodes: `EntityDeclaration` gains `body: Option<WithSpan<EntityBody>>`, and `EntityBody` has its `Wrapper` variant. `WrappedType`, `WrappedTypeItem` and `TypeAnnotation` with its `name` (`TypeAnnotationParent::WrappedTypeItem`), with their paths, `WrappedTypeParent::Struct`, `WrappedTypeExtra`, the `Slot` pair of `WrappedTypeItem`, and their `IsographResolutionNode` variants. `ChunkedLevel::parse_first_chunk` returns `Option<FirstChunk<P>>`, which `consume_wrapped_type` reads through `first_chunk`, and `chunk.rs` gains `record_comma_marker` and `leftover_items`. `parse_type_annotation` in `types.rs` reads a `TypeAnnotation`, and the function of `variables.rs` that reads a parameter type and the type after `to` as a `WithSpan<EntityNameWrapper>` is `parse_entity_name`. `parse_type_annotation` and `first_chunk` are private to `types.rs` until PR 18 and PR 27.
-- Errors: `Expectation` gains `StructPayload` and `EndOfGroup`. `StructPayload` reads "a payload, like '(String)'" until PR 11. `TypeAnnotation` keeps its message, "an entity name, like 'Int'", until PR 16.
+- Grammar: `struct = "struct" , name , wrapped-type , directives ;` and `wrapped-type = "(" , list( type ) , ")" ;`, with `type = name ;`. `parse_iso_literal_item` dispatches on `struct`, and `DECLARATION_KEYWORD` gains it.
+- Nodes: `EntityDeclaration` gains `body: Option<WithSpan<EntityBody>>`, and `EntityBody` has its `Wrapper` variant. `WrappedType`, `WrappedTypeItem` and `TypeAnnotation` with its `name` (`TypeAnnotationParent::WrappedTypeItem`), with their paths, `WrappedTypeParent::Struct`, the `Slot` pair of `WrappedTypeItem`, the `UnparsedChunkItemsParent` variants `WrappedType` and `WrappedTypeItemSlot`, and their `IsographResolutionNode` variants. `WrappedType` is the list of its slots, which `consume_wrapped_type` parses with `parse_each_chunk`, and `chunk.rs` gains nothing else. `parse_type_annotation` in `types.rs` reads a `TypeAnnotation`, and the function of `variables.rs` that reads a parameter type and the type after `to` as a `WithSpan<EntityNameWrapper>` is `parse_entity_name`. `parse_type_annotation` is private to `types.rs` until PR 18.
+- Errors: `Expectation` gains `StructPayload`. `StructPayload` reads "a payload, like '(String)'" until PR 11. `TypeAnnotation` keeps its message, "an entity name, like 'Int'", until PR 16.
 - Tokens: `Keyword` for `struct`, `Type(Declaration)` for the declared name, and `Type(Reference)` for the name of the wrapped type.
-- Tests: `a_wrapper_declaration_parses`, the declaration errors of "The parser of the iso syntax", "Tests", that a wrapper reaches (`a_struct_without_a_payload_is_an_error`, `a_struct_payload_in_square_brackets_is_an_error`, `an_empty_payload_is_an_error`, `a_payload_of_two_types_is_an_error`, `an_unclosed_parenthesis_is_an_error`, `an_extra_closing_parenthesis_is_an_error`, `an_opaque_declaration_with_a_wrapper_payload_is_an_error`, `two_declarations_in_one_literal_are_an_error`), the `ResolvePosition` of `String` in `struct Cursor(String)` through `TypeAnnotation`, `WrappedTypeItem`, its slot and `WrappedTypeParent::Struct` to the declaration named `Cursor`, the semantic tokens of `struct Cursor(String)`, and its formatting as `struct Cursor(`, `String,`, `)`.
+- Tests: `a_wrapper_declaration_parses`, the declaration errors of "The parser of the iso syntax", "Tests", that a wrapper reaches (`a_struct_without_a_payload_is_an_error`, `a_struct_payload_in_square_brackets_is_an_error`, `an_unclosed_parenthesis_is_an_error`, `an_extra_closing_parenthesis_is_an_error`, `an_opaque_declaration_with_a_wrapper_payload_is_an_error`, `two_declarations_in_one_literal_are_an_error`), `a_payload_of_two_types_parses_as_two_slots`, `an_empty_payload_parses_as_no_slots`, the `ResolvePosition` of `String` in `struct Cursor(String)` through `TypeAnnotation`, `WrappedTypeItem`, its slot and `WrappedTypeParent::Struct` to the declaration named `Cursor`, the semantic tokens of `struct Cursor(String)`, and its formatting as `struct Cursor(`, `String,`, `)`.
 - Compiler: `EntityKeyword` with `Entity` and `Struct`, and the memo `entity_keyword`, below. `entity_keyword` reads the body of the first declaration of the name: `None` is `Entity`, and a wrapper is `Struct`. `isograph_compiler` does not export either until PR 10, and `EntityKeyword` has no `Display` until PR 10, whose overload key reads it.
-- Interim: `StructWrapper` and `StructOrEnumReference`. A name gets `StructOrEnumReference` when its `entity_keyword` is `Struct`, and from PR 13 `Enum`. `MissingEntityExport` in `isograph_extract_typescript` applies only to a declaration whose `body` is `None`.
+- Interim: `StructWrapper` and `StructOrEnumReference`. `StructWrapper` at the payload covers a payload of no type or of more than one type until PR 10 checks it. A name gets `StructOrEnumReference` when its `entity_keyword` is `Struct`, and from PR 13 `Enum`. `MissingEntityExport` in `isograph_extract_typescript` applies only to a declaration whose `body` is `None`.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 9
@@ -1756,12 +1717,23 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
 About 1,200 lines and 400 lines of tests. The user writes `` iso(`struct Cursor(String)`); `` and `` iso(`struct UserId(Clock)`); `` and sees each declaration error at its span; `types.ts` comes in PR 15.
 
 - Memos and functions, in `isograph_compiler`: `entity_declaration`, `named_type_head`, `entity_dependencies`, `entity_validity`, `entity_validity_without`, `entity_shape`, `entity_declaration_check` with `DeclarationCheck` and `PartsParse`, `DeclarationProblem` with `ReservedName`, `Redeclared` and `Type`, `resolve_type`, `resolve_type_arguments`, `type_lookup`, `declared_type_lookup`, `type_lookup_without`, `CheckFailure`, `TypeProblem`, `NameProblem`, and `iso_type_errors_in_file` with `IsoTypeError::Declaration` and `related_definition` (iso-types.md, "Declarations" and "The errors of a file"). `resolve_type` resolves a declaration's types with its type parameters in scope, which are none until PR 17.
+- `entity_declaration_check` reports `DeclarationProblem::WrappedTypeCount`, below, for a wrapper whose payload does not hold exactly one type: at its second type, or at the payload's parentheses when it holds none. It resolves each type of the payload, and each reports its problems. A wrapper with `WrappedTypeCount` is `OwnError`, so `entity_shape` reads only the payload of a wrapper that holds one type.
 - `iso_type_errors_in_file` reports `ReservedName` and the problems of `entity_declaration_check` for a `struct` declaration, and `Redeclared` for each later declaration of a name of any keyword, which replaces `ValidationError::DuplicateDefinition` for entities. An `entity` declaration gets `ReservedName` from PR 38, because the demo's `entity String` is the parent of `field String.uppercase` until a parent resolves as a type.
 - Errors: `CompilerError` (`crates/isograph_compiler/src/compiler_errors.rs`) gains `IsoType(IsoTypeError)` and a `related_definition` method, and `compiler_errors_in_file` chains `iso_type_errors_in_file`. `lsp_diagnostics_for_file` and its markdown variant (`crates/isograph_lsp/src/file_diagnostics.rs`) return `FileDiagnostic { diagnostic: lsp_types::Diagnostic, related_definition: Option<DefinitionLocation> }`, and `document_diagnostics` in `isograph_cli` turns `related_definition` into the related information "The earlier declaration.", because only `isograph_cli` builds file URIs.
 - `iso()`: a `struct` literal has an overload keyed by `'struct Cursor'` that returns `void`, from `entity_keyword` (PR 9), which `isograph_compiler` exports from PR 10, and `module.rs` gains the keyword `Void`. `EntityKeyword` derives `strum::Display`, below, which writes the keyword of the key. The babel plugin (`libs/isograph-babel-plugin/compileTag.js:62`) and the swc plugin (`crates/swc_isograph_plugin/src/lib.rs:29-30`) match `^\s*(entity|struct)\s+\S`, replace an `entity` call with `undefined` as today, and remove a `struct` statement. A `struct` statement that is the body of another statement, as in `` if (x) iso(`struct A(String)`); ``, becomes an empty block, and each plugin has a test of it.
 - LSP: hover on the name of a `struct` declaration or on a type name in a payload shows the entity, a built-in type shows the form of an opaque entity's hover with "built-in", and go to definition leads to every declaration of the name, or to no location for a built-in name. Find references lists the names in the payload (`entity_declaration_references`, `wrapped_type_references` and `type_references` of E8).
-- Tests: the declaration examples of iso-types-examples.md that a wrapper reaches, through `iso_type_errors_in_file` with each error's text, `ReservedName` and `Redeclared` with its related location, `InvalidDeclaration` through a chain of wrappers and through a cycle, the overload and the plugin tests above.
+- Tests: the declaration examples of iso-types-examples.md that a wrapper reaches, through `iso_type_errors_in_file` with each error's text, `ReservedName` and `Redeclared` with its related location, `WrappedTypeCount` at `String` in `struct Pair(Number, String)` and at `()` in `struct Cursor()`, `InvalidDeclaration` through a chain of wrappers and through a cycle, the overload and the plugin tests above.
 - Interim: PR 10 removes `StructWrapper`.
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs, after PR 10
+pub enum DeclarationProblem {
+    // the other variants of iso-types.md, "Declarations", then:
+    /// A payload in parentheses that holds no type or more than one.
+    #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
+    WrappedTypeCount,
+}
+```
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 10
@@ -1823,16 +1795,16 @@ About 200 lines and 250 lines of tests.
 - Compiler: `EntityKeyword` gains `Enum`, which `entity_keyword` gives for an enum body, so a name whose first declaration is an `enum` gets `StructOrEnumReference`.
 - Tokens: `Keyword` for `enum` and `EnumMember(Declaration)` for a variant.
 - Tests: `an_enum_declaration_parses`, `enum_variants_may_be_separated_by_line_breaks`, `a_trailing_comma_in_an_enum_declaration_parses`, `enum_variants_with_payloads_parse`, `an_enum_without_variants_parses`, `an_enum_without_braces_is_an_error`, `a_variant_that_is_not_a_name_is_an_error` with `enum Size { 5 }`, `a_record_key_in_an_enum_is_an_error`, `a_record_variant_declaration_is_an_error`, `a_variant_declaration_payload_in_square_brackets_is_an_error`, the per-slot recovery of `enum Size { Compact Full, Large }`, which asserts the error of two variants without a separator, the `ResolvePosition` of `Compact` in `enum Size { Compact }` through its parent chain to the declaration named `Size`, and the formatting of `enum Size { Compact, Between(Range) }`.
-- Interim: `Enum`.
+- Interim: `Enum`, which covers a variant's payload of no type or of more than one type until PR 14 checks it.
 
 ### PR 14: `enum` declarations are checked, and `Option`, `Result` and `Never` are built in
 
 About 300 lines and 200 lines of tests. The user writes `` iso(`enum Size { Compact, Between(Range) }`); `` and `enum Void {}`, and names `Never` in a payload; `Option` and `Result` take type arguments, which PR 17 checks, so a bare `Option` is an `ArgumentCount` error.
 
-- `entity_declaration_check` reads an enum: `DuplicateVariant` on each later variant and the problems of each payload type. `entity_shape` gives `Shape::Enum` and the built-in enums through `built_in_enum`.
+- `entity_declaration_check` reads an enum: `DuplicateVariant` on each later variant, `WrappedTypeCount` for a variant's payload that does not hold exactly one type, at its second type or at its parentheses when it holds none, and the problems of each type of each payload. `entity_shape` gives `Shape::Enum` and the built-in enums through `built_in_enum`.
 - `iso()` overload keyed by `'enum Size'` that returns `void`, and `EntityKeyword::Enum` gains `#[strum(to_string = "enum")]`. The plugins match `^\s*(entity|struct|enum)\s+\S` and remove an `enum` statement, with the empty-block test.
 - LSP: hover on `Option`, `Result` and `Never` shows the text that a declared enum shows. Find references lists the names in the payload types of the variants.
-- Tests: the enum examples, `enum Void {}` and `Never` as different entities, a repeated variant. PR 14 removes `Enum`.
+- Tests: the enum examples, `enum Void {}` and `Never` as different entities, a repeated variant, and `enum Shape { Pair(Number, String), Empty() }` with `WrappedTypeCount` at `String` and at `()`. PR 14 removes `Enum`.
 
 ### PR 15: `types.ts` exports the TypeScript alias of every entity
 
@@ -2072,11 +2044,11 @@ About 200 lines and 100 lines of tests. The user passes `ids(Array[id])`. `check
 
 ### PR 27: the parser reads wrapper values
 
-About 200 lines and 150 lines of tests. `value = ... | value-type , "(" , value , ")"`. `NonConstantValue::Entity(Box<EntityValue>)`, `EntityValue` with `ConstructorPayload::Wrapped`, `WrappedValue`, `PayloadValue`, `ValueTypeParent::Entity`, `WrappedValueParent::Entity`, `NonConstantValueParent::Payload`, `WrappedValueExtra`, their paths and `Slot` pair, `consume_wrapped_value` and `parse_constructed_value`. `consume_wrapped_value` reads its group with `first_chunk`, which becomes `pub(crate)`. `Expectation` gains `Constructor`. Tests: `a_wrapper_value_parses`, `an_empty_payload_value_is_an_error`, `a_payload_of_two_values_is_an_error`, `a_parenthesized_value_is_an_error`, `a_type_without_a_constructor_is_an_error`, and the formatting of `user(Cursor("a"))` in the layout of today. Interim: `WrapperValue`.
+About 200 lines and 150 lines of tests. `value = ... | value-type , "(" , list( value ) , ")"`. `NonConstantValue::Entity(Box<EntityValue>)`, `EntityValue` with `ConstructorPayload::Wrapped`, `WrappedValue`, `PayloadValue`, `ValueTypeParent::Entity`, `WrappedValueParent::Entity`, `NonConstantValueParent::Payload`, their paths and `Slot` pair, the `UnparsedChunkItemsParent` variants `WrappedValue` and `PayloadValueSlot`, `consume_wrapped_value` and `parse_constructed_value`. `WrappedValue` is the list of its slots, which `consume_wrapped_value` parses with `parse_each_chunk`, as `consume_wrapped_type` does. `Expectation` gains `Constructor`. Tests: `a_wrapper_value_parses`, `a_payload_of_two_values_parses_as_two_slots`, `an_empty_payload_value_parses_as_no_slots`, `a_parenthesized_value_is_an_error`, `a_type_without_a_constructor_is_an_error`, and the formatting of `user(Cursor("a"))` in the layout of today. Interim: `WrapperValue`, which covers a payload of no value or of more than one value until PR 28 checks it.
 
 ### PR 28: wrapper values are checked
 
-About 300 lines and 150 lines of tests. The user passes `page(Cursor("a"))` and `box(Box(1))`. `check_value` reads `entity_shape` of the value's type name and `Entity::applied_shape`, and checks the payload against the wrapper's type: `ConstructorShape` for a wrapper of a record, an enum, an opaque entity, `String`, `Number`, `Boolean` or a type parameter. `javascript_value` gives the payload for a branded primitive and `{ kind, value }` otherwise, through `wrapper_form`. `ValueStep` (`crates/isograph_compiler/src/plan_error.rs`) gains `Payload`, and `value_at_step` and `GrowingArgumentError` follow the payload; its message says the variable is "inside a list, a record or a payload". Hover and go to definition on the value's type name. Tests: the wrapper examples. PR 28 removes `WrapperValue`.
+About 300 lines and 150 lines of tests. The user passes `page(Cursor("a"))` and `box(Box(1))`. `check_value` reads `entity_shape` of the value's type name and `Entity::applied_shape`, and checks each value of the payload against the wrapper's type: `ConstructorShape` for a wrapper of a record, an enum, an opaque entity, `String`, `Number`, `Boolean` or a type parameter, and `ConstructorShapeMismatch::Wrapper` for a payload that does not hold exactly one value, at its second value, or at its parentheses when it holds none. `javascript_value` gives the payload for a branded primitive and `{ kind, value }` otherwise, through `wrapper_form`. `ValueStep` (`crates/isograph_compiler/src/plan_error.rs`) gains `Payload`, and `value_at_step` and `GrowingArgumentError` follow the payload; its message says the variable is "inside a list, a record or a payload". Hover and go to definition on the value's type name. Tests: the wrapper examples, and `Cursor("a", "b")` with `ConstructorShapeMismatch::Wrapper` at `"b"` and `Cursor()` at `()`. PR 28 removes `WrapperValue`.
 
 ### PR 29: the parser reads record values
 
@@ -2094,15 +2066,15 @@ About 300 lines and 250 lines of tests. The user passes `range(Range { from: 1, 
 
 ### PR 31: the parser reads variant values
 
-About 150 lines and 200 lines of tests. `value = ... | value-type , "." , name , [ "(" , value , ")" ]`. `NonConstantValue::Variant(Box<VariantValue>)`, `VariantValue`, `ValueTypeParent::Variant`, `WrappedValueParent::Variant` and `VariantNameWrapperParent::Value`. `Expectation` gains `Variant`. Tokens: `EnumMember(Reference)`. Tests: `a_qualified_unit_variant_parses`, `spaces_inside_a_qualified_variant_are_ignored`, `a_wrapper_variant_parses`, `a_value_may_start_with_a_type`, the variant errors of "The parser of the iso syntax", "Tests", the per-slot recovery of `t(Size., 2)`, the `ResolvePosition` of `Compact` in `t(Size.Compact)`, and the semantic tokens of `t(Size.Compact)`. Interim: `VariantValue`.
+About 150 lines and 200 lines of tests. `value = ... | value-type , "." , name , [ "(" , value , ")" ]`. `NonConstantValue::Variant(Box<VariantValue>)`, `VariantValue`, `ValueTypeParent::Variant`, `WrappedValueParent::Variant` and `VariantNameWrapperParent::Value`. A variant's payload is a `WrappedValue`, which `consume_wrapped_value` parses. `Expectation` gains `Variant`. Tokens: `EnumMember(Reference)`. Tests: `a_qualified_unit_variant_parses`, `spaces_inside_a_qualified_variant_are_ignored`, `a_wrapper_variant_parses`, `a_value_may_start_with_a_type`, the variant errors of "The parser of the iso syntax", "Tests", the per-slot recovery of `t(Size., 2)`, the `ResolvePosition` of `Compact` in `t(Size.Compact)`, and the semantic tokens of `t(Size.Compact)`. Interim: `VariantValue`, which covers a payload of no value or of more than one value until PR 32 checks it.
 
 ### PR 32: variant values are checked
 
 About 300 lines and 200 lines of tests. The user passes `paint(Size.Compact)` and `page(Option.Some(5))`.
 
-- `check_value` checks a variant: `UnknownVariant` at the variant's name, `ConstructorShape::Unit`, `Wrapper` and `Enum`, and the payload against the variant's type. `javascript_value` gives `{ kind }` or `{ kind, value }`.
+- `check_value` checks a variant: `UnknownVariant` at the variant's name, `ConstructorShape::Unit`, `Wrapper` and `Enum`, and each value of the payload against the variant's type. A payload that does not hold exactly one value is `ConstructorShapeMismatch::Wrapper` at its second value, or at its parentheses when it holds none. `javascript_value` gives `{ kind }` or `{ kind, value }`.
 - LSP: hover on a variant shows its enum and the declared type of its payload, "variant **Some** of `Option<T>`, with a payload of type `T`", with no instantiation, and go to definition leads to the variant in its enum. A variant of a built-in enum hovers as one of a declared enum does, and go to definition on it returns no location, with no error. `MemberName` gains `Variant`.
-- Tests: the variant examples and the plan below. PR 32 removes `VariantValue`.
+- Tests: the variant examples, `Option.Some(1, 2)` with `ConstructorShapeMismatch::Wrapper` at `2` and `Option.Some()` at `()`, and the plan below. PR 32 removes `VariantValue`.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 32
