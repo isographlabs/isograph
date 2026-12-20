@@ -116,7 +116,7 @@ fn lazy_default_export(
     let name = Identifier::try_from(name)?;
     vec![
         TypeScriptItem::NullInitializedLet(TypedName {
-            name: name.clone(),
+            name,
             type_: TypeScriptType::Union(vec![
                 type_.clone(),
                 TypeScriptType::Keyword(TypeScriptKeyword::Null),

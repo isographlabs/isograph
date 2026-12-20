@@ -1,16 +1,18 @@
 use common_lang_types::Diagnostic;
+use intern::Lookup;
+use intern::string_key::{Intern, StringKey};
 use prelude::Postfix;
 use swc_ecma_ast::{EsReserved, Ident};
 use thiserror::Error;
 
 /// An IdentifierName that a module can bind. It is not a reserved word of
 /// strict module code, and it is not `eval` or `arguments`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Identifier(String);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Identifier(StringKey);
 
 /// An IdentifierName, reserved words included.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct PropertyName(String);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct PropertyName(StringKey);
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("`{0}` is not an identifier name.")]
@@ -39,6 +41,7 @@ impl TryFrom<String> for Identifier {
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
         let PropertyName(name) = PropertyName::try_from(name)?;
+        let name = name.lookup();
         let reserved = if name.is_reserved() {
             ReservedWordError::Reserved
         } else if name.is_reserved_in_strict_mode(true) {
@@ -46,9 +49,9 @@ impl TryFrom<String> for Identifier {
         } else if name.is_reserved_in_strict_bind() {
             ReservedWordError::StrictModeBinding
         } else {
-            return Identifier(name).wrap_ok();
+            return Identifier(name.intern()).wrap_ok();
         };
-        reserved(name).to::<IdentifierError>().wrap_err()
+        reserved(name.to_owned()).to::<IdentifierError>().wrap_err()
     }
 }
 
@@ -66,7 +69,7 @@ impl TryFrom<String> for PropertyName {
     fn try_from(name: String) -> Result<Self, Self::Error> {
         let mut chars = name.chars();
         if chars.next().is_some_and(Ident::is_valid_start) && chars.all(Ident::is_valid_continue) {
-            PropertyName(name).wrap_ok()
+            PropertyName(name.intern()).wrap_ok()
         } else {
             NotIdentifierNameError(name).wrap_err()
         }
@@ -82,14 +85,14 @@ impl TryFrom<&str> for PropertyName {
 }
 
 impl Identifier {
-    pub(crate) fn as_str(&self) -> &str {
-        self.0.as_str()
+    pub(crate) fn as_str(&self) -> &'static str {
+        self.0.lookup()
     }
 }
 
 impl PropertyName {
-    pub(crate) fn as_str(&self) -> &str {
-        self.0.as_str()
+    pub(crate) fn as_str(&self) -> &'static str {
+        self.0.lookup()
     }
 }
 

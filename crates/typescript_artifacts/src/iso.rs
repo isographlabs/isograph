@@ -131,10 +131,10 @@ impl Overload {
     /// ```
     fn signature(self, imports: &mut ModuleImports) -> Result<FunctionSignature, IdentifierError> {
         let literal_type_param = Identifier::try_from(LITERAL_TYPE_PARAM)?;
-        let literal_type = || TypeScriptType::reference(literal_type_param.clone());
+        let literal_type = || TypeScriptType::reference(literal_type_param);
         FunctionSignature {
             name: Identifier::try_from(ISO)?,
-            type_params: TypeParam(literal_type_param.clone()).wrap_vec(),
+            type_params: TypeParam(literal_type_param).wrap_vec(),
             params: TypedName {
                 name: Identifier::try_from("literal")?,
                 type_: TypeScriptType::Intersection(vec![
