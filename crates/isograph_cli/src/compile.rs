@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, WithFileSpan,
@@ -53,43 +53,40 @@ pub(crate) fn arm_compile_debounce<TProfile: CompilationProfile>(
 pub(crate) fn compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
-    match project_errors(state.compile_input().reference()) {
+    let Ok(reports) = project_errors(state.compile_input().reference())
+        .inspect_err(|error| tracing::error!(%error, "compile"))
+    else {
+        return no_effects();
+    };
+    tracing::info!(errors = reports.len(), "compiled");
+    if !reports.is_empty() {
+        return no_effects();
+    }
+    match generate_artifacts(state) {
+        Ok(effect) => effect
+            .into_iter()
+            .map(|write| IsographEffect::WriteArtifacts(write.boxed()))
+            .collect(),
         Err(error) => {
-            tracing::error!(%error, "compile");
+            tracing::error!(error = %error.0.message, "artifacts not written");
             no_effects()
-        }
-        Ok(reports) => {
-            tracing::info!(errors = reports.len(), "compiled");
-            if reports.is_empty() {
-                generate_artifacts(state)
-            } else {
-                no_effects()
-            }
         }
     }
 }
 
-fn generate_artifacts<TProfile: CompilationProfile>(
+pub(crate) fn generate_artifacts<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
-) -> Vec<IsographEffect> {
+) -> DiagnosticResult<Option<WriteArtifactsEffect>> {
     let Some(folder) = state.artifact_folder.clone() else {
-        return no_effects();
+        return None.wrap_ok();
     };
     let client = state.compile_input().client;
-    let Some(files) = TProfile::HostLanguage::generate_artifacts(state.db.reference(), client)
-        .map_err(|error| tracing::error!(error = %error.0.message, "artifacts not written"))
-        .ok()
-    else {
-        return no_effects();
-    };
+    let files = TProfile::HostLanguage::generate_artifacts(state.db.reference(), client)?;
     state
         .artifact_files
         .replace(files.as_slice())
-        .map(|changes| {
-            IsographEffect::WriteArtifacts(WriteArtifactsEffect { folder, changes }.boxed())
-        })
-        .into_iter()
-        .collect()
+        .map(|changes| WriteArtifactsEffect { folder, changes })
+        .wrap_ok()
 }
 
 impl ArtifactFiles {

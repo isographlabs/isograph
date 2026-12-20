@@ -1,68 +1,106 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use isograph_compiler::ArtifactPath;
+use isograph_compiler::{ArtifactPath, InvalidArtifactPathError};
 use prelude::Postfix;
 
 use crate::effect::WriteArtifactsEffect;
 use crate::state::{ArtifactFiles, ArtifactFolder};
 
-/// A missing folder has no files. A file that is not UTF-8 is listed with its
-/// lossy text, which matches no artifact, so the next write replaces it.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadArtifactError {
+    #[error("could not read {}: {}", .0.path.display(), .0.source)]
+    Read(PathError),
+    #[error("the artifact path {} is not UTF-8", .0.display())]
+    NotUtf8(PathBuf),
+    #[error("{0}")]
+    Invalid(#[from] InvalidArtifactPathError),
+    #[error("expected a regular file or directory at {}, refusing to follow links", .0.display())]
+    Unsupported(PathBuf),
+}
+
 pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
     ArtifactFiles(
-        files_under(folder.0.reference(), PathBuf::new())
-            .filter_map(|relative| {
-                let segments = relative
-                    .components()
-                    .map(|component| component.as_os_str().to_str())
-                    .collect::<Option<Vec<&str>>>()?;
-                let path = ArtifactPath::try_from(segments.join("/"))
-                    .map_err(|error| tracing::warn!(%error, "could not list an artifact"))
-                    .ok()?;
-                let file = folder.0.join(relative.reference());
-                let bytes = std::fs::read(file.reference())
-                    .map_err(|error| {
-                        tracing::warn!(%error, path = %file.display(), "could not read an artifact")
-                    })
-                    .ok()?;
-                (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_some()
-            })
+        artifact_files(folder)
+            .filter_map(|entry| entry.inspect_err(|error| tracing::warn!(%error)).ok())
             .collect(),
     )
 }
 
-/// Returns the path relative to `root` of every file at any depth under
-/// `root.join(relative)`. A missing folder has no files. Any other error
-/// reading a folder or one of its entries is logged, and that folder or entry
-/// adds no files.
-fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBuf> + '_> {
+pub(crate) fn try_read_artifact_files(
+    folder: &ArtifactFolder,
+) -> Result<ArtifactFiles, ReadArtifactError> {
+    artifact_files(folder)
+        .collect::<Result<_, _>>()
+        .map(ArtifactFiles)
+}
+
+fn artifact_files(
+    folder: &ArtifactFolder,
+) -> impl Iterator<Item = Result<(ArtifactPath, String), ReadArtifactError>> {
+    files_under(folder.0.reference(), PathBuf::new()).map(|result| {
+        let relative = result?;
+        let segments = relative
+            .components()
+            .map(|component| component.as_os_str().to_str())
+            .collect::<Option<Vec<&str>>>()
+            .ok_or_else(|| ReadArtifactError::NotUtf8(folder.0.join(relative.reference())))?;
+        let path = ArtifactPath::try_from(segments.join("/"))?;
+        let file = folder.0.join(relative);
+        let bytes = std::fs::read(file.reference())
+            .map_err(|source| ReadArtifactError::Read(PathError { path: file, source }))?;
+        (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_ok()
+    })
+}
+
+fn read_error(path: &Path, source: io::Error) -> ReadArtifactError {
+    ReadArtifactError::Read(PathError {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn files_under(
+    root: &Path,
+    relative: PathBuf,
+) -> Box<dyn Iterator<Item = Result<PathBuf, ReadArtifactError>> + '_> {
     let directory = root.join(relative.reference());
+    if relative.as_os_str().is_empty() {
+        match std::fs::symlink_metadata(root) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return std::iter::empty().boxed();
+            }
+            Err(error) => return std::iter::once(read_error(root, error).wrap_err()).boxed(),
+            Ok(metadata) if !metadata.is_dir() => {
+                return std::iter::once(ReadArtifactError::Unsupported(directory).wrap_err())
+                    .boxed();
+            }
+            Ok(_) => {}
+        }
+    }
     let entries = match std::fs::read_dir(directory.reference()) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return std::iter::empty().boxed();
-        }
         Err(error) => {
-            tracing::warn!(%error, path = %directory.display(), "could not read a folder");
-            return std::iter::empty().boxed();
+            return std::iter::once(read_error(directory.reference(), error).wrap_err()).boxed();
         }
     };
     entries
-        .filter_map(move |entry| {
-            entry
-                .map_err(|error| {
-                    tracing::warn!(%error, path = %directory.display(), "could not read a folder entry")
-                })
-                .ok()
-        })
-        .flat_map(move |entry| {
-            let file = relative.join(entry.file_name());
-            if entry.path().is_dir() {
-                files_under(root, file)
-            } else {
-                std::iter::once(file).boxed()
+        .map(move |entry| {
+            let entry = entry.map_err(|error| read_error(directory.reference(), error))?;
+            let kind = entry
+                .file_type()
+                .map_err(|error| read_error(entry.path().reference(), error))?;
+            if !kind.is_dir() && !kind.is_file() {
+                return ReadArtifactError::Unsupported(entry.path()).wrap_err();
             }
+            (relative.join(entry.file_name()), kind).wrap_ok()
+        })
+        .flat_map(move |result| {
+            let (file, children) = match result {
+                Ok((path, kind)) if kind.is_dir() => (None, files_under(root, path).wrap_some()),
+                file => (file.map(|(path, _)| path).wrap_some(), None),
+            };
+            file.into_iter().chain(children.into_iter().flatten())
         })
         .boxed()
 }

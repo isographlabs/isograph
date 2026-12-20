@@ -7,6 +7,7 @@ use isograph_compiler::CompilationProfile;
 use prelude::Postfix;
 
 mod adapter;
+mod batch_compile;
 mod compile;
 mod config_path;
 mod daemon;
@@ -47,6 +48,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
                 freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
             }
         },
+        Some(CliVerb::Compile(id)) => batch_compile::run::<TProfile>(id.reference()),
         Some(CliVerb::Send(args)) => send::run(args.reference()),
         Some(CliVerb::ConfigPath(id)) => config_path::run(id.reference()),
         Some(CliVerb::Lsp(args)) => lsp_stdio::run(args.reference()),
@@ -68,6 +70,9 @@ struct Cli<TProfile: CompilationProfile> {
 enum CliVerb<TProfile: CompilationProfile> {
     #[command(flatten)]
     Lifecycle(freddie_cli::Verb<Isograph<TProfile>>),
+
+    /// Compile the files on disk once and write the generated artifacts.
+    Compile(ConfigFlag),
 
     /// Encode one IsographEvent as an LSP notification to the running daemon.
     #[command(hide = true)]

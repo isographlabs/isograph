@@ -469,6 +469,20 @@ fn log_walk_error(result: Result<PathBuf, ReadFileError>) -> Option<PathBuf> {
     result.inspect_err(|error| warn!(%error, "walk")).ok()
 }
 
+pub(crate) fn scan<'a, TProfile: CompilationProfile>(
+    config_path: &'a Path,
+    config_directory: &'a Path,
+    globs: &'a ProjectGlobs,
+) -> impl Iterator<Item = Result<(PathBuf, String), ReadFileError>> + 'a {
+    source_paths(config_path, config_directory, globs).filter_map(move |result| {
+        result
+            .and_then(|path| {
+                read_source_file::<TProfile>(config_directory, globs, path.reference())
+            })
+            .transpose()
+    })
+}
+
 fn source_paths<'a>(
     config_path: &'a Path,
     config_directory: &'a Path,
@@ -558,7 +572,7 @@ fn post_file<TProfile: CompilationProfile>(
 }
 
 #[derive(Debug, thiserror::Error)]
-enum ReadFileError {
+pub(crate) enum ReadFileError {
     #[error("{} does not exist", .0.display())]
     NotFound(PathBuf),
     #[error("{0}")]
@@ -569,7 +583,7 @@ enum ReadFileError {
 /// exists at the path.
 #[derive(Debug, thiserror::Error)]
 #[error("could not read {}: {error}", .path.display())]
-struct UnreadableFileError {
+pub(crate) struct UnreadableFileError {
     path: PathBuf,
     error: std::io::Error,
 }
