@@ -347,7 +347,9 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         IsographSemanticToken::FieldName(role) => {
             (LspTokenType::Property, declaration_modifiers(role))
         }
-        IsographSemanticToken::ObjectKey => (LspTokenType::Property, &[]),
+        IsographSemanticToken::ObjectKey(role) => {
+            (LspTokenType::Property, declaration_modifiers(role))
+        }
         IsographSemanticToken::DirectiveName | IsographSemanticToken::At => {
             (LspTokenType::Decorator, &[])
         }
@@ -1229,7 +1231,7 @@ mod tests {
             IsographSemanticToken::Keyword,
             IsographSemanticToken::Type(DeclarationOrReference::Reference),
             IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-            IsographSemanticToken::ObjectKey,
+            IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
             IsographSemanticToken::DirectiveName,
             IsographSemanticToken::At,
             IsographSemanticToken::Variable(DeclarationOrReference::Reference),
@@ -1243,6 +1245,7 @@ mod tests {
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
             IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
             IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
+            IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
         ];
         assert_eq!(
             tokens.map(lsp_type_and_modifiers),
@@ -1281,6 +1284,10 @@ mod tests {
                 ),
                 (
                     SemanticTokenType::PARAMETER,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (
+                    SemanticTokenType::PROPERTY,
                     SemanticTokenModifier::DECLARATION.wrap_vec(),
                 ),
             ]

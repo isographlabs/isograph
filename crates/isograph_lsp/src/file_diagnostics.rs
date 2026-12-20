@@ -780,6 +780,18 @@ mod validation_tests {
     }
 
     #[test]
+    fn a_record_struct_declaration_is_unsupported_at_its_payload() {
+        assert_eq!(
+            errors_in("iso(`struct Range { from: Number }`)", &[]),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructRecord),
+                "{ from: Number }".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_struct_named_in_a_field_header_or_an_entrypoint_is_unsupported_at_the_name() {
         let contents = "iso(`field Cursor.x(after: Cursor) to Cursor`) iso(`entrypoint Cursor.x`)";
         let db = db_with(&[

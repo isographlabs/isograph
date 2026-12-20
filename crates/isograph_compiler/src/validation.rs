@@ -64,6 +64,8 @@ pub enum IsoSyntax {
     StructWrapper,
     #[strum(to_string = "a struct or an enum named in a field or an entrypoint")]
     StructOrEnumReference,
+    #[strum(to_string = "a record struct declaration")]
+    StructRecord,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -226,6 +228,7 @@ fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<Validat
     declaration.body.as_ref().map(|body| {
         let syntax = match body.item {
             EntityBody::Wrapper(_) => IsoSyntax::StructWrapper,
+            EntityBody::Record(_) => IsoSyntax::StructRecord,
         };
         unsupported(syntax, body.location)
     })

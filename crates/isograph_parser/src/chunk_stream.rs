@@ -729,7 +729,10 @@ mod tests {
                 "foo",
                 IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
             ),
-            ("id", IsographSemanticToken::ObjectKey),
+            (
+                "id",
+                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+            ),
             (
                 "Foo",
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),

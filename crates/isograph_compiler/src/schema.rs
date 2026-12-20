@@ -285,7 +285,7 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
 fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
     match declaration.body.as_ref().map(|body| body.item.reference()) {
         None => EntityKeyword::Entity,
-        Some(EntityBody::Wrapper(_)) => EntityKeyword::Struct,
+        Some(EntityBody::Wrapper(_) | EntityBody::Record(_)) => EntityKeyword::Struct,
     }
 }
 

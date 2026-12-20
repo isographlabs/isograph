@@ -7,8 +7,8 @@ use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, SelectionPath, Slot, UnparsedChunkItems, VariableDeclarationPath,
-    intern_block_string_value,
+    NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, UnparsedChunkItems,
+    VariableDeclarationPath, intern_block_string_value,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -22,6 +22,12 @@ pub struct ArgumentList(
 pub enum ArgumentListParent<'a> {
     Selection(SelectionPath<'a>),
     IsographFieldDirective(IsographFieldDirectivePath<'a>),
+}
+
+#[derive(Debug)]
+pub enum ValueKeyNameWrapperParent<'a> {
+    ObjectEntry(ObjectEntryPath<'a>),
+    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -50,6 +56,7 @@ pub struct Argument(
 #[resolve_position(parent_type = ObjectEntrySlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ObjectEntry {
     #[resolve_field]
+    #[parent_variant(ObjectEntry)]
     pub name: WithSpan<ValueKeyNameWrapper>,
     #[resolve_field]
     #[parent_variant(ObjectEntry)]
@@ -101,7 +108,7 @@ pub enum Boolean {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = ObjectEntryPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = ValueKeyNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ValueKeyNameWrapper(pub common_lang_types::ValueKeyName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -148,7 +155,7 @@ pub type BooleanValuePath<'a> =
     PositionResolutionPath<&'a BooleanValue, NonConstantValueParent<'a>>;
 
 pub type ValueKeyNameWrapperPath<'a> =
-    PositionResolutionPath<&'a ValueKeyNameWrapper, ObjectEntryPath<'a>>;
+    PositionResolutionPath<&'a ValueKeyNameWrapper, ValueKeyNameWrapperParent<'a>>;
 
 pub type VariableNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariableNameWrapper, VariableNameWrapperParent<'a>>;
@@ -187,7 +194,7 @@ fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSp
         |cursor| {
             require_interned_identifier(
                 cursor,
-                IsographSemanticToken::ObjectKey,
+                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
                 Expectation::ObjectEntry,
             )
         },
@@ -575,13 +582,22 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::ObjectKey, "id"),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "id",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "4"),
-                (IsographSemanticToken::ObjectKey, "nested"),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "nested",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::ObjectKey, "on"),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "on",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Boolean, "true"),
                 (IsographSemanticToken::Brace, "}"),
@@ -786,7 +802,10 @@ mod tests {
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Bracket, "]"),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::ObjectKey, "a"),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "a",
+                ),
                 (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "2"),
                 (IsographSemanticToken::Brace, "}"),

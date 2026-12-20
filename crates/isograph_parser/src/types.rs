@@ -5,8 +5,10 @@ use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, EntityDeclarationPath, EntityNameWrapper, Expectation,
-    IsographResolutionNode, IsographSemanticToken, Slot, UnparsedChunkItems, parse_entity_name,
+    AstError, BracketKind, ChunkedLevel, DeclarationOrReference, EntityDeclarationPath,
+    EntityNameWrapper, Expectation, IsographResolutionNode, IsographSemanticToken, Slot,
+    UnparsedChunkItems, ValueKeyNameWrapper, parse_entity_name, parse_name_colon,
+    require_interned_identifier,
 };
 
 /// `Cursor`: the name of a type.
@@ -37,8 +39,29 @@ pub struct WrappedTypeItem(
     pub WithSpan<TypeAnnotation>,
 );
 
+/// `{ from: Number, to: Number }`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct RecordDeclaration(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<RecordKeyDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+/// `from: Number`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = RecordKeyDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct RecordKeyDeclaration {
+    #[resolve_field]
+    #[parent_variant(RecordKeyDeclaration)]
+    pub key: WithSpan<ValueKeyNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(RecordKeyDeclaration)]
+    pub type_: WithSpan<TypeAnnotation>,
+}
+
 #[derive(Debug)]
 pub enum TypeAnnotationParent<'a> {
+    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
     WrappedTypeItem(WrappedTypeItemPath<'a>),
 }
 
@@ -54,6 +77,14 @@ pub type WrappedTypeItemSlotPath<'a> =
     PositionResolutionPath<&'a Slot<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>>;
 pub type WrappedTypeItemPath<'a> =
     PositionResolutionPath<&'a WrappedTypeItem, WrappedTypeItemSlotPath<'a>>;
+pub type RecordDeclarationPath<'a> =
+    PositionResolutionPath<&'a RecordDeclaration, EntityDeclarationPath<'a>>;
+pub type RecordKeyDeclarationSlotPath<'a> = PositionResolutionPath<
+    &'a Slot<RecordKeyDeclaration, UnparsedChunkItems>,
+    RecordDeclarationPath<'a>,
+>;
+pub type RecordKeyDeclarationPath<'a> =
+    PositionResolutionPath<&'a RecordKeyDeclaration, RecordKeyDeclarationSlotPath<'a>>;
 
 fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
@@ -78,4 +109,36 @@ pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSp
             ))
         },
     )
+}
+
+pub(crate) fn parse_record_declaration(
+    cursor: &mut ItemCursor<'_>,
+    children: &WithSpan<ChunkedLevel>,
+) -> RecordDeclaration {
+    RecordDeclaration(children.item.parse_each_chunk(
+        cursor,
+        Expectation::Separator(BracketKind::Brace),
+        parse_record_key_declaration,
+    ))
+}
+
+fn parse_record_key_declaration(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<RecordKeyDeclaration, WithSpan<AstError>> {
+    let (key, type_) = parse_name_colon(
+        cursor,
+        |cursor| {
+            require_interned_identifier(
+                cursor,
+                IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
+                Expectation::RecordKeyDeclaration,
+            )
+        },
+        parse_type_annotation,
+    )?;
+    RecordKeyDeclaration {
+        key: key.map(ValueKeyNameWrapper),
+        type_,
+    }
+    .wrap_ok()
 }

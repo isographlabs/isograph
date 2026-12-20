@@ -13,7 +13,7 @@ pub enum IsographSemanticToken {
     Keyword,
     Type(DeclarationOrReference),
     FieldName(DeclarationOrReference),
-    ObjectKey,
+    ObjectKey(DeclarationOrReference),
     DirectiveName,
     Variable(DeclarationOrReference),
     Integer,

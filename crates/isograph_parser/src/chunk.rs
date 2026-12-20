@@ -11,7 +11,8 @@ use crate::{
     CloseBracket, Expectation, Found, IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode,
     IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
-    ObjectLiteralPath, OpenBracket, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
+    ObjectLiteralPath, OpenBracket, RecordDeclarationPath, RecordKeyDeclaration,
+    RecordKeyDeclarationSlotPath, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
     VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath, WrappedTypeItem,
     WrappedTypeItemSlotPath, WrappedTypePath,
     chunk_stream::{ChunkStream, ItemCursor},
@@ -179,6 +180,8 @@ pub enum UnparsedChunkItemsParent<'a> {
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
     WrappedType(WrappedTypePath<'a>),
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
+    RecordDeclaration(RecordDeclarationPath<'a>),
+    RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
@@ -197,6 +200,7 @@ pub type UnparsedChunkItemsPath<'a> =
         (<VariableDeclaration, UnparsedChunkItems>, VariableDeclarationListPath<'a>),
         (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),
         (<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>),
+        (<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>),
     ]
 )]
 pub struct Slot<T, E> {

@@ -248,6 +248,14 @@ mod tests {
     }
 
     #[test]
+    fn record_keys_break() {
+        assert_eq!(
+            formatted("struct Range { from: Number }"),
+            "\n  struct Range {\n    from: Number,\n  }\n"
+        );
+    }
+
+    #[test]
     fn to_has_spaces() {
         assert_eq!(
             formatted("field Pet.x to Image { id }"),

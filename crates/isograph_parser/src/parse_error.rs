@@ -46,6 +46,7 @@ pub enum Expectation {
     VariableDeclaration,
     TypeAnnotation,
     StructPayload,
+    RecordKeyDeclaration,
 }
 
 impl fmt::Display for Expectation {
@@ -70,7 +71,10 @@ impl fmt::Display for Expectation {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
             Expectation::TypeAnnotation => write!(f, "a type, like 'String'"),
-            Expectation::StructPayload => write!(f, "a payload, like '(String)'"),
+            Expectation::StructPayload => {
+                write!(f, "a payload, like '(String)' or '{{ name: String }}'")
+            }
+            Expectation::RecordKeyDeclaration => write!(f, "a record key, like 'name: String'"),
         }
     }
 }
@@ -192,7 +196,11 @@ mod tests {
         );
         assert_eq!(
             Expectation::StructPayload.to_string(),
-            "a payload, like '(String)'",
+            "a payload, like '(String)' or '{ name: String }'",
+        );
+        assert_eq!(
+            Expectation::RecordKeyDeclaration.to_string(),
+            "a record key, like 'name: String'",
         );
         assert_eq!(
             Expectation::Separator(BracketKind::Brace).to_string(),

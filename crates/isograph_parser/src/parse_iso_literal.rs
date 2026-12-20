@@ -7,13 +7,14 @@ use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
-    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
+    AstError, BracketError, BracketKind, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
-    TypeAnnotationPath, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList,
-    VariableDeclarationPath, WrappedType, chunk, consume_directives, consume_selection_set,
-    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
-    match_brackets, parse_entity_name, parse_stream, tokenize,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
+    SelectionSet, Slot, TypeAnnotationPath, UnparsedChunkItems, UnparsedChunkItemsParent,
+    VariableDeclarationList, VariableDeclarationPath, WrappedType, chunk, consume_directives,
+    consume_selection_set, consume_variable_declaration_list, consume_wrapped_type,
+    intern_block_string_value, match_brackets, parse_entity_name, parse_record_declaration,
+    parse_stream, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -48,6 +49,8 @@ pub struct EntityDeclaration {
 pub enum EntityBody {
     /// `(String)` after `struct Cursor`
     Wrapper(#[parent_variant(Struct)] WrappedType),
+    /// `{ from: Number, to: Number }` after `struct Range`
+    Record(RecordDeclaration),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -305,9 +308,17 @@ fn parse_entity(
 fn parse_struct_body(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
-    let wrapped =
-        consume_wrapped_type(cursor).ok_or_else(|| cursor.expected(Expectation::StructPayload))?;
-    wrapped.map(EntityBody::Wrapper).wrap_ok()
+    if let Some(wrapped) = consume_wrapped_type(cursor) {
+        return wrapped.map(EntityBody::Wrapper).wrap_ok();
+    }
+    cursor
+        .require_group(
+            BracketKind::Brace,
+            IsographSemanticToken::Brace,
+            parse_record_declaration,
+        )
+        .map(|record| record.map(EntityBody::Record))
+        .map_err(|()| cursor.expected(Expectation::StructPayload))
 }
 
 fn parse_entrypoint(

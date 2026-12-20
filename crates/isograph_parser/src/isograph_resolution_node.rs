@@ -5,7 +5,8 @@ use crate::{
     IntegerValuePath, IsoLiteralParsePath, IsographDirectiveNameWrapperPath,
     IsographFieldDirectiveListPath, IsographFieldDirectivePath, ListLiteralPath,
     ListLiteralValuePath, ListLiteralValueSlotPath, NonBracketTokenPath, ObjectEntryPath,
-    ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, SelectableDeclarationPath,
+    ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, RecordDeclarationPath,
+    RecordKeyDeclarationPath, RecordKeyDeclarationSlotPath, SelectableDeclarationPath,
     SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
     SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, UnparsedChunkItemsPath,
     ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
@@ -72,4 +73,8 @@ pub enum IsographResolutionNode<'a> {
     #[from]
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
     WrappedTypeItem(WrappedTypeItemPath<'a>),
+    RecordDeclaration(RecordDeclarationPath<'a>),
+    #[from]
+    RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
+    RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
 }
