@@ -180,7 +180,7 @@ pub enum NamedTypeHead {
     Entity(EntityHead),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityHead {
     pub name: EntityName,
     /// The number of type parameters that its declaration writes.
@@ -202,7 +202,7 @@ pub struct ArgumentCountMismatch {
 pub fn counted(count: usize, noun: &str) -> String;
 ```
 
-`IsoType::apply` is the only constructor of an `IsoType`, so the arity of every name in a type was checked against the head that resolved it. Which head a name refers to is decided in the compiler, which reads the declarations, and `resolve_type` is the only caller of `IsoType::apply` outside `iso_types` and its tests. The fields of `IsoType` and `EntityType` are `pub(crate)`, and the compiler and the TypeScript crate read them through `kind`, `name` and `arguments`. Two types are equal when they are the same built-in, the same entity with pairwise equal type arguments, or the same type parameter. Equality is the only relation between types: there is no subtyping, no promotion and no variance. `counted(1, "type argument")` is `1 type argument`, and `counted(2, "type argument")` is `2 type arguments`, so `Array` reports "`Array` takes 1 type argument, and this type writes 0."
+`IsoType::apply` is the only constructor of an `IsoType` outside `iso_types`, so the arity of every name in a type was checked against the head that resolved it. Which head a name refers to is decided in the compiler, which reads the declarations, and `resolve_type` is the only caller of `IsoType::apply` outside `iso_types` and its tests. The fields of `IsoType` and `EntityType` are `pub(crate)`, and the compiler and the TypeScript crate read them through `kind`, `name` and `arguments`. Two types are equal when they are the same built-in, the same entity with pairwise equal type arguments, or the same type parameter. Equality is the only relation between types: there is no subtyping, no promotion and no variance. `counted(1, "type argument")` is `1 type argument`, and `counted(2, "type argument")` is `2 type arguments`, so `Array` reports "`Array` takes 1 type argument, and this type writes 0."
 
 The names:
 
@@ -1814,7 +1814,7 @@ impl EntityType {
 }
 ```
 
-`TypeHead`, `NamedTypeHead` and `EntityHead` are new, and `IsoType::apply` replaces the private `Head`, `Applied`, `AppliedEntity`, `apply`, `head` and `primitive` of `declarations.rs`. `IsoType::parameter` is `IsoType::apply(TypeHead::Parameter(name), Vec::new())`.
+`TypeHead`, `NamedTypeHead` and `EntityHead` are new, and `IsoType::apply` replaces the private `Head`, `Applied`, `AppliedEntity`, `apply`, `head` and `primitive` of `declarations.rs`. Inside `iso_types`, a type parameter with no arguments is built directly as `IsoType(TypeKind::Parameter(name))`, because it has no arity to check. `type_arguments_text` writes `<A, B>`, or nothing for no arguments: `fn type_arguments_text<'a>(arguments: impl IntoIterator<Item = &'a IsoType>) -> String`. It is private to `iso_types` until the compiler PR that prints `WrittenValueType` makes it `pub`; it no longer takes a generic `T: Display` as #1205's `written.rs` did.
 
 `iso_types`, values, which PRs 5 and 24 replace:
 
