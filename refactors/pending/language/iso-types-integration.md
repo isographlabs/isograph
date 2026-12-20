@@ -1585,11 +1585,11 @@ A parser PR makes the compiler see a node that its integration PR checks. Until 
 // new in crates/isograph_compiler/src/validation.rs, in PR 9
 pub enum ValidationError {
     // the variants of today, then:
-    #[error("Isograph does not check {0} yet.")]
+    #[error("Isograph does not support {0} yet.")]
     UnsupportedIsoSyntax(IsoSyntax),
 }
 
-/// The iso syntax that the parser reads and the compiler does not check yet.
+/// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
     #[strum(to_string = "a struct declaration")]
