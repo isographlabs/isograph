@@ -7,11 +7,14 @@ use std::path::{Path, PathBuf};
 use crate::Postfix;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
-use syn::{Expr, ImplItemFn, ItemFn, Macro, Pat, TraitItemFn};
+use syn::{Expr, ImplItemFn, ItemConst, ItemFn, ItemStatic, Macro, Pat, TraitItemFn};
 
 enum CtorCheck {
     Lint,
     InWrapImpl,
+    /// A `const` or `static` initializer, which cannot call the postfix
+    /// wrappers, because they are not `const fn`.
+    InConstItem,
 }
 
 const RUST_ROOTS: &[&str] = &[
@@ -58,6 +61,21 @@ fn pending_docs_use_postfix_constructors() {
         hits.is_empty(),
         "use postfix wrappers, not Ok/Err/Some, Box::new, vec![x], or .into():\n{}",
         hits.join("\n")
+    );
+}
+
+#[test]
+fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
+    let mut hits = Vec::new();
+    lint_rust_snippet(
+        "snippet.rs",
+        1,
+        "const A: Option<u8> = Some(1);\nfn a() -> Option<u8> {\n    Some(1)\n}\n",
+        &mut hits,
+    );
+    assert_eq!(
+        hits,
+        "snippet.rs:3: Some( constructor".to_string().wrap_vec()
     );
 }
 
@@ -307,6 +325,18 @@ impl<'ast> Visit<'ast> for Collector<'_> {
         self.ctor_check = was;
     }
 
+    fn visit_item_const(&mut self, node: &'ast ItemConst) {
+        let was = std::mem::replace(&mut self.ctor_check, CtorCheck::InConstItem);
+        syn::visit::visit_item_const(self, node);
+        self.ctor_check = was;
+    }
+
+    fn visit_item_static(&mut self, node: &'ast ItemStatic) {
+        let was = std::mem::replace(&mut self.ctor_check, CtorCheck::InConstItem);
+        syn::visit::visit_item_static(self, node);
+        self.ctor_check = was;
+    }
+
     fn visit_expr(&mut self, expr: &'ast Expr) {
         if let CtorCheck::Lint = self.ctor_check {
             match expr {
@@ -330,7 +360,7 @@ impl<'ast> Visit<'ast> for Collector<'_> {
     fn visit_pat(&mut self, _pat: &'ast Pat) {}
 
     fn visit_macro(&mut self, mac: &'ast Macro) {
-        if let CtorCheck::InWrapImpl = self.ctor_check {
+        if let CtorCheck::InWrapImpl | CtorCheck::InConstItem = self.ctor_check {
             return;
         }
         let name = mac
