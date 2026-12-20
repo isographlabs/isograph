@@ -3451,7 +3451,6 @@ dependencies = [
 name = "swc_isograph_plugin"
 version = "0.6.0"
 dependencies = [
- "anyhow",
  "isograph_config",
  "once_cell",
  "pathdiff",

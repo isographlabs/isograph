@@ -1,4 +1,3 @@
-use anyhow::{Result, bail};
 use isograph_config::{ConfigFileJavascriptModule, ISOGRAPH_FOLDER, IsographProjectConfig};
 use once_cell::sync::Lazy;
 use prelude::Postfix;
@@ -11,7 +10,7 @@ use std::{
 use swc_atoms::Atom;
 use swc_core::{
     common::{
-        DUMMY_SP, Mark, Span, SyntaxContext, errors::HANDLER,
+        DUMMY_SP, Span, SyntaxContext, errors::HANDLER,
         plugin::metadata::TransformPluginMetadataContextKind,
     },
     ecma::{
@@ -67,7 +66,7 @@ fn isograph_plugin_transform(
         &config,
         path,
         root_dir.as_path(),
-        Some(metadata.unresolved_mark),
+        SyntaxContext::empty().apply_mark(metadata.unresolved_mark),
     );
 
     program.apply(isograph)
@@ -77,12 +76,12 @@ pub fn compile_iso_literal_visitor<'a>(
     config: &'a IsographProjectConfig,
     filepath: &'a Path,
     root_dir: &'a Path,
-    unresolved_mark: Option<Mark>,
+    unresolved_ctxt: SyntaxContext,
 ) -> impl Pass + 'a {
     fold_pass(IsoLiteralCompilerVisitor {
         config,
         filepath,
-        unresolved_mark,
+        unresolved_ctxt,
         imports: vec![],
         root_dir,
     })
@@ -106,20 +105,17 @@ enum IsographTransformError {
     SubstitutionsNotAllowedInIsoFragments,
 }
 
-fn show_error(span: Span, err: &IsographTransformError) -> Result<(), anyhow::Error> {
-    let msg = IsographTransformError::to_string(err);
-
+fn show_error(span: Span, err: &IsographTransformError) {
     HANDLER.with(|handler| {
-        handler.struct_span_err(span, &msg).emit();
+        handler.struct_span_err(span, &err.to_string()).emit();
     });
-    bail!(msg)
 }
 
 #[derive(Debug, Clone)]
 struct IsographImport {
     path: Atom,
     item: Atom,
-    unresolved_mark: Option<Mark>,
+    unresolved_ctxt: SyntaxContext,
 }
 
 impl IsographImport {
@@ -129,10 +125,7 @@ impl IsographImport {
             specifiers: vec![ImportSpecifier::Default(ImportDefaultSpecifier {
                 span: Default::default(),
                 local: Ident {
-                    ctxt: self
-                        .unresolved_mark
-                        .map(|m| SyntaxContext::empty().apply_mark(m))
-                        .unwrap_or_default(),
+                    ctxt: self.unresolved_ctxt,
                     span: DUMMY_SP,
                     sym: self.item.clone(),
                     optional: false,
@@ -161,26 +154,22 @@ impl fmt::Display for ArtifactType {
     }
 }
 
-impl From<&str> for ArtifactType {
-    fn from(s: &str) -> Self {
-        match s {
-            "entrypoint" => Self::Entrypoint,
-            "field" | "pointer" => Self::Field,
-            _ => {
-                panic!("Regex will not produce this case. This is indicative of a bug in Isograph.")
-            }
+impl ArtifactType {
+    fn from_keyword(keyword: &str) -> Option<ArtifactType> {
+        match keyword {
+            "entrypoint" => Some(ArtifactType::Entrypoint),
+            "field" | "pointer" => Some(ArtifactType::Field),
+            _ => None,
         }
     }
 }
 
-fn build_ident_expr_for_hoisted_import(ident_name: &str, unresolved_mark: Option<Mark>) -> Expr {
+fn build_ident_expr_for_hoisted_import(ident_name: &str, unresolved_ctxt: SyntaxContext) -> Expr {
     Expr::Ident(Ident {
         span: DUMMY_SP,
         sym: ident_name.into(),
         optional: false,
-        ctxt: unresolved_mark
-            .map(|m| SyntaxContext::empty().apply_mark(m))
-            .unwrap_or_default(),
+        ctxt: unresolved_ctxt,
     })
 }
 
@@ -192,17 +181,12 @@ struct ValidIsographTemplateLiteral {
 }
 
 impl ValidIsographTemplateLiteral {
-    fn build_require_expr_from_path(path: &str, mark: Option<Mark>) -> Expr {
+    fn build_require_expr_from_path(path: &str, unresolved_ctxt: SyntaxContext) -> Expr {
         Expr::Member(MemberExpr {
             span: DUMMY_SP,
             obj: Box::new(Expr::Call(CallExpr {
                 span: DUMMY_SP,
-                callee: quote_ident!(
-                    mark.map(|m| SyntaxContext::empty().apply_mark(m))
-                        .unwrap_or_default(),
-                    "require"
-                )
-                .as_callee(),
+                callee: quote_ident!(unresolved_ctxt, "require").as_callee(),
                 args: vec![
                     Lit::Str(Str {
                         span: Default::default(),
@@ -226,7 +210,7 @@ impl ValidIsographTemplateLiteral {
         real_filepath: &Path,
         config: &IsographProjectConfig,
         root_dir: &Path,
-    ) -> Result<PathBuf, IsographTransformError> {
+    ) -> PathBuf {
         let folder = PathBuf::from(real_filepath.parent().unwrap());
         let cwd = PathBuf::from(root_dir);
 
@@ -264,7 +248,7 @@ impl ValidIsographTemplateLiteral {
             file_to_artifact = PathBuf::from(format!("./{}", file_to_artifact.display()));
         }
 
-        Ok(file_to_artifact)
+        file_to_artifact
     }
 }
 
@@ -274,7 +258,7 @@ struct IsoLiteralCompilerVisitor<'a> {
     config: &'a IsographProjectConfig,
     filepath: &'a Path,
     imports: Vec<IsographImport>,
-    unresolved_mark: Option<Mark>,
+    unresolved_ctxt: SyntaxContext,
 }
 
 #[swc_trace]
@@ -293,13 +277,14 @@ impl IsoLiteralCompilerVisitor<'_> {
             return OPERATION_REGEX
                 .captures_iter(first.raw.trim())
                 .next()
-                .map(|capture_group| {
+                .and_then(|capture_group| {
                     debug!("capture_group {:?}", capture_group);
-                    ValidIsographTemplateLiteral {
-                        artifact_type: ArtifactType::from(&capture_group[1]),
+                    let artifact_type = ArtifactType::from_keyword(&capture_group[1])?;
+                    Some(ValidIsographTemplateLiteral {
+                        artifact_type,
                         field_type: capture_group[2].to_string(),
                         field_name: capture_group[3].to_string(),
-                    }
+                    })
                 })
                 .ok_or(IsographTransformError::InvalidIsoKeyword);
         }
@@ -310,15 +295,14 @@ impl IsoLiteralCompilerVisitor<'_> {
         &mut self,
         iso_template_literal: ValidIsographTemplateLiteral,
     ) -> Expr {
-        let file_to_artifact = iso_template_literal
-            .path_for_artifact(self.filepath, self.config, self.root_dir)
-            .expect("Failed to get path for artifact.");
+        let file_to_artifact =
+            iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir);
 
         match self.config.options.module {
             ConfigFileJavascriptModule::CommonJs => {
                 ValidIsographTemplateLiteral::build_require_expr_from_path(
                     &file_to_artifact.display().to_string(),
-                    self.unresolved_mark,
+                    self.unresolved_ctxt,
                 )
             }
             ConfigFileJavascriptModule::EsModule => {
@@ -332,10 +316,10 @@ impl IsoLiteralCompilerVisitor<'_> {
                 self.imports.push(IsographImport {
                     path: file_to_artifact.display().to_string().into(),
                     item: ident_name.clone().into(),
-                    unresolved_mark: self.unresolved_mark,
+                    unresolved_ctxt: self.unresolved_ctxt,
                 });
 
-                build_ident_expr_for_hoisted_import(&ident_name, self.unresolved_mark)
+                build_ident_expr_for_hoisted_import(&ident_name, self.unresolved_ctxt)
             }
         }
     }
@@ -377,59 +361,68 @@ impl IsoLiteralCompilerVisitor<'_> {
     }
 }
 
+/// An `iso` invocation as it appears in the tree: `iso(iso_args)` bare, or
+/// `iso(iso_args)(fn_args)` immediately called.
+struct IsoCall<'a> {
+    iso_args: &'a [ExprOrSpread],
+    fn_args: Option<&'a [ExprOrSpread]>,
+    /// The span of the `iso(...)` call itself, where errors are reported.
+    span: Span,
+}
+
+fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
+    let Expr::Call(CallExpr {
+        callee: Callee::Expr(callee),
+        args,
+        span,
+        ..
+    }) = expr
+    else {
+        return None;
+    };
+    match &**callee {
+        Expr::Ident(ident) if ident.sym == "iso" => Some(IsoCall {
+            iso_args: args,
+            fn_args: None,
+            span: *span,
+        }),
+        Expr::Call(CallExpr {
+            callee: Callee::Expr(inner_callee),
+            args: iso_args,
+            span: iso_span,
+            ..
+        }) => match &**inner_callee {
+            Expr::Ident(ident) if ident.sym == "iso" => Some(IsoCall {
+                iso_args,
+                fn_args: Some(args),
+                span: *iso_span,
+            }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl Fold for IsoLiteralCompilerVisitor<'_> {
     noop_fold_type!();
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
-        if let Expr::Call(CallExpr {
-            callee: Callee::Expr(callee),
-            args,
+        if let Some(IsoCall {
+            iso_args,
+            fn_args,
             span,
-            ..
-        }) = &expr
+        }) = iso_call(&expr)
         {
-            match &**callee {
-                Expr::Ident(ident) => {
-                    if ident.sym == "iso" {
-                        match self.compile_iso_call_statement(args, None) {
-                            Ok(build_expr) => {
-                                // might have `iso` functions inside the build expr
-                                let build_expr = build_expr.fold_children_with(self);
-                                return build_expr;
-                            }
-                            Err(err) => {
-                                let _ = show_error(*span, &err);
-                                // On error, we keep the same expression and fail showing the error
-                                return expr;
-                            }
-                        }
-                    }
+            return match self.compile_iso_call_statement(iso_args, fn_args) {
+                Ok(build_expr) => {
+                    // might have `iso` functions inside the build expr
+                    build_expr.fold_children_with(self)
                 }
-                Expr::Call(CallExpr {
-                    callee: Callee::Expr(child_callee),
-                    args: child_args,
-                    span: child_span,
-                    ..
-                }) => {
-                    if let Expr::Ident(ident) = &**child_callee
-                        && ident.sym == "iso"
-                    {
-                        match self.compile_iso_call_statement(child_args, Some(args)) {
-                            Ok(build_expr) => {
-                                // might have `iso` functions inside the build expr
-                                let build_expr = build_expr.fold_children_with(self);
-                                return build_expr;
-                            }
-                            Err(err) => {
-                                let _ = show_error(*child_span, &err);
-                                // On error, we keep the same expression and fail showing the error
-                                return expr;
-                            }
-                        }
-                    }
+                Err(err) => {
+                    show_error(span, &err);
+                    expr
                 }
-                _ => {}
-            }
+            };
         }
 
         expr.fold_children_with(self)
