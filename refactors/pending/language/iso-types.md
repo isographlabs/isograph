@@ -1852,7 +1852,7 @@ pub(crate) fn iso_type_alias(
 /// when the alias has type parameters, with the export imported from the
 /// entity's literal.
 pub(crate) fn iso_type_alias_item(
-    alias: &IsoTypeAlias,
+    alias: IsoTypeAlias,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptItem, IdentifierError>;
 
@@ -1896,7 +1896,7 @@ pub(crate) enum RuntimeTypeName {
 }
 ```
 
-`IsoTypeAliasBody` holds the one shape that each body has, so a brand is never nested, never alone and never missing on a struct: `iso_type_alias_item` writes the brand from `alias.name` and `alias.type_parameters`, the only values a brand holds, and the export type of an `Opaque` body with `entity_alias` (`crates/typescript_artifacts/src/names.rs:91`), the function that names the import of every entity export. `wrapper_form` is `BrandedPrimitive` when `payload` is an entity whose `typescript_form` is `Primitive`, and `iso_type_alias` converts the payload with `typescript_type`, which gives the keyword, so the variant holds no keyword. `typescript_type` calls `alias` for each entity of the form `Alias`: `ModuleImports::iso_type` passes a closure that records `ImportedName::IsoTypeAlias`, and `iso_type_alias` passes one that returns the name, because `types.ts` declares every alias that it names.
+`iso_type_alias_item` consumes the alias so it can move the body into the output without cloning the TypeScript type tree. `IsoTypeAliasBody` holds the one shape that each body has, so a brand is never nested, never alone and never missing on a struct: `iso_type_alias_item` writes the brand from `alias.name` and `alias.type_parameters`, the only values a brand holds, and the export type of an `Opaque` body with `entity_alias` (`crates/typescript_artifacts/src/names.rs:91`), the function that names the import of every entity export. `wrapper_form` is `BrandedPrimitive` when `payload` is an entity whose `typescript_form` is `Primitive`, and `iso_type_alias` converts the payload with `typescript_type`, which gives the keyword, so the variant holds no keyword. `typescript_type` calls `alias` for each entity of the form `Alias`: `ModuleImports::iso_type` passes a closure that records `ImportedName::IsoTypeAlias`, and `iso_type_alias` passes one that returns the name, because `types.ts` declares every alias that it names.
 
 A plan's literal data is `ArgumentValue` ("Values"), which `argument_value_expression` prints as the plan's data kinds, and `push_argument_value_text` prints as the text of a record plan's hash (`crates/typescript_artifacts/src/execution_plan.rs:203-268`, `crates/typescript_artifacts/src/names.rs:181-212`). These are the two printers of a value that i2 has, and each gains one arm per new variant:
 
