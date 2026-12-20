@@ -19,6 +19,7 @@ use tracing::{info, warn};
 use crate::{
     batch_compile::{compile, print_result},
     compiler_state::CompilerState,
+    read_files::is_javascript_source_file,
     source_files::update_sources,
     with_duration::WithDuration,
 };
@@ -225,6 +226,11 @@ fn categorize_changed_file_and_filter_changes_in_artifact_directory(
     if !path.starts_with(&config.artifact_directory.absolute_path) {
         if path.starts_with(&config.project_root) {
             if path.is_file() {
+                // Ignore files that cannot contain iso literals (for example vim's
+                // `.Foo.tsx.swp`), instead of failing to read them as UTF-8.
+                if !is_javascript_source_file(path) {
+                    return None;
+                }
                 return ChangedFileKind::JavaScriptSourceFile.wrap_some();
             } else {
                 return ChangedFileKind::JavaScriptSourceFolder.wrap_some();
@@ -311,3 +317,67 @@ pub enum ChangedFileKind {
 }
 
 pub type SourceFileEvent = (SourceEventKind, ChangedFileKind);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use intern::string_key::Intern;
+    use std::fs;
+
+    /// A project with `src/Component.tsx`, `src/.Component.tsx.swp` and `src/folder`.
+    fn project(name: &str) -> (PathBuf, CompilerConfig) {
+        let dir =
+            std::env::temp_dir().join(format!("isograph_watch_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src/folder")).unwrap();
+        fs::write(dir.join("schema.graphql"), "type Query { a: String }").unwrap();
+        fs::write(
+            dir.join("isograph.config.json"),
+            r#"{ "project_root": "src", "schema": "schema.graphql" }"#,
+        )
+        .unwrap();
+        fs::write(dir.join("src/Component.tsx"), "").unwrap();
+        fs::write(dir.join("src/.Component.tsx.swp"), [0xff, 0xfe, 0x00]).unwrap();
+
+        let dir = dir.canonicalize().unwrap();
+        let cwd: CurrentWorkingDirectory = dir.to_str().unwrap().intern().into();
+        let config = create_config(&dir.join("isograph.config.json"), cwd);
+        (dir, config)
+    }
+
+    #[test]
+    fn source_files_and_folders_in_the_project_are_categorized() {
+        let (dir, config) = project("categorize");
+
+        let kind = |path: PathBuf| {
+            categorize_changed_file_and_filter_changes_in_artifact_directory(&config, &path)
+        };
+
+        assert!(matches!(
+            kind(dir.join("src/Component.tsx")),
+            Some(ChangedFileKind::JavaScriptSourceFile)
+        ));
+        assert!(matches!(
+            kind(dir.join("src/folder")),
+            Some(ChangedFileKind::JavaScriptSourceFolder)
+        ));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn files_that_are_not_source_files_are_ignored() {
+        let (dir, config) = project("ignored");
+
+        // an editor swap file is not valid UTF-8 and cannot contain iso literals
+        assert!(
+            categorize_changed_file_and_filter_changes_in_artifact_directory(
+                &config,
+                &dir.join("src/.Component.tsx.swp")
+            )
+            .is_none()
+        );
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}
