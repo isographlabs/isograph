@@ -7,6 +7,7 @@ mod field_declaration;
 mod file_span;
 mod host_language;
 mod iso_literals;
+mod number;
 mod plan_error;
 mod references;
 mod schema;
