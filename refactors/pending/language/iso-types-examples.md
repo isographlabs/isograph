@@ -93,12 +93,12 @@ struct B(Number)                              // compiles: the error of A leaves
 struct C(A)                                   // error: the declaration of A has an error
 struct D(Option<C>)                           // error at the type argument: the declaration of C has an error
 
-// A is a name whose declaration did not convert, and each line is its own source
+// A is declared by a literal whose body has a parse error, and each line is its own source
 struct B(A)                                   // error: the declaration of A has an error
 struct B(A<Missing>)                          // error: the declaration of A has an error, and no type is named Missing
 struct A(Number)                              // error: A is declared twice
 
-// Option and String are names whose declarations did not convert
+// Option and String are declared by literals whose bodies have a parse error
 struct A(Option<Number>)                      // compiles: a built-in type is not an invalid name
 struct B(String)                              // compiles
 ```
@@ -395,7 +395,7 @@ field Root.Selects {
 
 field Root.Uses {
   broken                                                  // error: a field named broken has an error in its declaration
-  unconverted                                             // error, where a field declaration of unconverted did not convert: a field named unconverted has an error in its declaration
+  unconverted                                             // error, where a field declaration of unconverted has a parse error: a field named unconverted has an error in its declaration
 }
 ```
 
