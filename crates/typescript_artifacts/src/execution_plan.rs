@@ -226,7 +226,7 @@ fn argument_value_expression(
         ArgumentValue::Integer(integer) => tagged(
             "Literal",
             "value",
-            Expression::Integer(integer.dereference()),
+            Expression::NumberLiteral(integer.dereference()),
         ),
         ArgumentValue::Boolean(Boolean::True) => tagged(
             "Literal",

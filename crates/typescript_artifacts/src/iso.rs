@@ -269,7 +269,7 @@ fn argument_type(
     match value {
         ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
-        ArgumentValue::Integer(integer) => TypeScriptType::IntegerLiteral(integer.dereference()),
+        ArgumentValue::Integer(integer) => TypeScriptType::NumberLiteral(integer.dereference()),
         ArgumentValue::Boolean(Boolean::True) => {
             TypeScriptType::BooleanLiteral(BooleanLiteral::True)
         }

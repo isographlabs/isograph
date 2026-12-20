@@ -203,7 +203,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             lit: TsLit::Str(string(text.as_str())),
         }),
-        TypeScriptType::IntegerLiteral(value) => TsType::TsLitType(TsLitType {
+        TypeScriptType::NumberLiteral(value) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
             lit: TsLit::Number(number_text(value.lookup())),
         }),
@@ -476,7 +476,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
         Expression::Identifier(name) => Expr::Ident(ident(name)),
         Expression::String(value) => Expr::Lit(Lit::Str(string(value.as_str()))),
         Expression::Number(value) => Expr::Lit(Lit::Num(number(*value))),
-        Expression::Integer(text) => {
+        Expression::NumberLiteral(text) => {
             let text = text.lookup();
             return match text.strip_prefix('-') {
                 Some(magnitude) => Expr::Unary(UnaryExpr {
