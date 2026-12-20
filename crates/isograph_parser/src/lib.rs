@@ -13,10 +13,13 @@ mod semantic_token;
 mod string_value;
 mod token_kind;
 mod tokenize;
+mod types;
 mod variables;
 
 #[cfg(test)]
 mod assert_semantic_tokens;
+#[cfg(test)]
+mod iso_syntax_tests;
 #[cfg(test)]
 mod parsed_items;
 
@@ -47,8 +50,8 @@ pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBrac
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
 pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError};
 pub use parse_iso_literal::{
-    Description, DescriptionPath, EntityDeclaration, EntityDeclarationPath, EntityNameWrapper,
-    EntityNameWrapperParent, EntityNameWrapperPath, EntrypointDeclaration,
+    Description, DescriptionPath, EntityBody, EntityDeclaration, EntityDeclarationPath,
+    EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath, EntrypointDeclaration,
     EntrypointDeclarationPath, IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath,
     ParsedIsoLiteral, SelectableDeclaration, SelectableDeclarationPath, SelectableNameWrapper,
     SelectableNameWrapperParent, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
@@ -60,6 +63,10 @@ pub use selections::{
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{DeclarationOrReference, IsographSemanticToken};
+pub use types::{
+    TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, WrappedType, WrappedTypeItem,
+    WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypeParent, WrappedTypePath,
+};
 pub use variables::{
     VariableDeclaration, VariableDeclarationList, VariableDeclarationListPath,
     VariableDeclarationPath, VariableDeclarationSlotPath,
@@ -77,4 +84,5 @@ pub(crate) use selections::consume_selection_set;
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::tokenize;
-pub(crate) use variables::{consume_variable_declaration_list, parse_type_annotation};
+pub(crate) use types::consume_wrapped_type;
+pub(crate) use variables::{consume_variable_declaration_list, parse_entity_name};

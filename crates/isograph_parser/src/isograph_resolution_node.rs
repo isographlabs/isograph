@@ -7,9 +7,10 @@ use crate::{
     ListLiteralValuePath, ListLiteralValueSlotPath, NonBracketTokenPath, ObjectEntryPath,
     ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, SelectableDeclarationPath,
     SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
-    SelectionSlotPath, StringLiteralValueWrapperPath, UnparsedChunkItemsPath,
+    SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, UnparsedChunkItemsPath,
     ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath, VariableNameWrapperPath,
+    VariableDeclarationSlotPath, VariableNameWrapperPath, WrappedTypeItemPath,
+    WrappedTypeItemSlotPath, WrappedTypePath,
 };
 
 /// The node that a position resolves to. A position inside an unparsed region
@@ -66,4 +67,9 @@ pub enum IsographResolutionNode<'a> {
     ListLiteralValue(ListLiteralValuePath<'a>),
     #[from]
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    TypeAnnotation(TypeAnnotationPath<'a>),
+    WrappedType(WrappedTypePath<'a>),
+    #[from]
+    WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
+    WrappedTypeItem(WrappedTypeItemPath<'a>),
 }

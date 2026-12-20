@@ -115,7 +115,11 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::ListLiteral(_)
         | IsographResolutionNode::ListLiteralValue(_)
-        | IsographResolutionNode::ListLiteralValueSlot(_) => None,
+        | IsographResolutionNode::ListLiteralValueSlot(_)
+        | IsographResolutionNode::TypeAnnotation(_)
+        | IsographResolutionNode::WrappedType(_)
+        | IsographResolutionNode::WrappedTypeItemSlot(_)
+        | IsographResolutionNode::WrappedTypeItem(_) => None,
     }
 }
 

@@ -135,7 +135,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                     AssociatedJsFunction::Present => None,
                 },
             ),
-            Ok(IsoLiteralItem::Entity(entity)) => (
+            Ok(IsoLiteralItem::Entity(entity)) if entity.body.is_none() => (
                 unless_exported(
                     TypeScriptHostError::MissingEntityExport {
                         suggested_name: entity.name.item,
@@ -144,7 +144,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 ),
                 None,
             ),
-            Ok(IsoLiteralItem::Entrypoint(_)) => (None, None),
+            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_)) => (None, None),
             Err(_) => (None, None),
         };
         let field_declaration = match parsed.item.as_ref().map(item_of) {
@@ -778,6 +778,12 @@ iso(`entrypoint Query.HomeRoute`)";
     fn exported_entity_is_valid() {
         let (_db, _path, extraction, parsed) =
             one_literal("export const Whatever = iso(`entity User`)<{ readonly id: string }>()");
+        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
+    }
+
+    #[test]
+    fn a_struct_without_an_export_is_valid() {
+        let (_db, _path, extraction, parsed) = one_literal("iso(`struct Cursor(String)`);");
         assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
     }
 

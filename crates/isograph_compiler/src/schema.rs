@@ -4,7 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName,
 };
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
+use isograph_parser::{EntityBody, EntityDeclaration, IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -257,6 +257,36 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     Definitions::of(contexts)
         .map(|definitions| definitions.first)
         .ok_or_else(|| unknown_entity_diagnostic(entity_name))
+}
+
+/// The keyword of a declaration of an entity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntityKeyword {
+    Entity,
+    Struct,
+}
+
+/// The keyword of the first declaration of `entity_name`, or `None` when no
+/// literal declares it.
+#[memo]
+pub fn entity_keyword<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> Option<EntityKeyword> {
+    source_iso_literal_items(db, client).find_map(|source_item| match source_item.item {
+        IsoLiteralItem::Entity(declaration) => (declaration.name.item.0 == entity_name)
+            .to_option()
+            .map(|()| keyword_of(declaration)),
+        IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
+    })
+}
+
+fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
+    match declaration.body.as_ref().map(|body| body.item.reference()) {
+        None => EntityKeyword::Entity,
+        Some(EntityBody::Wrapper(_)) => EntityKeyword::Struct,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

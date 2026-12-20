@@ -106,7 +106,11 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::ListLiteral(_)
         | IsographResolutionNode::ListLiteralValue(_)
-        | IsographResolutionNode::ListLiteralValueSlot(_) => return None,
+        | IsographResolutionNode::ListLiteralValueSlot(_)
+        | IsographResolutionNode::TypeAnnotation(_)
+        | IsographResolutionNode::WrappedType(_)
+        | IsographResolutionNode::WrappedTypeItemSlot(_)
+        | IsographResolutionNode::WrappedTypeItem(_) => return None,
     };
     let entity = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
     let selected = items_that_parsed(selection_set_path.inner.0.reference())

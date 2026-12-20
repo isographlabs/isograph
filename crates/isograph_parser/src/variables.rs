@@ -67,7 +67,7 @@ fn parse_variable_declaration(
                 Expectation::VariableDeclaration,
             )
         },
-        parse_type_annotation,
+        parse_entity_name,
     )?;
     VariableDeclaration {
         name: name.map(VariableNameWrapper),
@@ -76,7 +76,7 @@ fn parse_variable_declaration(
     .wrap_ok()
 }
 
-pub(crate) fn parse_type_annotation(
+pub(crate) fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
     require_interned_identifier(

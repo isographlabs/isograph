@@ -15,6 +15,7 @@ pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 span = { path = "../span" }
+strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 

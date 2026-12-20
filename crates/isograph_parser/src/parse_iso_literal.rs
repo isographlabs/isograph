@@ -10,9 +10,10 @@ use crate::{
     AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, SelectionSet, Slot,
-    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
-    chunk, consume_directives, consume_selection_set, consume_variable_declaration_list,
-    intern_block_string_value, match_brackets, parse_stream, parse_type_annotation, tokenize,
+    TypeAnnotationPath, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList,
+    VariableDeclarationPath, WrappedType, chunk, consume_directives, consume_selection_set,
+    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
+    match_brackets, parse_entity_name, parse_stream, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -33,9 +34,20 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub name: WithSpan<EntityNameWrapper>,
+    /// `None` for `entity`, which has no payload.
+    #[resolve_field]
+    pub body: Option<WithSpan<EntityBody>>,
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+}
+
+/// The payload of a `struct`.
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum EntityBody {
+    /// `(String)` after `struct Cursor`
+    Wrapper(#[parent_variant(Struct)] WrappedType),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -97,6 +109,7 @@ pub enum EntityNameWrapperParent<'a> {
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
+    TypeAnnotation(TypeAnnotationPath<'a>),
 }
 
 #[derive(Debug)]
@@ -224,7 +237,11 @@ fn parse_iso_literal_item(
         )
         .map_err(|()| cursor.expected(DECLARATION_KEYWORD))?;
     match keyword.text() {
-        "entity" => IsoLiteralItem::Entity(parse_entity(cursor)?).wrap_ok(),
+        "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
+        "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
+            parse_struct_body(cursor).map(Postfix::wrap_some)
+        })?)
+        .wrap_ok(),
         "entrypoint" => IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok(),
         "field" => IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok(),
         _ => AstError::expected(
@@ -262,20 +279,35 @@ fn parse_type_dot_name(
         .wrap_ok()
 }
 
-fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, WithSpan<AstError>> {
+fn parse_entity(
+    cursor: &mut ItemCursor<'_>,
+    parse_body: impl FnOnce(
+        &mut ItemCursor<'_>,
+    ) -> Result<Option<WithSpan<EntityBody>>, WithSpan<AstError>>,
+) -> Result<EntityDeclaration, WithSpan<AstError>> {
     let name = cursor
         .require_token(
             NonBracketTokenKind::Identifier,
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
+    let body = parse_body(cursor)?;
     let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     EntityDeclaration {
         name: name.interned().map(EntityNameWrapper),
+        body,
         directive_set,
     }
     .wrap_ok()
+}
+
+fn parse_struct_body(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
+    let wrapped =
+        consume_wrapped_type(cursor).ok_or_else(|| cursor.expected(Expectation::StructPayload))?;
+    wrapped.map(EntityBody::Wrapper).wrap_ok()
 }
 
 fn parse_entrypoint(
@@ -338,7 +370,7 @@ fn consume_to_target(
             IsographSemanticToken::Keyword,
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    let target_type = parse_type_annotation(cursor)?;
+    let target_type = parse_entity_name(cursor)?;
     target_type.wrap_some().wrap_ok()
 }
 
@@ -3536,7 +3568,7 @@ mod tests {
                     span_of(text, "!")
                 ),
                 (
-                    "Expected an entity name, like 'Int', found a group opened by '['.".to_owned(),
+                    "Expected a type, like 'String', found a group opened by '['.".to_owned(),
                     span_of(text, "[Int]")
                 ),
             ]

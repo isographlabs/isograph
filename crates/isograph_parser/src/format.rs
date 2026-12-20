@@ -240,6 +240,14 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapper_payload_breaks() {
+        assert_eq!(
+            formatted("struct Cursor(String)"),
+            "\n  struct Cursor(\n    String,\n  )\n"
+        );
+    }
+
+    #[test]
     fn to_has_spaces() {
         assert_eq!(
             formatted("field Pet.x to Image { id }"),

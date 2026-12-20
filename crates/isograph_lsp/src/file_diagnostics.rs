@@ -259,8 +259,9 @@ mod validation_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+        IsoSyntax, IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+        UnknownEntityError, UnknownSelectableError, ValidationError,
+        iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -763,6 +764,39 @@ mod validation_tests {
         assert_eq!(
             errors_in("iso(`entrypoint Owner.displayName`)", &[]),
             vec![]
+        );
+    }
+
+    #[test]
+    fn a_struct_declaration_is_unsupported_at_its_payload() {
+        assert_eq!(
+            errors_in("iso(`struct Cursor(String)`)", &[]),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructWrapper),
+                "(String)".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_struct_named_in_a_field_header_or_an_entrypoint_is_unsupported_at_the_name() {
+        let contents = "iso(`field Cursor.x(after: Cursor) to Cursor`) iso(`entrypoint Cursor.x`)";
+        let db = db_with(&[
+            ("src/Cursor.ts", "iso(`struct Cursor(String)`)"),
+            ("src/a.ts", contents),
+        ]);
+        assert_eq!(
+            error_starts(&db, "src/a.ts"),
+            contents
+                .match_indices("Cursor")
+                .map(|(start, _)| {
+                    (
+                        ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
+                        start,
+                    )
+                })
+                .collect::<Vec<_>>()
         );
     }
 

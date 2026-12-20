@@ -45,6 +45,7 @@ pub enum Expectation {
     ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
+    StructPayload,
 }
 
 impl fmt::Display for Expectation {
@@ -68,9 +69,8 @@ impl fmt::Display for Expectation {
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
-            Expectation::TypeAnnotation => {
-                write!(f, "an entity name, like 'Int'")
-            }
+            Expectation::TypeAnnotation => write!(f, "a type, like 'String'"),
+            Expectation::StructPayload => write!(f, "a payload, like '(String)'"),
         }
     }
 }
@@ -96,6 +96,7 @@ fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Resul
 
 pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("entity"),
+    Expectation::Keyword("struct"),
     Expectation::Keyword("entrypoint"),
     Expectation::Keyword("field"),
 ]);
@@ -142,7 +143,7 @@ mod tests {
     fn expectation_unit_variants_use_their_messages() {
         assert_eq!(
             DECLARATION_KEYWORD.to_string(),
-            "the keyword `entity`, the keyword `entrypoint`, or the keyword `field`",
+            "the keyword `entity`, the keyword `struct`, the keyword `entrypoint`, or the keyword `field`",
         );
         assert_eq!(Expectation::Keyword("to").to_string(), "the keyword `to`",);
         assert_eq!(
@@ -187,7 +188,11 @@ mod tests {
         );
         assert_eq!(
             Expectation::TypeAnnotation.to_string(),
-            "an entity name, like 'Int'",
+            "a type, like 'String'",
+        );
+        assert_eq!(
+            Expectation::StructPayload.to_string(),
+            "a payload, like '(String)'",
         );
         assert_eq!(
             Expectation::Separator(BracketKind::Brace).to_string(),

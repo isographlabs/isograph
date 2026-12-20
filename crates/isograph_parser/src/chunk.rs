@@ -12,7 +12,8 @@ use crate::{
     IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
     ObjectLiteralPath, OpenBracket, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
-    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath,
+    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath, WrappedTypeItem,
+    WrappedTypeItemSlotPath, WrappedTypePath,
     chunk_stream::{ChunkStream, ItemCursor},
     leftover_token,
 };
@@ -176,6 +177,8 @@ pub enum UnparsedChunkItemsParent<'a> {
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
     ListLiteral(ListLiteralPath<'a>),
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    WrappedType(WrappedTypePath<'a>),
+    WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
@@ -193,6 +196,7 @@ pub type UnparsedChunkItemsPath<'a> =
         (<Selection, UnparsedChunkItems>, SelectionSetPath<'a>),
         (<VariableDeclaration, UnparsedChunkItems>, VariableDeclarationListPath<'a>),
         (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),
+        (<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>),
     ]
 )]
 pub struct Slot<T, E> {

@@ -6,19 +6,20 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_parser::{
-    Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
+    Argument, ArgumentList, EntityBody, EntityDeclaration, EntityNameWrapper,
+    EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
+    SelectableDeclaration, Selection, SelectionSet, Slot, UnparsedChunkItems,
+    VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, entity_definitions, selectable_definitions,
-    selectable_kind_of_declaration,
+    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_definitions,
+    entity_keyword, selectable_definitions, selectable_kind_of_declaration,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex,
@@ -52,6 +53,17 @@ pub enum ValidationError {
     DuplicateObjectKey(ValueKeyName),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
+    #[error("Isograph does not support {0} yet.")]
+    UnsupportedIsoSyntax(IsoSyntax),
+}
+
+/// The iso syntax that the parser reads and the compiler does not support yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum IsoSyntax {
+    #[strum(to_string = "a struct declaration")]
+    StructWrapper,
+    #[strum(to_string = "a struct or an enum named in a field or an entrypoint")]
+    StructOrEnumReference,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -175,13 +187,15 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
                 .into_iter()
+                .chain(entity_body_error(declaration))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            selectable_declaration_errors(db, client, site, declaration)
+            struct_or_enum_reference_errors(db, client, declaration)
+                .chain(selectable_declaration_errors(db, client, site, declaration))
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -190,6 +204,11 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
+                .chain(struct_or_enum_reference_error(
+                    db,
+                    client,
+                    declaration.parent_type,
+                ))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -197,6 +216,49 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
     };
     errors.map(|error| error.map_location(LiteralSpan))
+}
+
+fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
+    ValidationError::UnsupportedIsoSyntax(syntax).with_span(location)
+}
+
+fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<ValidationError>> {
+    declaration.body.as_ref().map(|body| {
+        let syntax = match body.item {
+            EntityBody::Wrapper(_) => IsoSyntax::StructWrapper,
+        };
+        unsupported(syntax, body.location)
+    })
+}
+
+fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: WithSpan<EntityNameWrapper>,
+) -> Option<WithSpan<ValidationError>> {
+    match entity_keyword(db, client, name.item.0) {
+        Some(EntityKeyword::Entity) | None => None,
+        Some(EntityKeyword::Struct) => {
+            unsupported(IsoSyntax::StructOrEnumReference, name.location).wrap_some()
+        }
+    }
+}
+
+/// The `StructOrEnumReference` errors of the header of `declaration`.
+fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &'a SelectableDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    let parameter_types = declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .map(|variable| variable.item.type_);
+    std::iter::once(declaration.parent_type)
+        .chain(parameter_types)
+        .chain(declaration.target_type)
+        .filter_map(move |name| struct_or_enum_reference_error(db, client, name))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
