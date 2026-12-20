@@ -1468,102 +1468,98 @@ Every problem that the iso type checks find is a `ValidationError`, which `item_
 pub enum ValidationError {
     // the variants of i2 that stay, unchanged:
     #[error("{0}")]
-    #[from]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
-    #[from]
     UnknownSelectable(UnknownSelectableError),
     #[error("{0}")]
-    #[from]
     DuplicateDefinition(DuplicateDefinitionError),
     #[error("{0}")]
-    #[from]
     SelectionSetOnFieldWithoutTarget(SelectionSetOnFieldWithoutTargetError),
     #[error("{0}")]
-    #[from]
     MissingFieldArgument(MissingFieldArgument),
     #[error("{0}")]
-    #[from]
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
-    #[from]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
     #[error("Naming variables `true` or `false` is not allowed.")]
+    #[from(skip)]
     LiteralArgumentName,
     #[error("{0}")]
-    #[from]
     TooManyFieldArguments(TooManyFieldArguments),
     #[error("This object has more than one entry named `{0}`.")]
+    #[from(skip)]
     DuplicateObjectKey(ValueKeyName),
     #[error("{0}")]
-    #[from]
     DirectiveSet(DeserializationError),
     // moved from the plan in PR 24:
     #[error("{0}")]
-    #[from]
     VariableTypeMismatch(VariableTypeMismatch),
     #[error("{0}")]
-    #[from]
     UndeclaredVariable(UndeclaredVariableError),
     // new:
     #[error("The declaration of `{0}` has an error.")]
+    #[from(skip)]
     InvalidDeclaration(EntityName),
     #[error("{0}")]
-    #[from]
     TypeArgumentCount(TypeArgumentCountError),
     #[error("The type parameter `{0}` takes no type arguments.")]
+    #[from(skip)]
     TypeParameterArguments(TypeParameterName),
     #[error(
         "The type parameter `{0}` has the name of a type, so the name would refer to two types."
     )]
+    #[from(skip)]
     ShadowingTypeParameter(TypeParameterName),
     #[error("The type parameter `{0}` is declared more than once.")]
+    #[from(skip)]
     DuplicateTypeParameter(TypeParameterName),
     #[error("This record declares the key `{0}` more than once.")]
+    #[from(skip)]
     DuplicateRecordKey(ValueKeyName),
     #[error("This enum declares the variant `{0}` more than once.")]
+    #[from(skip)]
     DuplicateVariant(VariantName),
     #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
+    #[from(skip)]
     WrappedTypeCount,
     #[error("The type parameter `{0}` is declared after `field` and is not in the parent.")]
+    #[from(skip)]
     ParentTypeParameterNotInParent(TypeParameterName),
     #[error(
         "The type parameter `{0}` is declared after the name and is in no parameter type and not after `to`."
     )]
+    #[from(skip)]
     UnusedTypeParameter(TypeParameterName),
     #[error("{0}")]
-    #[from]
     ParentMismatch(Box<ParentMismatch>),
     #[error("{0}")]
-    #[from]
     SelectionTypeArgumentCount(SelectionTypeArgumentCountError),
     #[error("A field named `{0}` has an error in its declaration.")]
+    #[from(skip)]
     InvalidSelectable(SelectableName),
     #[error("{0}")]
-    #[from]
     LiteralMismatch(LiteralMismatch),
     #[error("{0}")]
-    #[from]
     WrittenTypeMismatch(WrittenTypeMismatch),
     #[error("{0}")]
-    #[from]
     NameMismatch(NameMismatch),
     #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
+    #[from(skip)]
     UnknownVariant(QualifiedVariant),
     #[error("{0}")]
-    #[from]
     ConstructorShape(ConstructorShapeMismatch),
     #[error("This record does not write the key `{0}`.")]
+    #[from(skip)]
     MissingKey(ValueKeyName),
     #[error("The constructor of this record declares no key `{0}`.")]
+    #[from(skip)]
     UnknownKey(ValueKeyName),
     #[error("A list is written after its type's name, as in `Array[1, 2]`.")]
+    #[from(skip)]
     ListWithoutType,
     #[error("{0}")]
-    #[from]
     InexactInteger(InexactInteger),
     #[error("{0}")]
-    #[from]
     NotFinite(NotFinite),
 }
 
@@ -1574,7 +1570,7 @@ impl ValidationError {
 }
 ```
 
-`IntegerDoesNotFitI64` (E5) is removed in PR 24, because `InexactInteger` answers whether an integer fits `Number`. `derive_more::From` gives `From` for each payload struct, as AGENTS.md requires, and each payload whose type is not unique to its variant (`ValueKeyName`, `TypeParameterName`, `EntityName`, `SelectableName`, `QualifiedVariant`) has no `From`.
+`IntegerDoesNotFitI64` (E5) is removed in PR 24, because `InexactInteger` answers whether an integer fits `Number`. `ValidationError` follows `PlanError` in `crates/isograph_compiler/src/plan_error.rs:21-25`. The enum derives `derive_more::From` alongside `thiserror::Error`. Each variant with a dedicated error payload gets a conversion by default. Unit variants and variants that carry a name use `#[from(skip)]`.
 
 The narrow problem types (`NameProblem`, `TypeProblem`, `DeclarationProblem`, `FieldProblem`, `SelectionError`, `ArgumentListError` and `ValueProblem`) are what each check can return, so no check returns a variant it cannot produce. They have no message of their own: each converts into `ValidationError` with a `From` impl that maps each of its variants onto the variant of the same condition, and a nested problem through the `From` of its own type:
 
