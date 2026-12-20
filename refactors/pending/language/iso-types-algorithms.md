@@ -4,7 +4,7 @@ The algorithms of the iso type design, at a high level. The design and the crate
 
 ## 1. Parse
 
-In `isograph_parser` (iso-types-integration.md, #1204). Tokenize with `logos`, match brackets into groups, split each group into chunks at its separators, and consume the grammar over the chunks. `<` and `>` are brackets. The parse is a spanned AST, which the `written` module converts to the written forms of `iso_types`: declarations, types and values with names as written. Parsing resolves no name and rejects only malformed text. A number keeps its text and holds the nearest `f64`, which only its constructor computes, and `written` gives no written form for a text that the constructor rejects. A value keeps the type it writes before its payload.
+In `isograph_parser` (iso-types-integration.md, #1224). Tokenize with `logos`, match brackets into groups, split each group into chunks at its separators, and consume the grammar over the chunks. `<` and `>` are brackets. The parse is a spanned AST, which the `written` module converts to the written forms of `iso_types`: declarations, types and values with names as written. Parsing resolves no name and rejects only malformed text. A number keeps its text and holds the nearest `f64`, which only its constructor computes, and `written` gives no written form for a text that the constructor rejects. A value keeps the type it writes before its payload.
 
 ## 2. Resolve a written type
 

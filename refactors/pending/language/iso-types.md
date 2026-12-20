@@ -2,7 +2,7 @@
 
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid.
 
-The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The code is [#1203](https://github.com/isographlabs/isograph/pull/1203), which declares the three crates below with `todo!()` bodies and failing tests, and #1205, #1206 and #1207, which implement `declarations.rs`, `check.rs` and `iso_type.rs`, then `fields.rs`, then `iso_types_typescript`. #1203 merges only together with #1205 to #1207: the stack lands together, because the tests of #1203 fail until #1207. The iso syntax is parsed by `isograph_parser` (#1204), described in [iso-types-integration.md](iso-types-integration.md).
+The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The code is [#1203](https://github.com/isographlabs/isograph/pull/1203), which declares the three crates below with `todo!()` bodies and failing tests, and #1205, #1206 and #1207, which implement `declarations.rs`, `check.rs` and `iso_type.rs`, then `fields.rs`, then `iso_types_typescript`. #1203 merges only together with #1205 to #1207: the stack lands together, because the tests of #1203 fail until #1207. The iso syntax is parsed by `isograph_parser` (#1224), described in [iso-types-integration.md](iso-types-integration.md).
 
 This doc supersedes the type model of [entity-shapes.md](../../past/language/entity-shapes.md) (brands, units, `Int`, `Option<T>` as `T | null`).
 
@@ -16,7 +16,7 @@ The type system has nothing to do with parsing or with Isograph. It takes data a
 
 Neither `iso_types` nor `iso_types_typescript` depends on an Isograph crate, and neither has a grammar. `iso_types_tests` depends on `isograph_parser`, which depends on `iso_types`. `crates/prelude/src/postfix_constructors.rs` lists the three in `RUST_ROOTS`.
 
-Isograph converts the types, values and declarations of its parse with `isograph_parser`'s `written` module, and calls `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` and `Declarations::check_arguments` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203. pico stores a memo's result and keys a memo by its parameters, so `Fields` owns its fields and takes the `Declarations` as a parameter, and validation returns the valid part with the errors. A type derives `Ord` or `Hash` in the PR whose code first orders or hashes it: the names derive them in #1203, because the maps of `iso_types` read them, and a written type, a value, an `IsoType`, a parent key or a JavaScript value gains them in the PR of PRs 1 to 8 that keys a memo or a map by it. PR 7 resolves the record type of an entrypoint with `Declarations::resolve_type` and `Scope::default()`, which names nothing, because an entrypoint has no type parameters.
+Isograph converts the types, values and declarations of its parse with `isograph_parser`'s `written` module, and calls `validate_declarations` and `Declarations::validate_fields` once per compile, `Fields::resolve_selection` and `Declarations::check_arguments` for each selection, and `iso_types_typescript` when it generates artifacts. That integration is not part of #1203. pico stores a memo's result and keys a memo by its parameters, so `Fields` owns its fields and takes the `Declarations` as a parameter, and validation returns the valid part with the errors. A type derives `Ord` or `Hash` in the PR whose code first orders or hashes it: the names derive them in #1203, because the maps of `iso_types` read them, and a written type, a value, an `IsoType`, a parent key or a JavaScript value gains them in the PR of PRs 1 to 9 that keys a memo or a map by it. PR 8 resolves the record type of an entrypoint with `Declarations::resolve_type` and `Scope::default()`, which names nothing, because an entrypoint has no type parameters.
 
 ## Types
 
@@ -1263,7 +1263,7 @@ Isograph's artifact generation calls `typescript_declaration` for each declared 
 
 ## Parsing
 
-`isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records the written forms with their spans and rejects only malformed text: it resolves no name. Its AST, its errors, its recovery and its conversion to the written forms of `iso_types` are #1204 in [iso-types-integration.md](iso-types-integration.md).
+`isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records the written forms with their spans and rejects only malformed text: it resolves no name. Its AST, its errors, its recovery and its conversion to the written forms of `iso_types` are #1224 in [iso-types-integration.md](iso-types-integration.md).
 
 - Each iso literal holds exactly one declaration.
 - A separator is a comma, line breaks, or a comma together with line breaks. Every list allows a trailing separator and rejects a leading comma. A type argument list or a type parameter list has at least one item.
@@ -1277,7 +1277,7 @@ Isograph's artifact generation calls `typescript_declaration` for each declared 
 
 The first version of #1203 (`eb41ccf8d`) is one crate with twelve number types and no fields. Each change below is in the restructured #1203.
 
-The crate splits in three. `parse/` is removed, because `isograph_parser` parses the iso syntax, `typescript.rs` moves to `crates/iso_types_typescript/src/lib.rs`, and `tests/` moves to `crates/iso_types_tests/src/tests/` except `tests/parse.rs`, whose tests become unit tests of `isograph_parser` (iso-types-integration.md, #1204).
+The crate splits in three. `parse/` is removed, because `isograph_parser` parses the iso syntax, `typescript.rs` moves to `crates/iso_types_typescript/src/lib.rs`, and `tests/` moves to `crates/iso_types_tests/src/tests/` except `tests/parse.rs`, whose tests become unit tests of `isograph_parser` (iso-types-integration.md, #1224).
 
 The number types become `Number`, and a type parameter becomes a variant of the type. `BodyType` merges into `IsoType`, so `TypeKind` loses its type parameter.
 
