@@ -1371,7 +1371,6 @@ pub enum TypeScriptType {
     /// `{ readonly [nominal]: readonly ['Option', (value: T) => T] }`
     #[display("{_0}")]
     Brand(TypeScriptBrand),
-    /// `A | B`
     #[display("{}", joined(_0.iter(), " | "))]
     Union(Box<NonEmpty<TypeScriptType>>),
     /// `A & B`, with each union of more than one type in parentheses.
