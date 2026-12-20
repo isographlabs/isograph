@@ -339,12 +339,13 @@ fn number(value: usize) -> Number {
 }
 
 /// A number literal that prints as `text`, which `raw` holds, so that an
-/// integer above 2^53 prints with the digits that the literal wrote. A text
-/// that does not parse as a number has the value NaN.
+/// integer above 2^53 prints with the digits that the literal wrote.
 fn number_text(text: &str) -> Number {
     Number {
         span: DUMMY_SP,
-        value: text.parse().unwrap_or(f64::NAN),
+        value: text
+            .parse()
+            .expect("the lexer reads a number as text that f64::from_str accepts"),
         raw: text.to_owned().wrap_some().map(Postfix::to),
     }
 }
