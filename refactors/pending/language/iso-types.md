@@ -12,7 +12,7 @@ This doc supersedes the type model of [entity-shapes.md](../../past/language/ent
 
 ## Crates
 
-- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more`, `nonempty` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. Each entry of `BUILT_INS` carries its TypeScript form as data (`TypeScriptForm`), because the owner ruled that the differences between built-in entities are data of their entries; `iso_types` has no TypeScript AST and no printer.
+- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. Each entry of `BUILT_INS` carries its TypeScript form as data (`TypeScriptForm`), because the owner ruled that the differences between built-in entities are data of their entries; `iso_types` has no TypeScript AST and no printer.
 - `crates/isograph_compiler` holds the memos and the functions that read the parse: the definitions of an entity name (`schema.rs`), the entity memos (`entity_declaration.rs`), the resolution of a type (`resolve_type.rs`), the field memos (`field_declaration.rs`), the value check, which also lowers a checked value to the plan's `ArgumentValue` (`check_value.rs`), the resolution of selections and entrypoints and the argument check (`resolve_selection.rs`), and the error variants of `ValidationError`, which `iso_literal_validation_errors_in_file` reports (`validation.rs`).
 - `crates/typescript_artifacts` converts an `IsoType`, a `NamedEntity` and a field's parameters to the nodes of its `module.rs` (`iso_type.rs`), and prints a plan's `ArgumentValue` as the plan's data (`execution_plan.rs`). It depends on `iso_types`.
 - No `iso_types_tests` crate and no `iso_types_typescript` crate exist. The tests of the examples are tests of the compiler's memos through a test database, of `iso_types`, and of `typescript_artifacts` (see "Tests").
@@ -236,7 +236,7 @@ The built-in entities are one list, `BUILT_INS`, and each fact about a built-in 
 #[derive(Debug, PartialEq, Eq)]
 pub struct BuiltIn {
     pub name: &'static str,
-    /// The text that hover shows after the entity.
+    /// A sentence that describes the entity.
     pub description: &'static str,
     pub type_parameters: &'static [&'static str],
     pub shape: BuiltInShape,
@@ -557,7 +557,7 @@ PR 10 makes `LiteralSite` and its fields `pub(crate)` and derives `Debug, Partia
 
 `source_entity_definitions` calls `Definitions::of` once on `built_in(entity_name)` chained with the matching declarations of `source_iso_literal_items`. The entry gives `definition: None`, the description and the keyword `Opaque` or `Enum` from its shape. A literal gives the location of the name and no description. Its keyword is `Opaque` for an absent body, `Struct` for a wrapper or a record and `Enum` for a variant list. `entity_definitions` borrows the result with `as_ref()` and `entity_named` copies `first.entity`. `entity_names` collects the names of `BUILT_INS` and `declared_entity_names` (`schema.rs:227-238`) in a `BTreeSet` for `types.ts` in PR 15.
 
-`entity_literal_context` reads the same first definition. The separate scan of literals in `schema.rs:240-260` could select a later declaration of a built-in name. `entity_export` (`crates/typescript_artifacts/src/project.rs:23-45`) gets the path and `const_export_name` from the same literal, propagates the unknown entity diagnostic and requires an exported const for an import. It never unwraps an optional `definition` or searches later definitions for an export.
+`entity_literal_context` reads the same first definition. The separate scan of literals in `schema.rs:240-260` could select a later declaration of a built-in name. `entity_export` (`crates/typescript_artifacts/src/project.rs:23-45`) gets the path and `const_export_name` from the same literal, propagates the unknown entity diagnostic and requires an exported const for an import. It never unwraps an optional `definition` or searches later definitions for an export. A first definition without a literal, a built-in entity, has no export. `entity_export` reads the literal with `expect("only a declared opaque entity imports its export")`, as the owner ruled for an impossible state: the interim branch of `ModuleImports::entity_type` converts a `Primitive` name, the interim `StructOrEnumReference` reports `Array`, `Option`, `Result` and `Never`, and `types.ts` imports an export only for the alias of an opaque declaration. The type system cannot express it, because `entity_export` is keyed by any `EntityName`.
 
 ### The memos of an entity
 
@@ -620,8 +620,6 @@ pub enum EntityValidity {
 
 /// The walk of `entity_dependencies` from `entity_name` in which each name
 /// of `skipped`, `entity_name` included, counts as `Valid`.
-/// `entity_validity` passes an empty set, and `type_lookup_without` passes
-/// the declaration whose errors it reports.
 pub(crate) fn entity_validity_without<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -641,7 +639,7 @@ pub fn entity_shape<TProfile: CompilationProfile>(
 ) -> Result<NamedEntity, NameProblem>;
 ```
 
-`entity_declaration`, `named_type_head` and `entity_shape` read `entity_definitions(..).first`, so the first definition is decided once, in `source_entity_definitions`, and a missing name is `None` or `NameProblem::UnknownEntity` from that one lookup. A literal that declares `Number` is a later definition of `Number`, so it never defines what `Number` refers to. `entity_dependencies` of a built-in name is `Names` of the empty set, because an entry of `BUILT_INS` names no declared entity, and no reader of it tests where the name came from: it reads `entity_declaration`, which is `None`. `entity_validity_without` is a plain function, because its argument `skipped` is a set that only the errors of one declaration need, and a memo keyed by it would add a derived node per pair of names.
+`entity_declaration`, `named_type_head` and `entity_shape` read `entity_definitions(..).first`, so the first definition is decided once, in `source_entity_definitions`, and a missing name is `None` or `NameProblem::UnknownEntity` from that one lookup. A literal that declares `Number` is a later definition of `Number`, so it never defines what `Number` refers to. `entity_dependencies` of a built-in name is `Names` of the empty set, because an entry of `BUILT_INS` names no declared entity, and no reader of it tests where the name came from: it reads `entity_declaration`, which is `None`. `entity_validity` calls `entity_validity_without` with an empty set, and `type_lookup_without` with the declaration whose errors it reports. `entity_validity_without` is a plain function, because its argument `skipped` is a set that only the errors of one declaration need, and a memo keyed by it would add a derived node per pair of names.
 
 `entity_dependencies` reads the head of each name without asking about validity. The only error of `declared_type_lookup` is `UnknownEntityError`. At the call to `entity_declaration_check`, `entity_dependencies` adapts that lookup with `|name| lookup(name).map_err(NameProblem::UnknownEntity)`. File diagnostics use `type_lookup_without`, which can also report `InvalidDeclaration`. Both pass the same declaration to the same check.
 
@@ -788,7 +786,7 @@ pub(crate) fn check_value<TProfile: CompilationProfile>(
 ) -> Option<ArgumentValue<VariableName>>;
 ```
 
-`check_value` resolves a value's written type with `resolve_type_arguments` and `type_lookup`, and reads the shape of an entity from `entity_shape` of the value's type name, then `NamedEntity::applied_shape`, so it looks no name up twice. A record value with an entry that did not parse reports no `MissingKey`, because that entry may write the key. The plan reads only the value that `check_value` returns, so a value with a problem is never lowered, and no function that lowers a value meets a value that was not checked. `Scope::field` and `selected` are read only by the two variable problems, whose messages name them, as the messages of i2's plan did (`crates/isograph_compiler/src/execution_plan.rs:198-216`).
+`check_value` pushes its problems, as AGENTS.md ("`&mut T`") prefers for a walk that finds them at every depth of a value, so its result holds only the value: `Some` when the value has no problem and every slot under it parsed. `resolve_type` returns its problems in `CheckFailure` instead, because `ArgumentDefinition::type_` and `FieldOfName::parent` store them in a memo's result. `check_arguments` collects the pushed problems of every argument and returns `CheckFailure::Problems` when one was pushed, and `CheckFailure::Unparsed` when none was pushed and an argument is `None`, so no reader needs to know which of the two made one value `None`. `check_value` resolves a value's written type with `resolve_type_arguments` and `type_lookup`, and reads the shape of an entity from `entity_shape` of the value's type name, then `NamedEntity::applied_shape`, so it looks no name up twice. A record value with an entry that did not parse reports no `MissingKey`, because that entry may write the key. The plan reads only the value that `check_value` returns, so a value with a problem is never lowered, and no function that lowers a value meets a value that was not checked. `Scope::field` and `selected` are read only by the two variable problems, whose messages name them, as the messages of i2's plan did (`crates/isograph_compiler/src/execution_plan.rs:198-216`).
 
 ```rust
 // new in crates/isograph_compiler/src/check_value.rs
@@ -885,11 +883,11 @@ pub enum ConstructorShapeMismatch {
 }
 ```
 
-`VariableTypeMismatch` and `UndeclaredVariableError` are i2's (`crates/isograph_compiler/src/execution_plan.rs:198-216`), which PR 24 moves to `validation.rs` with their messages, because the value check now reports what the plan reported. PR 19 gives `VariableTypeMismatch` its `IsoType` fields, so it loses `Copy`:
+`VariableTypeMismatch` and `UndeclaredVariableError` are i2's (`crates/isograph_compiler/src/execution_plan.rs:198-216`), which PR 24 moves to `validation.rs` with their messages, because the value check now reports what the plan reported. PR 19 gives `VariableTypeMismatch` its `IsoType` fields, so it loses `Copy`. Both lose `Hash` in PR 24, because `AddressedPlanError`, which derives `Hash`, no longer holds them, and `ValidationError` does not derive it:
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, after PR 24
-#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
     "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
 )]
@@ -901,7 +899,7 @@ pub struct VariableTypeMismatch {
     pub expected: IsoType,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` uses the variable `{variable}`, which it does not declare.")]
 pub struct UndeclaredVariableError {
     pub field: SelectableKey,
@@ -1296,8 +1294,7 @@ pub struct ResolvedSelection {
 pub struct UnresolvedSelection {
     pub failure: CheckFailure<SelectionError>,
     /// The key of the first declaration of the selection's name whose
-    /// parent the record matches, which has an error. Go to definition,
-    /// hover, references and semantic tokens read it.
+    /// parent the record matches, which has an error.
     pub declaration: Option<SelectableKey>,
 }
 
@@ -1328,6 +1325,10 @@ pub struct ParentMismatch {
     pub parents: NonEmpty<IsoType>,
     pub record: IsoType,
 }
+
+/// Each parent in backticks, joined with `, ` and with ` and ` before the
+/// last: `` `Option<Cursor>` and `Option<Range>` ``.
+fn parents_text(parents: &NonEmpty<IsoType>) -> String;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
@@ -1603,7 +1604,7 @@ impl From<TypeProblem> for ValidationError {
 // problem.
 ```
 
-These are hand-written because each maps a whole enum onto some variants of another, which `derive_more::From` does not derive; AGENTS.md's rule on `From` covers a conversion of a variant's payload, and these are not one. `NameProblem::InvalidDeclaration` holds the `EntityName`:
+These are hand-written because each maps every variant of one enum onto a different variant of `ValidationError`, which `derive_more::From` cannot derive. AGENTS.md's `derive_more::From` rule covers the conversion of a variant's payload into its enum, and none of these is that conversion. i2 hand-writes a `From` between two error types where no derive applies today: `impl From<PlanError> for Diagnostic` (`crates/isograph_compiler/src/plan_error.rs:98-102`) and `impl From<IdentifierError> for Diagnostic` (`crates/typescript_artifacts/src/identifier.rs:99-103`). Nesting each narrow type in one variant, as `PlanError` nests `AddressedPlanError` (`plan_error.rs:21-42`), would derive the conversion, but it would move i2's variants `UnknownEntity`, `UnknownSelectable`, `MissingFieldArgument`, `TooManyFieldArguments` and `DuplicateArgumentDefinition` out of `ValidationError` into the nested types, against the owner's ruling that each iso type error is a `ValidationError` variant with i2's name, and it would give a condition that two checks find, such as `DuplicateTypeParameter` in `DeclarationProblem` and in `FieldProblem`, one variant per check. `NameProblem::InvalidDeclaration` holds the `EntityName`:
 
 ```rust
 // from crates/isograph_compiler/src/resolve_type.rs
@@ -1763,7 +1764,7 @@ pub(crate) enum TypeScriptKeyword {
 - `swc.rs` prints a `Union` operand of an `Intersection` inside a `TsParenthesizedType`, and `MemberKey::Nominal` as a computed property key, because swc's printer adds neither.
 - The kind of a struct or a variant is the existing `StringLiteral`, `'Range'` or `'Size.Compact'`, and the brand is an `Object` with the one key `Nominal` whose type is an `UnlabelledTuple`.
 
-PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The readers that still have only an entity name use the same conversion as the readers of a resolved type.
+PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The four readers that hold only an entity name until PRs 19, 21 and 38 (`parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs`) reach `ModuleImports::entity_type`, which converts a name whose `typescript_form` is `Primitive` with `primitive_keyword`, as `typescript_type` does. They need no arm for `ReadonlyArray` or for a built-in `Alias`, because the interim `StructOrEnumReference` reports every name with an arity above 0 and every enum at those readers. Before PR 15 no uniform path exists, because `types.ts` and its aliases do not exist, and a declared opaque entity converts to `typeof X__entity`. From PR 15 each of these readers could build an `IsoType` and call `ModuleImports::iso_type`; each switches in the PR that gives its position a resolved type, so that each reader and its generated output change once. The branch is temporary, and PR 38 removes it with the last of these readers.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, after PR 7
@@ -1798,6 +1799,7 @@ impl ModuleImports {
         entity: EntityName,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
+        // Temporary until PR 38 converts the last reader of a bare name.
         if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
             return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
         }
@@ -1833,8 +1835,8 @@ pub(crate) struct IsoTypeAlias {
 pub(crate) enum IsoTypeAliasBody {
     /// The type of the export of the entity's literal.
     Opaque,
-    /// A struct or a generic enum, which `iso_type_alias_item` intersects
-    /// with the brand of the alias's name and type parameters.
+    /// A struct or a generic enum, whose type carries the brand of the
+    /// alias's name and type parameters.
     Branded(TypeScriptType),
     /// An enum that is not generic.
     Unbranded(TypeScriptType),
@@ -2003,13 +2005,12 @@ The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declaratio
 
 The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
-- PR 2: the names of `names.rs`: the six that i2 has today, and `TypeParameterName` and `VariantName`, which PR 4 first reads.
 - PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `TypeKind`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `BuiltInShape`, `TypeScriptForm`, `Primitive`, `LiteralKind`, `built_in` and `typescript_form`.
 - PR 5: `number.rs` of the compiler with `exact_number` and `InexactInteger`. PR 34 adds `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` of `typescript_artifacts` and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Float`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
-- PR 9 introduces `EntityKeyword` and `entity_keyword`. PR 10 replaces the memo with `Entity::keyword`.
+- PR 10: `Entity::keyword` in place of the memo `entity_keyword`, and `EntityKeyword::Opaque` in place of `EntityKeyword::Entity`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
 - PR 10: `source_entity_definitions` with the entry of `BUILT_INS` of the name, `EntityDefinition`, `EntityContent`, `EntityLiteral` with `LiteralSite`, `Entity::definition` as `Option<DefinitionLocation>`, `Entity::description`, and the `earlier` location of `DuplicateDefinitionError`.
 - PR 12: `TypeScriptHostError::KindKey`.
@@ -2386,7 +2387,7 @@ pub fn field_scope<TProfile: CompilationProfile>(
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    scope: &Scope,
+    type_parameters: &BTreeSet<TypeParameterName>,
     record: &IsoType,
     selection: &Selection,
 ) -> Result<ResolvedSelection, UnresolvedSelection>;
@@ -2394,9 +2395,9 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Scope,
-    parameters: &[Parameter],
+    resolved: &ResolvedSelection,
     selection: &Selection,
-) -> Vec<WithSpan<ArgumentListError>>;
+) -> Result<Vec<ArgumentValue<VariableName>>, CheckFailure<ArgumentListError>>;
 pub struct ResolvedSelection {
     pub field: SelectableKey,
     pub type_arguments: Vec<IsoType>,

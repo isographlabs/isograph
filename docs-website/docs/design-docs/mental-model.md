@@ -33,6 +33,7 @@ An entity or a selectable exists. The compiler core and the runtime do not know 
 There is more than one way to produce one:
 
 - An iso literal in the project declares it (`entity`, `struct`, `enum`, `field`).
+- The iso types define it: the built-in entities `String`, `Number`, `Boolean`, `Array`, `Option`, `Result` and `Never`.
 - The layer below provides it.
 - A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
 
@@ -42,7 +43,8 @@ Every way produces the same `Entity` and the same `Selectable`. Validation, hove
 
 The compiler holds a list of sources. A source is anything that defines entities and selectables. Every source implements one trait, and the core knows a source only through that trait.
 
-- The iso literals in the project's file tree are one source.
+- The built-in entities of the iso types are one source.
+- The iso literals in the project's file tree are another source.
 - A GraphQL schema is another source.
 - A lower layer is another source.
 
@@ -50,7 +52,7 @@ To find the entity with a given name, the core asks each source in the list for 
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The iso literals order the definitions of a name by the text of the path of the source file, then by the position in the file. The iso literals are the only source today, and the order of the definitions of two sources is decided when another source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The built-in entities come before the iso literals, so a built-in entity is the first definition of its name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. The place of any other source in the order is decided when that source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 
@@ -60,7 +62,7 @@ A reference to a name that exists only outside the set of its context is a valid
 
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
-This is the intended design and is not implemented. Today the core reads iso literals directly, and iso literals are the only source.
+The list of sources and its trait are the intended design and are not implemented. The core reads the built-in entities and the iso literals directly, and they are the only sources.
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
@@ -78,7 +80,7 @@ Not designed yet:
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
 
-Until the plugin interface exists, no plugin provides an entity or a selectable, and iso literals are the only definitions.
+Until the plugin interface exists, no plugin provides an entity or a selectable, and the built-in entities and the iso literals are the only definitions.
 
 ## Execution, fetching and hoisting
 

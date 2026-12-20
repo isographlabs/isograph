@@ -11,10 +11,10 @@ In `isograph_parser` (iso-types-integration.md, #1224). Tokenize with `logos`, m
 Input: a written type, the type parameters in scope, and a function from an entity name to the number of type arguments it takes, or to the fact that its declaration has an error.
 
 - Look up the name. A type parameter in scope comes first, then the first definition of the name, from `source_entity_definitions`: the entries of `BUILT_INS` (`String`, `Number`, `Boolean`, `Array`, `Option`, `Result` and `Never`) come before every declaration, and a declaration of one of their names is a later definition. A name of a declaration with an error is an invalid-declaration error, and a name that none of them holds is an unknown-entity error. One function does this lookup for every reader of a name.
-- Resolve each type argument the same way, with its index prepended to the path of each of its errors.
+- Resolve each type argument the same way.
 - When the name and every argument resolve, compare the number of arguments with the arity of the name's first definition, the number of its type parameters. A type parameter takes none, so a type parameter written with arguments is an error.
 
-Output: an `IsoType`, which is an entity applied to types or a type parameter. Otherwise every error of the name and of the arguments, each with its path of type argument indices.
+Output: an `IsoType`, which is an entity applied to types or a type parameter. Otherwise every error of the name and of the arguments, each at the span of its node, or nothing more when a slot under the type did not parse, because the parse error reports it.
 
 ## 3. Validate declarations
 
@@ -22,9 +22,10 @@ Input: the first declaration of a name, which `entity_declaration` reads; a decl
 
 - The definitions of a name are its entry of `BUILT_INS`, then its declarations in source order, and the first definition is the one in the namespace. Each later definition is the error of every later definition, "Entity `X` is defined more than once.", with the first definition as its related location when the first definition has one, and it is not validated further.
 - For each remaining declaration:
-  - Type parameters: the first of a name wins, and each later one of that name is an error with its index in the list. One with the name of an entity, built-in or declared, is an error, once per distinct name.
+  - Type parameters: the first of a name wins, and each later one of that name is an error at its span. One with the name of an entity, built-in or declared, is an error, once per distinct name.
   - Resolve the wrapper's payload, each record key's type and each variant's payload with the declaration's type parameters in scope (step 2).
-  - A record key or a variant that repeats the name of an earlier one in its list is an error with its index, one error for each later occurrence.
+  - A record key or a variant that repeats the name of an earlier one in its list is an error at its span, one error for each later occurrence.
+  - A payload in parentheses that does not hold exactly one type is an error.
 - A part that did not parse is an error of the declaration's own. A name resolves to `InvalidDeclaration` when an entity with an error of its own is reachable from it through the names in the types of the declarations, itself included, so that a declaration that names an invalid one is invalid too. `entity_validity` walks that graph inside one memo, because a memo that read the validity of each name it names would read itself through a recursive declaration. Inside the declaration of `A`, a type that names `B` reports `InvalidDeclaration` when such an entity is reachable from `B` without passing `A`.
 - Each error is at the span of its node, and the errors of a file are reported literal by literal.
 
@@ -34,10 +35,10 @@ No cycle check and no check of which type parameters are used. Recursion through
 
 Input: every `field` declaration of one name, in source order (`fields_named`), and the declarations from step 3. A header part that did not parse is an error of the field, and the other parts are checked.
 
-- Type parameters: across both lists, the parent type parameters then the field's own, each later one that repeats an earlier name is an error with its index. One with the name of a type is an error, once per distinct name.
+- Type parameters: across both lists, the parent type parameters then the field's own, each later one that repeats an earlier name is an error at its span. One with the name of a type is an error, once per distinct name.
 - Resolve the parent with the parent type parameters in scope, and each parameter type and the type after `to` with both lists in scope (step 2).
 - Each parent type parameter must be a name in the written parent. Each own type parameter must be a name in a written parameter type or in the written type after `to`.
-- A parameter that repeats the name of an earlier parameter is an error with its index, and it is left out: the field keeps the first parameter of each name, the type of a later one is not resolved, and the error alone does not make the field invalid.
+- A parameter that repeats the name of an earlier parameter is an error at its span, and it is left out: the field keeps the first parameter of each name, the type of a later one is not resolved, and the error alone does not make the field invalid.
 - Overlap: take every field whose parent resolves, with or without another error, in source order, and compare each with every earlier field of its name that has no overlap error itself. Rename the later field's parent type parameters apart (the suffix `'`, which no identifier ends in) and unify the two parents. A parent type parameter of either field unifies with any type, a bound one is followed to its binding, a repeated one must unify with equal types, when both sides are type parameters, the one of the later parent binds to the other, and binding a type parameter to a type in which it occurs fails (the occurs check). A unifier is the later-definition error on the later field, which names the earlier one and, when the parents differ, the earlier parent with the unifier applied. In that record, each type parameter of the later field that remains gets its own name back, unless the record names another type parameter with that name, in which case it keeps the suffix. A field with an overlap error does not exclude a later field, and an earlier field with another error still excludes a later one: the first declaration wins.
 - The parent key of a field replaces each parent type parameter with its position in the order in which the parent first names it, so `Result<B, A>` and `Result<A, B>` have one key, `Result` applied to positions 0 and 1.
 - The result is each declaration of the name with its key when its parent resolves, its overlaps, and every error at its node. A field is selectable when its header parsed, has no error other than a repeated parameter, and has no overlap. A type that names a declaration with an error is an error on the field.
@@ -63,7 +64,7 @@ Argument check, in `check_arguments`. Input: the scope, the parameters that reso
 A wrong argument does not affect the resolution, so the nested selection set resolves against the returned record type whether or not the arguments fit.
 
 Where the record type comes from:
-- the parent of the field whose selection set holds the selection, or the entity of an entrypoint
+- the parent of the field whose selection set holds the selection, or the record type that an entrypoint writes
 - the record type that resolving the enclosing selection returned
 
 ## 6. Match a parent against a record type
@@ -76,7 +77,7 @@ One-way matching. Input: the parent pattern, the record type and an empty map of
 
 ## 7. Check a value
 
-Input: a value, an expected type, and the scope. Output: errors with paths of steps (item index, record key, payload).
+Input: a value, an expected type, and the scope. Output: the plan's value when the value has no problem and every slot under it parsed, and otherwise each problem at the span of its node.
 
 - A variable: look it up in the scope. It fits when its type equals the expected type (step 8).
 - A string, `true` or `false`, or a number: its type is the entity of the entry of `BUILT_INS` that its literal kind names (`String`, `Boolean` or `Number`), and it fits when that equals the expected type. A number against `Number` then parses its text into the nearest `f64`, the value that JavaScript's `Number()` gives for it, with `expect`, because the lexer reads only text that parses: a float must be finite, and an integer must equal its `Number` exactly.
@@ -86,7 +87,7 @@ Input: a value, an expected type, and the scope. Output: errors with paths of st
 - Then check the payload against that type. The shape of an entity comes from the entity that the lookup of the value's type name returned, with the type arguments substituted, so no name is looked up twice:
   - The entity of the list kind, `Array<T>`, and a list: check each item against `T`.
   - A wrapper struct and a wrapped payload: check the payload against the declared type with the entity's type arguments substituted.
-  - A record struct and record entries: each later entry of a key that an earlier entry wrote is an error with its position, and its value is not checked; a key the struct does not declare and a declared key that is not written are errors, and each other entry is checked against its declared type with the type arguments substituted.
+  - A record struct and record entries: each later entry of a key that an earlier entry wrote is an error at its key, and its value is not checked; a key the struct does not declare and a declared key that is not written are errors, and each other entry is checked against its declared type with the type arguments substituted.
   - A variant: its type must be an enum. A variant of a struct or of a type parameter is an unknown-variant error, and a variant of an opaque entity, `String` and `Array` included, is a shape error. An undeclared variant, a payload on a unit variant and no payload on a payload variant are errors, and a payload is checked against the variant's type with the type arguments substituted.
   - Any other combination is a shape error: a list or a constructed value of a type that does not take that form, a constructed value of `Array` (a list error), and a constructed value of another opaque entity or of a type parameter. No constructed value is a value of an opaque entity; only a literal of its kind is.
 - A value with no problem gives the plan's value of it, in the same walk.

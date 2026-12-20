@@ -197,7 +197,7 @@ Option.None                                               // error: an Option is
 Filter.Between                                            // error: Between wraps one value
 
 // expected Clock
-Clock(1)                                                  // error: no literal is a value of an opaque entity
+Clock(1)                                                  // error: Clock is an opaque entity, so it has no constructed value
 
 // expected Never
 Never.Some                                                // error: Never declares no variant Some
