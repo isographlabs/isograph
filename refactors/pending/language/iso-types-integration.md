@@ -17,7 +17,7 @@ The decisions of the iso type stack that this doc takes as settled, in addition 
 
 - Every struct and every generic enum carries a required brand, `readonly [nominal]: ['Name', (value: T1) => T1, ..., (value: Tn) => Tn]`, which is invariant in each type argument: `type Option<T> = (...) & { readonly [nominal]: ['Option', (value: T) => T] }`. A non-generic enum has no brand: `{ readonly kind: 'Size.Compact' }`.
 - A wrapper whose payload is written `String`, `Number` or `Boolean` is a branded primitive: `type Cursor = string & { readonly [nominal]: ['Cursor'] }`, and its runtime value is the raw string. Another wrapper is `{ kind, value } & brand`. A record is `{ kind, ...keys } & brand`, and a record key named `kind` is an error.
-- A value of a branded type that a user writes in TypeScript is built with `make<T>(value)`, which `libs/isograph-runtime` exports with the type-only `nominal` symbol. Generated artifacts never call `make` (question 10).
+- A value of a branded type that a user writes in TypeScript is built with `brand<T>(value)`, which `libs/isograph-runtime` exports with the type-only `nominal` symbol. Generated artifacts never call `brand` (question 10).
 - Two fields with one name on one entity are allowed when their parents cannot match one record type. Every selection resolves at compile time to exactly one field declaration. Type arguments are erased at run time, and nothing in the plan or the runtime branches on them. The only consequence for Isograph is that `(entity, name)` no longer names one declaration.
 - Each iso literal holds exactly one declaration.
 
@@ -42,7 +42,7 @@ entrypoint Root.GalleryPage
 
 - Every error of iso-types-examples.md is a diagnostic at the span of the name, type argument, type parameter, key, variant or value that has it, in the CLI and in the editor. A parse error in one item of a list leaves the other items of the list parsed.
 - Hover on a type name shows its declaration. Hover on a selection shows the field it resolved to and the type of the record under it. Go to definition leads from a type name, a variant, a record key, a type parameter or a selection to its declaration, and to every declaration when the name is declared more than once. Semantic tokens color type names, type parameters, variants, keys, numbers and the keywords `entity`, `struct`, `enum` and `to`.
-- `__isograph/types.ts` exports a TypeScript alias for every declared entity and for `Option`, `Result` and `Never`. A field's `parameters`, `self` and record types use them. A function builds a value of a branded type with `make`.
+- `__isograph/types.ts` exports a TypeScript alias for every declared entity and for `Option`, `Result` and `Never`. A field's `parameters`, `self` and record types use them. A function builds a value of a branded type with `brand`.
 - `iso.ts` no longer checks literal arguments in TypeScript. The iso type check has decided before TypeScript runs.
 
 ## Design questions
@@ -202,9 +202,9 @@ Decided: C (#1207). Upstream prints TypeScript types as strings (`../isograph/cr
 
 ### 10. Literal arguments in an execution plan
 
-Decided: a plan stores each literal argument as plain data, with no `make` call. A plan step holds its arguments as data, `{ kind: 'Literal' | 'Variable' | 'Object' | 'List' }` (`libs/isograph-runtime/src/executionPlan.ts:104-114`), and the runtime substitutes the entrypoint's variables and builds the values (`executionPlan.ts:336-350`). The compiler lowers each checked value to the JavaScript shape of its type (a branded primitive to the raw primitive, a record to `{ kind, ...keys }`, a variant to `{ kind }` or `{ kind, value }`, an array to a list), as `JavaScriptValue<PlanVariable>`, and the plan prints it as the existing data kinds. `make<T>` cannot read `T` at run time, so it is the identity at run time, and data that has the value's shape is the value. The runtime is unchanged except that `null` leaves the `Literal` kind (E3). Upstream generates argument values as data too (`../isograph/libs/isograph-react/src/core/read.ts:586-599` reads them through `generateChildVariableMap`).
+Decided: a plan stores each literal argument as plain data, with no `brand` call. A plan step holds its arguments as data, `{ kind: 'Literal' | 'Variable' | 'Object' | 'List' }` (`libs/isograph-runtime/src/executionPlan.ts:104-114`), and the runtime substitutes the entrypoint's variables and builds the values (`executionPlan.ts:336-350`). The compiler lowers each checked value to the JavaScript shape of its type (a branded primitive to the raw primitive, a record to `{ kind, ...keys }`, a variant to `{ kind }` or `{ kind, value }`, an array to a list), as `JavaScriptValue<PlanVariable>`, and the plan prints it as the existing data kinds. `brand<T>` cannot read `T` at run time, so it is the identity at run time, and data that has the value's shape is the value. The runtime is unchanged except that `null` leaves the `Literal` kind (E3). Upstream generates argument values as data too (`../isograph/libs/isograph-react/src/core/read.ts:586-599` reads them through `generateChildVariableMap`).
 
-#1207's value converter is `javascript_value(declarations: &Declarations, value: &Value) -> JavaScriptValue<VariableName>`, which reads the declaration of the struct that a wrapper or a record value names, and its `Display` is what the tests assert. A `kind` is `JavaScriptValue::Kind`, which holds the entity name and the variant name, a number is `JavaScriptValue::Number`, which holds the `prelude::NumberLiteral` of the integer or the float from PR 4 on and prints its text, and an object is keyed by `TypeScriptMemberKey`, as a TypeScript object type is. No generated file calls `make`. `make`, `Unbranded` and `nominal` stay in `libs/isograph-runtime/src/isoTypes.ts`: `make` and `Unbranded` are read by TypeScript that a user writes, such as `make<Name>(...)` in the demo's `fakeEndpoint.ts` (PR 9), and `nominal` by every generated brand. The value lines of the TypeScript section of iso-types-examples.md print that data (`Cursor("abc") -> 'abc'`).
+#1207's value converter is `javascript_value(declarations: &Declarations, value: &Value) -> JavaScriptValue<VariableName>`, which reads the declaration of the struct that a wrapper or a record value names, and its `Display` is what the tests assert. A `kind` is `JavaScriptValue::Kind`, which holds the entity name and the variant name, a number is `JavaScriptValue::Number`, which holds the `prelude::NumberLiteral` of the integer or the float from PR 4 on and prints its text, and an object is keyed by `TypeScriptMemberKey`, as a TypeScript object type is. No generated file calls `brand`. `brand`, `Unbranded` and `nominal` stay in `libs/isograph-runtime/src/isoTypes.ts`: `brand` and `Unbranded` are read by TypeScript that a user writes, such as `brand<Name>(body.name)` in a field function of the demo (PR 9), and `nominal` by every generated brand. The value lines of the TypeScript section of iso-types-examples.md print that data (`Cursor("abc") -> 'abc'`).
 
 ### 11. Where the TypeScript aliases live, and what a `struct` literal is
 
@@ -2082,7 +2082,7 @@ export type Result<T, E> = ({ readonly kind: 'Result.Ok'; readonly value: T } | 
 export type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' };
 ```
 
-Runtime. `libs/isograph-runtime/src/isoTypes.ts` exports the brand and `make`:
+Runtime. `libs/isograph-runtime/src/isoTypes.ts` exports `nominal`, `Unbranded` and `brand`:
 
 ```ts
 // from libs/isograph-runtime/src/isoTypes.ts, after PR 1
@@ -2090,7 +2090,7 @@ export declare const nominal: unique symbol;
 
 type Branded = { readonly [nominal]: ReadonlyArray<unknown> };
 
-/** `T` without its brand: the value that `make` takes. */
+/** `T` without its brand: the value that `brand` takes. */
 export type Unbranded<T> = T extends string
   ? string
   : T extends number
@@ -2102,12 +2102,12 @@ export type Unbranded<T> = T extends string
         : never;
 
 /** The value with its brand, which exists only in the type. */
-export function make<T extends Branded>(value: Unbranded<T>): T {
+export function brand<T extends Branded>(value: Unbranded<T>): T {
   return value as unknown as T;
 }
 ```
 
-`make` is the identity at run time (question 10). tsc 5.6.3 accepts `make<Cursor>('abc')`, `make<Range>({ kind: 'Range', from: 1, to: 2 })` and `make<Option<number>>({ kind: 'Option.None' })`, rejects `make<Option<number>>({ kind: 'Option.Some', value: 'a' })` and `make<Cursor>(new String('x'))`, because the unbranded form of a branded primitive is the primitive itself, and rejects an `Option<number>` where an `Option<string>` is expected and an `Option<Cursor>` where an `Option<string>` is expected, because the brand is invariant in `T`, with `nominal` imported by `import type`.
+`brand` is the identity at run time (question 10). tsc 5.6.3 accepts `brand<Cursor>('abc')`, `brand<Range>({ kind: 'Range', from: 1, to: 2 })` and `brand<Option<number>>({ kind: 'Option.None' })`, rejects `brand<Option<number>>({ kind: 'Option.Some', value: 'a' })` and `brand<Cursor>(new String('x'))`, because the unbranded form of a branded primitive is the primitive itself, and rejects an `Option<number>` where an `Option<string>` is expected and an `Option<Cursor>` where an `Option<string>` is expected, because the brand is invariant in `T`, with `nominal` imported by `import type`.
 
 Plugins. The babel plugin (`libs/isograph-babel-plugin/compileTag.js:62`) and the swc plugin (`crates/swc_isograph_plugin/src/lib.rs:29-30`) match `^\s*(entity|struct|enum)\s+\S`. An `entity` call is replaced with `undefined` as today, and a `struct` or `enum` statement is removed. A `struct` or `enum` statement that is the body of another statement, as in `if (x) iso(`struct A(String)`);`, becomes an empty block in both plugins, and each plugin has a test of it.
 
@@ -2444,7 +2444,7 @@ iso(`struct Name(String)`);
 iso(`enum Neighbor { Predecessor, Successor }`);
 ```
 
-`President`'s backing type has `readonly name: Name`, `fakeEndpoint.ts` builds it with `make<Name>(...)`, the reader of `make` (question 10), and `field President.name to Name` returns `applyDirectly(self.name, self.name)` unchanged. `Root.predecessor` and `Root.successor` become one field:
+`President`'s backing type has `readonly name: Name`, which the field function that receives the server's body builds with `brand<Name>(body.name)`, the reader of `brand` (question 10), and `field President.name to Name` returns `applyDirectly(self.name, self.name)` unchanged. `Root.predecessor` and `Root.successor` become one field:
 
 ```ts
 // from demos/presidents/src/data-layer/fields.ts, after PR 9

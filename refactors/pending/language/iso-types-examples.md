@@ -501,7 +501,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
@@ -565,19 +565,19 @@ Array<Number>[1, 2]             -> [1, 2]
 
 // hand-written TypeScript, with
 // type Unbranded<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T extends unknown ? Omit<T, typeof nominal> : never
-// declare function make<T extends { readonly [nominal]: unknown }>(value: Unbranded<T>): T
-const a = make<Cursor>('abc')                                       // fits
-const b = make<Cursor>(1)                                           // error: a number is not a string
+// declare function brand<T extends { readonly [nominal]: unknown }>(value: Unbranded<T>): T
+const a = brand<Cursor>('abc')                                       // fits
+const b = brand<Cursor>(1)                                           // error: a number is not a string
 const c: Cursor = 'abc'                                             // error: the brand is missing
 const d: PostId = cursor                                            // error: a Cursor is not a PostId (struct PostId(String))
 const e: number = score + 1                                         // fits: a branded number is a number (struct Score(Number))
 const f: Option<number> = { kind: 'Option.None' }                   // error: the brand is missing
-const g = make<Option<number>>({ kind: 'Option.None' })             // fits
-const h = make<Option<number>>({ kind: 'Option.Some', value: 'a' }) // error: a string is not a number
-const i = make<Option<number>>({ kind: 'Option.Bogus' })            // error: no such variant
+const g = brand<Option<number>>({ kind: 'Option.None' })             // fits
+const h = brand<Option<number>>({ kind: 'Option.Some', value: 'a' }) // error: a string is not a number
+const i = brand<Option<number>>({ kind: 'Option.Bogus' })            // error: no such variant
 const j: Option<string> = g                                         // error: an Option<number> is not an Option<string>
-const k: Option<number> = make({ kind: 'Option.Some', value: 5 })   // fits: make takes T from the expected type
-const l = make<Range>({ kind: 'Range', from: 1, to: 2, by: 3 })     // error: Range has no key by
+const k: Option<number> = brand({ kind: 'Option.Some', value: 5 })   // fits: brand takes T from the expected type
+const l = brand<Range>({ kind: 'Range', from: 1, to: 2, by: 3 })     // error: Range has no key by
 const m: Size = { kind: 'Size.Large' }                              // error: no such variant
 const n = { kind: 'Option.None' } as Option<number>                 // fits: as stays possible
 
