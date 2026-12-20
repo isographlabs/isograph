@@ -15,8 +15,8 @@ The stack, bottom first:
 
 The decisions of the iso type stack that this doc takes as settled, in addition to iso-types.md:
 
-- Every struct and every generic enum carries a required brand, `readonly [nominal]: ['Name', (value: T1) => T1, ..., (value: Tn) => Tn]`, which is invariant in each type argument: `type Option<T> = (...) & { readonly [nominal]: ['Option', (value: T) => T] }`. A non-generic enum has no brand: `{ readonly kind: 'Size.Compact' }`.
-- A wrapper whose payload is written `String`, `Number` or `Boolean` is a branded primitive: `type Cursor = string & { readonly [nominal]: ['Cursor'] }`, and its runtime value is the raw string. Another wrapper is `{ kind, value } & brand`. A record is `{ kind, ...keys } & brand`, and a record key named `kind` is an error.
+- Every struct and every generic enum carries a required brand, `readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn]`, which is invariant in each type argument: `type Option<T> = (...) & { readonly [nominal]: readonly ['Option', (value: T) => T] }`. A non-generic enum has no brand: `{ readonly kind: 'Size.Compact' }`.
+- A wrapper whose payload is written `String`, `Number` or `Boolean` is a branded primitive: `type Cursor = string & { readonly [nominal]: readonly ['Cursor'] }`, and its runtime value is the raw string. Another wrapper is `{ kind, value } & brand`. A record is `{ kind, ...keys } & brand`, and a record key named `kind` is an error.
 - A value of a branded type that a user writes in TypeScript is built with `brand<T>(value)`, which `libs/isograph-runtime` exports with the type-only `nominal` symbol. Generated artifacts never call `brand` (question 10).
 - Two fields with one name on one entity are allowed when their parents cannot match one record type. Every selection resolves at compile time to exactly one field declaration. Type arguments are erased at run time, and nothing in the plan or the runtime branches on them. The only consequence for Isograph is that `(entity, name)` no longer names one declaration.
 - Each iso literal holds exactly one declaration.
