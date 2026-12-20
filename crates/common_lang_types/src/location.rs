@@ -1,7 +1,8 @@
 use intern::string_key::{Intern, Lookup};
 use lazy_static::lazy_static;
 use prelude::Postfix;
-use std::path::PathBuf;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 
 use crate::{CurrentWorkingDirectory, RelativePathToSourceFile, Span};
 
@@ -118,17 +119,35 @@ impl<T> WithLocationPostfix for T {}
 
 pub fn relative_path_from_absolute_and_working_directory(
     current_working_directory: CurrentWorkingDirectory,
-    absolute_path: &PathBuf,
+    absolute_path: &Path,
 ) -> RelativePathToSourceFile {
+    let cwd = PathBuf::from(current_working_directory.lookup());
     pathdiff::diff_paths(
-        absolute_path,
-        PathBuf::from(current_working_directory.lookup()),
+        without_windows_verbatim_prefix(absolute_path),
+        without_windows_verbatim_prefix(cwd.as_path()),
     )
     .expect("Expected path to be diffable")
     .to_str()
     .expect("Expected path to be able to be stringified")
     .intern()
     .into()
+}
+
+fn without_windows_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
+    match strip_windows_verbatim_prefix(path) {
+        Some(stripped) => Cow::Owned(stripped),
+        None => Cow::Borrowed(path),
+    }
+}
+
+fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        let mut unc = String::from(r"\\");
+        unc.push_str(rest);
+        return Some(PathBuf::from(unc));
+    }
+    text.strip_prefix(r"\\?\").map(PathBuf::from)
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, Hash)]
@@ -200,5 +219,25 @@ pub type WithNoLocation<TItem> = WithGenericLocation<TItem, ()>;
 impl<TItem: std::fmt::Display> std::fmt::Display for WithNoLocation<TItem> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.item.fmt(f)
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verbatim_and_ordinary_paths_share_the_same_relative_path() {
+        for (cwd, file) in [
+            (r"\\?\C:\proj", r"C:\proj\src\Home.ts"),
+            (r"C:\proj", r"\\?\C:\proj\src\Home.ts"),
+            (r"\\?\UNC\server\share", r"\\server\share\src\Home.ts"),
+        ] {
+            let relative = relative_path_from_absolute_and_working_directory(
+                cwd.intern().into(),
+                Path::new(file),
+            );
+            assert_eq!(relative.lookup(), r"src\Home.ts");
+        }
     }
 }
