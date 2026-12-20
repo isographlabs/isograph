@@ -48,30 +48,57 @@ fn isograph_plugin_transform(
     program: Program,
     metadata: TransformPluginProgramMetadata,
 ) -> Program {
-    let config: WasmConfig = serde_json::from_str(
-        &metadata
-            .get_transform_plugin_config()
-            .expect("Failed to get plugin config for isograph"),
-    )
-    .unwrap_or_else(|e| panic!("Error parsing plugin config. Error: {e}"));
+    match plugin_setup(
+        metadata.get_transform_plugin_config(),
+        metadata.get_context(&TransformPluginMetadataContextKind::Filename),
+    ) {
+        Ok(PluginSetup {
+            wasm_config: WasmConfig { root_dir, config },
+            file_name,
+        }) => {
+            debug!("Config: {:?}", config);
+            program.apply(compile_iso_literal_visitor(
+                &config,
+                Path::new(file_name.as_str()),
+                root_dir.as_path(),
+                SyntaxContext::empty().apply_mark(metadata.unresolved_mark),
+            ))
+        }
+        Err(error) => {
+            HANDLER.with(|handler| handler.err(error.to_string().as_str()));
+            program
+        }
+    }
+}
 
-    let WasmConfig { root_dir, config } = config;
+struct PluginSetup {
+    wasm_config: WasmConfig,
+    file_name: String,
+}
 
-    debug!("Config: {:?}", config);
+fn plugin_setup(
+    json: Option<String>,
+    file_name: Option<String>,
+) -> Result<PluginSetup, PluginSetupError> {
+    let json = json.ok_or(PluginSetupError::MissingPluginConfig)?;
+    let wasm_config = serde_json::from_str(&json)?;
+    let file_name = file_name.ok_or(PluginSetupError::MissingFileName)?;
+    Ok(PluginSetup {
+        wasm_config,
+        file_name,
+    })
+}
 
-    let file_name = metadata.get_context(&TransformPluginMetadataContextKind::Filename);
-    let file_name = file_name.as_deref().unwrap_or("unknown.js");
+#[derive(Error, Debug)]
+enum PluginSetupError {
+    #[error("The Isograph SWC plugin received no options. Pass {{ root_dir, config }}.")]
+    MissingPluginConfig,
 
-    let path = Path::new(file_name);
+    #[error("The Isograph SWC plugin options are invalid: {0}")]
+    InvalidPluginConfig(#[from] serde_json::Error),
 
-    let isograph = compile_iso_literal_visitor(
-        &config,
-        path,
-        root_dir.as_path(),
-        SyntaxContext::empty().apply_mark(metadata.unresolved_mark),
-    );
-
-    program.apply(isograph)
+    #[error("The Isograph SWC plugin requires the name of the file being transformed.")]
+    MissingFileName,
 }
 
 pub fn compile_iso_literal_visitor<'a>(
@@ -105,6 +132,11 @@ enum IsographTransformError {
 
     #[error("Substitutions are not allowed in iso fragments.")]
     SubstitutionsNotAllowedInIsoFragments,
+
+    #[error(
+        "Cannot compute the path from this file to the entrypoint artifact. root_dir and the file name must both be absolute."
+    )]
+    ArtifactPathUnavailable,
 }
 
 fn show_error(span: Span, err: &IsographTransformError) {
@@ -212,8 +244,10 @@ impl ValidIsographTemplateLiteral {
         real_filepath: &Path,
         config: &IsographProjectConfig,
         root_dir: &Path,
-    ) -> PathBuf {
-        let folder = PathBuf::from(real_filepath.parent().unwrap());
+    ) -> Result<PathBuf, IsographTransformError> {
+        let folder = real_filepath
+            .parent()
+            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
         let cwd = PathBuf::from(root_dir);
 
         let artifact_directory = cwd
@@ -228,11 +262,12 @@ impl ValidIsographTemplateLiteral {
 
         debug!("artifact_directory: {:#?}", artifact_directory);
 
-        let file_to_artifact_dir = &pathdiff::diff_paths(artifact_directory, folder)
-            .expect("Expected path to be diffable");
+        // diff_paths returns the absolute path unchanged when `folder` is relative.
+        let file_to_artifact_dir = pathdiff::diff_paths(artifact_directory, folder)
+            .filter(|path| path.is_relative())
+            .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let mut file_to_artifact = PathBuf::from(format!(
-            // TODO a bug in the babel transform: https://github.com/isographlabs/isograph/issues/496
             "{}/{}/{}/{}.ts",
             file_to_artifact_dir.display(),
             self.field_type,
@@ -245,12 +280,11 @@ impl ValidIsographTemplateLiteral {
                 PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"));
         }
 
-        // TODO Identify if this is needed
-        if file_to_artifact.starts_with(ISOGRAPH_FOLDER) {
+        if !file_to_artifact.starts_with("..") {
             file_to_artifact = PathBuf::from(format!("./{}", file_to_artifact.display()));
         }
 
-        file_to_artifact
+        Ok(file_to_artifact)
     }
 }
 
@@ -296,9 +330,9 @@ impl IsoLiteralCompilerVisitor<'_> {
     fn handle_valid_isograph_entrypoint_literal(
         &mut self,
         iso_template_literal: ValidIsographTemplateLiteral,
-    ) -> Expr {
+    ) -> Result<Expr, IsographTransformError> {
         let file_to_artifact =
-            iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir);
+            iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
 
         match self.config.options.module {
             ConfigFileJavascriptModule::CommonJs => {
@@ -314,16 +348,19 @@ impl IsoLiteralCompilerVisitor<'_> {
                     iso_template_literal.field_type, iso_template_literal.field_name
                 );
 
-                // hoist import
-                self.imports.push(IsographImport {
-                    path: file_to_artifact.display().to_string().into(),
-                    item: ident_name.clone().into(),
-                    unresolved_ctxt: self.unresolved_ctxt,
-                });
+                let path: Atom = file_to_artifact.display().to_string().into();
+                if !self.imports.iter().any(|import| import.path == path) {
+                    self.imports.push(IsographImport {
+                        path,
+                        item: ident_name.clone().into(),
+                        unresolved_ctxt: self.unresolved_ctxt,
+                    });
+                }
 
                 build_ident_expr_for_hoisted_import(&ident_name, self.unresolved_ctxt)
             }
         }
+        .wrap_ok()
     }
 
     fn compile_iso_call_statement(
@@ -343,9 +380,9 @@ impl IsoLiteralCompilerVisitor<'_> {
         debug!("iso_template_literal: {:#?}", iso_template_literal);
 
         match iso_template_literal.artifact_type {
-            ArtifactType::Entrypoint => self
-                .handle_valid_isograph_entrypoint_literal(iso_template_literal)
-                .wrap_ok(),
+            ArtifactType::Entrypoint => {
+                self.handle_valid_isograph_entrypoint_literal(iso_template_literal)
+            }
             ArtifactType::Field => {
                 match fn_args {
                     Some(fn_args) => {
@@ -458,4 +495,22 @@ fn build_arrow_identity_expr() -> Expr {
         type_params: None,
         ctxt: SyntaxContext::empty(),
     })
+}
+
+#[test]
+fn plugin_setup_reports_missing_and_invalid_metadata() {
+    assert!(matches!(
+        plugin_setup(None, Some("/File.js".into())),
+        Err(PluginSetupError::MissingPluginConfig)
+    ));
+    assert!(matches!(
+        plugin_setup(Some("{}".into()), Some("/File.js".into())),
+        Err(PluginSetupError::InvalidPluginConfig(_))
+    ));
+    let config = include_str!("../tests/fixtures/base/duplicate_entrypoint/isograph.config.json");
+    let options = format!(r#"{{"root_dir":"/","config":{config}}}"#);
+    assert!(matches!(
+        plugin_setup(Some(options), None),
+        Err(PluginSetupError::MissingFileName)
+    ));
 }

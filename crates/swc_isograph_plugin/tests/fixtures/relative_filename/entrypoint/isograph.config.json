@@ -1,0 +1,5 @@
+{
+  "project_root": "src",
+  "schema": "schema.graphql",
+  "options": { "module": "esmodule" }
+}

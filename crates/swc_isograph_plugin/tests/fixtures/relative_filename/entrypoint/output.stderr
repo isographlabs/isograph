@@ -1,0 +1,5 @@
+  x Cannot compute the path from this file to the entrypoint artifact. root_dir and the file name must both be absolute.
+   ,-[input.js:1:1]
+ 1 | iso(`entrypoint Query.HomeRoute`);
+   : ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   `----

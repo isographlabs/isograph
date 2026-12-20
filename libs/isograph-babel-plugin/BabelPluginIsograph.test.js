@@ -82,6 +82,17 @@ describe('Babel plugin Isograph', () => {
       `);
   });
 
+  test('an import below the source directory has a relative path', () => {
+    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+      ...transformerOpts,
+      filename: './File.ts',
+    });
+
+    expect(result?.code).toContain(
+      '"./src/components/__isograph/Query/HomeRoute/entrypoint.ts"',
+    );
+  });
+
   test('should transform the iso function to a require call', () => {
     const code = `function test() { const a=iso(\`entrypoint Query.HomeRoute\`); }`;
 
