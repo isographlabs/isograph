@@ -28,6 +28,10 @@ A one-key lookup does not read the map. It is `db.try_get(T::id_for_key(&key))`,
 
 Do not iterate `untracked()`. A newly inserted key is not seen. pico `tracking_field::correctness` pins this.
 
+## Review before a PR is ready
+
+A PR is ready for the owner only after a reviewer subagent that did not write it has reviewed its exact commit against the refactor doc, this file, the owner's global instructions and the review standards in `../pico/plan-iso/i2/review-standards.md`, and its findings are fixed. A change to the commit after the review gets a new review before the PR is reported ready again. The review covers the PR's structure (whether it should exist in this form) as well as its lines.
+
 ## Commits
 
 Commit after every change, small and atomically, without being asked. Each logical change is its own commit.
