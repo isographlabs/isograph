@@ -300,10 +300,11 @@ struct IsoLiteralCompilerVisitor<'a> {
 #[swc_trace]
 impl IsoLiteralCompilerVisitor<'_> {
     fn parse_iso_template_literal(
-        &self,
         expr_or_spread: &ExprOrSpread,
     ) -> Result<ValidIsographTemplateLiteral, IsographTransformError> {
-        if let Expr::Tpl(Tpl { quasis, .. }) = &*expr_or_spread.expr {
+        if expr_or_spread.spread.is_none()
+            && let Expr::Tpl(Tpl { quasis, .. }) = &*expr_or_spread.expr
+        {
             let first = if let Some((first, [])) = quasis.split_first() {
                 first
             } else {
@@ -375,7 +376,7 @@ impl IsoLiteralCompilerVisitor<'_> {
             return Err(IsographTransformError::IsoRequiresOneArg);
         };
 
-        let iso_template_literal = self.parse_iso_template_literal(first)?;
+        let iso_template_literal = Self::parse_iso_template_literal(first)?;
 
         debug!("iso_template_literal: {:#?}", iso_template_literal);
 
@@ -512,5 +513,26 @@ fn plugin_setup_reports_missing_and_invalid_metadata() {
     assert!(matches!(
         plugin_setup(Some(options), None),
         Err(PluginSetupError::MissingFileName)
+    ));
+}
+
+#[test]
+fn a_spread_template_is_not_a_literal_argument() {
+    let argument = ExprOrSpread {
+        spread: DUMMY_SP.wrap_some(),
+        expr: Expr::Tpl(Tpl {
+            quasis: TplElement {
+                raw: "entrypoint Query.HomeRoute".to(),
+                tail: true,
+                ..Default::default()
+            }
+            .wrap_vec(),
+            ..Default::default()
+        })
+        .boxed(),
+    };
+    assert!(matches!(
+        IsoLiteralCompilerVisitor::parse_iso_template_literal(argument.reference()),
+        Err(IsographTransformError::OnlyAllowedTemplateLiteral)
     ));
 }
