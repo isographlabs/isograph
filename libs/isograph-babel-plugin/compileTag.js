@@ -119,7 +119,6 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
     cwd,
     config.config['artifact_directory'] ?? config.config['project_root'],
   );
-  const module = config.config['options']?.['module'];
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
   const artifactDirToArtifact = `__isograph/${type}/${field}/${artifactType}.ts`;
@@ -136,7 +135,8 @@ function compileImportStatement(t, path, type, field, artifactType, config) {
     fileToArtifact = './' + fileToArtifact;
   }
 
-  if (module === 'esmodule') {
+  const programNode = path.scope.getProgramParent().path.node;
+  if (t.isProgram(programNode) && programNode.sourceType === 'module') {
     const program = path.scope.getProgramParent();
     const imports = /** @type {Map<string, string>} */ (
       program.data['imports'] ??= new Map()

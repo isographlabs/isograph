@@ -35,7 +35,6 @@ pub struct CompilerConfigOptions {
     pub on_invalid_id_type: OptionalValidationLevel,
     pub no_babel_transform: bool,
     pub include_file_extensions_in_import_statements: GenerateFileExtensionsOption,
-    pub module: JavascriptModule,
     pub generated_file_header: Option<GeneratedFileHeader>,
     pub persisted_documents: Option<PersistedDocumentsOptions>,
     pub open_telemetry: Option<OpenTelemetryOptions>,
@@ -84,13 +83,6 @@ impl OptionalValidationLevel {
             OptionalValidationLevel::Error => Err(on_error().0),
         }
     }
-}
-
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JavascriptModule {
-    CommonJs,
-    #[default]
-    EsModule,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,10 +223,6 @@ pub struct ConfigFileOptions {
     /// Should the compiler include file extensions in import statements in
     /// generated files? e.g. should it import ./param_type or ./param_type.ts?
     include_file_extensions_in_import_statements: bool,
-    /// The babel plugin transforms isograph literals containing entrypoints
-    /// into imports or requires of the generated entrypoint.ts file. Should
-    /// it generate require calls or esmodule imports?
-    pub module: ConfigFileJavascriptModule,
     /// A string to generate, in a comment, at the top of every generated file.
     generated_file_header: Option<String>,
     /// Persisted documents options
@@ -254,14 +242,6 @@ pub enum ConfigFileOptionalValidationLevel {
     /// If this validation error is encountered, the compilation will fail
     #[default]
     Error,
-}
-
-#[derive(Deserialize, Default, Debug, Clone, Copy, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ConfigFileJavascriptModule {
-    CommonJs,
-    #[default]
-    EsModule,
 }
 
 #[derive(Deserialize, Default, JsonSchema, Debug)]
@@ -311,7 +291,6 @@ fn create_options(options: ConfigFileOptions) -> CompilerConfigOptions {
         include_file_extensions_in_import_statements: create_generate_file_extensions(
             options.include_file_extensions_in_import_statements,
         ),
-        module: create_module(options.module),
         generated_file_header,
         persisted_documents: create_persisted_documents(options.persisted_documents),
         open_telemetry: create_open_telemetry(options.open_telemetry),
@@ -335,13 +314,6 @@ fn create_generate_file_extensions(
         GenerateFileExtensionsOption::IncludeExtensionsInFileImports
     } else {
         GenerateFileExtensionsOption::ExcludeExtensionsInFileImports
-    }
-}
-
-fn create_module(module: ConfigFileJavascriptModule) -> JavascriptModule {
-    match module {
-        ConfigFileJavascriptModule::CommonJs => JavascriptModule::CommonJs,
-        ConfigFileJavascriptModule::EsModule => JavascriptModule::EsModule,
     }
 }
 

@@ -32,10 +32,7 @@ fn run(input: PathBuf) {
         },
         &input,
         &output,
-        FixtureTestConfig {
-            module: Some(true),
-            ..Default::default()
-        },
+        FixtureTestConfig::default(),
     );
 }
 

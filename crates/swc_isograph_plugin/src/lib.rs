@@ -1,4 +1,4 @@
-use isograph_config::{ConfigFileJavascriptModule, ISOGRAPH_FOLDER, IsographProjectConfig};
+use isograph_config::{ISOGRAPH_FOLDER, IsographProjectConfig};
 use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
@@ -107,13 +107,48 @@ pub fn compile_iso_literal_visitor<'a>(
     root_dir: &'a Path,
     unresolved_ctxt: SyntaxContext,
 ) -> impl Pass + 'a {
-    fold_pass(IsoLiteralCompilerVisitor {
+    fold_pass(IsoLiteralPass {
         config,
         filepath,
-        unresolved_ctxt,
-        imports: vec![],
         root_dir,
+        unresolved_ctxt,
     })
+}
+
+struct IsoLiteralPass<'a> {
+    root_dir: &'a Path,
+    config: &'a IsographProjectConfig,
+    filepath: &'a Path,
+    unresolved_ctxt: SyntaxContext,
+}
+
+impl Fold for IsoLiteralPass<'_> {
+    noop_fold_type!();
+
+    fn fold_module(&mut self, module: Module) -> Module {
+        module.fold_with(&mut self.visitor(ArtifactReference::Import(vec![])))
+    }
+
+    fn fold_script(&mut self, script: Script) -> Script {
+        script.fold_with(&mut self.visitor(ArtifactReference::Require))
+    }
+}
+
+impl<'a> IsoLiteralPass<'a> {
+    fn visitor(&self, artifact_reference: ArtifactReference) -> IsoLiteralCompilerVisitor<'a> {
+        IsoLiteralCompilerVisitor {
+            root_dir: self.root_dir,
+            config: self.config,
+            filepath: self.filepath,
+            artifact_reference,
+            unresolved_ctxt: self.unresolved_ctxt,
+        }
+    }
+}
+
+enum ArtifactReference {
+    Import(Vec<IsographImport>),
+    Require,
 }
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
@@ -288,12 +323,11 @@ impl ValidIsographTemplateLiteral {
     }
 }
 
-#[derive(Debug, Clone)]
 struct IsoLiteralCompilerVisitor<'a> {
     root_dir: &'a Path,
     config: &'a IsographProjectConfig,
     filepath: &'a Path,
-    imports: Vec<IsographImport>,
+    artifact_reference: ArtifactReference,
     unresolved_ctxt: SyntaxContext,
 }
 
@@ -335,14 +369,14 @@ impl IsoLiteralCompilerVisitor<'_> {
         let file_to_artifact =
             iso_template_literal.path_for_artifact(self.filepath, self.config, self.root_dir)?;
 
-        match self.config.options.module {
-            ConfigFileJavascriptModule::CommonJs => {
+        match &mut self.artifact_reference {
+            ArtifactReference::Require => {
                 ValidIsographTemplateLiteral::build_require_expr_from_path(
                     &file_to_artifact.display().to_string(),
                     self.unresolved_ctxt,
                 )
             }
-            ConfigFileJavascriptModule::EsModule => {
+            ArtifactReference::Import(imports) => {
                 // TODO ensure `ident_name` is unique
                 let ident_name = format!(
                     "_{}__{}",
@@ -350,8 +384,8 @@ impl IsoLiteralCompilerVisitor<'_> {
                 );
 
                 let path: Atom = file_to_artifact.display().to_string().into();
-                if !self.imports.iter().any(|import| import.path == path) {
-                    self.imports.push(IsographImport {
+                if !imports.iter().any(|import| import.path == path) {
+                    imports.push(IsographImport {
                         path,
                         item: ident_name.clone().into(),
                         unresolved_ctxt: self.unresolved_ctxt,
@@ -474,10 +508,12 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
             .map(|item| item.fold_children_with(self))
             .collect::<Vec<_>>();
 
-        prepend_stmts(
-            &mut items,
-            self.imports.iter().map(|import| import.as_module_item()),
-        );
+        if let ArtifactReference::Import(imports) = &self.artifact_reference {
+            prepend_stmts(
+                &mut items,
+                imports.iter().map(|import| import.as_module_item()),
+            );
+        }
 
         items
     }
