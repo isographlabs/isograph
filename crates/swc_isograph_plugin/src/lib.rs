@@ -1,11 +1,11 @@
 use isograph_config::{ConfigFileJavascriptModule, ISOGRAPH_FOLDER, IsographProjectConfig};
-use once_cell::sync::Lazy;
 use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
 use std::{
     fmt,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 use swc_atoms::Atom;
 use swc_core::{
@@ -26,8 +26,10 @@ use swc_trace_macro::swc_trace;
 use thiserror::Error;
 use tracing::debug;
 
-static OPERATION_REGEX: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"\s*(entrypoint|field|pointer)\s*([^\.\s]+)\.([^\s\(]+)").unwrap());
+static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\s*(entrypoint|field|pointer)\s*([^\.\s]+)\.([^\s\(]+)")
+        .expect("OPERATION_REGEX is a valid regex")
+});
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

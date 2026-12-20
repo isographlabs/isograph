@@ -3452,7 +3452,6 @@ name = "swc_isograph_plugin"
 version = "0.6.0"
 dependencies = [
  "isograph_config",
- "once_cell",
  "pathdiff",
  "prelude",
  "regex",
