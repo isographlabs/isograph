@@ -1763,10 +1763,19 @@ pub(crate) enum TypeScriptKeyword {
 - `swc.rs` prints a `Union` operand of an `Intersection` inside a `TsParenthesizedType`, and `MemberKey::Nominal` as a computed property key, because swc's printer adds neither.
 - The kind of a struct or a variant is the existing `StringLiteral`, `'Range'` or `'Size.Compact'`, and the brand is an `Object` with the one key `Nominal` whose type is an `UnlabelledTuple`.
 
-PR 10 extracts the primitive conversion from `typescript_type`. The demo removes `entity String`, so a field that uses `String` has no export to import. The readers that still have only an entity name use the same conversion as the readers of a resolved type.
+PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The readers that still have only an entity name use the same conversion as the readers of a resolved type.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after PR 10
+// from crates/typescript_artifacts/src/iso_type.rs, after PR 7
+pub(crate) fn primitive_keyword(primitive: Primitive) -> TypeScriptKeyword {
+    match primitive {
+        Primitive::String => TypeScriptKeyword::String,
+        Primitive::Number => TypeScriptKeyword::Number,
+        Primitive::Boolean => TypeScriptKeyword::Boolean,
+    }
+}
+```rust
+// from crates/typescript_artifacts/src/iso_type.rs, after PR 7
 pub(crate) fn primitive_type(primitive: Primitive) -> TypeScriptType {
     TypeScriptType::Keyword(match primitive {
         Primitive::String => TypeScriptKeyword::String,
@@ -1782,9 +1791,10 @@ impl ModuleImports {
     pub(crate) fn entity_type(
         &mut self,
         entity: EntityName,
+        args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
     }
 }
 ```
@@ -1795,36 +1805,20 @@ impl ModuleImports {
     pub(crate) fn entity_type(
         &mut self,
         entity: EntityName,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
-            return primitive_type(primitive).wrap_ok();
-        }
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
-    }
-}
-```
-
-`StructOrEnumReference` excludes structs, enums and names with positive arity from the positions that still use a bare name. `Never` has arity zero and the keyword `Enum`. A declaration can use `Never` as a payload from PR 10 and `types.ts` defines its alias in PR 15. No import refers to `Never__entity`.
-
-PR 17 adds the type arguments of the `typeof` query. `iso_type_alias_item` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
-
-```rust
-// from crates/typescript_artifacts/src/imports.rs, after PR 17
-impl ModuleImports {
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
-            return primitive_type(primitive).wrap_ok();
+            return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
         }
         self.0.insert(ImportedName::EntityType(entity));
         TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
     }
 }
 ```
+
+`StructOrEnumReference` excludes structs, enums and names with positive arity from the positions that still use a bare name. `Never` has arity zero and the keyword `Enum`. A declaration can use `Never` as a payload from PR 10 and `types.ts` defines its alias in PR 15. No import refers to `Never__entity`.
+
+PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias_item` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs
