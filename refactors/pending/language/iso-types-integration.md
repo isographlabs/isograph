@@ -1655,11 +1655,11 @@ About 80 lines and no tests. The new crate `crates/iso_types` defines `EntityNam
 
 ### PR 6: parent keys, one-way matching and unification of parents
 
-`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey`, `ParentKeyEntity`, `ParentKeyKind`, `SpecificParent` and `Parameter`. About 400 lines and 400 lines of tests, which are the matching and overlap examples of iso-types-examples.md: the parent key of `Result<B, A>` is positions 0 and 1, `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify, and the record of `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` is `Result<T, Option<T'>>`.
+`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey`, `ParentKeyEntity`, `ParentKeyKind` and `SpecificParent`. About 400 lines and 400 lines of tests, which are the matching and overlap examples of iso-types-examples.md: the parent key of `Result<B, A>` is positions 0 and 1, `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify, and the record of `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` is `Result<T, Option<T'>>`.
 
 ### PR 7: the TypeScript conversion of types, declarations and parameters
 
-`iso_types_typescript` gains `typescript.rs`: `TypeScriptType`, `TypeScriptAlias`, `Kind`, `TypeScriptBrand`, `TypeScriptMember`, `TypeScriptMemberKey`, `TypeScriptKeyword`, `TypeScriptDeclaration`, `TypeScriptTuple`, `typescript_type`, `typescript_declaration`, `typescript_parameters`, `WrapperForm`, `wrapper_form` and `joined`. About 380 lines and 450 lines of tests, which are the TypeScript examples of iso-types-examples.md, with `None` before `Some` and the brand written `readonly [...]`.
+`iso_types_typescript` gains `typescript.rs`: `TypeScriptType`, `TypeScriptAlias`, `Kind`, `TypeScriptBrand`, `TypeScriptMemberKey`, `TypeScriptKeyword`, `TypeScriptDeclaration`, `TypeScriptTuple`, `typescript_type`, `typescript_declaration`, `typescript_parameters`, `WrapperForm`, `wrapper_form` and `joined`, and `iso_types` gains `parameter.rs`: `Parameter`, which `typescript_parameters` reads. About 380 lines and 450 lines of tests, which are the TypeScript examples of iso-types-examples.md, with `None` before `Some` and the brand written `readonly [...]`.
 
 ### PR 8: JavaScript values and their printing
 

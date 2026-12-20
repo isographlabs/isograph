@@ -788,8 +788,8 @@ pub fn match_parent(
 /// The most general record type that both parents match, each with its type
 /// parameters. The type parameters of `earlier` keep their names, and each
 /// type parameter of `later` that remains keeps its name unless the record
-/// names a type parameter of `earlier` with that name, which gives it the
-/// suffix `'`. `None` when no record type matches both.
+/// names another type parameter with that name, which gives it the suffix
+/// `'`. `None` when no record type matches both.
 pub fn common_record(
     earlier_type_parameters: &[TypeParameterName],
     earlier: &IsoType,
@@ -851,7 +851,10 @@ pub struct SpecificParent<'a> {
 impl ParentKey {
     pub fn kind(&self) -> ParentKeyKind<'_>;
 }
+```
 
+```rust
+// new in crates/iso_types/src/parameter.rs
 /// A parameter of a field with its resolved type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
@@ -1330,8 +1333,8 @@ entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 ```
 
-- A type converts by its structure. `String`, `Boolean` and `Number` are `string`, `boolean` and `number`, and `Array<T>` is `ReadonlyArray<T>`. A struct, an enum or an opaque entity is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no entity. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter whose name is a name that the generated TypeScript declares or imports, such as `ReturnType`, collides with that name; this is a known gap, which a later allocator of generated names closes.
-- Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`: its name, then each of its type arguments as the parameter and the result of a function type. A type argument in both positions makes the brand invariant in it, so TypeScript accepts an `Option<Cursor>` where an `Option<Cursor>` is expected and rejects it where an `Option<string>` is expected, and the reverse (tsc 5.6.3). A brand that held the type argument alone would be covariant and would accept an `Option<Cursor>` as an `Option<string>`. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
+- A type converts by its structure. `String`, `Boolean` and `Number` are `string`, `boolean` and `number`, and `Array<T>` is `ReadonlyArray<T>`. A struct, an enum or an opaque entity is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no entity. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
+- Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`: its name, then each of its type arguments as the parameter and the result of a function type. A type argument in both positions makes the brand invariant in it, so TypeScript accepts an `Option<Cursor>` where an `Option<Cursor>` is expected and rejects it where an `Option<string>` is expected, and the reverse (tsc 5.6.3). The invariance needs the consumer's tsconfig to enable `strictFunctionTypes`, which `strict` includes: without it, TypeScript compares the parameters of function types bivariantly, and the brand is covariant. A brand that held the type argument alone would be covariant and would accept an `Option<Cursor>` as an `Option<string>`. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
 - A wrapper whose payload type is written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper, a payload of a struct, an enum, an `Array`, an opaque entity or a type parameter, is `{ kind; value }` with the brand. A record is `{ kind; ...keys }` with the brand, with `kind` first and then the keys by name, and `{ kind }` without keys.
 - An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, one per variant by name, and an enum without variants is `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`. A generic enum intersects the parenthesized union, or `{ kind: 'E'; value: never }` when it has no variants, with its brand. An enum that is not generic has no brand, because its kinds already tell it apart.
 - A value converts to plain JavaScript data in the shape of its type (question 10 of iso-types-integration.md). `javascript_value` reads `entity_shape` of the struct that a wrapper value names, to learn whether it is a branded primitive. The brand exists only in the type, so no value calls `brand`. A branded primitive wrapper is its payload, `'abc'`. Any other wrapper is `{ kind: 'Box', value: 1 }`, a record is `{ kind: 'User', name: 'x' }` with `kind` first and then its keys by name, whatever order the value writes them in, and a variant is `{ kind: 'Option.None' }` or `{ kind: 'Option.Some', value: 5 }`. A nested value converts the same way inside its parent. A list is an array, and a literal is its text: a number keeps its written text, so `-0` stays negative zero, and a string is single-quoted. A variable stays in place, so that a plan replaces it with the entrypoint's value. TypeScript that a user writes builds a branded value with the runtime's `brand`, the identity at run time: `brand<Cursor>('abc')`.
@@ -1346,7 +1349,6 @@ pub enum TypeScriptType {
     /// `string`, `number`, `boolean`, `never`
     #[display("{_0}")]
     Keyword(TypeScriptKeyword),
-    /// `ReadonlyArray<T>`
     #[display("ReadonlyArray<{_0}>")]
     ReadonlyArray(Box<TypeScriptType>),
     /// `Option<number>`, `Clock`: an alias that `typescript_declaration`
@@ -1362,9 +1364,10 @@ pub enum TypeScriptType {
     /// `'Range'`, `'Size.Compact'`
     #[display("{_0}")]
     Kind(Kind),
-    /// `{ readonly kind: 'Range'; readonly from: number }`
+    /// `{ readonly kind: 'Range'; readonly from: number }`, with `kind`
+    /// first, then `value`, then each key by name.
     #[display("{}", object_text(_0))]
-    Object(Vec<TypeScriptMember>),
+    Object(BTreeMap<TypeScriptMemberKey, TypeScriptType>),
     /// `{ readonly [nominal]: readonly ['Option', (value: T) => T] }`
     #[display("{_0}")]
     Brand(TypeScriptBrand),
@@ -1406,24 +1409,16 @@ pub struct TypeScriptBrand {
     pub type_arguments: Vec<TypeScriptType>,
 }
 
-/// `readonly from: number`
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
-#[display("readonly {key}: {type_}")]
-pub struct TypeScriptMember {
-    pub key: TypeScriptMemberKey,
-    pub type_: TypeScriptType,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+/// The key of a member of an object. The order of the variants is the
+/// order of the members: `kind`, then `value`, then each key by name.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
 pub enum TypeScriptMemberKey {
-    #[display("{_0}")]
-    Named(ValueKeyName),
-    /// `kind`
     #[display("kind")]
     Kind,
-    /// `value`
     #[display("value")]
     Value,
+    #[display("{_0}")]
+    Named(ValueKeyName),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
@@ -1469,7 +1464,7 @@ pub fn typescript_parameters(parameters: &[Parameter]) -> TypeScriptTuple;
 pub enum WrapperForm {
     /// The payload type is `String`, `Number` or `Boolean`: the primitive
     /// with the brand.
-    BrandedPrimitive,
+    BrandedPrimitive(TypeScriptKeyword),
     /// `{ kind, value }` with the brand.
     KindAndValue,
 }
@@ -1495,7 +1490,7 @@ pub enum JavaScriptValue<V: Display> {
     /// A number's text, as written.
     #[display("{_0}")]
     Number(NumberLiteralText),
-    #[display("{}", boolean_text(*_0))]
+    #[display("{_0}")]
     Boolean(BooleanLiteral),
     /// `'Range'`, `'Size.Compact'`
     #[display("{_0}")]
@@ -1503,14 +1498,16 @@ pub enum JavaScriptValue<V: Display> {
     /// `{ kind: 'Range', from: 1 }`, with `kind` first and then each key by
     /// name.
     #[display("{}", object_text(_0))]
-    Object(Vec<(TypeScriptMemberKey, JavaScriptValue<V>)>),
+    Object(BTreeMap<TypeScriptMemberKey, JavaScriptValue<V>>),
     #[display("[{}]", joined(_0, ", "))]
     Array(Vec<JavaScriptValue<V>>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum BooleanLiteral {
+    #[strum(to_string = "true")]
     True,
+    #[strum(to_string = "false")]
     False,
 }
 ```
@@ -1605,7 +1602,7 @@ The PRs are listed with their contents in [iso-types-integration.md](iso-types-i
 - PR 4: `iso_type.rs` and `shape.rs`.
 - PR 5: `number.rs`.
 - PR 6: `matching.rs`.
-- PR 7: `typescript.rs` of `iso_types_typescript`.
+- PR 7: `typescript.rs` of `iso_types_typescript`, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: `javascript.rs` of `iso_types_typescript`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, `iso_type_errors.rs` and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters.
 - PRs 19 and 21: `field_argument_definitions` with resolved types, `selectable_kind` with `SelectableKind::To(IsoType)`, and `field_header_check` with `FieldProblem::Type` and `DuplicateParameter`.
@@ -2045,16 +2042,17 @@ pub enum JavaScriptValue<V: Display> {
     // ...
     Number(NumberLiteralText),
     Boolean(BooleanLiteral),
+    Object(BTreeMap<TypeScriptMemberKey, JavaScriptValue<V>>),
     // ...
 }
 pub enum WrapperForm {
-    BrandedPrimitive,
+    BrandedPrimitive(TypeScriptKeyword),
     KindAndValue,
 }
 pub fn wrapper_form(payload: &IsoType) -> WrapperForm;
 ```
 
-`javascript_value` moves to the compiler, because it walks the parse and reads `entity_shape`, and it orders the keys of a record value by name in place of the declaration order of its struct. `BooleanLiteral` moves from `iso_types` into `javascript.rs`, which is its only reader. `WrapperForm` and `wrapper_form` become `pub`, because `javascript_value` reads them from the compiler. `typescript_parameters` takes the parameters of a valid field, which the compiler collects from `field_argument_definitions`.
+`javascript_value` moves to the compiler, because it walks the parse and reads `entity_shape`, and it orders the keys of a record value by name in place of the declaration order of its struct. `BooleanLiteral` moves from `iso_types` into `javascript.rs`, which is its only reader. `WrapperForm` and `wrapper_form` become `pub`, because `javascript_value` reads them from the compiler, and `BrandedPrimitive` carries the keyword of its primitive, so `typescript_declaration` does not match the payload type a second time. `TypeScriptMember` is removed: an object type and an object value hold their members in a `BTreeMap` keyed by `TypeScriptMemberKey`, whose order is the canonical order. `typescript_parameters` takes the parameters of a valid field, which the compiler collects from `field_argument_definitions`.
 
 `isograph_compiler`, the memos that change, in PRs 19 and 38:
 

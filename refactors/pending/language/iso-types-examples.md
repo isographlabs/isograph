@@ -526,6 +526,9 @@ enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
                                 -> type Option<T> = ({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
+enum Result<T, E> { Ok(T), Err(E) }
+                                -> type Result<T, E> = ({ readonly kind: 'Result.Err'; readonly value: E } | { readonly kind: 'Result.Ok'; readonly value: T }) & { readonly [nominal]: readonly ['Result', (value: T) => T, (value: E) => E] }
+enum Tagged<T> { Only }         -> type Tagged<T> = { readonly kind: 'Tagged.Only' } & { readonly [nominal]: readonly ['Tagged', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: readonly ['NoValue', (value: T) => T] }
@@ -583,6 +586,9 @@ const n = { kind: 'Option.None' } as Option<number>                 // fits: as 
 
 field Root.president(number: Number)
                                 -> parameters: readonly [number: number]
+field Root.Gallery(user: Id<User>, after: Option<Cursor>)
+                                -> parameters: readonly [user: Id<User>, after: Option<Cursor>], in the order of the declaration
+field Root.Nothing()            -> parameters: readonly []
 field<T> Page<T>.contains(item: T)
                                 -> parameters: readonly [item: T], in types generic over T
 contains(5) on a Page<Number>   -> the type argument number: the generated reader writes Page__contains<number>
