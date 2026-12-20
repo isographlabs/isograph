@@ -27,15 +27,17 @@ Upstream builds one map of every client field declaration from every literal, `c
 
 i2 keys its schema memos by name and reads the parse through the per-literal memos. `source_entity_definitions(db, client, entity_name)` (`crates/isograph_compiler/src/schema.rs:333-354`) walks `source_iso_literal_items` and returns every definition of the name, `entity_definitions` and `entity_named` read it (`schema.rs:102-136`), and `field_declaration(db, client, field)` (`crates/isograph_compiler/src/field_declaration.rs`) returns a copy of the parse of the first declaration of a field. A later memo reads one part of that copy: `field_argument_definitions` reads the parameter list. `iso_literal_validation_errors_in_file(db, client, path)` (`crates/isograph_compiler/src/validation.rs:147-173`) walks each literal of a file and calls `item_validation_errors` (`:184-223`) on its item, which calls those memos, so each error holds the span of its node in the literal, and `LiteralSpan::in_file` places it in the file.
 
-The iso type checks follow i2's pattern. They add no pico source and no type that copies the parse beyond the definitions that `source_entity_definitions` already returns. `source_entity_definitions` is the one lookup of the definitions of an entity name: it chains the entry of `BUILT_INS` of the name before the declarations, as upstream inserts its built-in scalars before the parsed items, and each definition carries its location, its keyword and its content, the parse of a declaration or the entry of a built-in entity. Every memo of an entity reads `entity_definitions(..).first`. The field memos read the parser's AST through `field_declaration`, and each memo is keyed by `EntityName`, `SelectableName` or `SelectableKey`. A memo returns an owned value, and a function whose result borrows a memo's result is a plain function (pico.md, "Memos return owned values; borrows are plain functions"). Each per-name memo walks every literal, as `source_entity_definitions` does today, and the iso type checks add no map memo: i2's pattern decides over upstream's one map.
+`source_entity_definitions` makes one pass over the literals for one name, as on i2. Its result owns the definitions, with the `BUILT_INS` entry first. Each declaration keeps its parse, literal site and host context together, as `field_declaration` does (`crates/isograph_compiler/src/field_declaration.rs:22-54`). `entity_definitions` borrows the list and `entity_declaration` borrows the first definition's parse. A memo returns an owned value and a function that borrows a memo's result is a plain function (pico.md, "Memos return owned values"). The field memos read the parser's AST through `field_declaration`. Each memo is keyed by `EntityName`, `SelectableName` or `SelectableKey`.
 
 The problems that the checks find are `ValidationError` variants, which `item_validation_errors` reports item by item, as it reports `UnknownEntity` and `DuplicateDefinition` today. Upstream has one diagnostic per condition (`entity_not_defined_diagnostic`, `../isograph/crates/isograph_schema/src/memoized/client_selectable_access.rs:261-266`), so a condition that i2 already reports keeps its `ValidationError` variant and its message ("Errors").
 
 ```text
 source_entity_definitions(name)             the entry of BUILT_INS of the name, then each declaration, in source order
   -> BUILT_INS, source_iso_literal_items
-entity_definitions(name), entity_named(name)
+entity_definitions(name)                    the borrowed definitions
   -> source_entity_definitions(name)
+entity_named(name), entity_literal_context(name)
+  -> entity_definitions(name)
 entity_declaration(name)                    the parse of the first definition, when it is a declaration
   -> entity_definitions(name)
 named_type_head(name)                       the head of the first definition of the name
@@ -362,11 +364,11 @@ pub(crate) fn type_lookup<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> impl Fn(EntityName) -> Result<EntityHead, NameProblem> + '_;
 
-/// `named_type_head` alone, which reads no validity.
+/// The declared head, independent of the validity of its definition.
 pub(crate) fn declared_type_lookup<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> impl Fn(EntityName) -> Result<EntityHead, NameProblem> + '_;
+) -> impl Fn(EntityName) -> Result<EntityHead, UnknownEntityError> + '_;
 
 /// `type_lookup`, where an entity is invalid only when an entity with an
 /// error of its own is reachable from it without passing `declaration`.
@@ -376,6 +378,8 @@ pub(crate) fn type_lookup_without<TProfile: CompilationProfile>(
     declaration: EntityName,
 ) -> impl Fn(EntityName) -> Result<EntityHead, NameProblem> + '_;
 ```
+
+PR 10 resolves the name of `TypeAnnotation` (`crates/isograph_parser/src/types.rs:15-22`) against an empty type parameter scope and calls `IsoType::apply` with no arguments. A declaration takes zero arguments at this step. `BuiltIn::head` already gives each entry its arity, so `struct A(Array)` reports `TypeArgumentCount` with `declared: 1` and `passed: 0`. PR 16 adds `TypeArgumentList` to the parser. PR 17 adds `resolve_type_arguments`, `TypeProblem::TypeParameterArguments` and its `ValidationError` variant, and resolves each argument in the declaration's scope.
 
 `resolve_type` is the one function that resolves a written type, for every reader: a declaration, a field header, a value's type, a selection's type arguments and an entrypoint's record type. A type with a slot that did not parse is `CheckFailure::Unparsed` and reports nothing else, as decision W of iso-types-integration.md says for the earlier conversion: no check reads text that the user did not write. A type whose name has an error and whose arguments do not resolve reports each of those errors: `struct B(A<Missing>)`, where `A` has an error, reports `InvalidDeclaration` of `A` and `UnknownEntity` of `Missing`. A type whose name and arguments resolve and whose argument count is wrong reports the count, and a type parameter written with type arguments reports `TypeParameterArguments` at the whole annotation. An unknown name is i2's `UnknownEntityError`, "Entity `Missing` is not defined." (`crates/isograph_compiler/src/validation.rs:107-109`), which validation reports today for an unknown parent or target. `TypeProblem` and `NameProblem` are the narrow types of what a lookup and a resolution can return; "Errors" maps each variant onto the `ValidationError` variant of its condition.
 ## Declarations
@@ -450,9 +454,9 @@ A shape holds its keys and its variants by name, because nothing that reads a sh
 
 ### The definitions of an entity name
 
-The definitions of an entity name come from two sources, in this order: `BUILT_INS`, then the declarations in literals in source order. `source_entity_definitions` lists them, the one lookup that every reader of an entity name reads, and the first definition wins across both sources, as it does for every definition in i2 (E1 of iso-types-integration.md). This is upstream's order: `parse_nested_schema` inserts the built-in scalars first and the parsed items after them, through one insertion function, and a later definition of `String` gets the ordinary "Multiple definitions of `String` were found." (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-47`, `../isograph/crates/isograph_schema/src/new_data_model/insertion_methods.rs:14-35`, `:63-71`). Upstream keeps neither definition of a name that two sources define, and i2 keeps the first, by E1.
+Upstream inserts the built-in scalars before the parsed items. It represents both as schema entities. A built-in scalar has a missing location and carries its JavaScript type as data (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-66`). The occupied entry keeps its first definition and insertion emits a nonfatal diagnostic with that definition's location when present (`../isograph/crates/isograph_schema/src/new_data_model/insertion_methods.rs:14-35`, `:63-71`).
 
-A definition of an entity name is the compiler's `Entity`, and a reader of it does not branch on the source of the definition (mental-model.md, "Where entities and selectables come from"). A built-in entity has no location, so its `definition` is `None`, as upstream gives a built-in scalar a missing location (`with_missing_location()`, `parse_nested_server_schema.rs:56-66`):
+i2 keeps the first definition and retains the later definitions for diagnostics and navigation. A reader of an `Entity` gets the same metadata for every definition (mental-model.md, "Where entities and selectables come from"). `EntityContent` is private to the compiler because constructing a head and a shape needs either the entry's data or the declaration's parse.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 10
@@ -479,19 +483,23 @@ pub enum EntityKeyword {
     Enum,
 }
 
-/// A definition of an entity name, with what the memos of the entity
-/// read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EntityDefinition {
+pub struct EntityDefinition<TLiteralContext> {
     pub entity: Entity,
-    pub content: EntityContent,
+    pub(crate) content: EntityContent<TLiteralContext>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EntityContent {
-    /// The parse of an `entity`, `struct` or `enum` declaration.
-    Declaration(EntityDeclaration),
+pub(crate) enum EntityContent<TLiteralContext> {
+    Declaration(EntityLiteral<TLiteralContext>),
     BuiltIn(&'static BuiltIn),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EntityLiteral<TLiteralContext> {
+    pub site: LiteralSite,
+    pub context: TLiteralContext,
+    pub declaration: EntityDeclaration,
 }
 
 /// The entry of `BUILT_INS` named `entity_name`, then each declaration of
@@ -501,13 +509,22 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Vec<EntityDefinition>;
+) -> Option<Definitions<EntityDefinition<LiteralContextOf<TProfile>>>>;
 
 pub fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Option<Definitions<EntityDefinition>>;
+) -> Option<&Definitions<EntityDefinition<LiteralContextOf<TProfile>>>>;
+
+/// The file and host context of the first definition's literal.
+/// An undefined name is an error. A definition without a literal gives
+/// `None`.
+pub fn entity_literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>>;
 
 /// The first definition of `entity_name`.
 #[memo]
@@ -526,9 +543,21 @@ pub fn entity_names<TProfile: CompilationProfile>(
 ) -> BTreeSet<EntityName>;
 ```
 
-`source_entity_definitions` chains `built_in(entity_name)`, as an `EntityDefinition` whose `definition` is `None`, whose keyword is `Opaque` or `Enum` from its `BuiltInShape` and whose `description` is the entry's, before the declarations of `source_iso_literal_items`, whose keyword is `Opaque` for an absent body, `Struct` for a wrapper or a record and `Enum` for a variant list, and whose description is `None`. `entity_definitions` is `Definitions::of` of that list, as on i2 (`schema.rs:102-112`), and `entity_named` returns `first.entity`, so it returns the built-in entity of a built-in name whether or not a literal declares the name. `entity_names` chains the names of `BUILT_INS` before `declared_entity_names` (`schema.rs:227-238`), the same two sources in the same order, and `types.ts` reads it (PR 15). The keyword is a field of `Entity` and not a memo of its own, because it is a fact of one definition that `source_entity_definitions` reads from the same item: the `iso()` overload key reads `entity_named(..).keyword`, as i2's `entity_literal_context` reads the first definition (`schema.rs:240-260`).
+```rust
+// from crates/isograph_compiler/src/validation.rs, after PR 10
+/// The literal that holds an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LiteralSite {
+    pub path: RelativePathToSourceFile,
+    pub literal_start: IsoLiteralStartIndex,
+}
+```
 
-`EntityContent` is the one place that holds what differs between the two sources, and only the memos that build a head or a shape from a definition (`entity_declaration`, `named_type_head`, `entity_shape`) read it. A built-in entity's shape is data, and a declaration's shape is resolved from its parse, so the content is the parse or the entry, as upstream's map holds a parsed item or a built-in scalar.
+PR 10 makes `LiteralSite` and its fields `pub(crate)` and derives `Debug, PartialEq, Eq` (`crates/isograph_compiler/src/validation.rs:177-182`). `DefinitionLocation::of_name` combines the site's path and literal start with the span of the entity name. PRs 30 and 32 use the same site with a key or variant span, including for a later definition. A member span is relative to the start of the literal. The file span of the entity name alone cannot locate that start. PR 38 reuses `LiteralSite` in `FieldOfName`.
+
+`source_entity_definitions` calls `Definitions::of` once on `built_in(entity_name)` chained with the matching declarations of `source_iso_literal_items`. The entry gives `definition: None`, the description and the keyword `Opaque` or `Enum` from its shape. A literal gives the location of the name and no description. Its keyword is `Opaque` for an absent body, `Struct` for a wrapper or a record and `Enum` for a variant list. `entity_definitions` borrows the result with `as_ref()` and `entity_named` copies `first.entity`. `entity_names` collects the names of `BUILT_INS` and `declared_entity_names` (`schema.rs:227-238`) in a `BTreeSet` for `types.ts` in PR 15.
+
+`entity_literal_context` reads the same first definition. The separate scan of literals in `schema.rs:240-260` could select a later declaration of a built-in name. `entity_export` (`crates/typescript_artifacts/src/project.rs:23-45`) gets the path and `const_export_name` from the same literal, propagates the unknown entity diagnostic and requires an exported const for an import. It never unwraps an optional `definition` or searches later definitions for an export.
 
 ### The memos of an entity
 
@@ -537,12 +566,11 @@ pub fn entity_names<TProfile: CompilationProfile>(
 /// The parse of the first definition of `entity_name`, when it is a
 /// declaration. `None` when the first definition is an entry of
 /// `BUILT_INS` or the name has no definition.
-#[memo]
 pub fn entity_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Option<EntityDeclaration>;
+) -> Option<&EntityDeclaration>;
 
 /// What `name` refers to in a type where no type parameter in scope has
 /// the name: the head of its first definition. The head of a declaration
@@ -566,9 +594,8 @@ pub(crate) fn entity_dependencies<TProfile: CompilationProfile>(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EntityDependencies {
-    /// The first definition of the name is a declaration with an error of
-    /// its own: a part did not parse, or `entity_declaration_check` with
-    /// `declared_type_lookup` reports a problem.
+    /// A part of the first definition failed to parse or has an error of
+    /// its own.
     OwnError,
     /// Each name that a type of the first definition names and whose
     /// first definition is a declaration. Empty for a name that
@@ -616,7 +643,7 @@ pub fn entity_shape<TProfile: CompilationProfile>(
 
 `entity_declaration`, `named_type_head` and `entity_shape` read `entity_definitions(..).first`, so the first definition is decided once, in `source_entity_definitions`, and a missing name is `None` or `NameProblem::UnknownEntity` from that one lookup. A literal that declares `Number` is a later definition of `Number`, so it never defines what `Number` refers to. `entity_dependencies` of a built-in name is `Names` of the empty set, because an entry of `BUILT_INS` names no declared entity, and no reader of it tests where the name came from: it reads `entity_declaration`, which is `None`. `entity_validity_without` is a plain function, because its argument `skipped` is a set that only the errors of one declaration need, and a memo keyed by it would add a derived node per pair of names.
 
-The problems of a declaration come from one plain function, which `entity_dependencies` and the errors of a file both call:
+`entity_dependencies` reads the head of each name without asking about validity. The only error of `declared_type_lookup` is `UnknownEntityError`. At the call to `entity_declaration_check`, `entity_dependencies` adapts that lookup with `|name| lookup(name).map_err(NameProblem::UnknownEntity)`. File diagnostics use `type_lookup_without`, which can also report `InvalidDeclaration`. Both pass the same declaration to the same check.
 
 ```rust
 // new in crates/isograph_compiler/src/entity_declaration.rs
@@ -654,9 +681,11 @@ pub(crate) enum DeclarationProblem {
 }
 ```
 
-A later definition of a name is not a problem of `entity_declaration_check`: `duplicate_entity_error` (`crates/isograph_compiler/src/validation.rs:285-302`) reports `DuplicateDefinition` on each declaration that `entity_definitions` lists in `later`, whatever the first definition's source, and the errors of a file do not call `entity_declaration_check` on such a declaration, so it has no other error. Its related location is the first definition's `definition`, which is `None` for a built-in entity.
+`duplicate_entity_error` (`crates/isograph_compiler/src/validation.rs:285-302`) reports `DuplicateDefinition` on each declaration in `later`. Its related location is `first.entity.definition`, which is `None` for a built-in entity. Only the first definition receives `entity_declaration_check`. Parse errors and the checks of directives and host syntax are independent of this check.
 
-`WrappedTypeCount` is at the second type of the payload, or at the payload's parentheses when it holds none, and each type of the payload is resolved and reports its problems: `struct Pair(Number, Missing)` reports `WrappedTypeCount` and `UnknownEntity`, both at `Missing`. A wrapper with `WrappedTypeCount` has an error of its own, so `entity_shape` reads only the payload of a wrapper that holds one type.
+`entity_declaration_check` inspects the slots of the declaration. `items_that_parsed` (`crates/isograph_parser/src/chunk.rs:230-237`) drops failed slots and returns items with leftover `extra`, so its result alone cannot establish `PartsParse::Parsed`. An `Err` slot, a slot with `extra` or a type that returns `CheckFailure::Unparsed` makes the declaration `PartsParse::Unparsed` and its dependencies `OwnError`. Each intact sibling still receives its checks.
+
+A wrapper or a variant with parentheses needs exactly one type. When each outer payload slot parsed without `extra`, `WrappedTypeCount` is at the second type or at the parentheses for an empty list. A failed outer slot suppresses the count. `struct Cursor(5)` has only the parse error and `struct Pair(5, Missing)` also reports `UnknownEntity` at `Missing`. Name resolution does not affect the slot count, so `struct Pair(Number, Missing)` reports both `WrappedTypeCount` and `UnknownEntity` at `Missing`. A unit variant has no parentheses and needs no payload check. `entity_shape` reads a wrapped payload only after validity establishes one resolved type.
 
 The errors of a file call `entity_declaration_check` with `type_lookup_without(db, client, name)`, so a type in the declaration of `A` that names `B` has `InvalidDeclaration` when `B` is invalid without passing through `A`: `struct Path { parent: Option<Path>, x: Missing }` reports only `Missing`, and of `struct A { b: B }` and `struct B { a: A, c: C }` with `struct C(Int)`, `A` reports `InvalidDeclaration` of `B` and `B` reports `InvalidDeclaration` of `C`, not of `A`. The first item of a name in one list wins, and each later item of that name has its own error at its own span: `struct Triple<A, A, A>` has `DuplicateTypeParameter` on the second and on the third `A`. Each duplicate check of a list (type parameters, record keys, variants) walks the items that parsed with `prelude::insert_into_set_if_unique`, as `duplicate_argument_definition_errors` does (`validation.rs:372-393`), and reports each `DuplicateKey` it returns. `ShadowingTypeParameter` is on the first occurrence of a distinct name, so `struct Box<String, String>(String)` has one `DuplicateTypeParameter`, on the second `String`, and one `ShadowingTypeParameter`. A type parameter has the name of a type when `lookup` gives anything other than `UnknownEntity` for it.
 ## Values
@@ -1066,7 +1095,7 @@ pub fn fields_named<TProfile: CompilationProfile>(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldOfName {
-    pub site: LiteralSite,
+    pub(crate) site: LiteralSite,
     pub definition: DefinitionLocation,
     /// `Err` when the parent does not resolve. The parent resolves with the
     /// type parameters after `field` in scope, and is `Unparsed` when that
@@ -1085,18 +1114,6 @@ pub struct KeyedField {
     pub overlaps: Vec<DuplicateSelectableError>,
 }
 ```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after PR 38
-/// The literal that holds an item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LiteralSite {
-    pub path: RelativePathToSourceFile,
-    pub literal_start: IsoLiteralStartIndex,
-}
-```
-
-`LiteralSite` is i2's (`crates/isograph_compiler/src/validation.rs:177-182`). PR 38 makes it and its fields `pub(crate)` and derives `Debug, PartialEq, Eq`, because `FieldOfName`, a memo's result, holds it.
 
 The key of a field is `field_key(name, &parent_key(&parent))`, whose owner and pattern are question 6 of iso-types-integration.md. Two declarations with one key have equal parents up to the names of their type parameters, so the later one always overlaps the earlier, and a key names its first declaration. Each memo below reads that declaration:
 
@@ -1750,10 +1767,71 @@ pub(crate) enum TypeScriptKeyword {
 - `swc.rs` prints a `Union` operand of an `Intersection` inside a `TsParenthesizedType`, and `MemberKey::Nominal` as a computed property key, because swc's printer adds neither.
 - The kind of a struct or a variant is the existing `StringLiteral`, `'Range'` or `'Size.Compact'`, and the brand is an `Object` with the one key `Nominal` whose type is an `UnlabelledTuple`.
 
-The conversion:
+PR 10 extracts the primitive conversion from `typescript_type`. The demo removes `entity String`, so a field that uses `String` has no export to import. The readers that still have only an entity name use the same conversion as the readers of a resolved type.
 
 ```rust
-// new in crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type.rs, after PR 10
+pub(crate) fn primitive_type(primitive: Primitive) -> TypeScriptType {
+    TypeScriptType::Keyword(match primitive {
+        Primitive::String => TypeScriptKeyword::String,
+        Primitive::Number => TypeScriptKeyword::Number,
+        Primitive::Boolean => TypeScriptKeyword::Boolean,
+    })
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs, before PR 10
+impl ModuleImports {
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+    }
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs, after PR 10
+impl ModuleImports {
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
+            return primitive_type(primitive).wrap_ok();
+        }
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+    }
+}
+```
+
+`StructOrEnumReference` excludes structs, enums and names with positive arity from the positions that still use a bare name. `Never` has arity zero and the keyword `Enum`. A declaration can use `Never` as a payload from PR 10 and `types.ts` defines its alias in PR 15. No import refers to `Never__entity`.
+
+PR 17 adds the type arguments of the `typeof` query. `iso_type_alias_item` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs, after PR 17
+impl ModuleImports {
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+        args: Vec<TypeScriptType>,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
+            return primitive_type(primitive).wrap_ok();
+        }
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
+    }
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/iso_type.rs
 /// The TypeScript type of a value of `type_`. `alias` gives the local name
 /// of the alias of each entity of the form `Alias` and records its import.
 pub(crate) fn typescript_type(
@@ -1950,9 +2028,9 @@ The PRs are listed with their contents in [iso-types-integration.md](iso-types-i
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` of `typescript_artifacts` and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Float`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
-- PR 9: `Entity::keyword` and `EntityKeyword`.
-- PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters.
-- PR 10: `source_entity_definitions` with the entry of `BUILT_INS` of the name, `EntityDefinition`, `EntityContent`, `Entity::definition` as `Option<DefinitionLocation>`, `Entity::description`, and the `earlier` location of `DuplicateDefinitionError`.
+- PR 9 introduces `EntityKeyword` and `entity_keyword`. PR 10 replaces the memo with `Entity::keyword`.
+- PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
+- PR 10: `source_entity_definitions` with the entry of `BUILT_INS` of the name, `EntityDefinition`, `EntityContent`, `EntityLiteral` with `LiteralSite`, `Entity::definition` as `Option<DefinitionLocation>`, `Entity::description`, and the `earlier` location of `DuplicateDefinitionError`.
 - PR 12: `TypeScriptHostError::KindKey`.
 - PRs 19 and 21: `field_argument_definitions` with resolved types, `selectable_kind` with `SelectableKind::To(IsoType)`, and `field_header_check` with `FieldProblem::Type` and `DuplicateArgumentDefinition`.
 - PR 24: `check_value.rs` for variables and literals, `Scope`, `field_scope` and `check_arguments`. PRs 26, 28, 30, 32, 34 and 36 extend `check_value` with each kind of value.
@@ -1995,12 +2073,11 @@ pub fn is_built_in(name: &EntityName) -> bool;
 
 ```rust
 // new in crates/isograph_compiler/src/entity_declaration.rs and resolve_type.rs, after
-#[memo]
 pub fn entity_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Option<EntityDeclaration>;
+) -> Option<&EntityDeclaration>;
 #[memo]
 pub fn named_type_head<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
