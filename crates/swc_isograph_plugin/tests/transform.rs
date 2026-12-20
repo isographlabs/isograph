@@ -41,12 +41,24 @@ fn run(input: PathBuf) {
 
 #[testing::fixture("tests/fixtures/errors/*/input.js")]
 fn isograph_errors(input: PathBuf) {
+    let filename = input
+        .parent()
+        .expect("input.js belongs to a fixture directory")
+        .join("src/components/HomeRoute.tsx");
+    error_fixture(input, &filename);
+}
+
+#[testing::fixture("tests/fixtures/relative_filename/*/input.js")]
+fn relative_filename(input: PathBuf) {
+    error_fixture(input, Path::new("src/components/HomeRoute.tsx"));
+}
+
+fn error_fixture(input: PathBuf, filename: &Path) {
     let root_dir = input.parent().unwrap();
     let isograph_config =
         read_to_string(root_dir.join("isograph.config.json")).expect("failed to read config.json");
     let config: IsographProjectConfig = serde_json::from_str(&isograph_config).unwrap();
     let output = root_dir.join("output.js");
-    let filename = format!("{}/src/components/HomeRoute.tsx", root_dir.display());
 
     test_fixture(
         Syntax::Es(EsSyntax {
@@ -56,7 +68,7 @@ fn isograph_errors(input: PathBuf) {
         &|_| {
             compile_iso_literal_visitor(
                 &config,
-                Path::new(&filename),
+                filename,
                 Path::new(root_dir),
                 SyntaxContext::empty(),
             )
