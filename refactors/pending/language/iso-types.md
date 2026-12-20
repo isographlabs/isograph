@@ -1719,8 +1719,6 @@ pub(crate) enum TypeScriptType {
 pub(crate) enum MemberKey {
     /// `kind`
     Kind,
-    /// `value`
-    Value,
     Named(PropertyName),
     /// `[nominal]`
     Nominal,
@@ -1834,7 +1832,7 @@ enum ImportedName {
 
 pub(crate) enum RuntimeTypeName {
     // the variants of today, then:
-    /// `nominal`, which every brand reads.
+    #[strum(serialize = "nominal")]
     Nominal,
 }
 ```
