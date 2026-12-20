@@ -166,8 +166,9 @@ enum Shape {
     Opaque,
     /// `struct Cursor(String)` or `struct Range { from: Number, to: Number }`
     Payload(Payload),
-    /// `enum Size { Compact, Full }`
-    Enum(Vec<Variant>),
+    /// `enum Size { Compact, Full }`: each variant in declaration order, and
+    /// the type of its payload when it has one.
+    Enum(IndexMap<VariantName, Option<IsoType>>),
 }
 
 struct AnonymousEntity {
@@ -348,7 +349,7 @@ struct SelectionSet {
 
 The order in which a literal writes its selections has no meaning. `{ b, a }` and `{ a, b }` are the same selection set, and everything that the compiler writes is a function of this map.
 
-In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error, and a literal that has them has no `ReaderSelectionSet`.
+In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error. The reader keeps the first selection of each alias, and validation reports each later one.
 
 A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the type after `to` of its selectable, with the type parameters replaced.
 
