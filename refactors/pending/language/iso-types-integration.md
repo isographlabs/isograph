@@ -660,8 +660,7 @@ pub struct EntityDeclaration {
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
 }
 
-/// The payload of a `struct` and the variants of an `enum`. The keyword
-/// decides which grammar reads the group.
+/// The payload of a `struct` and the variants of an `enum`.
 #[resolve_position(parent_type = EntityDeclarationPath<'a>)]
 pub enum EntityBody {
     /// `(String)` after `struct Cursor`
@@ -770,8 +769,8 @@ pub struct WrappedType {
     pub extra: Vec<WithSpan<UnparsedChunkItems>>,
 }
 
-/// The type in a `WrappedType`. A slot item of its own, as `Argument` and
-/// `ListLiteralValue` are, because the `ResolvePosition` derive of `Slot`
+/// The type in a `WrappedType`. It is a slot item of its own, as `Argument`
+/// and `ListLiteralValue` are, because the `ResolvePosition` derive of `Slot`
 /// takes one parent per item type.
 #[resolve_position(parent_type = WrappedTypeItemSlotPath<'a>)]
 pub struct WrappedTypeItem(
