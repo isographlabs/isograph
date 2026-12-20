@@ -501,7 +501,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and then its keys by name, with the brand. An enum that is not generic has no brand and is a union of plain objects, one per variant by name. No generated type or value follows the order of the declaration. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
@@ -525,7 +525,7 @@ enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' }
 enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: readonly ['NoValue', (value: T) => T] }
@@ -551,7 +551,7 @@ Size.Compact                    -> { kind: 'Size.Compact' }
 Filter.Between(Range { from: 1, to: 16 })
                                 -> { kind: 'Filter.Between', value: { kind: 'Range', from: 1, to: 16 } }
 User { name: "x" }              -> { kind: 'User', name: 'x' }
-Range { to: 16, from: 1 }       -> { kind: 'Range', from: 1, to: 16 }: the keys in declaration order
+Range { to: 16, from: 1 }       -> { kind: 'Range', from: 1, to: 16 }: kind first, then the keys by name
 Range { from: n, to: 2 }        -> { kind: 'Range', from: n, to: 2 }: the variable n in place
 Box<Number>(1)                  -> { kind: 'Box', value: 1 }
 Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }

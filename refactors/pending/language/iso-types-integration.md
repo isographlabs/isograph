@@ -5,18 +5,19 @@ Isograph checks every type and value in an iso literal with the iso type system 
 The stack, bottom first:
 
 - The extracted PRs E1 to E7, each a change that reviewers can approve on its own.
-- #1224: `isograph_parser` parses the iso syntax, and its `written` module converts the parse to the written forms of `iso_types`, which this PR adds as data. Its tests pass.
+- #1224: `isograph_parser` parses the iso syntax, and its `written` module converts the parse to the written forms of `iso_types`, which this PR adds as data. Its tests pass. #1203 removes the `written` module and the written forms, because the iso type checks read the parse (iso-types.md, "Changes to #1203 to #1207").
 - The extracted PRs E8 and E9, which read the nodes that #1224 adds.
-- #1203: the iso type crates with `todo!()` bodies, and their tests, which parse their fixtures through #1224. Each test that reaches a `todo!()` body is marked `#[should_panic(expected = "not yet implemented")]` until the commit that makes it pass.
-- #1205 to #1207: `iso_types` and `iso_types_typescript`, as iso-types.md describes them.
+- #1203: the types of `iso_types` and `iso_types_typescript`, and the memos and functions of `isograph_compiler` that check the iso types, with `todo!()` bodies, and their tests, which build a test database from source text. Each test that reaches a `todo!()` body is marked `#[should_panic(expected = "not yet implemented")]` until the commit that makes it pass.
+- #1205 to #1207: the bodies, as iso-types.md describes them.
 - PRs 1 to 9 below.
 
-#1224 is written out in full below, and the API of #1205 to #1207 is in iso-types.md. PRs 1 to 9 give the types, the signatures and the user-visible behavior of each PR.
+#1224 is written out in full below, and the memos and functions of #1203 to #1207 are in iso-types.md. PRs 1 to 9 give the types, the signatures and the user-visible behavior of each PR.
 
 The decisions of the iso type stack that this doc takes as settled, in addition to iso-types.md:
 
 - Every struct and every generic enum carries a required brand, `readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn]`, which is invariant in each type argument: `type Option<T> = (...) & { readonly [nominal]: readonly ['Option', (value: T) => T] }`. A non-generic enum has no brand: `{ readonly kind: 'Size.Compact' }`.
 - A wrapper whose payload is written `String`, `Number` or `Boolean` is a branded primitive: `type Cursor = string & { readonly [nominal]: readonly ['Cursor'] }`, and its runtime value is the raw string. Another wrapper is `{ kind, value } & brand`. A record is `{ kind, ...keys } & brand`, and a record key named `kind` is an error.
+- No generated file follows declaration order (AGENTS.md, "Coding standards"): the aliases of `types.ts`, the keys of a record type and of a record value after `kind`, the members of an enum's union and the entries of a plan object are ordered by name, so reordering them in a literal changes no generated file. The orders that stay as written are positional, because the run time reads them by position: a field's parameters and a selection's arguments, a declaration's type parameters and the type arguments of its brand, and the items of a list.
 - A value of a branded type that a user writes in TypeScript is built with `brand<T>(value)`, which `libs/isograph-runtime` exports with the type-only `nominal` symbol. Generated artifacts never call `brand` (question 10).
 - Two fields with one name on one entity are allowed when their parents cannot match one record type. Every selection resolves at compile time to exactly one field declaration. Type arguments are erased at run time, and nothing in the plan or the runtime branches on them. The only consequence for Isograph is that `(entity, name)` no longer names one declaration.
 - Each iso literal holds exactly one declaration.
@@ -51,7 +52,7 @@ Each question has the options, what each changes and breaks, and the held option
 
 ### 1. Which parser reads the types, values and declarations inside an iso literal
 
-Decided: `isograph_parser` parses the types, values and `entity`, `struct` and `enum` declarations of an iso literal with its own grammar functions over the chunk tree, into spanned AST nodes that derive `ResolvePosition` and record semantic tokens (#1224). Its module `written` converts the AST to the written forms of `iso_types`. No other parser of the iso syntax exists, and the iso type crates have no grammar: `iso_types_tests` parses its fixtures with `isograph_parser` and the conversion.
+Decided: `isograph_parser` parses the types, values and `entity`, `struct` and `enum` declarations of an iso literal with its own grammar functions over the chunk tree, into spanned AST nodes that derive `ResolvePosition` and record semantic tokens (#1224). The iso type checks in `isograph_compiler` read that AST directly (iso-types.md, "Where the checks run"). No other parser of the iso syntax exists, and the iso type crates have no grammar and do not depend on the parser.
 
 Upstream has one parser too. The iso literal parser parses type annotations (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:794-874`) and values (`parse_iso_literal.rs:593-688`) itself, and the semantic tokens come from that parser (`../isograph/crates/isograph_lang_parser/src/peekable_lexer.rs:73-74`).
 
@@ -61,14 +62,14 @@ Decided: `<` and `>` are a fourth `BracketKind`, `Angle` (E2). `>>` lexes as two
 
 ### 3. One invalid declaration and the rest of the project
 
-`validate_declarations` returns `Result<Declarations, NonEmpty<DeclarationError>>`, and `validate_fields` returns `Result<Fields<'_>, NonEmpty<FieldError>>`. One invalid `struct` anywhere means that no field, value or selection in the project can be checked, and no artifact can be generated.
+A whole-project validation that returns `Result<Declarations, NonEmpty<DeclarationError>>` means that one invalid `struct` anywhere stops every field, value and selection check in the project and every artifact.
 
 AGENTS.md ("Validate on demand"): invalid input does not break anything that does not depend on the invalid part. Upstream reports a duplicate field as a diagnostic and keeps going (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`).
 
-- Option A: keep all-or-nothing. It breaks "Validate on demand".
-- Option B: both functions return the valid part with the errors. A type that names a declaration with an error gets `TypeProblem::InvalidDeclaration`, and a selection whose only fields of that name have errors gets `SelectionError::InvalidField`, so the reader learns the cause and not "no type is named".
+- Option A: all-or-nothing. It breaks "Validate on demand".
+- Option B: each question is a memo keyed by the name that answers it (iso-types.md, "Where the checks run"). A declaration with an error makes `entity_validity` of its name `Invalid`, a type that names it gets `NameProblem::InvalidDeclaration`, and a selection whose only fields of that name have errors gets `SelectionError::InvalidField`, so the reader learns the cause and not "no type is named". Every other declaration and field stays valid.
 
-Decided: B (#1205 and #1206). A type that names a declaration that did not convert because of a parse error gets `InvalidDeclaration` too (decision V).
+Decided: B (#1205 and #1206). A declaration with a parse error in a part is a definition of its name and is invalid, so a type that names it gets `InvalidDeclaration` too.
 
 ### 4. A name declared twice
 
@@ -76,17 +77,13 @@ Decided: the first declaration of a name wins, and each later declaration of the
 
 First is source order: the paths of the source files ordered by their text, then the start of the literal in its file, which `IsoLiteralStartIndex` gives. Both are deterministic. `source_file_paths` (`crates/isograph_compiler/src/database.rs:148-164`) returns a `BTreeSet<RelativePathToSourceFile>`, and an interned path compares by its text: `StringId`'s `Ord` compares `as_str` (`relay-crates/intern/src/string.rs:136-140`). The set already orders the paths by their text, and E1 does not change it.
 
-Today no definition wins: `unique_definition` (`crates/isograph_compiler/src/schema.rs:68-79`) returns `Duplicated` for every definition of the name, and mental-model.md, "Sources", says "A definition never hides or replaces another definition of the same name". E1 changes both. Upstream keeps the first definition too (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). `iso_types` validates the earlier of two declarations of one name and reports `Redeclared` on the later one (iso-types-algorithms.md step 3), which is this rule.
+Today no definition wins: `unique_definition` (`crates/isograph_compiler/src/schema.rs:68-79`) returns `Duplicated` for every definition of the name, and mental-model.md, "Sources", says "A definition never hides or replaces another definition of the same name". E1 changes both. Upstream keeps the first definition too (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). The iso type checks read the first declaration of a name through `entity_declaration` and report `Redeclared` on each later one, which is this rule.
 
-### 5. The memo of `Fields` cannot borrow the memo of `Declarations`
+### 5. No aggregate of declarations or fields
 
-`Fields<'a>` holds `&'a Declarations`. pico stores a memo's owned result, so a memo cannot return a value that borrows another memo's result (pico.md, "Memos return owned values; borrows are plain functions").
+pico stores a memo's owned result, so a memo cannot return a value that borrows another memo's result (pico.md, "Memos return owned values; borrows are plain functions"). An aggregate `Fields` that borrowed an aggregate `Declarations` could not be a memo.
 
-- Option A: `Fields` owns its data and `resolve_selection` takes `&Declarations` as a parameter (#1206).
-- Option B: one memo returns both, as a struct holding `Declarations` and a `Fields` that borrows it. That struct references itself, which Rust does not allow without `unsafe` or a crate for self-referencing structs.
-- Option C: do not memoize `Fields`; every caller validates every field again. Every selection check then costs a validation of the whole project.
-
-Held: A.
+Decided: neither aggregate exists. Each part of a declaration or a field is a memo keyed by its name or its key (`entity_shape`, `fields_named`, `field_argument_definitions`, `field_scope`), `ResolvedSelection` holds the key of its field, and a function whose result borrows a memo's result is a plain function (iso-types.md, "Where the checks run").
 
 ### 6. The identity of a field
 
@@ -96,7 +93,7 @@ Upstream keys a selectable by `(EntityName, SelectableName)` (`../isograph/crate
 
 Decided: the key adds the parent as written, made canonical, and the folder and the TypeScript names spell the canonical parent arguments in a readable encoding.
 
-- Each parent type parameter is replaced by its position, `$0`, `$1`. The encoding reads `Field::parent_key`, a `ParentKey` whose `Position` variant is a parent type parameter, and writes `$` followed by the position; it reads no text of a type parameter. The overlap check guarantees that two fields of one name on one entity have different canonical parents, so the key is unique.
+- Each parent type parameter is replaced by its position, `$0`, `$1`. The encoding reads `iso_types::parent_key` of the parent that `fields_named` resolved, a `ParentKey` whose `Position` variant is a parent type parameter, and writes `$` followed by the position; it reads no text of a type parameter. The overlap check guarantees that two fields of one name on one entity have different canonical parents, so the key is unique.
 - A parent that is the entity applied to distinct parent type parameters (`User`, `Page<$0>`, `Array<$0>`) is general. It overlaps every other parent of that entity, so its field is the only field of that name on the entity, and its key, folder and names are unchanged.
 - Every other parent is specific. Its arguments are encoded in prefix notation: each type is `$` followed by its name, then its arguments, each encoded the same way. A parent type parameter is the type `$0`, `$1`, ..., so it is encoded as `$` followed by `$` and its position: `$$0`, as in `either$$0$$0`. No brackets or commas are needed, because every type name has a known arity. Iso names cannot contain `$`, so the encoding is injective within one compile.
 - A field on every type (`field<T> T.describe`) has the owner `$any`, which no entity name can be.
@@ -177,7 +174,7 @@ Decided: the key is the header up to the field's name in its canonical spacing, 
 
 `entrypoint Root.GalleryPage` names an entity and a field. The record type of an entrypoint is the entity (iso-types-algorithms.md step 5). An entrypoint of `field Page<Number>.sum` or `field Root.printId<T>(id: Id<T>)` needs a full record type and the field's own type arguments.
 
-Decided: an entrypoint writes a type for its record and the field's own type arguments, like a selection: `entrypoint Page<Number>.sum`, `entrypoint Root.printId<User>`. Resolution is `resolve_selection` with the record type and a `Selection` without arguments. Every entrypoint's artifacts are in one folder with one rule: `{Type}/entrypoints/{name}{arguments}`, where `{Type}` is the name of the record type and `{arguments}` encodes the record type's arguments and then the field's own type arguments as question 6 does (each type is `$` followed by its name, then its arguments). An entrypoint has no type parameters, so no `$0` appears.
+Decided: an entrypoint writes a type for its record and the field's own type arguments, like a selection: `entrypoint Page<Number>.sum`, `entrypoint Root.printId<User>`. Resolution is `entrypoint_resolution`, which resolves the record type and calls `resolve_selection` with it, and checks no argument. Every entrypoint's artifacts are in one folder with one rule: `{Type}/entrypoints/{name}{arguments}`, where `{Type}` is the name of the record type and `{arguments}` encodes the record type's arguments and then the field's own type arguments as question 6 does (each type is `$` followed by its name, then its arguments). An entrypoint has no type parameters, so no `$0` appears.
 
 ```text
 // the folder of each entrypoint's entrypoint.ts and execution_plan.ts
@@ -204,7 +201,7 @@ Decided: C (#1207). Upstream prints TypeScript types as strings (`../isograph/cr
 
 Decided: a plan stores each literal argument as plain data, with no `brand` call. A plan step holds its arguments as data, `{ kind: 'Literal' | 'Variable' | 'Object' | 'List' }` (`libs/isograph-runtime/src/executionPlan.ts:104-114`), and the runtime substitutes the entrypoint's variables and builds the values (`executionPlan.ts:336-350`). The compiler lowers each checked value to the JavaScript shape of its type (a branded primitive to the raw primitive, a record to `{ kind, ...keys }`, a variant to `{ kind }` or `{ kind, value }`, an array to a list), as `JavaScriptValue<PlanVariable>`, and the plan prints it as the existing data kinds. `brand<T>` cannot read `T` at run time, so it is the identity at run time, and data that has the value's shape is the value. The runtime is unchanged except that `null` leaves the `Literal` kind (E3). Upstream generates argument values as data too (`../isograph/libs/isograph-react/src/core/read.ts:586-599` reads them through `generateChildVariableMap`).
 
-#1207's value converter is `javascript_value(declarations: &Declarations, value: &Value) -> JavaScriptValue<VariableName>`, which reads the declaration of the struct that a wrapper or a record value names, and its `Display` is what the tests assert. A `kind` is `JavaScriptValue::Kind`, which holds the entity name and the variant name, a number is `JavaScriptValue::Number`, which holds the `prelude::NumberLiteral` of the integer or the float from PR 4 on and prints its text, and an object is keyed by `TypeScriptMemberKey`, as a TypeScript object type is. No generated file calls `brand`. `brand`, `Unbranded` and `nominal` stay in `libs/isograph-runtime/src/isoTypes.ts`: `brand` and `Unbranded` are read by TypeScript that a user writes, such as `brand<Name>(body.name)` in a field function of the demo (PR 9), and `nominal` by every generated brand. The value lines of the TypeScript section of iso-types-examples.md print that data (`Cursor("abc") -> 'abc'`).
+The value converter is the compiler's `javascript_value(db, client, value: &NonConstantValue) -> Result<JavaScriptValue<VariableName>, UnloweredValue>` (#1207), which reads `entity_shape` of the struct that a wrapper or a record value names, and the `Display` of its result is what the tests assert. A `kind` is `JavaScriptValue::Kind`, which holds the entity name and the variant name, a number is `JavaScriptValue::Number`, which holds the `NumberLiteralText` of the integer or the float and prints it, and an object is keyed by `TypeScriptMemberKey`, as a TypeScript object type is. No generated file calls `brand`. `brand`, `Unbranded` and `nominal` stay in `libs/isograph-runtime/src/isoTypes.ts`: `brand` and `Unbranded` are read by TypeScript that a user writes, such as `brand<Name>(body.name)` in a field function of the demo (PR 9), and `nominal` by every generated brand. The value lines of the TypeScript section of iso-types-examples.md print that data (`Cursor("abc") -> 'abc'`).
 
 ### 11. Where the TypeScript aliases live, and what a `struct` literal is
 
@@ -241,7 +238,7 @@ Decided: literal arguments in iso syntax are checked in Rust, and the TypeScript
 
 mental-model.md: "Until the plugin interface exists, no plugin provides an entity or a selectable, and iso literals are the only definitions." `crates/graphql_schema_parser` has no dependent.
 
-Held: the declarations and fields that the compiler hands to `iso_types` come from iso literals, through `source_iso_literal_items` (`crates/isograph_compiler/src/schema.rs:335-356`). The memos `iso_declarations` and `iso_fields` are the single place that would iterate sources when the source trait exists. This integration does not design that trait.
+Held: the declarations and fields that the compiler hands to `iso_types` come from iso literals, through `source_iso_literal_items` (`crates/isograph_compiler/src/schema.rs:335-356`). `source_iso_literal_items` is the single place where the iso type memos iterate sources, and the source trait would extend it. This integration does not design that trait.
 
 ### 17. mental-model.md and the invariants
 
@@ -262,19 +259,19 @@ Decided: the token is renamed `Boolean` (E4), directly after E3 makes `null` a v
 The user decided each of these questions, which come from moving the whole iso grammar into #1224.
 
 - R. A reader outside the parser reports `ValidationError::UnsupportedIsoSyntax` for syntax that #1224 parses and no PR checks yet (#1224, "Syntax that no reader checks yet"). Each later PR removes the variants of `IsoSyntax` it checks, and PR 8 removes the error. No syntax is ignored silently.
-- V. `validate_declarations` takes the names of the declarations that did not convert, `invalid_names: &[EntityName]`, and a type that names one gets `TypeProblem::InvalidDeclaration`, as for a declaration with a validation error (question 3).
+- V. A declaration whose literal's item parsed is a definition of its name, whatever the parse errors under the name, and it is invalid when a part of it did not parse, so a type that names it gets `NameProblem::InvalidDeclaration`, as for a declaration with a validation error (question 3). No list of names that did not convert exists.
 - T. The parser records `Type(Reference)` for every name in a type, because it does not resolve names (AGENTS.md, "Validate on demand"), so a type parameter reference is colored as a type.
-- W. `written` returns `None` for a node with any parse error under it, including a slot that parsed with leftover `extra`, so that no check reads text that the user did not write.
-- P. #1224 is below #1203. The parser PR has its own passing tests: the tests of the parser of the previous stack, per-slot recovery, trailing commas, `ResolvePosition`, semantic tokens and formatting. #1203 holds the tests of the iso type crates, which parse their fixtures through #1224. Neither PR has a stub.
+- W. No check reads text that the user did not write. The unit is one type annotation, which is `CheckFailure::Unparsed` when a slot under it did not parse (an `Err` slot, a slot with leftover `extra`, a wrapped group with `extra`, or a comma without an item), and one value slot, which the value check skips (iso-types.md, "Behaviors that the per-name memos change").
+- P. #1224 is below #1203. The parser PR has its own passing tests: the tests of the parser of the previous stack, per-slot recovery, trailing commas, `ResolvePosition`, semantic tokens and formatting. #1203 holds the tests of the iso type checks, which build a test database from source text and so parse through #1224. Neither PR has a stub.
 - B. `EntityDeclaration` holds its payload as `body: Option<WithSpan<EntityBody>>`. `None` is the absent body of an opaque entity. The `ResolvePosition` derive supports only enum variants with one unnamed field (`crates/resolve_position_macros/src/resolve_position_macro.rs:363-373`).
 - O. mental-model.md orders the definitions of a name by path text, then position (E1).
-- F. The changes to the iso type crates that the integration needs (`Fields` without a borrow, validation that returns the valid part, `Redeclared` on later declarations only, keys for pico and the parent key, structured TypeScript and `javascript_value`) are part of #1205 to #1207, and iso-types.md describes them there.
+- F. The changes that the integration needs (memos keyed by name in place of whole-project validation, `Redeclared` on later declarations only, keys for pico and the parent key, structured TypeScript, and `javascript_value` in the compiler) are part of #1203 to #1207, and iso-types.md describes them.
 
 Decisions on PR 1:
 
 - An entrypoint keeps `ValidationError::UnknownEntity` and `UnknownSelectable` until PR 8, because no iso type check resolves an entrypoint before PR 8. PR 8 removes both, because entrypoints then resolve through `iso_types`.
-- `validate_fields` takes the names of the field declarations that did not convert, `invalid_names: &[FieldName]`, as decision V does for declarations (#1203 and #1206). `iso_fields` passes the names of the field headers with a parse error and of the fields with `UnsupportedIsoSyntax`, so that a selection of one has `SelectionError::InvalidField`.
-- The message of `FieldOverlap` holds no index. The compiler maps `other` to the earlier declaration's location and shows it as related information of the diagnostic. For fields, the later of two fields whose parents overlap gets `Overlap` (question 4).
+- A field declaration whose header has a parse error is in `fields_named` of its name, with its key when its parent parsed, and `field_validity` of that key is `Invalid`, so that a selection of it has `SelectionError::InvalidField`. A field whose parent did not parse has no key and makes a selection of its name `InvalidField` too. A field that holds syntax with `UnsupportedIsoSyntax` is `Invalid` in the same way until the PR that checks the syntax.
+- The message of `FieldOverlap` holds no index. `FieldOverlap::earlier` is the location of the earlier declaration's name, which the diagnostic shows as related information. For fields, the later of two fields whose parents overlap gets `Overlap` (question 4).
 - `module.rs` gains generic type aliases in PR 1, because `types.ts` prints `Option<T>`, `Result<T, E>` and the generic structs.
 - `RecordPlanKey.entity` stays an `EntityName`, the outermost name of the type after `to`, until a type parameter can be that type (PR 8), because nothing produces `$any` before then.
 - A `struct` or `enum` literal has an `iso()` overload keyed by its header, `'struct Cursor'` or `'enum Size'`, that returns `void`.
@@ -1375,6 +1372,8 @@ fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout;
 
 #### Conversion
 
+This is the conversion of the pushed #1224. #1203 removes it from the library, because the iso type checks read the parse (iso-types.md, "Changes to #1203 to #1207"): the written forms, named after the keywords (`DeclarationBody::Entity`, `Struct` and `Enum`, and `StructDeclaration` in place of `PayloadDeclaration`), and the conversion move under `#[cfg(test)]` into `iso_syntax_tests.rs` as the helpers of the tests below (open question 5 of iso-types.md).
+
 ```rust
 // from crates/isograph_parser/src/written.rs
 /// `None` when a node of the declaration other than its directive list has a
@@ -1687,60 +1686,27 @@ pub fn canonical_header(declaration: &SelectableDeclaration) -> String;
 
 `canonical_header` writes `field`, the parent's type parameters in angle brackets separated by `, `, a space, the parent type with its type arguments separated by `, `, a period and the name. `isograph_parser` exports it. Its readers are the hover of a field (PR 1) and the `iso()` overload key of a field (PR 6, question 7). Two unit tests in `format.rs` assert that `canonical_header` equals the header line that `format_recorded` writes, one for `field<T> Result< T ,T >.x` and one for `field Option<Option<Cursor>>.flat`.
 
-### #1203: the iso type crates and their tests
+### #1203: the iso type checks and their tests
 
-#1203 adds to `crates/iso_types` the declarations, the value check, the fields and the selections, adds `crates/iso_types_typescript` and `crates/iso_types_tests`, as iso-types.md describes them, with `todo!()` bodies. None of them has a grammar. Each test of #1203 that reaches a `todo!()` body is marked `#[should_panic(expected = "not yet implemented")]`, and each implementing commit, #1205, #1206 and #1207, removes the mark from exactly the tests that its code makes pass, so every commit of the stack passes `cargo test --workspace` and CI. The fit tests that need `validate_fields` keep the mark until #1206.
+#1203 declares every type, memo and function of iso-types.md with a `todo!()` body: `iso_types` (`iso_type.rs`, `shape.rs`, `matching.rs`, `number.rs`), `iso_types_typescript`, and the modules `entity_declaration.rs`, `resolve_type.rs`, `check_value.rs`, `resolve_selection.rs` and `iso_type_errors.rs` of `isograph_compiler`, with the changes to `field_declaration.rs` and `validation.rs`. It removes `isograph_parser`'s `written` module and `iso_types`' `written.rs` and `value.rs` from the library, and `crates/iso_types_tests`. Each test of #1203 that reaches a `todo!()` body is marked `#[should_panic(expected = "not yet implemented")]`, and each implementing commit, #1205, #1206 and #1207, removes the mark from exactly the tests that its code makes pass, so every commit of the stack passes `cargo test --workspace` and CI.
 
-`iso_types_tests` depends on `isograph_parser` and parses every fixture as source text through `parse_iso_literal` and the `written` functions. A type or a value is parsed in the place where an iso literal writes one:
+The tests are iso-types.md, "Tests". A test of a declaration, a value, a field or a selection builds a database with `db_with`, whose file `src/declarations.ts` holds the declarations of the examples, one literal per line, and whose file `src/fixture.ts` holds the fixture, and asserts the memo's value or each error of `iso_type_errors_in_file` with the text at its span:
 
 ```rust
-// from crates/iso_types_tests/src/tests/mod.rs
-/// The item of `literal`, which parses without an error.
-fn item(literal: &str) -> IsoLiteralItem;
+// new in crates/isograph_compiler/src/iso_type_tests/mod.rs
+/// A database whose file `src/declarations.ts` holds `DECLARATIONS` and whose
+/// file `src/fixture.ts` holds `fixture`.
+fn db_with_fixture(fixture: &str) -> IsographDb<TestProfile>;
 
-/// Each non-empty line of `source` is one literal, and the declaration at
-/// index `i` is the literal on the `i`-th non-empty line.
-fn compile(source: &str) -> ValidatedDeclarations;
+/// Each iso type error of `src/fixture.ts`, with the text at its span.
+fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, IsoTypeError)>;
 
-/// The declaration of each non-empty line of `source`, in order.
-fn item_declarations(source: &str) -> Vec<EntityDeclaration>;
-
-/// The declarations of `source`, which has no error.
-fn compiled(source: &str) -> Declarations;
-
-/// The header of the `field` literal `literal`:
-/// `field("field<T> T.asOk<E> to Result<T, E>")`.
-fn field(literal: &str) -> FieldDeclaration;
-
-/// The type of the parameter in `field Root.t(x: {type_})`.
-fn written(type_: &str) -> WrittenType;
-
-/// `written(type_)` with its arguments as a `WrittenValueType`. A type
-/// without type arguments has none written.
-fn value_type(type_: &str) -> WrittenValueType;
-
-/// The argument of the selection in `field Root.t { t({value}) }`.
-fn value(value: &str) -> Value;
-
-/// The fields of the `field` literals `fields` against the declarations of
-/// the examples.
-fn validate_fields(declarations: &Declarations, fields: &[&str]) -> ValidatedFields;
-
-/// The fields of the `field` literals `fields`, which have no error.
-fn valid_fields(declarations: &Declarations, fields: &[&str]) -> Fields;
-
-/// The type `source`, written where no type parameter is in scope.
-fn resolved(declarations: &Declarations, source: &str) -> IsoType;
-
-/// The type `source`, written where `scope` is in scope.
-fn resolved_in(declarations: &Declarations, scope: &Scope, source: &str) -> IsoType;
-
-fn declaration_errors(errors: Vec<(usize, DeclarationProblem)>) -> Vec<DeclarationError>;
+/// The type of the parameter of `field Root.t(x: {type_})` in the fixture,
+/// which resolves.
+fn resolved(db: &IsographDb<TestProfile>, type_: &str) -> IsoType;
 ```
 
-`field` parses a `field` literal through `item` and converts its header with `written_field_declaration`, so a field fixture is written as the examples write it. A type parameter of the enclosing field comes from `Field::scope` of a field fixture, as `field<T> T.t`. The selection tests build a `Selection` from a name, written type arguments and values, and the record under a selection of a field with `to`, such as `names` on a `Root`, is the record of the nested selection.
-
-`CompileError` is removed, because no fixture has a parse error: the parse errors are the tests of #1224. A compile test asserts `compile(source).errors`, a field test asserts the `errors` of `validate_fields`, and tests next to them assert the valid part: the first of two declarations of one name is in the lookup, a declaration and a field with an error leave the others valid, a type that names a declaration with an error or a name that did not convert has `InvalidDeclaration`, a selection of a name whose fields have errors has `InvalidField`, the kinds of a parent key, and the structure of a converted type and value. Each helper reads the fixture with `expect`, whose message names the invariant that the test's fixtures parse. A fixture that declares several types writes one declaration per line, and each line is its own literal. Every test is an example of iso-types-examples.md.
+A test that asserted an index of the earlier API asserts the text at the span of the error: `struct Triple<A, A, A>` has `DuplicateTypeParameter` at the second and at the third `A`. `CompileError` is removed, because no fixture has a parse error: the parse errors are the tests of #1224. The tests of the TypeScript conversion and of `match_parent`, `common_record`, `parent_key`, `exact_number` and `finite_number` build their values with `IsoType::apply` and `Entity::new` in their own crates. Every test is an example of iso-types-examples.md.
 
 ## The PRs
 
@@ -1760,119 +1726,22 @@ field Root.paint(size: Size) to Cursor
 
 and sees each declaration error of iso-types-examples.md at its span, `types.ts` with each alias, and `size: Size` as `readonly [size: Size]` in the parameters type. A type in a field header is still a bare name in this PR: `Number`, `String`, `Boolean`, a declared entity, or a built-in enum, which names without arguments are an `ArgumentCount` error for `Option` and `Result`. PR 2 checks type arguments in field headers; until then they are `UnsupportedIsoSyntax` (open question R).
 
-Compiler. `iso_declarations` reads each `EntityDeclaration` through `written_entity_declaration`, and `IsoSyntax::Struct` and `IsoSyntax::Enum` are removed. Two project-wide memos, as upstream validates in the project-wide memo `validate_entire_schema` (`../isograph/crates/isograph_schema/src/validate.rs:31-37`):
+Compiler. The memos and functions of #1203 to #1207 get their readers, and `IsoSyntax::Struct` and `IsoSyntax::Enum` are removed. No memo validates the whole project: each reader calls the memo keyed by the name or the key that it has (iso-types.md, "Where the checks run"), where upstream validates in the project-wide memo `validate_entire_schema` (`../isograph/crates/isograph_schema/src/validate.rs:31-37`). The `#[cfg_attr(not(test), expect(dead_code))]` of each item that PR 1 reads is removed.
+
+- `iso_type_errors_in_file` joins the errors of a file (below).
+- The planner reads `field_selection_checks(key)` for the selections of a field and `field_validity(key)` for the field, and a lookup of a key whose `field_validity` is `Invalid` gives `InvalidFieldError`.
+- Hover, go to definition, references and semantic tokens read `literal_field` of the literal's text, which works for a literal that no source file holds, and `UnresolvedSelection::declaration` of a selection that does not resolve.
+- `types.ts` reads `declared_entity_names` and `entity_shape` of each.
 
 ```rust
-// from crates/isograph_compiler/src/iso_types.rs
-/// Every `entity`, `struct` and `enum` literal that parsed, in source
-/// order, validated.
-#[memo]
-pub fn iso_declarations<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> IsoDeclarations;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IsoDeclarations {
-    /// The literal of each declaration, at the index that `iso_types` uses.
-    pub sources: Vec<LiteralSource>,
-    pub validated: iso_types::ValidatedDeclarations,
-}
-
-/// Every `field` literal that parsed, in source order, validated against
-/// the declarations. A field whose header did not convert, or holds
-/// syntax that Isograph does not check yet, is a field with an error. The
-/// first declaration of a key wins even when it did not convert: each later
-/// declaration of that key is left out and is in `redeclared`.
-#[memo]
-pub(crate) fn iso_fields<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> IsoFields;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct IsoFields {
-    /// The literal of each field, at the index that `iso_types` uses.
-    pub sources: Vec<LiteralSource>,
-    /// The index in `sources` of each literal.
-    pub indices: BTreeMap<LiteralSource, usize>,
-    pub validated: ValidatedFields,
-    pub redeclared: Vec<RedeclaredField>,
-}
-
-/// A field declaration whose key an earlier declaration that did not
-/// convert declares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RedeclaredField {
-    pub declaration: LiteralSource,
-    pub earlier: LiteralSource,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct LiteralSource {
-    pub path: RelativePathToSourceFile,
-    pub literal_start: IsoLiteralStartIndex,
-}
-
-/// The check of each selection of the selection set of the field that
-/// `source` declares. `None` when that declaration has an error or no
-/// selection set.
-#[memo]
-pub(crate) fn field_selection_checks<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    source: LiteralSource,
-) -> Option<SelectionChecks>;
-
-/// The check of each selection of a selection set, at the index of the
-/// selection's slot: the field that the selection resolves to, or each
-/// error of its resolution. A selection whose slot did not parse, that did
-/// not convert, that writes type arguments, or whose field has a type
-/// parameter as its parent has no check.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SelectionChecks(
-    pub Vec<Option<Result<SelectionResolution, NonEmpty<SelectionError>>>>,
-);
-
-impl SelectionChecks {
-    /// The check of the selection in the slot at `index`.
-    pub fn get(
-        &self,
-        index: usize,
-    ) -> Option<&Result<SelectionResolution, NonEmpty<SelectionError>>>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SelectionResolution {
-    pub field: SelectableKey,
-    /// `None` when the selection has no selection set. `Err` when it has
-    /// one and its field has no `to`.
-    pub selection_set: Option<Result<SelectionChecks, SelectionSetOnFieldWithoutTargetError>>,
-}
-
+// from crates/isograph_compiler/src/iso_type_errors.rs, after PR 1
+/// The canonical header of a field declaration that has an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("The declaration of field `{0}` has an error.")]
 pub(crate) struct InvalidFieldError(pub SelectableKey);
-
-/// The field of the declaration in `source`. `None` when the declaration
-/// has an error.
-pub(crate) fn iso_field<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    source: LiteralSource,
-) -> Option<&Field>;
-
-/// The item of the literal of `source`, when it parsed.
-pub(crate) fn literal_item<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    source: LiteralSource,
-) -> Option<&IsoLiteralItem>;
 ```
 
-`IsoLiteralStartIndex` derives `PartialOrd`, `Ord` and `Hash`, which the key of `indices` and the memo key of `field_selection_checks` need. The first declaration of a field's key wins even when it did not convert: each later declaration of that key is left out of `validated` and gets `IsoTypeError::RedeclaredField`, "An earlier declaration declares this field.", with the earlier declaration as related information. A selection is checked by its position: each selection, a later selection of a repeated alias included, has its own entry, and no lookup goes by alias. A selection that does not resolve has no check of its nested selection set, because it has no record type. `SelectionResolution` gains `argument_errors: Vec<ArgumentListError>` in PR 4, which calls `check_arguments`, and `resolved: ResolvedSelection` in PR 8, whose hover and readers read the type arguments. Nothing reads either before.
-
-`field_selection_checks` calls `Fields::resolve_selection` for each selection with the enclosing field's `Field::scope` and the record type (the field's parent, then each returned `record`), then `Declarations::check_arguments`. Each selection is read through `written_selection`. In PR 1, `check_arguments` is not called and the old argument checks stay; PR 4 calls it. A field declaration that is invalid in `iso_fields` gets its own error and no selection checks, and a lookup of its key gives `InvalidFieldError`. `isograph_compiler` re-exports only `declared_iso_field` and `iso_declarations` from its `iso_types` module; every other item of the module is `pub(crate)`.
+A selection is checked by its position: each selection, a later selection of a repeated alias included, has its own entry in `SelectionChecks`, and no lookup goes by alias. A selection that does not resolve has no check of its nested selection set, because it has no record type. In PR 1, `field_selection_checks` does not call `check_arguments` and the old argument checks stay; PR 4 calls it. `isograph_compiler` re-exports the public memos of iso-types.md; every other item is `pub(crate)`.
 
 The per-name lookups stay. `entity_named` (`crates/isograph_compiler/src/schema.rs:110`) finds a declaration of any keyword, and `selectable_named` keeps its keys. `Selectable::kind` changes:
 
@@ -1889,16 +1758,17 @@ pub enum SelectableKind {
 // from crates/isograph_compiler/src/schema.rs, after PR 1
 pub enum SelectableKind {
     Opaque,
-    /// The type after `to`, as `iso_types` resolved it.
+    /// The type after `to`, resolved.
     To(IsoType),
-    /// The field is declared with `to`, and its declaration has an error.
+    /// The field is declared with `to`, and the type after `to` does not
+    /// resolve.
     UnresolvedTo,
 }
 ```
 
-`UnresolvedTo` keeps a definition whose `to` does not resolve a `Selectable`, so that go to definition and hover still find it, and hover shows its header alone. `SelectableKind` loses `Copy`, and `selection_set_target` keeps its return type, `DiagnosticResult<EntityName>`: the name that the type after `to` is written with, or an error for a field without `to`, a type parameter after `to` or a declaration with an error (`InvalidFieldError`).
+`UnresolvedTo` keeps a definition whose `to` does not resolve a `Selectable`, so that go to definition and hover still find it, and hover shows its header alone. `SelectableKind` loses `Copy`, and `selection_set_target` keeps its return type, `DiagnosticResult<EntityName>`: the name that the type after `to` is written with, or an error for a field without `to`, a type parameter after `to` or a type after `to` that does not resolve.
 
-The semantic tokens need only whether a field is declared with `to`, so they read it from the syntax of the declaration and do not depend on `iso_declarations`:
+The semantic tokens need only whether a field is declared with `to`, so they read it from the syntax of the declaration and do not depend on `entity_validity` or `selectable_kind`:
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, after PR 1
@@ -1926,7 +1796,7 @@ A field declared with `to` has the token of `To` whether or not its declaration 
 
  In PR 1 the planner and `selectable_reader_selection_set` still build `SelectableKey { entity, selectable: selection.name }` (`crates/isograph_compiler/src/execution_plan.rs:290-297`), because every resolution of PR 1 gives that key: a parent is a bare name. PR 6, where keys start to differ, makes the planner read the resolved key. `RecordPlanKey.entity` (`execution_plan.rs:83-88`) stays an `EntityName`, the outermost name of the type after `to` ("Decisions on PR 1"). It names the record plan's folder only; two keys with equal selection sets are equal plans.
 
-PR 1 reads `iso_types::is_built_in` and `Declarations::entities`, which #1205 adds, and adds these public items, each read by the compiler, the LSP or the artifacts:
+PR 1 reads `iso_types::is_built_in` and `declared_entity_names` with `entity_shape`, and adds these public items, each read by the compiler, the LSP or the artifacts:
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 1
@@ -1979,17 +1849,6 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<EntityKeyword>;
 ```
 
-```rust
-// from crates/isograph_compiler/src/iso_types.rs, after PR 1
-/// The field of the first declaration of `field`. `Err` when no literal
-/// declares it or when that declaration has an error.
-pub fn declared_iso_field<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<&Field>;
-```
-
 `named_type` lets a built-in name be a record type with no special case, so `field String.uppercase to String` selects and hovers as any field. `entity_keyword` gives the key of the `iso()` overload of a `struct` or `enum` literal. `Selectable::header` is `canonical_header` of the declaration (E9). `EntityOrSelectable` (`crates/isograph_lsp/src/entity_or_selectable.rs`) gains `BuiltIn` and `TypeParameter`, and references read the narrower type of the items that a literal declares:
 
 ```rust
@@ -2019,54 +1878,11 @@ impl EntityOrSelectable {
 
 In `typescript_artifacts`, `module.rs` gains `TypeAlias::type_params`, `TypeScriptType::Object(Vec<ObjectMember>)` in place of `Object(BTreeMap<PropertyName, TypeScriptType>)`, whose members keep the order of the list so that `kind` comes first, `MemberKey::Nominal` for `[nominal]`, `TypeScriptType::Function`, and the keywords `Number`, `Boolean` and `Void`. `imports.rs` gains `AliasOrigin`, which says whether a converted alias is imported from `types.ts` or declared in the module itself. `ModuleImports::entity_type` is removed, and `ModuleImports::iso_type(&IsoType)` replaces it: the record type of an entrypoint is the converted parent of its field, so an entrypoint on a struct or an enum generates as one on an opaque entity does.
 
-Errors. `iso_type_errors_in_file(db, client, path) -> Option<Vec<WithFileSpan<IsoTypeError>>>`, a memo, collects the errors of `iso_declarations`, `iso_fields` and `field_selection_checks` whose literal is in `path`, with the span that a plain function finds in the literal's parse:
+Errors. `iso_type_errors_in_file(db, client, path) -> Option<Vec<WithFileSpan<IsoTypeError>>>` (iso-types.md, "The errors of a file") walks the literals of `path` and finds each error at its node, so no function maps an index or a path of type arguments to a span.
 
-```rust
-// from crates/isograph_compiler/src/iso_type_errors.rs
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum IsoTypeError {
-    #[error("{0}")]
-    Declaration(DeclarationError),
-    #[error("{0}")]
-    Field(FieldProblem),
-    #[error("{0}")]
-    Selection(SelectionError),
-    /// The declaration's key is the key of the earlier declaration in the
-    /// literal of the payload, which has an error.
-    #[error("An earlier declaration declares this field.")]
-    RedeclaredField(LiteralSource),
-}
+`ReservedName` and `Redeclared` are on the name. `DuplicateTypeParameter`, `DuplicateKey`, `DuplicateVariant` and `DuplicateParameter` are on each later occurrence, so `struct Triple<A, A, A>` has an error on the second `A` and one on the third. `ShadowingTypeParameter` is on the first occurrence of the parameter, `KindKey` on the first key named `kind`, and a name problem on the name that has it. `ArgumentCount` is on the whole annotation. `CompilerError` (`crates/isograph_compiler/src/compiler_errors.rs:12-22`) gains `IsoType(IsoTypeError)` and a `related_definition` method, which reads `IsoTypeError::related_definition`, and `compiler_errors_in_file` chains `iso_type_errors_in_file`. `IsoTypeError::Argument(ArgumentListError)` comes in PR 4 with `check_arguments`, and `IsoTypeError::Type(TypeProblem)`, an error in the record type of an entrypoint, in PR 8. `lsp_diagnostics_for_file` and its markdown variant (`crates/isograph_lsp/src/file_diagnostics.rs`) return `FileDiagnostic { diagnostic: lsp_types::Diagnostic, related_definition: Option<DefinitionLocation> }`, and `document_diagnostics` in `isograph_cli` turns `related_definition` into the LSP related information "The earlier declaration.", because only `isograph_cli` builds file URIs. `DuplicateDefinition` for entities and selectables and `DuplicateArgumentDefinition` are removed, because `Redeclared`, `Overlap` and `DuplicateParameter` report them. `ValidationError::UnknownEntity` and `UnknownSelectable` stay only for entrypoints, until PR 8; in a field declaration and a selection, `NameProblem::UnknownName` and `SelectionError::UnknownField` report them. Upstream reports a diagnostic with an embedded location (`../isograph/crates/common_lang_types/src/location.rs:30-35`).
 
-impl IsoTypeError {
-    /// The name of the earlier declaration that the error refers to: the
-    /// first declaration of a redeclared name, and the earlier field of an
-    /// overlap.
-    pub fn related_definition<TProfile: CompilationProfile>(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-    ) -> Option<DefinitionLocation>;
-}
-
-/// The span of the name at the end of the path of `error` in `annotation`,
-/// or of the whole annotation for an `ArgumentCount`. Each index of the path
-/// selects a type argument. `None` when a slot on the way did not parse.
-fn type_error_span(annotation: &WithSpan<TypeAnnotation>, error: &TypeError) -> Option<Span>;
-
-/// The span of the name, type parameter, key or variant that `error` is
-/// on, or of the declaration's name when that node did not parse.
-fn declaration_error_span(declaration: &EntityDeclaration, error: &DeclarationError) -> Span;
-
-/// The span of the name, type parameter, parameter or type that `error` is
-/// on, or of the field's name when that node did not parse.
-fn field_error_span(declaration: &SelectableDeclaration, error: &FieldError) -> Span;
-```
-
-A selection error is at the selection's name, or at the type argument that has it. An error whose node did not parse falls back to the name of the declaration or of the selection, so no error is dropped. `related_definition` gives the first declaration of the name for `Redeclared`, the earlier field for `Overlap`, and the earlier declaration for `RedeclaredField`.
-
-`ReservedName` and `Redeclared` are on the name. `DuplicateTypeParameter`, `DuplicateKey`, `DuplicateVariant` and `DuplicateParameter` are on each later occurrence, at its own position, which the index of `Duplicate` selects, so `struct Triple<A, A, A>` has an error on the second `A` and one on the third. `ShadowingTypeParameter` is on the first occurrence of the parameter, `KindKey` on the first key named `kind`, and `Type` on the name at the end of its path. `ArgumentCount` is on the whole annotation. `CompilerError` (`crates/isograph_compiler/src/compiler_errors.rs:12-22`) gains `IsoType(IsoTypeError)` and a `related_definition` method, and `compiler_errors_in_file` chains `iso_type_errors_in_file`. `IsoTypeError::Argument(ArgumentListError)` comes in PR 4 with `check_arguments`, and `IsoTypeError::Type(TypeProblem)`, an error in the record type of an entrypoint, in PR 8. `lsp_diagnostics_for_file` and its markdown variant (`crates/isograph_lsp/src/file_diagnostics.rs`) return `FileDiagnostic { diagnostic: lsp_types::Diagnostic, related_definition: Option<DefinitionLocation> }`, and `document_diagnostics` in `isograph_cli` turns `related_definition` into the LSP related information "The earlier declaration.", because only `isograph_cli` builds file URIs. `DuplicateDefinition` for entities and selectables and `DuplicateArgumentDefinition` are removed, because `Redeclared`, `Overlap` and `DuplicateParameter` report them. `ValidationError::UnknownEntity` and `UnknownSelectable` stay only for entrypoints, until PR 8; in a field declaration and a selection, `TypeProblem::UnknownName` and `SelectionError::UnknownField` report them. Upstream reports a diagnostic with an embedded location (`../isograph/crates/common_lang_types/src/location.rs:30-35`).
-
-Artifacts. `__isograph/types.ts` (question 11) holds `typescript_declaration` of every entity of `iso_declarations` and of `Option`, `Result` and `Never`, mapped to `module.rs`'s `TypeScriptType`. `module.rs` gains a computed member key for `[nominal]` and imports `type { nominal }` from `@isograph/runtime`. `ModuleImports::iso_type` (`crates/typescript_artifacts/src/imports.rs`) converts an `IsoType` and imports each alias from `types.ts`. The aliases are in name order, and the tuple of a brand prints as a readonly tuple, `readonly [nominal]: readonly ['Cursor']`, with the node that `module.rs` already has. `self` is the converted parent, `parameters` is the converted parameter tuple, and the record type of `IdentityWithInputTo` is the converted type after `to`.
+Artifacts. `__isograph/types.ts` (question 11) holds `typescript_declaration` of `entity_shape` of every name of `declared_entity_names` whose shape is `Ok`, and of `Option`, `Result` and `Never`, mapped to `module.rs`'s `TypeScriptType`. `module.rs` gains a computed member key for `[nominal]` and imports `type { nominal }` from `@isograph/runtime`. `ModuleImports::iso_type` (`crates/typescript_artifacts/src/imports.rs`) converts an `IsoType` and imports each alias from `types.ts`. The aliases are in name order, and the tuple of a brand prints as a readonly tuple, `readonly [nominal]: readonly ['Cursor']`, with the node that `module.rs` already has. `self` is the converted parent, `parameters` is the converted parameter tuple, and the record type of `IdentityWithInputTo` is the converted type after `to`.
 
 ```ts
 // generated by crates/typescript_artifacts/src/types.rs
@@ -2076,9 +1892,9 @@ import type { Clock as Clock__entity } from '../data-layer/entities';
 export type Clock = typeof Clock__entity;
 export type Cursor = string & { readonly [nominal]: readonly ['Cursor'] };
 export type Never = { readonly kind: 'Never'; readonly value: never };
-export type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: readonly ['Option', (value: T) => T] };
+export type Option<T> = ({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] };
 export type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] };
-export type Result<T, E> = ({ readonly kind: 'Result.Ok'; readonly value: T } | { readonly kind: 'Result.Err'; readonly value: E }) & { readonly [nominal]: readonly ['Result', (value: T) => T, (value: E) => E] };
+export type Result<T, E> = ({ readonly kind: 'Result.Err'; readonly value: E } | { readonly kind: 'Result.Ok'; readonly value: T }) & { readonly [nominal]: readonly ['Result', (value: T) => T, (value: E) => E] };
 export type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' };
 ```
 
@@ -2117,9 +1933,9 @@ Demo. `demos/presidents/src/data-layer/entities.ts:19` deletes `StringEntity`, b
 
 ### PR 2: type arguments in field headers
 
-The user writes `field Root.pages(after: Option<Cursor>) to Page<Number>` and `field User.ids(ids: Array<Id<User>>)`. The parser has read them since #1224. `iso_fields` reads each parameter type and the type after `to` with their arguments through `written_field_declaration`, and `IsoSyntax::TypeArguments` is removed. A field's parent stays a bare name, and type arguments on it are `IsoSyntax::ParentTypeArguments` until PR 6. Errors map through `type_error_span` with a non-empty path: an error inside the type arguments is at the name at the end of its path, and an `ArgumentCount` is at the whole type that has the wrong count, `Result<Number>` in `Array<Result<Number>>`. Hover and go to definition work on each name inside the arguments from PR 1 on, because each is a `TypeAnnotation` node.
+The user writes `field Root.pages(after: Option<Cursor>) to Page<Number>` and `field User.ids(ids: Array<Id<User>>)`. The parser has read them since #1224. `field_argument_definitions` and `selectable_kind` resolve each parameter type and the type after `to` with their arguments through `resolve_type`, and `IsoSyntax::TypeArguments` is removed. A field's parent stays a bare name, and type arguments on it are `IsoSyntax::ParentTypeArguments` until PR 6. An error inside the type arguments is at the name that has it, and an `ArgumentCount` is at the whole type that has the wrong count, `Result<Number>` in `Array<Result<Number>>`. Hover and go to definition work on each name inside the arguments from PR 1 on, because each is a `TypeAnnotation` node.
 
-Each argument definition of a field is the parameter that `iso_types` validated, read through `declared_iso_field`, so a field whose declaration has any error has no argument definitions, and the planner reports "The declaration of field `Query.user` has an error." for a selection of it:
+Each argument definition of a field holds its resolved type, or the failure of its type. A selection of a field whose `field_validity` is `Invalid` does not resolve, and the planner reports "The declaration of field `Query.user` has an error." for it:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
@@ -2135,8 +1951,7 @@ pub struct ArgumentDefinition {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    /// The parameter's type, as `iso_types` resolved it.
-    pub type_: IsoType,
+    pub type_: Result<IsoType, CheckFailure<TypeProblem>>,
 }
 ```
 
@@ -2162,25 +1977,9 @@ The line is deleted. In `demos/presidents/src/data-layer/fields.ts`, `field Pres
 
 The user writes `paint(Size.Compact)`, `page(Option.Some(Cursor("a")))`, `range(Range { from: 1, to: 16 })`, `ids(Array[id])`, and sees each value error of iso-types-examples.md at the value that has it. `iso.ts` no longer checks literal arguments in TypeScript (question 15).
 
-Compiler. `field_selection_checks` calls `check_arguments` with the parameters that `resolve_selection` returned, and `SelectionResolution` gains the result:
+Compiler. `selection_checks_of` calls `check_arguments` with the parameters that `resolve_selection` returned, and fills `SelectionResolution::argument_errors` (iso-types.md, "Selections"), which is empty before PR 4. `IsoTypeError` gains `Argument(ArgumentListError)`. A value problem is at the node that has it, a repeated key of a record value at the key of each later entry, a `MissingArgument` at the argument list, or at the selection's name when the list is not written, and an `ArgumentCount` at the first extra argument.
 
-```rust
-// from crates/isograph_compiler/src/iso_types.rs, after PR 4
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SelectionResolution {
-    pub field: SelectableKey,
-    /// `None` when the selection has no selection set. `Err` when it has
-    /// one and its field has no `to`.
-    pub selection_set: Option<Result<SelectionChecks, SelectionSetOnFieldWithoutTargetError>>,
-    /// Each error of the selection's arguments against the field's
-    /// parameters.
-    pub argument_errors: Vec<ArgumentListError>,
-}
-```
-
-`IsoTypeError` gains `Argument(ArgumentListError)`. A value error is at the value at the end of its path, a repeated key of a record value at the key of each later entry, a `MissingArgument` at the argument list, or at the selection's name when the list is not written, and an `ArgumentCount` at the first extra argument.
-
-`selectable_reader_selection_set` reads `field_selection_checks` and lowers the arguments of a selection through `written_selection` and `javascript_value` only when its check has no `argument_errors`, or when the selection did not resolve and passes no argument. Otherwise the reader selection set of the declaration is `UncheckedArgumentsError`, which the planner reports as `InvalidDeclarationError::Lookup`, so no unchecked value is lowered:
+`selectable_reader_selection_set` reads `field_selection_checks` and lowers the arguments of a selection through the compiler's `javascript_value` only when its check has no `argument_errors` and no argument slot has a parse error, or when the selection did not resolve and passes no argument. Otherwise the reader selection set of the declaration is `UncheckedArgumentsError`, which the planner reports as `InvalidDeclarationError::Lookup`, so no unchecked value is lowered:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
@@ -2203,33 +2002,18 @@ pub type ArgumentValue<TVariable> = JavaScriptValue<TVariable>;
 pub(crate) struct UncheckedArgumentsError(pub SelectableKey);
 ```
 
-A record is an object of its `kind` and its keys in the order of its declaration, so two records that write their entries in another order are one step. `compose_selection` (`crates/isograph_compiler/src/execution_plan.rs:284`) replaces each `Variable` with the entrypoint's value through its own walk, `compose_value`, which stays fallible: a variable that the field does not declare is `UndeclaredVariableError`, which the planner reports as `InvalidDeclarationError::UndeclaredVariable`, and the check of the selection's arguments reports `UnknownVariable` at the variable. `JavaScriptValue::map_variables` replaces each variable where the replacement cannot fail. `VariableTypeMismatch` is removed, because `check_value` reports `VariableMismatch` on the declaration, and `AddressedPlanError` loses `UndeclaredVariable` and `VariableTypeMismatch`. `GrowingArgumentError` stays. Its walk follows the iso `Value` of each argument, so its address follows the payload of every wrapper and variant to the variable, and its message says the variable is "inside a list, a record or a payload". `ValueStep` (`crates/isograph_compiler/src/plan_error.rs:68-74`) gains `Payload`, and `ArgumentAddress` addresses an iso `ValueError` path: `Item(i)` is `Item(i)`, `Key(k)` is `Entry(k)` of the first entry with that key, and `Payload` is the wrapped value. `value_at_step` descends into a record value through `Entry` and into a wrapped value or a variant's payload through `Payload`, and `record_entry` gives the entry at an index of a record value; both are `pub(crate)`, because the spans of the iso type errors read them. `ValidationError::MissingFieldArgument` and `TooManyFieldArguments` are removed, because `ArgumentListError` reports them; `ValueProblem::DuplicateKey` reports what `DuplicateObjectKey` reported before #1224. The tests that #1224 rewrote as `UnsupportedIsoSyntax` tests assert their original behavior with record values, and `a_step_prints_literal_list_and_variable_argument_values` passes a record value and asserts the `Object` kind.
+A record is an object of its `kind` and its keys in name order, so two records that write their entries in another order are one step. `compose_selection` (`crates/isograph_compiler/src/execution_plan.rs:284`) replaces each `Variable` with the entrypoint's value through its own walk, `compose_value`, which stays fallible: a variable that the field does not declare is `UndeclaredVariableError`, which the planner reports as `InvalidDeclarationError::UndeclaredVariable`, and the check of the selection's arguments reports `UnknownVariable` at the variable. `JavaScriptValue::map_variables` replaces each variable where the replacement cannot fail. `VariableTypeMismatch` is removed, because `check_value` reports `VariableMismatch` on the declaration, and `AddressedPlanError` loses `UndeclaredVariable` and `VariableTypeMismatch`. `GrowingArgumentError` stays. Its walk follows the parse of each argument, so its address follows the payload of every wrapper and variant to the variable, and its message says the variable is "inside a list, a record or a payload". `ValueStep` (`crates/isograph_compiler/src/plan_error.rs:68-74`) gains `Payload`, and `value_at_step` descends into a record value through `Entry` and into a wrapped value or a variant's payload through `Payload`. The iso type errors do not read `value_at_step`, because `check_value` finds each error at its node. `ValidationError::MissingFieldArgument` and `TooManyFieldArguments` are removed, because `ArgumentListError` reports them; `ValueProblem::DuplicateKey` reports what `DuplicateObjectKey` reported before #1224. The tests that #1224 rewrote as `UnsupportedIsoSyntax` tests assert their original behavior with record values, and `a_step_prints_literal_list_and_variable_argument_values` passes a record value and asserts the `Object` kind.
 
-Numbers. `prelude` gains `NumberLiteral`, and `JavaScriptValue::Number` holds one in place of the text:
-
-```rust
-// from crates/prelude/src/number_literal.rs, after PR 4
-/// A number as written, with or without a fraction or an exponent.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum NumberLiteral {
-    Integer(IntegerLiteral),
-    Float(FloatLiteral),
-}
-
-impl NumberLiteral {
-    pub fn text(&self) -> &str;
-    pub fn value(&self) -> f64;
-}
-```
+Numbers. A number stays its text, `NumberLiteralText`, in the parse, in `JavaScriptValue::Number` and in a plan. The check parses the text with `expect` where `Number` is expected:
 
 ```rust
-// from crates/iso_types/src/check.rs, after PR 4
-/// The `Number` that `literal` writes. `None` when the nearest `Number`
-/// differs from the integer.
-pub fn exact_number(literal: &IntegerLiteral) -> Option<f64>;
+// from crates/iso_types/src/number.rs
+/// The `Number` that the integer `text` writes. `None` when the nearest
+/// `Number` differs from the integer.
+pub fn exact_number(text: NumberLiteralText) -> Option<f64>;
 ```
 
-`FloatLiteral` derives `Hash`, `PartialOrd` and `Ord`, and `JavaScriptValue`, `Kind`, `StringLiteral` and `BooleanLiteral` derive `PartialOrd`, `Ord` and `Hash`, because `ReaderSelection`, which holds the arguments of a selection as `ArgumentValue`s, derives them. `Kind::text` gives the characters of a `kind` string, `Range` or `Size.Compact`. `ValidationError::IntegerDoesNotFitI64` (E5) is removed and `ValidationError::InexactInteger` is added, because the iso check, `ValueProblem::InexactInteger`, reports an integer that `Number` does not hold exactly; a directive argument reports `InexactInteger` (question 14). `IsoSyntax` loses `Float`, `ConstructedValue` and `TypedList`.
+`JavaScriptValue`, `Kind` and `BooleanLiteral` derive `PartialOrd`, `Ord` and `Hash`, because `ReaderSelection`, which holds the arguments of a selection as `ArgumentValue`s, derives them. `Kind::text` gives the characters of a `kind` string, `Range` or `Size.Compact`. `ValidationError::IntegerDoesNotFitI64` (E5) is removed and `ValidationError::InexactInteger` is added, because the iso check, `ValueProblem::InexactInteger`, reports an integer that `Number` does not hold exactly; a directive argument reports `InexactInteger` (question 14). `IsoSyntax` loses `Float`, `ConstructedValue` and `TypedList`.
 
 Artifacts. `argument_value_expression` (`crates/typescript_artifacts/src/execution_plan.rs:204`) prints `JavaScriptValue::Object` and `Array` as the data kinds `Object` and `List`, and a literal and a `Kind` as `Literal`, with a number as E5 prints it and a `Kind` as its string. The record-plan hash text (`crates/typescript_artifacts/src/names.rs`, `push_argument_value_text`) prints the new kinds.
 
@@ -2283,7 +2067,7 @@ pub fn member_definitions<TProfile: CompilationProfile>(
 
 ### PR 5: the artifact printer's integer expression is named `NumberLiteral`
 
-From PR 4 on, `Expression::Integer` holds a `prelude::NumberLiteral`, an integer or a float that a plan passes as an argument, so this PR renames it `Expression::NumberLiteral`. `Expression::Number(usize)` already names an index. `TypeScriptType::IntegerLiteral` needs no rename, because PR 4 removes it. The generated files do not change.
+#1228 made this rename, and `Expression::NumberLiteral` holds the `NumberLiteralText` of an integer or a float that a plan passes as an argument, so PR 5 has no change left; the snippets below record the rename.  `Expression::Number(usize)` already names an index. `TypeScriptType::IntegerLiteral` needs no rename, because PR 4 removes it. The generated files do not change.
 
 ```rust
 // from crates/typescript_artifacts/src/module.rs, after PR 4
@@ -2315,35 +2099,26 @@ pub(crate) enum Expression {
 
 ### PR 6: a field's parent is a type, and the field's identity
 
-The user writes `field Page<Number>.sum`, `field Option<Cursor>.after` and `field Option<Range>.after` and selects `sum` on a `Page<Number>` record. This PR changes `SelectableKey` (question 6) and has no type parameters yet. `iso_fields` reads the parent with its arguments, and `IsoSyntax::TypeArguments` is removed for a parent.
+The user writes `field Page<Number>.sum`, `field Option<Cursor>.after` and `field Option<Range>.after` and selects `sum` on a `Page<Number>` record. This PR changes `SelectableKey` (question 6) and has no type parameters yet. `fields_named` resolves the parent with its arguments, and `IsoSyntax::TypeArguments` is removed for a parent.
 
 Compiler:
 
 ```rust
-// from crates/isograph_compiler/src/iso_types.rs
-/// The key of `field`: the name that its parent is written with, and its
-/// name.
-pub fn field_key(field: &Field) -> SelectableKey;
+// from crates/isograph_compiler/src/field_declaration.rs, after PR 1
+/// The key of a field named `name` whose parent is written with the name
+/// `parent`.
+pub(crate) fn field_key(name: SelectableName, parent: EntityName) -> SelectableKey;
 ```
 
 ```rust
-// from crates/isograph_compiler/src/iso_types.rs, after PR 6
-/// The key of `field`, from `Field::parent_key`.
-pub fn field_key(field: &Field) -> SelectableKey;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IsoFields {
-    /// The literal of each field, at the index that `iso_types` uses.
-    pub sources: Vec<LiteralSource>,
-    pub validated: ValidatedFields,
-    /// The index of each field without an error, by its key.
-    pub keys: BTreeMap<SelectableKey, usize>,
-}
+// from crates/isograph_compiler/src/field_declaration.rs, after PR 6
+/// The key of a field named `name` whose parent has the key `parent`.
+pub(crate) fn field_key(name: SelectableName, parent: &ParentKey) -> SelectableKey;
 ```
 
-`field_key` keeps its name from PR 1 and reads `Field::parent_key`. `Selectable` gains `key: Option<SelectableKey>`, `None` for a declaration with an error. `selectable_definitions` and `selectable_named` take a key; the definitions of a key are its declaration, then each later declaration that has `Overlap` with it, so go to definition lists both. The planner reads the resolved key: `ReaderSelection.name` holds the `SelectableKey` that the selection resolves to, in place of the selection's name, and a selection that does not resolve fails its reader selection set with `UnresolvedSelectionError(SelectableKey)`. `selection_set_target` is removed, because nothing reads it once the planner reads resolved keys.
+`field_key` keeps its name from PR 1, and `fields_named` passes it `iso_types::parent_key` of the resolved parent. `Selectable` gains `key: Option<SelectableKey>`, `None` for a declaration with an error. `selectable_definitions` and `selectable_named` take a key; the definitions of a key are its declaration, then each later declaration of `fields_named` whose overlaps name it, so go to definition lists both. The planner reads the resolved key: `ReaderSelection.name` holds the `SelectableKey` that the selection resolves to, in place of the selection's name, and a selection that does not resolve fails its reader selection set with `UnresolvedSelectionError(SelectableKey)`. `selection_set_target` is removed, because nothing reads it once the planner reads resolved keys.
 
-Callers: `iso_fields` (to key `field_selection_checks`), `field_selection_checks` (each `SelectionResolution::field`), `declared_field_keys` (`crates/isograph_compiler/src/schema.rs:198`), which lists every key from `iso_fields`. `field_declaration` (`crates/isograph_compiler/src/field_declaration.rs:34`) is keyed by `SelectableKey` in place of `EntityNameAndSelectableName`, and so are `field_argument_definitions`, `selectable_reader_selection_set`, `field_directive_set`, `selectable_kind` and `selection_set_target`. `source_selectable_definitions` matches by key.
+Callers: `fields_named` (the key of each declaration), `selection_checks_of` (each `ResolvedSelection::field`), and `declared_field_keys` (`crates/isograph_compiler/src/schema.rs:198`), which lists the key of each entry of `fields_named` of each declared field name. `field_declaration` (`crates/isograph_compiler/src/field_declaration.rs:34`) is keyed by `SelectableKey` in place of `EntityNameAndSelectableName`, and so are `field_argument_definitions`, `field_type_parameters`, `field_validity`, `field_scope`, `field_selection_checks`, `selectable_reader_selection_set`, `field_directive_set`, `selectable_kind` and `selection_set_target`. `source_selectable_definitions` matches by key.
 
 Artifacts. `field_folder`, `artifact_path` and the name functions of `crates/typescript_artifacts/src/names.rs:31-69` read the key: `{E}/fields/{name}` and `{E}__{name}` for `ParentPattern::General`, `{E}/fields/{name}{arguments}` and `{E}__{name}{arguments}` with the encoded arguments for `Specific`, `$any/...` for `FieldOwner::EveryType` (question 6). The overload key is the canonical header (question 7):
 
@@ -2367,12 +2142,12 @@ The overload of every field, declared with `to` or without, generic or not, take
 
 The user writes every field declaration and selection of iso-types-examples.md and `entrypoint Page<Number>.sum`.
 
-The parser has read type parameters, selection type arguments and entrypoint type arguments since #1224. `iso_fields` reads both type parameter lists, `field_selection_checks` passes each selection's type arguments to `resolve_selection`, and `UnsupportedIsoSyntax` is removed with its last variants. An entrypoint resolves through `Declarations::resolve_type` and `Fields::resolve_selection` (question 8), so `ValidationError::UnknownEntity` and `UnknownSelectable` are removed, and the entrypoint's errors are `IsoTypeError`s.
+The parser has read type parameters, selection type arguments and entrypoint type arguments since #1224. `fields_named` and `field_type_parameters` read both type parameter lists, `resolve_selection` resolves each selection's type arguments, and `UnsupportedIsoSyntax` is removed with its last variants. An entrypoint resolves through `entrypoint_resolution`, which calls `resolve_type` and `resolve_selection` (question 8), so `ValidationError::UnknownEntity` and `UnknownSelectable` are removed, and the entrypoint's errors are `IsoTypeError`s.
 
 Compiler. `entrypoint_execution_plan` (`crates/isograph_compiler/src/execution_plan.rs:105`) is keyed by an `EntrypointKey` built from the entrypoint's resolution:
 
 ```rust
-// from crates/isograph_compiler/src/iso_types.rs, after PR 8
+// from crates/isograph_compiler/src/resolve_selection.rs, after PR 8
 pub struct EntrypointKey {
     pub record: IsoType,
     pub field: SelectableKey,
@@ -2383,13 +2158,13 @@ pub struct EntrypointKey {
 
 pub enum EntrypointError {
     /// The record type does not resolve.
-    Record(NonEmpty<TypeError>),
+    Record(CheckFailure<TypeProblem>),
     /// The field does not resolve on the record type.
-    Selection(NonEmpty<SelectionError>),
+    Selection(UnresolvedSelection),
 }
 ```
 
-`type_arguments` tell `entrypoint Root.printId<User>` from `entrypoint Root.printId<Post>`, which question 8 gives different folders and question 12 different output types. An error in the entrypoint's record type is `IsoTypeError::Type(TypeProblem)`. `SelectionResolution` gains `resolved: ResolvedSelection`, which the readers and the hover read. `IsoType`, `TypeKind`, `EntityType` and `TypeParameterName` gain `Ord`, which the key needs, next to the `Hash` that PR 2 adds.
+`type_arguments` tell `entrypoint Root.printId<User>` from `entrypoint Root.printId<Post>`, which question 8 gives different folders and question 12 different output types. An error in the entrypoint's record type is `IsoTypeError::Type(TypeProblem)`. The readers and the hover read `SelectionResolution::resolved`. `IsoType`, `TypeKind`, `EntityType` and `TypeParameterName` gain `Ord`, which the key needs, next to the `Hash` that PR 2 adds.
 
 Artifacts. Every type of a field is generic over the parent type parameters, then the field's own, the order of `ResolvedSelection::type_arguments` (question 12):
 
@@ -2441,8 +2216,11 @@ The readers are built from the selection checks, so that they apply the type arg
 ```ts
 // from demos/presidents/src/data-layer/entities.ts, after PR 9
 iso(`struct Name(String)`);
+iso(`struct Term { start: Number, end: Number }`);
 iso(`enum Neighbor { Predecessor, Successor }`);
 ```
+
+`Term` replaces the string `yearsInOffice`, so that the demo shows a record struct. `FakePresident` in `demos/presidents/src/data-layer/fakeEndpoint.ts` holds `readonly term: { readonly start: number; readonly end: number }` in place of `readonly yearsInOffice: string`, with each range written as its two years (`'1789–1797'` becomes `{ start: 1789, end: 1797 }`, and a single year such as `'1841'` becomes `{ start: 1841, end: 1841 }`). `President`'s backing type holds `readonly term: Term`, which the field function that receives the server's body builds with `brand<Term>({ kind: 'Term', start: body.term.start, end: body.term.end })`. `field President.yearsInOffice to String` becomes `field President.term to Term`, which returns `applyDirectly(self.term, self.term)`. `Card.tsx` and `Nameplate.tsx` select `term` in place of `yearsInOffice` and print `start–end`, or the one year when `start` equals `end`, which is the text that the demo prints today.
 
 `President`'s backing type has `readonly name: Name`, which the field function that receives the server's body builds with `brand<Name>(body.name)`, the reader of `brand` (question 10), and `field President.name to Name` returns `applyDirectly(self.name, self.name)` unchanged. `Root.predecessor` and `Root.successor` become one field:
 
