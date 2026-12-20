@@ -244,7 +244,7 @@ Do not write prefix or constructor wrappers that `prelude::Postfix` or `span::Wi
 - `cond.then(|| x)` / `cond.then_some(x)` → an `if`, or `cond.to_option().map(|()| x)` when a chain reads better. `clippy.toml` bans `bool::then` and `bool::then_some`.
 - `WithSpan::new(item, span)` → `item.with_span(span)`
 
-Patterns stay (`if let Some(x)`, `match r { Ok(v) =>`, `let Err(e) =`, `matches!(x, Some(_))`). `None` stays `None`. `&T` / `&str` / `&[T]` in type position, `&mut`, `&self`, `&mut self` stay. Empty `vec![]` and `vec![a, b, ..]` stay. Prefix `&` also stays when `Postfix` cannot express it: `s[i..]` is unsized, `let x = &foo()` needs temporary lifetime extension, `&|...|` for higher-ranked `Fn` bounds. `.to()` takes a turbofish when the target type is not inferred.
+Patterns stay (`if let Some(x)`, `match r { Ok(v) =>`, `let Err(e) =`, `matches!(x, Some(_))`). `None` stays `None`. `&T` / `&str` / `&[T]` in type position, `&mut`, `&self`, `&mut self` stay. Empty `vec![]` and `vec![a, b, ..]` stay. `Some(x)`, `Ok(x)` and `Err(x)` stay in a `const` or `static` initializer, where a postfix method cannot run (the `Postfix` methods are not `const fn`). Prefix `&` also stays when `Postfix` cannot express it: `s[i..]` is unsized, `let x = &foo()` needs temporary lifetime extension, `&|...|` for higher-ranked `Fn` bounds. `.to()` takes a turbofish when the target type is not inferred.
 
 The std forms appear only in the method bodies in prelude. `WithSpan::new` appears only in `span::WithSpanPostfix::with_span`. `clippy.toml` in `crates/prelude` bans `dbg` / `dbg_with_note` / `note_do_not_commit` and flags `Ok`/`Err`/`Some`, `Box::new`, one-element `vec![]`, and `.into()`. It does not flag `.reference()` / `.dereference()`; still write them in new code.
 
