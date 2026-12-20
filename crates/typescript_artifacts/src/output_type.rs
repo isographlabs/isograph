@@ -111,9 +111,9 @@ fn checked_constructed_field(
     imports.generic_runtime_type(
         RuntimeTypeName::CheckedConstructedField,
         vec![
-            TypeScriptType::typeof_query(constructed_field.clone(), Vec::new(), Vec::new()),
+            TypeScriptType::typeof_query(constructed_field, Vec::new(), Vec::new()),
             TypeScriptType::typeof_query(
-                constructed_field.clone(),
+                constructed_field,
                 PropertyName::try_from("mergedSelectionSet")?.wrap_vec(),
                 on_record.clone().wrap_vec(),
             ),

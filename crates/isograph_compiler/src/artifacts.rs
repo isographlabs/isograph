@@ -1,13 +1,15 @@
 use common_lang_types::Diagnostic;
+use intern::Lookup;
+use intern::string_key::{Intern, StringKey};
 use prelude::Postfix;
 
 /// A path inside the `__isograph` folder, `/`-separated, with no empty, `.` or
 /// `..` segment.
 #[derive(
-    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 #[serde(try_from = "String")]
-pub struct ArtifactPath(String);
+pub struct ArtifactPath(StringKey);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("The artifact path `{0}` has an empty, `.` or `..` segment.")]
@@ -23,7 +25,7 @@ impl TryFrom<String> for ArtifactPath {
         {
             InvalidArtifactPathError(path).wrap_err()
         } else {
-            ArtifactPath(path).wrap_ok()
+            ArtifactPath(path.intern()).wrap_ok()
         }
     }
 }
@@ -35,8 +37,8 @@ impl From<InvalidArtifactPathError> for Diagnostic {
 }
 
 impl ArtifactPath {
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
+    pub fn as_str(&self) -> &'static str {
+        self.0.lookup()
     }
 }
 

@@ -116,7 +116,7 @@ impl ArtifactFiles {
         self.0.extend(
             writes
                 .iter()
-                .map(|(path, text)| (path.clone(), text.clone())),
+                .map(|(path, text)| (path.dereference(), text.clone())),
         );
         ArtifactChanges { writes, deletes }.wrap_some()
     }
