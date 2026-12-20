@@ -35,6 +35,8 @@ A simple PR (a rename, a mechanical sweep, a one-line fix) does not need this re
 
 The refactor doc is not the authority on design. The reviewer checks each type, memo, lookup and special case in the PR against `docs-website/docs/design-docs/mental-model.md` and against the upstream or i2 pattern it should follow (`path:line`), and reports a finding where the PR or the doc it follows contradicts them. A PR that matches a wrong doc is not ready.
 
+The review answers "why" for every item the PR adds or changes (a type, field, variant, function, parameter, return type, dependency, special case, test): what reads it, why it has this shape and not the simpler one, and which upstream or i2 pattern it follows. An item whose answer is "the doc says so", "the old code did it", or none is a finding. The owner should never be the first to ask why.
+
 ## Commits
 
 Commit after every change, small and atomically, without being asked. Each logical change is its own commit.
