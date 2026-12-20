@@ -1,0 +1,13 @@
+[package]
+name = "iso_types"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+intern = { path = "../../relay-crates/intern" }
+serde = { workspace = true }
+string_key_newtype = { path = "../string_key_newtype" }
+
+[lints]
+workspace = true
