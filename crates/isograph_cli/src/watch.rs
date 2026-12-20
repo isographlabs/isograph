@@ -30,8 +30,6 @@ pub enum WatchError {
     Watch(WatchRoot),
     #[error("could not start the notify watcher: {0}")]
     Notify(notify::Error),
-    #[error("invalid source_files glob {}: {}", .0.glob, .0.source)]
-    SourceFilesGlob(InvalidGlob),
 }
 
 #[derive(Debug)]
@@ -119,21 +117,10 @@ pub fn start<TProfile: CompilationProfile>(
                 source,
             })
         })?;
-    let mut boot = Vec::new();
-    visit_dirs_skipping_isograph_from(
-        config_directory.reference(),
-        config_directory.reference(),
-        globs.reference(),
-        &mut |entry| {
-            let path = entry.path();
-            match categorize_file(path.reference(), globs.reference(), config_path) {
-                Some(ChangedFileKind::File) => {
-                    boot.push((SourceEventKind::CreateOrModify(path), ChangedFileKind::File));
-                }
-                Some(ChangedFileKind::Config | ChangedFileKind::Folder) | None => {}
-            }
-        },
-    );
+    let boot = source_paths(config_path, config_directory.reference(), globs.reference())
+        .filter_map(log_walk_error)
+        .map(|path| (SourceEventKind::CreateOrModify(path), ChangedFileKind::File))
+        .collect::<Vec<_>>();
     info!(n = boot.len(), "scan finished");
     StartedWatcher {
         watcher: Watcher {
@@ -193,9 +180,9 @@ impl ProjectGlobs {
     pub(crate) fn parse(
         source_files: &[String],
         output_directory: Option<&Path>,
-    ) -> Result<Self, WatchError> {
+    ) -> Result<Self, InvalidGlob> {
         ProjectGlobs {
-            source_files: Globs::parse(source_files).map_err(WatchError::SourceFilesGlob)?,
+            source_files: Globs::parse(source_files)?,
             artifact_folder: output_directory
                 .unwrap_or(Path::new(""))
                 .join(ISOGRAPH_FOLDER),
@@ -478,35 +465,60 @@ fn categorize_folder(
     }
 }
 
-fn visit_dirs_skipping_isograph_from(
-    dir: &Path,
-    config_directory: &Path,
-    globs: &ProjectGlobs,
-    cb: &mut dyn FnMut(&std::fs::DirEntry),
-) {
-    std::fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| {
-                    entry
-                        .inspect_err(|error| warn!(%error, path = %dir.display(), "walk"))
-                        .ok()
-                })
-                .for_each(|entry| {
-                    let path = entry.path();
-                    if !path.is_dir() {
-                        cb(entry.reference());
-                    } else if !globs.is_in_artifact_folder(path.reference(), config_directory) {
-                        visit_dirs_skipping_isograph_from(
-                            path.reference(),
-                            config_directory,
-                            globs,
-                            cb,
-                        );
-                    }
-                })
+fn log_walk_error(result: Result<PathBuf, ReadFileError>) -> Option<PathBuf> {
+    result.inspect_err(|error| warn!(%error, "walk")).ok()
+}
+
+fn source_paths<'a>(
+    config_path: &'a Path,
+    config_directory: &'a Path,
+    globs: &'a ProjectGlobs,
+) -> impl Iterator<Item = Result<PathBuf, ReadFileError>> + 'a {
+    visit_dirs_skipping_isograph_from(config_directory.to_owned(), config_directory, globs).filter(
+        move |result| match result {
+            Ok(path) => matches!(
+                categorize_file(path, globs, config_path),
+                Some(ChangedFileKind::File)
+            ),
+            Err(_) => true,
+        },
+    )
+}
+
+fn visit_dirs_skipping_isograph_from<'a>(
+    dir: PathBuf,
+    config_directory: &'a Path,
+    globs: &'a ProjectGlobs,
+) -> Box<dyn Iterator<Item = Result<PathBuf, ReadFileError>> + 'a> {
+    let entries = match std::fs::read_dir(dir.reference()) {
+        Ok(entries) => entries,
+        Err(error) => {
+            return std::iter::once(read_file_error(dir.reference(), error).wrap_err()).boxed();
+        }
+    };
+    entries
+        .map(move |entry| {
+            entry
+                .map(|e| e.path())
+                .map_err(|error| read_file_error(dir.reference(), error))
         })
-        .unwrap_or_else(|error| warn!(%error, path = %dir.display(), "walk"));
+        .flat_map(move |entry| {
+            let (file, children) = match entry {
+                Ok(path) if path.is_dir() => {
+                    let children = if globs
+                        .is_in_artifact_folder(path.reference(), config_directory)
+                    {
+                        None
+                    } else {
+                        visit_dirs_skipping_isograph_from(path, config_directory, globs).wrap_some()
+                    };
+                    (None, children)
+                }
+                file => (file.wrap_some(), None),
+            };
+            file.into_iter().chain(children.into_iter().flatten())
+        })
+        .boxed()
 }
 
 fn scan_folder<TProfile: CompilationProfile>(
@@ -515,9 +527,11 @@ fn scan_folder<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     folder: &Path,
 ) {
-    visit_dirs_skipping_isograph_from(folder, config_directory, globs, &mut |entry| {
-        post_file::<TProfile>(event_tx, config_directory, globs, entry.path().reference());
-    });
+    visit_dirs_skipping_isograph_from(folder.to_owned(), config_directory, globs)
+        .filter_map(log_walk_error)
+        .for_each(|path| {
+            post_file::<TProfile>(event_tx, config_directory, globs, path.reference())
+        });
 }
 
 fn post_file<TProfile: CompilationProfile>(

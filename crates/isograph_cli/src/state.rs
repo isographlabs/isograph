@@ -2,12 +2,13 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use common_lang_types::{
-    CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
-    relative_path_from_absolute_and_working_directory,
+    CurrentWorkingDirectory, RelativePathError, RelativePathToArtifactFolder,
+    RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile};
+use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, CompilerConfig};
+use isograph_config::IsographProjectConfig;
 use pico::Database;
 use prelude::Postfix;
 
@@ -42,6 +43,66 @@ pub struct ArtifactFolder(pub std::path::PathBuf);
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
+pub(crate) struct ProjectConfig {
+    pub directory: CurrentWorkingDirectory,
+    pub globs: ProjectGlobs,
+    pub compiler: CompilerConfig,
+    pub artifact_folder: Option<ArtifactFolder>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ProjectConfigError {
+    #[error("invalid source_files glob {}: {}", .0.glob, .0.source)]
+    SourceFilesGlob(crate::watch::InvalidGlob),
+    #[error("the artifact folder's path is not UTF-8")]
+    ArtifactFolderNotUtf8,
+    #[error("the config directory is not UTF-8")]
+    ConfigDirectoryNotUtf8,
+}
+
+impl ProjectConfig {
+    pub(crate) fn new(
+        config_directory: &Path,
+        config: IsographProjectConfig,
+    ) -> Result<Self, ProjectConfigError> {
+        let directory = config_directory
+            .to_str()
+            .ok_or(ProjectConfigError::ConfigDirectoryNotUtf8)?
+            .intern()
+            .to();
+        let globs = ProjectGlobs::parse(
+            config.source_files.as_slice(),
+            config.output_directory.as_deref(),
+        )
+        .map_err(ProjectConfigError::SourceFilesGlob)?;
+        let (artifact_folder, relative_artifact_folder) = match config.output_directory {
+            Some(_) => {
+                let relative = globs.artifact_folder();
+                let text = relative
+                    .to_str()
+                    .ok_or(ProjectConfigError::ArtifactFolderNotUtf8)?;
+                (
+                    ArtifactFolder(config_directory.join(relative)).wrap_some(),
+                    text.intern()
+                        .to::<RelativePathToArtifactFolder>()
+                        .wrap_some(),
+                )
+            }
+            None => (None, None),
+        };
+        Self {
+            directory,
+            globs,
+            compiler: CompilerConfig {
+                source_files: config.source_files,
+                artifact_folder: relative_artifact_folder,
+            },
+            artifact_folder,
+        }
+        .wrap_ok()
+    }
+}
+
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
@@ -72,6 +133,13 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
             artifact_folder,
             artifact_files: ArtifactFiles::default(),
         }
+    }
+
+    pub(crate) fn from_config(project: ProjectConfig) -> Self {
+        let mut state = Self::new(project.globs, project.artifact_folder);
+        state.db.set(project.directory);
+        state.db.set(project.compiler);
+        state
     }
 
     pub(crate) fn compile_input(&self) -> crate::compile::CompileInput<'_, TProfile> {
@@ -314,6 +382,7 @@ fn on_isograph_event_notification<TProfile: CompilationProfile>(
     handle_internal_event(state, internal)
 }
 
+#[cfg(test)]
 pub(crate) fn intern_config_directory(
     state: &mut IsographDb<impl CompilationProfile>,
     config_path: &Path,
