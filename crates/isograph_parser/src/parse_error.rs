@@ -47,6 +47,8 @@ pub enum Expectation {
     TypeAnnotation,
     StructPayload,
     RecordKeyDeclaration,
+    EnumVariants,
+    VariantDeclaration,
 }
 
 impl fmt::Display for Expectation {
@@ -75,6 +77,12 @@ impl fmt::Display for Expectation {
                 write!(f, "a payload, like '(String)' or '{{ name: String }}'")
             }
             Expectation::RecordKeyDeclaration => write!(f, "a record key, like 'name: String'"),
+            Expectation::EnumVariants => {
+                write!(f, "the variants of the enum, like '{{ Compact, Full }}'")
+            }
+            Expectation::VariantDeclaration => {
+                write!(f, "a variant, like 'Compact' or 'Between(Range)'")
+            }
         }
     }
 }
@@ -101,6 +109,7 @@ fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Resul
 pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
     Expectation::Keyword("entity"),
     Expectation::Keyword("struct"),
+    Expectation::Keyword("enum"),
     Expectation::Keyword("entrypoint"),
     Expectation::Keyword("field"),
 ]);
@@ -147,7 +156,7 @@ mod tests {
     fn expectation_unit_variants_use_their_messages() {
         assert_eq!(
             DECLARATION_KEYWORD.to_string(),
-            "the keyword `entity`, the keyword `struct`, the keyword `entrypoint`, or the keyword `field`",
+            "the keyword `entity`, the keyword `struct`, the keyword `enum`, the keyword `entrypoint`, or the keyword `field`",
         );
         assert_eq!(Expectation::Keyword("to").to_string(), "the keyword `to`",);
         assert_eq!(
@@ -201,6 +210,14 @@ mod tests {
         assert_eq!(
             Expectation::RecordKeyDeclaration.to_string(),
             "a record key, like 'name: String'",
+        );
+        assert_eq!(
+            Expectation::EnumVariants.to_string(),
+            "the variants of the enum, like '{ Compact, Full }'",
+        );
+        assert_eq!(
+            Expectation::VariantDeclaration.to_string(),
+            "a variant, like 'Compact' or 'Between(Range)'",
         );
         assert_eq!(
             Expectation::Separator(BracketKind::Brace).to_string(),

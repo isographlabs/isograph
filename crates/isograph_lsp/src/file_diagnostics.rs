@@ -792,6 +792,33 @@ mod validation_tests {
     }
 
     #[test]
+    fn an_enum_declaration_is_unsupported_at_its_variants() {
+        assert_eq!(
+            errors_in("iso(`enum Size { Compact, Full }`)", &[]),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::Enum),
+                "{ Compact, Full }".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_enum_named_in_a_field_header_is_unsupported_at_the_name() {
+        assert_eq!(
+            errors_in(
+                "iso(`field Owner.paint(size: Size)`)",
+                &[("src/Size.ts", "iso(`enum Size { Compact, Full }`)")]
+            ),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
+                "Size".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn a_struct_named_in_a_field_header_or_an_entrypoint_is_unsupported_at_the_name() {
         let contents = "iso(`field Cursor.x(after: Cursor) to Cursor`) iso(`entrypoint Cursor.x`)";
         let db = db_with(&[

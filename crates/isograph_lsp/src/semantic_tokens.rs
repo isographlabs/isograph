@@ -286,6 +286,7 @@ pub(crate) enum LspTokenType {
     String,
     Operator,
     Comment,
+    EnumMember,
 }
 
 impl LspTokenType {
@@ -301,6 +302,7 @@ impl LspTokenType {
             LspTokenType::String => SemanticTokenType::STRING,
             LspTokenType::Operator => SemanticTokenType::OPERATOR,
             LspTokenType::Comment => SemanticTokenType::COMMENT,
+            LspTokenType::EnumMember => SemanticTokenType::ENUM_MEMBER,
         }
     }
 }
@@ -344,6 +346,9 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
     match token {
         IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),
         IsographSemanticToken::Type(role) => (LspTokenType::Type, declaration_modifiers(role)),
+        IsographSemanticToken::EnumMember(role) => {
+            (LspTokenType::EnumMember, declaration_modifiers(role))
+        }
         IsographSemanticToken::FieldName(role) => {
             (LspTokenType::Property, declaration_modifiers(role))
         }
@@ -1246,6 +1251,8 @@ mod tests {
             IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
             IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
             IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
         ];
         assert_eq!(
             tokens.map(lsp_type_and_modifiers),
@@ -1288,6 +1295,11 @@ mod tests {
                 ),
                 (
                     SemanticTokenType::PROPERTY,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (SemanticTokenType::ENUM_MEMBER, vec![]),
+                (
+                    SemanticTokenType::ENUM_MEMBER,
                     SemanticTokenModifier::DECLARATION.wrap_vec(),
                 ),
             ]

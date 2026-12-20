@@ -11,10 +11,10 @@ use crate::{
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
     SelectionSet, Slot, TypeAnnotationPath, UnparsedChunkItems, UnparsedChunkItemsParent,
-    VariableDeclarationList, VariableDeclarationPath, WrappedType, chunk, consume_directives,
-    consume_selection_set, consume_variable_declaration_list, consume_wrapped_type,
-    intern_block_string_value, match_brackets, parse_entity_name, parse_record_declaration,
-    parse_stream, tokenize,
+    VariableDeclarationList, VariableDeclarationPath, VariantList, WrappedType, chunk,
+    consume_directives, consume_selection_set, consume_variable_declaration_list,
+    consume_wrapped_type, intern_block_string_value, match_brackets, parse_entity_name,
+    parse_record_declaration, parse_stream, parse_variant_list, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -43,7 +43,7 @@ pub struct EntityDeclaration {
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
 }
 
-/// The payload of a `struct`.
+/// The payload of a `struct` and the variants of an `enum`.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum EntityBody {
@@ -51,6 +51,8 @@ pub enum EntityBody {
     Wrapper(#[parent_variant(Struct)] WrappedType),
     /// `{ from: Number, to: Number }` after `struct Range`
     Record(RecordDeclaration),
+    /// `{ Compact, Full }` after `enum Size`
+    Enum(VariantList),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -245,6 +247,10 @@ fn parse_iso_literal_item(
             parse_struct_body(cursor).map(Postfix::wrap_some)
         })?)
         .wrap_ok(),
+        "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
+            parse_enum_body(cursor).map(Postfix::wrap_some)
+        })?)
+        .wrap_ok(),
         "entrypoint" => IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok(),
         "field" => IsoLiteralItem::Selectable(parse_selectable_declaration(cursor)?).wrap_ok(),
         _ => AstError::expected(
@@ -319,6 +325,19 @@ fn parse_struct_body(
         )
         .map(|record| record.map(EntityBody::Record))
         .map_err(|()| cursor.expected(Expectation::StructPayload))
+}
+
+fn parse_enum_body(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
+    cursor
+        .require_group(
+            BracketKind::Brace,
+            IsographSemanticToken::Brace,
+            parse_variant_list,
+        )
+        .map(|variants| variants.map(EntityBody::Enum))
+        .map_err(|()| cursor.expected(Expectation::EnumVariants))
 }
 
 fn parse_entrypoint(

@@ -12,6 +12,7 @@ pub enum DeclarationOrReference {
 pub enum IsographSemanticToken {
     Keyword,
     Type(DeclarationOrReference),
+    EnumMember(DeclarationOrReference),
     FieldName(DeclarationOrReference),
     ObjectKey(DeclarationOrReference),
     DirectiveName,

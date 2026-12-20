@@ -264,6 +264,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 pub enum EntityKeyword {
     Entity,
     Struct,
+    Enum,
 }
 
 /// The keyword of the first declaration of `entity_name`, or `None` when no
@@ -286,6 +287,7 @@ fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
     match declaration.body.as_ref().map(|body| body.item.reference()) {
         None => EntityKeyword::Entity,
         Some(EntityBody::Wrapper(_) | EntityBody::Record(_)) => EntityKeyword::Struct,
+        Some(EntityBody::Enum(_)) => EntityKeyword::Enum,
     }
 }
 

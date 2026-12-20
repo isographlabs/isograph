@@ -256,6 +256,14 @@ mod tests {
     }
 
     #[test]
+    fn variants_break() {
+        assert_eq!(
+            formatted("enum Size { Compact, Between(Range) }"),
+            "\n  enum Size {\n    Compact,\n    Between(\n      Range,\n    ),\n  }\n"
+        );
+    }
+
+    #[test]
     fn to_has_spaces() {
         assert_eq!(
             formatted("field Pet.x to Image { id }"),

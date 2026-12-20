@@ -12,7 +12,8 @@ use crate::{
     EntityBody, EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
     IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
     OpenBracket, ParseError, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration,
-    TypeAnnotation, TypeAnnotationParent, ValueKeyNameWrapper, WrappedType, WrappedTypeParent,
+    TypeAnnotation, TypeAnnotationParent, ValueKeyNameWrapper, VariantDeclaration, VariantList,
+    VariantNameWrapper, VariantNameWrapperParent, WrappedType, WrappedTypeParent,
     parse_iso_literal, resolve_offset,
 };
 
@@ -37,8 +38,8 @@ fn item_of(parsed: &ParsedIsoLiteral) -> &IsoLiteralItem {
         .reference()
 }
 
-/// The declaration of `parsed`, whose literal is an entity or a struct
-/// declaration.
+/// The declaration of `parsed`, whose literal is an entity, a struct or an
+/// enum declaration.
 fn entity_of(parsed: &ParsedIsoLiteral) -> &EntityDeclaration {
     match item_of(parsed) {
         IsoLiteralItem::Entity(declaration) => declaration,
@@ -85,6 +86,31 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
         key: ValueKeyNameWrapper(key.intern().to()).with_span(span_of(literal, key)),
         type_: type_named(type_, span_of(literal, type_)),
     }
+}
+
+/// The variants of `declaration`, which is an enum.
+fn variant_list_of(declaration: &EntityDeclaration) -> &VariantList {
+    match declaration.body.as_ref().map(|body| body.item.reference()) {
+        Some(EntityBody::Enum(variants)) => variants,
+        body => panic!("expected an enum declaration, got {body:?}"),
+    }
+}
+
+/// The variants of `declaration`, which is an enum whose variants parse.
+fn variants_of(declaration: &EntityDeclaration) -> Vec<&VariantDeclaration> {
+    variant_list_of(declaration)
+        .0
+        .iter()
+        .map(|slot| as_parsed(slot.item.reference()).item.item.reference())
+        .collect()
+}
+
+fn variant_names(variants: &[&VariantDeclaration]) -> Vec<WithSpan<VariantNameWrapper>> {
+    variants.iter().map(|variant| variant.name).collect()
+}
+
+fn variant_name(literal: &str, name: &str) -> WithSpan<VariantNameWrapper> {
+    VariantNameWrapper(name.intern().to()).with_span(span_of(literal, name))
 }
 
 /// The types of `wrapped`, whose slots parse.
@@ -219,7 +245,10 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
     };
     let slot = item.parent;
     assert_eq!(slot.inner.item.location, span_of(literal, "String"));
-    let WrappedTypeParent::Struct(declaration) = slot.parent.parent;
+    let declaration = match slot.parent.parent {
+        WrappedTypeParent::Struct(declaration) => declaration,
+        parent => panic!("expected a struct parent, got {parent:?}"),
+    };
     assert_eq!(
         declaration.inner.name.item,
         EntityNameWrapper("Cursor".intern().to())
@@ -443,6 +472,250 @@ fn the_tokens_of_a_record_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "Number",
             ),
+            (IsographSemanticToken::Brace, "}"),
+        ],
+    );
+}
+
+#[test]
+fn an_enum_declaration_parses() {
+    let literal = "enum Size { Compact, Full }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let declaration = entity_of(parsed.reference());
+    assert_eq!(
+        declaration.name,
+        EntityNameWrapper("Size".intern().to()).with_span(span_of(literal, "Size"))
+    );
+    let variants = variants_of(declaration);
+    assert_eq!(
+        variant_names(variants.as_slice()),
+        [
+            variant_name(literal, "Compact"),
+            variant_name(literal, "Full")
+        ]
+    );
+    assert!(variants.iter().all(|variant| variant.payload.is_none()));
+}
+
+#[test]
+fn enum_variants_may_be_separated_by_line_breaks() {
+    let literal = "enum Size {\n  Compact\n  Full\n}";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        variant_names(variants_of(entity_of(parsed.reference())).as_slice()),
+        [
+            variant_name(literal, "Compact"),
+            variant_name(literal, "Full")
+        ]
+    );
+}
+
+#[test]
+fn a_trailing_comma_in_an_enum_declaration_parses() {
+    let literal = "enum Size { Compact, }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        variant_names(variants_of(entity_of(parsed.reference())).as_slice()),
+        [variant_name(literal, "Compact")]
+    );
+}
+
+#[test]
+fn enum_variants_with_payloads_parse() {
+    let literal = "enum Shape { Circle(Number), Square(Side), Point }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let variants = variants_of(entity_of(parsed.reference()));
+    assert_eq!(
+        variant_names(variants.as_slice()),
+        [
+            variant_name(literal, "Circle"),
+            variant_name(literal, "Square"),
+            variant_name(literal, "Point"),
+        ]
+    );
+    assert_eq!(
+        variants
+            .iter()
+            .map(|variant| {
+                variant
+                    .payload
+                    .as_ref()
+                    .map(|payload| wrapped_types(payload.item.reference()))
+            })
+            .collect::<Vec<_>>(),
+        [
+            type_named("Number", span_of(literal, "Number"))
+                .reference()
+                .wrap_vec()
+                .wrap_some(),
+            type_named("Side", span_of(literal, "Side"))
+                .reference()
+                .wrap_vec()
+                .wrap_some(),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn an_enum_without_variants_parses() {
+    let parsed = parse_iso_literal("enum Void {}");
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        variants_of(entity_of(parsed.reference())),
+        Vec::<&VariantDeclaration>::new()
+    );
+}
+
+#[test]
+fn an_enum_without_braces_is_an_error() {
+    let literal = "enum Size";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(Expectation::EnumVariants, Found::EndOfChunk)
+            .with_span(end_of(literal))
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn a_record_key_in_an_enum_is_an_error() {
+    let literal = "enum Size { a: Number }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Token(NonBracketTokenKind::Colon)
+        )
+        .with_span(span_of(literal, ":"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_record_variant_declaration_is_an_error() {
+    let literal = "enum Shape { Rect { w: Number } }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Group(OpenBracket(BracketKind::Brace))
+        )
+        .with_span(span_of(literal, "{ w: Number }"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_variant_declaration_payload_in_square_brackets_is_an_error() {
+    let literal = "enum Shape { Circle[Number] }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Group(OpenBracket(BracketKind::Bracket))
+        )
+        .with_span(span_of(literal, "[Number]"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_variant_with_leftover_leaves_the_next_variant_parsed() {
+    let literal = "enum Size { Compact Full, Large }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(
+        parsed.errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Token(NonBracketTokenKind::Identifier)
+        )
+        .with_span(span_of(literal, "Full"))
+        .wrap_vec()
+    );
+    let slots = &variant_list_of(entity_of(parsed.reference())).0;
+    let first = as_parsed(slots[0].item.reference());
+    assert_eq!(first.item.item.name, variant_name(literal, "Compact"));
+    assert_eq!(
+        first.extra.as_ref().map(|extra| extra.location),
+        span_of(literal, "Full").wrap_some()
+    );
+    assert_eq!(
+        variant_names(variants_of(entity_of(parsed.reference())).as_slice()),
+        [
+            variant_name(literal, "Compact"),
+            variant_name(literal, "Large")
+        ]
+    );
+}
+
+#[test]
+fn a_variant_name_in_an_enum_resolves_to_the_variant_declaration() {
+    let literal = "enum Size { Compact }";
+    let parsed = parse_iso_literal(literal);
+    let name = match node_of(parsed.reference(), literal, "Compact") {
+        IsographResolutionNode::VariantNameWrapper(name) => name,
+        node => panic!("expected the variant name leaf, got {node:?}"),
+    };
+    assert_eq!(
+        name.inner.dereference(),
+        VariantNameWrapper("Compact".intern().to())
+    );
+    let VariantNameWrapperParent::Declaration(variant) = name.parent;
+    let slot = variant.parent;
+    assert_eq!(slot.inner.item.location, span_of(literal, "Compact"));
+    let declaration = slot.parent.parent;
+    assert_eq!(
+        declaration.inner.name.item,
+        EntityNameWrapper("Size".intern().to())
+    );
+}
+
+#[test]
+fn a_variant_that_is_not_a_name_is_an_error() {
+    let literal = "enum Size { 5 }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::VariantDeclaration,
+            Found::Token(NonBracketTokenKind::IntegerLiteral)
+        )
+        .with_span(span_of(literal, "5"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn the_tokens_of_an_enum_declaration() {
+    let literal = "enum Size { Compact, Between(Range) }";
+    assert_semantic_tokens(
+        literal,
+        parse_iso_literal(literal).tokens.as_slice(),
+        &[
+            (IsographSemanticToken::Keyword, "enum"),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                "Size",
+            ),
+            (IsographSemanticToken::Brace, "{"),
+            (
+                IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+                "Compact",
+            ),
+            (
+                IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+                "Between",
+            ),
+            (IsographSemanticToken::Parenthesis, "("),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                "Range",
+            ),
+            (IsographSemanticToken::Parenthesis, ")"),
             (IsographSemanticToken::Brace, "}"),
         ],
     );

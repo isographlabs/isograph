@@ -122,7 +122,11 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::WrappedTypeItem(_)
         | IsographResolutionNode::RecordDeclaration(_)
         | IsographResolutionNode::RecordKeyDeclarationSlot(_)
-        | IsographResolutionNode::RecordKeyDeclaration(_) => None,
+        | IsographResolutionNode::RecordKeyDeclaration(_)
+        | IsographResolutionNode::VariantList(_)
+        | IsographResolutionNode::VariantDeclarationSlot(_)
+        | IsographResolutionNode::VariantDeclaration(_)
+        | IsographResolutionNode::VariantNameWrapper(_) => None,
     }
 }
 

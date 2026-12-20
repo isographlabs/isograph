@@ -1,3 +1,4 @@
+use common_lang_types::VariantName;
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
@@ -59,6 +60,30 @@ pub struct RecordKeyDeclaration {
     pub type_: WithSpan<TypeAnnotation>,
 }
 
+/// `{ Compact, Between(Range) }`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantList(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<VariantDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+/// `Between(Range)` or `All`
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = VariantDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantDeclaration {
+    #[resolve_field]
+    #[parent_variant(Declaration)]
+    pub name: WithSpan<VariantNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub payload: Option<WithSpan<WrappedType>>,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = VariantNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantNameWrapper(pub VariantName);
+
 #[derive(Debug)]
 pub enum TypeAnnotationParent<'a> {
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
@@ -68,6 +93,12 @@ pub enum TypeAnnotationParent<'a> {
 #[derive(Debug)]
 pub enum WrappedTypeParent<'a> {
     Struct(EntityDeclarationPath<'a>),
+    Variant(VariantDeclarationPath<'a>),
+}
+
+#[derive(Debug)]
+pub enum VariantNameWrapperParent<'a> {
+    Declaration(VariantDeclarationPath<'a>),
 }
 
 pub type TypeAnnotationPath<'a> =
@@ -85,6 +116,13 @@ pub type RecordKeyDeclarationSlotPath<'a> = PositionResolutionPath<
 >;
 pub type RecordKeyDeclarationPath<'a> =
     PositionResolutionPath<&'a RecordKeyDeclaration, RecordKeyDeclarationSlotPath<'a>>;
+pub type VariantListPath<'a> = PositionResolutionPath<&'a VariantList, EntityDeclarationPath<'a>>;
+pub type VariantDeclarationSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>>;
+pub type VariantDeclarationPath<'a> =
+    PositionResolutionPath<&'a VariantDeclaration, VariantDeclarationSlotPath<'a>>;
+pub type VariantNameWrapperPath<'a> =
+    PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 
 fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
@@ -141,4 +179,28 @@ fn parse_record_key_declaration(
         type_,
     }
     .wrap_ok()
+}
+
+pub(crate) fn parse_variant_list(
+    cursor: &mut ItemCursor<'_>,
+    children: &WithSpan<ChunkedLevel>,
+) -> VariantList {
+    VariantList(children.item.parse_each_chunk(
+        cursor,
+        Expectation::Separator(BracketKind::Brace),
+        parse_variant_declaration,
+    ))
+}
+
+fn parse_variant_declaration(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<VariantDeclaration, WithSpan<AstError>> {
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+        Expectation::VariantDeclaration,
+    )?
+    .map(VariantNameWrapper);
+    let payload = consume_wrapped_type(cursor);
+    VariantDeclaration { name, payload }.wrap_ok()
 }

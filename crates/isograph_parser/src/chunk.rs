@@ -13,7 +13,8 @@ use crate::{
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
     ObjectLiteralPath, OpenBracket, RecordDeclarationPath, RecordKeyDeclaration,
     RecordKeyDeclarationSlotPath, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
-    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath, WrappedTypeItem,
+    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath,
+    VariantDeclaration, VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem,
     WrappedTypeItemSlotPath, WrappedTypePath,
     chunk_stream::{ChunkStream, ItemCursor},
     leftover_token,
@@ -182,6 +183,8 @@ pub enum UnparsedChunkItemsParent<'a> {
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
     RecordDeclaration(RecordDeclarationPath<'a>),
     RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
+    VariantList(VariantListPath<'a>),
+    VariantDeclarationSlot(VariantDeclarationSlotPath<'a>),
 }
 
 pub type UnparsedChunkItemsPath<'a> =
@@ -201,6 +204,7 @@ pub type UnparsedChunkItemsPath<'a> =
         (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),
         (<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>),
         (<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>),
+        (<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>),
     ]
 )]
 pub struct Slot<T, E> {

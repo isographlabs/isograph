@@ -10,7 +10,8 @@ use crate::{
     SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
     SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, UnparsedChunkItemsPath,
     ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath, VariableNameWrapperPath, WrappedTypeItemPath,
+    VariableDeclarationSlotPath, VariableNameWrapperPath, VariantDeclarationPath,
+    VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath, WrappedTypeItemPath,
     WrappedTypeItemSlotPath, WrappedTypePath,
 };
 
@@ -77,4 +78,9 @@ pub enum IsographResolutionNode<'a> {
     #[from]
     RecordKeyDeclarationSlot(RecordKeyDeclarationSlotPath<'a>),
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
+    VariantList(VariantListPath<'a>),
+    #[from]
+    VariantDeclarationSlot(VariantDeclarationSlotPath<'a>),
+    VariantDeclaration(VariantDeclarationPath<'a>),
+    VariantNameWrapper(VariantNameWrapperPath<'a>),
 }

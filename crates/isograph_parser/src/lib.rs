@@ -66,6 +66,8 @@ pub use semantic_token::{DeclarationOrReference, IsographSemanticToken};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
+    VariantDeclaration, VariantDeclarationPath, VariantDeclarationSlotPath, VariantList,
+    VariantListPath, VariantNameWrapper, VariantNameWrapperParent, VariantNameWrapperPath,
     WrappedType, WrappedTypeItem, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypeParent,
     WrappedTypePath,
 };
@@ -86,5 +88,5 @@ pub(crate) use selections::consume_selection_set;
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::tokenize;
-pub(crate) use types::{consume_wrapped_type, parse_record_declaration};
+pub(crate) use types::{consume_wrapped_type, parse_record_declaration, parse_variant_list};
 pub(crate) use variables::{consume_variable_declaration_list, parse_entity_name};

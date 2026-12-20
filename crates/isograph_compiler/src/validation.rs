@@ -66,6 +66,8 @@ pub enum IsoSyntax {
     StructOrEnumReference,
     #[strum(to_string = "a record struct declaration")]
     StructRecord,
+    #[strum(to_string = "an enum declaration")]
+    Enum,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -229,6 +231,7 @@ fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<Validat
         let syntax = match body.item {
             EntityBody::Wrapper(_) => IsoSyntax::StructWrapper,
             EntityBody::Record(_) => IsoSyntax::StructRecord,
+            EntityBody::Enum(_) => IsoSyntax::Enum,
         };
         unsupported(syntax, body.location)
     })
@@ -241,7 +244,7 @@ fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
 ) -> Option<WithSpan<ValidationError>> {
     match entity_keyword(db, client, name.item.0) {
         Some(EntityKeyword::Entity) | None => None,
-        Some(EntityKeyword::Struct) => {
+        Some(EntityKeyword::Struct | EntityKeyword::Enum) => {
             unsupported(IsoSyntax::StructOrEnumReference, name.location).wrap_some()
         }
     }
