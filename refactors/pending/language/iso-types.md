@@ -991,12 +991,7 @@ pub fn match_parent(
 /// type parameter of `later` that remains keeps its name unless the record
 /// names another type parameter with that name, which gives it the suffix
 /// `'`. `None` when no record type matches both.
-pub fn common_record(
-    earlier_type_parameters: &[TypeParameterName],
-    earlier: &IsoType,
-    later_type_parameters: &[TypeParameterName],
-    later: &IsoType,
-) -> Option<IsoType>;
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType>;
 
 /// `parent` with each type parameter replaced by its position in the order
 /// in which `parent` first names it. `Result<B, A>` and `Result<A, B>` have
@@ -1223,7 +1218,7 @@ Whether a type parameter appears in the parent, in a parameter type or after `to
 
 `fields_named` takes every field declaration whose parent resolves, whether or not it has another error, in source order. It compares each with every earlier declaration of its name that has no overlap itself. A field that overlaps one of them has a `DuplicateSelectableError` for each, and it does not exclude a later field. An earlier field with another error still wins. So `field Root.x(a: Int)` then `field Root.x` gives the second an overlap, and a selection of `x` on a `Root` has `InvalidSelectable`. Of `field Option<Cursor>.x`, `field<T> Option<T>.x` and `field Option<Range>.x`, only the second has an error. A field whose parent does not resolve takes no part: `field Gone.x` and `field<T> T.x` do not overlap.
 
-An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. The later field's type parameters are renamed apart with the suffix `'`, and unification binds a type parameter of the later field to a type parameter of the earlier field. The suffix is the constant `'`, because a type parameter is an identifier (`[a-zA-Z_][a-zA-Z0-9_]*`, `crates/isograph_parser/src/token_kind.rs:51`), so no type parameter of the earlier field ends in `'`. The record keeps the earlier field's type parameter names. A type parameter of the later field that remains in the record gets its own name back, unless the record already names another type parameter with that name, in which case it keeps the suffix. When unification equates two type parameters, the later field's binds to the earlier field's. `field<T> Option<T>.x` declared twice overlaps on `Option<T>`, `field<T> Box<T>.x` then `field<U> Box<Option<U>>.x` on `Box<Option<U>>`, and `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` on `Result<T, Option<T'>>`.
+An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. `common_record` walks the later parent and appends `'` to each type parameter it encounters. Only the type parameters in the two parents participate in unification. The suffix is the constant `'`, because a type parameter is an identifier (`[a-zA-Z_][a-zA-Z0-9_]*`, `crates/isograph_parser/src/token_kind.rs:51`), so no type parameter of the earlier field ends in `'`. The record keeps the earlier field's type parameter names. A type parameter of the later field that remains in the record gets its own name back, unless the record already names another type parameter with that name, in which case it keeps the suffix. When unification equates two type parameters, the later field's binds to the earlier field's. `field<T> Option<T>.x` declared twice overlaps on `Option<T>`, `field<T> Box<T>.x` then `field<U> Box<Option<U>>.x` on `Box<Option<U>>`, and `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` on `Result<T, Option<T'>>`.
 
 ## Selections
 
@@ -2363,12 +2358,7 @@ pub fn match_parent(
     parent: &IsoType,
     record: &IsoType,
 ) -> Option<BTreeMap<TypeParameterName, IsoType>>;
-pub fn common_record(
-    earlier_type_parameters: &[TypeParameterName],
-    earlier: &IsoType,
-    later_type_parameters: &[TypeParameterName],
-    later: &IsoType,
-) -> Option<IsoType>;
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType>;
 pub fn parent_key(parent: &IsoType) -> ParentKey;
 pub enum ParentKey {
     Entity(ParentKeyEntity),
