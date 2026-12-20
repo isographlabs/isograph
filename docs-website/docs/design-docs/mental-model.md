@@ -1,10 +1,10 @@
 # Mental model
 
-The schema is a graph. An entity is a node. A selectable is a named pointer from an entity to an entity.
+The schema is a graph. An entity is a node. A selectable is a named pointer from the records of a type to a value of a type.
 
-There is one kind of entity and one kind of selectable. `User`, `String`, `Root`, and the result of `field User.Avatar` are all entities.
+There is one kind of selectable. A type is a built-in type, a named entity applied to type arguments, or a type parameter. `User`, `Root`, `Option<User>` and the result of `field User.Avatar` are entities, and `String` is a built-in type.
 
-The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
+The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`, `struct` or `enum`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
 The building blocks are `Entity`, `EntityDeclaration`, `Selectable`, `SelectableDeclaration`, `Selection`, `SelectionSet`, and `Entrypoint`.
 
@@ -32,11 +32,11 @@ An entity or a selectable exists. The compiler core and the runtime do not know 
 
 There is more than one way to produce one:
 
-- An iso literal in the project declares it (`entity`, `field`).
+- An iso literal in the project declares it (`entity`, `struct`, `enum`, `field`).
 - The layer below provides it.
 - A compiler plugin provides it from a schema that is not written in Isograph. A GraphQL plugin reads a schema file and provides an entity for each type and a selectable for each field. A SQL plugin would do the same for tables and columns.
 
-Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. A name is not defined, defined once, or defined more than once. The core has no other fact about where a definition comes from.
+Every way produces the same `Entity` and the same `Selectable`. Validation, hover, go-to-definition and execution plans treat them identically. An entity name, or a selectable name on a record type, is not defined, defined once, or defined more than once, and one that is defined more than once has a first definition. The core has no other fact about where a definition comes from.
 
 ### Sources
 
@@ -46,11 +46,11 @@ The compiler holds a list of sources. A source is anything that defines entities
 - A GraphQL schema is another source.
 - A lower layer is another source.
 
-To find the entity with a given name, the core asks each source in the list for the entity with that name. To find a selectable, it asks each source for the selectable with that name on that entity. A source answers with one definition or with none. It does not answer with a list. The name is not defined when no source answers, defined once when one source answers, and defined more than once when two sources answer.
+To find the entity with a given name, the core asks each source in the list for its definitions of the entity with that name. To find a selectable, it asks each source for its definitions of the selectable with that name whose parent matches the record type. A source answers with its definitions, in that source's order. The name is not defined when no source has a definition, defined once when the sources have one definition, and defined more than once when they have more. When it is defined more than once, the first definition is the definition of the name. Two selectables of one name whose parents no record type matches both are two definitions of different selectables: a record type finds at most one of them.
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The set has no order. It is not a stack, and no source in it takes precedence over another. Lookup asks each source in the set, and the rule above applies within the set: a name that two sources define is defined more than once, which is an error. A definition never hides or replaces another definition of the same name.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The iso literals order the definitions of a name by the text of the path of the source file, then by the position in the file. The iso literals are the only source today, and the order of the definitions of two sources is decided when another source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 
@@ -129,7 +129,7 @@ const self = {
 
 The same plan executed on a server is what GraphQL resolvers do: each field's function is a resolver, and the plan is the execution of the query. Not designed: which fields run on the server and which in the browser, how a constructed value crosses to the browser (a React component cannot be serialized), and when the cleanup of a server execution runs.
 
-## Type parameters
+## Compiler type parameters
 
 The compiler is parameterized by two types. Method sets are TBD.
 
@@ -157,55 +157,84 @@ enum Entity {
 
 struct NamedEntity {
     name: EntityName,
-    selectables: BTreeMap<SelectableName, Selectable>,
+    type_parameters: Vec<TypeParameterName>,
+    shape: Shape,
+}
+
+enum Shape {
+    /// `entity Clock`: the host language defines its type.
+    Opaque,
+    /// `struct Cursor(String)` or `struct Range { from: Number, to: Number }`
+    Payload(Payload),
+    /// `enum Size { Compact, Full }`
+    Enum(Vec<Variant>),
 }
 
 struct AnonymousEntity {
     defined_by: Selectable,
-    selectables: BTreeMap<SelectableName, Selectable>,
 }
 ```
 
-A named entity has a name such as `User`, `Root`, or `String`. The project declares some. A compiler plugin can provide others.
+The Rust types of the iso types in this document are those of `refactors/pending/language/iso-types.md`: `Shape`, `Payload` and `IsoType` in "Declarations" and "Types", `EntityDeclaration`, `DeclarationBody`, `WrittenType` and `ParameterDeclaration` in "Declarations" and "Field declarations", and `Value` and its parts in "Values". A written type is what the literal writes, and an `IsoType` is the resolved type. A `DeclarationBody` is what a declaration writes, and a `Shape` is that body with each written type resolved.
+
+A named entity has a name such as `User`, `Root`, `Cursor` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the enums `Option<T>`, `Result<T, E>` and `Never`. Entity names and built-in type names are in one namespace.
+
+A named entity may take type parameters. A type is a built-in type (`String`, `Number`, `Boolean`, `Array<T>`), a named entity applied to type arguments, such as `Option<Cursor>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
 An anonymous entity is created by a selectable declaration with no `to` clause, for example `field Foo.Bar`. It has exactly one incoming selectable: the selectable that declaration defines. It has no name, so no other selectable can point at it.
 
-`defined_by` is that unique incoming selectable. The selectable itself lives on the parent entity.
+`defined_by` is that unique incoming selectable. The selectable itself belongs to the records whose type matches its parent.
 
-A selectable declaration's parent is a named entity. That entity may come from an entity declaration or from a plugin (`field User.Avatar` where `User` is a type of a GraphQL schema).
+A selectable declaration's parent is a type. The type may name an entity from an entity declaration or from a plugin (`field User.Avatar` where `User` is a type of a GraphQL schema).
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword is `entity`. The parser accepts `entity`, the entity name, and an optional directive list; validation accepts no directive there. A description or a body is not part of the grammar yet. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each a unit or a wrapper of one type. A declaration may write type parameters after its name. The parser accepts an optional directive list after the declaration; validation accepts no directive there. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
 
 ```rust
 struct EntityDeclaration {
     name: EntityName,
+    type_parameters: Vec<TypeParameterName>,
+    body: DeclarationBody,
 }
 ```
 
 ```text
 entity Friend
+struct Cursor(String)
+struct Page<T> { items: Array<T>, next: Option<Cursor> }
+enum Size { Compact, Full }
 ```
 
-This defines the named entity `Friend`. A selectable declaration can point at it with `to Friend`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
+Each line defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
 
 ## Selectable
 
-A selectable is a named pointer from an entity to an entity. The project declares some. A compiler plugin can provide others.
+A selectable is a named pointer from the records of a type to a value of a type. The project declares some. A compiler plugin can provide others.
 
 ```rust
 struct Selectable {
-    parent: Entity,
+    parent_type_parameters: Vec<TypeParameterName>,
+    parent: IsoType,
     name: SelectableName,
-    target: Entity,
-    arguments: Vec<ArgumentDefinition>,
+    type_parameters: Vec<TypeParameterName>,
+    parameters: Vec<Parameter>,
+    target: Target,
+}
+
+enum Target {
+    /// The type after `to`.
+    To(IsoType),
+    /// No `to`: the anonymous entity that the selectable defines.
+    Anonymous(AnonymousEntity),
 }
 ```
 
-It is identified by `(parent, name)`: `User.name`, `User.friends`, `User.Avatar`, `Root.HomePage`.
+The parent is a type in which each parent type parameter stands for any type. `field<T> Page<T>.contains` is on every `Page`, `field Page<Number>.sum` only on a `Page<Number>`, and `field<T> T.describe` on every type. The type parameters after `field` come from the record's type. The type parameters after the name come from each selection.
 
-Nested selections under a selection of this selectable are selections on `target`.
+A selectable is identified by its parent and its name. Two selectables with one name are allowed when no record type can match both parents: `field Option<Cursor>.after` and `field Option<Range>.after` are two selectables. Two selectables whose parents one record type can match follow the first-definition rule of "Sources": `field<T> T.describe` and `field User.describe` both match `User`, so the later declaration is an error. Every selection resolves at compile time to exactly one selectable.
+
+Nested selections under a selection of this selectable are selections on its target, with the type parameters replaced by the types that the selection resolved.
 
 ## SelectableDeclaration
 
@@ -215,19 +244,19 @@ Every selectable declaration produces exactly one selectable. Not every selectab
 
 ```rust
 struct SelectableDeclaration {
-    parent: NamedEntity,
+    parent_type_parameters: Vec<TypeParameterName>,
+    parent: WrittenType,
     name: SelectableName,
-    to: Option<EntityName>,
-    arguments: Vec<ArgumentDefinition>,
+    type_parameters: Vec<TypeParameterName>,
+    parameters: Vec<ParameterDeclaration>,
+    to: Option<WrittenType>,
     selection_set: Option<SelectionSet>,
 }
 ```
 
-If `to` is `None`, the declaration creates an anonymous entity and a selectable whose `target` is that entity. If `to` is `Some(name)`, the declaration creates a selectable whose `target` is the named entity `name`. No new entity.
+If `to` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If `to` is `Some(type)`, the declaration creates a selectable whose target is that type. No new entity.
 
-A type in iso, the type after `to` and the type of an argument definition, is an entity name. It has no list or non-null wrapper, and writing one is a parse error. Entities are opaque, and a wrapper would be the only place where the framework knew about null or arrays. A nullable or list type is an entity whose backing type the project declares, for example ``iso(`entity MaybeInt`)<number | null>()``.
-
-The selection set, when present, selects selectables of `parent`. It is what the declaration reads. It does not declare selectables of the target.
+The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target.
 
 An iso selectable declaration with no `to`:
 
@@ -254,63 +283,58 @@ This creates the selectable `User.bestFriend` whose target is `User`. The select
 
 ## Arguments
 
-A selectable has argument definitions. A selection passes arguments to a selectable. A directive also takes arguments.
+A selectable has parameters. A selection passes arguments to a selectable. A directive also takes arguments.
 
 ```rust
-struct ArgumentDefinition {
-    name: ArgumentName,
-    type_: EntityName,
+struct Parameter {
+    name: VariableName,
+    type_: IsoType,
 }
 
-enum ArgumentValue {
+enum Value {
     Variable(VariableName),
-    String(String),
-    Integer(i64),
-    Boolean(BooleanValue),
-    Null,
-    Object(Vec<ObjectEntry>),
-    List(Vec<ArgumentValue>),
-}
-
-struct ObjectEntry {
-    name: ValueKeyName,
-    value: ArgumentValue,
-}
-
-enum BooleanValue {
-    True,
-    False,
+    String(StringLiteral),
+    Integer(IntegerLiteral),
+    Float(FloatLiteral),
+    Boolean(BooleanLiteral),
+    /// `Array<Number>[1, 2]`
+    List(ListValue),
+    /// `Cursor("a")` or `Range { from: 1, to: 2 }`
+    Entity(EntityValue),
+    /// `Size.Compact` or `Option.Some(5)`
+    Variant(VariantValue),
 }
 
 struct Directive {
     name: DirectiveName,
-    arguments: Vec<ArgumentValue>,
+    arguments: Vec<Value>,
 }
 ```
 
-An argument definition is a name and a type, and the type is an entity name. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: ID)` defines `id` of type `ID`. A GraphQL field writes it the same way, and a plugin that reads `user(id: ID!)` drops the non-null wrapper and defines `id` of type `ID`. TypeScript checks a literal argument against the backing type of the entity, so `null` is a literal that fits an entity backed by `number | null` and does not fit one backed by `number`. A selection passes every argument that the selectable defines, in the order of the definitions.
+A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes every argument that the selectable defines, in the order of the parameters.
 
-An argument is a value. The first argument of a selection is passed to the first argument definition of the selectable, the second to the second, and so on. A value is a variable or a literal. A variable names an argument definition of the enclosing selectable declaration.
+An argument is a value. The first argument of a selection is passed to the first parameter of the selectable, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 
-`user(id)` passes the variable `id` to the first argument definition of `Root.user`. `user(4)` passes a different value to the same definition.
+`user(id)` passes the variable `id` to the first parameter of `Root.user`. `paint(Size.Compact)` passes a variant of `enum Size`.
 
-A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its argument definitions, so the function of `field User.Avatar(size: Int)` can be written `({ data, parameters: [size] }) => ...`. A field without argument definitions receives an empty tuple.
+A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
-A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, an `entrypoint` or a selection.
+A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `entrypoint` declaration or on a selection.
 
 ## Selection
 
-A selection is a use of a selectable in a selection set. It may pass arguments to that selectable.
+A selection is a use of a selectable in a selection set. A selection writes one type argument for each of the selectable's own type parameters, and passes arguments to it.
 
 ```rust
 struct Selection {
     selectable: Selectable,
-    arguments: Vec<ArgumentValue>,
+    type_arguments: Vec<IsoType>,
+    arguments: Vec<Value>,
     selection_set: Option<SelectionSet>,
 }
 ```
 
-`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Root.user` with one argument, the variable `id`. `user(4)` is a selection of the same selectable with a different argument value.
+`name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Root.user` with one argument, the variable `id`. `printId<User>(id)` is a selection of `Root.printId` whose own type parameter is `User`.
 
 ## SelectionSet
 
@@ -326,31 +350,34 @@ The order in which a literal writes its selections has no meaning. `{ b, a }` an
 
 In the code, this type is `ReaderSelectionSet` in `isograph_compiler`, and the selection that it holds is `ReaderSelection`. The parser also has a type named `SelectionSet`, in `isograph_parser`. The parser's type is the selection set as the literal writes it. It is a list in written order, and it can hold two selections under one alias and a selection that did not parse. The formatter, hover, semantic tokens and the spans of errors read the parser's type. Two selections under one alias are a validation error, and a literal that has them has no `ReaderSelectionSet`.
 
-A selectable declaration may have a selection set on its parent entity. A selection may have a nested selection set on the inner entity of its selectable's target.
+A selectable declaration may have a selection set on its parent type. A selection may have a nested selection set on the type after `to` of its selectable, with the type parameters replaced.
 
-The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the inner entity of the target of `User.friend`, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record.
+The selection set of a selectable declaration may select that selectable inside a nested selection set. `User.Card` may select `friend { Card }`. The nested selection set is on the type after `to` of `User.friend`, with the type parameters replaced, so its selections are read on another record. A selectable declaration may not need its own value on the same record. `User.a` with the selection set `{ b }` and `User.b` with the selection set `{ a }` are an error, and so is any longer chain of selection sets that leads back to the selectable on the same record.
 
 In TypeScript, the function of a field that selects itself needs a return type annotation when the type of one of its return expressions depends on the field's own value. TypeScript infers the output type of a field from its function, so without the annotation `tsc` reports TS7024 on the function. When several fields select each other, an annotation on one of the functions is enough.
 
 ## Entrypoint
 
-An entrypoint is an entity plus a selectable on that entity. It is the selectable that the application asks the runtime to construct on a record of that entity. Its value is the value of a selection of that selectable with no selection set.
+An entrypoint is a record type plus a selectable on that type. It is the selectable that the application asks the runtime to construct on a record of that type. Its value is the value of a selection of that selectable with no selection set.
 
 ```rust
 struct Entrypoint {
-    entity: Entity,
+    record: IsoType,
     selectable: Selectable,
+    type_arguments: Vec<IsoType>,
 }
 ```
 
-`selectable` is a selectable of `entity`.
+`selectable` is the selectable that a selection of its name resolves to on `record`. `type_arguments` are the selectable's own type arguments, as in a selection.
 
 ```text
 entrypoint Root.HomePage
 entrypoint User.Avatar
+entrypoint Page<Number>.sum
+entrypoint Root.printId<User>
 ```
 
-The entity does not have to be `Root`. `Root` is an ordinary named entity. Any entity that has the selectable can host an entrypoint.
+The record type does not have to be `Root`. `Root` is an ordinary named entity. Any type that has the selectable can be the record type of an entrypoint.
 
 An entrypoint does not create a selectable. It marks one that already exists.
 
@@ -396,7 +423,7 @@ Selections inside `User.Avatar`: `name`.
 
 Selections inside `Root.HomePage`: `viewer { Avatar }`. `viewer` is a selection of `Root.viewer` with a nested set on `User`. `Avatar` is a selection of `User.Avatar` with no nested set.
 
-Entrypoint: entity `Root`, selectable `HomePage`.
+Entrypoint: record type `Root`, selectable `HomePage`.
 
 ## Example with a GraphQL plugin
 
@@ -414,7 +441,6 @@ type User {
 }
 
 scalar ID
-scalar String
 ```
 
 In-project iso:
@@ -436,20 +462,11 @@ field Query.HomePage(id: ID) {
 entrypoint Query.HomePage
 ```
 
-Named entities the plugin provides: `Query`, `User`, `ID`, `String`.
+Named entities the plugin provides: `Query`, `User`, `ID`. `String` is a built-in type of the iso types.
 
 Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
 
-Selectables the plugin provides:
-
-```text
-Query.user       ->  User
-User.id          ->  ID
-User.name        ->  String
-User.friends     ->  User
-```
-
-The plugin maps the type of a GraphQL field to the entity that the type names and drops the list and non-null wrappers: `[User!]!` maps to `User`.
+Selectables the plugin provides: `Query.user`, `User.id`, `User.name` and `User.friends`. The plugin maps the type of each GraphQL field to an iso type, and that mapping is not designed. In particular, the iso type of a nullable GraphQL type, such as `User` in `user(id: ID!): User`, and of a list, such as `[User!]!`, is not designed, so this example does not state the targets of these selectables.
 
 Selectables from in-project declarations:
 
@@ -458,10 +475,10 @@ User.Avatar      ->  Avatar anonymous entity
 Query.HomePage   ->  HomePage anonymous entity
 ```
 
-`Query.user` has argument definition `id: ID`. `Query.HomePage` has argument definition `id: ID`.
+`Query.user` has the parameter `id`, whose iso type is the type that the plugin maps `ID!` to. `Query.HomePage` has the parameter `id: ID`.
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Query.HomePage`: `user(id) { Avatar, friends { name } }`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's argument definition `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on `User`.
+Selections inside `Query.HomePage`: `user(id) { Avatar, friends { name } }`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-Entrypoint: entity `Query`, selectable `HomePage`.
+Entrypoint: record type `Query`, selectable `HomePage`.
