@@ -167,6 +167,8 @@ A comment line is at most 80 columns wide, counting its indentation, in Rust and
 
 Never rely on discipline what we can enforce with newtypes.
 
+Generated files never follow declaration order. Where the order of items in the source does not change runtime behavior (record keys, enum variants, type aliases, members of a generated type, entries of a plan object), the generated file orders them canonically, by name. Reordering such items in the source does not change any generated file.
+
 If std or an existing crate provides it, use that. A hand-rolled version needs a stated reason in the planning doc that introduces it.
 
 Avoid custom traits. Prefer a concrete type, an enum, a plain function, or a std trait (`From`/`Into`, `Default`, the iterator traits). A trait with one implementor is the case to avoid. When a design introduces a trait, say what it buys over a concrete type, and default to the version without it.
