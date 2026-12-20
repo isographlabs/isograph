@@ -69,8 +69,8 @@ struct Box<T>(T<Number>)                      // error: a type parameter takes n
 struct Box<T>(U)                              // error: no type is named U
 struct Box<String>(String)                    // error: a type parameter has the name of a type
 struct Pair<A, A> { a: A }                    // error: A is declared twice
-struct Triple<A, A, A> { a: A }               // error: A is declared twice (one error)
-struct Box<String, String>(String)            // error: String is declared twice, and it has the name of a type (one error of each)
+struct Triple<A, A, A> { a: A }               // error at index 1 and at index 2: each later A is declared again (two errors)
+struct Box<String, String>(String)            // error: String is declared again at index 1, and it has the name of a type (one error of each)
 struct Number(String)                         // error: Number is built in
 enum Never {}                                 // error: Never is built in
 struct Cursor(String)
@@ -79,6 +79,8 @@ struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
 struct User { kind: String }                  // error: a record key is not named kind (the TypeScript object holds the kind)
 struct User { kind: String, kind: Number }    // error: kind is declared twice, and a record key is not named kind (one error of each)
+struct User { name: String, name: Number, name: Boolean }   // error at index 1 and at index 2: each later name is declared again
+enum Size { Compact, Compact, Compact }       // error at index 1 and at index 2: each later Compact is declared again
 ```
 
 ```text
@@ -179,7 +181,8 @@ A(1)                                                      // error: the declarat
 // expected Range
 Range { from: 1 }                                         // error: to is missing
 Range { from: 1, to: 2, by: 3 }                           // error: Range declares no key by
-Range { from: 1, from: 2, to: 3 }                         // error: from is written twice
+Range { from: 1, from: 2, to: 3 }                         // error: from is written twice, at the entry at index 1
+Range { from: 1, from: 2, from: 3, to: 4 }                // error at the entry at index 1 and at the entry at index 2
 Range(1)                                                  // error: Range is a record
 
 // expected Size
@@ -307,7 +310,9 @@ field<T> Page<T>.add<U>                                   // error: U is declare
 field<T> T.asOk<T> to Result<T, T>                        // error: T is declared twice
 field<T> Page<T>.add(x: U)                                // error: no type is named U
 field Root.president(number: Int)                         // error: no type is named Int
-field Root.president(number: Number, number: String)      // error: number is declared twice
+field Root.president(number: Number, number: String)      // error: number is declared twice; the field keeps number: Number and is valid otherwise
+field Root.president(number: Number, number: String, number: Boolean)   // error at index 1 and at index 2
+field<T> T.asOk<T, T> to Result<T, T>                     // error at index 1 and at index 2: the index counts T after field, then the field's own
 field Root.paint(size: Size.Compact)                      // error: Size.Compact is a value, not a type
 field User.x to Page                                      // error: Page takes 1 type argument
 field User.x to Page<T>                                   // error: no type is named T
@@ -350,6 +355,18 @@ field Option<Range>.x                                     // fits: the field wit
 field<T> Option<T>.x
 field<T> Option<T>.x                                      // error: overlaps on Option<T>, the earlier parent as written
 
+field<T> Box<T>.x
+field<U> Box<Option<U>>.x                                 // error: overlaps on Box<Option<U>>: U keeps its name, because the record names no earlier U
+
+field<T, U> Result<T, U>.x
+field<T, V> Result<V, Option<T>>.x                        // error: overlaps on Result<T, Option<T'>>: the later T keeps its suffix, because the record names the earlier T
+
+field Root.x(a: Int)                                      // error: no type is named Int
+field Root.x                                              // error: overlaps on Root: the first declaration wins although it has an error
+
+field Gone.x                                              // error: no type is named Gone
+field<T> T.x                                              // fits: a field whose parent does not resolve overlaps nothing
+
 field Size.label
 field Cursor.label                                        // fits: different entities
 
@@ -365,16 +382,27 @@ field<T> T.describe                                       // valid: the earlier 
 field User.describe                                       // error: overlaps on User, so a selection of describe on a User selects T.describe
 field A.x                                                 // error, with struct A(Int) declared: the declaration of A has an error
 
+field Root.president(number: Number, number: String)      // error: number is declared twice
+field Root.Calls {
+  president(1)                                            // fits: president takes the one parameter number: Number
+}
+
+field Root.x(a: Int)                                      // error: no type is named Int
+field Root.x                                              // error: overlaps on Root
+field Root.Selects {
+  x                                                       // error: a field named x has an error in its declaration
+}
+
 field Root.Uses {
   broken                                                  // error: a field named broken has an error in its declaration
   unconverted                                             // error, where a field declaration of unconverted did not convert: a field named unconverted has an error in its declaration
 }
 ```
 
-The parent key of a field replaces each parent type parameter by its position in the list after `field`, and says whether the field is on every type, on every application of its parent's name, or on some applications.
+The parent key of a field replaces each parent type parameter by its position in the order in which the parent first names it, and says whether the field is on every type, on every application of its parent's name, or on some applications.
 
 ```text
-field<A, B> Result<B, A>.swap                             // key: Result applied to positions 1 and 0; general: Result
+field<A, B> Result<B, A>.swap                             // key: Result applied to positions 0 and 1, as for field<A, B> Result<A, B>.isOk; general: Result
 field User.name                                           // general: User
 field String.uppercase to String                          // general: String
 field Option<Cursor>.after                                // specific: Option applied to Cursor
@@ -473,7 +501,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and its keys with the brand. An enum that is not generic has no brand and is a union of plain objects. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `make<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
@@ -481,26 +509,26 @@ Boolean                         -> boolean
 Number                          -> number
 Array<Number>                   -> ReadonlyArray<number>
 Option<Number>                  -> Option<number>
-Clock                           -> typeof Clock__entity
+Clock                           -> Clock
 
 entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
-struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: ['Cursor'] }
-struct Score(Number)            -> type Score = number & { readonly [nominal]: ['Score'] }
-struct Flag(Boolean)            -> type Flag = boolean & { readonly [nominal]: ['Flag'] }
-struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: ['Id', (value: T) => T] }
-struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: ['Box', (value: T) => T] }
+struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: readonly ['Cursor'] }
+struct Score(Number)            -> type Score = number & { readonly [nominal]: readonly ['Score'] }
+struct Flag(Boolean)            -> type Flag = boolean & { readonly [nominal]: readonly ['Flag'] }
+struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: readonly ['Id', (value: T) => T] }
+struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: readonly ['Box', (value: T) => T] }
 struct Range { from: Number, to: Number }
-                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: ['Range'] }
-struct Empty {}                 -> type Empty = { readonly kind: 'Empty' } & { readonly [nominal]: ['Empty'] }
+                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] }
+struct Empty {}                 -> type Empty = { readonly kind: 'Empty' } & { readonly [nominal]: readonly ['Empty'] }
 enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
 enum Filter { All, Between(Range) }
                                 -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: ['Option', (value: T) => T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.Some'; readonly value: T } | { readonly kind: 'Option.None' }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
-enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: ['NoValue', (value: T) => T] }
+enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: readonly ['NoValue', (value: T) => T] }
 
 Id<User> and Id<Post>           -> neither assignable nor comparable to the other
 Option<number> and Option<string>
@@ -559,7 +587,7 @@ field<T> Page<T>.contains(item: T)
                                 -> parameters: readonly [item: T], in types generic over T
 contains(5) on a Page<Number>   -> the type argument number: the generated reader writes Page__contains<number>
 field Root.president(number: Number) to President
-                                -> the record type is typeof President__entity
+                                -> the record type is President
 field<T> T.asOk<E> to Result<T, E>
                                 -> the record type is Result<T, E>, in types generic over T and E
 ```
@@ -585,11 +613,4 @@ entity entity                                             // an opaque entity na
 struct A(Number) struct B(Number)                         // error: an iso literal holds one declaration
 Result<Number, String,>                                   // a trailing comma is allowed in every list
 Option<Number>.Some { value: 5 }                          // error: a variant takes its payload in parentheses
-```
-
-A number literal holds its text and the nearest `f64`. Its constructor rejects a text that is not a number of its kind, which the lexer never produces:
-
-```text
-IntegerLiteral::new("1.5")                                // None: an integer has no fraction
-FloatLiteral::new("inf")                                  // None: inf is not a number literal
 ```
