@@ -2,7 +2,7 @@
 
 The schema is a graph. An entity is a node. A selectable is a named pointer from the records of a type to a value of a type.
 
-There is one kind of selectable. A type is a built-in type, a named entity applied to type arguments, or a type parameter. `User`, `Root`, `Option<User>` and the result of `field User.Avatar` are entities, and `String` is a built-in type.
+There is one kind of selectable. A type is a named entity applied to type arguments, or a type parameter. `User`, `Root`, `String`, `Option<User>` and the result of `field User.Avatar` are entities.
 
 The framework knows that an entity or a selectable exists. It does not know how it came to exist. An iso literal in the project is one way: a `SelectableDeclaration` (iso keyword `field`) adds a selectable, and an `EntityDeclaration` (iso keyword `entity`, `struct` or `enum`) adds a named entity. The layer below, or a compiler plugin that reads a schema such as GraphQL or SQL, can provide them instead. "Layers" and "Where entities and selectables come from" below state the model.
 
@@ -155,20 +155,28 @@ enum Entity {
     Anonymous(AnonymousEntity),
 }
 
+/// The entity that a name refers to. Its name is the key under which it is
+/// found.
 struct NamedEntity {
-    name: EntityName,
     type_parameters: Vec<TypeParameterName>,
     shape: Shape,
 }
 
 enum Shape {
-    /// `entity Clock`: the host language defines its type.
+    /// `entity Clock`, and the built-in `String`: an opaque entity. The host
+    /// language defines the type of a declared one.
     Opaque,
     /// `struct Cursor(String)` or `struct Range { from: Number, to: Number }`
-    Payload(Payload),
-    /// `enum Size { Compact, Full }`: each variant in declaration order, and
-    /// the type of its payload when it has one.
-    Enum(IndexMap<VariantName, Option<IsoType>>),
+    Struct(Payload),
+    /// `enum Size { Compact, Full }`: each variant by name, and the type of
+    /// its payload when it has one.
+    Enum(BTreeMap<VariantName, Option<IsoType>>),
+}
+
+enum Payload {
+    Wrapper(IsoType),
+    /// Each key by name.
+    Record(BTreeMap<ValueKeyName, IsoType>),
 }
 
 struct AnonymousEntity {
@@ -176,11 +184,11 @@ struct AnonymousEntity {
 }
 ```
 
-The Rust types of the iso types in this document are those of `refactors/pending/language/iso-types.md`: `Shape`, `Payload` and `IsoType` in "Declarations" and "Types", `EntityDeclaration`, `DeclarationBody`, `WrittenType` and `ParameterDeclaration` in "Declarations" and "Field declarations", and `Value` and its parts in "Values". A written type is what the literal writes, and an `IsoType` is the resolved type. A `DeclarationBody` is what a declaration writes, and a `Shape` is that body with each written type resolved.
+The Rust types of the iso types in this document are those of `refactors/pending/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`.
 
-A named entity has a name such as `User`, `Root`, `Cursor` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the enums `Option<T>`, `Result<T, E>` and `Never`. Entity names and built-in type names are in one namespace.
+A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean` and `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. What sets `String`, `Number`, `Boolean` and `Array` apart from a declared opaque entity is data of their entries: the literal that has each as its type, and the type of its values in the host language.
 
-A named entity may take type parameters. A type is a built-in type (`String`, `Number`, `Boolean`, `Array<T>`), a named entity applied to type arguments, such as `Option<Cursor>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
+A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
 An anonymous entity is created by a selectable declaration with no `to` clause, for example `field Foo.Bar`. It has exactly one incoming selectable: the selectable that declaration defines. It has no name, so no other selectable can point at it.
 
@@ -194,9 +202,20 @@ An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `
 
 ```rust
 struct EntityDeclaration {
-    name: EntityName,
-    type_parameters: Vec<TypeParameterName>,
-    body: DeclarationBody,
+    name: WithSpan<EntityNameWrapper>,
+    type_parameters: Option<WithSpan<TypeParameterList>>,
+    /// `None` for `entity`, which has no payload.
+    body: Option<WithSpan<EntityBody>>,
+    directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+}
+
+enum EntityBody {
+    /// `(String)` after `struct Cursor`
+    Wrapper(WrappedType),
+    /// `{ from: Number, to: Number }` after `struct Range`
+    Record(RecordDeclaration),
+    /// `{ Compact, Full }` after `enum Size`
+    Enum(VariantList),
 }
 ```
 
@@ -245,17 +264,26 @@ Every selectable declaration produces exactly one selectable. Not every selectab
 
 ```rust
 struct SelectableDeclaration {
-    parent_type_parameters: Vec<TypeParameterName>,
-    parent: WrittenType,
-    name: SelectableName,
-    type_parameters: Vec<TypeParameterName>,
-    parameters: Vec<ParameterDeclaration>,
-    to: Option<WrittenType>,
-    selection_set: Option<SelectionSet>,
+    parent_type_parameters: Option<WithSpan<TypeParameterList>>,
+    parent_type: WithSpan<TypeAnnotation>,
+    name: WithSpan<SelectableNameWrapper>,
+    type_parameters: Option<WithSpan<TypeParameterList>>,
+    variable_definitions: Option<WithSpan<VariableDeclarationList>>,
+    target_type: Option<WithSpan<TypeAnnotation>>,
+    directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    description: Option<WithSpan<Description>>,
+    selection_set: Option<WithSpan<SelectionSet>>,
+}
+
+struct VariableDeclaration {
+    name: WithSpan<VariableNameWrapper>,
+    type_: WithSpan<TypeAnnotation>,
 }
 ```
 
-If `to` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If `to` is `Some(type)`, the declaration creates a selectable whose target is that type. No new entity.
+A list of the parse holds a slot per item, and a slot that did not parse is an error of the parse; the readers of a declaration read the slots that parsed.
+
+If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(type)`, the declaration creates a selectable whose target is that type. No new entity.
 
 The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target.
 
@@ -292,23 +320,23 @@ struct Parameter {
     type_: IsoType,
 }
 
-enum Value {
-    Variable(VariableName),
-    String(StringLiteral),
-    Integer(IntegerLiteral),
-    Float(FloatLiteral),
-    Boolean(BooleanLiteral),
+enum NonConstantValue {
+    Variable(VariableNameWrapper),
+    String(StringLiteralValueWrapper),
+    Integer(IntegerValue),
+    Float(FloatValue),
+    Boolean(BooleanValue),
     /// `Array<Number>[1, 2]`
-    List(ListValue),
+    List(ListLiteral),
     /// `Cursor("a")` or `Range { from: 1, to: 2 }`
-    Entity(EntityValue),
+    Entity(Box<EntityValue>),
     /// `Size.Compact` or `Option.Some(5)`
-    Variant(VariantValue),
+    Variant(Box<VariantValue>),
 }
 
 struct Directive {
     name: DirectiveName,
-    arguments: Vec<Value>,
+    arguments: Vec<NonConstantValue>,
 }
 ```
 
@@ -330,7 +358,7 @@ A selection is a use of a selectable in a selection set. A selection writes one 
 struct Selection {
     selectable: Selectable,
     type_arguments: Vec<IsoType>,
-    arguments: Vec<Value>,
+    arguments: Vec<NonConstantValue>,
     selection_set: Option<SelectionSet>,
 }
 ```
@@ -463,7 +491,7 @@ field Query.HomePage(id: ID) {
 entrypoint Query.HomePage
 ```
 
-Named entities the plugin provides: `Query`, `User`, `ID`. `String` is a built-in type of the iso types.
+Named entities the plugin provides: `Query`, `User`, `ID`. `String` is a built-in entity of the iso types.
 
 Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Query.HomePage`. Each has one incoming selectable.
 

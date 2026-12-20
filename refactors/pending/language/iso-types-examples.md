@@ -28,11 +28,11 @@ enum Single { Only }                          // a type with one value
 enum Void {}                                  // a type with no values, different from Never
 enum NoValue<T> {}                            // a generic type with no values
 
-// built in
-String
-Boolean
-Number
-Array<T>
+// built in, the entries of BUILT_INS
+entity String
+entity Boolean
+entity Number
+entity Array<T>
 enum Option<T> { Some(T), None }
 enum Result<T, E> { Ok(T), Err(E) }
 enum Never {}
@@ -59,26 +59,26 @@ struct Compact(Number)                        // a variant may share an entity's
 entity Clock(Number)                          // error: an opaque entity has no payload
 struct Clock                                  // error: a struct needs a payload
 enum Shape { Rect { w: Number } }             // error: a variant wraps one type in parentheses
-struct A(Int)                                 // error: no type is named Int
-struct A(I32)                                 // error: no type is named I32
+struct A(Int)                                 // error: Entity Int is not defined
+struct A(I32)                                 // error: Entity I32 is not defined
 struct A(Compact)                             // error: Compact is a variant, not a type
 struct A(Array)                               // error: Array takes 1 type argument
 struct A(Result<Number>)                      // error: Result takes 2 type arguments
 struct A(String<Number>)                      // error: String takes no type arguments
 struct Box<T>(T<Number>)                      // error: a type parameter takes no type arguments
-struct Box<T>(U)                              // error: no type is named U
+struct Box<T>(U)                              // error: Entity U is not defined
 struct Box<String>(String)                    // error: a type parameter has the name of a type
 struct Pair<A, A> { a: A }                    // error: A is declared twice
 struct Triple<A, A, A> { a: A }               // error at index 1 and at index 2: each later A is declared again (two errors)
 struct Box<String, String>(String)            // error: String is declared again at index 1, and it has the name of a type (one error of each)
-struct Number(String)                         // error: Number is built in
-enum Never {}                                 // error: Never is built in
+struct Number(String)                         // error: Number is defined more than once (its first definition is the built-in entity)
+enum Never {}                                 // error: Never is defined more than once (its first definition is the built-in entity)
 struct Cursor(String)
 entity Cursor                                 // error: Cursor is declared twice
 struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
-struct User { kind: String }                  // error: a record key is not named kind (the TypeScript object holds the kind)
-struct User { kind: String, kind: Number }    // error: kind is declared twice, and a record key is not named kind (one error of each)
+struct User { kind: String }                  // TypeScript host error: a record key is not named kind (the TypeScript object holds the kind)
+struct User { kind: String, kind: Number }    // error: kind is declared twice, and the TypeScript host error on the first kind (one error of each)
 struct User { name: String, name: Number, name: Boolean }   // error at index 1 and at index 2: each later name is declared again
 enum Size { Compact, Compact, Compact }       // error at index 1 and at index 2: each later Compact is declared again
 ```
@@ -88,7 +88,7 @@ enum Size { Compact, Compact, Compact }       // error at index 1 and at index 2
                                               // an empty source compiles
 struct Cursor(String)                         // the declaration of Cursor
 entity Cursor                                 // error: Cursor is declared twice
-struct A(Int)                                 // error: no type is named Int
+struct A(Int)                                 // error: Entity Int is not defined
 struct B(Number)                              // compiles: the error of A leaves B valid
 struct C(A)                                   // error: the declaration of A has an error
 struct D(Option<C>)                           // error at the type argument: the declaration of C has an error
@@ -99,7 +99,7 @@ struct B(A<Missing>)                          // error: the declaration of A has
 struct A(Number)                              // error: A is declared twice
 
 // Option and String are declared by literals whose bodies have a parse error
-struct A(Option<Number>)                      // compiles: a built-in type is not an invalid name
+struct A(Option<Number>)                      // compiles: a built-in entity is the first definition of its name
 struct B(String)                              // compiles
 ```
 
@@ -172,8 +172,8 @@ Cursor { value: "abc" }                                   // error: Cursor wraps
 Cursor.Foo                                                // error: Cursor declares no variant Foo
 
 // expected String
-String("a")                                               // error: no constructed value is a String
-String.Foo                                                // error: String declares no variant Foo
+String("a")                                               // error: String is an opaque entity, so it has no constructed value
+String.Foo                                                // error: String is an opaque entity, so it has no constructed value
 
 // expected Number, with struct A(Int) declared
 A(1)                                                      // error: the declaration of A has an error
@@ -206,7 +206,7 @@ Void.Some                                                 // error: a Void is no
 // expected Array<Number>
 [1, 2]                                                    // error: a list is written after its type's name, as in Array[1, 2]
 Array(1)                                                  // error: Array is a list, so its value is written Array[<items>]
-Array.Foo                                                 // error: Array declares no variant Foo
+Array.Foo                                                 // error: Array is a list, so its value is written Array[<items>]
 Array["a"]                                                // error at item 0: a String is not a Number
 Array<Number>[1, "a"]                                     // error at item 1
 Array<String>["a"]                                        // error: an Array<String> is not an Array<Number>
@@ -279,7 +279,7 @@ field Root.Nothing()                                      // no parameters
 field Size.label                                          // on an enum
 field Cursor.decode                                       // on a struct
 field Clock.now                                           // on an opaque entity
-field String.uppercase to String                          // on a built-in type, as any other type
+field String.uppercase to String                          // on a built-in entity, as any other entity
 field Number.double to Number
 field Boolean.not to Boolean
 field<T> Page<T>.contains(item: T)                        // on every Page
@@ -301,21 +301,21 @@ field User.impossible to Never                            // allowed: its functi
 
 ```text
 field Page.count                                          // error: Page takes 1 type argument
-field Page<T>.count                                       // error: no type is named T (type parameters are written after field)
+field Page<T>.count                                       // error: Entity T is not defined (type parameters are written after field)
 field<T> Cursor<T>.count                                  // error: Cursor takes no type arguments
 field<T, T> Result<T, T>.both                             // error: T is declared twice
 field<Cursor> Page<Cursor>.count                          // error: a type parameter has the name of a type
 field<T> Page<Number>.total                               // error: T is declared after field and is not in the parent
 field<T> Page<T>.add<U>                                   // error: U is declared after the name and is in no parameter type and not after to
 field<T> T.asOk<T> to Result<T, T>                        // error: T is declared twice
-field<T> Page<T>.add(x: U)                                // error: no type is named U
-field Root.president(number: Int)                         // error: no type is named Int
+field<T> Page<T>.add(x: U)                                // error: Entity U is not defined
+field Root.president(number: Int)                         // error: Entity Int is not defined
 field Root.president(number: Number, number: String)      // error: number is declared twice; the field keeps number: Number and is valid otherwise
 field Root.president(number: Number, number: String, number: Boolean)   // error at index 1 and at index 2
 field<T> T.asOk<T, T> to Result<T, T>                     // error at index 1 and at index 2: the index counts T after field, then the field's own
 field Root.paint(size: Size.Compact)                      // error: Size.Compact is a value, not a type
 field User.x to Page                                      // error: Page takes 1 type argument
-field User.x to Page<T>                                   // error: no type is named T
+field User.x to Page<T>                                   // error: Entity T is not defined
 field<T> Page<T>.x to Result<T>                           // error: Result takes 2 type arguments
 field<T> T.x to T<Number>                                 // error: a type parameter takes no type arguments
 field User.x to Size.Compact                              // error: Size.Compact is a value, not a type
@@ -361,10 +361,10 @@ field<U> Box<Option<U>>.x                                 // error: overlaps on 
 field<T, U> Result<T, U>.x
 field<T, V> Result<V, Option<T>>.x                        // error: overlaps on Result<T, Option<T'>>: the later T keeps its suffix, because the record names the earlier T
 
-field Root.x(a: Int)                                      // error: no type is named Int
+field Root.x(a: Int)                                      // error: Entity Int is not defined
 field Root.x                                              // error: overlaps on Root: the first declaration wins although it has an error
 
-field Gone.x                                              // error: no type is named Gone
+field Gone.x                                              // error: Entity Gone is not defined
 field<T> T.x                                              // fits: a field whose parent does not resolve overlaps nothing
 
 field Size.label
@@ -376,7 +376,7 @@ field User.name                                           // fits: a record key 
 
 ```text
 // fields next to a field with an error
-field Root.broken(x: Int)                                 // error: no type is named Int
+field Root.broken(x: Int)                                 // error: Entity Int is not defined
 field Root.fine                                           // valid: the error of broken leaves it valid
 field<T> T.describe                                       // valid: the earlier of two overlapping fields
 field User.describe                                       // error: overlaps on User, so a selection of describe on a User selects T.describe
@@ -387,7 +387,7 @@ field Root.Calls {
   president(1)                                            // fits: president takes the one parameter number: Number
 }
 
-field Root.x(a: Int)                                      // error: no type is named Int
+field Root.x(a: Int)                                      // error: Entity Int is not defined
 field Root.x                                              // error: overlaps on Root
 field Root.Selects {
   x                                                       // error: a field named x has an error in its declaration
@@ -501,7 +501,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload written `String`, `Number` or `Boolean` is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and then its keys by name, with the brand. An enum that is not generic has no brand and is a union of plain objects, one per variant by name. No generated type or value follows the order of the declaration. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload whose entity has a primitive TypeScript form in `BUILT_INS` (`String`, `Number` or `Boolean`) is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and then its keys by name, with the brand. An enum that is not generic has no brand and is a union of plain objects, one per variant by name. No generated type or value follows the order of the declaration. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
