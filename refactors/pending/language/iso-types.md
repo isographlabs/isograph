@@ -1774,15 +1774,6 @@ pub(crate) fn primitive_keyword(primitive: Primitive) -> TypeScriptKeyword {
         Primitive::Boolean => TypeScriptKeyword::Boolean,
     }
 }
-```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after PR 7
-pub(crate) fn primitive_type(primitive: Primitive) -> TypeScriptType {
-    TypeScriptType::Keyword(match primitive {
-        Primitive::String => TypeScriptKeyword::String,
-        Primitive::Number => TypeScriptKeyword::Number,
-        Primitive::Boolean => TypeScriptKeyword::Boolean,
-    })
-}
 ```
 
 ```rust
