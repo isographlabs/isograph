@@ -529,6 +529,15 @@ mod validation_tests {
     }
 
     #[test]
+    fn arguments_are_counted_against_the_first_definition_of_each_name() {
+        let fields = ("src/Fields.ts", "iso(`field Owner.twice(a: Int, a: Int)`)");
+        assert_eq!(
+            errors_in("iso(`field Owner.x { twice(1, 2) }`)", &[fields]),
+            too_many("twice", 1, 2, "2").wrap_vec()
+        );
+    }
+
+    #[test]
     fn an_argument_definition_named_as_a_literal_is_an_error_on_its_name() {
         let literal = |name: &str| (ValidationError::LiteralArgumentName, name.to_owned());
         assert_eq!(

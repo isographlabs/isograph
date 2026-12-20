@@ -1,15 +1,14 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, EntityName, EntityNameAndSelectableName, RelativePathToSourceFile,
-    SelectableName, SelectionName, ValueKeyName, VariableName,
+    DeserializationError, DiagnosticResult, EntityName, EntityNameAndSelectableName,
+    RelativePathToSourceFile, SelectableName, SelectionName, ValueKeyName, VariableName,
 };
 use intern::Lookup;
 use isograph_parser::{
     Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
     IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList, every_item,
-    items_that_parsed,
+    Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -22,9 +21,9 @@ use crate::schema::{
     selectable_kind_of_declaration,
 };
 use crate::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
-    field_declaration, parsed_iso_literals_in_file,
+    ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan,
+    directive_set, field_argument_definitions, field_declaration, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -423,7 +422,11 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed(),
         Some(declaration) => {
             let declaration = declaration.declaration.reference();
-            let arguments = field_argument_errors(key, declaration, selection);
+            let arguments = field_argument_errors(
+                key,
+                field_argument_definitions(db, client, key.entity, key.selectable),
+                selection,
+            );
             let nested: ValidationErrors<'a> = match (
                 selection.selection_set.as_ref(),
                 selectable_kind_of_declaration(declaration).target_entity(),
@@ -463,51 +466,39 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
 
 fn field_argument_errors<'a>(
     field: SelectableKey,
-    declaration: &'a SelectableDeclaration,
+    declared: &'a DiagnosticResult<Vec<ArgumentDefinition>>,
     selection: &'a Selection,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let field_variables = declaration.variable_definitions.as_ref();
-    let passed = argument_slots(selection.arguments.as_ref());
-    let too_many = declared_variables(field_variables)
+    declared
+        .as_ref()
         .ok()
         .into_iter()
-        .flat_map(move |declared| {
-            let declared = declared.len();
-            passed.iter().skip(declared).map(move |argument| {
-                ValidationError::TooManyFieldArguments(TooManyFieldArguments {
-                    field,
-                    declared,
-                    passed: passed.len(),
-                })
-                .with_span(argument.location)
-            })
-        });
-    missing_field_arguments(field, declaration, selection)
+        .flat_map(move |declared| argument_count_errors(field, declared, selection))
+        .chain(argument_value_errors(selection.arguments.as_ref()))
+}
+
+fn argument_count_errors<'a>(
+    field: SelectableKey,
+    declared: &'a [ArgumentDefinition],
+    selection: &'a Selection,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    let passed = argument_slots(selection.arguments.as_ref());
+    let too_many = passed.iter().skip(declared.len()).map(move |argument| {
+        ValidationError::TooManyFieldArguments(TooManyFieldArguments {
+            field,
+            declared: declared.len(),
+            passed: passed.len(),
+        })
+        .with_span(argument.location)
+    });
+    missing_field_arguments(field, declared, selection)
         .map(move |missing| {
             ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
         })
         .chain(too_many)
-        .chain(argument_value_errors(selection.arguments.as_ref()))
 }
 
-fn declared_variables(
-    variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> Result<Vec<&WithSpan<VariableDeclaration>>, &UnparsedChunkItems> {
-    variables.map_or_else(
-        || Vec::new().wrap_ok(),
-        |list| every_item(list.item.0.reference()),
-    )
-}
-
-type DefinitionSlot =
-    WithSpan<Result<Slot<VariableDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>;
 type ArgumentSlot = WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>;
-
-fn definition_slots(variables: Option<&WithSpan<VariableDeclarationList>>) -> &[DefinitionSlot] {
-    variables
-        .map(|list| list.item.0.as_slice())
-        .unwrap_or_default()
-}
 
 fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot] {
     arguments
@@ -559,7 +550,7 @@ fn untyped_value_errors(
 /// of `selection` did not parse.
 fn missing_field_arguments<'a>(
     field: SelectableKey,
-    declaration: &'a SelectableDeclaration,
+    declared: &'a [ArgumentDefinition],
     selection: &'a Selection,
 ) -> impl Iterator<Item = MissingFieldArgument> + 'a {
     selection
@@ -572,13 +563,12 @@ fn missing_field_arguments<'a>(
         .ok()
         .into_iter()
         .flat_map(move |passed| {
-            definition_slots(declaration.variable_definitions.as_ref())
+            declared
                 .iter()
                 .skip(passed.len())
-                .filter_map(|definition| definition.item.as_ref().ok())
                 .map(move |definition| MissingFieldArgument {
                     field,
-                    variable: definition.item.item.name.item.0,
+                    variable: definition.name,
                 })
         })
 }
