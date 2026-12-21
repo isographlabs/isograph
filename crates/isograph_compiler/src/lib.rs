@@ -80,5 +80,6 @@ pub use validation::{
     DuplicateResponseName, IsoSyntax, LiteralMismatch, MissingFieldArgument, NameMismatch,
     QualifiedVariant, SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
-    VariableTypeMismatch, iso_literal_validation_errors_in_file, unsupported_entity_reference,
+    VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
+    iso_literal_validation_errors_in_file, unsupported_entity_reference,
 };

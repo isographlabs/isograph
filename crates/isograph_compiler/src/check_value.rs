@@ -10,14 +10,17 @@ use isograph_parser::{
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::declaration::{annotation_is_unparsed, parse_error_in};
+use crate::declaration::{
+    annotation_is_unparsed, check_parsed_annotations, parse_error_in, resolve_type,
+};
 use crate::number::finite_number;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, Constructor,
     ConstructorShapeMismatch, IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch,
     ObjectArgumentValue, QualifiedVariant, SelectableKey, TooManyFieldArguments,
     UndeclaredVariableError, ValidationError, VariableTypeMismatch, VariantArgumentValue,
-    WrapperArgumentValue, entity_shape, field_argument_definitions,
+    WrapperArgumentValue, WrittenTypeMismatch, WrittenValueType, entity_shape,
+    field_argument_definitions,
 };
 
 #[derive(Clone, Copy)]
@@ -180,11 +183,12 @@ fn check_value<TProfile: CompilationProfile>(
         }
         NonConstantValue::Entity(entity) => {
             let name = entity.entity.item.name.item.0;
-            let (named, arguments) = check_entity(
+            let (named, arguments, written) = check_entity(
                 db,
                 client,
                 entity.entity.reference(),
                 scope.parse_errors,
+                value.location,
                 expected,
                 report,
             )?;
@@ -196,7 +200,7 @@ fn check_value<TProfile: CompilationProfile>(
                 ) => {
                     let applied = named.applied_type(declared, arguments)?;
                     let payload = check_wrapped(
-                        Constructor::Entity(name),
+                        Constructor::Entity(written),
                         wrapped,
                         payload.location,
                         report,
@@ -249,26 +253,27 @@ fn check_value<TProfile: CompilationProfile>(
                     .wrap_some();
                 }
                 (Shape::Struct(Payload::Wrapper(_)), ConstructorPayload::Record(_)) => {
-                    ConstructorShapeMismatch::Wrapper(Constructor::Entity(name))
+                    ConstructorShapeMismatch::Wrapper(Constructor::Entity(written))
                 }
                 (Shape::Struct(Payload::Record(_)), ConstructorPayload::Wrapped(_)) => {
-                    ConstructorShapeMismatch::Record(name)
+                    ConstructorShapeMismatch::Record(written)
                 }
-                (Shape::Enum(_), _) => ConstructorShapeMismatch::Enum(name),
+                (Shape::Enum(_), _) => ConstructorShapeMismatch::Enum(written),
                 (Shape::Opaque, _) if name == "Array".intern().to::<EntityName>() => {
-                    ConstructorShapeMismatch::List(name)
+                    ConstructorShapeMismatch::List(written)
                 }
-                (Shape::Opaque, _) => ConstructorShapeMismatch::Opaque(name),
+                (Shape::Opaque, _) => ConstructorShapeMismatch::Opaque(written),
             };
             report(ValidationError::ConstructorShape(mismatch).with_span(value.location));
             return None;
         }
         NonConstantValue::Variant(variant) => {
-            let (named, arguments) = check_entity(
+            let (named, arguments, written) = check_entity(
                 db,
                 client,
                 variant.entity.reference(),
                 scope.parse_errors,
+                value.location,
                 expected,
                 report,
             )?;
@@ -277,6 +282,7 @@ fn check_value<TProfile: CompilationProfile>(
                 value.location,
                 named,
                 arguments,
+                written,
                 report,
                 |payload, ty, report| check_value(db, client, scope, selected, payload, ty, report),
             )?;
@@ -313,43 +319,51 @@ fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
     client: ClientId,
     written: &WithSpan<ValueType>,
     parse_errors: &[WithSpan<ParseError>],
+    location: Span,
     expected: &'ty IsoType,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<(&'db NamedEntity, &'ty [IsoType])> {
-    if let Some(arguments) = written.item.arguments.as_ref() {
-        let arguments = arguments.as_ref().ok()?;
-        if annotation_is_unparsed(written, parse_errors).is_none() {
-            report(
-                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::ValueTypeArguments)
-                    .with_span(arguments.location),
-            );
+) -> Option<(&'db NamedEntity, &'ty [IsoType], WrittenValueType)> {
+    let name = written.item.name;
+    let found = if written.item.arguments.is_none() {
+        WrittenValueType::Name(name.item.0)
+    } else {
+        if annotation_is_unparsed(written, parse_errors).is_some() {
+            check_parsed_annotations(written, parse_errors, &mut |parsed| {
+                let _ = resolve_type(db, client, parsed, report);
+            });
+            return None;
         }
-        return None;
-    }
-    let name = written.item.name.item.0;
-    let named = entity_shape(db, client, name)
-        .inspect_err(|problem| {
-            report(
-                problem
-                    .validation_error()
-                    .with_span(written.item.name.location),
-            )
-        })
+        WrittenValueType::Applied(resolve_type(db, client, written, report).ok()?)
+    };
+    let named = entity_shape(db, client, name.item.0)
+        .inspect_err(|problem| report(problem.validation_error().with_span(name.location)))
         .ok()?;
-    let arguments = match expected {
-        IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
-        IsoType::Entity(_) | IsoType::Parameter(_) => {
-            report(
-                ValidationError::NameMismatch(NameMismatch {
-                    found: name,
+    let arguments = match (expected, found.reference()) {
+        (IsoType::Entity(ty), WrittenValueType::Name(name)) if ty.name() == name.dereference() => {
+            ty.arguments()
+        }
+        (IsoType::Entity(ty), WrittenValueType::Applied(applied)) if ty == applied => {
+            ty.arguments()
+        }
+        _ => {
+            report(match found {
+                WrittenValueType::Name(found) => ValidationError::NameMismatch(NameMismatch {
+                    found,
                     expected: expected.clone(),
                 })
-                .with_span(written.item.name.location),
-            );
+                .with_span(name.location),
+                WrittenValueType::Applied(found) => {
+                    ValidationError::WrittenTypeMismatch(WrittenTypeMismatch {
+                        found,
+                        expected: expected.clone(),
+                    })
+                    .with_span(location)
+                }
+            });
             return None;
         }
     };
-    (named, arguments).wrap_some()
+    (named, arguments, found).wrap_some()
 }
 
 fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
@@ -357,6 +371,7 @@ fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
     location: Span,
     named: &NamedEntity,
     arguments: &[IsoType],
+    written: WrittenValueType,
     report: &mut TReport,
     mut check: impl FnMut(
         &WithSpan<NonConstantValue>,
@@ -365,15 +380,16 @@ fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<VariantArgumentValue<VariableName>> {
     let member = variant.variant.as_ref().ok()?;
+    let name = variant.entity.item.name.item.0;
     let qualified = QualifiedVariant {
-        entity: variant.entity.item.name.item.0,
+        entity: written,
         variant: member.item.0,
     };
     let declared = match named.shape.reference() {
         Shape::Enum(variants) => variants.get(qualified.variant.reference()),
         Shape::Struct(_) => None,
         Shape::Opaque => {
-            let error = if qualified.entity == "Array".intern().to::<EntityName>() {
+            let error = if name == "Array".intern().to::<EntityName>() {
                 ConstructorShapeMismatch::List(qualified.entity)
             } else {
                 ConstructorShapeMismatch::Opaque(qualified.entity)
@@ -417,8 +433,8 @@ fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
         }
     };
     VariantArgumentValue {
-        entity: qualified.entity,
-        variant: qualified.variant,
+        entity: name,
+        variant: member.item.0,
         payload,
     }
     .wrap_some()
