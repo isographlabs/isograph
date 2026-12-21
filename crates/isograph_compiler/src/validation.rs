@@ -375,69 +375,54 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     client: ClientId,
     site: LiteralSite,
     declaration: &'a SelectableDeclaration,
-) -> ValidationErrors<'a> {
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let entity = declaration.parent_type.item.0;
-    match entity_named(db, client, entity) {
-        Err(_) => std::iter::once(
+    let parent = entity_named(db, client, entity).as_ref();
+    let key = SelectableKey {
+        entity,
+        selectable: declaration.name.item.0,
+    };
+    let location =
+        DefinitionLocation::of_name(site.path, site.literal_start, declaration.name.location);
+    let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
+        .is_some_and(|definitions| {
+            definitions
+                .later
+                .iter()
+                .any(|selectable| selectable.definition == location)
+        })
+        .to_option()
+        .map(|()| {
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                DuplicateSelectableError(key),
+            ))
+            .with_span(declaration.name.location)
+        });
+    let targets = declaration
+        .target_type
+        .as_ref()
+        .and_then(|target| target.as_ref().ok())
+        .and_then(|target| pointer_target_error(db, client, target.item.name));
+    let selections = parent.ok().and(declaration.selection_set.as_ref());
+    parent
+        .err()
+        .map(|_| {
             ValidationError::UnknownEntity(UnknownEntityError(entity))
-                .with_span(declaration.parent_type.location),
-        )
-        .boxed(),
-        Ok(_) => {
-            let key = SelectableKey {
-                entity,
-                selectable: declaration.name.item.0,
-            };
-            let location = DefinitionLocation::of_name(
-                site.path,
-                site.literal_start,
-                declaration.name.location,
-            );
-            let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
-                .is_some_and(|definitions| {
-                    definitions
-                        .later
-                        .iter()
-                        .any(|selectable| selectable.definition == location)
-                })
-                .to_option()
-                .map(|()| {
-                    ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-                        DuplicateSelectableError(key),
-                    ))
-                    .with_span(declaration.name.location)
-                });
-            let targets = declaration
-                .target_type
-                .as_ref()
-                .and_then(|target| target.as_ref().ok())
-                .and_then(|target| pointer_target_error(db, client, target.item.name));
-            duplicate
-                .into_iter()
-                .chain(duplicate_argument_definition_errors(
-                    key,
-                    declaration.variable_definitions.as_ref(),
-                ))
-                .chain(literal_argument_name_errors(
-                    declaration.variable_definitions.as_ref(),
-                ))
-                .chain(targets)
-                .chain(
-                    declaration
-                        .selection_set
-                        .iter()
-                        .flat_map(move |selection_set| {
-                            validate_selection_set(
-                                db,
-                                client,
-                                entity,
-                                selection_set.item.reference(),
-                            )
-                        }),
-                )
-                .boxed()
-        }
-    }
+                .with_span(declaration.parent_type.location)
+        })
+        .into_iter()
+        .chain(duplicate)
+        .chain(duplicate_argument_definition_errors(
+            key,
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(literal_argument_name_errors(
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(targets)
+        .chain(selections.into_iter().flat_map(move |selection_set| {
+            validate_selection_set(db, client, entity, selection_set.item.reference())
+        }))
 }
 
 fn duplicate_argument_definition_errors<'a>(
