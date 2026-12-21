@@ -28,7 +28,7 @@ fn a_none_location_is_not_entered() {
         WithGenericLocation::new(Child, None),
         Child
             .with_span(Span::new(0, 4))
-            .map_location(|span| span.wrap_some()),
+            .map_location(Postfix::wrap_some),
     ]);
     match container.resolve((), Span::new(1, 2)) {
         TestResolvedNode::Child(_) => {}

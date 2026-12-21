@@ -225,7 +225,7 @@ fn start_session(
             })
             .to(),
         )
-        .map_err(|error| error.boxed())?;
+        .map_err(Postfix::boxed)?;
     assigned.recv()?.wrap_ok()
 }
 

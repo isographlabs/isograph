@@ -96,7 +96,7 @@ pub(crate) fn validate_and_map_generics(
                 expected_count,
                 struct_generics
                     .iter()
-                    .map(|g| g.to_string())
+                    .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(", "),
                 provided_count

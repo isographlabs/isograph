@@ -70,7 +70,7 @@ pub(crate) fn consume_directives(
             }
             IsographFieldDirectiveList(directives).wrap_ok()
         })
-        .map(|list| list.wrap_some())
+        .map(Postfix::wrap_some)
 }
 
 fn parse_directive_after_at(
