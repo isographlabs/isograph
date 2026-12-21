@@ -267,6 +267,17 @@ mod tests {
     }
 
     #[test]
+    fn nested_completion_offers_only_fields_matching_the_type_argument() {
+        let marked = concat!(
+            "iso(`field Option<Number>.negative`) ",
+            "iso(`field Option<String>.empty`) ",
+            "iso(`field Pet.pick<T> to Option<T>`) ",
+            "iso(`field Pet.card { pick<String> { | } }`)",
+        );
+        assert_eq!(labels_at(marked), labels(&["empty"]));
+    }
+
+    #[test]
     fn fields_already_selected_are_excluded_by_field_name() {
         assert_eq!(
             labels_at("iso(`field Pet.card { name, | }`)"),

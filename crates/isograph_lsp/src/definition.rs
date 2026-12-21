@@ -55,8 +55,8 @@ mod tests {
     use span::Span;
 
     use super::definition_at_lsp_position;
-    use crate::hover_for_position;
     use crate::test_profile::{SOURCE_FILE, TestProfile, db_with};
+    use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
 
     const NEITHER_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Skip,
@@ -364,6 +364,160 @@ mod tests {
         assert_eq!(
             hover_text(db.reference(), "src/a.ts", position_of(contents, "Size")),
             "enum **Size**".to_owned().wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_nested_selection_uses_the_instantiated_parent_for_definition() {
+        let number = "iso(`field Option<Number>.item`)";
+        let text = "iso(`field Option<String>.item`)";
+        let usage = concat!(
+            "iso(`field<T> Array<T>.wrap to Option<T>`) ",
+            "iso(`field Array<String>.page { wrap { item } }`)",
+        );
+        let db = db_with(&[
+            ("src/a.ts", number),
+            ("src/b.ts", text),
+            ("src/x.ts", usage),
+        ]);
+        assert_eq!(
+            definition(db.reference(), "src/x.ts", position_of(usage, "item")),
+            located("src/b.ts", text, "item").wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_entrypoint_hover_substitutes_both_parent_and_field_parameters() {
+        let field = "iso(`field<T> Option<T>.pair<U> to Result<T, U>`)";
+        let usage = "iso(`entrypoint Option<Number>.pair<String>`)";
+        let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", position_of(usage, "pair")).as_deref(),
+            "field **Option.pair**: **Result<Number, String>**\n\n`T` is `Number`\n\n`U` is `String`".wrap_some()
+        );
+    }
+
+    #[test]
+    fn an_invalid_application_does_not_navigate_to_a_bare_field() {
+        let usage = "iso(`entrypoint String<Number>.name`)";
+        let db = db_with(&[
+            ("src/a.ts", "iso(`field String.name`)"),
+            ("src/x.ts", usage),
+        ]);
+        assert!(definition(db.reference(), "src/x.ts", position_of(usage, "name")).is_empty());
+    }
+
+    #[test]
+    fn a_matched_selection_lists_every_overlapping_definition() {
+        let first = "iso(`field Option<Number>.item`)";
+        let later = "iso(`field<T> Option<T>.item`)";
+        let usage = "iso(`field Option<Number>.page { item }`)";
+        let db = db_with(&[
+            ("src/a.ts", first),
+            ("src/b.ts", later),
+            ("src/x.ts", usage),
+        ]);
+        assert_eq!(
+            definition(db.reference(), "src/x.ts", position_of(usage, "item")),
+            vec![
+                located("src/a.ts", first, "item"),
+                located("src/b.ts", later, "item"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_cannot_navigate_to_a_field_rejected_for_overlap() {
+        let fields = "iso(`field Option<Number>.item`) iso(`field<T> Option<T>.item`)";
+        let usage = "iso(`field<U> Option<U>.page { item }`)";
+        let db = db_with(&[("src/a.ts", fields), ("src/x.ts", usage)]);
+        assert!(definition(db.reference(), "src/x.ts", position_of(usage, "item")).is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_type_parameter_declaration_leads_to_its_own_span() {
+        let field = "iso(`field<T> Option<T>.pick<T> to T`)";
+        let db = db_with(&[("src/x.ts", field)]);
+        let at = position_of(field, "T> to");
+        assert_eq!(
+            definition(db.reference(), "src/x.ts", at),
+            DefinitionLocation {
+                path: path("src/x.ts"),
+                span: FileSpan(Span::new(at.character, at.character + 1)),
+            }
+            .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn references_exclude_uses_of_the_same_name_on_a_different_parent() {
+        let fields = "iso(`field Option<Number>.item`) iso(`field Option<String>.item`)";
+        let number = "iso(`entrypoint Option<Number>.item`)";
+        let text = "iso(`entrypoint Option<String>.item`)";
+        let db = db_with(&[
+            ("src/a.ts", fields),
+            ("src/b.ts", number),
+            ("src/c.ts", text),
+        ]);
+        let Some(ReferencesUnderCursor::Target(found)) = references_at_lsp_position(
+            db.reference(),
+            client(),
+            path("src/a.ts"),
+            position_of(fields, "item"),
+        ) else {
+            panic!("the first declaration has a reference")
+        };
+        let start = position_of(number, "item");
+        let end = position_of(number, "`)");
+        assert_eq!(
+            found.references,
+            std::collections::BTreeMap::from([(
+                path("src/b.ts"),
+                lsp_types::Range::new(start, end).wrap_vec()
+            )])
+        );
+    }
+
+    #[test]
+    fn hover_for_an_unresolved_parent_keeps_the_field_header() {
+        let field = "iso(`field Missing<String>.fetch to String`)";
+        let db = db_with(&[("src/a.ts", field)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/a.ts", position_of(field, "fetch")).as_deref(),
+            "`field Missing<String>.fetch to String`".wrap_some()
+        );
+    }
+
+    #[test]
+    fn member_hover_keeps_the_written_type_when_resolution_fails() {
+        for (text, member, expected) in [
+            (
+                "iso(`struct Config { host: Missing }`)",
+                "host",
+                "key **host** of `Config`, of type `Missing`",
+            ),
+            (
+                "iso(`enum Answer { Yes(Missing) }`)",
+                "Yes",
+                "variant **Yes** of `Answer`, with a payload of type `Missing`",
+            ),
+        ] {
+            let db = db_with(&[("src/a.ts", text)]);
+            assert_eq!(
+                hover_text(db.reference(), "src/a.ts", position_of(text, member)).as_deref(),
+                expected.wrap_some()
+            );
+        }
+    }
+
+    #[test]
+    fn hover_does_not_confuse_a_duplicate_field_parameter_with_the_parent_parameter() {
+        let field = "iso(`field<T> Option<T>.pick<T> to T`)";
+        let usage = "iso(`entrypoint Option<Number>.pick<String>`)";
+        let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", position_of(usage, "pick")).as_deref(),
+            "`field<T> Option<T>.pick<T> to T`".wrap_some()
         );
     }
 }
