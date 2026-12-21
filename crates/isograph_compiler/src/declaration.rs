@@ -7,8 +7,8 @@ use iso_types::{
     built_in,
 };
 use isograph_parser::{
-    EntityBody, EntityDeclaration, ParseError, TypeAnnotation, TypeArgumentList, WrappedType,
-    items_that_parsed,
+    EntityBody, EntityDeclaration, ParseError, TypeAnnotation, TypeArgumentList,
+    TypeParameterNameWrapper, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -265,14 +265,24 @@ fn type_parameters<TProfile: CompilationProfile>(
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|parameter| {
-            let key = parameter.item.0;
-            if !parameters.insert(key) {
-                report(ValidationError::DuplicateTypeParameter(key).with_span(parameter.location));
-            } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
-                report(ValidationError::ShadowingTypeParameter(key).with_span(parameter.location));
-            }
+            check_type_parameter(db, client, &mut parameters, parameter, &mut report);
         });
     parameters
+}
+
+pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: &mut IndexSet<TypeParameterName>,
+    parameter: &WithSpan<TypeParameterNameWrapper>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) {
+    let key = parameter.item.0;
+    if !parameters.insert(key) {
+        report(ValidationError::DuplicateTypeParameter(key).with_span(parameter.location));
+    } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
+        report(ValidationError::ShadowingTypeParameter(key).with_span(parameter.location));
+    }
 }
 
 pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
