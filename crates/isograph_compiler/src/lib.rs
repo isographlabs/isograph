@@ -61,8 +61,8 @@ pub use schema::{
     DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword, LiteralContextOf,
     Selectable, SelectableKind, TargetTypeError, declared_entity_names, declared_field_keys,
     entity_definitions, entity_literal_context, entity_named, entity_names, entrypoint_keys,
-    named_type_head, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selection_set_target,
+    keyword_of, named_type_head, selectable_definitions, selectable_kind,
+    selectable_kind_of_declaration, selectable_named, selectables_for_entity, selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,

@@ -304,7 +304,7 @@ pub enum EntityKeyword {
     Enum,
 }
 
-fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
+pub fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
     match declaration.body.as_ref() {
         None => EntityKeyword::Entity,
         Some(Err(MissingBody::Struct)) => EntityKeyword::Struct,
@@ -498,9 +498,7 @@ pub(crate) fn selectable_of_declaration(
     }
 }
 
-pub(crate) fn selectable_kind_of_declaration(
-    declaration: &SelectableDeclaration,
-) -> SelectableKind {
+pub fn selectable_kind_of_declaration(declaration: &SelectableDeclaration) -> SelectableKind {
     match declaration.target_type.as_ref() {
         None => SelectableKind::Opaque,
         Some(Err(())) => SelectableKind::To(TargetTypeError::Unparsed.wrap_err()),
