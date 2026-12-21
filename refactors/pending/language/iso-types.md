@@ -1,5 +1,7 @@
 # Iso types
 
+[Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
+
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid. A host language may reject a declaration that it cannot convert, as a host error of its own (`TypeScriptHostError::KindKey`, "TypeScript").
 
 The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The iso syntax is parsed by `isograph_parser`, whose grammar, nodes and errors are in [iso-types-integration.md](iso-types-integration.md), "The parser of the iso syntax".
@@ -235,10 +237,10 @@ The built-in entities are one list, `BUILT_INS`, and each language-level fact ab
 /// A named entity that no literal declares.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BuiltIn {
-    pub name: &'static str,
+    pub name: EntityName,
     /// A sentence that describes the entity.
     pub description: &'static str,
-    pub type_parameters: &'static [&'static str],
+    pub type_parameters: Vec<TypeParameterName>,
     pub shape: BuiltInShape,
     pub literal_kinds: &'static [LiteralKind],
 }
@@ -247,7 +249,7 @@ pub struct BuiltIn {
 pub enum BuiltInShape {
     Opaque,
     /// Each variant, with the type parameter that its payload is.
-    Enum(&'static [(&'static str, Option<&'static str>)]),
+    Enum(Vec<(VariantName, Option<TypeParameterName>)>),
 }
 
 /// The kind of a literal value, whose type is a built-in entity.
@@ -257,7 +259,7 @@ pub enum LiteralKind {
     Integer,
     Float,
     Boolean,
-    /// A list, `Array[1, 2]`. Its items have the entity's one type argument.
+    /// A list, `[1, 2]`. Its items have the expected array type's element type.
     List,
 }
 
@@ -266,20 +268,19 @@ impl LiteralKind {
     pub fn built_in(self) -> &'static BuiltIn;
 }
 
-pub const BUILT_INS: [BuiltIn; 7];
+pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 
 /// The entry named `name`.
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
 impl BuiltIn {
-    pub fn entity_name(&self) -> EntityName;
     pub fn head(&self) -> EntityHead;
     pub fn named_entity(&self) -> NamedEntity;
 }
 
 ```
 
-`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The TypeScript backend maps these entries to its own forms; that mapping introduces no second entity-definition list. `built_in` finds the entry whose `name` is the text of `name`. `head` has the arity of `type_parameters`, and `named_entity` builds `Shape::Opaque` or the `Shape::Enum` of the variants with each name interned. The list holds `&'static str`, because the interned `EntityName`, `TypeParameterName` and `VariantName` cannot be built in a `const`.
+`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The [host boundary](core-host-boundary.md#typed-built-in-names) defines the initializer and TypeScript conversion. `built_in` compares interned entity names. `head` takes the arity from the length of `type_parameters`. `named_entity` copies the parameters in order and converts each enum payload parameter to an `IsoType`.
 
 Upstream checks each literal against an entity name in [the upstream argument check](https://github.com/isographlabs/isograph/blob/00f71267c/crates/isograph_schema/src/validate_argument_types.rs#L173). The iso type checker gets that name from the same entry that defines the entity. Each entry lists its `literal_kinds`. The entry for `Number` lists both `Integer` and `Float`. The entries for `String`, `Boolean` and `Array` list `String`, `Boolean` and `List` respectively. The enums have empty lists.
 
@@ -428,6 +429,161 @@ pub enum Payload {
 `NamedEntity` has `pub` fields and no constructor, as `schema::Entity` does (`crates/isograph_compiler/src/schema.rs:18-22`), because no constructor of it would check anything. `applied_shape` asserts with `assert_eq!` that `arguments` has one type per type parameter, and the owner ruled that this impossible state panics: every `arguments` that a reader passes is the type arguments of an `EntityType`, which `IsoType::apply` counted against the arity of `named_type_head`, and `named_type_head` and `entity_shape` both read the one first definition of `entity_definitions`, so the arity and the number of type parameters agree. The type system cannot tie an `EntityType` to the `NamedEntity` of its name, because the two come from two memos. `NamedEntity` is the name of mental-model.md, "Entity", and it does not collide with the compiler's `schema::Entity`, which is a definition of an entity name. `Shape::Opaque` is the shape of every entity that the `entity` keyword declares, and in Rust an entity declared with `entity` is an opaque entity, so "entity" keeps one meaning: any node of the schema. `Struct` and `Enum` are named after their keywords.
 
 A shape holds its keys and its variants by name, because nothing that reads a shape depends on the order in which the source writes them, and no generated file follows declaration order (AGENTS.md, "Coding standards"). Reordering the keys of a struct or the variants of an enum in its literal gives an `==` shape, so no reader of `entity_shape` re-invokes. The order of a declaration's type parameters, of a field's parameters and of the items of a list is positional: a type argument binds the type parameter at its position, an argument fills the parameter at its position, and a list's items keep their order at run time, so these orders stay as written.
+
+### Substitution borrows type arguments
+
+Upstream builds a name index with references to entities (`../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:31-48`). Upstream has no equivalent for applying type arguments. Here the index lives only during `applied_shape`, so it can borrow from the argument slice.
+
+`NamedEntity::applied_shape` checks arity even for an opaque shape. An opaque shape needs no entries and allocates no index. A struct or enum indexes borrowed arguments by parameter name once per application. Both the public `IsoType::substitute` and `applied_shape` call the crate-private `IsoType::substitute_with`. The standard `std::borrow::Borrow` trait lets the same lookup read an owned or borrowed argument. Each parameter occurrence clones its replacement once for the owned output. A replacement keeps its own type parameters. An unused parameter contributes no clone.
+
+Before
+
+```rust
+// from crates/iso_types/src/shape.rs
+impl NamedEntity {
+    /// The shape of `self` with its type parameters replaced by
+    /// `arguments`.
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
+        assert_eq!(
+            arguments.len(),
+            self.type_parameters.len(),
+            "the type and shape must come from the same entity definition"
+        );
+        let substitution = self
+            .type_parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>();
+        let substitute = |type_: &IsoType| type_.substitute(substitution.reference());
+        match self.shape.reference() {
+            Shape::Opaque => Shape::Opaque,
+            Shape::Struct(Payload::Wrapper(payload)) => {
+                Shape::Struct(Payload::Wrapper(substitute(payload)))
+            }
+            Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
+                keys.iter()
+                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
+                    .collect(),
+            )),
+            Shape::Enum(variants) => Shape::Enum(
+                variants
+                    .iter()
+                    .map(|(variant, payload)| {
+                        (variant.dereference(), payload.as_ref().map(substitute))
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+```
+
+After
+
+```rust
+// from crates/iso_types/src/shape.rs
+impl NamedEntity {
+    /// The shape of `self` with its type parameters replaced by
+    /// `arguments`.
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
+        assert_eq!(
+            arguments.len(),
+            self.type_parameters.len(),
+            "the type and shape must come from the same entity definition"
+        );
+        let substitution = match self.shape {
+            Shape::Opaque => BTreeMap::new(),
+            Shape::Struct(_) | Shape::Enum(_) => self
+                .type_parameters
+                .iter()
+                .copied()
+                .zip(arguments)
+                .collect(),
+        };
+        let substitute = |type_: &IsoType| type_.substitute_with(substitution.reference());
+        match self.shape.reference() {
+            Shape::Opaque => Shape::Opaque,
+            Shape::Struct(Payload::Wrapper(payload)) => {
+                Shape::Struct(Payload::Wrapper(substitute(payload)))
+            }
+            Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
+                keys.iter()
+                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
+                    .collect(),
+            )),
+            Shape::Enum(variants) => Shape::Enum(
+                variants
+                    .iter()
+                    .map(|(variant, payload)| {
+                        (variant.dereference(), payload.as_ref().map(substitute))
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+```
+
+Before
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+impl IsoType {
+    /// Each replacement keeps its own type parameters.
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+        match self.kind() {
+            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute(substitution))
+                    .collect(),
+            })),
+            TypeKind::Parameter(name) => substitution
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| self.clone()),
+        }
+    }
+}
+```
+
+After
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+use std::borrow::Borrow;
+
+impl IsoType {
+    /// Each replacement keeps its own type parameters.
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+        self.substitute_with(substitution)
+    }
+
+    pub(crate) fn substitute_with(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, impl Borrow<IsoType>>,
+    ) -> IsoType {
+        match self.kind() {
+            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_with(substitution))
+                    .collect(),
+            })),
+            TypeKind::Parameter(name) => substitution
+                .get(name)
+                .map(Borrow::borrow)
+                .unwrap_or(self)
+                .clone(),
+        }
+    }
+}
+```
 
 ### The definitions of an entity name
 
@@ -670,7 +826,7 @@ The errors of a file call `entity_declaration_check` with `type_lookup_without(d
 ```text
 // from crates/isograph_parser/src/arguments.rs, the grammar of a value
 value          = variable | string | integer | float | "true" | "false"
-               | [ value-type ] , "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
+               | "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
                | value-type , "(" , value , ")"                                  (* wrapper *)
                | value-type , "{" , [ record-entries ] , "}"                     (* record *)
                | value-type , "." , name , [ "(" , value , ")" ] ;               (* variant *)
@@ -678,13 +834,13 @@ value-type     = name , [ "<" , type , { separator , type } , [ separator ] , ">
 record-entries = name , ":" , value , { separator , name , ":" , value } , [ separator ] ;
 ```
 
-- A list or a constructed value writes its type's name before its payload, with all of the type's arguments or none: `Option<Number>.Some(5)` or `Option.Some(5)`, `Array<Number>[1, 2]` or `Array[1, 2]`, `Id<User>("u1")` or `Id("u1")`. Some of the arguments is an error: `Result<Option<Number>>.Ok(...)` is a `TypeArgumentCount` of `Result`. `Foo<>` does not parse.
+- A constructed value writes its type's name before its payload, with all of the type's arguments or none: `Option<Number>.Some(5)` or `Option.Some(5)`, `Id<User>("u1")` or `Id("u1")`. Some of the arguments is an error: `Result<Option<Number>>.Ok(...)` is a `TypeArgumentCount` of `Result`. `Foo<>` does not parse.
 - Written with all of its arguments, the value's type is resolved like any other type and must equal the expected type.
 - Written without arguments, the value's type name must be the expected type's name, and the value takes the expected type's arguments. Nothing is solved: the expected type passes down to the payload, so `Option.Some(Option.None)` where `Option<Option<Number>>` is expected checks `Option.None` against `Option<Number>`. A name that is not the expected type's name is an error that names both (`Option.None` where `Size` is expected, `Option.Some(item)` where `T` is expected). A type that takes no arguments is always written this way, so `Density.Compact` where `Size` is expected is that error too.
 - The expected type is always known where a value appears: a parameter's type, a payload's declared type, a key's declared type, a list's item type. A selection has no expected type for its own type arguments, so `printId(user)` still writes `printId<User>`.
-- A list without its type's name (`[1, 2]`) is an error: a list is written `Array[1, 2]`.
+- The checker accepts a list such as `[1, 2]` or `[]` when the enclosing parameter, record key, payload or array expects `Array<T>` and every item fits `T`. For any other expected type, the checker reports `LiteralMismatch` at the list.
 - The payload, items and keys are checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
-- The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the items of a list are the one type argument of an `Array`.
+- The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the type of each list item is the one type argument of the expected `Array`.
 - A variable fits only its exact type. A `Never` variable fits only `Never`.
 - A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. The existing finite-float policy remains: a float must be finite (`1e309` does not fit).
 - A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
@@ -694,7 +850,7 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - A payload in parentheses holds exactly one value. The parser reads it as a list, so `Cursor("a", "b")`, `Cursor()` and `Option.Some(1, 2)` parse, and the check reports each.
 - No constructed value is a value of an opaque entity or of a type parameter. A literal is a value of the opaque entity that its kind names, and a list a value of `Array`.
 
-A value as written is the parser's `NonConstantValue`, and the type that a list or a constructed value writes is its `ValueType`, whose `arguments` is `None` when no `<...>` is written:
+A value as written is the parser's `NonConstantValue`, and the type that a constructed value writes is its `ValueType`, whose `arguments` is `None` when no `<...>` is written:
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs
@@ -775,9 +931,8 @@ pub(crate) enum ValueProblem {
     MissingKey(ValueKeyName),
     UnknownKey(ValueKeyName),
     DuplicateObjectKey(ValueKeyName),
-    /// The type that a list or a constructed value writes does not resolve.
+    /// The type that a constructed value writes does not resolve.
     Type(TypeProblem),
-    ListWithoutType,
     NotFinite(NotFinite),
 }
 
@@ -790,7 +945,7 @@ pub struct LiteralMismatch {
     pub expected: IsoType,
 }
 
-/// A list or a constructed value that writes all of its type arguments,
+/// A constructed value that writes all of its type arguments,
 /// and whose type is not the expected type.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A value of type `{found}` does not fit `{expected}`.")]
@@ -799,7 +954,7 @@ pub struct WrittenTypeMismatch {
     pub expected: IsoType,
 }
 
-/// A list or a constructed value that leaves its type arguments out, and
+/// A constructed value that leaves its type arguments out, and
 /// whose type's name is not the expected type's.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A value of `{found}` does not fit `{expected}`.")]
@@ -808,7 +963,7 @@ pub struct NameMismatch {
     pub expected: IsoType,
 }
 
-/// The type that a list or a constructed value writes, with its resolved
+/// The type that a constructed value writes, with its resolved
 /// type arguments when it writes them: `Option<Number>` in
 /// `Option<Number>.Some(5)`, and `Option` in `Option.Some(5)`.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
@@ -847,7 +1002,7 @@ pub enum ConstructorShapeMismatch {
     Record(WrittenValueType),
     #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
     Enum(WrittenValueType),
-    #[error("`{0}` is a list, so its value is written `{0}[<items>]`.")]
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
     List(WrittenValueType),
     #[error("`{0}` is an opaque entity, so it has no constructed value.")]
     Opaque(WrittenValueType),
@@ -883,14 +1038,13 @@ A shape error is found only after the value's written type resolved, so `Written
 How each error arises, and where it is:
 
 - `UndeclaredVariable` and `VariableTypeMismatch` for a variable, at the variable.
-- `LiteralMismatch` for a literal whose kind's entity is not the expected type, at the literal. `WrittenTypeMismatch` for a list or a constructed value that writes all of its type arguments and whose type resolves and is not the expected type (`Id<Post>("u1")` where `Id<User>` is expected), at the value.
-- `NameMismatch` for a list or a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
-- `Type` for a list or a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
-- `ListWithoutType` for a list without its type's name (`[1, 2]`), at the list.
+- `LiteralMismatch` for a literal whose kind's entity is not the expected type, at the literal. `WrittenTypeMismatch` for a constructed value that writes all of its type arguments and whose type resolves and is not the expected type (`Id<Post>("u1")` where `Id<User>` is expected), at the value.
+- `NameMismatch` for a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
+- `Type` for a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
 - `NotFinite` for a nonfinite float where `Number` is expected, at the number.
 - `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct (`Cursor.Foo`) or of a type parameter (`T.Foo`), at the variant's name.
 - `ConstructorShapeMismatch::Wrapper` for a payload in parentheses that does not hold exactly one value, at its second value, or at its parentheses when it holds none. Each value of the payload is checked against the payload type.
-- `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a list of an entity other than the list entity of `LiteralKind::List`, which reports the form of that entity, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).
+- `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).
 - `MissingKey` at the record, and `UnknownKey` and `DuplicateObjectKey` at the key of the entry. The first entry of a key wins, and each later entry of that key has its own `DuplicateObjectKey`: the check walks the entries with `prelude::insert_into_set_if_unique`. A later entry's value and an unknown key's value are not checked.
 
 The value that `check_value` returns is the plan's data of a checked value. It holds what the value writes, at the iso level, and `typescript_artifacts` decides its JavaScript form ("TypeScript"):
@@ -967,7 +1121,7 @@ field<T> T.asOk<E> to Result<T, E>                        // T comes from the pa
 - The parameter types and the type after `to` resolve with both lists in scope. Each of the field's own type parameters must appear in a parameter type or after `to`.
 - A name in both lists, a name twice in one list, or a type parameter with the name of a type is an error. A parameter declared twice is an error that leaves the field valid: the field has the first parameter of each name, and a later parameter of the name is left out and its type is not checked.
 - A field with no `to` leads to an anonymous entity, as today. `to Never` is allowed.
-- Two fields of one name are an error on the later one when one record type could match both parents: the later one is a later definition, `DuplicateDefinition`, with the most general such record type when the two parents differ. The first wins whether or not it has another error. The check is first-order unification of the two parents, with each field's type parameters renamed apart, a repeated type parameter bound to equal types, and the occurs check. `field Option<Cursor>.after` and `field Option<Range>.after` are both valid. `field<T> Option<T>.after` overlaps `field Option<Cursor>.after` on `Option<Cursor>`, `field<T> Result<T, String>.w` overlaps `field<U> Result<Number, U>.w` on `Result<Number, String>`, and `field<T> T.describe` overlaps `field User.describe` on `User`. `field<T> Result<T, T>.z` and `field Result<String, Foo>.z` do not overlap, and neither do `field<T> Result<T, Option<T>>.v` and `field<U> Result<Option<U>, U>.v`, which only an infinite type would match. Fields of one name on different entities never overlap.
+- Two fields of one name are an error on the later one when one record type could match both parents: the later one is a later definition, `DuplicateDefinition`, with the most general such record type when the two parents differ. The first wins whether or not it has another error. The check is first-order unification of the two parents, with disjoint parameter indices for each field, a repeated type parameter bound to equal types, and the occurs check. `field Option<Cursor>.after` and `field Option<Range>.after` are both valid. `field<T> Option<T>.after` overlaps `field Option<Cursor>.after` on `Option<Cursor>`, `field<T> Result<T, String>.w` overlaps `field<U> Result<Number, U>.w` on `Result<Number, String>`, and `field<T> T.describe` overlaps `field User.describe` on `User`. `field<T> Result<T, T>.z` and `field Result<String, Foo>.z` do not overlap, and neither do `field<T> Result<T, Option<T>>.v` and `field<U> Result<Option<U>, U>.v`, which only an infinite type would match. Fields of one name on different entities never overlap.
 - A record key is not a field. `struct User { name: String }` and `field User.name` do not conflict, and `name` is not selectable on a `User` record without a field declaration. This is the owner's current ruling: a record struct does not yet provide a selectable for each key through "Fields that the framework provides", and it may provide them later. Upstream checks an object literal against the selectables of its entity (`flattened_selectables_for_entity`, `../isograph/crates/isograph_schema/src/validate_argument_types.rs:365-413`), so a key that becomes a provided selectable would follow upstream; until then, hover and go to definition on a key read `member_definitions` (PR 30 of iso-types-integration.md).
 - `Size.Compact` is a value, so `field Root.paint(size: Size.Compact)` and `field User.x to Size.Compact` do not parse.
 
@@ -984,11 +1138,8 @@ pub fn match_parent(
     record: &IsoType,
 ) -> Option<BTreeMap<TypeParameterName, IsoType>>;
 
-/// The most general record type that both parents match, each with its type
-/// parameters. The type parameters of `earlier` keep their names, and each
-/// type parameter of `later` that remains keeps its name unless the record
-/// names another type parameter with that name, which gives it the suffix
-/// `'`. `None` when no record type matches both.
+/// The most general finite record that both parents match. Its free
+/// parameters are T0, T1, … in order of first occurrence.
 pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType>;
 
 /// `parent` with each type parameter replaced by its position in the order
@@ -1204,7 +1355,7 @@ Whether a type parameter appears in the parent, in a parameter type or after `to
 
 `fields_named` takes every field declaration whose parent resolves, whether or not it has another error, in source order. It compares each with every earlier declaration of its name that has no overlap itself. A field that overlaps one of them has a `DuplicateSelectableError` for each, and it does not exclude a later field. An earlier field with another error still wins. So `field Root.x(a: Int)` then `field Root.x` gives the second an overlap, and a selection of `x` on a `Root` has `InvalidSelectable`. Of `field Option<Cursor>.x`, `field<T> Option<T>.x` and `field Option<Range>.x`, only the second has an error. A field whose parent does not resolve takes no part: `field Gone.x` and `field<T> T.x` do not overlap.
 
-An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. `common_record` walks the later parent and appends `'` to each type parameter it encounters. Only the type parameters in the two parents participate in unification. The suffix is the constant `'`, because a type parameter is an identifier (`[a-zA-Z_][a-zA-Z0-9_]*`, `crates/isograph_parser/src/token_kind.rs:51`), so no type parameter of the earlier field ends in `'`. The record keeps the earlier field's type parameter names. A type parameter of the later field that remains in the record gets its own name back, unless the record already names another type parameter with that name, in which case it keeps the suffix. When unification equates two type parameters, the later field's binds to the earlier field's. `field<T> Option<T>.x` declared twice overlaps on `Option<T>`, `field<T> Box<T>.x` then `field<U> Box<Option<U>>.x` on `Box<Option<U>>`, and `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` on `Result<T, Option<T'>>`.
+An overlap is on the later field, names the earlier one, and holds `common_record` of the two parents when they differ. `common_record` assigns [disjoint parameter indices](scoped-parameter-indices.md) to the two parents and names the free parameters of the record in order of first occurrence. Two copies of `field<T> Option<T>.x` have the common record `Option<T0>`. The common record of `field<T> Box<T>.x` and `field<U> Box<Option<U>>.x` is `Box<Option<T0>>`. The common record of `field<T, U> Result<T, U>.x` and `field<T, V> Result<V, Option<T>>.x` is `Result<T0, Option<T1>>`.
 
 ## Selections
 
@@ -1526,9 +1677,6 @@ pub enum ValidationError {
     #[error("The constructor of this record declares no key `{0}`.")]
     #[from(skip)]
     UnknownKey(ValueKeyName),
-    #[error("A list is written after its type's name, as in `Array[1, 2]`.")]
-    #[from(skip)]
-    ListWithoutType,
     #[error("{0}")]
     NotFinite(NotFinite),
 }
@@ -1919,7 +2067,7 @@ fn kind_key_errors(
 - `<` and `>` are brackets, so `>>` closes two type argument lists.
 - A number is signed and has no leading zero. A float has a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
-- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
+- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
 - A malformed item of a list is an error at that item, and the other items of the list parse.
 - A payload in parentheses, of a declaration or of a value, is a list, so `()` and `(Number, String)` parse. The check of the declaration or of the value reports a payload that does not hold exactly one item ("Validate on demand" in AGENTS.md).
 
@@ -2054,7 +2202,7 @@ pub(crate) fn resolve_type(
 ) -> Result<IsoType, CheckFailure<TypeProblem>>;
 
 // new in crates/iso_types/src/built_in.rs, after
-pub const BUILT_INS: [BuiltIn; 7];
+pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
 // new in crates/typescript_artifacts/src/built_in.rs, after
@@ -2393,7 +2541,7 @@ pub enum ParentKey {
 }
 ```
 
-`Fields`, `ValidatedFields`, `Field`, `FieldError`, `FieldTypeError`, `FieldTypePosition`, `TypeArgumentError` and `ArgumentError` are removed. The parts of `Field` are the memos of its key: the parent and the parent type parameters are in `fields_named`, the type parameters are `field_type_parameters`, the parameters are `field_argument_definitions`, the type after `to` is `selectable_kind`, and `Field::scope` is `field_scope`. `Field::parent_key` is `parent_key` of the parent. `ResolvedSelection` holds the key of its field in place of a borrow of it, so a memo can return it. `FieldProblem`, `SelectionError`, `ParentMismatch` and `ArgumentListError` move to the compiler: `DuplicateTypeParameter` holds the name alone, `DuplicateParameter` is i2's `DuplicateArgumentDefinition`, `Type` holds a `TypeProblem`, `SelectionError::TypeArgument` holds a `TypeProblem`, `UnknownField` is i2's `UnknownSelectable`, `InvalidField` is `InvalidSelectable`, `TypeArgumentCountMismatch` is `SelectionTypeArgumentCountError`, `ArgumentListError::MissingArgument` and `ArgumentCount` are i2's `MissingFieldArgument` and `TooManyFieldArguments`, and `ArgumentListError::Argument` holds a `ValueProblem`. `FieldOverlap` is removed: an overlap is a later definition, `DuplicateSelectableError`. `Parameter`, `ParentKey`, `ParentKeyEntity` and `ParentKeyKind` stay in `iso_types`; `ParentKey` loses `String`, `Number`, `Boolean` and `Array`, `SpecificParent` is removed because `ParentKeyKind::Specific` borrows the `ParentKeyEntity`, and `ParentKeyKind::General` holds an `EntityName` in place of a `&str`, because the name is interned. The suffix that renames a later field's type parameters apart is the constant `'`, where the earlier stack computed a run of `'` longer than any that ends a type parameter of the earlier field, which no identifier has.
+`Fields`, `ValidatedFields`, `Field`, `FieldError`, `FieldTypeError`, `FieldTypePosition`, `TypeArgumentError` and `ArgumentError` are removed. The parts of `Field` are the memos of its key: the parent and the parent type parameters are in `fields_named`, the type parameters are `field_type_parameters`, the parameters are `field_argument_definitions`, the type after `to` is `selectable_kind`, and `Field::scope` is `field_scope`. `Field::parent_key` is `parent_key` of the parent. `ResolvedSelection` holds the key of its field in place of a borrow of it, so a memo can return it. `FieldProblem`, `SelectionError`, `ParentMismatch` and `ArgumentListError` move to the compiler: `DuplicateTypeParameter` holds the name alone, `DuplicateParameter` is i2's `DuplicateArgumentDefinition`, `Type` holds a `TypeProblem`, `SelectionError::TypeArgument` holds a `TypeProblem`, `UnknownField` is i2's `UnknownSelectable`, `InvalidField` is `InvalidSelectable`, `TypeArgumentCountMismatch` is `SelectionTypeArgumentCountError`, `ArgumentListError::MissingArgument` and `ArgumentCount` are i2's `MissingFieldArgument` and `TooManyFieldArguments`, and `ArgumentListError::Argument` holds a `ValueProblem`. `FieldOverlap` is removed: an overlap is a later definition, `DuplicateSelectableError`. `Parameter`, `ParentKey`, `ParentKeyEntity` and `ParentKeyKind` stay in `iso_types`; `ParentKey` loses `String`, `Number`, `Boolean` and `Array`, `SpecificParent` is removed because `ParentKeyKind::Specific` borrows the `ParentKeyEntity`, and `ParentKeyKind::General` holds an `EntityName` in place of a `&str`, because the name is interned. `common_record` uses the same key representation for each parent with separate parameter positions.
 
 `iso_types_typescript`, which PRs 7, 8 and 24 replace with `typescript_artifacts` and the compiler:
 

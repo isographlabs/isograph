@@ -182,27 +182,3 @@ pub struct WithErrors<T, E> {
 ```
 
 `cargo test -p isograph_compiler`.
-
-## Unused `span` methods
-
-Callers use the `item` field, `as_usize_range`, and `WithOptionalSpan`. These three methods have no callers, including tests. Delete them. `Display` for `WithGenericLocation<TItem, ()>` stays: `common_lang_types::WithNoLocation` is that type.
-
-```rust
-// from crates/span/src/lib.rs
-    pub fn as_usize(self) -> (usize, usize) {
-        (self.start as usize, self.end as usize)
-    }
-```
-
-```rust
-// from crates/span/src/lib.rs
-    pub fn drop_location(self) -> WithGenericLocation<T, ()> {
-        self.map_location(|_| ())
-    }
-
-    pub fn item(self) -> T {
-        self.item
-    }
-```
-
-`cargo test -p span` and `cargo test -p isograph_parser`.

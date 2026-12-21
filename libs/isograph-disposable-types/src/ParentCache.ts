@@ -11,8 +11,9 @@ import { createTemporarilyRetainedCacheItem } from './CacheItem';
  *   the parent ParentCache.
  * - If the ParentCache is populated, the CacheItem (i.e. this.__value) must be
  *   in the InParentCacheAndNotDisposed state, i.e. not disposed, so after we
- *   null-check this.__value, this.__value.getValue(), this.__value.temporaryRetain()
- *   and this.__value.permanentRetain() are safe to be called.
+ *   null-check this.__value, this.__value.getValue(),
+ *   this.__value.temporaryRetain() and this.__value.permanentRetain() are
+ *   safe to be called.
  *
  * - Though we do not do so, it is always safe to call parentCache.delete().
  *
@@ -33,8 +34,9 @@ export class ParentCache<T> {
   }
 
   /**
-   * This is called from useCachedResponsivePrecommitValue, when the parent cache is populated
-   * and a previous temporary retain has been disposed. This can occur in scenarios like:
+   * This is called from useCachedResponsivePrecommitValue, when the parent
+   * cache is populated and a previous temporary retain has been disposed. This
+   * can occur in scenarios like:
    * - temporary retain A is created by component B rendering
    * - temporary retain A expires, emptying the parent cache
    * - another component renders, sharing the same parent cache, filling
@@ -59,8 +61,9 @@ export class ParentCache<T> {
       createTemporarilyRetainedCacheItem(
         this.__factory,
         () => {
-          // We are doing this check because we don't want to remove the cache item
-          // if it is not the one that was created when the temporary retain was created.
+          // We are doing this check because we don't want to remove the cache
+          // item if it is not the one that was created when the temporary
+          // retain was created.
           //
           // Consider the following scenario:
           // - we populate the cache with CacheItem A,
@@ -70,8 +73,8 @@ export class ParentCache<T> {
           //
           // At this point, we don't want to delete CacheItem B from the cache.
           //
-          // TODO consider what happens if items are === comparable to each other,
-          // e.g. the item is a number!
+          // TODO consider what happens if items are === comparable to each
+          // other, e.g. the item is a number!
           if (this.__cacheItem === pair[0]) {
             this.empty();
           }
@@ -79,8 +82,9 @@ export class ParentCache<T> {
         this.__options,
       );
 
-    // We deconstruct this here instead of at the definition site because otherwise,
-    // typescript thinks that cacheItem is any, because it's referenced in the closure.
+    // We deconstruct this here instead of at the definition site because
+    // otherwise, typescript thinks that cacheItem is any, because it's
+    // referenced in the closure.
     const [cacheItem, disposeTemporaryRetain] = pair;
     this.__cacheItem = cacheItem;
     return [cacheItem, cacheItem.getValue(), disposeTemporaryRetain];

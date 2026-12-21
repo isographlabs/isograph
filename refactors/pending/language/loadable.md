@@ -19,7 +19,7 @@ These are decided and are not open.
 
 The iso type stack decides these, and this doc follows them:
 
-- A literal argument is an iso value (`Option.Some(1)`, `Range { from: 1 }`, `Array[1, 2]`, `Cursor("a")`), and Rust checks it. `null` is a variable name. TypeScript checks no literal argument, and `ArgumentMismatch`, `CheckedArguments`, `push_argument_mismatches` and `write_selection` do not exist.
+- A literal argument is an iso value (`Option.Some(1)`, `Range { from: 1 }`, `[1, 2]`, `Cursor("a")`), and Rust checks it. `null` is a variable name. TypeScript checks no literal argument, and `ArgumentMismatch`, `CheckedArguments`, `push_argument_mismatches` and `write_selection` do not exist.
 - A plan holds each literal argument as plain data, with no `make`.
 - `Number` is the one number type. `entity Int` does not exist.
 - `struct` and `enum` declare types, and their TypeScript aliases are in `__isograph/types.ts`.

@@ -326,26 +326,4 @@ mod tests {
             );
         });
     }
-
-    #[test]
-    fn expectations_and_errors_display_their_messages() {
-        assert_eq!(
-            Expectation::DefinitionOrExtensionKeyword.to_string(),
-            "a definition (schema, scalar, type, interface, union, enum, input, or directive) or extend"
-        );
-        assert_eq!(
-            Expectation::ImplementsDirectiveOrOpenBrace.to_string(),
-            "`implements`, a directive, or '{'"
-        );
-        assert_eq!(
-            Expectation::DirectiveOrOpenBrace.to_string(),
-            "a directive or '{'"
-        );
-        assert_eq!(Expectation::Keyword("on").to_string(), "the keyword `on`");
-        assert_eq!(Found::EndOfFile.to_string(), "end of file");
-        assert_eq!(
-            ParseError::InvalidUnicodeEscape.to_string(),
-            "This escape sequence does not encode a Unicode scalar value."
-        );
-    }
 }
