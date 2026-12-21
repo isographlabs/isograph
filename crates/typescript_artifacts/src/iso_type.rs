@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
+use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use iso_types::{
-    EntityName, IsoType, NamedEntity, Parameter, Payload, Shape, ValueKeyName, VariantName,
-    built_in,
+    EntityName, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName, built_in,
 };
 use prelude::Postfix;
 
@@ -205,16 +205,16 @@ fn branded(
     not(test),
     expect(dead_code, reason = "parameter tuples use resolved types in step 19")
 )]
-pub(crate) fn typescript_parameters(
-    parameters: &[Parameter],
+pub(crate) fn typescript_parameters<'a>(
+    parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, IdentifierError> {
+) -> DiagnosticResult<TypeScriptType> {
     parameters
-        .iter()
-        .map(|param| {
+        .map(|parameter| {
+            let (label, type_) = parameter?;
             TupleMember {
-                label: Identifier::try_from(param.name.lookup())?,
-                type_: typescript_type(param.type_.reference(), alias)?,
+                label,
+                type_: typescript_type(type_, alias)?,
             }
             .wrap_ok()
         })

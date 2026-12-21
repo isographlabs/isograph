@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use intern::string_key::Intern;
+use intern::{Lookup, string_key::Intern};
 use iso_types::{BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in};
 use isograph_compiler::ArtifactPath;
 use prelude::Postfix;
@@ -246,6 +246,13 @@ fn no_parameters_give_an_empty_tuple() {
 }
 
 fn parameter_alias(parameters: &[Parameter]) -> String {
+    let parameters = parameters.iter().map(|parameter| {
+        (
+            Identifier::try_from(parameter.name.lookup())?,
+            parameter.type_.reference(),
+        )
+            .wrap_ok()
+    });
     let aliased = typescript_parameters(parameters, &mut |name| {
         Identifier::try_from(format!("Local{name}"))
     })
