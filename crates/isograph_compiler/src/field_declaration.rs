@@ -6,7 +6,6 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
     VariableName, VariantName,
 };
-use indexmap::set::Slice;
 use iso_types::IsoType;
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ParseError, SelectableDeclaration, Selection,
@@ -160,10 +159,12 @@ fn parameter_type<TProfile: CompilationProfile>(
     if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
         return ParameterTypeError::Unparsed.wrap_err();
     }
-    resolve_type(db, client, Slice::new(), annotation, &mut |_| {}).map_err(|error| match error {
-        TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
-        TypeResolutionError::Invalid => ParameterTypeError::Invalid,
-    })
+    resolve_type(db, client, annotation, &mut |_| {})
+        .map(IsoType::Entity)
+        .map_err(|error| match error {
+            TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
+            TypeResolutionError::Invalid => ParameterTypeError::Invalid,
+        })
 }
 
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
@@ -181,9 +182,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .filter(|slot| slot.extra.is_none())
         .for_each(|slot| {
             check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
-                let _ = resolve_type(db, client, Slice::new(), parsed, &mut |error| {
-                    problems.push(error)
-                });
+                let _ = resolve_type(db, client, parsed, &mut |error| problems.push(error));
             });
         });
     problems
