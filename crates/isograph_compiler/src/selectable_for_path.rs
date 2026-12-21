@@ -15,7 +15,8 @@ use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_parameters, parent_parameters,
 };
 use crate::resolve_selection::{
-    SelectionDetails, TypeArguments, field_key, record_type, selected_field, selection_details,
+    SelectionDetails, TypeArguments, field_key, field_of_key, record_type, selected_field,
+    selection_details,
 };
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
@@ -107,10 +108,15 @@ impl SelectionParent {
         client: ClientId,
         name: SelectableName,
     ) -> DiagnosticResult<SelectionLookup> {
-        if let Self::Typed(record) = self
-            && let Some(matched) = selected_field(db, client, record, name)
-        {
-            return SelectionLookup::Matched(matched).wrap_ok();
+        if let Self::Typed(record) = self {
+            if let Some(matched) = selected_field(db, client, record, name) {
+                return SelectionLookup::Matched(matched).wrap_ok();
+            }
+            let key = field_key(name, record);
+            if field_of_key(db, client, key).is_some() {
+                return field_declaration_diagnostic(key).wrap_err();
+            }
+            return SelectionLookup::Written(key).wrap_ok();
         }
         self.declaration_key(name).map(SelectionLookup::Written)
     }
