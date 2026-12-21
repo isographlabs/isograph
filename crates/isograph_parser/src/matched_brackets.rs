@@ -20,6 +20,7 @@ pub enum BracketItem {
     Raw(NonBracketToken),
     Bracketed(Bracketed),
     UnclosedAngle,
+    UnmatchedClose,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -97,61 +98,42 @@ enum ParsedGroup {
     Unclosed,
 }
 
-/// After the first unmatched bracket in a level, the level is `Cut`. The
-/// matcher still consumes the rest of the level's tokens and reports their
-/// errors, but they produce no items.
-enum Emission {
-    Emitting,
-    Cut,
-}
-
 fn parse_bracket_items(
     tokens: &mut SafePeekable<impl Iterator<Item = WithSpan<IsographLangTokenKind>>>,
     enclosing_stack: &mut Stack<BracketKind>,
     emit: &mut impl FnMut(BracketError),
 ) -> Vec<WithSpan<BracketItem>> {
     let mut items = Vec::new();
-    let mut emission = Emission::Emitting;
     while let Some(peek) = tokens.peek() {
         match SplitToken::from(peek.view().item) {
             SplitToken::NonBracket(kind) => {
                 let token = peek.commit();
-                if let Emission::Emitting = emission {
-                    items.push(BracketItem::Raw(NonBracketToken(kind)).with_span(token.location));
-                }
+                items.push(BracketItem::Raw(NonBracketToken(kind)).with_span(token.location));
             }
             SplitToken::Bracket(BracketToken::Open(kind)) => {
                 let token = peek.commit();
                 let opening = OpenBracket(kind).with_span(token.location);
                 match parse_bracketed(tokens, enclosing_stack, emit, opening) {
                     ParsedGroup::Closed(group) => {
-                        if let Emission::Emitting = emission {
-                            let span = Span::join(group.opening.location, group.closing.location);
-                            items.push(BracketItem::Bracketed(group).with_span(span));
-                        }
+                        let span = Span::join(group.opening.location, group.closing.location);
+                        items.push(BracketItem::Bracketed(group).with_span(span));
                     }
                     ParsedGroup::Unclosed => {
-                        // A cut here would lose the incomplete type arguments.
-                        if matches!(emission, Emission::Emitting) && kind == BracketKind::Angle {
+                        if kind == BracketKind::Angle {
                             items.push(BracketItem::UnclosedAngle.with_span(opening.location));
                         }
-                        emission = Emission::Cut;
                     }
                 }
             }
             SplitToken::Bracket(BracketToken::Close(kind)) => {
                 if enclosing_stack.all().contains(kind.reference()) {
-                    // An enclosing group has this close bracket's kind.
-                    // Dropping the peek leaves the close bracket for that
-                    // group, and every group in between reports that it is
-                    // unclosed.
                     break;
                 }
                 let token = peek.commit();
                 emit(BracketError::UnmatchedClose(
                     CloseBracket(kind).with_span(token.location),
                 ));
-                emission = Emission::Cut;
+                items.push(BracketItem::UnmatchedClose.with_span(token.location));
             }
         }
     }
@@ -498,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stray_close_is_a_raw_item_inside_the_brace() {
+    fn a_stray_close_is_a_boundary_inside_the_brace() {
         let text = "{ foo, bar) }";
         let (tree, errors) = tree(text);
         assert_eq!(tree.item.0.len(), 1);
@@ -507,7 +489,8 @@ mod tests {
         assert_eq!(brace.opening.location, span_of(text, "{"));
         assert_eq!(brace.closing.item.0, Brace);
         assert_eq!(brace.closing.location, span_of(text, "}"));
-        assert_eq!(brace.children.item.0.len(), 3);
+        assert_eq!(brace.children.item.0.len(), 4);
+        assert_eq!(brace.children.item.0[3].item, BracketItem::UnmatchedClose);
         assert_eq!(
             raw(brace.children.item.0.reference(), 0),
             NonBracketToken(NonBracketTokenKind::Identifier)
@@ -561,7 +544,8 @@ mod tests {
     fn crossing_junk_leaks_past_the_early_close() {
         let text = "foo { (} )";
         let (tree, errors) = tree(text);
-        assert_eq!(tree.item.0.len(), 2);
+        assert_eq!(tree.item.0.len(), 3);
+        assert_eq!(tree.item.0[2].item, BracketItem::UnmatchedClose);
         assert_eq!(
             raw(tree.item.0.reference(), 0),
             NonBracketToken(NonBracketTokenKind::Identifier)
@@ -588,10 +572,11 @@ mod tests {
     }
 
     #[test]
-    fn an_extra_close_after_the_balanced_brace_is_raw_at_the_top() {
+    fn an_extra_close_after_the_balanced_brace_stays_at_the_top() {
         let text = "foo { ( } }";
         let (tree, errors) = tree(text);
-        assert_eq!(tree.item.0.len(), 2);
+        assert_eq!(tree.item.0.len(), 3);
+        assert_eq!(tree.item.0[2].item, BracketItem::UnmatchedClose);
         assert_eq!(
             raw(tree.item.0.reference(), 0),
             NonBracketToken(NonBracketTokenKind::Identifier)
@@ -683,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_kind_close_inside_a_matched_pair_is_raw() {
+    fn a_wrong_kind_close_inside_a_matched_pair_is_a_boundary() {
         let text = "( } )";
         let (tree, errors) = tree(text);
         assert_eq!(tree.item.0.len(), 1);
@@ -692,7 +677,11 @@ mod tests {
         assert_eq!(parenthesis.opening.location, span_of(text, "("));
         assert_eq!(parenthesis.closing.item.0, Parenthesis);
         assert_eq!(parenthesis.closing.location, span_of(text, ")"));
-        assert_eq!(parenthesis.children.item.0.len(), 0);
+        assert_eq!(parenthesis.children.item.0.len(), 1);
+        assert_eq!(
+            parenthesis.children.item.0[0].item,
+            BracketItem::UnmatchedClose
+        );
         match errors.as_slice() {
             [BracketError::UnmatchedClose(close)] => {
                 assert_eq!(close.item.0, Brace);

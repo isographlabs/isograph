@@ -43,8 +43,7 @@ pub struct ChunkedRoot(
 pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
 
 /// A maximal run of a level's items that contains no separator, and the
-/// separator that ends the run. Every chunk of a level except the last one has
-/// a separator.
+/// separator, if any, that ends the run.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedLevelPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Chunk {
@@ -371,7 +370,9 @@ pub(crate) fn chunk(
         .item
         .0
         .iter()
-        .map(|item| to_content(item, &mut errors).with_span(item.location))
+        .filter_map(|item| {
+            to_content(item, &mut errors).map(|content| content.with_span(item.location))
+        })
         .collect();
     (ChunkedRoot(contents).with_span(tree.location), errors)
 }
@@ -417,7 +418,7 @@ fn absorb_chunk(
     items: &mut LevelItems<'_>,
     errors: &mut Vec<CommaWithoutItem>,
 ) -> Option<Absorbed> {
-    let peek = loop {
+    let first = loop {
         let peek = items.peek()?;
         match separator_of(peek.view()) {
             Some(SeparatorToken::Comma) => {
@@ -428,13 +429,16 @@ fn absorb_chunk(
             Some(SeparatorToken::LineBreak) => {
                 peek.commit();
             }
-            None => break peek,
+            None => {
+                let item = peek.commit();
+                if let Some(content) = to_content(item, errors) {
+                    break content.with_span(item.location);
+                }
+            }
         }
     };
-    let first = to_content(peek.view(), errors);
-    let first_location = peek.commit().location;
-    let mut span = first_location;
-    let mut contents = NonEmpty::new(first.with_span(first_location));
+    let mut span = first.location;
+    let mut contents = NonEmpty::new(first);
     while let Some(peek) = items.peek() {
         let Some(content_item) = as_content(peek.view(), errors) else {
             break;
@@ -446,6 +450,10 @@ fn absorb_chunk(
 
     let mut separators: Option<NonEmpty<WithSpan<SeparatorToken>>> = None;
     while let Some(peek) = items.peek() {
+        if matches!(peek.view().item, BracketItem::UnmatchedClose) {
+            peek.commit();
+            continue;
+        }
         let Some(separator) = separator_of(peek.view()) else {
             break;
         };
@@ -487,12 +495,14 @@ fn absorb_chunk(
 fn to_content(
     item: &WithSpan<BracketItem>,
     errors: &mut Vec<CommaWithoutItem>,
-) -> ChunkContentItem {
+) -> Option<ChunkContentItem> {
     match item.item.reference() {
-        BracketItem::Raw(token) => ChunkContentItem::NonBracket(*token),
+        BracketItem::Raw(token) => ChunkContentItem::NonBracket(token.dereference()),
         BracketItem::UnclosedAngle => ChunkContentItem::UnclosedAngle(UnclosedAngle),
         BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group, errors)),
+        BracketItem::UnmatchedClose => return None,
     }
+    .wrap_some()
 }
 
 fn as_content(
@@ -501,7 +511,7 @@ fn as_content(
 ) -> Option<ChunkContentItem> {
     match separator_of(item) {
         Some(_) => None,
-        None => to_content(item, errors).wrap_some(),
+        None => to_content(item, errors),
     }
 }
 
@@ -944,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unmatched_close_rides_inside_a_chunk_and_errors_stay_on_the_bracket_tree() {
+    fn a_stray_closer_keeps_the_following_root_item() {
         let text = "a ) b";
         let (brackets, errors) = tree(text);
         match errors.as_slice() {
@@ -956,7 +966,8 @@ mod tests {
         }
         let (tree, comma_errors) = chunk(brackets.reference());
         assert_eq!(comma_errors, vec![]);
-        assert_eq!(tree.item.0.len(), 1);
+        assert_eq!(tree.item.0.len(), 2);
+        assert_eq!(tree.item.0[1].location, span_of(text, "b"));
         assert_eq!(
             as_non_bracket(&tree.item.0[0].item).0,
             NonBracketTokenKind::Identifier
@@ -1182,7 +1193,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dropped_close_and_the_text_after_it_resolve_to_the_root_level() {
+    fn only_the_dropped_close_resolves_to_the_root_level() {
         let text = "a ) b";
         let (brackets, errors) = tree(text);
         match errors.as_slice() {
@@ -1198,8 +1209,8 @@ mod tests {
             node => panic!("expected ChunkedRoot, got {node:?}"),
         }
         match tree.resolve((), span_of(text, "b")) {
-            IsographResolutionNode::ChunkedRoot(_) => {}
-            node => panic!("expected ChunkedRoot, got {node:?}"),
+            IsographResolutionNode::NonBracketToken(token) => assert_eq!(token.inner.0, Identifier),
+            node => panic!("expected the identifier, got {node:?}"),
         }
     }
 

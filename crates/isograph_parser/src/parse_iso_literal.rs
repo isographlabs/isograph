@@ -3,7 +3,7 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
-use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
+use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::{
@@ -158,7 +158,7 @@ pub struct ParsedIsoLiteral {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnparsedIsoLiteral {
-    /// The literal has no token other than line breaks.
+    /// The grammar received no content other than line breaks.
     Empty,
     /// The tokens that the failed parse did not read, or every token of the
     /// literal when the parse read them all.
@@ -170,7 +170,12 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let (tree, comma_errors) = chunk(brackets.reference());
     let mut ast_errors = Vec::new();
     let mut tokens = Vec::new();
+    let location = tree.location;
     let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
+    if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
+        ast_errors.push(AstError::EmptyLiteral.with_span(location));
+    }
+    record_unmatched_closes(&mut tokens, bracket_errors.as_slice());
     let bracket_errors = bracket_errors.into_iter().map(|error| {
         let location = match error.reference() {
             BracketError::UnmatchedOpen(open) => open.location,
@@ -195,6 +200,35 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     }
 }
 
+fn record_unmatched_closes(
+    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    errors: &[BracketError],
+) {
+    let mut closes = errors
+        .iter()
+        .filter_map(|error| match error {
+            BracketError::UnmatchedClose(close) => close.location.wrap_some(),
+            BracketError::UnmatchedOpen(_) => None,
+        })
+        .peekable();
+    if closes.peek().is_none() {
+        return;
+    }
+    let token =
+        |span: Span| WithGenericLocation::new(IsographSemanticToken::Bracket, span.wrap_some());
+    let mut merged = Vec::with_capacity(tokens.len() + errors.len());
+    tokens.drain(..).for_each(|recorded| {
+        if let Some(location) = recorded.location {
+            while let Some(close) = closes.next_if(|close| close.start < location.start) {
+                merged.push(token(close));
+            }
+        }
+        merged.push(recorded);
+    });
+    merged.extend(closes.map(token));
+    *tokens = merged;
+}
+
 /// `span` is relative to the start of the literal. Returns `None` for an empty
 /// or whitespace-only literal.
 pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographResolutionNode<'_>> {
@@ -215,13 +249,11 @@ pub(crate) fn parse_chunked_iso_literal(
 ) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {
     let location = root.location;
     let Some((head, tail)) = root.item.0.split_first() else {
-        errors.push(AstError::EmptyLiteral.with_span(location));
         return UnparsedIsoLiteral::Empty.wrap_err();
     };
     let mut stream = ChunkStream::new(root.item.0.as_slice(), text, tokens, errors);
     stream.cursor().consume_line_breaks();
     if stream.require_end().is_ok() {
-        errors.push(AstError::EmptyLiteral.with_span(location));
         return UnparsedIsoLiteral::Empty.wrap_err();
     }
     parse_stream(
@@ -788,44 +820,8 @@ mod tests {
     }
 
     #[test]
-    fn the_cut_removes_an_unmatched_bracket_and_the_declaration_parses() {
-        for text in ["entrypoint Query.foo)", "entrypoint Query.foo ("] {
-            let parsed = parsed_with_errors(
-                text,
-                &[
-                    (IsographSemanticToken::Keyword, "entrypoint"),
-                    (
-                        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                        "Query",
-                    ),
-                    (IsographSemanticToken::Period, "."),
-                    (
-                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                        "foo",
-                    ),
-                ],
-            );
-            assert!(
-                parsed
-                    .errors
-                    .iter()
-                    .all(|error| matches!(error.item, ParseError::Bracket(_))),
-                "for literal {text:?}",
-            );
-            assert_eq!(parsed.errors.len(), 1, "for literal {text:?}");
-            let parse = parsed.item.expect("the fixture is not an empty literal");
-            let declaration = as_entrypoint(parse.reference());
-            assert_eq!(
-                declaration.name.location,
-                span_of(text, "foo"),
-                "for literal {text:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_stray_close_is_a_parse_error_and_the_declaration_parses() {
-        let text = "entrypoint Query.foo)";
+    fn an_unclosed_group_after_an_entrypoint_keeps_its_name() {
+        let text = "entrypoint Query.foo (";
         let parsed = parsed_with_errors(
             text,
             &[
@@ -841,15 +837,59 @@ mod tests {
                 ),
             ],
         );
-        assert!(parsed.item.is_ok());
-        assert!(parsed.errors.iter().any(|error| {
-            matches!(
-                error.item.reference(),
-                ParseError::Bracket(BracketError::UnmatchedClose(close))
-                    if close.item.0 == BracketKind::Parenthesis
-                        && close.location == span_of(text, ")")
-            ) && error.location == span_of(text, ")")
-        }));
+        assert!(
+            matches!(parsed.errors.as_slice(), [error] if matches!(error.item, ParseError::Bracket(_)))
+        );
+        let parse = parsed.item.expect("the fixture has an entrypoint");
+        assert_eq!(
+            as_entrypoint(parse.reference()).name.location,
+            span_of(text, "foo")
+        );
+    }
+
+    #[test]
+    fn a_stray_close_is_a_parse_error_and_the_declaration_parses() {
+        let text = "field Query.foo { a ), b }";
+        let parsed = parsed_with_errors(
+            text,
+            &[
+                (IsographSemanticToken::Keyword, "field"),
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Query",
+                ),
+                (IsographSemanticToken::Period, "."),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+                    "foo",
+                ),
+                (IsographSemanticToken::Brace, "{"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "a",
+                ),
+                (IsographSemanticToken::Bracket, ")"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "b",
+                ),
+                (IsographSemanticToken::Brace, "}"),
+            ],
+        );
+        let parse = parsed.item.expect("the fixture has a field");
+        assert_eq!(
+            selections(selection_set_of(as_selectable(parse.reference()))).len(),
+            2
+        );
+        let close = span_of(text, ")");
+        assert_eq!(
+            parsed.errors,
+            ParseError::Bracket(BracketError::UnmatchedClose(
+                crate::CloseBracket(BracketKind::Parenthesis).with_span(close),
+            ))
+            .with_span(close)
+            .wrap_vec(),
+        );
     }
 
     #[test]
