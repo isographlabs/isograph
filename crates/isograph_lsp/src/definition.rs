@@ -416,4 +416,14 @@ mod tests {
             assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
         }
     }
+
+    #[test]
+    fn a_declared_enum_hovers_with_its_keyword() {
+        let contents = "iso(`enum Size { Compact, Full }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/a.ts", position_of(contents, "Size")),
+            "enum **Size**".to_owned().wrap_some()
+        );
+    }
 }

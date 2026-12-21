@@ -68,7 +68,10 @@ fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIt
         EntityBody::Record(record) => items_that_parsed(record.0.reference())
             .map(|member| entity_reference(member.item.type_.item.name))
             .boxed(),
-        EntityBody::Enum(_) => std::iter::empty().boxed(),
+        EntityBody::Enum(variants) => items_that_parsed(variants.0.reference())
+            .filter_map(|variant| variant.item.payload.as_ref())
+            .flat_map(|payload| wrapped_type_references(payload.item.reference()))
+            .boxed(),
     }
 }
 
@@ -392,6 +395,18 @@ mod tests {
     fn a_record_references_its_member_types_in_source_order() {
         assert_eq!(
             references_beside(&[], "iso(`struct Page { next: Cursor, count: Number }`)"),
+            vec![
+                named(entity("Cursor"), "Cursor"),
+                named(entity("Number"), "Number")
+            ]
+        );
+    }
+
+    #[test]
+    fn an_enum_references_the_parsed_payload_types_in_source_order() {
+        let source = "iso(`enum Position { At(Cursor), First, Bad(5), After(Number) }`)";
+        assert_eq!(
+            references_beside(&[], source),
             vec![
                 named(entity("Cursor"), "Cursor"),
                 named(entity("Number"), "Number")

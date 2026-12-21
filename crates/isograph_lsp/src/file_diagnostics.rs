@@ -826,14 +826,21 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_enum_declaration_is_unsupported_at_its_variants() {
+    fn each_later_variant_is_a_duplicate_even_when_the_first_has_trailing_text() {
+        let contents = "iso(`enum Size { Compact Full, Compact, Compact }`)";
+        let db = db_with(&[("src/a.ts", contents)]);
+        let duplicate = ValidationError::DuplicateVariant("Compact".intern().to());
         assert_eq!(
-            errors_in("iso(`enum Size { Compact, Full }`)", &[]),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::Enum),
-                "{ Compact, Full }".to_owned()
-            )
-                .wrap_vec()
+            error_starts(db.reference(), "src/a.ts"),
+            contents
+                .match_indices("Compact")
+                .skip(1)
+                .map(|(start, _)| (duplicate.clone(), start))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            duplicate.to_string(),
+            "This enum declares the variant `Compact` more than once."
         );
     }
 

@@ -821,3 +821,13 @@ fn a_struct_literal_has_an_overload_keyed_by_its_header_that_returns_void() {
         "{iso}"
     );
 }
+
+#[test]
+fn an_enum_literal_has_an_overload_keyed_by_its_header_that_returns_void() {
+    let artifacts = generated(&[(HOME_PAGE, "iso(`enum Size { Compact, Full }`);")]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    assert!(
+        iso.contains("MatchesWhitespaceAndString<'enumSize',T>,):void;"),
+        "{iso}"
+    );
+}
