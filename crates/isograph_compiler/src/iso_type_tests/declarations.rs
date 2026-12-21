@@ -5,7 +5,9 @@ use prelude::Postfix;
 
 use super::{db_with_fixture, fixture_errors, fixture_path};
 use crate::test_profile::CLIENT;
-use crate::{FileSpan, WithFileSpan, iso_literal_validation_errors_in_file};
+use crate::{
+    FileSpan, WithFileSpan, iso_literal_parse_errors_in_file, iso_literal_validation_errors_in_file,
+};
 use crate::{NameProblem, UnknownEntityError, ValidationError, entity_validity};
 use span::Span;
 
@@ -217,5 +219,85 @@ fn a_record_depends_on_the_declarations_of_its_member_types() {
     assert_eq!(
         entity_validity(db.reference(), CLIENT, name("User")).dereference(),
         NameProblem::InvalidDeclaration(name("User")).wrap_err()
+    );
+}
+
+#[test]
+fn a_recursive_variant_may_name_its_own_enum() {
+    let db = db_with_fixture("iso(`enum Expr { Lit(Number), Neg(Expr) }`)");
+    assert_eq!(fixture_errors(db.reference()), vec![]);
+    assert!(entity_validity(db.reference(), CLIENT, name("Expr")).is_ok());
+}
+
+#[test]
+fn a_variant_payload_needs_exactly_one_type() {
+    let db = db_with_fixture("iso(`enum Shape { Pair(Number, String), Empty() }`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        vec![
+            ("String".to_owned(), ValidationError::WrappedTypeCount),
+            ("()".to_owned(), ValidationError::WrappedTypeCount)
+        ]
+    );
+}
+
+#[test]
+fn a_failed_payload_leaves_other_variants_available_for_validation() {
+    let db = db_with_fixture("iso(`enum Shape { Pair(5), Other(Missing) }`)");
+    assert_eq!(
+        iso_literal_parse_errors_in_file(db.reference(), CLIENT, fixture_path())
+            .as_ref()
+            .expect("the fixture supplies a source file")
+            .len(),
+        1
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        ("Missing".to_owned(), unknown("Missing")).wrap_vec()
+    );
+}
+
+#[test]
+fn a_malformed_variant_or_payload_invalidates_the_enum() {
+    let validity = [
+        "iso(`enum Size { 5 }`)",
+        "iso(`enum Size { Compact Full }`)",
+        "iso(`enum Size { Pair(5) }`)",
+    ]
+    .map(|source| {
+        let db = db_with_fixture(source);
+        entity_validity(db.reference(), CLIENT, name("Size")).dereference()
+    });
+    assert_eq!(
+        validity,
+        [NameProblem::InvalidDeclaration(name("Size")).wrap_err(); 3]
+    );
+}
+
+#[test]
+fn an_enum_depends_on_the_declarations_of_its_payload_types() {
+    let db = db_with_fixture("iso(`struct Age(Missing)`) iso(`enum Filter { Older(Age) }`)");
+    assert_eq!(
+        entity_validity(db.reference(), CLIENT, name("Filter")),
+        NameProblem::InvalidDeclaration(name("Filter"))
+            .wrap_err()
+            .reference()
+    );
+}
+
+#[test]
+fn a_bare_option_in_a_variant_needs_a_type_argument() {
+    let db = db_with_fixture("iso(`enum Shape { Some(Option) }`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        (
+            "Option".to_owned(),
+            ValidationError::TypeArgumentCount(TypeArgumentCountError {
+                entity: name("Option"),
+                declared: 1,
+                passed: 0,
+            })
+        )
+            .wrap_vec()
     );
 }

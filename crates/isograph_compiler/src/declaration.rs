@@ -10,8 +10,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::entity_literal;
 use crate::{
-    ClientId, CompilationProfile, IsoSyntax, IsographDb, UnknownEntityError, ValidationError,
-    named_type_head,
+    ClientId, CompilationProfile, IsographDb, UnknownEntityError, ValidationError, named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
@@ -144,11 +143,29 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
                 visit(check_type(member.item.type_.reference()));
             });
         }
-        EntityBody::Enum(_) => visit(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::Enum)
-                .with_span(body.location)
-                .wrap_err(),
-        ),
+        EntityBody::Enum(variants) => {
+            let mut names = BTreeSet::new();
+            items_that_parsed(variants.0.reference()).for_each(|variant| {
+                let name = variant.item.name;
+                if let Err(DuplicateKey(duplicate)) =
+                    insert_into_set_if_unique(&mut names, name.item.0)
+                {
+                    visit(
+                        ValidationError::DuplicateVariant(duplicate)
+                            .with_span(name.location)
+                            .wrap_err(),
+                    );
+                }
+                if let Some(payload) = variant.item.payload.as_ref() {
+                    check_wrapper(
+                        payload.item.reference(),
+                        payload.location,
+                        check_type.reference(),
+                        &mut visit,
+                    );
+                }
+            });
+        }
     }
 }
 

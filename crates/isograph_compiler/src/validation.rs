@@ -36,6 +36,8 @@ pub enum ValidationError {
     WrappedTypeCount,
     #[error("This record declares the key `{0}` more than once.")]
     DuplicateRecordKey(ValueKeyName),
+    #[error("This enum declares the variant `{0}` more than once.")]
+    DuplicateVariant(iso_types::VariantName),
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -69,8 +71,6 @@ pub enum ValidationError {
 pub enum IsoSyntax {
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
-    #[strum(to_string = "an enum declaration")]
-    Enum,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
