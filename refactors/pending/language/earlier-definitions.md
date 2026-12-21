@@ -1,6 +1,6 @@
 # Earlier definitions in diagnostics
 
-Upstream keeps the first declaration on a conflict and reports a nonfatal error at the later declaration (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). The editor links that error to the earlier declaration when it has a location. The LSP file memo asks the existing name lookup for that location only for a duplicate. Keeping the lookup in the LSP layer lets CLI text diagnostics stay unchanged. The adapter maps the definition to an editor URI and range through the existing go-to-definition conversion. Failure to locate the earlier declaration leaves the diagnostic visible. Markdown has only parse errors and never needs a related location.
+Upstream keeps the first declaration on a conflict and reports a nonfatal error at the later declaration (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). The editor links that error to the earlier declaration when the declaration has a location and the client advertises `textDocument.publishDiagnostics.relatedInformation`. The CLI uses the capability in `lsp-types` 0.97.0, `src/lib.rs:1270-1273`, when translating each diagnostic to the client protocol. A client that omits or declines the capability gets the primary error alone. The memo retains each file diagnostic independently of the protocol conversion. The LSP file memo asks the existing name lookup for that location only for a duplicate. Keeping the lookup in the LSP layer lets CLI text diagnostics stay unchanged. The adapter maps the definition to an editor URI and range through the existing go-to-definition conversion. Failure to locate the earlier declaration leaves the diagnostic visible. Markdown has only parse errors and never needs a related location.
 
 ## `crates/isograph_lsp/src/file_diagnostics.rs`
 
@@ -52,9 +52,9 @@ const DIAGNOSTIC_SOURCE: &str = "isograph";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileDiagnostic {
-    pub range: lsp_types::Range,
-    pub message: String,
-    pub related_definition: Option<DefinitionLocation>,
+    range: lsp_types::Range,
+    message: String,
+    related_definition: Option<DefinitionLocation>,
 }
 
 impl FileDiagnostic {
@@ -349,6 +349,53 @@ Before
 
 ```rust
 // from crates/isograph_cli/src/diagnostics.rs
+fn publish_to_client<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    session: &mut LiveSession,
+) -> Option<IsographEffect> {
+    session
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
+    let previous = std::mem::take(&mut session.published_diagnostics);
+    let mut current = client_diagnostics(db, client);
+```
+
+After
+
+```rust
+// from crates/isograph_cli/src/diagnostics.rs
+fn publish_to_client<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    session: &mut LiveSession,
+) -> Option<IsographEffect> {
+    let capabilities = session
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
+    let previous = std::mem::take(&mut session.published_diagnostics);
+    let mut current = client_diagnostics(db, client, capabilities);
+```
+
+Before
+
+```rust
+// from crates/isograph_cli/src/diagnostics.rs
+fn client_diagnostics<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+    let markdown_paths = db
+        .all_editor_buffer_paths_of_client(client)
+        .into_iter()
+        .filter(|path| {
+            document_language(db, client, path.dereference()).dereference()
+                == DocumentLanguage::Markdown
+        });
     db.editor_buffer_paths_of_client(client)
         .into_iter()
         .chain(markdown_paths)
@@ -361,29 +408,8 @@ Before
         })
         .collect()
 }
-```
 
-After
-
-```rust
-// from crates/isograph_cli/src/diagnostics.rs
-    db.editor_buffer_paths_of_client(client)
-        .into_iter()
-        .chain(markdown_paths)
-        .filter_map(|path| {
-            let diagnostics = document_diagnostics(db, client, path)?;
-            (!diagnostics.is_empty())
-                .to_option()
-                .map(|()| (path, diagnostics))
-        })
-        .collect()
-}
-```
-
-Before
-
-```rust
-// from crates/isograph_cli/src/diagnostics.rs
+fn document_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
@@ -395,40 +421,87 @@ Before
         DocumentLanguage::HostLanguage => isograph_lsp::lsp_diagnostics_for_file(db, client, path),
     }
 }
-
-/// Returns each path whose `current` list differs from `published`, and an
 ```
 
 After
 
 ```rust
 // from crates/isograph_cli/src/diagnostics.rs
+fn client_diagnostics<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    capabilities: &lsp_types::PublishDiagnosticsClientCapabilities,
+) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
+    let markdown_paths = db
+        .all_editor_buffer_paths_of_client(client)
+        .into_iter()
+        .filter(|path| {
+            document_language(db, client, path.dereference()).dereference()
+                == DocumentLanguage::Markdown
+        });
+    let location = |definition| {
+        if !matches!(capabilities.related_information, Some(true)) {
+            return None;
+        }
+        crate::adapter::definition_lsp_location(db, client, definition)
+            .inspect_err(|error| tracing::warn!(?error, "related definition"))
+            .ok()
+    };
+    db.editor_buffer_paths_of_client(client)
+        .into_iter()
+        .chain(markdown_paths)
+        .filter_map(|path| {
+            let errors = document_diagnostics(db, client, path).as_ref()?;
+            if errors.is_empty() {
+                return None;
+            }
+            let diagnostics = errors
+                .iter()
+                .cloned()
+                .map(|error| error.into_lsp(location))
+                .collect::<Vec<_>>();
+            (path, diagnostics).wrap_some()
+        })
+        .collect()
+}
+
+fn document_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
-    let errors = match document_language(db, client, path) {
+) -> &Option<Vec<isograph_lsp::FileDiagnostic>> {
+    match document_language(db, client, path) {
         DocumentLanguage::Markdown => {
             isograph_lsp::lsp_diagnostics_for_markdown_file(db, client, path)
         }
         DocumentLanguage::HostLanguage => isograph_lsp::lsp_diagnostics_for_file(db, client, path),
-    };
-    errors
-        .as_ref()?
-        .iter()
-        .cloned()
-        .map(|error| {
-            error.into_lsp(|definition| {
-                crate::adapter::definition_lsp_location(db, client, definition)
-                    .inspect_err(|error| tracing::warn!(?error, "related definition"))
-                    .ok()
-            })
-        })
-        .collect::<Vec<_>>()
-        .wrap_some()
+    }
 }
+```
 
-/// Returns each path whose `current` list differs from `published`, and an
+## `crates/isograph_cli/src/compile.rs`
+
+The CLI test compares the range and message of the converted diagnostic. The file diagnostic keeps its fields private.
+
+Before
+
+```rust
+// from crates/isograph_cli/src/compile.rs
+            diagnostics
+                .into_iter()
+                .map(|diagnostic| (diagnostic.range, diagnostic.message))
+                .collect::<Vec<_>>()
+```
+
+After
+
+```rust
+// from crates/isograph_cli/src/compile.rs
+            diagnostics
+                .into_iter()
+                .map(|error| error.into_lsp(|_| None))
+                .map(|diagnostic| (diagnostic.range, diagnostic.message))
+                .collect::<Vec<_>>()
 ```
 
 ## `crates/isograph_cli/src/state.rs`
