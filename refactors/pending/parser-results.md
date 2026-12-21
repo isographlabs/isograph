@@ -716,10 +716,6 @@ pub(crate) fn parse_chunked_iso_literal(
         errors.push(AstError::EmptyLiteral.with_span(location));
         return UnparsedIsoLiteral::Empty.wrap_err();
     };
-    let failed_extra = NonEmpty {
-        head: head.clone(),
-        tail: tail.to_vec(),
-    };
     let mut stream = ChunkStream::new(root.item.0.as_slice(), text, tokens, errors);
     stream.cursor().consume_line_breaks();
     if stream.require_end().is_ok() {
@@ -730,7 +726,10 @@ pub(crate) fn parse_chunked_iso_literal(
         &mut stream,
         Expectation::EndOfDeclaration,
         parse_iso_literal_item,
-        || failed_extra,
+        || NonEmpty {
+            head: head.clone(),
+            tail: tail.to_vec(),
+        },
     )
     .item
     .map(|parse| parse.with_span(location))
