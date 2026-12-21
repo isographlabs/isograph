@@ -21,7 +21,7 @@ Before, the caller builds one tuple member for each bare entity and uses an impo
 type_: imports.bare_entity_type(db, client, definition.type_?)?,
 ```
 
-After, the caller passes the tuple's own identifier to the alias callback. The rest of the tuple conversion, including the field-specific label error, follows [the parameter plan](iso-parameter-readers.md#the-tuple-and-its-imports). The temporary vector holds the resolved parameters for the existing slice API.
+After, the caller passes the tuple's own identifier to the alias callback. The rest of the tuple conversion, including the field-specific label error, follows [the parameter plan](iso-parameter-readers.md#the-tuple-and-its-imports). The iterator pairs each label with the borrowed parameter type. Only the resulting tuple owns a list.
 
 ```rust
 // from crates/typescript_artifacts/src/parameters_type.rs
