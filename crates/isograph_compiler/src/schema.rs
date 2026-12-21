@@ -2,19 +2,25 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, ValueKeyName,
+    RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
-use indexmap::IndexSet;
-use iso_types::{BUILT_INS, EntityHead, EntityType, IsoType, Shape, built_in};
+use indexmap::{IndexSet, set::Slice};
+use iso_types::{
+    BUILT_INS, EntityHead, EntityType, IsoType, Payload, Shape, TypeParameterName, built_in,
+};
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
-    ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, items_that_parsed,
+    ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation,
+    VariantDeclaration, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::declaration::{annotation_is_unparsed, resolve_type_with, resolved_type_parameters};
+use crate::declaration::{
+    annotation_is_unparsed, parse_error_in, resolve_type_with, resolve_wrapper,
+    resolved_type_parameters,
+};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
@@ -151,23 +157,58 @@ pub struct EntityMember {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MemberName {
     Key(ValueKeyName),
+    Variant(VariantName),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MemberType {
+    Key((ValueKeyName, IsoType)),
+    Variant((VariantName, Option<IsoType>)),
 }
 
 pub fn member_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     member: EntityMember,
-) -> impl Iterator<Item = DefinitionLocation> {
-    let MemberName::Key(key) = member.member;
-    source_entity_definitions(db, client, member.entity).flat_map(move |literal| {
-        record_keys(literal.item, key).map(move |entry| {
-            DefinitionLocation::of_name(
-                literal.path,
-                literal.extraction.iso_literal_start_index,
-                entry.key.location,
-            )
-        })
-    })
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    let provided = built_in(member.entity)
+        .and_then(|entry| provided_member(entry.entity.shape.reference(), member.member))
+        .map(|_| None);
+    provided.into_iter().chain(
+        std::iter::once_with(move || source_entity_definitions(db, client, member.entity))
+            .flatten()
+            .flat_map(move |literal| {
+                let locations: Box<dyn Iterator<Item = Span> + '_> = match member.member {
+                    MemberName::Key(key) => record_keys(literal.item, key)
+                        .map(|entry| entry.key.location)
+                        .boxed(),
+                    MemberName::Variant(name) => variants(literal.item, name)
+                        .map(|entry| entry.name.location)
+                        .boxed(),
+                };
+                locations.map(move |location| {
+                    DefinitionLocation::of_name(
+                        literal.path,
+                        literal.extraction.iso_literal_start_index,
+                        location,
+                    )
+                    .wrap_some()
+                })
+            }),
+    )
+}
+
+fn provided_member(shape: &Shape, member: MemberName) -> Option<MemberType> {
+    match (shape, member) {
+        (Shape::Struct(Payload::Record(keys)), MemberName::Key(key)) => {
+            MemberType::Key((key, keys.get(key.reference())?.clone()))
+        }
+        (Shape::Enum(variants), MemberName::Variant(name)) => {
+            MemberType::Variant((name, variants.get(name.reference())?.clone()))
+        }
+        _ => return None,
+    }
+    .wrap_some()
 }
 
 fn record_keys(
@@ -187,33 +228,78 @@ fn record_keys(
         .map(|entry| entry.item.reference())
 }
 
+fn variants(
+    declaration: &EntityDeclaration,
+    name: VariantName,
+) -> impl Iterator<Item = &VariantDeclaration> {
+    declaration
+        .body
+        .iter()
+        .flatten()
+        .filter_map(|body| match body.item.reference() {
+            EntityBody::Enum(variants) => variants.wrap_some(),
+            EntityBody::Record(_) | EntityBody::Wrapper(_) => None,
+        })
+        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .filter(move |variant| variant.item.name.item.0 == name)
+        .map(|variant| variant.item.reference())
+}
+
 #[memo]
 pub fn member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     member: EntityMember,
-) -> Option<(EntityType, IsoType)> {
-    let literal = entity_literal(db, client, member.entity).ok()??;
-    let MemberName::Key(key) = member.member;
-    let entry = record_keys(literal.item, key).next()?;
+) -> Option<(EntityType, MemberType)> {
+    let parent = |parameters: &Slice<TypeParameterName>| {
+        EntityHead::resolve(member.entity, || parameters.wrap_some())?
+            .apply(parameters.iter().copied().map(IsoType::Parameter).collect())
+            .ok()
+    };
+    let Some(literal) = entity_literal(db, client, member.entity).ok()? else {
+        let entry = built_in(member.entity)?;
+        return (
+            parent(entry.entity.type_parameters.as_ref())?,
+            provided_member(entry.entity.shape.reference(), member.member)?,
+        )
+            .wrap_some();
+    };
     let errors = literal.parsed.errors.as_slice();
-    if annotation_is_unparsed(entry.type_.reference(), errors).is_some() {
-        return None;
-    }
     let parameters = resolved_type_parameters(db, client, literal.item, errors).ok()?;
-    let ty = resolve_type_with(
-        db,
-        client,
-        parameters.as_slice(),
-        entry.type_.reference(),
-        &mut |_| ().wrap_ok(),
-        &mut |_| {},
-    )
-    .ok()?;
-    let parent = EntityHead::resolve(member.entity, || parameters.as_slice().wrap_some())?
-        .apply(parameters.into_iter().map(IsoType::Parameter).collect())
-        .ok()?;
-    (parent, ty).wrap_some()
+    let resolve = |annotation: &WithSpan<TypeAnnotation>| {
+        if annotation_is_unparsed(annotation, errors).is_some() {
+            return None;
+        }
+        resolve_type_with(
+            db,
+            client,
+            parameters.as_slice(),
+            annotation,
+            &mut |_| ().wrap_ok(),
+            &mut |_| {},
+        )
+        .ok()
+    };
+    let ty = match member.member {
+        MemberName::Key(key) => {
+            let entry = record_keys(literal.item, key).next()?;
+            MemberType::Key((key, resolve(entry.type_.reference())?))
+        }
+        MemberName::Variant(name) => {
+            let variant = variants(literal.item, name).next()?;
+            let payload = match variant.payload.as_ref() {
+                Some(wrapped) => {
+                    if parse_error_in(wrapped.location, errors).is_some() {
+                        return None;
+                    }
+                    resolve_wrapper(wrapped.item.reference(), resolve.reference())?.wrap_some()
+                }
+                None => None,
+            };
+            MemberType::Variant((name, payload))
+        }
+    };
+    (parent(parameters.as_slice())?, ty).wrap_some()
 }
 
 pub fn selectable_definitions<TProfile: CompilationProfile>(

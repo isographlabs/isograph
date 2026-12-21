@@ -204,7 +204,7 @@ fn resolve_body(
     .wrap_some()
 }
 
-fn resolve_wrapper(
+pub(crate) fn resolve_wrapper(
     wrapped: &WrappedType,
     resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
 ) -> Option<IsoType> {
@@ -401,7 +401,7 @@ pub(crate) fn annotation_is_unparsed(
     parse_error_in(annotation.location, parse_errors)
 }
 
-pub(crate) fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
+pub fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
     let range = span.start..span.end;
     parse_errors
         .iter()

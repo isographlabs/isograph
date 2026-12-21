@@ -7,7 +7,7 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, ValueKeyNameWrapperParent, WrappedTypeParent,
+    TypeAnnotationPath, ValueKeyNameWrapperParent, VariantNameWrapperParent, WrappedTypeParent,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -85,6 +85,19 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
                     .copied()
                     .map(EntityOrSelectable::Entity),
             )
+            .wrap_some()
+        }
+        IsographResolutionNode::VariantNameWrapper(path) => {
+            let entity = match path.parent.reference() {
+                VariantNameWrapperParent::Declaration(variant) => {
+                    variant.parent.parent.parent.inner.name.item.0
+                }
+                VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
+            };
+            NavigationTarget::Member(EntityMember {
+                entity,
+                member: MemberName::Variant(path.inner.0),
+            })
             .wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(path) => {
@@ -176,8 +189,7 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::RecordKeyDeclaration(_)
         | IsographResolutionNode::VariantList(_)
         | IsographResolutionNode::VariantDeclarationSlot(_)
-        | IsographResolutionNode::VariantDeclaration(_)
-        | IsographResolutionNode::VariantNameWrapper(_) => None,
+        | IsographResolutionNode::VariantDeclaration(_) => None,
     }
 }
 

@@ -297,7 +297,15 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
             }
         }
         NonConstantValue::Variant(variant) => {
+            let member = variant.variant.iter().map(|name| {
+                ReferenceTarget::Member(EntityMember {
+                    entity: variant.entity.item.name.item.0,
+                    member: MemberName::Variant(name.item.0),
+                })
+                .with_span(name.location)
+            });
             std::iter::once(entity_reference(variant.entity.item.name))
+                .chain(member)
                 .chain(
                     variant
                         .payload

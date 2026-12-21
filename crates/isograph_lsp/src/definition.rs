@@ -20,7 +20,9 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     };
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(NavigationTarget::Schema(Ok(item))) => item.definitions(db, client),
-        Some(NavigationTarget::Member(member)) => member_definitions(db, client, member).collect(),
+        Some(NavigationTarget::Member(member)) => {
+            member_definitions(db, client, member).flatten().collect()
+        }
         Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
             .map(|literal| parameter.definition(path, literal.iso_literal_start_index))

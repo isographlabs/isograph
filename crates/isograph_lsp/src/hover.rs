@@ -2,9 +2,10 @@ use std::fmt::Display;
 
 use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, ValueKeyName,
+    VariantName,
 };
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberName,
+    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberType,
     Selectable, field_target, member_type,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
@@ -52,9 +53,14 @@ fn hover_markdown<TProfile: CompilationProfile>(
             .ok()
             .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
         Some(NavigationTarget::Member(member)) => {
-            let MemberName::Key(key) = member.member;
             let (parent, ty) = member_type(db, client, member).as_ref()?;
-            key_hover_markdown(key, parent, ty).wrap_some()
+            match ty {
+                MemberType::Key((key, ty)) => key_hover_markdown(key.dereference(), parent, ty),
+                MemberType::Variant((name, payload)) => {
+                    variant_hover_markdown(name.dereference(), parent, payload.as_ref())
+                }
+            }
+            .wrap_some()
         }
         Some(NavigationTarget::TypeParameter(_)) => None,
         None => node.to_string().wrap_some(),
@@ -63,6 +69,17 @@ fn hover_markdown<TProfile: CompilationProfile>(
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
     format!("key **{key}** of `{parent}`, of type `{ty}`")
+}
+
+fn variant_hover_markdown(
+    name: VariantName,
+    parent: impl Display,
+    payload: Option<impl Display>,
+) -> String {
+    match payload {
+        Some(ty) => format!("variant **{name}** of `{parent}`, with a payload of type `{ty}`"),
+        None => format!("variant **{name}** of `{parent}`"),
+    }
 }
 
 fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(

@@ -48,7 +48,7 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
                     db,
                     client,
                     ReferenceTarget::Member(member),
-                    declaration.wrap_some(),
+                    declaration,
                 )),
                 None => ReferencesUnderCursor::NoTarget,
             }
