@@ -1,3 +1,4 @@
+use crate::type_parameter_for_path::parameters;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -5,11 +6,11 @@ use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, NumberLiteralText, RelativePathToSourceFile,
     SelectableName, SelectionName, StringLiteralValue, ValueKeyName, VariableName, VariantName,
 };
-use iso_types::{EntityType, IsoType};
+use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     Boolean, IsoLiteralItem, ParseError, SelectableDeclaration, Selection, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
-    items_that_parsed,
+    TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -75,6 +76,61 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     Diagnostic::new(UnknownSelectableError(field).to_string(), None)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldTypeParameters {
+    pub parent: Vec<TypeParameterName>,
+    pub own: Vec<TypeParameterName>,
+}
+
+type ParameterList = Result<WithSpan<Box<TypeParameterList>>, ()>;
+
+pub(crate) fn parameters_parsed(
+    list: Option<&ParameterList>,
+    errors: &[WithSpan<ParseError>],
+) -> Option<()> {
+    let Some(list) = list else {
+        return ().wrap_some();
+    };
+    let list = list.as_ref().ok()?;
+    parse_error_in(list.location, errors).is_none().to_option()
+}
+
+#[memo]
+pub fn field_header<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> DiagnosticResult<String> {
+    let literal =
+        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
+    isograph_parser::canonical_header(literal.item).wrap_ok()
+}
+
+#[memo]
+pub fn field_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> DiagnosticResult<FieldTypeParameters> {
+    let literal =
+        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
+    let names = |list: Option<&ParameterList>| {
+        parameters_parsed(list, literal.parsed.errors.as_slice())
+            .map(|()| parameters(list).map(|p| p.item.0).collect())
+            .ok_or_else(|| {
+                Diagnostic::new(
+                    format!("A type parameter list of `{key}` did not parse."),
+                    None,
+                )
+            })
+    };
+    FieldTypeParameters {
+        parent: names(literal.item.parent_type_parameters.as_ref())?,
+        own: names(literal.item.type_parameters.as_ref())?,
+    }
+    .wrap_ok()
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
