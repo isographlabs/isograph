@@ -1,6 +1,6 @@
 # Record declarations
 
-Upstream keeps the first declaration of each name and reports every later one at its own location (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). The record check follows that rule for keys within a record. A failed slot leaves the remaining references navigable. A duplicate key or an invalid member type invalidates the record. An empty record has no member errors. The host reserves the first key named `kind` for the TypeScript discriminant. The iso language allows that key.
+Upstream keeps the first declaration of each name and reports every later one at its own location (`../isograph/crates/isograph_schema/src/memoized/client_declaration_access.rs:158-176`). The record check follows that rule for keys within a record. A failed slot leaves the remaining references navigable. A duplicate key or an invalid member type invalidates the record. An empty record has no member errors. Both iso and TypeScript accept a record key named `kind`.
 
 ## `crates/isograph_compiler/src/declaration.rs`
 
@@ -203,19 +203,7 @@ use prelude::Postfix;
 use regex::Regex;
 ```
 
-After
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
-};
-use isograph_parser::{
-    EntityBody, EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral,
-    SelectableDeclaration, SelectableNameWrapper, items_that_parsed,
-};
-use prelude::Postfix;
-use regex::Regex;
-```
+The TypeScript host keeps the existing parser imports. A record needs no check for reserved keys.
 
 Before
 
@@ -228,20 +216,7 @@ pub enum TypeScriptHostError {
     #[error(
 ```
 
-After
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-pub enum TypeScriptHostError {
-    #[error(
-        "A record key is not named `kind`, because the TypeScript object of a record holds its `kind`."
-    )]
-    KindKey,
-    #[error("You must call the iso function with parentheses. \"iso`...`\" is not supported")]
-    MissingParentheses,
-    #[error(
-```
+The existing host errors apply unchanged. The compiler reports a duplicate `kind` at each later occurrence.
 
 Before
 
@@ -297,71 +272,7 @@ Before
 fn reserved_argument_name_errors(
 ```
 
-After
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs
-                .wrap_some(),
-                Some(_) => None,
-            };
-        let mut errors = Vec::new();
-        errors.extend(missing_parentheses);
-        match parsed.item.as_ref().map(item_of) {
-            Ok(IsoLiteralItem::Selectable(selectable)) => {
-                errors.extend(unless_exported(
-                    TypeScriptHostError::MissingExport {
-                        suggested_name: selectable.name.item,
-                    },
-                    selectable.name.location,
-                ));
-                if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
-                    errors.push(WithFileSpan::new(
-                        TypeScriptHostError::MissingAssociatedFunction,
-                        span,
-                    ));
-                }
-                errors.extend(reserved_argument_name_errors(
-                    extraction.iso_literal_start_index,
-                    selectable,
-                ));
-            }
-            Ok(IsoLiteralItem::Entity(entity)) => match entity.body.as_ref() {
-                None => errors.extend(unless_exported(
-                    TypeScriptHostError::MissingEntityExport {
-                        suggested_name: entity.name.item,
-                    },
-                    entity.name.location,
-                )),
-                Some(Ok(body)) => {
-                    if let EntityBody::Record(record) = body.item.reference() {
-                        errors.extend(kind_key_error(extraction.iso_literal_start_index, record));
-                    }
-                }
-                Some(Err(_)) => {}
-            },
-            Ok(IsoLiteralItem::Entrypoint(_)) | Err(_) => {}
-        }
-        errors
-    }
-}
-
-fn kind_key_error(
-    start: IsoLiteralStartIndex,
-    record: &isograph_parser::RecordDeclaration,
-) -> Option<WithFileSpan<TypeScriptHostError>> {
-    items_that_parsed(record.0.reference())
-        .map(|member| member.item.key)
-        .find(|key| key.item.0.lookup() == "kind")
-        .map(|key| {
-            WithFileSpan::new(
-                TypeScriptHostError::KindKey,
-                LiteralSpan(key.location).in_file(start),
-            )
-        })
-}
-
-fn reserved_argument_name_errors(
-```
+The host checks an opaque entity's export. A record declaration requires the same host checks as any other struct.
 
 Before
 
@@ -375,31 +286,7 @@ Before
     #[test]
 ```
 
-After
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs
-        intern_file(&mut db, intern_path("src/other.ts"), "export const x = 1;");
-        let third = parsed_iso_literal(&db, text).clone();
-        assert_eq!(first, third);
-    }
-
-    #[test]
-    fn only_the_first_kind_key_conflicts_with_the_typescript_discriminant() {
-        let (_, _, extraction, parsed) =
-            one_literal("iso(`struct User { kind: String, kind: Number }`)");
-        assert_eq!(
-            TypeScriptHostLanguage::literal_errors(extraction.reference(), parsed.reference()),
-            WithFileSpan::new(
-                TypeScriptHostError::KindKey,
-                name_span(extraction.reference(), "kind")
-            )
-            .wrap_vec()
-        );
-    }
-
-    #[test]
-```
+The compiler's duplicate-key assertions below cover a repeated `kind`. The [TypeScript value rules](typescript-value-shapes.md) allow a single `kind` of any declared type.
 
 ## `crates/isograph_lsp/src/file_diagnostics.rs`
 

@@ -102,7 +102,7 @@ fn resolve_type<TProfile: CompilationProfile>(
 
 ## Host validity
 
-Upstream projects entity data by name in `isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:50-58`. In i2 the host validates one literal with `HostLanguage::literal_errors` in `crates/isograph_compiler/src/iso_literals.rs:73-85`. A request for an alias checks only the first literal of the named declaration and the first definitions of the names it uses. A host error on a later duplicate or on another declaration in the file does not suppress the alias. For example, a missing export of `entity Clock` prevents an alias for both `Clock` and `struct Watch(Clock)`. The iso shapes of both remain available. The compiler checks a record key named `kind` in the TypeScript host alone.
+Upstream projects entity data by name in `isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:50-58`. In i2 the host validates one literal with `HostLanguage::literal_errors` in `crates/isograph_compiler/src/iso_literals.rs:73-85`. A request for an alias checks only the first literal of the named declaration and the first definitions of the names it uses. A host error on a later duplicate or on another declaration in the file does not suppress the alias. For example, a missing export of `entity Clock` prevents an alias for both `Clock` and `struct Watch(Clock)`. The iso shapes of both remain available. A record's declared keys, including `kind`, all follow the same rule.
 
 Before, the borrowed source view exposes parts of the extraction and parse. The dependency walk gets the local shape directly.
 

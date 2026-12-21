@@ -77,8 +77,8 @@ struct Cursor(String)
 entity Cursor                                 // error: Cursor is declared twice
 struct User { name: String, name: Number }    // error: name is declared twice
 enum Size { Compact, Compact }                // error: Compact is declared twice
-struct User { kind: String }                  // TypeScript host error: a record key is not named kind (the TypeScript object holds the kind)
-struct User { kind: String, kind: Number }    // error: kind is declared twice, and the TypeScript host error on the first kind (one error of each)
+struct User { kind: String }                  // kind is an ordinary record key
+struct User { kind: String, kind: Number }    // error on the second kind: kind is declared twice
 struct User { name: String, name: Number, name: Boolean }   // error at index 1 and at index 2: each later name is declared again
 enum Size { Compact, Compact, Compact }       // error at index 1 and at index 2: each later Compact is declared again
 ```
@@ -499,7 +499,7 @@ field<A> Option<A>.F {
 
 ## TypeScript
 
-Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload whose entity has a primitive TypeScript form in `BUILT_INS` (`String`, `Number` or `Boolean`) is that primitive with the brand. Every other wrapper is `{ kind, value }` with the brand, and a record is its `kind` and then its keys by name, with the brand. An enum that is not generic has no brand and is a union of plain objects, one per variant by name. No generated type or value follows the order of the declaration. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
+Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`, its name then each type argument as the parameter and the result of a function type, intersected with its type. A type argument in both positions makes the brand invariant in it. `nominal` is a type-only `unique symbol` that the runtime package exports. A wrapper of a payload whose entity has a primitive TypeScript form in `BUILT_INS` (`String`, `Number` or `Boolean`) is that primitive with the brand. Every other wrapper has a `value` property and the brand. A record has its declared keys in name order and the brand. A variant has a qualified `kind` and a `value`, which is `null` for a unit variant. An enum that is not generic has no brand and is a union of plain objects, one per variant by name. No generated type or value follows the order of the declaration. No object literal has the brand, so TypeScript that a user writes builds a value of a struct or a generic enum with the runtime's `brand<T>(value)`, which takes the value without its brand. `as` stays possible. A value written in an iso literal converts to plain data with the JavaScript shape of its type, because the brand exists only in the type.
 
 ```text
 String                          -> string
@@ -515,18 +515,19 @@ struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: 
 struct Score(Number)            -> type Score = number & { readonly [nominal]: readonly ['Score'] }
 struct Flag(Boolean)            -> type Flag = boolean & { readonly [nominal]: readonly ['Flag'] }
 struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: readonly ['Id', (value: T) => T] }
-struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: readonly ['Box', (value: T) => T] }
+struct Box<T>(T)                -> type Box<T> = { readonly value: T } & { readonly [nominal]: readonly ['Box', (value: T) => T] }
 struct Range { from: Number, to: Number }
-                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] }
-struct Empty {}                 -> type Empty = { readonly kind: 'Empty' } & { readonly [nominal]: readonly ['Empty'] }
-enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
+                                -> type Range = { readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] }
+struct Empty {}                 -> type Empty = {} & { readonly [nominal]: readonly ['Empty'] }
+struct Label { kind: String }   -> type Label = { readonly kind: string } & { readonly [nominal]: readonly ['Label'] }
+enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact'; readonly value: null } | { readonly kind: 'Size.Full'; readonly value: null }
 enum Filter { All, Between(Range) }
-                                -> type Filter = { readonly kind: 'Filter.All' } | { readonly kind: 'Filter.Between'; readonly value: Range }
+                                -> type Filter = { readonly kind: 'Filter.All'; readonly value: null } | { readonly kind: 'Filter.Between'; readonly value: Range }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.None'; readonly value: null } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
 enum Result<T, E> { Ok(T), Err(E) }
                                 -> type Result<T, E> = ({ readonly kind: 'Result.Err'; readonly value: E } | { readonly kind: 'Result.Ok'; readonly value: T }) & { readonly [nominal]: readonly ['Result', (value: T) => T, (value: E) => E] }
-enum Tagged<T> { Only }         -> type Tagged<T> = { readonly kind: 'Tagged.Only' } & { readonly [nominal]: readonly ['Tagged', (value: T) => T] }
+enum Tagged<T> { Only }         -> type Tagged<T> = { readonly kind: 'Tagged.Only'; readonly value: null } & { readonly [nominal]: readonly ['Tagged', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum Void {}                    -> type Void = { readonly kind: 'Void'; readonly value: never }
 enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: readonly ['NoValue', (value: T) => T] }
@@ -548,18 +549,20 @@ Never and string                -> a Never is not assignable to a string
 Cursor("abc")                   -> 'abc'
 Score(1)                        -> 1
 Flag(true)                      -> true
-Size.Compact                    -> { kind: 'Size.Compact' }
+Size.Compact                    -> { kind: 'Size.Compact', value: null }
 Filter.Between(Range { from: 1, to: 16 })
-                                -> { kind: 'Filter.Between', value: { kind: 'Range', from: 1, to: 16 } }
-User { name: "x" }              -> { kind: 'User', name: 'x' }
-Range { to: 16, from: 1 }       -> { kind: 'Range', from: 1, to: 16 }: kind first, then the keys by name
-Range { from: n, to: 2 }        -> { kind: 'Range', from: n, to: 2 }: the variable n in place
-Box<Number>(1)                  -> { kind: 'Box', value: 1 }
+                                -> { kind: 'Filter.Between', value: { from: 1, to: 16 } }
+User { name: "x" }              -> { name: 'x' }
+Empty {}                        -> {}
+Label { kind: "short" }         -> { kind: 'short' }
+Range { to: 16, from: 1 }       -> { from: 1, to: 16 }
+Range { from: n, to: 2 }        -> { from: n, to: 2 }
+Box<Number>(1)                  -> { value: 1 }
 Option<Number>.Some(5)          -> { kind: 'Option.Some', value: 5 }
 Option.None, expected Option<Number>
-                                -> { kind: 'Option.None' }
+                                -> { kind: 'Option.None', value: null }
 Option.Some(Option.None), expected Option<Option<Number>>
-                                -> { kind: 'Option.Some', value: { kind: 'Option.None' } }
+                                -> { kind: 'Option.Some', value: { kind: 'Option.None', value: null } }
 Id("u1"), expected Id<User>     -> 'u1'
 Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
 [1, 2]             -> [1, 2]
@@ -572,15 +575,15 @@ const b = brand<Cursor>(1)                                           // error: a
 const c: Cursor = 'abc'                                             // error: the brand is missing
 const d: PostId = cursor                                            // error: a Cursor is not a PostId (struct PostId(String))
 const e: number = score + 1                                         // fits: a branded number is a number (struct Score(Number))
-const f: Option<number> = { kind: 'Option.None' }                   // error: the brand is missing
-const g = brand<Option<number>>({ kind: 'Option.None' })             // fits
+const f: Option<number> = { kind: 'Option.None', value: null }       // error: the brand is missing
+const g = brand<Option<number>>({ kind: 'Option.None', value: null })// fits
 const h = brand<Option<number>>({ kind: 'Option.Some', value: 'a' }) // error: a string is not a number
-const i = brand<Option<number>>({ kind: 'Option.Bogus' })            // error: no such variant
-const j: Option<string> = g                                         // error: an Option<number> is not an Option<string>
+const i = brand<Option<number>>({ kind: 'Option.Bogus', value: null })// error: no such variant
+const j: Option<string> = g                                          // error: an Option<number> is not an Option<string>
 const k: Option<number> = brand({ kind: 'Option.Some', value: 5 })   // fits: brand takes T from the expected type
-const l = brand<Range>({ kind: 'Range', from: 1, to: 2, by: 3 })     // error: Range has no key by
-const m: Size = { kind: 'Size.Large' }                              // error: no such variant
-const n = { kind: 'Option.None' } as Option<number>                 // fits: as stays possible
+const l = brand<Range>({ from: 1, to: 2, by: 3 })                    // error: Range has no key by
+const m: Size = { kind: 'Size.Large', value: null }                  // error: no such variant
+const n = { kind: 'Option.None', value: null } as Option<number>     // fits: as stays possible
 
 field Root.president(number: Number)
                                 -> parameters: readonly [number: number]

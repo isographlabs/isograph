@@ -99,7 +99,7 @@ function fetchPresident(
         ? null
         : {
             ...body,
-            term: brand<Term>({ kind: 'Term', ...body.term }),
+            term: brand<Term>(body.term),
           },
     ),
     cancel,

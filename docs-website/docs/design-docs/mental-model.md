@@ -347,6 +347,10 @@ An argument is a value. The first argument of a selection is passed to the first
 
 `user(id)` passes the variable `id` to the first parameter of `Root.user`. `paint(Size.Compact)` passes a variant of `enum Size`.
 
+In TypeScript a record has just its declared keys. A record may declare `kind`. A wrapper declared with `String`, `Number` or `Boolean` uses the primitive directly. Other wrappers have one property, `value`. The declaration determines the representation, so `Box<Number>(1)` for `struct Box<T>(T)` gives the field `{ value: 1 }`. Every struct and every generic enum carries a nominal brand in its TypeScript type.
+
+Each enum variant has a qualified `kind` and a `value`. The field receives `{ kind: 'Size.Compact', value: null }` for a unit variant and `{ kind: 'Option.Some', value: 5 }` for `Option.Some(5)`. In iso a unit variant still takes no payload. An empty enum has type `{ readonly kind: 'E'; readonly value: never }` for an enum named `E`.
+
 A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
 
 A directive takes arguments in the same way. `@name(true)` passes `true` to the first parameter of the directive. The iso parser records every directive list as written. Validation accepts `@disposable` or nothing on a `field` declaration, and nothing on an `entity`, `struct`, `enum` or `entrypoint` declaration or on a selection.

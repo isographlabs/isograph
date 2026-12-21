@@ -173,7 +173,10 @@ export const bound = {
       { kind: 'Parameter', index: 0 },
       {
         kind: 'Object',
-        value: [['kind', { kind: 'Literal', value: 'Neighbor.Predecessor' }]],
+        value: [
+          ['kind', { kind: 'Literal', value: 'Neighbor.Predecessor' }],
+          ['value', { kind: 'Literal', value: null }],
+        ],
       },
     ],
     [],
@@ -1208,34 +1211,51 @@ pub fn entrypoint_binding<TProfile: CompilationProfile>(
 #[error("The arguments of this entrypoint have an error.")]
 pub struct UncheckedEntrypointArgumentsError;
 
-/// `value` with its variables replaced, or `None` when it holds a variable,
-/// which the check of the literal reports as `UnknownVariable`.
+/// A literal argument without variables.
 fn literal_value(value: &ArgumentValue<VariableName>) -> Option<ArgumentValue<Infallible>> {
     match value {
         ArgumentValue::Variable(_) => None,
-        ArgumentValue::String(string) => ArgumentValue::String(string.clone()).wrap_some(),
-        ArgumentValue::Number(number) => ArgumentValue::Number(number.clone()).wrap_some(),
+        ArgumentValue::String(text) => ArgumentValue::String(text.dereference()).wrap_some(),
+        ArgumentValue::Number(text) => ArgumentValue::Number(text.dereference()).wrap_some(),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()).wrap_some(),
-        ArgumentValue::Kind(kind) => ArgumentValue::Kind(kind.clone()).wrap_some(),
-        ArgumentValue::Object(entries) => ArgumentValue::Object(
-            entries
+        ArgumentValue::Object(record) => ArgumentValue::Object(ObjectArgumentValue {
+            entity: record.entity,
+            entries: record
+                .entries
                 .iter()
-                .map(|(key, entry)| (key.clone(), literal_value(entry)?).wrap_some())
-                .collect::<Option<Vec<_>>>()?,
+                .map(|(key, entry)| (key.dereference(), literal_value(entry)?).wrap_some())
+                .collect::<Option<_>>()?,
+        })
+        .wrap_some(),
+        ArgumentValue::List(items) => {
+            ArgumentValue::List(items.iter().map(literal_value).collect::<Option<_>>()?).wrap_some()
+        }
+        ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
+            WrapperArgumentValue {
+                entity: wrapper.entity,
+                declared_payload: wrapper.declared_payload.clone(),
+                payload: literal_value(wrapper.payload.reference())?,
+            }
+            .boxed(),
         )
         .wrap_some(),
-        ArgumentValue::Array(items) => ArgumentValue::Array(
-            items
-                .iter()
-                .map(literal_value)
-                .collect::<Option<Vec<_>>>()?,
+        ArgumentValue::Variant(variant) => ArgumentValue::Variant(
+            VariantArgumentValue {
+                entity: variant.entity,
+                variant: variant.variant,
+                payload: match variant.payload.as_ref() {
+                    Some(payload) => literal_value(payload)?.wrap_some(),
+                    None => None,
+                },
+            }
+            .boxed(),
         )
         .wrap_some(),
     }
 }
 ```
 
-`literal_value` follows `compose_value` (`execution_plan.rs:256-287`), the walk that PR 4 writes because `map_variables` cannot fail. A project with an error writes no artifacts, so the artifacts never read the `Err` of `entrypoint_binding`, as they never read the `Err` of `composed_selection_set`. `JavaScriptValue<Infallible>` states that no variable occurs (open question 13).
+`literal_value` follows `compose_value` (`crates/isograph_compiler/src/execution_plan.rs:234–273`). It returns `None` when a variable occurs. It keeps the entity of every record and the declared payload type of a wrapper. A unit variant retains its absent payload until the [TypeScript printer](typescript-value-shapes.md) writes a literal `null` for its `value` entry. A project with an error writes no artifacts, so the artifacts never read the `Err` of `entrypoint_binding`, as they never read the `Err` of `composed_selection_set`. `ArgumentValue<Infallible>` states that no variable occurs (open question 13).
 
 `entrypoint_execution_plan` does not change. The plan of an entrypoint is the plan of its field with every parameter a variable, whatever the literals bind.
 

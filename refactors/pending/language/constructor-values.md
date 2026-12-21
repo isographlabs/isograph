@@ -384,31 +384,23 @@ pub struct ObjectArgumentValue<TVariable> {
         }),
 ```
 
-The object printer shares the `kind` entry with wrappers and variants. The first pair holds the entity as a string literal and all other pairs follow in key order. The existing object case in `libs/isograph-runtime/src/executionPlan.ts:342–346` passes these pairs to `Object.fromEntries`. Before, a wrapper or variant built the pair inline and a record had no such pair.
-
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after
-    let kind_entry = |name| literal(Expression::String(name)).map(|value| entry("kind", value));
-```
+Upstream stores object arguments in `isograph/libs/isograph-react/src/core/util.ts:13–33` and constructs the object in `isograph/libs/isograph-react/src/core/read.ts:475–485`. The i2 runtime passes the pairs to `Object.fromEntries` in `libs/isograph-runtime/src/executionPlan.ts:342–346`. The printer emits only the record's declared entries in key order. A key named `kind` has its declared value.
 
 ```rust
 // from crates/typescript_artifacts/src/execution_plan.rs, after
         ArgumentValue::Object(record) => {
-            let values = std::iter::once(kind_entry(record.entity.to_string()))
-                .chain(record.entries.iter().map(|(key, value)| {
+            let values = record
+                .entries
+                .iter()
+                .map(|(key, value)| {
                     argument_value_expression(value).map(|value| entry(key.lookup(), value))
-                }))
+                })
                 .collect::<Result<_, _>>()?;
             return tagged("Object", "value", Expression::Array(values));
         }
 ```
 
-```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after
-    let mut entries = kind_entry(kind)?.wrap_vec();
-```
-
-The text used for plan names includes the entity before the brace, as in `Range{from:1 to:16}`.
+The plan compares records by entity and entries. The entity distinguishes two records with identical entries and different types. The text used for plan names includes the entity before the brace, as in `Range{from:1 to:16}`.
 
 ```rust
 // from crates/typescript_artifacts/src/names.rs, after

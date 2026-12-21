@@ -2,7 +2,7 @@
 
 Upstream registers built-ins first and attaches the JavaScript scalar representation to each definition (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36–65`). Its artifact generator asks the target platform for scalar types and writes plural types as `ReadonlyArray` strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5–66`). The language in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#where-entities-and-selectables-come-from) gives a named entity the same meaning across hosts. In i2, `iso_types` owns the definitions and arities. `typescript_artifacts` chooses their TypeScript representation and builds the same AST as its other artifacts. SWC prints the AST.
 
-A user who declares `struct Cursor(String)` gets a branded string. The runtime value is the string itself. A user who declares `struct Box<T>(T)` gets a branded object with `kind` and `value` even for `Box<String>`. The declaration determines the representation. A field with parameters of types `Array<Option<Number>>` and `Boolean` gets a labeled readonly tuple in parameter order. [The examples](iso-types-examples.md) cover the generated aliases and values.
+A user who declares `struct Cursor(String)` gets a branded string. The runtime value is the string itself. A user who declares `struct Box<T>(T)` gets a branded object with only `value` even for `Box<String>`. The declaration determines the representation. A field with parameters of types `Array<Option<Number>>` and `Boolean` gets a labeled readonly tuple in parameter order. [The examples](iso-types-examples.md) cover the generated aliases and values.
 
 The PR 7 excerpts below copy the production changes in #1239 verbatim. The before revision is `e07e16c18` and the after revision is `c76851623`. New modules show their production code through the last item before `#[cfg(test)]`. The last section shows the subsequent PR 10 import change separately.
 
@@ -171,7 +171,7 @@ pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm {
 
 PR 15 builds `types.ts` in entity-name order. For each valid alias it passes the name, borrowed `NamedEntity` and the module's import set to `iso_type_alias`. The result is a `TypeScriptItem::ExportedTypeAlias`. An opaque alias imports its export. A generic opaque alias applies its ordered parameters to the export before taking `ReturnType`. `local_type` resolves names in the same module. `branded` records the type-only `nominal` import and places each parameter in both positions of a function type so the brand is invariant with `strictFunctionTypes`.
 
-`enum_type` handles an empty enum with a distinct tag and a `never` payload. A single variant yields the object directly. Multiple variants form a union. `record` receives the keys after the TypeScript host has checked for a collision with `kind`.
+`enum_type` uses `tagged_value` for each variant. The `value` type is `null` for a unit variant. An empty enum has its own tag and `value: never`. A single variant yields the object directly. Multiple variants form a union. `record` receives the declared fields and orders them by name.
 
 The plan printers use `wrapper_form` in PR 8. PR 19 uses `typescript_parameters` to build the tuple and passes a closure that registers imports for alias references. Identifier errors propagate through the existing artifact diagnostics.
 
@@ -180,7 +180,7 @@ Before PR 7, the backend builds its parameter tuples from bare names in `paramet
 After
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs at c76851623:1–223
+// from crates/typescript_artifacts/src/iso_type.rs at c76851623:1–223, with revised struct and enum properties
 use std::collections::BTreeMap;
 
 use intern::Lookup;
@@ -234,16 +234,16 @@ fn local_type(ty: &IsoType) -> Result<TypeScriptType, IdentifierError> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WrapperForm {
     BrandedPrimitive,
-    KindAndValue,
+    Object,
 }
 
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
     match payload {
         IsoType::Entity(entity) => match form(entity.name()) {
             TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::KindAndValue,
+            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::Object,
         },
-        IsoType::Parameter(_) => WrapperForm::KindAndValue,
+        IsoType::Parameter(_) => WrapperForm::Object,
     }
 }
 
@@ -278,9 +278,12 @@ pub(crate) fn iso_type_alias(
             let body = match payload {
                 Payload::Wrapper(ty) => match wrapper_form(ty) {
                     WrapperForm::BrandedPrimitive => local_type(ty)?,
-                    WrapperForm::KindAndValue => tagged_value(name.to_string(), local_type(ty)?)?,
+                    WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
+                        MemberKey::Named(PropertyName::try_from("value")?),
+                        local_type(ty)?,
+                    )])),
                 },
-                Payload::Record(fields) => record(name, fields)?,
+                Payload::Record(fields) => record(fields)?,
             };
             branded(name, type_params.as_slice(), body, imports)?
         }
@@ -301,26 +304,24 @@ pub(crate) fn iso_type_alias(
     .wrap_ok()
 }
 
-fn kind(tag: String) -> (MemberKey, TypeScriptType) {
-    (MemberKey::Kind, TypeScriptType::StringLiteral(tag))
-}
-
 fn tagged_value(
     tag: String,
     value: TypeScriptType,
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
     TypeScriptType::Object(BTreeMap::from([
-        kind(tag),
+        (
+            MemberKey::Named(PropertyName::try_from("kind")?),
+            TypeScriptType::StringLiteral(tag),
+        ),
         (MemberKey::Named(PropertyName::try_from("value")?), value),
     ]))
     .wrap_ok()
 }
 
 fn record(
-    name: EntityName,
     fields: &BTreeMap<ValueKeyName, IsoType>,
 ) -> Result<TypeScriptType, IdentifierError> {
-    let mut members = BTreeMap::from([kind(name.to_string())]);
+    let mut members = BTreeMap::new();
     fields.iter().try_for_each(|(key, ty)| {
         let key = MemberKey::Named(PropertyName::try_from(key.lookup())?);
         members.insert(key, local_type(ty)?);
@@ -335,10 +336,11 @@ fn enum_type(
 ) -> Result<TypeScriptType, IdentifierError> {
     let types = variants.iter().map(|(variant, payload)| {
         let tag = format!("{name}.{variant}");
-        match payload {
-            None => TypeScriptType::Object(BTreeMap::from([kind(tag)])).wrap_ok(),
-            Some(ty) => tagged_value(tag, local_type(ty)?).map_err(IdentifierError::from),
-        }
+        let value = match payload {
+            None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
+            Some(ty) => local_type(ty)?,
+        };
+        tagged_value(tag, value).map_err(IdentifierError::from)
     });
     let mut types = types.peekable();
     match types.next().transpose()? {
@@ -408,7 +410,7 @@ pub(crate) fn typescript_parameters(
 
 ## TypeScript AST
 
-Generic aliases keep parameters in declaration order. The object map orders `kind` before named properties. A computed property carries the identifier returned by the import set. The function node reuses `TypedName` for its parameters.
+Generic aliases keep parameters in declaration order. The object map sorts named properties by name, including `kind` and `value`. A computed property carries the identifier returned by the import set. The function node reuses `TypedName` for its parameters.
 
 Before
 
@@ -484,7 +486,7 @@ pub(crate) enum TypeScriptKeyword {
 After
 
 ```rust
-// from crates/typescript_artifacts/src/module.rs at c76851623:99–156
+// from crates/typescript_artifacts/src/module.rs at c76851623:99–156, with revised struct and enum properties
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
@@ -522,7 +524,6 @@ pub(crate) struct FunctionType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum MemberKey {
-    Kind,
     Named(PropertyName),
     Computed(Identifier),
 }
@@ -1069,7 +1070,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
 After
 
 ```rust
-// from crates/typescript_artifacts/src/swc.rs at c76851623:174–338
+// from crates/typescript_artifacts/src/swc.rs at c76851623:174–338, with revised struct and enum properties
 fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
     TsTypeAliasDecl {
         span: DUMMY_SP,
@@ -1158,7 +1159,6 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                         readonly: true,
                         key: Expr::Ident(match name {
                             MemberKey::Named(property) => ident_name(property).to(),
-                            MemberKey::Kind => Ident::new_no_ctxt("kind".to(), DUMMY_SP),
                             MemberKey::Computed(key) => ident(key),
                         })
                         .boxed(),

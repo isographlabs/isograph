@@ -2,7 +2,7 @@
 
 [Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
 
-Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid. A host language may reject a declaration that it cannot convert, as a host error of its own (`TypeScriptHostError::KindKey`, "TypeScript").
+Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid. A host language may reject a declaration that it cannot convert, as a host error of its own (for example, an opaque entity with no export).
 
 The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The iso syntax is parsed by `isograph_parser`, whose grammar, nodes and errors are in [iso-types-integration.md](iso-types-integration.md), "The parser of the iso syntax".
 
@@ -461,7 +461,7 @@ record-keys     = name , ":" , type , { separator , name , ":" , type } , [ sepa
 - A declaration may refer to any declaration, itself and later ones included. Recursion needs no rule.
 - A type parameter that no payload uses is allowed. `Id<User>` and `Id<Post>` are different types.
 - No name is reserved as a keyword: `entity entity` declares an opaque entity named `entity`. A built-in entity (`String`, `Boolean`, `Number`, `Array`, `Option`, `Result`, `Never`) is the first definition of its name, so a declaration of a built-in name is a later definition of that name and has the error of every later definition, "Entity `Number` is defined more than once." No other check of built-in names exists.
-- The TypeScript host rejects a record key named `kind`, because the TypeScript object of a record holds its `kind` next to its keys ("TypeScript"). The declaration compiles in the iso type system.
+- A record may declare `kind`. Repeating that key produces `DuplicateRecordKey` on each later occurrence.
 
 A declaration does not compile when it is a later definition of its name, when it declares a type parameter twice, a type parameter with the name of a type, a record key twice or a variant twice, when a payload in parentheses does not hold exactly one type, when one of its types does not resolve, or when a part of it did not parse. A type does not resolve when a name is unknown, when it names a declaration that does not compile, or when the number of type arguments is wrong.
 
@@ -1034,7 +1034,7 @@ pub struct VariantArgumentValue<TVariable> {
 }
 ```
 
-`ArgumentValue` is i2's plan data (`crates/isograph_compiler/src/field_declaration.rs:84-93`), so the plan's literal data keeps the one type it has. `Object` holds the entity of the record from PR 30, after PR 23 removes the untyped object literal, because the JavaScript form of a record writes its `kind`. `WrapperArgumentValue::declared_payload` is the one fact about the struct that the JavaScript form of a wrapper reads (`wrapper_form`), so the printer reads no database. `check_value` builds each of these from the parse and the shape it already read; `argument_value` and `object_entries` (`field_declaration.rs:238-270`), which built `ArgumentValue` from an unchecked parse, are removed in PR 24.
+`ArgumentValue` is i2's plan data (`crates/isograph_compiler/src/field_declaration.rs:84-93`), so the plan's literal data keeps the one type it has. `Object` holds the entity of the record from PR 30, after PR 23 removes the untyped object literal, so that comparisons and plan names distinguish values of different record types with identical entries. Only the entries appear in the JavaScript record. `WrapperArgumentValue::declared_payload` is the one fact about the struct that the JavaScript form of a wrapper reads (`wrapper_form`), so the printer reads no database. `check_value` builds each of these from the parse and the shape it already read; `argument_value` and `object_entries` (`field_declaration.rs:238-270`), which built `ArgumentValue` from an unchecked parse, are removed in PR 24.
 ## Field declarations
 
 A field declaration's type parameters are split in two lists. The list after `field` holds the parent's type parameters, which the record's type supplies. The list after the name holds the field's own type parameters, which a selection supplies. The type after `to` is a full type.
@@ -1727,12 +1727,12 @@ fn common_record_text(record: &Option<IsoType>) -> String;
 // from iso-types-examples.md, ten of the conversions of declarations
 struct Cursor(String)           -> type Cursor = string & { readonly [nominal]: readonly ['Cursor'] }
 struct Id<T>(String)            -> type Id<T> = string & { readonly [nominal]: readonly ['Id', (value: T) => T] }
-struct Box<T>(T)                -> type Box<T> = { readonly kind: 'Box'; readonly value: T } & { readonly [nominal]: readonly ['Box', (value: T) => T] }
+struct Box<T>(T)                -> type Box<T> = { readonly value: T } & { readonly [nominal]: readonly ['Box', (value: T) => T] }
 struct Range { from: Number, to: Number }
-                                -> type Range = { readonly kind: 'Range'; readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] }
-enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact' } | { readonly kind: 'Size.Full' }
+                                -> type Range = { readonly from: number; readonly to: number } & { readonly [nominal]: readonly ['Range'] }
+enum Size { Compact, Full }     -> type Size = { readonly kind: 'Size.Compact'; readonly value: null } | { readonly kind: 'Size.Full'; readonly value: null }
 enum Option<T> { Some(T), None }
-                                -> type Option<T> = ({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
+                                -> type Option<T> = ({ readonly kind: 'Option.None'; readonly value: null } | { readonly kind: 'Option.Some'; readonly value: T }) & { readonly [nominal]: readonly ['Option', (value: T) => T] }
 enum Never {}                   -> type Never = { readonly kind: 'Never'; readonly value: never }
 enum NoValue<T> {}              -> type NoValue<T> = { readonly kind: 'NoValue'; readonly value: never } & { readonly [nominal]: readonly ['NoValue', (value: T) => T] }
 entity Clock                    -> type Clock = typeof Clock__entity
@@ -1741,10 +1741,10 @@ entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__en
 
 - A type converts by its structure. The TypeScript-owned `typescript_form(&BuiltIn)` transforms each canonical built-in; declared entities take the host alias branch. `TypeScriptForm` and `Primitive` live only in `typescript_artifacts`; their complete definitions, transformation, imports, and all three readers appear in [core-host-boundary.md](core-host-boundary.md). `String`, `Boolean` and `Number` have the forms `Primitive(String)`, `Primitive(Boolean)` and `Primitive(Number)`, so they are `string`, `boolean` and `number`, and `Array<T>` has the form `ReadonlyArray`, so it is `ReadonlyArray<T>`. Every other entity, a declared one or `Option`, `Result` or `Never`, has the form `Alias` and is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no declaration. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
 - Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`: its name, then each of its type parameters as the parameter and the result of a function type. A type argument in both positions makes the brand invariant in it, so TypeScript accepts an `Option<Cursor>` where an `Option<Cursor>` is expected and rejects it where an `Option<string>` is expected, and the reverse (tsc 5.6.3). The invariance needs the consumer's tsconfig to enable `strictFunctionTypes`, which `strict` includes: without it, TypeScript compares the parameters of function types bivariantly, and the brand is covariant. A brand that held the type argument alone would be covariant and would accept an `Option<Cursor>` as an `Option<string>`. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
-- A wrapper whose declared payload type is an entity of the form `Primitive` is that primitive with the brand. Every other wrapper, a payload of a struct, an enum, an `Array`, another opaque entity or a type parameter, is `{ kind; value }` with the brand. A record is `{ kind; ...keys }` with the brand, with `kind` first and then the keys by name, and `{ kind }` without keys.
-- An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, one per variant by name, and an enum without variants is `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`. A generic enum intersects the parenthesized union, or `{ kind: 'E'; value: never }` when it has no variants, with its brand. An enum that is not generic has no brand, because its kinds already tell it apart.
-- A record key named `kind` collides with the `kind` of the record's object, so the TypeScript host reports `TypeScriptHostError::KindKey` on the first key named `kind` of each record declaration. The rule is the host's, because the iso type system has no `kind`: another host language may represent a record without one. `struct User { kind: String, kind: Number }` has one `DuplicateRecordKey`, on the second `kind`, and one `KindKey`, on the first.
-- A value converts to plain JavaScript data in the shape of its type (question 10 of iso-types-integration.md). The brand exists only in the type, so no value calls `brand`. A wrapper whose declared payload has the form `Primitive` is its payload, `'abc'`. Any other wrapper is `{ kind: 'Box', value: 1 }`, a record is `{ kind: 'User', name: 'x' }` with `kind` first and then its keys by name, whatever order the value writes them in, and a variant is `{ kind: 'Option.None' }` or `{ kind: 'Option.Some', value: 5 }`. A nested value converts the same way inside its parent. A list is an array, and a literal is its text: a number keeps its written text, so `-0` stays negative zero, and a string is single-quoted by swc. A variable stays in place, so that a plan replaces it with the entrypoint's value. TypeScript that a user writes builds a branded value with the runtime's `brand`, the identity at run time: `brand<Cursor>('abc')`.
+- A wrapper declared with `String`, `Number` or `Boolean` is the branded primitive. Every other wrapper has just `value` and the brand, even when a type parameter becomes a primitive after substitution. A record has the brand and its declared keys in name order. The JavaScript value of an empty record is `{}`.
+- Each variant of `E` has a qualified `kind` such as `'E.V'` and a required `value`. The type of `value` is the converted payload type, or `null` for a unit variant. The alias is the union of the variant types in name order. An enum without variants has type `{ readonly kind: 'E'; readonly value: never }`, so `Never` and `Void` are distinct. A generic enum intersects its type with its brand.
+- A record key named `kind` has its declared type. In `struct User { kind: String, kind: Number }` only the second `kind` produces `DuplicateRecordKey`.
+- The [TypeScript printer](typescript-value-shapes.md) converts a value to plain data. A primitive wrapper produces its payload, such as `'abc'`. Other wrappers produce objects such as `{ value: 1 }`. A record produces its entries, such as `{ name: 'x' }`. A variant produces an object such as `{ kind: 'Option.None', value: null }` or `{ kind: 'Option.Some', value: 5 }`. A nested value converts the same way inside its parent. A list becomes an array, a number keeps its written text including `-0`, and SWC single-quotes strings. The runtime substitutes variables. TypeScript code can construct a branded value with `brand<Cursor>('abc')`, which returns the same value at runtime.
 - A field's parameters convert to a labeled readonly tuple, `readonly [number: number]`. A field with type parameters is generic over the parent's type parameters, then its own, in that order: `ResolvedSelection::type_arguments` follows the same order, so the reader of `contains(5)` on a `Page<Number>` writes `Page__contains<number>`.
 
 The conversion lives in `typescript_artifacts`, which already builds a TypeScript AST (`crates/typescript_artifacts/src/module.rs:94-139`), prints it with swc (`crates/typescript_artifacts/src/swc.rs`) and derives the imports from what the module references (`crates/typescript_artifacts/src/imports.rs`). It produces `module.rs` nodes directly, so the rules of the conversion exist once, there is one TypeScript AST and one printer, and no type of the conversion has a `Display`. Upstream prints TypeScript types as strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5-66`); i2 deviates because its artifacts are an AST printed by swc.
@@ -1762,7 +1762,7 @@ pub(crate) struct TypeAlias {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/module.rs at c76851623, lines 99–145
+// from crates/typescript_artifacts/src/module.rs at c76851623, lines 99–145, with revised struct and enum properties
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
@@ -1800,7 +1800,6 @@ pub(crate) struct FunctionType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum MemberKey {
-    Kind,
     Named(PropertyName),
     Computed(Identifier),
 }
@@ -1828,11 +1827,11 @@ pub(crate) enum TypeScriptKeyword {
 ```
 
 - `TypeAlias::type_params` exists because `types.ts` declares `Option<T>`, `Result<T, E>` and the generic structs. The `TypeParam` of `module.rs:82` is reused.
-- `Object` uses `MemberKey` so `Kind` sorts first and `Named(PropertyName)` keys follow in name order. `Computed(Identifier)` carries the identifier for a computed property such as `[nominal]`.
+- `Object` uses `MemberKey::Named(PropertyName)` for each property, including `kind` and `value`. Keys sort by name. `Computed(Identifier)` carries the identifier for a computed property such as `[nominal]`.
 - `Function` is the type of each element of a brand after the name, `(value: T) => T`, and it reuses `TypedName` (`module.rs:76-79`).
 - `TypeScriptKeyword` gains `Number` and `Boolean`, the conversion of the forms `Primitive(Number)` and `Primitive(Boolean)`, and `Void`, the return type of the `iso()` overload of a `struct` or an `enum` literal.
 - `swc.rs` encloses a `Union` operand of an `Intersection` in a `TsParenthesizedType`. A `MemberKey::Computed` sets the SWC property signature’s `computed` flag.
-- A struct or variant tag uses `StringLiteral`, such as `'Range'` or `'Size.Compact'`. The brand is an `Object` whose `MemberKey::Computed(imports.nominal()?)` maps to an `UnlabelledTuple`.
+- The name in a brand and the tag of an enum variant use `StringLiteral`, as in `'Range'` and `'Size.Compact'`. The brand is an `Object` whose `MemberKey::Computed(imports.nominal()?)` maps to an `UnlabelledTuple`.
 
 PR 10 removes the demo’s `entity String` declaration. The four readers of bare names in `parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs` use `ModuleImports::entity_type`. That method and `typescript_type` use `Primitive::keyword` to convert built-in primitives. The [import change](core-host-boundary.md#bare-names-in-pr-10) shows the original and revised method.
 
@@ -1856,7 +1855,7 @@ PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias` sup
 PR 7 defines the following conversion functions. [The full conversion](core-host-boundary.md#aliases-wrappers-and-parameter-tuples) includes their bodies, helper functions and visibility. The signatures below omit the temporary dead-code lint attributes.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs at c76851623
+// from crates/typescript_artifacts/src/iso_type.rs at c76851623, with revised struct and enum properties
 fn typescript_type(
     ty: &IsoType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
@@ -1876,7 +1875,7 @@ pub(crate) fn typescript_parameters(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WrapperForm {
     BrandedPrimitive,
-    KindAndValue,
+    Object,
 }
 
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm;
@@ -1913,7 +1912,7 @@ A plan's literal data is `ArgumentValue` ("Values"), which `argument_value_expre
 // from crates/typescript_artifacts/src/execution_plan.rs, after PR 34
 /// `{ kind: 'Literal', value: 48 }`, `{ kind: 'Literal', value: 'abc' }`,
 /// `{ kind: 'Variable', index: 0 }`,
-/// `{ kind: 'Object', value: [['kind', ...], ['first', ...]] }` or
+/// `{ kind: 'Object', value: [['first', ...]] }` or
 /// `{ kind: 'List', value: [...] }`.
 fn argument_value_expression(
     value: &ArgumentValue<PlanVariable>,
@@ -1921,33 +1920,13 @@ fn argument_value_expression(
 ```
 
 - `Number` prints as the data kind `Literal` with `Expression::NumberLiteral` of its text.
-- `Object` prints as the data kind `Object` whose entries are `['kind', <the entity name as a Literal string>]` and then each entry by key.
-- `Wrapper` prints as its payload when `wrapper_form(&declared_payload)` is `BrandedPrimitive`, and otherwise as the data kind `Object` with the entries `kind` and `value`.
-- `Variant` prints as the data kind `Object` with the entry `kind`, `'<entity>.<variant>'`, and the entry `value` when it has a payload.
+- `Object` prints as the data kind `Object` with the record's declared entries sorted by key.
+- `Wrapper` prints as its payload for `WrapperForm::BrandedPrimitive`. For `WrapperForm::Object` the plan has one entry, `value`.
+- `Variant` prints as the data kind `Object` with a `kind` entry containing `'<entity>.<variant>'` and a `value` entry containing either the payload or a literal `null`.
 - `push_argument_value_text` writes a number as its text, a record as `Range{from:1 to:2}`, a wrapper as `Cursor("a")` and a variant as `Size.Compact` or `Option.Some(5)`, so two values of one text are one value.
 
-The JavaScript form of a value is decided here, by the host's printer, and the compiler's `ArgumentValue` holds no `kind`. The boolean of a value is `isograph_parser::Boolean`, which `ArgumentValue::Boolean` holds today, and the printer maps it to `module.rs`'s `BooleanLiteral`, as it does today; no third boolean type exists.
+The host printer determines the JavaScript representation. A record's `kind` entry can only come from the source. The printer maps the `isograph_parser::Boolean` in `ArgumentValue::Boolean` to `module.rs`'s `BooleanLiteral`.
 
-The host's rule on record keys:
-
-```rust
-// from crates/isograph_extract_typescript/src/lib.rs, after PR 12
-pub enum TypeScriptHostError {
-    // the variants of today, then:
-    #[error(
-        "A record key is not named `kind`, because the TypeScript object of a record holds its `kind`."
-    )]
-    KindKey,
-}
-
-/// The first key named `kind` of the record of `declaration`.
-fn kind_key_errors(
-    start: IsoLiteralStartIndex,
-    declaration: &EntityDeclaration,
-) -> Option<WithFileSpan<TypeScriptHostError>>;
-```
-
-`literal_errors` (`crates/isograph_extract_typescript/src/lib.rs:101-162`) chains `kind_key_errors` for an entity declaration, as it chains `reserved_argument_name_errors` (`:165-184`), the host's other rule about a name that its output cannot hold.
 ## Parsing
 
 `isograph_parser` parses the iso syntax: tokenize, match brackets, chunk, and grammar consume. It records each node with its span and rejects only malformed text: it resolves no name. Its AST, its errors and its recovery are "The parser of the iso syntax" in [iso-types-integration.md](iso-types-integration.md).
@@ -1980,9 +1959,9 @@ Every example of iso-types-examples.md keeps its result, with the TypeScript of 
 7. Every error holds the span of its node: `Duplicate::index`, `TypeError::path`, `ValueError::path`, `TypePosition`, `FieldTypePosition`, `DeclarationError::declaration`, `FieldError::field` and `FieldOverlap::other` are removed, and the functions that mapped them to spans (`type_error_span`, `declaration_error_span`, `field_error_span`, `value_at_step`, `record_entry`) are not needed. The node of each error is the node that the earlier mapping found, and an error never falls back to the name of its declaration, because an unparsed node has no error.
 8. Every iso type problem is a `ValidationError`, reported by `item_validation_errors`, and a condition that i2 reported before keeps its message. `IsoTypeError`, `iso_type_errors_in_file` and the reserved-name error of the earlier stack are removed: a declaration of a built-in name is a later definition, `DuplicateDefinition`. `ValidationError::related_definition` takes no database: `DuplicateDefinitionError` holds the location of the first definition.
 9. The value check returns the plan's `ArgumentValue` of a value that it checked without a problem, in place of `javascript_value(&Declarations, &Value)` in `iso_types_typescript`, and `typescript_artifacts` prints its JavaScript form.
-10. No generated file follows declaration order. A record type and a record value hold `kind` and then their keys by name, and an enum's union holds its variants by name, so `Option<T>` is `({ readonly kind: 'Option.None' } | { readonly kind: 'Option.Some'; readonly value: T }) & ...` and `Result<T, E>` lists `Result.Err` before `Result.Ok`. Before, both followed the declaration.
+10. Record types and record values order their declared keys by name. An enum's union orders its variants by name, so `Option.None` precedes `Option.Some` and `Result.Err` precedes `Result.Ok`.
 11. `String`, `Number`, `Boolean` and `Array` are entities of `BUILT_INS`, so `String("a")` and `String.Foo` report `ConstructorShapeMismatch::Opaque`, and `Array.Foo` reports `ConstructorShapeMismatch::List`, where the earlier stack reported `Unconstructed` and `UnknownVariant`.
-12. A record key named `kind` is a TypeScript host error, so a declaration with one compiles in the iso type system and a type that names it is not `InvalidDeclaration`.
+12. A record key named `kind` is valid in both iso and TypeScript.
 
 ## Tests
 
@@ -2020,7 +1999,6 @@ The PRs are listed with their contents in [iso-types-integration.md](iso-types-i
 - PR 10: `Entity::keyword` in place of the memo `entity_keyword`, and `EntityKeyword::Opaque` in place of `EntityKeyword::Entity`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
 - PR 10: `source_entity_definitions` with the entry of `BUILT_INS` of the name, `EntityDefinition`, `EntityContent`, `EntityLiteral` with `LiteralSite`, `Entity::definition` as `Option<DefinitionLocation>`, `Entity::description`, and the `earlier` location of `DuplicateDefinitionError`.
-- PR 12: `TypeScriptHostError::KindKey`.
 - PRs 19 and 21: `field_argument_definitions` with resolved types, `selectable_kind` with `SelectableKind::To(IsoType)`, and `field_header_check` with `FieldProblem::Type` and `DuplicateArgumentDefinition`.
 - PR 24: `check_value.rs` for variables and literals, `Scope`, `field_scope` and `check_arguments`. PRs 26, 28, 30, 32, 34 and 36 extend `check_value` with each kind of value.
 - PR 38: `fields_named`, `field_declaration` keyed by `SelectableKey`, `field_validity`, `resolve_selection.rs` without type arguments, `literal_field`, and `DuplicateSelectableError::record`.
@@ -2201,7 +2179,7 @@ pub enum CheckFailure<TProblem> {
 }
 ```
 
-`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `ReservedName` and `Redeclared` are removed, because a declaration of a built-in name and a second declaration of a name are both later definitions, which `DuplicateDefinition` reports. `KindKey` is the TypeScript host's `KindKey`. `DuplicateKey` is `DuplicateRecordKey`, because a record value's duplicate key is i2's `DuplicateObjectKey`. `WrappedTypeCount` is new, because the parser of the earlier stack rejected a payload that does not hold one type, and `isograph_parser` reads a payload in parentheses as a list. `UnknownName` is `UnknownEntity` with i2's `UnknownEntityError`. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` is `TypeArgumentCountError` in `iso_types`, because `EntityHead::apply` returns it, and `counted` is removed with it. None of these has a message: `ValidationError` has the message of each ("Errors").
+`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `ReservedName` and `Redeclared` are removed, because a declaration of a built-in name and a second declaration of a name are both later definitions, which `DuplicateDefinition` reports. The earlier `KindKey` error goes away because a record may declare `kind`. `DuplicateKey` is `DuplicateRecordKey`, because a record value's duplicate key is i2's `DuplicateObjectKey`. `WrappedTypeCount` is new, because the parser of the earlier stack rejected a payload that does not hold one type, and `isograph_parser` reads a payload in parentheses as a list. `UnknownName` is `UnknownEntity` with i2's `UnknownEntityError`. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` is `TypeArgumentCountError` in `iso_types`, because `EntityHead::apply` returns it, and `counted` is removed with it. None of these has a message: `ValidationError` has the message of each ("Errors").
 
 `iso_types`, values, which PRs 5 and 24 replace:
 
@@ -2438,7 +2416,7 @@ pub(crate) fn typescript_parameters(
 ) -> Result<TypeScriptType, IdentifierError>;
 pub(crate) enum WrapperForm {
     BrandedPrimitive,
-    KindAndValue,
+    Object,
 }
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm;
 
