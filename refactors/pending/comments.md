@@ -28,7 +28,7 @@ parses as one argument `a: b` with two comments, `errors` empty, and formats wit
 ```rust
 // from crates/isograph_parser/src/token_kind.rs
     #[regex("#[^\n\r]*")]
-    #[strum(to_string = "comment")]
+    #[display("comment")]
     SingleLineComment,
 ```
 
@@ -58,6 +58,7 @@ Write them as `{ # c\n}`, `foo(# { bar }\n)`, `foo(\na: b # yo\n)`.
 // from crates/isograph_parser/src/token_kind.rs
     #[regex(r"[ \t\f\ufeff]+", logos::skip)]
     #[error]
+    #[display("error")]
     Error,
 ```
 
@@ -112,7 +113,7 @@ Two chunks: `a`, `:`, comment, then `true`. The value is not in the name-colon c
 
 ## Shared lexer change
 
-Uncomment `SingleLineComment` with `#[strum(to_string = "comment")]`. Skip regex stays `[ \t\f\ufeff]+`. Do not `logos::skip` comments. Do not delete `PeriodPeriod` / `Pipe` / `Spread` here; that is future-improvements.md.
+Add `SingleLineComment` with `#[display("comment")]`. Skip regex stays `[ \t\f\ufeff]+`. Do not `logos::skip` comments.
 
 ```rust
 // from crates/isograph_parser/src/semantic_token.rs
