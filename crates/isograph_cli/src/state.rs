@@ -1557,7 +1557,7 @@ mod tests {
         let [edit] = edits.as_slice() else {
             panic!("expected one edit, got {edits:?}");
         };
-        assert_eq!(edit.new_text, "\n  field Query.x {\n    id,\n  }\n");
+        assert_eq!(edit.new_text, "\n  field Query.x {\n    id\n  }\n");
     }
 
     #[test]

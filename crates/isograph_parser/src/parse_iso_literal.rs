@@ -913,7 +913,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "b",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let parse = parsed.item.expect("the fixture has a field");
@@ -1420,7 +1420,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1462,7 +1462,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1501,7 +1501,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Content, "@"),
                 (IsographSemanticToken::Content, "loadable"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
@@ -1582,7 +1582,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "ID",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Description, "\"the route\""),
@@ -1591,7 +1591,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1626,12 +1626,12 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Boolean, "true"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "baz",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1665,7 +1665,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "b"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Number, "1"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1675,7 +1675,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "c"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "d"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -1748,8 +1748,8 @@ mod tests {
                     "x",
                 ),
                 (IsographSemanticToken::Content, "zz"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, ")"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(
@@ -1819,7 +1819,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "loadable")) {
@@ -2012,7 +2012,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "baz",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let declaration = as_selectable(parse.reference());
@@ -2069,7 +2069,7 @@ mod tests {
                         "Foo",
                     ),
                     (IsographSemanticToken::Brace, "{"),
-                    (IsographSemanticToken::Brace, "}"),
+                    (IsographSemanticToken::Close, "}"),
                 ],
             );
             assert_eq!(
@@ -2135,8 +2135,8 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2352,7 +2352,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
                 (IsographSemanticToken::Content, ","),
             ],
         );
@@ -2386,7 +2386,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
                 (IsographSemanticToken::Content, "junk"),
             ],
         );
@@ -2421,7 +2421,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2450,7 +2450,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2490,7 +2490,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2527,7 +2527,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
                 (IsographSemanticToken::String, "\"too late\""),
             ],
         );
@@ -2621,7 +2621,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2654,7 +2654,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2704,7 +2704,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Int",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Keyword, "to"),
                 (
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
@@ -2716,7 +2716,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "name",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -2789,7 +2789,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(
@@ -2897,7 +2897,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
                 (IsographSemanticToken::Content, ","),
             ],
         );
@@ -2936,7 +2936,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "to")) {
@@ -3003,7 +3003,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "home")) {
@@ -3044,8 +3044,8 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "name",
                 ),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "name")) {
@@ -3089,7 +3089,7 @@ mod tests {
                     "bar",
                 ),
                 (IsographSemanticToken::Content, "baz"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "baz")) {
@@ -3120,7 +3120,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Number, "42"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "42")) {
@@ -3160,7 +3160,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "baz",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, ",")) {
@@ -3195,8 +3195,8 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "x",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, ")"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "x")) {
@@ -3237,13 +3237,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "ID",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "id")) {
@@ -3471,7 +3471,7 @@ mod tests {
             &tokens,
             &[
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
     }
@@ -3550,13 +3550,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "ID",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "pets",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -3611,13 +3611,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Float",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let variables = variables_of(parse.reference());
@@ -3658,13 +3658,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Pet",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "Pet")) {
@@ -3727,13 +3727,13 @@ mod tests {
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Bracket, "]"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(
@@ -3772,13 +3772,13 @@ mod tests {
                     "Foo",
                 ),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -3851,7 +3851,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -3894,7 +3894,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Int",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Keyword, "to"),
                 (
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
@@ -3908,7 +3908,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "name",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -3945,7 +3945,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4075,13 +4075,13 @@ mod tests {
                 (IsographSemanticToken::Content, "a"),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "Int"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert!(variables_of(parse.reference()).item.0[0].item.is_err());
@@ -4124,13 +4124,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Int",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4179,13 +4179,13 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Int",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(
@@ -4240,7 +4240,7 @@ mod tests {
                     "b",
                 ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
@@ -4273,7 +4273,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4310,7 +4310,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4383,7 +4383,7 @@ mod tests {
                         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                         name,
                     ),
-                    (IsographSemanticToken::Brace, "}"),
+                    (IsographSemanticToken::Close, "}"),
                 ],
             );
             assert_eq!(errors, vec![], "for literal {text:?}");
@@ -4425,8 +4425,8 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, ")"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4481,7 +4481,7 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "id",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "loadable"),
                 (IsographSemanticToken::Brace, "{"),
@@ -4489,8 +4489,8 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "baz",
                 ),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4528,7 +4528,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         match parse.resolve((), span_of(text, "component")) {
@@ -4568,7 +4568,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "ID",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4598,7 +4598,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4654,7 +4654,7 @@ mod tests {
                     "bar",
                 ),
                 (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
@@ -4691,7 +4691,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Number, "1"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -4732,13 +4732,13 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Number, "1"),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "bar",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);

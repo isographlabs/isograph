@@ -305,7 +305,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "age",
                 ),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         let object = as_selection(items[0].item.reference());
@@ -349,7 +349,7 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "petId",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -357,8 +357,8 @@ mod tests {
                 ),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Boolean, "true"),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, ")"),
+                (IsographSemanticToken::Close, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
@@ -527,7 +527,7 @@ mod tests {
                     "c",
                 ),
                 (IsographSemanticToken::Content, "d"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Close, "}"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "e",

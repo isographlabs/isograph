@@ -4,6 +4,7 @@ mod chunk_stream;
 mod directives;
 mod format;
 mod isograph_resolution_node;
+mod layout;
 mod matched_brackets;
 mod non_bracket_token;
 mod parse_error;

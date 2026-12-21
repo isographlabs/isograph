@@ -143,14 +143,15 @@ impl ChunkedLevel {
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.0
             .iter()
-            .map(|chunk| {
+            .enumerate()
+            .map(|(index, chunk)| {
                 let slot = parse_stream(
                     &mut parent.stream_chunk(&chunk.item),
                     leftover,
                     &parse_item,
                     || chunk.item.contents.clone(),
                 );
-                if slot.item.is_ok() {
+                if slot.item.is_ok() && index + 1 < self.0.len() {
                     parent
                         .tokens()
                         .push(WithGenericLocation::new(IsographSemanticToken::Comma, None));

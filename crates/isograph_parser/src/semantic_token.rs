@@ -1,5 +1,6 @@
 use prelude::Postfix;
 
+use crate::layout::{Group, Layout};
 use crate::{NonBracketTokenKind, SplitToken};
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
@@ -26,12 +27,46 @@ pub enum IsographSemanticToken {
     Colon,
     Parenthesis,
     Brace,
+    RecordBrace,
+    Close,
+    CloseRecordBrace,
     Content,
     Bracket,
     Error,
     Description,
     At,
     Comma,
+}
+
+impl IsographSemanticToken {
+    pub(crate) fn layout(self, lexeme: Option<&str>) -> (Layout, &str) {
+        let layout = match self {
+            Self::Keyword => Layout::Spaced,
+            Self::Colon => Layout::SpaceAfter,
+            Self::At | Self::Type(_) => Layout::SpaceBefore,
+            Self::Description => Layout::OwnLine,
+            Self::Comma => Layout::Separator,
+            Self::AngleBracket => Layout::Open(Group::Inline),
+            Self::Brace => Layout::Open(Group::Block),
+            Self::RecordBrace => Layout::Open(Group::Padded),
+            Self::Parenthesis | Self::Bracket => Layout::Open(Group::Compact),
+            Self::CloseRecordBrace => Layout::ClosePadded,
+            Self::Close => Layout::Close,
+            Self::TypeParameter
+            | Self::EnumMember(_)
+            | Self::FieldName(_)
+            | Self::ObjectKey(_)
+            | Self::DirectiveName
+            | Self::Variable(_)
+            | Self::Number
+            | Self::String
+            | Self::Boolean
+            | Self::Period
+            | Self::Content
+            | Self::Error => Layout::Plain,
+        };
+        (layout, lexeme.unwrap_or(","))
+    }
 }
 
 pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> {

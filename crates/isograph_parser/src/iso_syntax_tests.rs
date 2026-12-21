@@ -374,7 +374,7 @@ fn the_tokens_of_a_wrapper_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "String",
             ),
-            (IsographSemanticToken::Parenthesis, ")"),
+            (IsographSemanticToken::Close, ")"),
         ],
     );
 }
@@ -543,7 +543,7 @@ fn the_tokens_of_a_record_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "Number",
             ),
-            (IsographSemanticToken::Brace, "}"),
+            (IsographSemanticToken::Close, "}"),
         ],
     );
 }
@@ -788,8 +788,8 @@ fn the_tokens_of_an_enum_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "Range",
             ),
-            (IsographSemanticToken::Parenthesis, ")"),
-            (IsographSemanticToken::Brace, "}"),
+            (IsographSemanticToken::Close, ")"),
+            (IsographSemanticToken::Close, "}"),
         ],
     );
 }
@@ -1095,7 +1095,7 @@ fn the_tokens_of_a_generic_enum_declaration() {
             ),
             (IsographSemanticToken::AngleBracket, "<"),
             (IsographSemanticToken::TypeParameter, "T"),
-            (IsographSemanticToken::AngleBracket, ">"),
+            (IsographSemanticToken::Close, ">"),
             (IsographSemanticToken::Brace, "{"),
             (
                 IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
@@ -1106,12 +1106,12 @@ fn the_tokens_of_a_generic_enum_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "T",
             ),
-            (IsographSemanticToken::Parenthesis, ")"),
+            (IsographSemanticToken::Close, ")"),
             (
                 IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
                 "None",
             ),
-            (IsographSemanticToken::Brace, "}"),
+            (IsographSemanticToken::Close, "}"),
         ],
     );
 }
@@ -1130,7 +1130,7 @@ fn the_tokens_of_a_generic_record_declaration() {
             ),
             (IsographSemanticToken::AngleBracket, "<"),
             (IsographSemanticToken::TypeParameter, "T"),
-            (IsographSemanticToken::AngleBracket, ">"),
+            (IsographSemanticToken::Close, ">"),
             (IsographSemanticToken::Brace, "{"),
             (
                 IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
@@ -1141,7 +1141,7 @@ fn the_tokens_of_a_generic_record_declaration() {
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
                 "T",
             ),
-            (IsographSemanticToken::Brace, "}"),
+            (IsographSemanticToken::Close, "}"),
         ],
     );
 }

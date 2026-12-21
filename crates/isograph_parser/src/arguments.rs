@@ -360,7 +360,7 @@ fn parse_constructed_value(
         .or_else(|| {
             cursor.consume_group_if(
                 BracketKind::Brace,
-                IsographSemanticToken::Brace,
+                IsographSemanticToken::RecordBrace,
                 |cursor, children| {
                     ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
                         cursor,
@@ -738,7 +738,7 @@ mod tests {
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "petId",
                 ),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
@@ -758,7 +758,7 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Close, ")"),
             ],
         );
         let list = list.expect("the fixture opens with a paren group");
@@ -810,9 +810,9 @@ mod tests {
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Number, "1"),
-                (IsographSemanticToken::Bracket, "]"),
+                (IsographSemanticToken::Close, "]"),
                 (IsographSemanticToken::Number, "2"),
-                (IsographSemanticToken::Bracket, "]"),
+                (IsographSemanticToken::Close, "]"),
             ],
         );
         assert_eq!(comma_errors, vec![]);
@@ -842,7 +842,7 @@ mod tests {
                 |cursor| parse_non_constant_value(cursor).map(|wrapped| wrapped.item),
                 &[
                     (IsographSemanticToken::Bracket, "["),
-                    (IsographSemanticToken::Bracket, "]"),
+                    (IsographSemanticToken::Close, "]"),
                 ],
             );
             assert_eq!(comma_errors, vec![], "for literal {text:?}");
@@ -925,7 +925,7 @@ mod tests {
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Number, "2"),
-                (IsographSemanticToken::Bracket, "]"),
+                (IsographSemanticToken::Close, "]"),
             ],
         );
         assert_eq!(errors, vec![]);

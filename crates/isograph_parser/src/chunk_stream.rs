@@ -209,7 +209,13 @@ impl<'a> ItemCursor<'a> {
                 peek.commit(token);
                 let inside = parse_inside(self, children);
                 if let Some(closing) = group.closing {
-                    self.record(token, closing.location);
+                    let close = match token {
+                        IsographSemanticToken::RecordBrace => {
+                            IsographSemanticToken::CloseRecordBrace
+                        }
+                        _ => IsographSemanticToken::Close,
+                    };
+                    self.record(close, closing.location);
                 }
                 inside.with_span(location).wrap_some()
             }
@@ -864,7 +870,7 @@ mod tests {
                         span_of(text, "{").wrap_some()
                     ),
                     WithGenericLocation::new(
-                        IsographSemanticToken::Brace,
+                        IsographSemanticToken::Close,
                         span_of(text, "}").wrap_some()
                     ),
                 ],
