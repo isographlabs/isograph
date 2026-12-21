@@ -48,12 +48,14 @@ enum Term<'a> {
 struct Unifier<'a> {
     positions: IndexSet<(Parent, TypeParameterName)>,
     bindings: BTreeMap<usize, Term<'a>>,
+    compared: BTreeSet<(Application<'a>, Application<'a>)>,
 }
 
 impl<'a> Unifier<'a> {
     fn term(&mut self, parent: Parent, ty: &'a IsoType) -> Term<'a>;
     fn bound(&self, term: Term<'a>) -> Term<'a>;
     fn unify(&mut self, left: Term<'a>, right: Term<'a>) -> Option<()>;
+    fn fits(&mut self, term: Term<'a>, remaining: &mut usize) -> Option<()>;
     fn occurs_check(
         &mut self,
         position: usize,
@@ -98,6 +100,27 @@ impl EntityType {
 }
 ```
 
-## Integration limit for step 38
+## Finite overlap diagnostics
 
-Before `fields_named` uses `common_record` for diagnostics, the compiler needs a way to report a large finite witness without fully expanding it. Each pair of bindings `Xi = Result<Yi, Yi>` and `Yi = Result<Xi+1, Xi+1>` quadruples the number of occurrences of the next parameter. The visited set bounds one occurs check. The exact `IsoType` result still owns every occurrence, and comparing bound entities can also repeat work. Step 38 must handle a large finite overlap and distinguish it from an infinite type.
+Each pair of bindings `Xi = Result<Yi, Yi>` and `Yi = Result<Xi+1, Xi+1>` quadruples the number of occurrences of the next parameter. The unifier records the ordered pair of applications with the smaller application first. Comparing the same pair in either direction reuses the established equality.
+
+Before, a successful comparison always materialized the whole record.
+
+```rust
+// from crates/iso_types/src/matching.rs
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType>;
+```
+
+After unification, `fits` visits at most 1,024 nodes of the expanded record. The overlap diagnostic includes the record when the expansion fits. A larger finite record still causes the same overlap error. A failed unification returns `None`, including when a binding would require an infinite type.
+
+```rust
+// from crates/iso_types/src/matching.rs
+type Application<'a> = (&'a EntityType, Parent);
+
+pub enum CommonRecord {
+    Exact(IsoType),
+    Large,
+}
+
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord>;
+```
