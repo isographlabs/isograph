@@ -1,6 +1,54 @@
+use intern::Lookup;
 use span::WithOptionalSpan;
 
-use crate::IsographSemanticToken;
+use crate::{IsographSemanticToken, SelectableDeclaration, TypeAnnotation, items_that_parsed};
+
+/// The formatted prefix through the field name.
+pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
+    let mut text = String::from("field");
+    if let Some(Ok(parameters)) = &declaration.parent_type_parameters {
+        push_angle_list(
+            &mut text,
+            items_that_parsed(parameters.item.0.iter()),
+            |text, parameter| {
+                text.push_str(parameter.item.0.lookup());
+            },
+        );
+    }
+    text.push(' ');
+    push_type(&mut text, &declaration.parent_type.item);
+    text.push('.');
+    text.push_str(declaration.name.item.0.lookup());
+    text
+}
+
+fn push_type(text: &mut String, annotation: &TypeAnnotation) {
+    text.push_str(annotation.name.item.0.lookup());
+    if let Some(Ok(arguments)) = &annotation.arguments {
+        push_angle_list(
+            text,
+            items_that_parsed(arguments.item.0.iter()),
+            |text, argument| {
+                push_type(text, &argument.item);
+            },
+        );
+    }
+}
+
+fn push_angle_list<T>(
+    text: &mut String,
+    items: impl Iterator<Item = T>,
+    push: impl Fn(&mut String, T),
+) {
+    text.push('<');
+    items.enumerate().for_each(|(index, item)| {
+        if index != 0 {
+            text.push_str(", ");
+        }
+        push(text, item);
+    });
+    text.push('>');
+}
 
 pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticToken>]) -> String {
     let formatted = tokens.iter().fold(
