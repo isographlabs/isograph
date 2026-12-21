@@ -53,3 +53,95 @@ NonConstantValue::Entity(_) => {
     return None;
 }
 ```
+
+## Step 29
+
+Upstream collects object entries in source order in `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:640–658,690–705`. An iso record needs the entity name, as specified in [the integration plan](iso-types-integration.md#pr-29-the-parser-reads-record-values). The parser reads `Range { from: 1, to: 16 }` and `Range {}`. An isolated brace group still reports an expected value. Duplicate keys and malformed entries retain their positions. For `Range { from:, to: 16 }`, the diagnostic belongs to the missing value and the `to` entry survives.
+
+Before, only parentheses select the constructor reader. The only payload is `Wrapped`, and `ObjectLiteral` has `NonConstantValueParent<'a>` as its parent.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs, before
+pub enum ConstructorPayload {
+    Wrapped(#[parent_variant(Entity)] WrappedValue),
+}
+pub type ObjectLiteralPath<'a> =
+    PositionResolutionPath<&'a ObjectLiteral, NonConstantValueParent<'a>>;
+```
+
+After, `parse_non_constant_value` admits either `BracketKind::Parenthesis` or `BracketKind::Brace` after a name. The `ObjectLiteral` derive and path both use the enclosing entity value. The payload's span includes the braces.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs, after
+pub enum ConstructorPayload {
+    Wrapped(#[parent_variant(Entity)] WrappedValue),
+    Record(ObjectLiteral),
+}
+pub type ObjectLiteralPath<'a> = PositionResolutionPath<&'a ObjectLiteral, EntityValuePath<'a>>;
+```
+
+The payload read inside `parse_constructed_value` changes from
+
+```rust
+// from crates/isograph_parser/src/arguments.rs
+    let payload = consume_wrapped_value(cursor)
+        .ok_or_else(|| cursor.expected(Expectation::Constructor))?
+        .map(ConstructorPayload::Wrapped);
+```
+
+to
+
+```rust
+// from crates/isograph_parser/src/arguments.rs
+    let payload = consume_wrapped_value(cursor)
+        .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
+        .or_else(|| {
+            cursor.consume_group_if(
+                BracketKind::Brace,
+                IsographSemanticToken::Brace,
+                |cursor, children| {
+                    ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
+                        cursor,
+                        Expectation::Separator(BracketKind::Brace),
+                        parse_object_entry,
+                    )))
+                },
+            )
+        })
+        .ok_or_else(|| cursor.expected(Expectation::Constructor))?;
+```
+
+The brace group reuses the original entry parser from `0c4b30016` verbatim. The existing slot and name paths cover the key and value. `Expectation::ObjectEntry` returns with its original message. `Expectation::Constructor` lists both opening delimiters.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs
+fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSpan<AstError>> {
+    let (name, value) = parse_name_colon(
+        cursor,
+        |cursor| {
+            require_interned_identifier(
+                cursor,
+                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                Expectation::ObjectEntry,
+            )
+        },
+        parse_non_constant_value,
+    )?;
+    ObjectEntry {
+        name: name.map(ValueKeyNameWrapper),
+        value,
+    }
+    .wrap_ok()
+}
+```
+
+Until step 30 checks record values, a record reports `IsoSyntax::RecordValue` at the constructor. On the step 27 base the single unsupported wrapper diagnostic becomes a choice by payload. When step 28 supplies wrapper checking, only the record arm reports unsupported syntax.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+let syntax = match constructor.payload.item {
+    ConstructorPayload::Wrapped(_) => IsoSyntax::WrapperValue,
+    ConstructorPayload::Record(_) => IsoSyntax::RecordValue,
+};
+report(ValidationError::UnsupportedIsoSyntax(syntax).with_span(value.location));
+```
