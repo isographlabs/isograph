@@ -811,3 +811,13 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
         "Field `Query.nope` is not defined."
     );
 }
+
+#[test]
+fn a_struct_literal_has_an_overload_keyed_by_its_header_that_returns_void() {
+    let artifacts = generated(&[(HOME_PAGE, "iso(`struct Cursor(String)`);")]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    assert!(
+        iso.contains("MatchesWhitespaceAndString<'structCursor',T>,):void;"),
+        "{iso}"
+    );
+}

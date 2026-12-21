@@ -5,7 +5,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
-    HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
+    EntityKeyword, HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
     declared_field_keys, entrypoint_keys, field_argument_definitions,
     selectable_reader_selection_set, selection_set_target,
@@ -75,12 +75,13 @@ where
                 .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    overloads.extend(
-        declared_entity_names(db, client)
-            .iter()
-            .map(|entity| entity_overload(entity.dereference(), &mut imports))
-            .collect::<Result<Vec<_>, IdentifierError>>()?,
-    );
+    declared_entity_names(db, client)
+        .iter()
+        .try_for_each(|(name, keyword)| {
+            entity_overload(name.dereference(), keyword.dereference(), &mut imports)
+                .map(|overload| overloads.push(overload))
+        })
+        .map_err(Diagnostic::from)?;
     overloads.extend(
         entrypoint_keys(db, client)
             .iter()
@@ -398,12 +399,18 @@ fn write_separated<T>(
 }
 
 fn entity_overload(
-    entity: EntityName,
+    name: EntityName,
+    keyword: EntityKeyword,
     imports: &mut ModuleImports,
 ) -> Result<Overload, IdentifierError> {
     Overload {
-        literal: format!("entity {entity}"),
-        returns: imports.runtime_type(RuntimeTypeName::Entity)?,
+        literal: format!("{keyword} {name}"),
+        returns: match keyword {
+            EntityKeyword::Entity => imports.runtime_type(RuntimeTypeName::Entity)?,
+            EntityKeyword::Struct | EntityKeyword::Enum => {
+                TypeScriptType::Keyword(TypeScriptKeyword::Void)
+            }
+        },
     }
     .wrap_ok()
 }

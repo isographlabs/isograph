@@ -235,13 +235,16 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
 pub fn declared_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeSet<EntityName> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entity(declaration) => declaration.name.item.0.wrap_some(),
-            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
-        })
-        .collect()
+) -> BTreeMap<EntityName, EntityKeyword> {
+    let mut names = BTreeMap::new();
+    source_iso_literal_items(db, client).for_each(|source| {
+        if let IsoLiteralItem::Entity(declaration) = source.item {
+            names
+                .entry(declaration.name.item.0)
+                .or_insert_with(|| keyword_of(declaration));
+        }
+    });
+    names
 }
 
 pub fn entity_literal_context<TProfile: CompilationProfile>(
@@ -420,15 +423,16 @@ pub(crate) fn selectable_kind_of_declaration(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
     use intern::string_key::Intern;
     use prelude::Postfix;
 
     use super::{
-        SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
-        entrypoint_keys, selectable_definitions, selectable_kind, selection_set_target,
+        EntityKeyword, SelectableKind, declared_entity_names, declared_field_keys,
+        entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
+        selection_set_target,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
 
@@ -601,7 +605,7 @@ mod tests {
         let entities = declared_entity_names(db.reference(), CLIENT);
         for entity in ["Query", "President", "String", "Int", "Name"] {
             assert!(
-                entities.contains(entity.intern().to::<EntityName>().reference()),
+                entities.contains_key(entity.intern().to::<EntityName>().reference()),
                 "{entity}"
             );
         }
@@ -642,9 +646,9 @@ mod tests {
         ]);
         assert_eq!(
             declared_entity_names(db.reference(), CLIENT),
-            &BTreeSet::from([
-                "Query".intern().to::<EntityName>(),
-                "User".intern().to::<EntityName>(),
+            &BTreeMap::from([
+                ("Query".intern().to::<EntityName>(), EntityKeyword::Entity),
+                ("User".intern().to::<EntityName>(), EntityKeyword::Entity),
             ])
         );
         assert_eq!(
@@ -658,7 +662,7 @@ mod tests {
         let db = db_with(&[]);
         assert_eq!(
             declared_entity_names(db.reference(), CLIENT),
-            &BTreeSet::new()
+            &BTreeMap::new()
         );
         assert_eq!(
             declared_field_keys(db.reference(), CLIENT),
