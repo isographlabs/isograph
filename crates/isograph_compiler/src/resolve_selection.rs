@@ -334,6 +334,11 @@ fn instantiate<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+pub struct SelectionDetails {
+    pub type_arguments: Vec<IsoType>,
+    pub target: Option<IsoType>,
+}
+
 pub(crate) fn selection_details<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -341,7 +346,7 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     record: &IsoType,
     key: SelectableKey,
     type_arguments: Option<&TypeArguments>,
-) -> Option<IsoType> {
+) -> Option<SelectionDetails> {
     let parent = field_of_key(db, client, key)?;
     let bindings = match_parent(parent.parent.reference(), record)?;
     let own = match type_arguments {
@@ -352,11 +357,16 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
         .ok()?,
     };
     let applied = instantiate(db, client, key, bindings, own, &mut |_| {})?;
-    field_target(db, client, key)
+    let target = field_target(db, client, key)
         .as_ref()
         .ok()
         .and_then(Option::as_ref)
-        .map(|target| target.substitute(applied.bindings.reference()))
+        .map(|target| target.substitute(applied.bindings.reference()));
+    SelectionDetails {
+        type_arguments: applied.type_arguments,
+        target,
+    }
+    .wrap_some()
 }
 
 fn resolve_on_record<TProfile: CompilationProfile>(

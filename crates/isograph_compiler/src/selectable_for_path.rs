@@ -8,7 +8,9 @@ use isograph_parser::{
 use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::{field_parameters, parent_parameters};
-use crate::resolve_selection::{field_key, record_type, selected_field, selection_details};
+use crate::resolve_selection::{
+    SelectionDetails, field_key, record_type, selected_field, selection_details,
+};
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
     ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, TargetTypeError,
@@ -75,7 +77,7 @@ impl SelectionParent {
         field: &SelectableDeclaration,
         selection: &Selection,
         key: SelectableKey,
-    ) -> Option<IsoType> {
+    ) -> Option<SelectionDetails> {
         let Self::Typed(record) = self else {
             return None;
         };
@@ -97,7 +99,9 @@ impl SelectionParent {
         selection: &Selection,
         key: SelectableKey,
     ) -> DiagnosticResult<Self> {
-        if let Some(target) = self.details(db, client, field, selection, key) {
+        if let Some(details) = self.details(db, client, field, selection, key)
+            && let Some(target) = details.target
+        {
             return Self::Typed(target).wrap_ok();
         }
         let target = selectable_target(selectable_named(db, client, key).clone_err()?)?;
@@ -163,6 +167,36 @@ fn selection_context<'a, TProfile: CompilationProfile>(
                 .wrap_ok()
         }
     }
+}
+
+pub fn selection_hover<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: &SelectionPath<'_>,
+    key: SelectableKey,
+) -> Option<SelectionDetails> {
+    let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
+    parent.details(db, client, field, path.inner, key)
+}
+
+pub fn entrypoint_hover<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: &EntrypointDeclaration,
+    key: SelectableKey,
+) -> Option<SelectionDetails> {
+    let SelectionParent::Typed(record) = SelectionParent::of_entrypoint(db, client, entrypoint)
+    else {
+        return None;
+    };
+    selection_details(
+        db,
+        client,
+        Slice::new(),
+        record.reference(),
+        key,
+        entrypoint.type_arguments.as_ref(),
+    )
 }
 
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {

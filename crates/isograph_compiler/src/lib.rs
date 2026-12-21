@@ -63,13 +63,16 @@ pub use iso_literals::{
     extract_iso_literals, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     parsed_iso_literal, parsed_iso_literals_in_file,
 };
+pub use iso_types::ParentKeyKind;
 pub use number::NotFinite;
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
 use resolve_selection::fields_named;
-pub use resolve_selection::{EntrypointKey, ParentMismatch, SelectionTypeArgumentCountError};
+pub use resolve_selection::{
+    EntrypointKey, ParentMismatch, SelectionDetails, SelectionTypeArgumentCountError,
+};
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
     EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
@@ -79,8 +82,9 @@ pub use schema::{
     selectables_for_entity, selectables_for_record,
 };
 pub use selectable_for_path::{
-    SelectionParent, entity_for_selection_set_path, selectable_for_selectable_name_path,
-    selectable_for_selection_path, selectable_target,
+    SelectionParent, entity_for_selection_set_path, entrypoint_hover,
+    selectable_for_selectable_name_path, selectable_for_selection_path, selectable_target,
+    selection_hover,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{

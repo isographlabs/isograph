@@ -6,9 +6,12 @@ use common_lang_types::{
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberType,
-    Selectable, field_target, member_type,
+    ParentKeyKind, Selectable, entrypoint_hover, field_header, field_target, field_type_parameters,
+    member_type, selection_hover,
 };
-use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
+use isograph_parser::{
+    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent, resolve_offset,
+};
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{
@@ -49,9 +52,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
     match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(lookup)) => lookup
-            .ok()
-            .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
+        Some(NavigationTarget::Schema(lookup)) => lookup.ok().map(|item| {
+            entity_or_selectable_hover_markdown(db, client, node.reference(), item.reference())
+        }),
         Some(NavigationTarget::Member(member)) => {
             let (parent, ty) = member_type(db, client, member).as_ref()?;
             match ty {
@@ -85,19 +88,87 @@ fn variant_hover_markdown(
 fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    node: &IsographResolutionNode<'_>,
     item: &EntityOrSelectable,
 ) -> String {
     match item {
         EntityOrSelectable::Entity(entity) => {
             entity_hover_markdown(entity.name, entity.keyword, entity.description)
         }
-        EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(
-            selectable.parent_entity,
-            selectable.key.selectable,
-            target_detail(db, client, selectable),
-            selectable.description,
-        ),
+        EntityOrSelectable::Selectable(selectable) => {
+            field_hover_markdown(db, client, node, selectable)
+        }
     }
+}
+
+fn field_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    node: &IsographResolutionNode<'_>,
+    selectable: &Selectable,
+) -> String {
+    let key = selectable.key;
+    let details = match node {
+        IsographResolutionNode::SelectionNameWrapper(name) => {
+            selection_hover(db, client, name.parent.reference(), key)
+        }
+        IsographResolutionNode::SelectableNameWrapper(name) => match name.parent.reference() {
+            SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
+                entrypoint_hover(db, client, entrypoint.inner, key)
+            }
+            SelectableNameWrapperParent::SelectableDeclaration(_) => None,
+        },
+        _ => None,
+    };
+    let parameters = field_type_parameters(db, client, key).as_ref().ok();
+    let target = details
+        .as_ref()
+        .and_then(|details| details.target.as_ref())
+        .map(ToString::to_string)
+        .or_else(|| target_detail(db, client, selectable));
+    let mut text = if let Some(parameters) = parameters
+        && (matches!(key.parent().kind(), ParentKeyKind::Specific(_))
+            || (details.is_none() && (!parameters.parent.is_empty() || !parameters.own.is_empty())))
+        && let Ok(header) = field_header(db, client, key)
+    {
+        let own = if parameters.own.is_empty() {
+            String::new()
+        } else {
+            let names = parameters
+                .own
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("<{names}>")
+        };
+        let target = target
+            .map(|target| format!(" to {target}"))
+            .unwrap_or_default();
+        let description = selectable
+            .description
+            .map(|description| format!("\n\n{description}"))
+            .unwrap_or_default();
+        format!("`{header}{own}{target}`{description}")
+    } else {
+        selectable_hover_markdown(
+            selectable.parent_entity,
+            key.selectable,
+            target,
+            selectable.description,
+        )
+    };
+    if let (Some(parameters), Some(details)) = (parameters, details) {
+        parameters
+            .parent
+            .iter()
+            .chain(parameters.own.iter())
+            .zip(details.type_arguments)
+            .for_each(|(name, argument)| {
+                text.push_str(format!("\n\n`{name}` is `{argument}`").as_str())
+            });
+    }
+    text
 }
 
 fn target_detail<TProfile: CompilationProfile>(
