@@ -13,7 +13,7 @@ iso(`
 iso(`
   struct Term {
     start: Number,
-    end: Number,
+    end: Number
   }
   "The years mark the start and end of one continuous stretch in office."
 `);
@@ -21,7 +21,7 @@ iso(`
 iso(`
   enum Neighbor {
     Predecessor,
-    Successor,
+    Successor
   }
   "The two directions follow the order in which presidents took office."
 `);
@@ -32,7 +32,7 @@ iso(`
     name: Name,
     term: Term,
     portraitUrl: String,
-    portraitCredit: String,
+    portraitCredit: String
   }
   "Each record pairs one uninterrupted presidency with a portrait."
 `);

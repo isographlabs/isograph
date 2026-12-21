@@ -9,7 +9,7 @@ export const TabTitle = iso(`
   field President.TabTitle @disposable
   "The tab shows the name until cleanup restores the original title."
   {
-    name,
+    name
   }
 `)(({ data }) => {
   log('constructing', 'President.TabTitle');

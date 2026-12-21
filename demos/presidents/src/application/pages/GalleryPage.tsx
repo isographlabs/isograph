@@ -7,33 +7,21 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(
-    number: Number,
-  )
+  field Root.GalleryPage(number: Number)
   "The selected portrait appears between cards for the adjacent presidents."
   {
-    president(
-      number,
-    ) {
+    president(number) {
       TabTitle,
       Portrait,
-      Nameplate,
+      Nameplate
     },
-    predecessor: neighbor(
-      number,
-      Neighbor.Predecessor,
-    ) {
-      Card,
+    predecessor: neighbor(number, Neighbor.Predecessor) {
+      Card
     },
-    successor: neighbor(
-      number,
-      Neighbor.Successor,
-    ) {
-      Card,
+    successor: neighbor(number, Neighbor.Successor) {
+      Card
     },
-    Stepper(
-      number,
-    ),
+    Stepper(number)
   }
 `)(({ data }) => {
   log('constructing', 'Root.GalleryPage');

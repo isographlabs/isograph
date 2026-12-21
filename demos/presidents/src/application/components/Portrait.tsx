@@ -10,7 +10,7 @@ export const Portrait = iso(`
   {
     name,
     portraitUrl,
-    portraitCredit,
+    portraitCredit
   }
 `)(({ data }) => {
   log('constructing', 'President.Portrait');

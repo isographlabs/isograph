@@ -14,8 +14,8 @@ export const Lineage = iso(`
   {
     Card,
     predecessor {
-      Lineage,
-    },
+      Lineage
+    }
   }
 `)(({ data }): Component<SelectProps> => {
   log('constructing', 'President.Lineage');

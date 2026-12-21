@@ -5,23 +5,15 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
-  field Root.Stepper(
-    number: Number,
-  )
+  field Root.Stepper(number: Number)
   "Readers can move between presidents with buttons or the arrow keys."
   {
-    previous: neighbor(
-      number,
-      Neighbor.Predecessor,
-    ) {
-      number,
+    previous: neighbor(number, Neighbor.Predecessor) {
+      number
     },
-    next: neighbor(
-      number,
-      Neighbor.Successor,
-    ) {
-      number,
-    },
+    next: neighbor(number, Neighbor.Successor) {
+      number
+    }
   }
 `)(({ data }) => {
   log('constructing', 'Root.Stepper');

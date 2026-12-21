@@ -12,7 +12,7 @@ export const Card = iso(`
     Portrait,
     name,
     number,
-    term,
+    term
   }
 `)(({ data }) => {
   log('constructing', 'President.Card');

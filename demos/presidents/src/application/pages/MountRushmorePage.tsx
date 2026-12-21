@@ -8,26 +8,18 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage
   "The four portraits load independently. Each appears as soon as it arrives."
   {
-    washington: president(
-      1,
-    ) {
-      Card,
+    washington: president(1) {
+      Card
     },
-    jefferson: president(
-      3,
-    ) {
-      Card,
+    jefferson: president(3) {
+      Card
     },
-    roosevelt: president(
-      26,
-    ) {
-      Card,
+    roosevelt: president(26) {
+      Card
     },
-    lincoln: president(
-      16,
-    ) {
-      Card,
-    },
+    lincoln: president(16) {
+      Card
+    }
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
