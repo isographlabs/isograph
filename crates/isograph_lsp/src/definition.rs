@@ -393,4 +393,27 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_builtin_keeps_its_hover_and_only_literals_have_locations() {
+        let contents = "iso(`struct Cursor(Option)`)";
+        let at = position_of(contents, "Option");
+        let later = "iso(`struct Option(String)`)";
+        for (files, locations) in [
+            (("src/a.ts", contents).wrap_vec(), vec![]),
+            (
+                vec![("src/a.ts", contents), ("src/z.ts", later)],
+                located("src/z.ts", later, "Option").wrap_vec(),
+            ),
+        ] {
+            let db = db_with(files.as_slice());
+            assert_eq!(
+                hover_text(db.reference(), "src/a.ts", at),
+                "enum **Option**\n\nThe built-in enum of `Some(T)` and `None`."
+                    .to_owned()
+                    .wrap_some()
+            );
+            assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
+        }
+    }
 }

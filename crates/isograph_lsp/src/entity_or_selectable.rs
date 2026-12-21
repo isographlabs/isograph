@@ -153,6 +153,7 @@ mod tests {
         let entity = EntityOrSelectable::Entity(Entity {
             name: "Pet".intern().to(),
             keyword: isograph_compiler::EntityKeyword::Entity,
+            description: None,
             definition: entity_definition.wrap_some(),
         });
         let selectable = EntityOrSelectable::Selectable(Selectable {

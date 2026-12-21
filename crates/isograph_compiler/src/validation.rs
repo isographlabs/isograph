@@ -18,7 +18,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_named,
+    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_named, named_type_head,
     selectable_definitions, selectable_kind_of_declaration,
 };
 use crate::{
@@ -62,7 +62,7 @@ pub enum ValidationError {
 pub enum IsoSyntax {
     #[strum(to_string = "a struct declaration")]
     StructWrapper,
-    #[strum(to_string = "a struct or an enum named in a field or an entrypoint")]
+    #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
     #[strum(to_string = "a record struct declaration")]
     StructRecord,
@@ -243,10 +243,15 @@ pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<()> {
     let entity = entity_named(db, client, name).as_ref().ok()?;
-    match entity.keyword {
-        EntityKeyword::Entity => None,
-        EntityKeyword::Struct | EntityKeyword::Enum => ().wrap_some(),
+    if entity.keyword == EntityKeyword::Entity
+        && named_type_head(db, client, name)
+            .as_ref()?
+            .apply(Vec::new())
+            .is_ok()
+    {
+        return None;
     }
+    ().wrap_some()
 }
 
 fn struct_or_enum_reference_error<TProfile: CompilationProfile>(

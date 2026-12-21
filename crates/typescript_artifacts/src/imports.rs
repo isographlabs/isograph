@@ -8,6 +8,7 @@ use isograph_compiler::{
 use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
+use crate::built_in::{TypeScriptForm, typescript_form};
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
@@ -164,6 +165,11 @@ impl ModuleImports {
         entity: EntityName,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
+        if let Some(TypeScriptForm::Primitive(primitive)) =
+            iso_types::built_in(entity).map(typescript_form)
+        {
+            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+        }
         self.0.insert(ImportedName::EntityType(entity));
         TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
     }
