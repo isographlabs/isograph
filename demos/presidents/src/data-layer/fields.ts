@@ -21,7 +21,7 @@ export const number = iso(`
 
 export const name = iso(`
   field President.name to Name
-  "The gallery and browser tab use this name, including middle initials."
+  "The gallery and browser tab use the same name."
 `)(({ self }) => {
   log('constructing', 'President.name');
   return applyDirectly(self.name, self.name);
@@ -61,7 +61,7 @@ export const asString = iso(`
 
 export const uppercase = iso(`
   field String.uppercase to String
-  "JavaScript’s toUpperCase() uses the same rules in every locale."
+  "The conversion ignores the browser’s language setting."
 `)(({ self }) => {
   log('constructing', 'String.uppercase');
   const uppercased = self.toUpperCase();
@@ -88,7 +88,7 @@ function fetchPresident(
 
 export const president = iso(`
   field Root.president(number: Number) to President @disposable
-  "Numbers 1 through 37 select a presidency. Other numbers return null."
+  "The demo ends with Nixon (37). Looking up 38 returns null."
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
   return [
@@ -102,7 +102,7 @@ export const president = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(number: Number, side: Neighbor) to President @disposable
-  "At either end of the collection, the missing neighbor returns null."
+  "The demo returns null before Washington and after Nixon."
 `)(({ parameters: [number, side] }) => {
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
@@ -118,7 +118,7 @@ export const neighbor = iso(`
 
 export const predecessor = iso(`
   field President.predecessor to President @disposable
-  "Washington has no predecessor, so this returns null for him."
+  "Washington has no predecessor, so the lookup returns null."
   {
     number
   }

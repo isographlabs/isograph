@@ -2,12 +2,12 @@ import { iso } from '../__isograph/iso';
 
 export const Root = iso(`
   entity Root
-  "Pages look up presidents here by their number in the order of succession."
+  "Each page starts at Root and looks up presidents by number."
 `)<null>();
 
 iso(`
   struct Name(String)
-  "A Name is the full name printed under a portrait."
+  "The name includes middle initials, as in James A. Garfield."
 `);
 
 iso(`
@@ -23,7 +23,7 @@ iso(`
     Predecessor,
     Successor
   }
-  "Neighbor picks a direction in the order of succession."
+  "For John Adams, Predecessor gives Washington and Successor gives Jefferson."
 `);
 
 iso(`
