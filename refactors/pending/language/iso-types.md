@@ -1109,8 +1109,13 @@ pub enum ParentKey {
 /// An entity with the key of each of its type arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParentKeyEntity {
-    pub name: EntityName,
-    pub arguments: Vec<ParentKey>,
+    name: EntityName,
+    arguments: Vec<ParentKey>,
+}
+
+impl ParentKeyEntity {
+    pub fn name(&self) -> EntityName;
+    pub fn arguments(&self) -> &[ParentKey];
 }
 
 /// What a parent key says about the fields of its name.
@@ -2455,7 +2460,7 @@ pub enum ParentKey {
 }
 ```
 
-`Fields`, `ValidatedFields`, `Field`, `FieldError`, `FieldTypeError`, `FieldTypePosition`, `TypeArgumentError` and `ArgumentError` are removed. The parts of `Field` are the memos of its key: the parent and the parent type parameters are in `fields_named`, the type parameters are `field_type_parameters`, the parameters are `field_argument_definitions`, the type after `to` is `selectable_kind`, and `Field::scope` is `field_scope`. `Field::parent_key` is `parent_key` of the parent. `ResolvedSelection` holds the key of its field in place of a borrow of it, so a memo can return it. `FieldProblem`, `SelectionError`, `ParentMismatch` and `ArgumentListError` move to the compiler: `DuplicateTypeParameter` holds the name alone, `DuplicateParameter` is i2's `DuplicateArgumentDefinition`, `Type` holds a `TypeProblem`, `SelectionError::TypeArgument` holds a `TypeProblem`, `UnknownField` is i2's `UnknownSelectable`, `InvalidField` is `InvalidSelectable`, `TypeArgumentCountMismatch` is `SelectionTypeArgumentCountError`, `ArgumentListError::MissingArgument` and `ArgumentCount` are i2's `MissingFieldArgument` and `TooManyFieldArguments`, and `ArgumentListError::Argument` holds a `ValueProblem`. `FieldOverlap` is removed: an overlap is a later definition, `DuplicateSelectableError`. `Parameter`, `ParentKey`, `ParentKeyEntity` and `ParentKeyKind` stay in `iso_types`; `ParentKey` loses `String`, `Number`, `Boolean` and `Array`, `SpecificParent` is removed because `ParentKeyKind::Specific` borrows the `ParentKeyEntity`, and `ParentKeyKind::General` holds an `EntityName` in place of a `&str`, because the name is interned. `common_record` uses the same key representation for each parent with separate parameter positions.
+`Fields`, `ValidatedFields`, `Field`, `FieldError`, `FieldTypeError`, `FieldTypePosition`, `TypeArgumentError` and `ArgumentError` are removed. The parts of `Field` are the memos of its key: the parent and the parent type parameters are in `fields_named`, the type parameters are `field_type_parameters`, the parameters are `field_argument_definitions`, the type after `to` is `selectable_kind`, and `Field::scope` is `field_scope`. `Field::parent_key` is `parent_key` of the parent. `ResolvedSelection` holds the key of its field in place of a borrow of it, so a memo can return it. `FieldProblem`, `SelectionError`, `ParentMismatch` and `ArgumentListError` move to the compiler: `DuplicateTypeParameter` holds the name alone, `DuplicateParameter` is i2's `DuplicateArgumentDefinition`, `Type` holds a `TypeProblem`, `SelectionError::TypeArgument` holds a `TypeProblem`, `UnknownField` is i2's `UnknownSelectable`, `InvalidField` is `InvalidSelectable`, `TypeArgumentCountMismatch` is `SelectionTypeArgumentCountError`, `ArgumentListError::MissingArgument` and `ArgumentCount` are i2's `MissingFieldArgument` and `TooManyFieldArguments`, and `ArgumentListError::Argument` holds a `ValueProblem`. `FieldOverlap` is removed: an overlap is a later definition, `DuplicateSelectableError`. `Parameter`, `ParentKey`, `ParentKeyEntity` and `ParentKeyKind` stay in `iso_types`; `ParentKey` loses `String`, `Number`, `Boolean` and `Array`, `SpecificParent` is removed because `ParentKeyKind::Specific` borrows the `ParentKeyEntity`, and `ParentKeyKind::General` holds an `EntityName` in place of a `&str`, because the name is interned. `common_record` borrows each entity application and assigns a distinct position to each pair of a parent and a parameter name.
 
 `iso_types_typescript`, which PRs 7, 8 and 24 replace with `typescript_artifacts` and the compiler:
 
