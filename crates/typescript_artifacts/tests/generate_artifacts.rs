@@ -693,9 +693,8 @@ fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_fil
         "
             export const Query = iso(`entity Query`)<null>();
             export const User = iso(`entity User`)<null>();
-            export const Int = iso(`entity Int`)<number>();
             export const user = iso(`field Query.user to User`)(() => null);
-            export const name = iso(`field User.name(length: Int)`)(() => null);
+            export const name = iso(`field User.name(length: Number)`)(() => null);
             export const A = iso(`field Query.A { user { name(1) } }`)(() => null);
             export const B = iso(`field Query.B { user { name(2) } }`)(() => null);
             iso(`entrypoint Query.A`);

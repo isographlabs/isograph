@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
-        let sources = "iso(`entity Query`) iso(`field Query.A { user(: 1), other extra }`)";
+        let sources = "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.A { user(: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
@@ -544,7 +544,7 @@ mod tests {
             )
             .wrap_err()
         );
-        let sources = "iso(`entity Query`) iso(`field Query.A { user(1), other extra }`)";
+        let sources = "iso(`entity Query`) iso(`field Query.user(id: Number)`) iso(`field Query.A { user(1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),

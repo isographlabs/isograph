@@ -1923,7 +1923,7 @@ mod tests {
     #[test]
     fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.Page { a: user(1), b: user(1), c: user(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1970,7 +1970,7 @@ mod tests {
 
     #[test]
     fn the_field_of_an_entrypoint_receives_each_argument_of_the_entrypoint_at_its_position() {
-        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Int, b: Int)`)")
+        let plan = page_plan("iso(`entity Query`) iso(`field Query.Page(a: Number, b: Number)`)")
             .expect("the fixture's plan derives");
         assert_eq!(
             fields_and_arguments(plan.reference()),
@@ -1989,7 +1989,7 @@ mod tests {
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.Page { user(missing) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.Page { user(missing) }`)",
             ),
             message("`Query.Page` uses the variable `missing`, which it does not declare.")
                 .wrap_err()
@@ -1999,7 +1999,7 @@ mod tests {
     fn plan_with_outer_argument(type_: &str) -> Result<ExecutionPlan, String> {
         page_plan(
             format!(
-                "iso(`entity Query`) iso(`field Query.leaf(c: Option<Number>)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
+                "iso(`entity Query`) iso(`field Query.leaf(c: Option<Number>)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page(x: {type_}) {{ Outer(x) }}`)"
             )
             .as_str(),
         )
@@ -2021,19 +2021,19 @@ mod tests {
     fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
         assert_eq!(
             page_plan(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
             ),
             message("An argument definition of `Query.user` did not parse.").wrap_err()
         );
         assert!(matches!(
             page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: ID) to User`) iso(`field Query.Page { user(1) }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
             ),
             PlanError::InvalidDeclaration(InvalidDeclarationError::Lookup(_))
         ));
     }
 
-    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree(1) } }`) iso(`entrypoint Query.Page`)";
+    const TREE: &str = "iso(`entity Query`) iso(`entity Node`) iso(`field Query.root to Node`) iso(`field Node.children to Node`) iso(`field Query.Page { root { Tree([], 1) } }`) iso(`entrypoint Query.Page`)";
 
     fn tree_keys(fields: &str) -> Result<usize, String> {
         keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len())
@@ -2042,7 +2042,9 @@ mod tests {
     #[test]
     fn a_field_that_selects_itself_with_its_own_argument_has_one_record_plan_key() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(path: Number) { children { Tree(path) } }`)"),
+            tree_keys(
+                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree(paths, path) } }`)"
+            ),
             Ok(1)
         );
     }
@@ -2050,7 +2052,7 @@ mod tests {
     #[test]
     fn a_field_that_selects_itself_with_its_argument_inside_a_list_is_an_error() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(path: Path) { children { Tree([path]) } }`)"),
+            tree_keys("iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)"),
             message(
                 "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list or an object."
             )
@@ -2205,7 +2207,7 @@ mod tests {
     fn an_undeclared_variable_in_a_nested_selection_set_has_the_aliases_of_its_parents() {
         assert_eq!(
             address(page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field User.friend(id: ID) to User`) iso(`field Query.Page { u: user(1) { f: friend(missing) } }`)",
+                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field User.friend(id: Number) to User`) iso(`field Query.Page { u: user(1) { f: friend(missing) } }`)",
             )),
             PlanErrorAddress::Argument(ArgumentAddress {
                 selection: SelectionAddress {
@@ -2224,7 +2226,7 @@ mod tests {
         let db = page_db(
             [
                 TREE,
-                "iso(`field Node.Tree(path: Path) { children { Tree([path]) } }`)",
+                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)",
             ]
             .join(" ")
             .as_str(),
@@ -2249,7 +2251,7 @@ mod tests {
     #[test]
     fn plan_errors_holds_the_error_of_each_failing_entrypoint() {
         let db = page_db(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
+            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`field Query.A { user(x) }`) iso(`field Query.B { user(y) }`) iso(`entrypoint Query.A`) iso(`entrypoint Query.B`)",
         );
         assert_eq!(
             plan_errors(db.reference(), CLIENT)

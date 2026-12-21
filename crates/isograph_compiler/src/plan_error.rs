@@ -269,7 +269,7 @@ mod tests {
             .collect()
     }
 
-    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: ID) to User`) iso(`entrypoint Query.Page`)";
+    const SCHEMA: &str = "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(id: Number) to User`) iso(`entrypoint Query.Page`)";
 
     #[test]
     fn an_undeclared_variable_is_in_the_file_of_the_field_that_uses_it() {

@@ -503,7 +503,7 @@ mod validation_tests {
 
     #[test]
     fn each_argument_past_the_last_definition_is_an_error_on_that_argument() {
-        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Int)`)");
+        let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Number)`)");
         assert_eq!(
             errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
             vec![too_many("whole", 1, 3, "2"), too_many("whole", 1, 3, "3")]
@@ -522,7 +522,7 @@ mod validation_tests {
     fn too_many_arguments_are_not_reported_while_a_declared_variable_does_not_parse() {
         let fields = (
             "src/Fields.ts",
-            "iso(`field Owner.whole(x: Int)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Int, y Int)`) iso(`field Owner.failed(y Int)`)",
+            "iso(`field Owner.whole(x: Number)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Number, y Number)`) iso(`field Owner.failed(y Number)`)",
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { whole(1, 2) }`)", &[fields]),
@@ -553,7 +553,10 @@ mod validation_tests {
                 "both".to_owned(),
             )
         };
-        let fields = ("src/Fields.ts", "iso(`field Owner.both(x: Int, y: Int)`)");
+        let fields = (
+            "src/Fields.ts",
+            "iso(`field Owner.both(x: Number, y: Number)`)",
+        );
         assert_eq!(
             errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
             vec![]
@@ -617,7 +620,10 @@ mod validation_tests {
 
     #[test]
     fn arguments_are_counted_against_the_first_definition_of_each_name() {
-        let fields = ("src/Fields.ts", "iso(`field Owner.twice(a: Int, a: Int)`)");
+        let fields = (
+            "src/Fields.ts",
+            "iso(`field Owner.twice(a: Number, a: Number)`)",
+        );
         assert_eq!(
             errors_in("iso(`field Owner.x { twice(1, 2) }`)", &[fields]),
             too_many("twice", 1, 2, "2").wrap_vec()
@@ -638,8 +644,10 @@ mod validation_tests {
         assert_eq!(errors_in("iso(`field Owner.x(null: Number)`)", &[]), vec![]);
     }
 
-    const ARGUMENT_FIELDS: (&str, &str) =
-        ("src/Arguments.ts", "iso(`field Owner.limited(limit: Int)`)");
+    const ARGUMENT_FIELDS: (&str, &str) = (
+        "src/Arguments.ts",
+        "iso(`field Owner.limited(limit: Number)`)",
+    );
 
     /// Returns the validation errors of `field Owner.x` with the selection
     /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
