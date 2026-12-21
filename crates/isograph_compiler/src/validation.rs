@@ -298,12 +298,12 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
         .as_ref()
         .ok()?
         .definition
-        != location)
-        .to_option()
-        .map(|()| {
-            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
-                .with_span(name.location)
-        })
+        != location.wrap_some())
+    .to_option()
+    .map(|()| {
+        ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
+            .with_span(name.location)
+    })
 }
 
 fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(

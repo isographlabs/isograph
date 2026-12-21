@@ -21,7 +21,7 @@ use crate::{
 pub struct Entity {
     pub name: EntityName,
     pub keyword: EntityKeyword,
-    pub definition: DefinitionLocation,
+    pub definition: Option<DefinitionLocation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,7 +114,8 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
             literal.path,
             literal.literal_start,
             literal.item.name.location,
-        ),
+        )
+        .wrap_some(),
     })
 }
 
@@ -507,7 +508,7 @@ mod tests {
     ) -> Option<(String, Vec<String>)> {
         let db = db_with(files);
         let mut paths = entity_definitions(db.reference(), CLIENT, name.intern().to())
-            .map(|entity| entity.definition.path.to_string());
+            .filter_map(|entity| entity.definition.map(|location| location.path.to_string()));
         (paths.next()?, paths.collect()).wrap_some()
     }
 
@@ -518,7 +519,8 @@ mod tests {
         let definitions = entity_definitions(db.reference(), CLIENT, "Query".intern().to());
         assert_eq!(
             definitions
-                .map(|entity| entity.definition.span.0.start as usize)
+                .filter_map(|entity| entity.definition)
+                .map(|location| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![
                 text.find("Query").expect("the test writes Query"),

@@ -116,7 +116,7 @@ pub(crate) fn references_response<TProfile: CompilationProfile>(
                     .context
                     .include_declaration
                     .to_option()
-                    .map(|()| references.declaration),
+                    .and(references.declaration),
                 references.references,
             ),
             isograph_lsp::ReferencesUnderCursor::NoTarget => Vec::new().wrap_ok(),
