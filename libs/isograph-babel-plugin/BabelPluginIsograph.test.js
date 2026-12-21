@@ -239,6 +239,26 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('should remove an enum statement', () => {
+    const code = 'iso(`  enum Size { Compact, Full }`); const a = 1;';
+
+    expect(transformIn(code, project)).toBe('const a = 1;');
+  });
+
+  test('should replace an enum statement that is the body of another statement with an empty block', () => {
+    expect(transformIn('if (x) iso(`enum Void {}`);', project)).toBe(
+      'if (x) {}',
+    );
+  });
+
+  test('should reject an enum literal that is not a statement', () => {
+    expect(() =>
+      transformIn('const a = iso(`enum Void {}`);', project),
+    ).toThrow(
+      'Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);',
+    );
+  });
+
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Query.HomeRoute`);';
 
