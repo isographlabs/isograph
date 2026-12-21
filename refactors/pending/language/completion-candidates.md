@@ -1,6 +1,6 @@
 # Field completion details
 
-Upstream collects selectable names and descriptions in one pass over a parent's selectables in `isograph/crates/isograph_lsp/src/completion.rs:50–91`. Its insertion text looks up the target at lines 92–106. In i2, a known parent name suffices even when the parent declaration is missing. A completion item shows the field name, description and a target detail when the field has a target name. The detail is the full type for a valid application and the written outer name for an incomplete or invalid application. The same rule applies to a local declaration outside the project.
+Upstream collects selectable names and descriptions in one pass over a parent's selectables in `isograph/crates/isograph_lsp/src/completion.rs:50–91`. Its insertion text looks up the target at lines 92–106. In i2, a known parent name suffices even when the parent declaration is missing. A completion item shows the field name, description and a target detail when the field has a target name. The detail is the full type for a valid application and the written outer name for an incomplete or invalid application.
 
 ## One source traversal
 
@@ -72,7 +72,7 @@ pub fn target_type<TProfile: CompilationProfile>(
 ) -> Result<Option<EntityType>, TargetTypeError>;
 ```
 
-After, a bare name supplies its own detail. Only a parsed argument list can give a more informative result. `target_type` keeps the annotation check and the resolution from the previous function. The outer option and the failed clause now belong to `field_target`. The compiler exports `CompletionCandidate` and `target_detail_of_declaration` to the editor. It keeps `target_type` private and `selectable_kind_of_declaration` internal.
+After, a bare name supplies its own detail. Only a parsed argument list can give a more informative result. `target_type` keeps the annotation check and the resolution from the previous function. The outer option and the failed clause now belong to `field_target`. The compiler exports `CompletionCandidate` to the editor. It keeps `target_type` private and `selectable_kind_of_declaration` internal.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
@@ -156,18 +156,6 @@ fn completion_item(selectable: &CompletionCandidate) -> lsp_types::CompletionIte
         ..Default::default()
     }
 }
-```
-
-Local hover previously called `target_type` and fell back to the syntax name on failure. After, the same argument of `selectable_hover_markdown` comes from the shared projection.
-
-```rust
-// from crates/isograph_lsp/src/hover.rs, after
-target_detail_of_declaration(
-    db,
-    client,
-    field,
-    parsed_iso_literal_by_id(db, literal_id)?.errors.as_slice(),
-)
 ```
 
 Hover on a selection still asks for the target of one field. The signature of `target_detail` stays the same and its visibility changes from `pub(crate)` to private.

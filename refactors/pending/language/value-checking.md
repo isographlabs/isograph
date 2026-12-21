@@ -848,11 +848,11 @@ match ty {
 .wrap_some()
 ```
 
-### Member declarations in open documents
+### Member declarations with unresolved types
 
-Upstream resolves names from the schema at `../isograph/crates/isograph_lsp/src/goto_definition.rs:229–245`. The editor in i2 also reads Markdown examples and excluded TypeScript files. In `hover.rs`, the existing `document_only` check uses local declarations for entity and field names in these files. The same condition applies to member declarations. In an example declaring `struct Pair<T> { left: T }`, hover on `left` displays `Pair<T>` and `T` even when the project declares `Pair` with a different list of parameters.
+Upstream resolves names from the schema at `../isograph/crates/isograph_lsp/src/goto_definition.rs:229–245`. In an in-project declaration such as `struct Pair<T> { left: Missing }`, hover on `left` can show `Pair<T>` and the written type `Missing` even when the type does not resolve. Member uses still require a project lookup.
 
-Before, the only member case asked the project for its type, as in the record key and variant snippets above. After, `hover_markdown` reads the parent name through its type parameter list and the annotation from the current literal's own spans. The project lookup still supplies hovers for member uses and project declarations. The two sources share the formatting. The record change adds the parent reader and key formatter. The variant change adds the variant formatter. A variant with no parentheses is a unit variant. A malformed payload does not supply the type for a hover.
+When the member lookup fails on a declaration, `hover_markdown` reads the parent name through its type parameter list and the annotation from the current literal's spans. A variant with no parentheses is a unit variant. A malformed payload does not supply the type for a hover.
 
 ```rust
 // from crates/isograph_lsp/src/hover.rs, after
