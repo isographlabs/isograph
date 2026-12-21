@@ -571,3 +571,225 @@ Upstream folds every module item in `../isograph/crates/swc_isograph_plugin/src/
                     ModuleItem::ModuleDecl(declaration.fold_with(self)).wrap_some()
                 }
 ```
+
+## Resolution before generic declarations
+
+Upstream looks up one entity by name in `../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:51-58`. At steps 10 through 16 the compiler resolves only a bare entity name. The declaration check handles malformed slots before resolution and reports each intact sibling independently. From step 16 it also reports unsupported parameter and argument lists before resolution. A bare annotation can have one lookup error or one arity error. For `struct A(Missing)` the compiler reports an unknown entity at `Missing`. For `struct A(Array)` it reports the missing type argument at `Array`.
+
+`resolve_type` returns the resolved type or a single `WithSpan<TypeProblem>`. `entity_shape` maps the failure to the declaration's invalidity. The declaration check pushes each failed resolution at its original span. Only step 17 needs the type parameter scope, the conversion of a name to `TypeParameterName` and `CheckFailure` with `nonempty` for nested argument errors. The compiler first adds its direct `nonempty` dependency at that step.
+
+The following excerpts replace the corresponding parts of the wrapper change at `cbf426786` and the record change at `110d95151`. Enum payloads share the record check's `check_type` method. The parser change for generic declarations keeps the unsupported-syntax check before the call to `resolve_type`.
+
+### Bare annotations
+
+Before
+
+```rust
+// from crates/isograph_compiler/src/resolve_type.rs
+use std::collections::BTreeSet;
+
+use common_lang_types::EntityName;
+use iso_types::{EntityHead, IsoType, TypeArgumentCountError, TypeParameterName};
+use isograph_parser::TypeAnnotation;
+use nonempty::NonEmpty;
+use prelude::Postfix;
+use span::{WithSpan, WithSpanPostfix};
+
+use crate::entity_declaration::{entity_validity, entity_validity_without, named_type_head};
+use crate::{ClientId, CompilationProfile, IsographDb, UnknownEntityError};
+
+/// Why a type or a selection has no result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CheckFailure<TProblem> {
+    #[expect(
+        dead_code,
+        reason = "PR 17 resolves type arguments, whose slots may not parse"
+    )]
+    Unparsed,
+    Problems(NonEmpty<WithSpan<TProblem>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TypeProblem {
+    Name(NameProblem),
+    TypeArgumentCount(TypeArgumentCountError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameProblem {
+    UnknownEntity(UnknownEntityError),
+    InvalidDeclaration(EntityName),
+}
+
+/// A type parameter in scope takes precedence over an entity name.
+pub(crate) fn resolve_type(
+    lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
+    type_parameters: &BTreeSet<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Result<IsoType, CheckFailure<TypeProblem>> {
+    let name = annotation.item.name;
+    let parameter = name.item.0.unchecked_conversion::<TypeParameterName>();
+    if type_parameters.contains(parameter.reference()) {
+        return IsoType::parameter(parameter).wrap_ok();
+    }
+    let head = lookup(name.item.0)
+        .map_err(|problem| problems(TypeProblem::Name(problem).with_span(name.location)))?;
+    IsoType::apply(head, Vec::new()).map_err(|mismatch| {
+        problems(TypeProblem::TypeArgumentCount(mismatch).with_span(annotation.location))
+    })
+}
+
+fn problems(problem: WithSpan<TypeProblem>) -> CheckFailure<TypeProblem> {
+    CheckFailure::Problems(NonEmpty::new(problem))
+}
+```
+
+After
+
+```rust
+// from crates/isograph_compiler/src/resolve_type.rs
+use std::collections::BTreeSet;
+
+use common_lang_types::EntityName;
+use iso_types::{EntityHead, IsoType, TypeArgumentCountError};
+use isograph_parser::TypeAnnotation;
+use prelude::Postfix;
+use span::{WithSpan, WithSpanPostfix};
+
+use crate::entity_declaration::{entity_validity, entity_validity_without, named_type_head};
+use crate::{ClientId, CompilationProfile, IsographDb, UnknownEntityError};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TypeProblem {
+    Name(NameProblem),
+    TypeArgumentCount(TypeArgumentCountError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameProblem {
+    UnknownEntity(UnknownEntityError),
+    InvalidDeclaration(EntityName),
+}
+
+pub(crate) fn resolve_type(
+    lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Result<IsoType, WithSpan<TypeProblem>> {
+    let name = annotation.item.name;
+    let head = lookup(name.item.0)
+        .map_err(|problem| TypeProblem::Name(problem).with_span(name.location))?;
+    IsoType::apply(head, Vec::new())
+        .map_err(|mismatch| TypeProblem::TypeArgumentCount(mismatch).with_span(annotation.location))
+}
+```
+
+### Wrapper payloads
+
+Before
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+            let payload = resolve_type(
+                type_lookup(db, client).reference(),
+                BTreeSet::new().reference(),
+                item.item.0.reference(),
+            )
+            .map_err(|_| invalid)?;
+```
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    let scope = BTreeSet::new();
+    wrapped
+        .0
+        .iter()
+        .filter_map(|item| item.item.as_ref().ok().filter(|slot| slot.extra.is_none()))
+        .for_each(|slot| {
+            match resolve_type(lookup, scope.reference(), slot.item.item.0.reference()) {
+                Ok(_) => {}
+                Err(CheckFailure::Unparsed) => check.parse = PartsParse::Unparsed,
+                Err(CheckFailure::Problems(problems)) => check.problems.extend(
+                    problems
+                        .into_iter()
+                        .map(|problem| problem.map(DeclarationProblem::Type)),
+                ),
+            }
+        });
+```
+
+After
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+            let payload =
+                resolve_type(type_lookup(db, client).reference(), item.item.0.reference())
+                    .map_err(|_| invalid)?;
+```
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    wrapped
+        .0
+        .iter()
+        .filter_map(|item| item.item.as_ref().ok().filter(|slot| slot.extra.is_none()))
+        .for_each(|slot| {
+            if let Err(problem) = resolve_type(lookup, slot.item.item.0.reference()) {
+                check.problems.push(problem.map(DeclarationProblem::Type));
+            }
+        });
+```
+
+### Record keys and wrapper payloads
+
+Before
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    let lookup = type_lookup(db, client);
+    let scope = BTreeSet::new();
+    let resolve = |annotation: &WithSpan<TypeAnnotation>| {
+        resolve_type(lookup.reference(), scope.reference(), annotation).map_err(|_| invalid)
+    };
+```
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    fn check_type(
+        &mut self,
+        lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
+        annotation: &WithSpan<TypeAnnotation>,
+    ) {
+        match resolve_type(lookup, BTreeSet::new().reference(), annotation) {
+            Ok(_) => {}
+            Err(CheckFailure::Unparsed) => self.parse = PartsParse::Unparsed,
+            Err(CheckFailure::Problems(problems)) => self.problems.extend(
+                problems
+                    .into_iter()
+                    .map(|problem| problem.map(DeclarationProblem::Type)),
+            ),
+        }
+    }
+```
+
+After
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    let lookup = type_lookup(db, client);
+    let resolve = |annotation: &WithSpan<TypeAnnotation>| {
+        resolve_type(lookup.reference(), annotation).map_err(|_| invalid)
+    };
+```
+
+```rust
+// from crates/isograph_compiler/src/entity_declaration.rs
+    fn check_type(
+        &mut self,
+        lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
+        annotation: &WithSpan<TypeAnnotation>,
+    ) {
+        if let Err(problem) = resolve_type(lookup, annotation) {
+            self.problems.push(problem.map(DeclarationProblem::Type));
+        }
+    }
+```
