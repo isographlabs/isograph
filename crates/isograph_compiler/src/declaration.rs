@@ -1,18 +1,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::EntityName;
-use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, built_in};
+use indexmap::{IndexSet, set::Slice};
+use iso_types::{
+    IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName, built_in,
+};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, TypeAnnotation, WrappedType, items_that_parsed,
+    EntityBody, EntityDeclaration, ParseError, TypeAnnotation, TypeArgumentList, WrappedType,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::schema::{entity_literal, source_entity_definitions};
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, UnknownEntityError,
-    ValidationError, named_type_head,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, UnknownEntityError, ValidationError,
+    entity_named, named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
@@ -113,23 +117,30 @@ fn resolved_declaration<TProfile: CompilationProfile>(
         .next()
         .ok_or(UnknownEntityError(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
-    if !literal.parsed.errors.is_empty() || literal.item.type_parameters.is_some() {
+    if !literal.parsed.errors.is_empty() {
         return invalid.wrap_err();
     }
+    let type_parameters =
+        resolved_type_parameters(db, client, literal.item, literal.parsed.errors.as_slice())?;
     let shape = match literal.item.body.as_ref() {
         None => Shape::Opaque,
         Some(body) => {
             let body = body.as_ref().map_err(|_| invalid)?;
             resolve_body(body.item.reference(), &|annotation| {
-                resolve_type(db, client, annotation)?
-                    .ok()
-                    .map(IsoType::Entity)
+                resolve_type_with(
+                    db,
+                    client,
+                    type_parameters.as_slice(),
+                    annotation,
+                    &mut |_| ().wrap_ok(),
+                    &mut |_| {},
+                )
             })
             .ok_or(invalid)?
         }
     };
     NamedEntity {
-        type_parameters: Box::default(),
+        type_parameters: type_parameters.into_boxed_slice(),
         shape,
     }
     .wrap_ok()
@@ -184,11 +195,7 @@ fn resolve_wrapper(
 }
 
 fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
-    let mut push = |ty: &IsoType| {
-        if let IsoType::Entity(entity) = ty {
-            pending.push(entity.name());
-        }
-    };
+    let mut push = |ty: &IsoType| push_type_dependencies(ty, pending);
     match shape {
         Shape::Opaque => {}
         Shape::Struct(Payload::Wrapper(ty)) => push(ty),
@@ -197,76 +204,106 @@ fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
     }
 }
 
+fn push_type_dependencies(ty: &IsoType, pending: &mut Vec<EntityName>) {
+    if let IsoType::Entity(entity) = ty {
+        pending.push(entity.name());
+        entity
+            .arguments()
+            .iter()
+            .for_each(|argument| push_type_dependencies(argument, pending));
+    }
+}
+
+pub(crate) fn resolved_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Result<IndexSet<TypeParameterName>, NameProblem> {
+    let invalid = NameProblem::InvalidDeclaration(declaration.name.item.0);
+    if let Some(list) = declaration.type_parameters.as_ref() {
+        let list = list.as_ref().map_err(|()| invalid)?;
+        if parse_error_in(list.location, parse_errors).is_some() {
+            return invalid.wrap_err();
+        }
+    }
+    let mut valid = ().wrap_ok();
+    let parameters = type_parameters(db, client, declaration, |_| valid = invalid.wrap_err());
+    valid.map(|()| parameters)
+}
+
+fn type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    mut report: impl FnMut(WithSpan<ValidationError>),
+) -> IndexSet<TypeParameterName> {
+    let mut parameters = IndexSet::new();
+    declaration
+        .type_parameters
+        .iter()
+        .flatten()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .for_each(|parameter| {
+            let key = parameter.item.0;
+            if !parameters.insert(key) {
+                report(ValidationError::DuplicateTypeParameter(key).with_span(parameter.location));
+            } else if entity_named(db, client, key.unchecked_conversion()).is_ok() {
+                report(ValidationError::ShadowingTypeParameter(key).with_span(parameter.location));
+            }
+        });
+    parameters
+}
+
 pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
+    parse_errors: &[WithSpan<ParseError>],
 ) -> Vec<WithSpan<ValidationError>> {
     let mut errors = Vec::new();
+    let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
+    let Some(Ok(body)) = declaration.body.as_ref() else {
+        return errors;
+    };
     let mut checked = BTreeMap::new();
-    entity_declaration_check(db, client, declaration, |item| match item {
-        Err(error) => errors.push(error),
-        Ok(dependency) => {
-            let name = dependency.item;
-            let result = checked.entry(name).or_insert_with(|| {
+    let mut check = |name| {
+        checked
+            .entry(name)
+            .or_insert_with(|| {
                 entity_validity_without(
                     name,
                     BTreeSet::from([declaration.name.item.0]),
                     |current| local_shape(db, client, current),
                 )
-            });
-            if result.is_err() {
-                errors
-                    .push(ValidationError::InvalidDeclaration(name).with_span(dependency.location));
-            }
-        }
-    });
-    errors
-}
-
-type DeclarationItem = Result<WithSpan<EntityName>, WithSpan<ValidationError>>;
-
-fn entity_declaration_check<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &EntityDeclaration,
-    mut visit: impl FnMut(DeclarationItem),
-) {
-    if let Some(parameters) = declaration.type_parameters.as_ref() {
-        if let Ok(parameters) = parameters {
-            visit(
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeParameters)
-                    .with_span(parameters.location)
-                    .wrap_err(),
+            })
+            .dereference()
+    };
+    let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
+                          errors: &mut Vec<WithSpan<ValidationError>>| {
+        if annotation_is_unparsed(annotation, parse_errors).is_none() {
+            resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                annotation,
+                &mut check,
+                &mut |error| errors.push(error),
             );
         }
-        return;
-    }
-    let Some(Ok(body)) = declaration.body.as_ref() else {
-        return;
-    };
-    let check_type = |annotation: &WithSpan<TypeAnnotation>| {
-        resolve_type(db, client, annotation)
-            .map(|result| result.map(|ty| ty.name().with_span(annotation.item.name.location)))
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
-            check_wrapper(wrapped, body.location, check_type.reference(), &mut visit)
+            check_wrapper(wrapped, body.location, &mut check_type, &mut errors)
         }
         EntityBody::Record(record) => {
             let mut keys = BTreeSet::new();
             items_that_parsed(record.0.reference()).for_each(|member| {
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
-                    visit(
-                        ValidationError::DuplicateRecordKey(name)
-                            .with_span(key.location)
-                            .wrap_err(),
-                    );
+                    errors.push(ValidationError::DuplicateRecordKey(name).with_span(key.location));
                 }
-                if let Some(item) = check_type(member.item.type_.reference()) {
-                    visit(item);
-                }
+                check_type(member.item.type_.reference(), &mut errors);
             });
         }
         EntityBody::Enum(variants) => {
@@ -276,62 +313,29 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {
-                    visit(
-                        ValidationError::DuplicateVariant(duplicate)
-                            .with_span(name.location)
-                            .wrap_err(),
+                    errors.push(
+                        ValidationError::DuplicateVariant(duplicate).with_span(name.location),
                     );
                 }
                 if let Some(payload) = variant.item.payload.as_ref() {
                     check_wrapper(
                         payload.item.reference(),
                         payload.location,
-                        check_type.reference(),
-                        &mut visit,
+                        &mut check_type,
+                        &mut errors,
                     );
                 }
             });
         }
     }
-}
-
-fn resolve_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    annotation: &WithSpan<TypeAnnotation>,
-) -> Option<Result<EntityType, WithSpan<ValidationError>>> {
-    if let Some(arguments) = annotation.item.arguments.as_ref() {
-        return arguments.as_ref().ok().map(|list| {
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments)
-                .with_span(list.location)
-                .wrap_err()
-        });
-    }
-    let name = annotation.item.name;
-    named_type_head(db, client, name.item.0)
-        .as_ref()
-        .map_err(|problem| {
-            match problem.dereference() {
-                NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
-                NameProblem::InvalidDeclaration(entity) => {
-                    ValidationError::InvalidDeclaration(entity)
-                }
-            }
-            .with_span(name.location)
-        })
-        .and_then(|head| {
-            head.apply(Vec::new()).map_err(|error| {
-                ValidationError::TypeArgumentCount(error).with_span(annotation.location)
-            })
-        })
-        .wrap_some()
+    errors
 }
 
 fn check_wrapper(
     wrapped: &WrappedType,
-    location: span::Span,
-    check_type: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<DeclarationItem>,
-    visit: &mut impl FnMut(DeclarationItem),
+    location: Span,
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<WithSpan<ValidationError>>),
+    errors: &mut Vec<WithSpan<ValidationError>>,
 ) {
     let slots = wrapped.0.as_slice();
     if slots
@@ -340,19 +344,135 @@ fn check_wrapper(
     {
         match slots {
             [_] => {}
-            [] => visit(
-                ValidationError::WrappedTypeCount
-                    .with_span(location)
-                    .wrap_err(),
-            ),
-            [_, second, ..] => visit(
-                ValidationError::WrappedTypeCount
-                    .with_span(second.location)
-                    .wrap_err(),
-            ),
+            [] => errors.push(ValidationError::WrappedTypeCount.with_span(location)),
+            [_, second, ..] => {
+                errors.push(ValidationError::WrappedTypeCount.with_span(second.location))
+            }
         }
     }
-    items_that_parsed(slots)
-        .filter_map(|item| check_type(item.item.0.reference()))
-        .for_each(visit);
+    items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
+}
+
+pub(crate) fn annotation_is_unparsed(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Option<()> {
+    parse_error_in(annotation.location, parse_errors)
+}
+
+fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
+    let range = span.start..span.end;
+    parse_errors
+        .iter()
+        .any(|error| range.contains(error.location.start.reference()))
+        .to_option()
+}
+
+pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<IsoType> {
+    let name = annotation.item.name.item.0;
+    let parameter = name.unchecked_conversion::<TypeParameterName>();
+    let arguments = annotation
+        .item
+        .arguments
+        .as_ref()
+        .map(Result::as_ref)
+        .transpose()
+        .ok()?;
+    if type_parameters
+        .iter()
+        .any(|key| key == parameter.reference())
+    {
+        if let Some(arguments) = arguments {
+            report(
+                ValidationError::TypeParameterArguments(parameter).with_span(annotation.location),
+            );
+            resolve_type_arguments(arguments.item.as_ref(), |argument| {
+                resolve_type_with(db, client, type_parameters, argument, check, report)
+            });
+            return None;
+        }
+        return IsoType::Parameter(parameter).wrap_some();
+    }
+    let head = named_type_head(db, client, name).dereference();
+    let valid = head.and_then(|head| check(name).map(|()| head));
+    if let Err(problem) = valid {
+        let error = match problem {
+            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+            NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
+        };
+        report(error.with_span(annotation.item.name.location));
+    }
+    let arguments = match arguments {
+        None => Vec::new(),
+        Some(arguments) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
+            resolve_type_with(db, client, type_parameters, argument, check, report)
+        })?,
+    };
+    if let Err(NameProblem::InvalidDeclaration(_)) = head
+        && let Some(error) = invalid_header_count(db, client, name, arguments.len())
+    {
+        report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
+    }
+    valid
+        .ok()?
+        .apply(arguments)
+        .inspect_err(|error| {
+            report(
+                ValidationError::TypeArgumentCount(error.dereference())
+                    .with_span(annotation.location),
+            )
+        })
+        .ok()
+        .map(IsoType::Entity)
+}
+
+fn resolve_type_arguments(
+    arguments: &TypeArgumentList,
+    mut resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<Vec<IsoType>> {
+    arguments.0.iter().fold(
+        Vec::with_capacity(arguments.0.len()).wrap_some(),
+        |values, slot| {
+            let slot = slot.item.as_ref().ok()?;
+            if slot.extra.is_some() {
+                return None;
+            }
+            let ty = resolve(slot.item.reference())?;
+            let mut values = values?;
+            values.push(ty);
+            values.wrap_some()
+        },
+    )
+}
+
+fn invalid_header_count<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+    passed: usize,
+) -> Option<TypeArgumentCountError> {
+    let literal = entity_literal(db, client, name).ok()??;
+    let declared = literal
+        .item
+        .type_parameters
+        .as_ref()?
+        .as_ref()
+        .ok()?
+        .item
+        .0
+        .len();
+    (declared != passed)
+        .to_option()
+        .map(|()| TypeArgumentCountError {
+            entity: name,
+            declared,
+            passed,
+        })
 }

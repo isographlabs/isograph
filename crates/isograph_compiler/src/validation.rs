@@ -5,10 +5,11 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, SelectionName, ValueKeyName, VariableName,
 };
 use intern::Lookup;
+use iso_types::TypeParameterName;
 use isograph_parser::{
     Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
+    IsographFieldDirectiveList, NonConstantValue, ParseError, SelectableDeclaration, Selection,
+    SelectionSet, Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -32,6 +33,14 @@ pub enum ValidationError {
     InvalidDeclaration(EntityName),
     #[error("{0}")]
     TypeArgumentCount(iso_types::TypeArgumentCountError),
+    #[error("The type parameter `{0}` takes no type arguments.")]
+    TypeParameterArguments(TypeParameterName),
+    #[error(
+        "The type parameter `{0}` has the name of a type, so the name would refer to two types."
+    )]
+    ShadowingTypeParameter(TypeParameterName),
+    #[error("The type parameter `{0}` is declared more than once.")]
+    DuplicateTypeParameter(TypeParameterName),
     #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
     WrappedTypeCount,
     #[error("This record declares the key `{0}` more than once.")]
@@ -69,10 +78,6 @@ pub enum ValidationError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "the type parameters of a declaration")]
-    DeclarationTypeParameters,
-    #[strum(to_string = "type arguments in a declaration")]
-    DeclarationTypeArguments,
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
     #[strum(to_string = "type arguments in a parameter type")]
@@ -175,7 +180,13 @@ pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
                         path,
                         literal_start: start,
                     };
-                    item_validation_errors(db, client, site, parse.item.item.item.reference())
+                    item_validation_errors(
+                        db,
+                        client,
+                        site,
+                        parse.item.item.item.reference(),
+                        parsed.errors.as_slice(),
+                    )
                 })
                 .map(move |error| error.map_location(|location| location.in_file(start)))
         })
@@ -197,12 +208,20 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     client: ClientId,
     site: LiteralSite,
     item: &'a IsoLiteralItem,
+    parse_errors: &'a [WithSpan<ParseError>],
 ) -> impl Iterator<Item = WithLiteralSpan<ValidationError>> + 'a {
     let errors: ValidationErrors<'a> = match item {
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
                 .map_or_else(
-                    || crate::declaration::declaration_errors(db, client, declaration),
+                    || {
+                        crate::declaration::declaration_errors(
+                            db,
+                            client,
+                            declaration,
+                            parse_errors,
+                        )
+                    },
                     Postfix::wrap_vec,
                 )
                 .into_iter()

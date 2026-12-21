@@ -331,33 +331,18 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<EntityHead, NameProblem> {
-    let literal = entity_literal(db, client, name)?;
-    let mut parameters = IndexSet::new();
-    EntityHead::resolve(name, || {
-        let literal = literal?;
-        if let Some(list) = literal.item.type_parameters.as_ref() {
-            let list = list.as_ref().ok()?;
-            let range = list.location.start..list.location.end;
-            if literal
-                .parsed
-                .errors
-                .iter()
-                .any(|error| range.contains(error.location.start.reference()))
-            {
-                return None;
-            }
-            list.item.0.iter().try_for_each(|slot| {
-                let parameter = slot.item.as_ref().ok()?;
-                let key = parameter.item.item.0;
-                (parameter.extra.is_none()
-                    && parameters.insert(key)
-                    && entity_named(db, client, key.unchecked_conversion()).is_err())
-                .to_option()
-            })?;
-        }
-        parameters.as_slice().wrap_some()
-    })
-    .ok_or(NameProblem::InvalidDeclaration(name))
+    let parameters = entity_literal(db, client, name)?
+        .map(|literal| {
+            crate::declaration::resolved_type_parameters(
+                db,
+                client,
+                literal.item,
+                literal.parsed.errors.as_slice(),
+            )
+        })
+        .transpose()?;
+    EntityHead::resolve(name, || parameters.as_ref().map(IndexSet::as_slice))
+        .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

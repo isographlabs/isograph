@@ -437,13 +437,7 @@ mod validation_tests {
     }
 
     #[test]
-    fn type_arguments_in_a_declaration_are_unsupported_at_each_list() {
-        let unsupported = |text: &str| {
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments),
-                text.to_owned(),
-            )
-        };
+    fn unresolved_type_arguments_in_declarations_are_reported_at_their_names() {
         assert_eq!(
             errors_in(
                 "iso(`struct A(Option<Number>)`) iso(`struct B { x: Array<Side> }`) \
@@ -451,23 +445,16 @@ mod validation_tests {
                 &[]
             ),
             vec![
-                unsupported("<Number>"),
-                unsupported("<Side>"),
-                unsupported("<E, F>"),
+                (unknown_entity("Side"), "Side".to_owned()),
+                (unknown_entity("E"), "E".to_owned()),
+                (unknown_entity("F"), "F".to_owned()),
             ]
         );
     }
 
     #[test]
-    fn the_type_parameters_of_a_declaration_are_unsupported_at_the_list() {
-        assert_eq!(
-            errors_in("iso(`struct Handle<T>(T)`)", &[]),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeParameters),
-                "<T>".to_owned()
-            )
-                .wrap_vec()
-        );
+    fn a_type_parameter_resolves_in_the_body_of_its_declaration() {
+        assert!(errors_in("iso(`struct Handle<T>(T)`)", &[]).is_empty());
     }
 
     #[test]
