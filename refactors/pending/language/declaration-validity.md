@@ -1864,10 +1864,6 @@ After
 
 ```rust
 // from crates/isograph_lsp/src/definition.rs
-            error("Entity `Pet` is not defined.").wrap_err()
-        );
-    }
-
     #[test]
     fn a_type_in_a_payload_hovers_as_its_struct_and_leads_to_every_declaration() {
         let structs = "iso(`struct Cursor(String)`) iso(`struct W(Cursor)`)";
@@ -1912,7 +1908,6 @@ After
             assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
         }
     }
-}
 ```
 
 ## `crates/isograph_lsp/src/references.rs`
@@ -2475,9 +2470,6 @@ After
 
 ```rust
 // from crates/swc_isograph_plugin/src/lib.rs
-    }
-}
-
 fn declaration_statement(statement: &Stmt) -> Option<&ExprStmt> {
     let Stmt::Expr(statement) = statement else {
         return None;
@@ -2494,7 +2486,10 @@ fn declaration_statement(statement: &Stmt) -> Option<&ExprStmt> {
         .to_option()
         .map(|()| statement)
 }
+```
 
+```rust
+// from crates/swc_isograph_plugin/src/lib.rs
 impl Fold for IsoLiteralCompilerVisitor<'_> {
     noop_fold_type!();
 

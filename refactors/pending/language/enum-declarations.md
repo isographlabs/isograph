@@ -312,10 +312,6 @@ After
 
 ```rust
 // from crates/isograph_compiler/src/iso_type_tests/declarations.rs
-        NameProblem::InvalidDeclaration(name("User")).wrap_err()
-    );
-}
-
 #[test]
 fn a_recursive_variant_may_name_its_own_enum() {
     let db = db_with_fixture("iso(`enum Expr { Lit(Number), Neg(Expr) }`)");
@@ -561,32 +557,15 @@ Before
 
 ```rust
 // from crates/swc_isograph_plugin/src/lib.rs
-    }
-}
-
 fn declaration_statement(statement: &Stmt) -> Option<&ExprStmt> {
     let Stmt::Expr(statement) = statement else {
         return None;
     };
-```
-
-After
-
-```rust
-// from crates/swc_isograph_plugin/src/lib.rs
-    }
-}
-
-fn declaration_statement(statement: &Stmt) -> Option<Declaration> {
-    let Stmt::Expr(statement) = statement else {
-        return None;
-    };
-```
-
-Before
-
-```rust
-// from crates/swc_isograph_plugin/src/lib.rs
+    let IsoCall {
+        iso_args: [arg],
+        outer_call: None,
+        ..
+    } = iso_call(statement.expr.unwrap_parens())?
     else {
         return None;
     };
@@ -594,14 +573,21 @@ Before
         .to_option()
         .map(|()| statement)
 }
-
-impl Fold for IsoLiteralCompilerVisitor<'_> {
 ```
 
 After
 
 ```rust
 // from crates/swc_isograph_plugin/src/lib.rs
+fn declaration_statement(statement: &Stmt) -> Option<Declaration> {
+    let Stmt::Expr(statement) = statement else {
+        return None;
+    };
+    let IsoCall {
+        iso_args: [arg],
+        outer_call: None,
+        ..
+    } = iso_call(statement.expr.unwrap_parens())?
     else {
         return None;
     };
@@ -610,8 +596,6 @@ After
         Ok(IsoLiteral::Entity | IsoLiteral::Field | IsoLiteral::Entrypoint(_)) | Err(_) => None,
     }
 }
-
-impl Fold for IsoLiteralCompilerVisitor<'_> {
 ```
 
 ## `crates/swc_isograph_plugin/tests/transform.rs`
