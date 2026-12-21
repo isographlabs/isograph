@@ -37,10 +37,6 @@ impl Span {
         Self::new(u32::try_from(start).unwrap(), u32::try_from(end).unwrap())
     }
 
-    pub fn as_usize(self) -> (usize, usize) {
-        (self.start as usize, self.end as usize)
-    }
-
     pub fn join(left: Span, right: Span) -> Self {
         Span::new(left.start, right.end)
     }
@@ -109,14 +105,6 @@ impl<T, TLocation> WithGenericLocation<T, TLocation> {
             location: self.location,
             item: self.item.reference(),
         }
-    }
-
-    pub fn drop_location(self) -> WithGenericLocation<T, ()> {
-        self.map_location(|_| ())
-    }
-
-    pub fn item(self) -> T {
-        self.item
     }
 }
 
