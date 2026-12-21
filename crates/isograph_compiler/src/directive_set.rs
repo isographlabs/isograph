@@ -6,17 +6,16 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_parser::{
     Argument, Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    every_item, fraction_or_exponent,
+    every_item,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::{MapDeserializer, SeqDeserializer};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
-use span::{Span, WithSpan};
+use span::WithSpan;
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
-use crate::validation::ValidationError;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -52,10 +51,6 @@ pub enum DirectiveSetError {
     UnparsedArgument(UnparsedDirectiveArgumentError),
     #[error("{0}")]
     Deserialization(DeserializationError),
-    /// The span of the integer in its literal.
-    #[from(skip)]
-    #[error("{}", ValidationError::IntegerDoesNotFitI64)]
-    IntegerDoesNotFitI64(Span),
 }
 
 impl Error for DirectiveSetError {
@@ -129,7 +124,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
         SeqDeserializer::new(
             self.0
                 .into_iter()
-                .map(|argument| ValueDeserializer(argument.item.0.reference())),
+                .map(|argument| ValueDeserializer(argument.item.0.item.reference())),
         )
         .deserialize_any(visitor)
     }
@@ -148,7 +143,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
     }
 }
 
-struct ValueDeserializer<'de>(&'de WithSpan<NonConstantValue>);
+struct ValueDeserializer<'de>(&'de NonConstantValue);
 
 impl<'de> IntoDeserializer<'de, DirectiveSetError> for ValueDeserializer<'de> {
     type Deserializer = Self;
@@ -162,20 +157,15 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     type Error = DirectiveSetError;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DirectiveSetError> {
-        match self.0.item.reference() {
+        match self.0 {
             NonConstantValue::String(value) => visitor.visit_borrowed_str(value.0.lookup()),
             NonConstantValue::Number(value) => {
-                let text = value.0.lookup();
-                if fraction_or_exponent(text).is_some() {
-                    return DirectiveSetError::custom(
-                        "A directive argument cannot be a floating-point value.",
-                    )
-                    .wrap_err();
-                }
-                visitor.visit_i64(
-                    text.parse()
-                        .map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
-                )
+                let number = value
+                    .0
+                    .lookup()
+                    .parse()
+                    .map_err(DirectiveSetError::custom)?;
+                visitor.visit_f64(number)
             }
             NonConstantValue::Boolean(value) => visitor.visit_bool(match value.0 {
                 Boolean::True => true,

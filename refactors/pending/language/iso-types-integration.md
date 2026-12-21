@@ -249,7 +249,7 @@ The escapes of a string are the isograph lexer's (`\"`, `\\`, `\/`, `\b`, `\f`, 
 
 ### 14. Directive arguments
 
-Directives take the same value grammar today (`crates/isograph_compiler/src/directive_set.rs:91-120`). Decided: they take the iso value grammar, and `DirectiveDeserializer` reads only what a directive takes today: strings, booleans, and integers. Integer deserialization retains the existing Rust consumer's numeric conversion and range requirements, without an additional JavaScript exactness restriction. A list, a float, a variable and a constructed value deserialize as an error, because no directive takes one. The alternative, a second value grammar for directives, keeps a grammar alive only for directives.
+Directives use the iso value grammar. The adapter passes strings, booleans and numbers to Serde. Every number uses `visit_f64` because iso has one numeric type. The directive's derived deserializer determines which arguments it accepts. A field with `@disposable` accepts no arguments. Variables, constructed values and lists still fail in the adapter.
 
 ### 15. TypeScript checks of literal arguments
 
@@ -1976,11 +1976,11 @@ args: [
 
 ### PR 33: the parser reads numbers
 
-[Number arguments](float-values.md) defines one `NumberLiteral` token, one `NonConstantValue::Number(NumberValue)` and one `IsographSemanticToken::Number`. The parser keeps the original text including its sign, fraction and exponent. The directive reader only accepts numbers written as integers that fit in `i64`. Until PR 34 a selection with a fraction or exponent reports `IsoSyntax::FractionOrExponent`.
+[Number arguments](float-values.md) defines one `NumberLiteral` token, one `NonConstantValue::Number(NumberValue)` and one `IsographSemanticToken::Number`. The parser keeps the original text including its sign, fraction and exponent. The directive reader passes all three forms to Serde as `f64`.
 
 ### PR 34: the compiler checks finiteness
 
-`finite_number(number: NumberValue) -> Result<(), NotFinite>` checks a number containing a fraction or exponent. A selection such as `scale(1.5)` passes the original text to the plan. `scale(1e309)` reports `NotFinite`. The existing integer policy stays unchanged. The check replaces `IsoSyntax::FractionOrExponent`.
+`finite_number(number: NumberValue) -> Result<(), NotFinite>` checks every numeric selection argument. A selection such as `scale(1.5)` passes the original text to the plan. `scale(1e309)` reports `NotFinite`.
 
 ### PR 35: the parser reads the type arguments of a value
 

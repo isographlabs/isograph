@@ -33,7 +33,7 @@ pub use arguments::{
     StringLiteralValueWrapperPath, ValueKeyNameWrapper, ValueKeyNameWrapperParent,
     ValueKeyNameWrapperPath, ValueType, VariableNameWrapper, VariableNameWrapperParent,
     VariableNameWrapperPath, VariantValue, VariantValuePath, WrappedValue, WrappedValueParent,
-    WrappedValuePath, fraction_or_exponent,
+    WrappedValuePath,
 };
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,

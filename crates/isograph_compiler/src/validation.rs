@@ -87,8 +87,6 @@ pub enum ValidationError {
     DuplicateResponseName(DuplicateResponseName),
     #[error("{0}")]
     DuplicateArgumentDefinition(DuplicateArgumentDefinition),
-    #[error("This integer does not fit in a 64-bit signed integer.")]
-    IntegerDoesNotFitI64,
     #[error("Naming variables `true` or `false` is not allowed.")]
     LiteralArgumentName,
     #[error("{0}")]
@@ -295,9 +293,6 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
         }
         Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
             .with_span(list.location)
-            .wrap_some(),
-        Err(DirectiveSetError::IntegerDoesNotFitI64(span)) => ValidationError::IntegerDoesNotFitI64
-            .with_span(span)
             .wrap_some(),
     }
 }

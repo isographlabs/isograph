@@ -68,73 +68,32 @@ SplitToken::NonBracket(NonBracketTokenKind::NumberLiteral) => {
 }
 ```
 
-Two compiler readers care whether the text contains a fraction or exponent. The lexer already validated the whole token. This query on its text is shared by the directive deserializer and the number check.
+Upstream passes separate integer and floating-point values to Serde in `isograph/crates/graphql_lang_types/src/graphql_directives.rs:271–292`. Iso has one numeric type. The directive deserializer gives Serde the same numeric representation for `1`, `1.0` and `1e0`. The derived directive type decides whether the argument is allowed.
 
 ```rust
-// from crates/isograph_compiler/src/number.rs, after
-pub(crate) fn fraction_or_exponent(text: &str) -> Option<()> {
-    text.contains(['.', 'e', 'E']).to_option()
-}
-```
-
-The directive deserializer previously received only integers in the numeric case and called `visitor.visit_i64`. The same conversion rejects an integer outside the signed 64-bit range at its own span. A number containing a fraction or exponent is an unsupported directive value even if it denotes a whole number.
-
-```rust
-// from crates/isograph_compiler/src/directive_set.rs, after
+// from crates/isograph_compiler/src/directive_set.rs
 NonConstantValue::Number(value) => {
-    let text = value.0.lookup();
-    if fraction_or_exponent(text).is_some() {
-        return DirectiveSetError::custom("A directive argument cannot be a floating-point value.")
-            .wrap_err();
-    }
-    visitor.visit_i64(
-        text.parse().map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
-    )
-}
-```
-
-For selections the existing integer check compares the literal's type to `Number` and passes the original text to the plan. Until step 34 the new forms report unsupported syntax at the literal.
-
-```rust
-// from crates/isograph_compiler/src/check_value.rs, step 33
-NonConstantValue::Number(number) => {
-    if fraction_or_exponent(number.0.lookup()).is_some() {
-        report(
-            ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::FractionOrExponent)
-                .with_span(value.location),
-        );
-        return None;
-    }
-    literal("Number".intern().to())?;
-    ArgumentValue::Number(number.0)
+    let number = value
+        .0
+        .lookup()
+        .parse()
+        .map_err(DirectiveSetError::custom)?;
+    visitor.visit_f64(number)
 }
 ```
 
 ## Step 34
 
-The checker accepts `scale(1.5)` and reports `ValidationError::NotFinite(NotFinite)` at `1e309` when the parameter expects `Number`. The ordinary integer path keeps its existing range and precision policy. The number check replaces the temporary `IsoSyntax::FractionOrExponent` case. The printer uses the original text and a separate unary minus in `crates/typescript_artifacts/src/swc.rs:529–538`.
+The checker accepts `scale(1.5)` and reports `NotFinite` at `1e309` when the parameter expects `Number`. Integers, decimals and exponents all have to fit a finite `f64`. The plan keeps the original text so the printer can preserve the sign of negative zero.
 
 ```rust
-// from crates/isograph_compiler/src/check_value.rs, step 34
-NonConstantValue::Number(number) => {
-    literal("Number".intern().to())?;
-    if let Err(error) = finite_number(number.dereference()) {
-        report(ValidationError::NotFinite(error).with_span(value.location));
-        return None;
-    }
-    ArgumentValue::Number(number.0)
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/number.rs, step 34
+// from crates/iso_value_check/src/number.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("This number has no finite value as a `Number`.")]
 pub struct NotFinite;
 
 pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite> {
-    let text = number.0.lookup();
-    if fraction_or_exponent(text).is_none() || text.parse::<f64>().is_ok_and(f64::is_finite) {
+    if number.0.lookup().parse::<f64>().is_ok_and(f64::is_finite) {
         ().wrap_ok()
     } else {
         NotFinite.wrap_err()

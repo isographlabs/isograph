@@ -705,21 +705,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_integer_in_a_directive_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
-        assert_eq!(
-            errors_in(
-                "iso(`field Owner.x @disposable(99999999999999999999)`)",
-                &[]
-            ),
-            (
-                ValidationError::IntegerDoesNotFitI64,
-                "99999999999999999999".to_owned()
-            )
-                .wrap_vec()
-        );
-    }
-
-    #[test]
     fn a_selection_set_under_a_field_without_a_target_is_an_error_on_the_set() {
         assert_eq!(
             errors_in("iso(`field Owner.x { displayName { id } }`)", &[]),
@@ -1118,12 +1103,16 @@ mod validation_tests {
 
     #[test]
     fn disposable_with_an_argument_is_an_error_on_the_directive_list() {
-        let errors = errors_in(
-            "iso(`field Query.Header @disposable(1) { user }`)",
-            &[QUERY],
+        let expected = errors_in("iso(`field Owner.x @disposable(true)`)", &[]);
+        assert_eq!(
+            directive_set_texts(&expected),
+            "@disposable(true)".wrap_vec()
         );
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@disposable(1)".wrap_vec());
+        for argument in ["1", "1.0", "1e0", "99999999999999999999"] {
+            let directive = format!("@disposable({argument})");
+            let errors = errors_in(format!("iso(`field Owner.x {directive}`)").as_str(), &[]);
+            assert_eq!(errors, (expected[0].0.clone(), directive).wrap_vec());
+        }
     }
 
     #[test]
