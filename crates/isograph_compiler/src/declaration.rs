@@ -9,10 +9,10 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::schema::source_entity_definitions;
+use crate::schema::{entity_literal, source_entity_definitions};
 use crate::{
-    ClientId, CompilationProfile, IsoSyntax, IsographDb, UnknownEntityError, ValidationError,
-    named_type_head,
+    ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, UnknownEntityError,
+    ValidationError, named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
@@ -29,19 +29,46 @@ pub fn entity_validity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Result<(), NameProblem> {
-    entity_validity_without(db, client, name, BTreeSet::new())
+    entity_validity_without(name, BTreeSet::new(), |current| {
+        local_shape(db, client, current)
+    })
 }
 
-fn entity_validity_without<TProfile: CompilationProfile>(
+#[memo]
+pub fn entity_host_validity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
+) -> Result<(), NameProblem> {
+    entity_validity_without(name, BTreeSet::new(), |current| {
+        literal_host_validity(db, client, current).dereference()?;
+        local_shape(db, client, current)
+    })
+}
+
+#[memo]
+fn literal_host_validity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<(), NameProblem> {
+    if let Some(literal) = entity_literal(db, client, name)?
+        && !TProfile::HostLanguage::literal_errors(literal.extraction, literal.parsed).is_empty()
+    {
+        return NameProblem::InvalidDeclaration(name).wrap_err();
+    }
+    ().wrap_ok()
+}
+
+fn entity_validity_without<'db>(
+    name: EntityName,
     mut visited: BTreeSet<EntityName>,
+    lookup: impl Fn(EntityName) -> Result<&'db NamedEntity, NameProblem>,
 ) -> Result<(), NameProblem> {
     let mut pending = name.wrap_vec();
     while let Some(current) = pending.pop() {
         if visited.insert(current) {
-            let entity = local_shape(db, client, current).map_err(|error| {
+            let entity = lookup(current).map_err(|error| {
                 if current == name {
                     error
                 } else {
@@ -86,7 +113,7 @@ fn resolved_declaration<TProfile: CompilationProfile>(
         .next()
         .ok_or(UnknownEntityError(name))?;
     let invalid = NameProblem::InvalidDeclaration(name);
-    if !literal.errors.is_empty() || literal.item.type_parameters.is_some() {
+    if !literal.parsed.errors.is_empty() || literal.item.type_parameters.is_some() {
         return invalid.wrap_err();
     }
     let shape = match literal.item.body.as_ref() {
@@ -182,7 +209,11 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
         Ok(dependency) => {
             let name = dependency.item;
             let result = checked.entry(name).or_insert_with(|| {
-                entity_validity_without(db, client, name, BTreeSet::from([declaration.name.item.0]))
+                entity_validity_without(
+                    name,
+                    BTreeSet::from([declaration.name.item.0]),
+                    |current| local_shape(db, client, current),
+                )
             });
             if result.is_err() {
                 errors

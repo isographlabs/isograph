@@ -48,8 +48,8 @@ pub fn field_declaration<TProfile: CompilationProfile>(
                 .to_option()
                 .map(|()| FieldDeclaration {
                     path: source_item.path,
-                    literal_start: source_item.literal_start,
-                    context: source_item.context.clone(),
+                    literal_start: source_item.extraction.iso_literal_start_index,
+                    context: source_item.extraction.context.clone(),
                     declaration: declaration.clone(),
                 }),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
