@@ -1,5 +1,6 @@
 mod built_in;
 mod iso_type;
+mod matching;
 mod names;
 mod shape;
 
@@ -10,6 +11,9 @@ pub use names::{
 
 pub use built_in::{BUILT_INS, BuiltIn, built_in};
 pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError};
+pub use matching::{
+    ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent, parent_key,
+};
 pub use shape::{NamedEntity, Payload, Shape};
 
 #[cfg(test)]
