@@ -30,7 +30,7 @@ function compileTag(t, path, config) {
         config,
       );
     } else if (keyword === 'field' || keyword === 'pointer') {
-      if (t.isCallExpression(path.parentPath.node)) {
+      if (path.parentPath.isCallExpression({ callee: path.node })) {
         const firstArg = path.parentPath.node.arguments[0];
         if (path.parentPath.node.arguments.length === 1 && firstArg != null) {
           path.parentPath.replaceWith(firstArg);
