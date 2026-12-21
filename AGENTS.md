@@ -1,3 +1,11 @@
+## Choose the narrowest reader
+
+Before calling a function or memo, name the facts the caller needs and the errors that should prevent it from answering. Read only those facts. If the available reader also resolves or validates unrelated data, extract a narrower reader and share the underlying lookup. Keep the full checks where the answer depends on them.
+
+For example, generating a field’s output type needs its directives and whether the declaration has a `to` clause. A misspelled target should still leave that information available. Choosing the type of the target itself requires resolving the annotation and reporting the error.
+
+During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
+
 ## PR descriptions
 
 Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
