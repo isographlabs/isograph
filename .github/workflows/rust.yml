@@ -108,6 +108,12 @@ jobs:
       - name: Run cargo test
         if: steps.passed.outputs.cache-hit != 'true'
         run: cargo test
+      - name: Check iso formatting in demos
+        if: steps.passed.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git ls-files -z -- 'demos/**/isograph.config.'{json,js,ts} |
+            xargs -0 -n 1 cargo run --locked -p ts_graphql_react_isograph_cli --bin isograph -- format --check --config
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
