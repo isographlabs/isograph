@@ -161,7 +161,7 @@ fn a_pointer_literal_is_an_error() {
     let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -406,7 +406,7 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -415,7 +415,7 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
     let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -424,7 +424,7 @@ fn a_keyword_joined_to_the_type_is_an_error() {
     let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'."]
     );
 }
 
@@ -518,6 +518,38 @@ fn a_struct_literal_that_is_not_a_statement_is_an_error() {
         transform_errors("const a = iso(`struct Cursor(String)`);"),
         [
             "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+        ]
+    );
+}
+
+#[test]
+fn an_enum_statement_is_removed() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "iso(`  enum Size { Compact, Full }`);\nconst a = 1;",
+        "const a = 1;",
+    );
+}
+
+#[test]
+fn an_enum_statement_that_is_the_body_of_another_statement_becomes_an_empty_block() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "if (x) iso(`enum Void {}`);",
+        "if (x) {}",
+    );
+}
+
+#[test]
+fn an_enum_literal_that_is_not_a_statement_is_an_error() {
+    assert_eq!(
+        transform_errors("const a = iso(`enum Void {}`);"),
+        [
+            "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);"
         ]
     );
 }

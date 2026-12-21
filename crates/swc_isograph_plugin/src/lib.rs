@@ -26,8 +26,9 @@ static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
         .expect("OPERATION_REGEX is a valid regex")
 });
 
-static ENTITY_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(entity|struct)\s+\S").expect("ENTITY_REGEX is a valid regex"));
+static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(entity|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
+});
 
 /// The subset of `isograph.config.json` the transform reads.
 #[derive(Deserialize, Debug)]
@@ -162,12 +163,16 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'entrypoint' or 'field'.")]
     InvalidIsoKeyword,
     #[error(
         "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
     )]
-    DeclarationNotStatement,
+    StructNotStatement,
+    #[error(
+        "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name {{ A, B }}`);"
+    )]
+    EnumNotStatement,
 
     #[error(
         "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
@@ -234,22 +239,28 @@ impl IsographImport {
 enum IsoLiteral {
     /// `entity Owner`: its call, `iso(...)<BackingType>()`, is replaced with `undefined`.
     Entity,
-    Declaration,
+    Declaration(Declaration),
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
     /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
     Entrypoint(EntrypointLiteral),
 }
 
+#[derive(Debug, Clone)]
+enum Declaration {
+    Struct,
+    Enum,
+}
+
 impl IsoLiteral {
     fn parse(text: &str) -> Option<IsoLiteral> {
         if let Some(captures) = ENTITY_REGEX.captures(text) {
-            return if &captures[1] == "entity" {
-                IsoLiteral::Entity
-            } else {
-                IsoLiteral::Declaration
-            }
-            .wrap_some();
+            return match &captures[1] {
+                "entity" => IsoLiteral::Entity.wrap_some(),
+                "struct" => IsoLiteral::Declaration(Declaration::Struct).wrap_some(),
+                "enum" => IsoLiteral::Declaration(Declaration::Enum).wrap_some(),
+                _ => None,
+            };
         }
         let capture_group = OPERATION_REGEX.captures(text)?;
         match capture_group.name("entrypoint") {
@@ -400,7 +411,10 @@ impl IsoLiteralCompilerVisitor<'_> {
         };
 
         match parse_iso_template_literal(first)? {
-            IsoLiteral::Declaration => IsographTransformError::DeclarationNotStatement.wrap_err(),
+            IsoLiteral::Declaration(declaration) => match declaration {
+                Declaration::Struct => IsographTransformError::StructNotStatement.wrap_err(),
+                Declaration::Enum => IsographTransformError::EnumNotStatement.wrap_err(),
+            },
             IsoLiteral::Entity => match outer_call.map(|call| call.args.as_slice()) {
                 // iso(...)()
                 Some([]) => (*Expr::undefined(DUMMY_SP)).wrap_ok(),
@@ -507,7 +521,11 @@ fn declaration_statement(statement: &Stmt) -> Option<()> {
     else {
         return None;
     };
-    matches!(parse_iso_template_literal(arg), Ok(IsoLiteral::Declaration)).to_option()
+    matches!(
+        parse_iso_template_literal(arg),
+        Ok(IsoLiteral::Declaration(_))
+    )
+    .to_option()
 }
 
 fn erase_declarations<T: StmtLike>(items: &mut Vec<T>) {

@@ -18,7 +18,9 @@ function compileTag(t, path, config) {
       const statement = path.parentPath;
       if (!statement.isExpressionStatement()) {
         throw new Error(
-          'Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);',
+          literal.keyword === 'struct'
+            ? 'Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);'
+            : 'Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);',
         );
       }
       const next = statement.key === 0 ? statement.getNextSibling().node : null;
@@ -77,7 +79,7 @@ function compileTag(t, path, config) {
   }
 }
 
-const entityRegex = /^\s*(entity|struct)\s+\S/;
+const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
 const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
   '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
@@ -85,7 +87,7 @@ const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'declaration' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
+ * @returns {{ kind: 'entity' } | { kind: 'declaration', keyword: 'struct' | 'enum' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -112,9 +114,11 @@ function parseIsoLiteral(path) {
   const content = firstQuasi.value.raw;
   const declaration = entityRegex.exec(content);
   if (declaration != null) {
-    return declaration[1] === 'entity'
-      ? { kind: 'entity' }
-      : { kind: 'declaration' };
+    const keyword = declaration[1];
+    if (keyword === 'struct' || keyword === 'enum') {
+      return { kind: 'declaration', keyword };
+    }
+    return { kind: 'entity' };
   }
   const typeAndField =
     parentObjectEntityNameAndSelectableNameRegex.exec(content);
