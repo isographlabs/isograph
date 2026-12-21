@@ -163,6 +163,15 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     let definitions = field_argument_definitions(db, client, entity, selectable)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
+    if definitions.len() != arguments.len() {
+        return InvalidDeclarationError::ArgumentCount(ArgumentCountError {
+            field,
+            declared: definitions.len(),
+            passed: arguments.len(),
+        })
+        .to::<PlanError>()
+        .wrap_err();
+    }
     let composition = Composition {
         db,
         client,
@@ -635,20 +644,6 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             entity,
             selectable: selection.name,
         };
-        let declared = field_argument_names(db, client, key.entity, key.selectable)
-            .clone_err()
-            .map_err(InvalidDeclarationError::Lookup)?
-            .len();
-        let passed = selection.arguments.len();
-        if passed != declared {
-            return InvalidDeclarationError::ArgumentCount(ArgumentCountError {
-                field: key,
-                declared,
-                passed,
-            })
-            .to::<PlanError>()
-            .wrap_err();
-        }
         let step_key = StepKey {
             field: key,
             arguments: selection.arguments.as_slice(),
