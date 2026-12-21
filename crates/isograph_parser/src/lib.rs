@@ -33,7 +33,7 @@ pub use arguments::{
     StringLiteralValueWrapperPath, ValueKeyNameWrapper, ValueKeyNameWrapperParent,
     ValueKeyNameWrapperPath, ValueType, VariableNameWrapper, VariableNameWrapperParent,
     VariableNameWrapperPath, VariantValue, VariantValuePath, WrappedValue, WrappedValueParent,
-    WrappedValuePath,
+    WrappedValuePath, fraction_or_exponent,
 };
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,
@@ -51,7 +51,7 @@ pub use format::{canonical_header, format_recorded};
 pub use isograph_resolution_node::IsographResolutionNode;
 pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
-pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError};
+pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError, parse_error_in};
 pub use parse_iso_literal::{
     Description, DescriptionPath, EntityBody, EntityDeclaration, EntityDeclarationPath,
     EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath, EntrypointDeclaration,

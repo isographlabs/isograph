@@ -1114,6 +1114,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "iso_value_check"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "derive_more",
+ "intern",
+ "iso_types",
+ "isograph_parser",
+ "prelude",
+ "span",
+ "strum",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "isograph_cli"
 version = "0.5.3"
 dependencies = [
@@ -1157,6 +1172,7 @@ dependencies = [
  "indexmap",
  "intern",
  "iso_types",
+ "iso_value_check",
  "isograph_parser",
  "nonempty",
  "pico",

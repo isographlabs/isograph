@@ -1,0 +1,19 @@
+[package]
+name = "iso_value_check"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+derive_more = { workspace = true }
+intern = { path = "../../relay-crates/intern" }
+iso_types = { path = "../iso_types" }
+isograph_parser = { path = "../isograph_parser" }
+prelude = { path = "../prelude" }
+span = { path = "../span" }
+strum = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

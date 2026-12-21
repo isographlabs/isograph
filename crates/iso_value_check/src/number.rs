@@ -1,5 +1,5 @@
 use intern::Lookup;
-use isograph_parser::NumberValue;
+use isograph_parser::{NumberValue, fraction_or_exponent};
 use prelude::Postfix;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -13,8 +13,4 @@ pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite> {
     } else {
         NotFinite.wrap_err()
     }
-}
-
-pub(crate) fn fraction_or_exponent(text: &str) -> Option<()> {
-    text.contains(['.', 'e', 'E']).to_option()
 }

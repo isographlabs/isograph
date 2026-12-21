@@ -411,13 +411,7 @@ pub(crate) fn annotation_is_unparsed(
     parse_error_in(annotation.location, parse_errors)
 }
 
-pub fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
-    let range = span.start..span.end;
-    parse_errors
-        .iter()
-        .any(|error| range.contains(error.location.start.reference()))
-        .to_option()
-}
+pub use isograph_parser::parse_error_in;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum TypeResolutionError {

@@ -12,7 +12,6 @@ mod host_language;
 mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
-mod number;
 mod plan_error;
 mod resolve_selection;
 mod schema;
@@ -64,7 +63,7 @@ pub use iso_literals::{
     parsed_iso_literal, parsed_iso_literals_in_file,
 };
 pub use iso_types::ParentKeyKind;
-pub use number::NotFinite;
+pub use iso_value_check::NotFinite;
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,

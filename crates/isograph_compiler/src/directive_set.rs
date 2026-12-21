@@ -6,7 +6,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_parser::{
     Argument, Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    every_item,
+    every_item, fraction_or_exponent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -16,7 +16,6 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::{Span, WithSpan};
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
-use crate::number::fraction_or_exponent;
 use crate::validation::ValidationError;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
