@@ -180,6 +180,8 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "the type parameters after `field`")]
+    ParentTypeParameters,
     #[strum(to_string = "type arguments of a field's parent")]
     ParentTypeArguments,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
@@ -323,16 +325,18 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
         IsoLiteralItem::Selectable(declaration) => {
             let parent = match declaration.parent_type.item.arguments.as_ref() {
-                Some(Ok(arguments))
-                    if parse_error_in(arguments.location, parse_errors).is_none() =>
-                {
-                    unsupported(IsoSyntax::ParentTypeArguments, arguments.location).wrap_some()
+                Some(arguments) => {
+                    unsupported_list(IsoSyntax::ParentTypeArguments, arguments, parse_errors)
                 }
-                Some(_) => None,
                 None => struct_or_enum_reference_error(db, client, declaration.parent_name()),
             };
-            parent
-                .into_iter()
+            declaration
+                .parent_type_parameters
+                .iter()
+                .filter_map(|list| {
+                    unsupported_list(IsoSyntax::ParentTypeParameters, list, parse_errors)
+                })
+                .chain(parent)
                 .chain(field_header_check(db, client, declaration, parse_errors))
                 .chain(selectable_declaration_errors(
                     db,
@@ -361,6 +365,18 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
     };
     errors.map(|error| error.map_location(LiteralSpan))
+}
+
+fn unsupported_list<T>(
+    syntax: IsoSyntax,
+    list: &Result<WithSpan<T>, ()>,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Option<WithSpan<ValidationError>> {
+    let list = list.as_ref().ok()?;
+    parse_error_in(list.location, parse_errors)
+        .is_none()
+        .to_option()
+        .map(|()| unsupported(syntax, list.location))
 }
 
 fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {

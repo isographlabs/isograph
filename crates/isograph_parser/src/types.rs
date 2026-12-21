@@ -33,7 +33,7 @@ pub struct TypeArgumentList(
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = TypeParameterListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeParameterList(
     #[resolve_field]
     pub  NonEmpty<
@@ -121,6 +121,12 @@ pub enum TypeAnnotationParent<'a> {
 }
 
 #[derive(Debug)]
+pub enum TypeParameterListParent<'a> {
+    EntityDeclaration(EntityDeclarationPath<'a>),
+    SelectableDeclaration(SelectableDeclarationPath<'a>),
+}
+
+#[derive(Debug)]
 pub enum WrappedTypeParent<'a> {
     Struct(EntityDeclarationPath<'a>),
     Variant(VariantDeclarationPath<'a>),
@@ -137,7 +143,7 @@ pub type TypeArgumentListPath<'a> =
 pub type TypeArgumentSlotPath<'a> =
     PositionResolutionPath<&'a Slot<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>>;
 pub type TypeParameterListPath<'a> =
-    PositionResolutionPath<&'a TypeParameterList, EntityDeclarationPath<'a>>;
+    PositionResolutionPath<&'a TypeParameterList, TypeParameterListParent<'a>>;
 pub type TypeParameterSlotPath<'a> = PositionResolutionPath<
     &'a Slot<TypeParameterNameWrapper, UnparsedChunkItems>,
     TypeParameterListPath<'a>,

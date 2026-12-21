@@ -70,11 +70,12 @@ pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
     TypeArgumentList, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterList,
-    TypeParameterListPath, TypeParameterNameWrapper, TypeParameterNameWrapperPath,
-    TypeParameterSlotPath, VariantDeclaration, VariantDeclarationPath, VariantDeclarationSlotPath,
-    VariantList, VariantListPath, VariantNameWrapper, VariantNameWrapperParent,
-    VariantNameWrapperPath, WrappedType, WrappedTypeItem, WrappedTypeItemPath,
-    WrappedTypeItemSlotPath, WrappedTypeParent, WrappedTypePath,
+    TypeParameterListParent, TypeParameterListPath, TypeParameterNameWrapper,
+    TypeParameterNameWrapperPath, TypeParameterSlotPath, VariantDeclaration,
+    VariantDeclarationPath, VariantDeclarationSlotPath, VariantList, VariantListPath,
+    VariantNameWrapper, VariantNameWrapperParent, VariantNameWrapperPath, WrappedType,
+    WrappedTypeItem, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypeParent,
+    WrappedTypePath,
 };
 pub use variables::{
     VariableDeclaration, VariableDeclarationList, VariableDeclarationListPath,

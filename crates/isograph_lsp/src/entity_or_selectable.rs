@@ -7,7 +7,8 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, ValueKeyNameWrapperParent, VariantNameWrapperParent, WrappedTypeParent,
+    TypeAnnotationPath, TypeParameterListParent, ValueKeyNameWrapperParent,
+    VariantNameWrapperParent, WrappedTypeParent,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -116,8 +117,13 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
             .wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
-            DeclaredTypeParameter::named(path.parent.parent.parent.inner, path.inner.0)
-                .map(NavigationTarget::TypeParameter)
+            match path.parent.parent.parent.reference() {
+                TypeParameterListParent::EntityDeclaration(declaration) => {
+                    DeclaredTypeParameter::named(declaration.inner, path.inner.0)
+                        .map(NavigationTarget::TypeParameter)
+                }
+                TypeParameterListParent::SelectableDeclaration(_) => None,
+            }
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
             NavigationTarget::Schema(

@@ -352,6 +352,13 @@ fn first_arguments(
         })
 }
 
+fn unsupported(syntax: IsoSyntax) -> Diagnostic {
+    Diagnostic::new(
+        ValidationError::UnsupportedIsoSyntax(syntax).to_string(),
+        None,
+    )
+}
+
 #[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -365,12 +372,11 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    if literal.item.parent_type_parameters.is_some() {
+        return unsupported(IsoSyntax::ParentTypeParameters).wrap_err();
+    }
     if literal.item.parent_type.item.arguments.is_some() {
-        return Diagnostic::new(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments).to_string(),
-            None,
-        )
-        .wrap_err();
+        return unsupported(IsoSyntax::ParentTypeArguments).wrap_err();
     }
     let Some(selection_set) = literal.item.selection_set.as_ref() else {
         return None.wrap_ok();

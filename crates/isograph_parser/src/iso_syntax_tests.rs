@@ -1044,8 +1044,11 @@ fn a_type_parameter_name_resolves_through_its_list_to_the_declaration() {
     assert_eq!(slot.inner.item.location, span_of(literal, "E"));
     let list = slot.parent;
     assert_eq!(list.inner.0.len(), 2);
-    let declaration = list.parent;
-    assert_eq!(declaration.inner.name, type_name(literal, "Pair"));
+    assert!(matches!(
+        list.parent,
+        crate::TypeParameterListParent::EntityDeclaration(declaration)
+            if declaration.inner.name == type_name(literal, "Pair")
+    ));
 }
 
 #[test]

@@ -37,6 +37,7 @@ pub struct EntityDeclaration {
     #[parent_variant(EntityDeclaration)]
     pub name: WithSpan<EntityNameWrapper>,
     #[resolve_field(ok)]
+    #[parent_variant(EntityDeclaration)]
     pub type_parameters: Option<Result<WithSpan<TypeParameterList>, ()>>,
     /// `None` for `entity`, which has no payload.
     #[resolve_field(ok)]
@@ -81,6 +82,9 @@ pub struct EntrypointDeclaration {
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsoLiteralParsePath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectableDeclaration {
+    #[resolve_field(ok)]
+    #[parent_variant(SelectableDeclaration)]
+    pub parent_type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub parent_type: WithSpan<TypeAnnotation>,
@@ -422,6 +426,7 @@ fn parse_entrypoint(
 fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
+    let parent_type_parameters = consume_field_type_parameter_list(cursor);
     let (parent_type, name) = parse_type_dot_name(
         cursor,
         DeclarationOrReference::Declaration,
@@ -436,6 +441,7 @@ fn parse_selectable_declaration(
     let selection_set = consume_selection_set(cursor);
     cursor.consume_line_breaks();
     SelectableDeclaration {
+        parent_type_parameters,
         parent_type,
         name: name.map(SelectableNameWrapper),
         variable_definitions,
@@ -445,6 +451,12 @@ fn parse_selectable_declaration(
         selection_set,
     }
     .wrap_ok()
+}
+
+fn consume_field_type_parameter_list(
+    cursor: &mut ItemCursor<'_>,
+) -> Option<Result<WithSpan<Box<TypeParameterList>>, ()>> {
+    consume_type_parameter_list(cursor).map(|list| list.map(|spanned| spanned.map(Box::new)))
 }
 
 fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TypeAnnotation>, ()>> {
