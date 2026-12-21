@@ -91,27 +91,16 @@ export const president = iso(`
   ];
 });
 
-export const predecessorOf = iso(`
-  field Root.predecessor(number: Number) to President @disposable
-`)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/predecessor`);
+export const neighbor = iso(`
+  field Root.neighbor(number: Number, side: Neighbor) to President @disposable
+`)(({ parameters: [number, side] }) => {
+  const path =
+    side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/${path}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
-      log('destroying', 'Root.predecessor');
-      cancel();
-    },
-  ];
-});
-
-export const successorOf = iso(`
-  field Root.successor(number: Number) to President @disposable
-`)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/successor`);
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', 'Root.successor');
+      log('destroying', 'Root.neighbor');
       cancel();
     },
   ];

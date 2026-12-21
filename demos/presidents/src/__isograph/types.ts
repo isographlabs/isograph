@@ -6,6 +6,13 @@ import type {
 } from '../data-layer/entities';
 
 export type Name = typeof Name__entity;
+export type Neighbor = {
+  readonly kind: 'Neighbor.Predecessor';
+  readonly value: null;
+} | {
+  readonly kind: 'Neighbor.Successor';
+  readonly value: null;
+};
 export type Never = {
   readonly kind: 'Never';
   readonly value: never;

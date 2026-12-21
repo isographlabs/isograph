@@ -25,9 +25,8 @@ import type { Root__GalleryPage__param } from './Root/fields/GalleryPage/param_t
 import type { Root__LineagePage__param } from './Root/fields/LineagePage/param_type';
 import type { Root__MountRushmorePage__param } from './Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './Root/fields/Stepper/param_type';
-import type { Root__predecessor__param } from './Root/fields/predecessor/param_type';
+import type { Root__neighbor__param } from './Root/fields/neighbor/param_type';
 import type { Root__president__param } from './Root/fields/president/param_type';
-import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 import type { Name, President, Term } from './types';
 
@@ -51,6 +50,9 @@ export function iso<T>(
     & T
     & MatchesWhitespaceAndString<'entrypoint Root.MountRushmorePage', T>,
 ): typeof entrypoint_Root__MountRushmorePage;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'enum Neighbor', T>,
+): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
 ): IdentityWithInputTo<Name__asString__param, string>;
@@ -103,21 +105,15 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.Stepper', T>,
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
+  literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
 ): DisposableIdentityWithInputTo<
-  Root__predecessor__param,
+  Root__neighbor__param,
   never extends T ? President : never
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): DisposableIdentityWithInputTo<
   Root__president__param,
-  never extends T ? President : never
->;
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field Root.successor', T>,
-): DisposableIdentityWithInputTo<
-  Root__successor__param,
   never extends T ? President : never
 >;
 export function iso<T>(

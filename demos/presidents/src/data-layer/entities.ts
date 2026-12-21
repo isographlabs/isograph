@@ -5,6 +5,8 @@ export const Root = iso(`entity Root`)<null>();
 
 iso(`struct Term { start: Number, end: Number }`);
 
+iso(`enum Neighbor { Predecessor, Successor }`);
+
 export const President = iso(`entity President`)<{
   readonly number: number;
   readonly name: string;
