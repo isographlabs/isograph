@@ -59,6 +59,10 @@ Bind the result of a Rust `match`, `if` or `if let` directly to an immutable loc
 
 This rule applies to values determined by a branch. A loop can still advance a cursor, and an iterator can still accumulate results.
 
+## PR scope
+
+Keep a trivial, behavior-preserving function extraction in the same PR as the change that needs it. Do not open a separate PR or request separate approval for the extraction.
+
 ## PR descriptions
 
 Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
