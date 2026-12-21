@@ -506,24 +506,7 @@ Upstream looks up the field on the entrypoint parent in `../isograph/crates/isog
 
 `entrypoint Option.x` reports the arity at `Option`. `entrypoint Gone.x` reports the missing entity and `entrypoint Broken.x` reports the invalid declaration when `Broken` has an invalid payload. A resolved record without the requested field gives an error at the field name. A defined field on a struct or enum keeps the temporary diagnostic until the record conversion in the artifacts.
 
-`item_validation_errors` receives the first error of the record or its field from `entrypoint_declaration_error`. Directives keep an independent check.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, before
-            entrypoint_declaration_error(db, client, declaration)
-                .into_iter()
-                .chain(struct_or_enum_reference_error(
-                    db,
-                    client,
-                    declaration.parent_type,
-                ))
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after
-            entrypoint_declaration_error(db, client, declaration)
-                .into_iter()
-```
+The [entrypoint parser](entrypoint-type-arguments.md) keeps both type argument lists. File validation checks the field's type arguments and directives independently from the record. For a bare record, `entrypoint_declaration_error` collects all the diagnostics from `resolve_type` before looking up the field. A bare generic with duplicate parameters can have both an invalid declaration and a wrong argument count. For a written list on the record, the existing restriction on applied entrypoints remains in force. Whether the list parsed or failed, lookup still diagnoses unknown parent and field names.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, before
@@ -532,10 +515,10 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &EntrypointDeclaration,
 ) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
+    let entity = declaration.parent_type.item.name.item.0;
     match entity_named(db, client, entity) {
         Err(_) => ValidationError::UnknownEntity(UnknownEntityError(entity))
-            .with_span(declaration.parent_type.location)
+            .with_span(declaration.parent_type.item.name.location)
             .wrap_some(),
         Ok(_) => {
             let key = SelectableKey {
@@ -559,29 +542,8 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
-    let record = named_type_head(db, client, entity)
-        .dereference()
-        .and_then(|head| entity_validity(db, client, entity).map(|()| head))
-        .map_err(NameProblem::validation_error)
-        .and_then(|head| head.apply(Vec::new()).map_err(ValidationError::TypeArgumentCount));
-    match record {
-        Err(error) => error.with_span(declaration.parent_type.location).wrap_some(),
-        Ok(record) => {
-            let key = SelectableKey {
-                entity: record.name(),
-                selectable: declaration.name.item.0,
-            };
-            match selectable_definitions(db, client, key.entity, key.selectable) {
-                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(declaration.name.location)
-                    .wrap_some(),
-                Some(_) => struct_or_enum_reference_error(db, client, declaration.parent_type),
-            }
-        }
-    }
-}
+    parse_errors: &[WithSpan<ParseError>],
+) -> Vec<WithSpan<ValidationError>>;
 ```
 
 ## Step 38 converts the record in both TypeScript artifacts
@@ -603,90 +565,10 @@ export type Cursor__show__param = {
 
 ### Record resolution
 
-Both artifact modules use `field_parent`. The field declaration memo supplies the actual annotation, so a field with explicit arguments cannot pass through a key holding just the outer name. `bare_parent` extracts the check in `selectable_reader_selection_set` and returns the checked name. The planner can read a selection set without resolving the parent declaration. The two artifacts also need its type. They share the entrypoint's application of a head to an empty argument list in `bare_record_type`. Step 39 replaces the bare name restriction with a key for the resolved application.
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, before
-fn entrypoint_declaration_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
-    let record = named_type_head(db, client, entity)
-        .dereference()
-        .and_then(|head| entity_validity(db, client, entity).map(|()| head))
-        .map_err(NameProblem::validation_error)
-        .and_then(|head| {
-            head.apply(Vec::new())
-                .map_err(ValidationError::TypeArgumentCount)
-        });
-    match record {
-        Err(error) => error
-            .with_span(declaration.parent_type.location)
-            .wrap_some(),
-        Ok(record) => {
-            let key = SelectableKey {
-                entity: record.name(),
-                selectable: declaration.name.item.0,
-            };
-            match selectable_definitions(db, client, key.entity, key.selectable) {
-                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(declaration.name.location)
-                    .wrap_some(),
-                Some(_) => struct_or_enum_reference_error(db, client, declaration.parent_type),
-            }
-        }
-    }
-}
-```
-
-```rust
-// from crates/isograph_compiler/src/validation.rs, after
-pub(crate) fn bare_record_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> Result<EntityType, ValidationError> {
-    named_type_head(db, client, entity)
-        .dereference()
-        .and_then(|head| entity_validity(db, client, entity).map(|()| head))
-        .map_err(NameProblem::validation_error)
-        .and_then(|head| {
-            head.apply(Vec::new())
-                .map_err(ValidationError::TypeArgumentCount)
-        })
-}
-
-fn entrypoint_declaration_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
-    match bare_record_type(db, client, entity) {
-        Err(error) => error
-            .with_span(declaration.parent_type.location)
-            .wrap_some(),
-        Ok(record) => {
-            let key = SelectableKey {
-                entity: record.name(),
-                selectable: declaration.name.item.0,
-            };
-            match selectable_definitions(db, client, key.entity, key.selectable) {
-                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(declaration.name.location)
-                    .wrap_some(),
-                Some(_) => None,
-            }
-        }
-    }
-}
-```
+The field input and entrypoint artifacts need the parent type of the declared field. The previous conversion took a bare name and built a host type from it directly. `field_parent` reads the declaration with `field_literal`, then uses `resolve_type` on the actual annotation. Direct generation returns the first diagnostic when resolution fails. The compiler still reports each independent source error. Both the reader and the artifact conversion reject unsupported generic headers before using the name as a key.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, before
-#[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -699,34 +581,15 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    if literal.item.parent_type_parameters.is_some() {
+        return unsupported(IsoSyntax::ParentTypeParameters).wrap_err();
+    }
     if literal.item.parent_type.item.arguments.is_some() {
-        return Diagnostic::new(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments).to_string(),
-            None,
-        )
-        .wrap_err();
+        return unsupported(IsoSyntax::ParentTypeArguments).wrap_err();
     }
-    let Some(selection_set) = literal.item.selection_set.as_ref() else {
-        return None.wrap_ok();
-    };
-    if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    if literal.item.type_parameters.is_some() {
+        return unsupported(IsoSyntax::FieldTypeParameters).wrap_err();
     }
-    let scope = field_scope(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-        literal.parsed.errors.as_slice(),
-    );
-    reader_selection_set(
-        db,
-        client,
-        scope,
-        entity.wrap_some(),
-        selection_set.item.reference(),
-    )
-    .map(Postfix::wrap_some)
-}
 ```
 
 ```rust
@@ -735,64 +598,9 @@ pub fn field_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> DiagnosticResult<EntityType> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: key.entity,
-        selectable_name: key.selectable,
-    };
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
-        .ok_or_else(|| field_declaration_diagnostic(field))?;
-    let name = bare_parent(declaration.declaration.reference())?;
-    bare_record_type(db, client, name).map_err(|error| Diagnostic::new(error.to_string(), None))
-}
+) -> DiagnosticResult<EntityType>;
 
-fn bare_parent(declaration: &SelectableDeclaration) -> DiagnosticResult<EntityName> {
-    if declaration.parent_type.item.arguments.is_some() {
-        return Diagnostic::new(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments).to_string(),
-            None,
-        )
-        .wrap_err();
-    }
-    declaration.parent_name().item.0.wrap_ok()
-}
-
-#[memo]
-pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
-) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
-    let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let entity = bare_parent(literal.item)?;
-    let Some(selection_set) = literal.item.selection_set.as_ref() else {
-        return None.wrap_ok();
-    };
-    if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
-        return Diagnostic::new(error.item.to_string(), None).wrap_err();
-    }
-    let scope = field_scope(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-        literal.parsed.errors.as_slice(),
-    );
-    reader_selection_set(
-        db,
-        client,
-        scope,
-        entity.wrap_some(),
-        selection_set.item.reference(),
-    )
-    .map(Postfix::wrap_some)
-}
+fn bare_parent(declaration: &SelectableDeclaration) -> DiagnosticResult<EntityName>;
 ```
 
 ### Alias imports
