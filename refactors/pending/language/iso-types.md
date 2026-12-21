@@ -12,7 +12,7 @@ This doc supersedes the type model of [entity-shapes.md](../../past/language/ent
 
 ## Crates
 
-- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. Each entry of `BUILT_INS` carries its TypeScript form as data (`TypeScriptForm`), because the owner ruled that the differences between built-in entities are data of their entries; `iso_types` has no TypeScript AST and no printer.
+- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. The core crate contains no host-language representation. `typescript_artifacts` receives a `BuiltIn` and owns its total TypeScript transformation, as specified in [the complete boundary change](core-host-boundary.md).
 - `crates/isograph_compiler` holds the memos and the functions that read the parse: the definitions of an entity name (`schema.rs`), the entity memos (`entity_declaration.rs`), the resolution of a type (`resolve_type.rs`), the field memos (`field_declaration.rs`), the value check, which also lowers a checked value to the plan's `ArgumentValue` (`check_value.rs`), the resolution of selections and entrypoints and the argument check (`resolve_selection.rs`), and the error variants of `ValidationError`, which `iso_literal_validation_errors_in_file` reports (`validation.rs`).
 - `crates/typescript_artifacts` converts an `IsoType`, a `NamedEntity` and a field's parameters to the nodes of its `module.rs` (`iso_type.rs`), and prints a plan's `ArgumentValue` as the plan's data (`execution_plan.rs`). It depends on `iso_types`.
 - No `iso_types_tests` crate and no `iso_types_typescript` crate exist. The tests of the examples are tests of the compiler's memos through a test database, of `iso_types`, and of `typescript_artifacts` (see "Tests").
@@ -95,7 +95,7 @@ enum Result<T, E> { Ok(T), Err(E) }
 enum Never {}
 ```
 
-- `String`, `Number`, `Boolean` and `Array<T>` are opaque entities. What sets them apart from a declared opaque entity is data of their entries of `BUILT_INS`: the literal that has each as its type, and its TypeScript form. No check matches on the name of a built-in entity.
+- `String`, `Number`, `Boolean` and `Array<T>` are opaque entities. What sets them apart from a declared opaque entity is data of their entries of `BUILT_INS`: the literal that has each as its type. Core checks use that data; the TypeScript backend owns its rendering choices.
 - `Number` is an IEEE double. There is no other number type.
 - `Never` is an enum without variants. It has no values, and it is a type like any other: it is not a subtype of anything, and only `Never` fits `Never`.
 - There is no `null`, no tuple, no inline union, no inline object type and no literal type.
@@ -228,7 +228,7 @@ string_key_newtype!(StringLiteralValue);
 string_key_newtype!(NumberLiteralText);
 ```
 
-The built-in entities are one list, `BUILT_INS`, and each fact about a built-in entity is a field of its entry:
+The built-in entities are one list, `BUILT_INS`, and each language-level fact about a built-in entity is a field of its entry:
 
 ```rust
 // from crates/iso_types/src/built_in.rs
@@ -241,7 +241,6 @@ pub struct BuiltIn {
     pub type_parameters: &'static [&'static str],
     pub shape: BuiltInShape,
     pub literal_kinds: &'static [LiteralKind],
-    pub typescript: TypeScriptForm,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -249,25 +248,6 @@ pub enum BuiltInShape {
     Opaque,
     /// Each variant, with the type parameter that its payload is.
     Enum(&'static [(&'static str, Option<&'static str>)]),
-}
-
-/// The TypeScript type of a value of a built-in entity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TypeScriptForm {
-    /// `string`, `number` or `boolean`. A wrapper of it is the primitive
-    /// with the brand.
-    Primitive(Primitive),
-    /// `ReadonlyArray<T>`, applied to the converted type argument.
-    ReadonlyArray,
-    /// The alias that `types.ts` declares for the entity.
-    Alias,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Primitive {
-    String,
-    Number,
-    Boolean,
 }
 
 /// The kind of a literal value, whose type is a built-in entity.
@@ -297,12 +277,9 @@ impl BuiltIn {
     pub fn named_entity(&self) -> NamedEntity;
 }
 
-/// The TypeScript form of the entity named `name`: the form of its entry,
-/// or `Alias` for a name that `BUILT_INS` does not hold.
-pub fn typescript_form(name: EntityName) -> TypeScriptForm;
 ```
 
-`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. Their TypeScript forms are `Primitive(String)`, `Primitive(Number)`, `Primitive(Boolean)`, `ReadonlyArray`, and `Alias` for the three enums. The text of each name is written once, in its entry. `built_in` finds the entry whose `name` is the text of `name`. `head` has the arity of `type_parameters`, and `named_entity` builds `Shape::Opaque` or the `Shape::Enum` of the variants with each name interned. The list holds `&'static str`, because the interned `EntityName`, `TypeParameterName` and `VariantName` cannot be built in a `const`.
+`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The TypeScript backend maps these entries to its own forms; that mapping introduces no second entity-definition list. `built_in` finds the entry whose `name` is the text of `name`. `head` has the arity of `type_parameters`, and `named_entity` builds `Shape::Opaque` or the `Shape::Enum` of the variants with each name interned. The list holds `&'static str`, because the interned `EntityName`, `TypeParameterName` and `VariantName` cannot be built in a `const`.
 
 Upstream checks each literal against an entity name in [the upstream argument check](https://github.com/isographlabs/isograph/blob/00f71267c/crates/isograph_schema/src/validate_argument_types.rs#L173). The iso type checker gets that name from the same entry that defines the entity. Each entry lists its `literal_kinds`. The entry for `Number` lists both `Integer` and `Float`. The entries for `String`, `Boolean` and `Array` list `String`, `Boolean` and `List` respectively. The enums have empty lists.
 
@@ -1680,7 +1657,7 @@ entity Clock                    -> type Clock = typeof Clock__entity
 entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__entity<T>>
 ```
 
-- A type converts by its structure and by the TypeScript form of each entity it names, `typescript_form`. `String`, `Boolean` and `Number` have the forms `Primitive(String)`, `Primitive(Boolean)` and `Primitive(Number)`, so they are `string`, `boolean` and `number`, and `Array<T>` has the form `ReadonlyArray`, so it is `ReadonlyArray<T>`. Every other entity, a declared one or `Option`, `Result` or `Never`, has the form `Alias` and is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no declaration. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
+- A type converts by its structure. The TypeScript-owned `typescript_form(&BuiltIn)` transforms each canonical built-in; declared entities take the host alias branch. `TypeScriptForm` and `Primitive` live only in `typescript_artifacts`; their complete definitions, transformation, imports, and all three readers appear in [core-host-boundary.md](core-host-boundary.md). `String`, `Boolean` and `Number` have the forms `Primitive(String)`, `Primitive(Boolean)` and `Primitive(Number)`, so they are `string`, `boolean` and `number`, and `Array<T>` has the form `ReadonlyArray`, so it is `ReadonlyArray<T>`. Every other entity, a declared one or `Option`, `Result` or `Never`, has the form `Alias` and is its alias applied to the converted type arguments (`Result<T, E>`, `Clock`, `Handle<number>`), so the conversion of a type reads no declaration. The alias of an opaque entity is the type of its export (`type Clock = typeof Clock__entity`). A type parameter is its name. A type parameter or an entity whose name is a name that the generated TypeScript declares, imports or reads as a global, such as `ReturnType` or `ReadonlyArray`, collides with that name; this is a known gap for both, which a later allocator of generated names closes.
 - Every struct and every generic enum, one without variants included, carries a required type-only brand, `{ readonly [nominal]: readonly ['Name', (value: T1) => T1, ..., (value: Tn) => Tn] }`: its name, then each of its type parameters as the parameter and the result of a function type. A type argument in both positions makes the brand invariant in it, so TypeScript accepts an `Option<Cursor>` where an `Option<Cursor>` is expected and rejects it where an `Option<string>` is expected, and the reverse (tsc 5.6.3). The invariance needs the consumer's tsconfig to enable `strictFunctionTypes`, which `strict` includes: without it, TypeScript compares the parameters of function types bivariantly, and the brand is covariant. A brand that held the type argument alone would be covariant and would accept an `Option<Cursor>` as an `Option<string>`. The brand is intersected with the declared type. `nominal` is a type-only `unique symbol` that the runtime package exports. Two structs or two generic enums with different names or different type arguments are neither assignable nor comparable, as type equality says.
 - A wrapper whose declared payload type is an entity of the form `Primitive` is that primitive with the brand. Every other wrapper, a payload of a struct, an enum, an `Array`, another opaque entity or a type parameter, is `{ kind; value }` with the brand. A record is `{ kind; ...keys }` with the brand, with `kind` first and then the keys by name, and `{ kind }` without keys.
 - An enum is a union of `{ kind: 'E.V' }` and `{ kind: 'E.V'; value }`, one per variant by name, and an enum without variants is `{ kind: 'E'; value: never }`, so that `Never` and `Void` are different types and neither is assignable to `string`. A generic enum intersects the parenthesized union, or `{ kind: 'E'; value: never }` when it has no variants, with its brand. An enum that is not generic has no brand, because its kinds already tell it apart.
@@ -1802,7 +1779,7 @@ impl ModuleImports {
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         // Temporary until PR 38 converts the last reader of a bare name.
-        if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
+        if let TypeScriptForm::Primitive(primitive) = built_in(entity).map_or(TypeScriptForm::Alias, typescript_form) {
             return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
         }
         self.0.insert(ImportedName::EntityType(entity));
