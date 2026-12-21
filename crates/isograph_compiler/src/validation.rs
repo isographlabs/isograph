@@ -505,6 +505,12 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .chain(literal_argument_name_errors(
             declaration.variable_definitions.as_ref(),
         ))
+        .chain(
+            declaration
+                .selection_set
+                .iter()
+                .flat_map(|children| selection_syntax_errors(children.item.reference())),
+        )
         .chain(selections.into_iter().flatten())
 }
 
@@ -566,13 +572,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     }
 }
 
-fn validate_selection_set<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    scope: Scope<'a>,
-    parent: EntityName,
-    selection_set: &'a SelectionSet,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+fn selection_syntax_errors(selection_set: &SelectionSet) -> ValidationErrors<'_> {
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
         .scan(BTreeSet::new(), |seen, selection| {
@@ -590,9 +590,31 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
                 .wrap_some()
         })
         .flatten();
-    duplicates.chain(selections().flat_map(move |selection| {
+    duplicates
+        .chain(selections().flat_map(|item| {
+            let selection = item.item.reference();
+            directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
+                .into_iter()
+                .chain(
+                    selection
+                        .selection_set
+                        .iter()
+                        .flat_map(|children| selection_syntax_errors(children.item.reference())),
+                )
+        }))
+        .boxed()
+}
+
+fn validate_selection_set<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'a>,
+    parent: EntityName,
+    selection_set: &'a SelectionSet,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    items_that_parsed(selection_set.0.reference()).flat_map(move |selection| {
         validate_selection(db, client, scope, parent, selection.item.reference())
-    }))
+    })
 }
 
 fn validate_selection<'a, TProfile: CompilationProfile>(
@@ -606,8 +628,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let errors: ValidationErrors<'a> = match selectable_kind(db, client, key.entity, key.selectable)
-    {
+    match selectable_kind(db, client, key.entity, key.selectable) {
         Err(_) => std::iter::once(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(selection.name.location),
@@ -647,9 +668,5 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             };
             arguments.into_iter().chain(nested).boxed()
         }
-    };
-    directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
-        .into_iter()
-        .chain(errors)
-        .boxed()
+    }
 }
