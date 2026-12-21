@@ -418,7 +418,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
+                entity: declaration.parent_name().item.0,
                 selectable: declaration.name.item.0,
             }
             .wrap_some(),
@@ -528,7 +528,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         let IsoLiteralItem::Selectable(declaration) = source.item else {
             return;
         };
-        if declaration.parent_type.item.0 != entity_name {
+        if declaration.parent_name().item.0 != entity_name {
             return;
         }
         let name = declaration.name.item.0;
@@ -595,7 +595,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
 ) -> Vec<Selectable> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_name().item.0
                 == entity_name
                 && declaration.name.item.0 == selectable_name)
                 .to_option()
@@ -662,7 +662,7 @@ pub(crate) fn selectable_of_declaration(
     declaration: &SelectableDeclaration,
 ) -> Selectable {
     let name = declaration.name.item.0;
-    let parent_entity = declaration.parent_type.item.0;
+    let parent_entity = declaration.parent_name().item.0;
     Selectable {
         name,
         parent_entity,

@@ -83,7 +83,7 @@ pub struct EntrypointDeclaration {
 pub struct SelectableDeclaration {
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
-    pub parent_type: WithSpan<EntityNameWrapper>,
+    pub parent_type: WithSpan<TypeAnnotation>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub name: WithSpan<SelectableNameWrapper>,
@@ -100,6 +100,12 @@ pub struct SelectableDeclaration {
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub selection_set: Option<WithSpan<SelectionSet>>,
+}
+
+impl SelectableDeclaration {
+    pub fn parent_name(&self) -> WithSpan<EntityNameWrapper> {
+        self.parent_type.item.name
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
@@ -121,7 +127,6 @@ pub struct Description(pub common_lang_types::DescriptionValue);
 pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
-    SelectableDeclaration(SelectableDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
 }
 
@@ -305,15 +310,12 @@ fn parse_iso_literal_item(
     }
 }
 
-fn parse_type_dot_name(
+fn parse_type_dot_name<Parent>(
     cursor: &mut ItemCursor<'_>,
     name_role: DeclarationOrReference,
-) -> Result<(WithSpan<EntityNameWrapper>, WithSpan<SelectableName>), WithSpan<AstError>> {
-    let parent_type = require_interned_identifier(
-        cursor,
-        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-        Expectation::Token(NonBracketTokenKind::Identifier),
-    )?;
+    parse_parent: impl FnOnce(&mut ItemCursor<'_>) -> Result<WithSpan<Parent>, WithSpan<AstError>>,
+) -> Result<(WithSpan<Parent>, WithSpan<SelectableName>), WithSpan<AstError>> {
+    let parent_type = parse_parent(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
@@ -322,7 +324,7 @@ fn parse_type_dot_name(
         IsographSemanticToken::FieldName(name_role),
         Expectation::Token(NonBracketTokenKind::Identifier),
     )?;
-    (parent_type.map(EntityNameWrapper), name).wrap_ok()
+    (parent_type, name).wrap_ok()
 }
 
 fn parse_entity(
@@ -398,7 +400,15 @@ fn parse_enum_body(
 fn parse_entrypoint(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<EntrypointDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Reference)?;
+    let (parent_type, name) =
+        parse_type_dot_name(cursor, DeclarationOrReference::Reference, |cursor| {
+            require_interned_identifier(
+                cursor,
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                Expectation::Token(NonBracketTokenKind::Identifier),
+            )
+            .map(|name| name.map(EntityNameWrapper))
+        })?;
     let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     EntrypointDeclaration {
@@ -412,7 +422,11 @@ fn parse_entrypoint(
 fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
+    let (parent_type, name) = parse_type_dot_name(
+        cursor,
+        DeclarationOrReference::Declaration,
+        parse_type_annotation,
+    )?;
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
     let directive_set = consume_directives(cursor);
@@ -1974,7 +1988,7 @@ mod tests {
         );
         let declaration = as_selectable(parse.reference());
         assert_eq!(
-            declaration.parent_type.item,
+            declaration.parent_name().item,
             EntityNameWrapper("Query".intern().to())
         );
         assert_eq!(
@@ -4556,7 +4570,7 @@ mod tests {
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            as_selectable(parse.reference()).parent_type.item,
+            as_selectable(parse.reference()).parent_name().item,
             EntityNameWrapper("to".intern().to())
         );
         assert_eq!(
@@ -5194,7 +5208,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            as_selectable(parse.reference()).parent_type.item,
+            as_selectable(parse.reference()).parent_name().item,
             EntityNameWrapper("Pet".intern().to())
         );
         assert_eq!(errors, vec![]);

@@ -41,7 +41,7 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<EntityName> {
     match selection_set_path.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => {
-            declaration.inner.parent_type.item.0.wrap_ok()
+            declaration.inner.parent_name().item.0.wrap_ok()
         }
         SelectionSetParent::Selection(selection) => {
             selectable_target(selectable_for_selection_path(db, client, selection)?.reference())
@@ -74,7 +74,7 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
             entrypoint_declaration_path.inner.parent_type.item
         }
         SelectableNameWrapperParent::SelectableDeclaration(selectable_declaration_path) => {
-            selectable_declaration_path.inner.parent_type.item
+            selectable_declaration_path.inner.parent_name().item
         }
     };
     selectable_named(db, client, parent_type.0, selectable_name_path.inner.0).clone()

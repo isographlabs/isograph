@@ -51,7 +51,7 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
                 selection_set_kinds(
                     db,
                     client,
-                    declaration.parent_type.item.0,
+                    declaration.parent_name().item.0,
                     selection_set.item.reference(),
                     push,
                 );

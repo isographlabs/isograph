@@ -17,6 +17,7 @@ use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
+use crate::declaration::parse_error_in;
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::schema::{
@@ -179,6 +180,8 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "type arguments of a field's parent")]
+    ParentTypeArguments,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -319,7 +322,16 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            struct_or_enum_reference_error(db, client, declaration.parent_type)
+            let parent = match declaration.parent_type.item.arguments.as_ref() {
+                Some(Ok(arguments))
+                    if parse_error_in(arguments.location, parse_errors).is_none() =>
+                {
+                    unsupported(IsoSyntax::ParentTypeArguments, arguments.location).wrap_some()
+                }
+                Some(_) => None,
+                None => struct_or_enum_reference_error(db, client, declaration.parent_name()),
+            };
+            parent
                 .into_iter()
                 .chain(field_header_check(db, client, declaration, parse_errors))
                 .chain(selectable_declaration_errors(
@@ -425,7 +437,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     declaration: &'a SelectableDeclaration,
     parse_errors: &'a [WithSpan<ParseError>],
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let entity = declaration.parent_type.item.0;
+    let entity = declaration.parent_name().item.0;
     let parent = entity_named(db, client, entity).as_ref();
     let key = SelectableKey {
         entity,
@@ -466,7 +478,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .err()
         .map(|_| {
             ValidationError::UnknownEntity(UnknownEntityError(entity))
-                .with_span(declaration.parent_type.location)
+                .with_span(declaration.parent_name().location)
         })
         .into_iter()
         .chain(duplicate)

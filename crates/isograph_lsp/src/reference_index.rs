@@ -194,11 +194,12 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         selection_set_references(
             db,
             client,
-            declaration.parent_type.item.0.wrap_some(),
+            declaration.parent_name().item.0.wrap_some(),
             set.item.reference(),
         )
     });
-    std::iter::once(entity_reference(declaration.parent_type))
+    type_references(declaration.parent_type.item.reference())
+        .map(entity_reference)
         .chain(variables)
         .chain(target)
         .chain(

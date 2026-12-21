@@ -26,7 +26,8 @@ use crate::schema::{
 };
 use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
+    ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsoSyntax, IsographDb,
+    ValidationError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,7 +61,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
         let IsoLiteralItem::Selectable(declaration) = source.item else {
             return None;
         };
-        (declaration.parent_type.item.0 == field.parent_entity_name
+        (declaration.parent_name().item.0 == field.parent_entity_name
             && declaration.name.item.0 == field.selectable_name)
             .to_option()
             .map(|()| SourceIsoLiteralItem {
@@ -364,6 +365,13 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    if literal.item.parent_type.item.arguments.is_some() {
+        return Diagnostic::new(
+            ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments).to_string(),
+            None,
+        )
+        .wrap_err();
+    }
     let Some(selection_set) = literal.item.selection_set.as_ref() else {
         return None.wrap_ok();
     };
