@@ -498,3 +498,120 @@ The address lookup uses the key rather than the source order. The existing `Valu
                 .map(|entry| entry.item.value.reference())
         }
 ```
+
+### Record key navigation
+
+Upstream uses the parent type and selectable name for go to definition in `isograph/crates/isograph_lsp/src/goto_definition.rs:172–201`. Iso keys belong to a record and can coexist with a field of the same name. Navigation uses the entity and key separately from the selectable. Hovering over `from` in `Range { from: 1, to: 16 }` shows “key **from** of `Range`, of type `Number`”. In `struct Pair<T> { left: T, right: T }`, the hover on `left` shows `Pair<T>` and `T`. Go to definition returns the matching key declarations. Find references returns the matching keys in constructor arguments and can include the first declaration.
+
+The following signatures supersede the member lookup in the [integration plan](iso-types-integration.md#pr-32-variant-values-are-checked). The schema exports a key with its parent. The location reader follows the iterator of `entity_definitions`. The editor can take just the first definition for references, or collect all of them for go to definition. Record keys have a source location. Variant navigation in step 32 introduces members without source locations.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs, after
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EntityMember {
+    pub entity: EntityName,
+    pub member: MemberName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Key(ValueKeyName),
+}
+
+pub fn member_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> impl Iterator<Item = DefinitionLocation>;
+
+fn record_keys(
+    declaration: &EntityDeclaration,
+    key: ValueKeyName,
+) -> impl Iterator<Item = &RecordKeyDeclaration>;
+
+#[memo]
+pub fn member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<(EntityType, IsoType)>;
+```
+
+`record_keys` iterates the matching parsed entries in one record. `member_definitions` visits the source declarations in order and applies `DefinitionLocation::of_name` to each matching key. This lookup works even if the type refers to a missing declaration.
+
+Only hover asks for `member_type`. The memo reads the first declaration through `entity_literal` and the first matching key through `record_keys`. It resolves that key's type with `resolve_type_with` in the scope of `resolved_type_parameters`. To show the declared parent, `EntityHead::apply` uses each type parameter as its own argument. A missing key, an invalid parameter list or an unresolved annotation returns `None`. Errors on sibling keys and in the bodies of referenced declarations leave this answer intact. The memo result contains no spans.
+
+Before, the navigation match ignored `ValueKeyNameWrapper` and `value_references` visited only each entry's value. After, `entity_or_selectable_of_node` uses the parent on the existing key path. A separate navigation target lets each editor operation choose the lookup it needs. The compiler records the key use immediately before the nested value references. The declaration remains separate from those uses.
+
+```rust
+// from crates/isograph_lsp/src/entity_or_selectable.rs, after
+pub(crate) enum NavigationTarget<'a> {
+    Schema(DiagnosticResult<EntityOrSelectable>),
+    TypeParameter(DeclaredTypeParameter<'a>),
+    Member(EntityMember),
+}
+```
+
+```rust
+// from crates/isograph_lsp/src/entity_or_selectable.rs, after
+        IsographResolutionNode::ValueKeyNameWrapper(path) => {
+            let entity = match path.parent.reference() {
+                ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+                    entry.parent.parent.parent.inner.entity.item.name.item.0
+                }
+                ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                    key.parent.parent.parent.inner.name.item.0
+                }
+            };
+            NavigationTarget::Member(EntityMember {
+                entity,
+                member: MemberName::Key(path.inner.0),
+            })
+            .wrap_some()
+        }
+```
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferenceTarget {
+    Entity(EntityName),
+    Selectable(SelectableKey),
+    Member(EntityMember),
+}
+```
+
+```rust
+// from crates/isograph_lsp/src/definition.rs, after
+        Some(NavigationTarget::Member(member)) => member_definitions(db, client, member).collect(),
+```
+
+```rust
+// from crates/isograph_lsp/src/hover.rs, after
+        Some(NavigationTarget::Member(member)) => {
+            let MemberName::Key(key) = member.member;
+            let (parent, ty) = member_type(db, client, member).as_ref()?;
+            format!("key **{key}** of `{parent}`, of type `{ty}`").wrap_some()
+        }
+```
+
+The reference search takes its name and declaration directly. Entities and selectables supply both through the existing methods. A member supplies `ReferenceTarget::Member(member)` and `member_definitions(db, client, member).next()`.
+
+```rust
+// from crates/isograph_lsp/src/references.rs, before
+fn references_to<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    item: &EntityOrSelectable,
+) -> References;
+```
+
+```rust
+// from crates/isograph_lsp/src/references.rs, after
+fn references_to<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: ReferenceTarget,
+    declaration: Option<DefinitionLocation>,
+) -> References;
+```
