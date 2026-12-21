@@ -34,6 +34,8 @@ pub enum ValidationError {
     TypeArgumentCount(iso_types::TypeArgumentCountError),
     #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
     WrappedTypeCount,
+    #[error("This record declares the key `{0}` more than once.")]
+    DuplicateRecordKey(ValueKeyName),
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -67,8 +69,6 @@ pub enum ValidationError {
 pub enum IsoSyntax {
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
-    #[strum(to_string = "a record struct declaration")]
-    StructRecord,
     #[strum(to_string = "an enum declaration")]
     Enum,
 }

@@ -9,8 +9,8 @@ use isograph_compiler::{
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableDeclaration,
-    SelectableNameWrapper, items_that_parsed,
+    EntityBody, EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral,
+    SelectableDeclaration, SelectableNameWrapper, items_that_parsed,
 };
 use prelude::Postfix;
 use regex::Regex;
@@ -24,6 +24,10 @@ pub struct TypeScriptHostLanguage;
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum TypeScriptHostError {
+    #[error(
+        "A record key is not named `kind`, because the TypeScript object of a record holds its `kind`."
+    )]
+    KindKey,
     #[error("You must call the iso function with parentheses. \"iso`...`\" is not supported")]
     MissingParentheses,
     #[error(
@@ -118,48 +122,60 @@ impl HostLanguage for TypeScriptHostLanguage {
                 .wrap_some(),
                 Some(_) => None,
             };
-        let (missing_export, missing_associated_function) = match parsed.item.as_ref().map(item_of)
-        {
-            Ok(IsoLiteralItem::Selectable(selectable)) => (
-                unless_exported(
+        let mut errors = Vec::new();
+        errors.extend(missing_parentheses);
+        match parsed.item.as_ref().map(item_of) {
+            Ok(IsoLiteralItem::Selectable(selectable)) => {
+                errors.extend(unless_exported(
                     TypeScriptHostError::MissingExport {
                         suggested_name: selectable.name.item,
                     },
                     selectable.name.location,
-                ),
-                match extraction.context.associated_js_function {
-                    AssociatedJsFunction::Absent => {
-                        WithFileSpan::new(TypeScriptHostError::MissingAssociatedFunction, span)
-                            .wrap_some()
-                    }
-                    AssociatedJsFunction::Present => None,
-                },
-            ),
-            Ok(IsoLiteralItem::Entity(entity)) if entity.body.is_none() => (
-                unless_exported(
+                ));
+                if let AssociatedJsFunction::Absent = extraction.context.associated_js_function {
+                    errors.push(WithFileSpan::new(
+                        TypeScriptHostError::MissingAssociatedFunction,
+                        span,
+                    ));
+                }
+                errors.extend(reserved_argument_name_errors(
+                    extraction.iso_literal_start_index,
+                    selectable,
+                ));
+            }
+            Ok(IsoLiteralItem::Entity(entity)) => match entity.body.as_ref() {
+                None => errors.extend(unless_exported(
                     TypeScriptHostError::MissingEntityExport {
                         suggested_name: entity.name.item,
                     },
                     entity.name.location,
-                ),
-                None,
-            ),
-            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_)) => (None, None),
-            Err(_) => (None, None),
-        };
-        let field_declaration = match parsed.item.as_ref().map(item_of) {
-            Ok(IsoLiteralItem::Selectable(selectable)) => selectable.wrap_some(),
-            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_)) | Err(_) => None,
-        };
-        missing_parentheses
-            .into_iter()
-            .chain(missing_export)
-            .chain(missing_associated_function)
-            .chain(field_declaration.into_iter().flat_map(|declaration| {
-                reserved_argument_name_errors(extraction.iso_literal_start_index, declaration)
-            }))
-            .collect()
+                )),
+                Some(Ok(body)) => {
+                    if let EntityBody::Record(record) = body.item.reference() {
+                        errors.extend(kind_key_error(extraction.iso_literal_start_index, record));
+                    }
+                }
+                Some(Err(_)) => {}
+            },
+            Ok(IsoLiteralItem::Entrypoint(_)) | Err(_) => {}
+        }
+        errors
     }
+}
+
+fn kind_key_error(
+    start: IsoLiteralStartIndex,
+    record: &isograph_parser::RecordDeclaration,
+) -> Option<WithFileSpan<TypeScriptHostError>> {
+    items_that_parsed(record.0.reference())
+        .map(|member| member.item.key)
+        .find(|key| key.item.0.lookup() == "kind")
+        .map(|key| {
+            WithFileSpan::new(
+                TypeScriptHostError::KindKey,
+                LiteralSpan(key.location).in_file(start),
+            )
+        })
 }
 
 fn reserved_argument_name_errors(
@@ -698,6 +714,20 @@ iso(`entrypoint Query.HomeRoute`)";
         intern_file(&mut db, intern_path("src/other.ts"), "export const x = 1;");
         let third = parsed_iso_literal(&db, text).clone();
         assert_eq!(first, third);
+    }
+
+    #[test]
+    fn only_the_first_kind_key_conflicts_with_the_typescript_discriminant() {
+        let (_, _, extraction, parsed) =
+            one_literal("iso(`struct User { kind: String, kind: Number }`)");
+        assert_eq!(
+            TypeScriptHostLanguage::literal_errors(extraction.reference(), parsed.reference()),
+            WithFileSpan::new(
+                TypeScriptHostError::KindKey,
+                name_span(extraction.reference(), "kind")
+            )
+            .wrap_vec()
+        );
     }
 
     #[test]

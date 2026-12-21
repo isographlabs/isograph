@@ -818,14 +818,10 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_record_struct_declaration_is_unsupported_at_its_payload() {
+    fn a_record_struct_declaration_resolves_its_keys() {
         assert_eq!(
             errors_in("iso(`struct Range { from: Number }`)", &[]),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructRecord),
-                "{ from: Number }".to_owned()
-            )
-                .wrap_vec()
+            vec![]
         );
     }
 

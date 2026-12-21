@@ -65,7 +65,10 @@ fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIt
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => wrapped_type_references(wrapped).boxed(),
-        EntityBody::Record(_) | EntityBody::Enum(_) => std::iter::empty().boxed(),
+        EntityBody::Record(record) => items_that_parsed(record.0.reference())
+            .map(|member| entity_reference(member.item.type_.item.name))
+            .boxed(),
+        EntityBody::Enum(_) => std::iter::empty().boxed(),
     }
 }
 
@@ -382,6 +385,17 @@ mod tests {
         assert_eq!(
             references_beside(&[], contents),
             named(entity("Cursor"), "Cursor").wrap_vec()
+        );
+    }
+
+    #[test]
+    fn a_record_references_its_member_types_in_source_order() {
+        assert_eq!(
+            references_beside(&[], "iso(`struct Page { next: Cursor, count: Number }`)"),
+            vec![
+                named(entity("Cursor"), "Cursor"),
+                named(entity("Number"), "Number")
+            ]
         );
     }
 }
