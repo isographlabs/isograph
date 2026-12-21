@@ -137,9 +137,6 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-/// Appends `selection_set` as `{email friend:bestFriend(10 $0){name}}`:
-/// an alias only when it differs from the name, and the values of the arguments
-/// only when there are any.
 fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet<PlanVariable>) {
     text.push('{');
     selection_set
@@ -150,18 +147,20 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
             if index > 0 {
                 text.push(' ');
             }
-            if alias.lookup() != selection.name.lookup() {
+            if alias.lookup() != selection.name.selectable.lookup() {
                 text.push_str(alias.lookup());
                 text.push(':');
             }
-            text.push_str(selection.name.lookup());
+            text.push_str(selection.name.to_string().as_str());
             if !selection.arguments.is_empty() {
                 text.push('(');
                 push_separated(text, selection.arguments.iter(), push_argument_value_text);
                 text.push(')');
             }
-            if let Some(nested_selection_set) = selection.selection_set.as_ref() {
-                push_selection_set_text(text, nested_selection_set);
+            match selection.selection_set.as_ref() {
+                Some(Ok(nested)) => push_selection_set_text(text, nested),
+                Some(Err(_)) => text.push('!'),
+                None => {}
             }
         });
     text.push('}');

@@ -2,7 +2,6 @@ import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { Card as President__Card__resolver } from '../../../application/components/Card';
 import { Lineage as President__Lineage__resolver } from '../../../application/components/Lineage';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
-import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
 import {
   name as President__name__resolver,
   number as President__number__resolver,
@@ -11,7 +10,7 @@ import {
   predecessor as President__predecessor__resolver,
   term as President__term__resolver,
 } from '../../../data-layer/fields';
-import President__record_plan__79a57c7f28070624 from './79a57c7f28070624';
+import President__record_plan__9a2377e193abafd8 from './9a2377e193abafd8';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -109,7 +108,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       selectedWithoutSelectionSet: false,
-      nested: President__record_plan__79a57c7f28070624,
+      nested: President__record_plan__9a2377e193abafd8,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -126,27 +125,12 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
     },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__TabTitle__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'name' as SelectionName,
-          valueIndex: 0,
-        },
-      ],
-    },
   ],
   selectionSets: [
     [
       {
         alias: 'Lineage' as SelectionName,
         valueIndex: 8,
-      },
-      {
-        alias: 'TabTitle' as SelectionName,
-        valueIndex: 9,
       },
     ],
   ],

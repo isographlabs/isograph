@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
     ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, field_parent,
-    selectable_kind, selectable_reader_selection_set, selection_set_target,
+    selectable_kind, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -49,7 +49,7 @@ where
     let name = imports.identifier(LocalName::ParamType(field))?;
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
+        Some(data) => object_type(db, client, data, &mut imports)?,
     };
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     let parent = field_parent(db, client, field).clone_err()?;
@@ -89,7 +89,6 @@ where
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: EntityName,
     selection_set: &ReaderSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -103,7 +102,7 @@ fn object_type<TProfile: CompilationProfile>(
             .map(|(alias, selection)| {
                 property(
                     alias.lookup(),
-                    selected_type(db, client, parent, selection, imports)?,
+                    selected_type(db, client, selection, imports)?,
                 )
                 .map_err(Diagnostic::from)
             })
@@ -133,14 +132,10 @@ fn property(
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: EntityName,
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let field = SelectableKey {
-        entity: parent,
-        selectable: selection.name,
-    };
+    let field = selection.name;
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
@@ -150,16 +145,9 @@ fn selected_type<TProfile: CompilationProfile>(
             imports,
         )
         .map_err(Diagnostic::from),
-        Some(nested) => {
-            let nested_type = object_type(
-                db,
-                client,
-                selection_set_target(db, client, field)
-                    .clone_err()?
-                    .dereference(),
-                nested,
-                imports,
-            )?;
+        Some(Err(error)) => Diagnostic::new(error.to_string(), None).wrap_err(),
+        Some(Ok(nested)) => {
+            let nested_type = object_type(db, client, nested, imports)?;
             return_type(
                 TypeScriptType::typeof_query(
                     imports.identifier(LocalName::Import(ImportedName::Read(field)))?,

@@ -17,7 +17,7 @@ use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress,
 };
-use crate::schema::{declared_field_keys, entrypoint_keys, selection_set_target};
+use crate::schema::{declared_field_keys, entrypoint_keys};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet};
 
@@ -207,6 +207,14 @@ fn compose_selection_set(
     )
 }
 
+impl<TVariable> ReaderSelection<TVariable> {
+    fn nested_for_plan(&self) -> Option<&ReaderSelectionSet<TVariable>> {
+        self.selection_set
+            .as_ref()
+            .and_then(|nested| nested.as_ref().ok())
+    }
+}
+
 fn compose_selection(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     selection: &ReaderSelection<VariableName>,
@@ -218,10 +226,12 @@ fn compose_selection(
             .iter()
             .map(|argument| compose_value(received, argument))
             .collect(),
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| compose_selection_set(received, nested)),
+        selection_set: selection.selection_set.as_ref().map(|nested| {
+            nested
+                .as_ref()
+                .map(|set| compose_selection_set(received, set))
+                .map_err(|error| error.dereference())
+        }),
     }
 }
 
@@ -297,14 +307,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
             .as_ref();
     if let Some(declaration_selection_set) = declaration_selection_set {
         entered.push(field);
-        insert_selection_set(
-            db,
-            client,
-            step_order,
-            entered,
-            field.entity,
-            declaration_selection_set,
-        )?;
+        insert_selection_set(db, client, step_order, entered, declaration_selection_set)?;
         entered.pop();
     }
     step_order.insert(
@@ -341,28 +344,21 @@ pub fn declared_field<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Inserts each selection of `selection_set`, a selection set on `entity`, into
-/// `step_order` in order. A selection of a field that `entered` holds is
-/// `Err`, because that field needs its own value on the same record.
+/// Selecting a field already in `entered` creates a cycle on one record.
 fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
-    entity: EntityName,
     selection_set: &'db ReaderSelectionSet<PlanVariable>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, selection)| {
-        let key = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
         let step_key = StepKey {
-            field: key,
+            field: selection.name,
             arguments: selection.arguments.as_slice(),
         };
         if !step_order.contains_key(step_key.reference())
-            && let Some(error) = self_selection(entered, key, alias.dereference())
+            && let Some(error) = self_selection(entered, selection.name, alias.dereference())
         {
             return PlanError::Addressed(error.boxed()).wrap_err();
         }
@@ -372,7 +368,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             step_order,
             entered,
             step_key,
-            selection.selection_set.as_ref(),
+            selection.nested_for_plan(),
         )
     })
 }
@@ -421,7 +417,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                 data: field
                     .declaration_selection_set
                     .map(|declaration_selection_set| {
-                        positions.plan_selection_set(key.field.entity, declaration_selection_set)
+                        positions.plan_selection_set(declaration_selection_set)
                     }),
                 target: step_target(db, field.selected),
             })
@@ -486,7 +482,6 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 client,
                 &mut step_order,
                 &mut entered,
-                key.entity,
                 nested_selection_set,
             )
         })?;
@@ -495,9 +490,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         steps: steps(db, step_order, positions.reference()),
         selection_sets: nested_selection_sets
             .iter()
-            .map(|nested_selection_set| {
-                positions.plan_selection_set(key.entity, nested_selection_set)
-            })
+            .map(|nested_selection_set| positions.plan_selection_set(nested_selection_set))
             .collect(),
     }
     .wrap_ok()
@@ -628,10 +621,7 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
                 selectable_reader_selection_set(db, client, field.dereference())
             {
                 push_field_selections(
-                    db,
-                    client,
                     field.dereference(),
-                    field.entity,
                     &mut Vec::new(),
                     selection_set,
                     &mut selections,
@@ -670,22 +660,16 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
     }
 }
 
-/// Pushes one item for each selection of `selection_set`, a selection set on
-/// `entity` in the declaration of `field`, at any depth. `parents` holds the
-/// alias of each selection that holds `selection_set`, outermost first.
-fn push_field_selections<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
+/// `parents` holds the enclosing selection aliases, outermost first.
+fn push_field_selections(
     field: SelectableKey,
-    entity: EntityName,
     parents: &mut Vec<SelectionName>,
     selection_set: &ReaderSelectionSet<VariableName>,
     selections: &mut Vec<FieldSelection>,
 ) {
     selection_set.0.iter().for_each(|(alias, selection)| {
-        let selected = SelectableKey::bare(entity, selection.name);
         selections.push(FieldSelection {
-            selected,
+            selected: selection.name,
             wrapped_variable: wrapped_variable(selection.arguments.as_slice()).map(
                 |(position, at)| WrappedVariable {
                     variable: at.variable,
@@ -701,19 +685,9 @@ fn push_field_selections<TProfile: CompilationProfile>(
                 },
             ),
         });
-        if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(target) = selection_set_target(db, client, selected)
-        {
+        if let Some(nested) = selection.nested_for_plan() {
             parents.push(alias.dereference());
-            push_field_selections(
-                db,
-                client,
-                field,
-                target.dereference(),
-                parents,
-                nested,
-                selections,
-            );
+            push_field_selections(field, parents, nested, selections);
             parents.pop();
         }
     });
@@ -930,11 +904,9 @@ impl<'db> ValuePositions<'db> {
         )
     }
 
-    /// Converts `selection_set` to value indices. `selection_set` must be a
-    /// selection set on `entity` that the plan was built from.
+    /// The plan must include every selection in `selection_set`.
     fn plan_selection_set(
         &self,
-        entity: EntityName,
         selection_set: &'db ReaderSelectionSet<PlanVariable>,
     ) -> PlanSelectionSet {
         PlanSelectionSet(
@@ -943,16 +915,13 @@ impl<'db> ValuePositions<'db> {
                 .iter()
                 .map(|(alias, selection)| {
                     let key = StepKey {
-                        field: SelectableKey {
-                            entity,
-                            selectable: selection.name,
-                        },
+                        field: selection.name,
                         arguments: selection.arguments.as_slice(),
                     };
                     let value_index = match self.0[key.reference()].reference() {
                         FieldPositions::Opaque(value_index) => value_index.dereference(),
                         FieldPositions::To(positions) => {
-                            positions[selection.selection_set.as_ref().reference()]
+                            positions[selection.nested_for_plan().reference()]
                         }
                     };
                     (alias.dereference(), value_index)
@@ -1437,7 +1406,7 @@ mod tests {
                 "User",
                 &[declaration_selection_set_of(
                     db.reference(),
-                    key("Query", "Reader"),
+                    key("User", "Reader"),
                 )],
             ),
         )
@@ -1455,7 +1424,7 @@ mod tests {
     fn the_selection_sets_under_one_field_are_sorted_when_the_walk_meets_them_in_another_order() {
         assert_eq!(
             selection_sets_under_best_friend(
-                "iso(`field Query.Reader { A: bestFriend { name }, Card }`)"
+                "iso(`field User.Reader { A: bestFriend { name }, Card }`)"
             ),
             vec![
                 selections(vec![select("email", 0)]),
@@ -1470,7 +1439,7 @@ mod tests {
             "src/a.ts",
             [
                 USER_WITH_CARD_AND_BEST_FRIEND,
-                "iso(`field Query.First { name, email }`) iso(`field Query.Second { email }`)",
+                "iso(`field User.First { name, email }`) iso(`field User.Second { email }`)",
             ]
             .join(" ")
             .as_str(),
@@ -1482,8 +1451,8 @@ mod tests {
                 db.reference(),
                 "User",
                 &[
-                    declaration_selection_set_of(db.reference(), key("Query", "Second")),
-                    declaration_selection_set_of(db.reference(), key("Query", "First")),
+                    declaration_selection_set_of(db.reference(), key("User", "Second")),
+                    declaration_selection_set_of(db.reference(), key("User", "First")),
                 ],
             ),
         )

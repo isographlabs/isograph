@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, NumberLiteralText, RelativePathToSourceFile,
-    SelectableName, SelectionName, StringLiteralValue, ValueKeyName, VariableName, VariantName,
+    SelectionName, StringLiteralValue, ValueKeyName, VariableName, VariantName,
 };
 use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
@@ -13,7 +13,7 @@ use isograph_parser::{
     VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
@@ -22,8 +22,7 @@ use crate::declaration::{
     resolve_type,
 };
 use crate::schema::{
-    LiteralContextOf, SourceIsoLiteralItem, named_type_head, selection_set_target,
-    source_iso_literal_items,
+    LiteralContextOf, SourceIsoLiteralItem, named_type_head, source_iso_literal_items,
 };
 use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
@@ -146,9 +145,10 @@ pub struct ReaderSelectionSet<TVariable>(pub BTreeMap<SelectionName, ReaderSelec
 /// sets under a field with `to`, and so the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection<TVariable> {
-    pub name: SelectableName,
+    pub name: SelectableKey,
     pub arguments: Vec<ArgumentValue<TVariable>>,
-    pub selection_set: Option<ReaderSelectionSet<TVariable>>,
+    pub selection_set:
+        Option<Result<ReaderSelectionSet<TVariable>, crate::SelectionSetOnFieldWithoutTargetError>>,
 }
 
 /// A value that a selection passes.
@@ -464,14 +464,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         return Diagnostic::new(error.item.to_string(), None).wrap_err();
     }
     let scope = field_scope(db, client, field, literal.parsed.errors.as_slice());
-    reader_selection_set(
-        db,
-        client,
-        scope,
-        entity.wrap_some(),
-        selection_set.item.reference(),
-    )
-    .map(Some)
+    reader_selection_set(db, client, scope, entity, selection_set.item.reference()).map(Some)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -482,7 +475,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: Option<EntityName>,
+    parent: EntityName,
     selection_set: &SelectionSet,
 ) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
     let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None);
@@ -520,22 +513,18 @@ fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: Option<EntityName>,
+    parent: EntityName,
     selection: &Selection,
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
     if selection.type_arguments.is_some() {
         return unsupported(IsoSyntax::SelectionTypeArguments).wrap_err();
     }
-    let name = selection.name.item.0.unchecked_conversion();
-    let selected = parent.map(|entity| SelectableKey::bare(entity, name));
-    let declared = selected.and_then(|selected| {
-        field_argument_definitions(db, client, selected)
-            .as_deref()
-            .ok()
-            .map(|definitions| (selected, definitions))
-    });
-    let arguments = match declared {
-        Some((selected, definitions)) => check_arguments(
+    let selected = SelectableKey::bare(parent, selection.name.item.0.unchecked_conversion());
+    let arguments = match field_argument_definitions(db, client, selected)
+        .as_deref()
+        .ok()
+    {
+        Some(definitions) => check_arguments(
             db,
             client,
             scope,
@@ -553,22 +542,22 @@ fn reader_selection<TProfile: CompilationProfile>(
         None => None,
     }
     .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.field).to_string(), None))?;
+    let selection_set = selection
+        .selection_set
+        .as_ref()
+        .map(|nested| {
+            let Some(target) = field_target(db, client, selected).clone_err()?.as_ref() else {
+                return crate::SelectionSetOnFieldWithoutTargetError(selected)
+                    .wrap_err()
+                    .wrap_ok();
+            };
+            reader_selection_set(db, client, scope, target.name(), nested.item.reference()).map(Ok)
+        })
+        .transpose()?;
     ReaderSelection {
-        name,
+        name: selected,
         arguments,
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| {
-                let target = selected.and_then(|selected| {
-                    selection_set_target(db, client, selected)
-                        .as_ref()
-                        .ok()
-                        .copied()
-                });
-                reader_selection_set(db, client, scope, target, nested.item.reference())
-            })
-            .transpose()?,
+        selection_set,
     }
     .wrap_ok()
 }
@@ -696,7 +685,7 @@ mod tests {
         let db = db_with(&[
             (
                 "src/a.ts",
-                "iso(`entity Query`) iso(`field Query.A { user { name }, other }`)",
+                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.A { user { name }, other }`)",
             ),
             (
                 "src/b.ts",
@@ -722,7 +711,9 @@ mod tests {
             "{ user { 42 } }",
             "{ user { name { first, 42 } }, other }",
         ] {
-            let sources = format!("iso(`entity Query`) iso(`field Query.A {selection_set}`)");
+            let sources = format!(
+                "iso(`entity Query`) iso(`field Query.user to Query`) iso(`field Query.name to Query`) iso(`field Query.A {selection_set}`)"
+            );
             let db = db_with(&[("src/a.ts", sources.as_str())]);
             assert_eq!(
                 declaration_selection_set_of(db.reference(), key("Query", "A")),
@@ -757,7 +748,7 @@ mod tests {
                 (
                     "user".intern().to(),
                     ReaderSelection {
-                        name: "user".intern().to(),
+                        name: key("Query", "user"),
                         arguments: ArgumentValue::Number("1".intern().to()).wrap_vec(),
                         selection_set: None,
                     },
@@ -765,7 +756,7 @@ mod tests {
                 (
                     "other".intern().to(),
                     ReaderSelection {
-                        name: "other".intern().to(),
+                        name: key("Query", "other"),
                         arguments: Vec::new(),
                         selection_set: None,
                     },
@@ -784,7 +775,7 @@ mod tests {
             .expect("the fixture's field has a selection set")
             .0
             .iter()
-            .map(|(alias, selection)| (alias.lookup(), selection.name.lookup()))
+            .map(|(alias, selection)| (alias.lookup(), selection.name.selectable.lookup()))
             .collect::<Vec<_>>()
     }
 
@@ -792,7 +783,7 @@ mod tests {
     fn selections_written_in_another_order_are_equal_reader_selection_sets() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
+            "iso(`entity Query`) iso(`field Query.a to Query`) iso(`field Query.A { b, a { d, c } }`) iso(`field Query.B { a { c, d }, b }`)",
         )]);
         let a = declaration_selection_set_of(db.reference(), key("Query", "A"));
         assert_eq!(
@@ -832,7 +823,7 @@ mod tests {
             ReaderSelectionSet(BTreeMap::from([(
                 "a".intern().to(),
                 ReaderSelection {
-                    name: "a".intern().to(),
+                    name: key("Query", "a"),
                     arguments: vec![],
                     selection_set: None,
                 },

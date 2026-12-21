@@ -242,7 +242,7 @@ pub enum DuplicateDefinitionError {
     Selectable(DuplicateSelectableError),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
 #[error("Field `{}.{}` has no target to select into.", .0.entity, .0.selectable)]
 pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 

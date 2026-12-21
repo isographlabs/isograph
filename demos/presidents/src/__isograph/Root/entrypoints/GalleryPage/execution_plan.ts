@@ -5,8 +5,8 @@ import {
   neighbor as Root__neighbor__resolver,
   president as Root__president__resolver,
 } from '../../../../data-layer/fields';
-import President__record_plan__309d5181a9416efa from '../../../President/record_plans/309d5181a9416efa';
-import President__record_plan__b208e66aff3fa33c from '../../../President/record_plans/b208e66aff3fa33c';
+import President__record_plan__595016bef58dc292 from '../../../President/record_plans/595016bef58dc292';
+import President__record_plan__cd4beeafbff6ca8f from '../../../President/record_plans/cd4beeafbff6ca8f';
 
 let executionPlan: ExecutionPlan | null = null;
 export default (): ExecutionPlan => (executionPlan ??= [
@@ -40,7 +40,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__309d5181a9416efa,
+    nested: President__record_plan__cd4beeafbff6ca8f,
   },
   {
     kind: 'ConstructDisposableField',
@@ -72,7 +72,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__309d5181a9416efa,
+    nested: President__record_plan__cd4beeafbff6ca8f,
   },
   {
     kind: 'ConstructOpaqueField',
@@ -105,7 +105,7 @@ export default (): ExecutionPlan => (executionPlan ??= [
     ],
     data: null,
     selectedWithoutSelectionSet: false,
-    nested: President__record_plan__b208e66aff3fa33c,
+    nested: President__record_plan__595016bef58dc292,
   },
   {
     kind: 'ConstructOpaqueField',

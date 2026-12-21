@@ -1,16 +1,15 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import { Card as President__Card__resolver } from '../../../application/components/Card';
-import { Lineage as President__Lineage__resolver } from '../../../application/components/Lineage';
+import { Nameplate as President__Nameplate__resolver } from '../../../application/components/Nameplate';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
+import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
 import {
   name as President__name__resolver,
   number as President__number__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
-  predecessor as President__predecessor__resolver,
   term as President__term__resolver,
 } from '../../../data-layer/fields';
-import President__record_plan__79a57c7f28070624 from './79a57c7f28070624';
+import Name__record_plan__0de4190de4c39a8b from '../../Name/record_plans/0de4190de4c39a8b';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -18,6 +17,14 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: President__name__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: Name__record_plan__0de4190de4c39a8b,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__number__resolver,
       args: [],
       data: null,
       selectedWithoutSelectionSet: true,
@@ -30,6 +37,37 @@ export default (): NestedPlan => (recordPlan ??= {
       data: null,
       selectedWithoutSelectionSet: true,
       nested: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__term__resolver,
+      args: [],
+      data: null,
+      selectedWithoutSelectionSet: true,
+      nested: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Nameplate__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 1,
+        },
+        {
+          alias: 'number' as SelectionName,
+          valueIndex: 2,
+        },
+        {
+          alias: 'portraitCredit' as SelectionName,
+          valueIndex: 3,
+        },
+        {
+          alias: 'term' as SelectionName,
+          valueIndex: 4,
+        },
+      ],
     },
     {
       kind: 'ConstructField',
@@ -50,78 +88,22 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'portraitCredit' as SelectionName,
-          valueIndex: 1,
-        },
-        {
-          alias: 'portraitUrl' as SelectionName,
-          valueIndex: 2,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructField',
-      field: President__number__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: President__term__resolver,
-      args: [],
-      data: null,
-      selectedWithoutSelectionSet: true,
-      nested: null,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: President__Card__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'Portrait' as SelectionName,
           valueIndex: 3,
         },
         {
-          alias: 'name' as SelectionName,
-          valueIndex: 0,
-        },
-        {
-          alias: 'number' as SelectionName,
-          valueIndex: 4,
-        },
-        {
-          alias: 'term' as SelectionName,
-          valueIndex: 5,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructDisposableField',
-      field: President__predecessor__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'number' as SelectionName,
-          valueIndex: 4,
-        },
-      ],
-      selectedWithoutSelectionSet: false,
-      nested: President__record_plan__79a57c7f28070624,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: President__Lineage__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
+          alias: 'portraitUrl' as SelectionName,
           valueIndex: 6,
         },
+      ],
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: President__TabTitle__resolver,
+      args: [],
+      data: [
         {
-          alias: 'predecessor' as SelectionName,
-          valueIndex: 7,
+          alias: 'name' as SelectionName,
+          valueIndex: 0,
         },
       ],
     },
@@ -129,7 +111,15 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     [
       {
-        alias: 'Lineage' as SelectionName,
+        alias: 'Nameplate' as SelectionName,
+        valueIndex: 5,
+      },
+      {
+        alias: 'Portrait' as SelectionName,
+        valueIndex: 7,
+      },
+      {
+        alias: 'TabTitle' as SelectionName,
         valueIndex: 8,
       },
     ],
