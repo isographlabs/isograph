@@ -5,7 +5,9 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const MountRushmorePage = iso(`
-  field Root.MountRushmorePage {
+  field Root.MountRushmorePage
+  "The four portraits load independently. Each appears as soon as it arrives."
+  {
     washington: president(1) {
       Card
     }

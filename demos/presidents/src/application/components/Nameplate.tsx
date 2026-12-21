@@ -4,7 +4,9 @@ import { ordinal } from '../ordinal';
 import { yearsInOffice } from '../yearsInOffice';
 
 export const Nameplate = iso(`
-  field President.Nameplate {
+  field President.Nameplate
+  "The caption pairs the years in office with the portrait credit."
+  {
     name {
       asString {
         uppercase

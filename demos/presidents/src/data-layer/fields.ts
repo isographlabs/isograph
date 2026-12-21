@@ -13,6 +13,7 @@ import { promisedRecord } from './promisedRecord';
 
 export const number = iso(`
   field President.number to Number
+  "Washington was the first president. Cleveland was both the 22nd and 24th."
 `)(({ self }) => {
   log('constructing', 'President.number');
   return applyDirectly(self.number, self.number);
@@ -20,6 +21,7 @@ export const number = iso(`
 
 export const name = iso(`
   field President.name to Name
+  "The display name includes initials when the almanack lists them."
 `)(({ self }) => {
   log('constructing', 'President.name');
   return applyDirectly(self.name, self.name);
@@ -27,6 +29,7 @@ export const name = iso(`
 
 export const term = iso(`
   field President.term to Term
+  "Consecutive terms share one date range."
 `)(({ self }) => {
   log('constructing', 'President.term');
   return applyDirectly(self.term, self.term);
@@ -34,6 +37,7 @@ export const term = iso(`
 
 export const portraitUrl = iso(`
   field President.portraitUrl to String
+  "The browser loads the WebP image from this address."
 `)(({ self }) => {
   log('constructing', 'President.portraitUrl');
   return applyDirectly(self.portraitUrl, self.portraitUrl);
@@ -41,6 +45,7 @@ export const portraitUrl = iso(`
 
 export const portraitCredit = iso(`
   field President.portraitCredit to String
+  "The credit identifies the artist and gives the date when known."
 `)(({ self }) => {
   log('constructing', 'President.portraitCredit');
   return applyDirectly(self.portraitCredit, self.portraitCredit);
@@ -48,6 +53,7 @@ export const portraitCredit = iso(`
 
 export const asString = iso(`
   field Name.asString to String
+  "String operations use the original capitalization of the name."
 `)(({ self }) => {
   log('constructing', 'Name.asString');
   return applyDirectly(self, self);
@@ -55,6 +61,7 @@ export const asString = iso(`
 
 export const uppercase = iso(`
   field String.uppercase to String
+  "The conversion uses Unicode casing rules without a specific locale."
 `)(({ self }) => {
   log('constructing', 'String.uppercase');
   const uppercased = self.toUpperCase();
@@ -81,6 +88,7 @@ function fetchPresident(
 
 export const president = iso(`
   field Root.president(number: Number) to President @disposable
+  "The almanack covers presidencies 1 through 37."
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
   return [
@@ -94,6 +102,7 @@ export const president = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(number: Number, side: Neighbor) to President @disposable
+  "The lookup returns null when the chosen direction leads past either end."
 `)(({ parameters: [number, side] }) => {
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
@@ -108,7 +117,9 @@ export const neighbor = iso(`
 });
 
 export const predecessor = iso(`
-  field President.predecessor to President @disposable {
+  field President.predecessor to President @disposable
+  "The succession ends with George Washington, whose predecessor is null."
+  {
     number
   }
 `)(({ data }) => {

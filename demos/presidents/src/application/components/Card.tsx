@@ -6,7 +6,9 @@ import { yearsInOffice } from '../yearsInOffice';
 import { Frame } from './Frame';
 
 export const Card = iso(`
-  field President.Card {
+  field President.Card
+  "Clicking the framed portrait selects that presidency."
+  {
     Portrait
     name
     number

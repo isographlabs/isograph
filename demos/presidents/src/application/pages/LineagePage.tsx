@@ -5,7 +5,9 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(number: Number) {
+  field Root.LineagePage(number: Number)
+  "The page traces the selected presidency back to George Washington."
+  {
     president(number) {
       TabTitle
       Lineage

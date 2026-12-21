@@ -5,7 +5,9 @@ import { log } from '../../log';
 // `width` is a prop, not an argument, because it changes only how the
 // portrait renders. The portraits are 4 by 5.
 export const Portrait = iso(`
-  field President.Portrait {
+  field President.Portrait
+  "The height scales with the requested width to preserve the image proportions."
+  {
     name
     portraitUrl
     portraitCredit
