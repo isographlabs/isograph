@@ -3,6 +3,7 @@ use prelude::Postfix;
 use regex::Regex;
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     path::{Path, PathBuf},
     sync::LazyLock,
 };
@@ -22,8 +23,12 @@ use swc_core::{
 use thiserror::Error;
 
 static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*(?:(?<entrypoint>entrypoint)|field)\s+([^\.\s]+)\.([^\s\(]+)")
-        .expect("OPERATION_REGEX is a valid regex")
+    Regex::new(concat!(
+        r"^(?:(?<entrypoint>entrypoint)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))",
+        r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*",
+        r"([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?",
+    ))
+    .expect("OPERATION_REGEX is a valid regex")
 });
 
 static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
@@ -260,7 +265,16 @@ impl IsoLiteral {
         match capture_group.name("entrypoint") {
             Some(_) => IsoLiteral::Entrypoint(EntrypointLiteral {
                 field_type: capture_group[2].to_string(),
-                field_name: capture_group[3].to_string(),
+                field_name: [capture_group.get(3), capture_group.get(5)]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|group| group.as_str().split(['<', '>', ',']))
+                    .flat_map(str::split_whitespace)
+                    .fold(capture_group[4].to_owned(), |mut field, argument| {
+                        field.push('$');
+                        field.push_str(argument);
+                        field
+                    }),
             })
             .wrap_some(),
             None => IsoLiteral::Field.wrap_some(),
@@ -450,8 +464,12 @@ fn parse_iso_template_literal(
             return IsographTransformError::SubstitutionsNotAllowedInIsoFragments.wrap_err();
         };
 
-        return IsoLiteral::parse(first.raw.trim())
-            .ok_or(IsographTransformError::InvalidIsoKeyword);
+        let text = if first.raw.contains('\u{feff}') {
+            Cow::Owned(first.raw.replace('\u{feff}', " "))
+        } else {
+            Cow::Borrowed(first.raw.as_str())
+        };
+        return IsoLiteral::parse(text.trim()).ok_or(IsographTransformError::InvalidIsoKeyword);
     }
     IsographTransformError::OnlyAllowedTemplateLiteral.wrap_err()
 }
