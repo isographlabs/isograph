@@ -56,7 +56,7 @@ pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
-pub use references::{ReferenceTarget, references_in_file};
+pub use references::{DeclaredTypeParameter, ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword, LiteralContextOf,
     Selectable, SelectableKind, TargetTypeError, declared_entity_names, declared_field_keys,
