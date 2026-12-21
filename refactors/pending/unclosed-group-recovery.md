@@ -51,7 +51,16 @@ fn parse_bracket_items(
 ) -> Vec<WithSpan<BracketItem>>;
 ```
 
-Only the open arm changes in `parse_bracket_items`. The marker keeps the angle's own span.
+Upstream requires a closing token for the complete list at `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:551–569`. The i2 parser recovers the full extent of an incomplete application and keeps its opening token separate, as it does for other groups. In `field Query.f(y: String, x: Option<Array<Number)` both unclosed angles belong to the type of `x`. The parameter list has a real closing parenthesis. The compiler can still read `y` and the positions of both parameters.
+
+Before, the marker covered only the opening character.
+
+```rust
+// from crates/isograph_parser/src/matched_brackets.rs
+items.push(BracketItem::UnclosedAngle.with_span(opening.location));
+```
+
+After, the outer location extends through the recovered group. The payload records the opening character's location. The parser uses the outer location for the type annotation and the token location for highlighting.
 
 ```rust
 // from crates/isograph_parser/src/matched_brackets.rs
@@ -60,7 +69,7 @@ SplitToken::Bracket(BracketToken::Open(kind)) => {
     let opening = OpenBracket(kind).with_span(token.location);
     let group = parse_bracketed(tokens, enclosing_stack, emit, opening, literal_length);
     if kind == BracketKind::Angle && group.item.closing.is_none() {
-        items.push(BracketItem::UnclosedAngle.with_span(opening.location));
+        items.push(BracketItem::UnclosedAngle(opening.location).with_span(group.location));
     } else {
         items.push(group.map(BracketItem::Bracketed));
     }
@@ -165,6 +174,31 @@ if !matches!(
 ```
 
 The existing bracket tests check the matching closer where it exists and the retained children and absent close where the opener is unmatched. The existing wrapper test checks just the unclosed opening. The existing declaration test records the actual leftover opening as a bracket token. The CLI already skips formatting after a parse error in `crates/isograph_cli/src/adapter.rs:416–419` and skips artifact generation in `crates/isograph_cli/src/compile.rs:56–67`. The compiler rejects declarations with parser errors in `crates/isograph_compiler/src/declaration.rs:119–122`.
+
+## The opening angle token
+
+Before, the marker had no payload. The cursor and the leftover token reader used the whole item location for highlighting.
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+pub struct UnclosedAngle;
+```
+
+After, `to_content` carries the opening location from the matched item to the chunk. Both `record_leftover_extra` and the cursor use this location for the token.
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+pub struct UnclosedAngle(pub Span);
+
+BracketItem::UnclosedAngle(opening) => {
+    ChunkContentItem::UnclosedAngle(UnclosedAngle(opening.dereference()))
+}
+```
+
+```rust
+// from crates/isograph_parser/src/chunk_stream.rs
+ChunkContentItem::UnclosedAngle(opening) => opening.0,
+```
 
 ## Complete lists in compiler reads
 
