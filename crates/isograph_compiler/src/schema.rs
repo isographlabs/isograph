@@ -6,10 +6,11 @@ use common_lang_types::{
 };
 use iso_types::{EntityHead, Shape, built_in};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, SelectableDeclaration,
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, SelectableDeclaration,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
+use span::WithSpan;
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
@@ -380,6 +381,7 @@ fn source_entity_definitions<TProfile: CompilationProfile>(
                 path: source.path,
                 literal_start: source.literal_start,
                 context: source.context,
+                errors: source.errors,
             })
     })
 }
@@ -413,6 +415,7 @@ pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext, TItem = IsoLiteralI
     pub path: RelativePathToSourceFile,
     pub literal_start: IsoLiteralStartIndex,
     pub item: &'db TItem,
+    pub errors: &'db [WithSpan<ParseError>],
     pub context: &'db TLiteralContext,
 }
 
@@ -430,6 +433,7 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
                     path: path.dereference(),
                     literal_start: extraction.iso_literal_start_index,
                     item: parse.item.item.item.reference(),
+                    errors: parsed.errors.as_slice(),
                     context: extraction.context.reference(),
                 }
                 .wrap_some(),

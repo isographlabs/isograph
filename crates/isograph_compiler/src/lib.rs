@@ -1,12 +1,15 @@
 mod artifacts;
 mod compiler_errors;
 mod database;
+mod declaration;
 mod directive_set;
 mod execution_plan;
 mod field_declaration;
 mod file_span;
 mod host_language;
 mod iso_literals;
+#[cfg(test)]
+mod iso_type_tests;
 mod plan_error;
 mod references;
 mod schema;
@@ -23,6 +26,7 @@ pub use database::{
     FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,
     source_file_paths,
 };
+pub use declaration::{NameProblem, entity_validity};
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
