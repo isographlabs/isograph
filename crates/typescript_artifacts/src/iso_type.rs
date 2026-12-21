@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use iso_types::{
-    EntityName, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName, built_in,
+    EntityName, EntityType, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName,
+    built_in,
 };
 use prelude::Postfix;
 
@@ -54,24 +55,28 @@ fn typescript_type(
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
 ) -> Result<TypeScriptType, IdentifierError> {
     match ty {
-        IsoType::Parameter(name) => TypeScriptType::reference(type_identifier(name.lookup())?),
-        IsoType::Entity(entity) => {
-            let name = match form(entity.name()) {
-                TypeScriptForm::Primitive(primitive) => {
-                    return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
-                }
-                TypeScriptForm::ReadonlyArray => Identifier::try_from("ReadonlyArray")?,
-                TypeScriptForm::Alias => alias(entity.name())?,
-            };
-            let arguments = entity
-                .arguments()
-                .iter()
-                .map(|argument| typescript_type(argument, alias))
-                .collect::<Result<_, _>>()?;
-            TypeScriptType::generic(name, arguments)
-        }
+        IsoType::Parameter(name) => type_identifier(name.lookup()).map(TypeScriptType::reference),
+        IsoType::Entity(entity) => typescript_entity_type(entity, alias),
     }
-    .wrap_ok()
+}
+
+pub(crate) fn typescript_entity_type(
+    entity: &EntityType,
+    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
+) -> Result<TypeScriptType, IdentifierError> {
+    let name = match form(entity.name()) {
+        TypeScriptForm::Primitive(primitive) => {
+            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+        }
+        TypeScriptForm::ReadonlyArray => Identifier::try_from("ReadonlyArray")?,
+        TypeScriptForm::Alias => alias(entity.name())?,
+    };
+    let arguments = entity
+        .arguments()
+        .iter()
+        .map(|argument| typescript_type(argument, alias))
+        .collect::<Result<_, _>>()?;
+    TypeScriptType::generic(name, arguments).wrap_ok()
 }
 
 fn local_type(ty: &IsoType) -> Result<TypeScriptType, IdentifierError> {
