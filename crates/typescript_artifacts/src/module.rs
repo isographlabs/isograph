@@ -43,6 +43,8 @@ pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
     RenamedTypeAlias(RenamedTypeAlias),
+    #[expect(dead_code)]
+    DeclaredConst(TypedName),
     ExportedDeclaredFunction(FunctionSignature),
     /// `export function <name><type_params>(<params>): <type>;`
     ExportedFunctionOverload(FunctionSignature),
@@ -84,6 +86,13 @@ pub(crate) struct TypeParam {
 }
 
 impl TypeParam {
+    pub(crate) fn arguments(params: &[Self]) -> Vec<TypeScriptType> {
+        params
+            .iter()
+            .map(|param| TypeScriptType::reference(param.name))
+            .collect()
+    }
+
     pub(crate) fn unconstrained(name: Identifier) -> Self {
         Self {
             name,

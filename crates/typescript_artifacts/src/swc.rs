@@ -164,27 +164,10 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
             None,
         ),
         TypeScriptItem::ExportedThrowingFunction(function) => (throwing_function(function), None),
-        TypeScriptItem::NullInitializedLet(name) => (
-            ModuleItem::Stmt(Stmt::Decl(Decl::Var(
-                VarDecl {
-                    span: DUMMY_SP,
-                    ctxt: SyntaxContext::empty(),
-                    kind: VarDeclKind::Let,
-                    declare: false,
-                    decls: VarDeclarator {
-                        span: DUMMY_SP,
-                        name: Pat::Ident(binding(name)),
-                        init: Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))
-                            .boxed()
-                            .wrap_some(),
-                        definite: false,
-                    }
-                    .wrap_vec(),
-                }
-                .boxed(),
-            ))),
-            None,
-        ),
+        TypeScriptItem::DeclaredConst(name) => (variable(name, VariableKind::DeclaredConst), None),
+        TypeScriptItem::NullInitializedLet(name) => {
+            (variable(name, VariableKind::NullInitializedLet), None)
+        }
         TypeScriptItem::ExportDefault(expression) => (
             ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr {
                 span: DUMMY_SP,
@@ -244,7 +227,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 types: types
                     .iter()
                     .map(|operand| match operand {
-                        TypeScriptType::Union(_) => {
+                        TypeScriptType::Union(_) | TypeScriptType::Function(_) => {
                             TsType::TsParenthesizedType(TsParenthesizedType {
                                 span: DUMMY_SP,
                                 type_ann: ts_type(operand),
@@ -420,6 +403,40 @@ fn boolean(value: BooleanLiteral) -> Bool {
             BooleanLiteral::False => false,
         },
     }
+}
+
+enum VariableKind {
+    DeclaredConst,
+    NullInitializedLet,
+}
+
+fn variable(name: &TypedName, variable: VariableKind) -> ModuleItem {
+    let (kind, declare, init) = match variable {
+        VariableKind::DeclaredConst => (VarDeclKind::Const, true, None),
+        VariableKind::NullInitializedLet => (
+            VarDeclKind::Let,
+            false,
+            Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))
+                .boxed()
+                .wrap_some(),
+        ),
+    };
+    ModuleItem::Stmt(Stmt::Decl(Decl::Var(
+        VarDecl {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            kind,
+            declare,
+            decls: VarDeclarator {
+                span: DUMMY_SP,
+                name: Pat::Ident(binding(name)),
+                init,
+                definite: false,
+            }
+            .wrap_vec(),
+        }
+        .boxed(),
+    )))
 }
 
 enum FunctionKind {

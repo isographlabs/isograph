@@ -92,10 +92,7 @@ pub(crate) fn iso_type_alias(
         .collect::<Result<Vec<_>, _>>()?;
     let aliased = match entity.shape.reference() {
         Shape::Opaque => {
-            let arguments = type_params
-                .iter()
-                .map(|param| TypeScriptType::reference(param.name))
-                .collect();
+            let arguments = TypeParam::arguments(type_params.as_slice());
             let export = imports.entity_type(name, arguments)?;
             if type_params.is_empty() {
                 export
