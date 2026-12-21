@@ -6,7 +6,7 @@ use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field_keys,
-    entrypoint_keys, field_directive_set, field_target,
+    entrypoint_keys, field_directive_set, field_header, field_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -56,16 +56,18 @@ where
     let mut overloads = declared_field_keys(db, client)
         .iter()
         .map(|key| {
-            let target = field_target(db, client, key.dereference()).clone_err()?;
-            let directives = field_directive_set(db, client, key.dereference()).clone_err()?;
-            field_overload(
-                key.dereference(),
+            let key = key.dereference();
+            let literal = field_header(db, client, key).clone_err()?.clone();
+            let target = field_target(db, client, key).clone_err()?;
+            let directives = field_directive_set(db, client, key).clone_err()?;
+            let returns = field_overload(
+                key,
                 directives.dereference(),
                 target.as_ref(),
                 entities.reference(),
                 &mut imports,
-            )
-            .map_err(Diagnostic::from)
+            )?;
+            Overload { literal, returns }.wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     entities
@@ -155,9 +157,9 @@ fn field_overload(
     target: Option<&EntityType>,
     entities: &BTreeMap<EntityName, EntityKeyword>,
     imports: &mut ModuleImports,
-) -> Result<Overload, IdentifierError> {
+) -> Result<TypeScriptType, IdentifierError> {
     let param = imports.param_type(key)?;
-    let returns = match target {
+    match target {
         None => {
             let identity = match directive_set {
                 SelectableDeclarationDirectiveSet::None(_) => RuntimeTypeName::IdentityWithInput,
@@ -165,7 +167,7 @@ fn field_overload(
                     RuntimeTypeName::DisposableIdentityWithInput
                 }
             };
-            imports.generic_runtime_type(identity, param.wrap_vec())?
+            imports.generic_runtime_type(identity, param.wrap_vec())
         }
         Some(target) => {
             let ty = imports.iso_type(target)?;
@@ -187,14 +189,9 @@ fn field_overload(
             };
             let constructed = imports
                 .generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
-            resolver_identity(param, constructed, directive_set, imports)?
+            resolver_identity(param, constructed, directive_set, imports)
         }
-    };
-    Overload {
-        literal: format!("field {}.{}", key.entity, key.selectable),
-        returns,
     }
-    .wrap_ok()
 }
 
 fn resolver_identity(
