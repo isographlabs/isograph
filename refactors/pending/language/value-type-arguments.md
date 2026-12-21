@@ -154,3 +154,117 @@ pub enum IsoSyntax {
     StructOrEnumReference,
 }
 ```
+
+The entity and variant arms of `check_value` pass the annotation and the current literal's parser errors. Only the present-list case changes in step 35.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, before
+fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    written: WithSpan<EntityNameWrapper>,
+    expected: &'ty IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<(&'db NamedEntity, &'ty [IsoType])>
+```
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, step 35
+fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    written: &WithSpan<ValueType>,
+    parse_errors: &[WithSpan<ParseError>],
+    expected: &'ty IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<(&'db NamedEntity, &'ty [IsoType])>
+```
+
+## Check a written application
+
+Upstream checks the value against the field parameter at `isograph/crates/isograph_schema/src/validate_argument_types.rs:143-174`. In i2 [the argument model](../../../docs-website/docs/design-docs/mental-model.md#arguments) puts the type check before the host. The compiler uses the same check to validate each selection and to build its plan. Step 36 removes `IsoSyntax::ValueTypeArguments`.
+
+- `Id("u1")` against `Id<User>` resolves the name and borrows the expected arguments. If a valid name differs from the expected entity's name the compiler reports `NameMismatch` at the written name. A missing or invalid declaration still has its own error.
+- `Id<User>("u1")` must resolve to the full expected type. `Id<Post>("u1")` reports `WrittenTypeMismatch` at the whole value. An application resolves to an `EntityType` because the value position has no local type parameters. Nested arguments and the outer name use the same `resolve_type` as a target. `Result<Option<Number>>.Ok(Option.None)` receives the existing arity diagnostic on the written application. Unknown or invalid declarations retain their own name spans.
+- A parser error inside the annotation prevents comparison. The compiler checks intact child applications through `check_parsed_annotations`. A stray comma in `Box<,Number>(1)`, a missing close bracket or an empty list cannot supply contextual arguments. The failure of one value does not stop checks on its siblings.
+- The plan uses the same entity name, variant name and checked data for a matching application and an omitted list. The runtime cannot observe the choice. A shape error shows exactly the arguments the constructor wrote, as in `Option<Number>.Some()`.
+
+The existing `ValidationError::NameMismatch(NameMismatch)` accepts a name alone. The new sibling carries a resolved entity and the expected type. The prior shape errors use a bare `EntityName` at the four entity cases, in `Constructor::Entity` and in `QualifiedVariant::entity`. All six become `WrittenValueType`. An application already owns the arguments and has a canonical display implementation in `iso_types`. Storing the resolved application avoids a second list conversion and a duplicated entity name. The enum distinguishes omission from a supplied application throughout diagnostics. The compiler reexports both added types beside `NameMismatch`.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, step 36
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of type `{found}` does not fit `{expected}`.")]
+pub struct WrittenTypeMismatch {
+    pub found: EntityType,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+pub enum WrittenValueType {
+    #[strum(transparent)]
+    Name(EntityName),
+    #[strum(transparent)]
+    Applied(EntityType),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{entity}.{variant}")]
+pub struct QualifiedVariant {
+    pub entity: WrittenValueType,
+    pub variant: VariantName,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+pub enum Constructor {
+    #[strum(to_string = "{0}")]
+    Entity(WrittenValueType),
+    #[strum(to_string = "{0}")]
+    Variant(QualifiedVariant),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes no payload, so its value is written `{0}`.")]
+    Unit(QualifiedVariant),
+    #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+    Wrapper(Constructor),
+    #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
+    Record(WrittenValueType),
+    #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
+    Enum(WrittenValueType),
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
+    List(WrittenValueType),
+    #[error("`{0}` is an opaque entity, so it has no constructed value.")]
+    Opaque(WrittenValueType),
+}
+```
+
+`check_entity` gains the whole value's span for the mismatch and returns the written type alongside the existing two borrows. The payload checker borrows the expected arguments on both paths. Only diagnostics consume the written type. `check_variant` gains that type after the arguments, keeping its other parameters and return type from [step 32](value-checking.md). The member and entity names for the plan come from the same parsed qualifier. An invalid member or a missing payload yields no plan data.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, step 36
+fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    written: &WithSpan<ValueType>,
+    parse_errors: &[WithSpan<ParseError>],
+    location: Span,
+    expected: &'ty IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<(&'db NamedEntity, &'ty [IsoType], WrittenValueType)>
+
+fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
+    variant: &VariantValue,
+    location: Span,
+    named: &NamedEntity,
+    arguments: &[IsoType],
+    written: WrittenValueType,
+    report: &mut TReport,
+    check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &IsoType,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<VariantArgumentValue<VariableName>>
+```
