@@ -138,6 +138,7 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::EntityValue(_)
+        | IsographResolutionNode::VariantValue(_)
         | IsographResolutionNode::ValueType(_)
         | IsographResolutionNode::WrappedValue(_)
         | IsographResolutionNode::PayloadValue(_)

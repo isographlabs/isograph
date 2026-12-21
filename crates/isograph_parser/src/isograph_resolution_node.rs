@@ -14,7 +14,8 @@ use crate::{
     UnparsedChunkItemsPath, ValueKeyNameWrapperPath, ValueTypePath, VariableDeclarationListPath,
     VariableDeclarationPath, VariableDeclarationSlotPath, VariableNameWrapperPath,
     VariantDeclarationPath, VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath,
-    WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath, WrappedValuePath,
+    VariantValuePath, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath,
+    WrappedValuePath,
 };
 
 /// The node that a position resolves to. A position inside an unparsed region
@@ -68,6 +69,7 @@ pub enum IsographResolutionNode<'a> {
     IsographFieldDirective(IsographFieldDirectivePath<'a>),
     IsographDirectiveNameWrapper(IsographDirectiveNameWrapperPath<'a>),
     EntityValue(EntityValuePath<'a>),
+    VariantValue(VariantValuePath<'a>),
     ValueType(ValueTypePath<'a>),
     WrappedValue(WrappedValuePath<'a>),
     PayloadValue(PayloadValuePath<'a>),

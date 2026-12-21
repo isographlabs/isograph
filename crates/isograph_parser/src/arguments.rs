@@ -3,7 +3,6 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
-use crate::EntityNameWrapper;
 use crate::chunk_stream::ItemCursor;
 use crate::types::parse_entity_name;
 use crate::{
@@ -12,6 +11,7 @@ use crate::{
     NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, UnparsedChunkItems,
     VariableDeclarationPath,
 };
+use crate::{EntityNameWrapper, VariantNameWrapper};
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -82,6 +82,7 @@ pub enum NonConstantValue {
     Boolean(BooleanValue),
     List(ListLiteral),
     Entity(Box<EntityValue>),
+    Variant(Box<VariantValue>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -124,18 +125,36 @@ pub struct PayloadValue(
     pub WithSpan<NonConstantValue>,
 );
 
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantValue {
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub entity: WithSpan<ValueType>,
+    #[resolve_field]
+    #[parent_variant(Value)]
+    pub variant: WithSpan<VariantNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub payload: Option<WithSpan<WrappedValue>>,
+}
+
 #[derive(Debug)]
 pub enum ValueTypeParent<'a> {
     Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
 }
 
 #[derive(Debug)]
 pub enum WrappedValueParent<'a> {
     Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
 }
 
 pub type ValueTypePath<'a> = PositionResolutionPath<&'a ValueType, ValueTypeParent<'a>>;
 pub type EntityValuePath<'a> = PositionResolutionPath<&'a EntityValue, NonConstantValueParent<'a>>;
+pub type VariantValuePath<'a> =
+    PositionResolutionPath<&'a VariantValue, NonConstantValueParent<'a>>;
 pub type WrappedValuePath<'a> = PositionResolutionPath<&'a WrappedValue, WrappedValueParent<'a>>;
 pub type PayloadValueSlotPath<'a> =
     PositionResolutionPath<&'a Slot<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>>;
@@ -331,6 +350,26 @@ fn parse_constructed_value(
 ) -> Result<NonConstantValue, WithSpan<AstError>> {
     let entity =
         cursor.spanning(|cursor| parse_entity_name(cursor).map(|name| ValueType { name }))?;
+    if cursor
+        .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
+        .is_some()
+    {
+        let variant = require_interned_identifier(
+            cursor,
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            Expectation::Variant,
+        )?
+        .map(VariantNameWrapper);
+        return NonConstantValue::Variant(
+            VariantValue {
+                entity,
+                variant,
+                payload: consume_wrapped_value(cursor),
+            }
+            .boxed(),
+        )
+        .wrap_ok();
+    }
     let payload = consume_wrapped_value(cursor)
         .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
         .or_else(|| {
@@ -387,15 +426,20 @@ fn parse_non_constant_value(
             NonBracketTokenKind::Identifier,
         ))) = cursor.peek().map(|peek| peek.view().item.reference())
         {
-            if let Some(ChunkContentItem::Group(group)) = cursor.peek_kind_after_next()
-                && matches!(
-                    group.opening.item.0,
-                    BracketKind::Parenthesis | BracketKind::Brace
-                )
-            {
-                return parse_constructed_value(cursor);
-            }
-            return parse_identifier_value(cursor);
+            return match cursor.peek_kind_after_next() {
+                Some(ChunkContentItem::Group(group))
+                    if matches!(
+                        group.opening.item.0,
+                        BracketKind::Parenthesis | BracketKind::Brace
+                    ) =>
+                {
+                    parse_constructed_value(cursor)
+                }
+                Some(ChunkContentItem::NonBracket(NonBracketToken(
+                    NonBracketTokenKind::Period,
+                ))) => parse_constructed_value(cursor),
+                _ => parse_identifier_value(cursor),
+            };
         }
         if let Some(list) = cursor.consume_group_if(
             BracketKind::Bracket,

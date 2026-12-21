@@ -247,6 +247,13 @@ fn check_value<TProfile: CompilationProfile>(
                 .boxed(),
             )
         }
+        NonConstantValue::Variant(_) => {
+            report(
+                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::VariantValue)
+                    .with_span(value.location),
+            );
+            return None;
+        }
         NonConstantValue::List(list) => {
             let element = literal("Array".intern().to())?.first()?;
             let items = list.0.iter().fold(

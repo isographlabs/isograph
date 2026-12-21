@@ -727,15 +727,17 @@ fn a_variant_with_leftover_leaves_the_next_variant_parsed() {
 fn a_variant_name_in_an_enum_resolves_to_the_variant_declaration() {
     let literal = "enum Size { Compact }";
     let parsed = parse_iso_literal(literal);
-    let name = match node_of(parsed.reference(), literal, "Compact") {
-        IsographResolutionNode::VariantNameWrapper(name) => name,
+    let (name, variant) = match node_of(parsed.reference(), literal, "Compact") {
+        IsographResolutionNode::VariantNameWrapper(crate::VariantNameWrapperPath {
+            inner,
+            parent: VariantNameWrapperParent::Declaration(variant),
+        }) => (inner, variant),
         node => panic!("expected the variant name leaf, got {node:?}"),
     };
     assert_eq!(
-        name.inner.dereference(),
+        name.dereference(),
         VariantNameWrapper("Compact".intern().to())
     );
-    let VariantNameWrapperParent::Declaration(variant) = name.parent;
     let slot = variant.parent;
     assert_eq!(slot.inner.item.location, span_of(literal, "Compact"));
     let declaration = slot.parent.parent;

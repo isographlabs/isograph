@@ -3,7 +3,7 @@ use isograph_parser::{
     ArgumentList, ConstructorPayload, EntityBody, EntityDeclaration, EntityNameWrapper,
     EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
     SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, TypeParameterNameWrapper,
-    WrappedType, items_that_parsed,
+    WrappedType, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -277,12 +277,9 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
         NonConstantValue::Entity(entity) => {
             let name = std::iter::once(entity_reference(entity.entity.item.name));
             match entity.payload.item.reference() {
-                ConstructorPayload::Wrapped(wrapped) => name
-                    .chain(
-                        items_that_parsed(wrapped.0.reference())
-                            .flat_map(|payload| value_references(payload.item.0.item.reference())),
-                    )
-                    .boxed(),
+                ConstructorPayload::Wrapped(wrapped) => {
+                    name.chain(wrapped_value_references(wrapped)).boxed()
+                }
                 ConstructorPayload::Record(record) => name
                     .chain(
                         items_that_parsed(record.0.reference())
@@ -290,6 +287,16 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
                     )
                     .boxed(),
             }
+        }
+        NonConstantValue::Variant(variant) => {
+            std::iter::once(entity_reference(variant.entity.item.name))
+                .chain(
+                    variant
+                        .payload
+                        .iter()
+                        .flat_map(|payload| wrapped_value_references(payload.item.reference())),
+                )
+                .boxed()
         }
         NonConstantValue::List(list) => items_that_parsed(list.0.reference())
             .flat_map(|element| value_references(element.item.value.item.reference()))
@@ -299,6 +306,13 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
         | NonConstantValue::String(_)
         | NonConstantValue::Boolean(_) => std::iter::empty().boxed(),
     }
+}
+
+fn wrapped_value_references(
+    wrapped: &WrappedValue,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+    items_that_parsed(wrapped.0.reference())
+        .flat_map(|payload| value_references(payload.item.0.item.reference()))
 }
 
 #[cfg(test)]

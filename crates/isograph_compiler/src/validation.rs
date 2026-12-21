@@ -139,6 +139,8 @@ pub struct UndeclaredVariableError {
 pub enum IsoSyntax {
     #[strum(to_string = "a record value")]
     RecordValue,
+    #[strum(to_string = "a variant value")]
+    VariantValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }

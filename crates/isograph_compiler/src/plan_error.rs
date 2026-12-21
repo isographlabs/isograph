@@ -232,7 +232,8 @@ fn value_at_step(
         (NonConstantValue::Entity(_), ValueStep::Entry(_) | ValueStep::Item(_))
         | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
-            NonConstantValue::Variable(_)
+            NonConstantValue::Variant(_)
+            | NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Number(_)
             | NonConstantValue::Boolean(_),

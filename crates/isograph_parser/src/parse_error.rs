@@ -51,6 +51,7 @@ pub enum Expectation {
     RecordKeyDeclaration,
     EnumVariants,
     VariantDeclaration,
+    Variant,
 }
 
 impl fmt::Display for Expectation {
@@ -66,7 +67,7 @@ impl fmt::Display for Expectation {
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }
-            Expectation::Constructor => write!(f, "'(' or '{{' after the type of a value"),
+            Expectation::Constructor => write!(f, "'(', '{{' or '.' after the type of a value"),
             Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::Value => write!(f, "a value"),
             Expectation::VariableDeclaration => {
@@ -81,6 +82,7 @@ impl fmt::Display for Expectation {
             Expectation::EnumVariants => {
                 write!(f, "the variants of the enum, like '{{ Compact, Full }}'")
             }
+            Expectation::Variant => write!(f, "a variant, like 'Compact'"),
             Expectation::VariantDeclaration => {
                 write!(f, "a variant, like 'Compact' or 'Between(Range)'")
             }
