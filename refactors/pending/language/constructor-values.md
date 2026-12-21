@@ -145,3 +145,105 @@ let syntax = match constructor.payload.item {
 };
 report(ValidationError::UnsupportedIsoSyntax(syntax).with_span(value.location));
 ```
+
+## Step 31
+
+Upstream reads the dot between a type and a field as a separate token in `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:114–123`. Iso accepts the qualified variant values in [the integration plan](iso-types-integration.md#pr-31-the-parser-reads-variant-values). `Size.Compact` has no payload. `Option.Some(5)` has a wrapped payload. `Size.` reports a missing variant and leaves the next argument available. The syntax tree distinguishes absent parentheses, empty parentheses and a list of payload slots.
+
+Before, `parse_non_constant_value` treats a bare identifier followed by parentheses or braces as a constructor. After, the dot also selects the constructor reader.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs, after
+                return match cursor.peek_kind_after_next() {
+                    Some(ChunkContentItem::Group(group))
+                        if matches!(
+                            group.opening.item.0,
+                            BracketKind::Parenthesis | BracketKind::Brace
+                        ) =>
+                    {
+                        parse_constructed_value(cursor)
+                    }
+                    Some(ChunkContentItem::NonBracket(NonBracketToken(
+                        NonBracketTokenKind::Period,
+                    ))) => parse_constructed_value(cursor),
+                    _ => parse_identifier_value(cursor),
+                };
+```
+
+Before, `parse_constructed_value` reads the type and requires parentheses or braces. After, it consumes a dot if present immediately after reading the type. Otherwise it continues with the existing payload read. `Expectation::Variant` reports “a variant, like 'Compact'”. The constructor expectation lists all three alternatives.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs, after
+    if cursor
+        .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
+        .is_some()
+    {
+        let variant = require_interned_identifier(
+            cursor,
+            IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
+            Expectation::Variant,
+        )?
+        .map(VariantNameWrapper);
+        return NonConstantValue::Variant(
+            VariantValue {
+                entity,
+                variant,
+                payload: consume_wrapped_value(cursor),
+            }
+            .boxed(),
+        )
+        .wrap_ok();
+    }
+```
+
+Before, only `EntityValue` contains a `ValueType` or a `WrappedValue`. After, `NonConstantValue` gains `Variant(Box<VariantValue>)`. The parser exports `VariantValue` and its path. The variant name has a distinct use in a value, alongside the declaration case in `types.rs`.
+
+```rust
+// from crates/isograph_parser/src/arguments.rs, after
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct VariantValue {
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub entity: WithSpan<ValueType>,
+    #[resolve_field]
+    #[parent_variant(Value)]
+    pub variant: WithSpan<VariantNameWrapper>,
+    #[resolve_field]
+    #[parent_variant(Variant)]
+    pub payload: Option<WithSpan<WrappedValue>>,
+}
+
+pub type VariantValuePath<'a> = PositionResolutionPath<&'a VariantValue, NonConstantValueParent<'a>>;
+
+#[derive(Debug)]
+pub enum ValueTypeParent<'a> {
+    Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
+}
+
+#[derive(Debug)]
+pub enum WrappedValueParent<'a> {
+    Entity(EntityValuePath<'a>),
+    Variant(VariantValuePath<'a>),
+}
+```
+
+```rust
+// from crates/isograph_parser/src/types.rs, after
+#[derive(Debug)]
+pub enum VariantNameWrapperParent<'a> {
+    Declaration(VariantDeclarationPath<'a>),
+    Value(crate::VariantValuePath<'a>),
+}
+```
+
+The new resolution node `VariantValue(VariantValuePath<'a>)` receives the same treatment as `EntityValue` for navigation and completion. The variant declaration assertion matches the declaration parent explicitly. The directive reader rejects a variant like any other constructed value. Until step 32, a plan address cannot descend into a variant. The value checker reports the following error for a variant alongside the existing cases.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+NonConstantValue::Variant(_) => {
+    report(ValidationError::UnsupportedIsoSyntax(IsoSyntax::VariantValue).with_span(value.location));
+    return None;
+}
+```
