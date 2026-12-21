@@ -330,7 +330,7 @@ fn parse_entity(
             missing.wrap_err().wrap_some()
         }
     };
-    let directive_set = consume_directives(cursor)?;
+    let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     EntityDeclaration {
         name: name.interned().map(EntityNameWrapper),
@@ -374,7 +374,7 @@ fn parse_entrypoint(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<EntrypointDeclaration, WithSpan<AstError>> {
     let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Reference)?;
-    let directive_set = consume_directives(cursor)?;
+    let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     EntrypointDeclaration {
         parent_type,
@@ -390,7 +390,7 @@ fn parse_selectable_declaration(
     let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
-    let directive_set = consume_directives(cursor)?;
+    let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     let description = consume_description(cursor);
     cursor.consume_line_breaks();
@@ -1468,7 +1468,10 @@ mod tests {
                 .as_ref()
                 .expect("the fixture carries a directive")
                 .item
-                .0[0]
+                .0
+                .first()
+                .as_ref()
+                .expect("the fixture names the directive")
                 .item
                 .name
                 .item,
@@ -1684,13 +1687,11 @@ mod tests {
     }
 
     #[test]
-    fn at_without_a_name_fails_the_host() {
+    fn at_without_a_name_keeps_the_entrypoint() {
         let text = "entrypoint Query.foo @";
         let end = span_of(text, "@").end;
-        assert_no_declaration(
+        let (parse, errors) = parsed(
             text,
-            expected(Expectation::Token(Identifier), Found::EndOfChunk),
-            Span::new(end, end),
             &[
                 (IsographSemanticToken::Keyword, "entrypoint"),
                 (
@@ -1704,6 +1705,17 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
             ],
+        );
+        let directives = as_entrypoint(parse.reference())
+            .directive_set
+            .as_ref()
+            .expect("the fixture writes @");
+        assert!(directives.item.0.first().is_err());
+        assert_eq!(
+            errors,
+            expected(token(Identifier), Found::EndOfChunk)
+                .with_span(Span::new(end, end))
+                .wrap_vec()
         );
     }
 
@@ -4346,11 +4358,14 @@ mod tests {
         .as_ref()
         .expect("the fixture selects with a directive")
         .item
-        .0[0]
-            .item
-            .arguments
-            .as_ref()
-            .expect("() is a present list");
+        .0
+        .first()
+        .as_ref()
+        .expect("the fixture names the directive")
+        .item
+        .arguments
+        .as_ref()
+        .expect("() is a present list");
         assert_eq!(arguments.item.0.len(), 0);
     }
 
@@ -4537,7 +4552,7 @@ mod tests {
     }
 
     #[test]
-    fn at_without_a_name_fails_that_selection() {
+    fn at_without_a_name_keeps_the_selection() {
         let text = "field Query.Foo { bar @ }";
         let (parse, errors) = parsed(
             text,
@@ -4563,7 +4578,11 @@ mod tests {
         );
         let items = selections(selection_set_of(as_selectable(parse.reference())));
         assert_eq!(items.len(), 1);
-        assert!(items[0].item.is_err());
+        let directives = as_selection(items[0].item.reference())
+            .directive_set
+            .as_ref()
+            .expect("the fixture writes @");
+        assert!(directives.item.0.first().is_err());
         let at_end = span_of(text, "@").end;
         assert!(errors.iter().any(|error| {
             error.item == expected(token(Identifier), Found::EndOfChunk)
@@ -4600,7 +4619,10 @@ mod tests {
             .as_ref()
             .expect("the fixture carries a directive")
             .item
-            .0[0]
+            .0
+            .first()
+            .as_ref()
+            .expect("the fixture names the directive")
             .item
             .arguments
             .as_ref()
@@ -4644,7 +4666,10 @@ mod tests {
             .as_ref()
             .expect("the fixture carries a directive")
             .item
-            .0[0]
+            .0
+            .first()
+            .as_ref()
+            .expect("the fixture names the directive")
             .item
             .arguments
             .as_ref()
@@ -4894,7 +4919,10 @@ mod tests {
                 .item
                 .0
                 .iter()
-                .map(|directive| (directive.item.name.item, directive.location))
+                .map(|directive| {
+                    let directive = directive.as_ref().expect("the fixture names the directive");
+                    (directive.item.name.item, directive.location)
+                })
                 .collect::<Vec<_>>(),
             (
                 IsographDirectiveNameWrapper("bar".intern().to()),

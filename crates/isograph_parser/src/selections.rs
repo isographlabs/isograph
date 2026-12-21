@@ -101,7 +101,7 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<As
             None => (None, first.interned().map(SelectionNameWrapper)),
         };
     let arguments = consume_argument_list(cursor);
-    let directive_set = consume_directives(cursor)?;
+    let directive_set = consume_directives(cursor);
     let selection_set = consume_selection_set(cursor);
     Selection {
         reader_alias,

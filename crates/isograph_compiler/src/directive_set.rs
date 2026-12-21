@@ -47,6 +47,8 @@ pub struct UnparsedDirectiveArgumentError(pub IsographDirectiveName);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, derive_more::From)]
 pub enum DirectiveSetError {
+    #[error("A directive name did not parse.")]
+    UnparsedDirective,
     #[error("{0}")]
     UnparsedArgument(UnparsedDirectiveArgumentError),
     #[error("{0}")]
@@ -89,12 +91,15 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
 }
 
 fn from_directives<'de, T: Deserialize<'de>>(
-    directives: impl Iterator<Item = &'de WithSpan<IsographFieldDirective>>,
+    directives: impl Iterator<Item = &'de Result<WithSpan<IsographFieldDirective>, ()>>,
 ) -> Result<T, DirectiveSetError> {
     let directives = directives
         .map(|directive| {
+            let directive = directive
+                .as_ref()
+                .map_err(|()| DirectiveSetError::UnparsedDirective)?;
             let name = directive.item.name.item.0;
-            directive
+            let arguments = directive
                 .item
                 .arguments
                 .as_ref()
@@ -102,8 +107,8 @@ fn from_directives<'de, T: Deserialize<'de>>(
                     || Vec::new().wrap_ok(),
                     |list| every_item(list.item.0.reference()),
                 )
-                .map(|arguments| (name.lookup(), DirectiveDeserializer(arguments)))
-                .map_err(|_| UnparsedDirectiveArgumentError(name))
+                .map_err(|_| UnparsedDirectiveArgumentError(name))?;
+            (name.lookup(), DirectiveDeserializer(arguments)).wrap_ok::<DirectiveSetError>()
         })
         .collect::<Result<Vec<_>, _>>()?;
     T::deserialize(MapDeserializer::new(directives.into_iter()))
