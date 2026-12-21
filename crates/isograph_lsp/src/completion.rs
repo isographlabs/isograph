@@ -8,6 +8,7 @@ use isograph_compiler::{
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
 
+use crate::hover::target_detail;
 use crate::line_index::byte_offset_at_lsp_position;
 use crate::markdown::{LiteralId, document_iso_literals, parsed_iso_literal_by_id};
 
@@ -133,16 +134,20 @@ fn completion_items<TProfile: CompilationProfile>(
     selectables_for_entity(db, client, entity)
         .iter()
         .filter(|selectable| !selected.contains(&selectable.name))
-        .map(completion_item)
+        .map(|selectable| completion_item(db, client, selectable))
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-fn completion_item(selectable: &Selectable) -> lsp_types::CompletionItem {
+fn completion_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selectable: &Selectable,
+) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         label: selectable.name.to_string(),
         kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
-        detail: selectable.target_entity().map(|target| target.to_string()),
+        detail: target_detail(db, client, selectable),
         documentation: selectable
             .description
             .map(|description| lsp_types::Documentation::String(description.to_string())),
@@ -345,7 +350,7 @@ mod tests {
         db.insert_disk_file(
             path("src/Pet.ts"),
             SOURCE_FILE,
-            "iso(`entity Pet \"A pet.\"`) iso(`field Pet.a to Pet \"Once.\"`) iso(`field Pet.b to Pet \"First.\"`) iso(`field Pet.b \"Second.\"`)".to_owned(),
+            "iso(`entity Pet`) iso(`field Pet.a to Pet \"Once.\"`) iso(`field Pet.b to Pet \"First.\"`) iso(`field Pet.b \"Second.\"`)".to_owned(),
         );
         let marked = "iso(`field Pet.card { | }`)";
         db.insert_disk_file(path("src/x.ts"), SOURCE_FILE, marked.replacen('|', "", 1));

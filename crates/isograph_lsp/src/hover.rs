@@ -1,6 +1,7 @@
 use common_lang_types::{DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan,
+    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, Selectable,
+    field_target,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
@@ -45,13 +46,17 @@ fn hover_markdown<TProfile: CompilationProfile>(
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(NavigationTarget::Schema(lookup)) => lookup
             .ok()
-            .map(|item| entity_or_selectable_hover_markdown(item.reference())),
+            .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
         Some(NavigationTarget::TypeParameter(_)) => None,
         None => node.to_string().wrap_some(),
     }
 }
 
-fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
+fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    item: &EntityOrSelectable,
+) -> String {
     match item {
         EntityOrSelectable::Entity(entity) => {
             entity_hover_markdown(entity.name, entity.keyword, entity.description)
@@ -59,10 +64,24 @@ fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
         EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(
             selectable.parent_entity,
             selectable.name,
-            selectable.target_entity(),
+            target_detail(db, client, selectable),
             selectable.description,
         ),
     }
+}
+
+pub(crate) fn target_detail<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selectable: &Selectable,
+) -> Option<String> {
+    let name = selectable.target_entity()?;
+    field_target(db, client, selectable.parent_entity, selectable.name)
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map_or_else(|| name.to_string(), ToString::to_string)
+        .wrap_some()
 }
 
 fn entity_hover_markdown(
@@ -79,7 +98,7 @@ fn entity_hover_markdown(
 fn selectable_hover_markdown(
     parent: EntityName,
     name: SelectableName,
-    target: Option<EntityName>,
+    target: Option<String>,
     description: Option<DescriptionValue>,
 ) -> String {
     let description = description
@@ -492,7 +511,7 @@ mod tests {
         selectable_hover_markdown(
             "Pet".intern().to(),
             "owner".intern().to(),
-            target.map(|name| name.intern().to()),
+            target.map(str::to_owned),
             description.map(|text| text.intern().to()),
         )
     }
