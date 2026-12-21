@@ -85,7 +85,7 @@ fn to_content(
 .map(|item| to_content(item, &mut errors).with_span(item.location))
 ```
 
-After, `chunk` uses `.filter_map(|item| to_content(item, &mut errors).map(|content| content.with_span(item.location)))`. In `as_content` the arm `None => to_content(item, errors).wrap_some()` becomes `None => to_content(item, errors)`. A stray closer ends the current chunk without consuming a comma or adding a separator. The next call of `absorb_chunk` skips stray closers and line breaks until a first content item, a leading comma or the end. A boundary itself never stands for a selection, a comma or a failed argument slot.
+After, `chunk` uses `.filter_map(|item| to_content(item, &mut errors).map(|content| content.with_span(item.location)))`. In `as_content` the arm `None => to_content(item, errors).wrap_some()` becomes `None => to_content(item, errors)`. A stray closer ends the current run of contents. The separator loop skips the closer, so the comma in `{ a ], b }` still separates the two items. A second comma still gets the existing leading comma error. At the beginning of a level `absorb_chunk` skips stray closers and line breaks until a first content item, a leading comma or the end. A boundary itself never stands for a selection, a comma or a failed argument slot.
 
 ```rust
 // from crates/isograph_parser/src/chunk.rs
@@ -103,7 +103,7 @@ fn to_content(
 }
 ```
 
-The signature of `absorb_chunk` stays unchanged. Before, its initial loop ends with `None => break peek` and the first call to `to_content` follows the loop. After, the loop commits each boundary once, stopping at the first actual item. The remaining content and trailing separator loops are unchanged.
+The signature of `absorb_chunk` stays unchanged. Before, its initial loop ends with `None => break peek` and the first call to `to_content` follows the loop. After, the loop commits each boundary once, stopping at the first actual item. The remaining content loop stays unchanged. The trailing separator loop used to stop at any item outside the separator set. It now skips the closer before calling `separator_of`.
 
 ```rust
 // from crates/isograph_parser/src/chunk.rs
@@ -128,6 +128,14 @@ let first = loop {
 };
 let mut span = first.location;
 let mut contents = NonEmpty::new(first);
+```
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+if matches!(peek.view().item, BracketItem::UnmatchedClose) {
+    peek.commit();
+    continue;
+}
 ```
 
 ## Semantic tokens
@@ -162,4 +170,25 @@ fn record_unmatched_closes(
 }
 ```
 
-The matcher tests check the boundary where they previously asserted a cut. The root chunk tests check both surviving names and resolution at the second name. The existing entrypoint fixtures include the stray closer as a bracket token. The diagnostic remains `UnmatchedClose` at the original range.
+The matcher tests check the boundary where they previously asserted a cut. The root chunk tests check both surviving names and resolution at the second name. The existing stray closer fixture checks both selection names, the closer token and the single diagnostic when the closer precedes a comma. The diagnostic remains `UnmatchedClose` at the original range.
+
+## Empty input
+
+Before, both paths that return `UnparsedIsoLiteral::Empty` from `parse_chunked_iso_literal` also push the empty literal diagnostic. A literal containing only a stray closer has no root content after chunking but already has its bracket diagnostic.
+
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs
+errors.push(AstError::EmptyLiteral.with_span(location));
+return UnparsedIsoLiteral::Empty.wrap_err();
+```
+
+After, both paths only return the same error variant, which denotes a root without grammar content. The diagnostic moves to `parse_iso_literal`, where both results are available. A literal containing just `]` has one unexpected closer diagnostic on that token. Whitespace alone retains the existing empty literal error on the whole input.
+
+```rust
+// from crates/isograph_parser/src/parse_iso_literal.rs
+let location = tree.location;
+let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
+if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
+    ast_errors.push(AstError::EmptyLiteral.with_span(location));
+}
+```
