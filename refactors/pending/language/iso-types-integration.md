@@ -1374,7 +1374,53 @@ Landed on i2 as #1227.
 
 ### PR 4: resolved types, shapes and the built-in entities
 
-`iso_types` gains `iso_type.rs`, `shape.rs` and `built_in.rs` of iso-types.md: `IsoType` with `kind`, `apply`, `parameter` and `substitute`, `TypeKind` with its two variants `Entity` and `Parameter`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity` with `pub` fields and `applied_shape`, `Shape` with `Opaque`, `Struct` and `Enum`, `Payload`, and the one list of the built-in entities, `BUILT_INS` of `BuiltIn`, with `BuiltInShape`, `LiteralKind`, `built_in`, `head` and `named_entity`, with no host-language conversion. `String`, `Number`, `Boolean` and `Array` are opaque entries of the list, next to the enums `Option`, `Result` and `Never`, and the core list owns each entity definition. Each entry writes its `description`, which hover reads from PR 10:
+Upstream uses an enum for the type annotation (`../isograph/crates/isograph_lang_types/src/declarations/isograph_type_annotation_declaration.rs:26-30`) and inserts default entities before parsed items (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-47`). The two alternatives in a resolved iso type are an entity application and a parameter. Only an entity application has arguments. A declaration can refer to itself, so checking an application reads the parameter list independently of the shape.
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+pub enum IsoType {
+    Entity(EntityType),
+    Parameter(TypeParameterName),
+}
+
+pub struct EntityType {
+    name: EntityName,
+    arguments: Vec<IsoType>,
+}
+
+pub struct EntityHead {
+    name: EntityName,
+    arity: usize,
+}
+
+impl EntityHead {
+    pub fn resolve<'a>(name: EntityName, declared: impl FnOnce() -> Option<&'a [TypeParameterName]>) -> Option<Self>;
+    pub fn apply(self, arguments: Vec<IsoType>) -> Result<EntityType, TypeArgumentCountError>;
+}
+
+impl EntityType {
+    pub fn name(&self) -> EntityName;
+    pub fn arguments(&self) -> &[IsoType];
+}
+```
+
+The first definition supplies the ordered parameters. `resolve` reads the built-in entry first and consults the declaration only for a name absent from the table. Only `apply` accepts a fresh argument list. Substitution maps each existing argument once and preserves the application. A type parameter has no argument list. The type resolver uses the head for arity checks, the value checker substitutes into shapes and the field resolver substitutes into generic targets.
+
+Upstream stores descriptions under the `DescriptionValue` role (`../isograph/crates/isograph_schema/src/client_schema.rs:58-66`). The existing role moves beside `EntityName` and keeps its re-export. The built-in table has one immutable entry per definition and shares the mental model's `NamedEntity`, `Shape` and `Payload` with source declarations.
+
+```rust
+// from crates/iso_types/src/built_in.rs
+#[non_exhaustive]
+pub struct BuiltIn {
+    pub name: EntityName,
+    pub description: DescriptionValue,
+    pub entity: NamedEntity,
+}
+pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
+pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
+```
+
+The declaration provider reads the name, shape and parameters. Hover reads the description. The value checker maps integer and floating point syntax to the same `Number` entity, as both forms have the same type. Each entry supplies one description.
 
 ```text
 // from crates/iso_types/src/built_in.rs, the description of each entry of BUILT_INS
@@ -1387,7 +1433,7 @@ Result   The built-in enum of `Ok(T)` and `Err(E)`.
 Never    The built-in enum without variants, which has no values.
 ```
 
-`applied_shape` asserts that it receives one argument per type parameter, with the reason of iso-types.md, "Declarations". A single `LazyLock` initializes the seven definitions with interned entity, parameter and variant names. About 250 lines and 200 lines of tests: the display of a nested type (`a_type_prints_as_written`), `apply` with an entity head and each count, `parameter`, `substitute`, `applied_shape`, `named_entity` of each entry, `literal_kind_built_in` for each `LiteralKind`, and semantic built-in lookup. TypeScript mapping tests belong to PR 7 in `typescript_artifacts`. No test asserts only a `#[display]` attribute.
+A single `LazyLock` initializes the seven definitions with interned entity, description, parameter and variant names. The host owns rendering. The shape operation checks the argument count before substitution and borrows replacements until a parameter occurs in the result.
 
 ### PR 5: closed
 
