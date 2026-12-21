@@ -143,6 +143,15 @@ pub(crate) enum TypeScriptType {
     /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
     Function(Box<FunctionType>),
+    Conditional(Box<ConditionalType>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ConditionalType {
+    pub check: TypeScriptType,
+    pub extends: TypeScriptType,
+    pub true_type: TypeScriptType,
+    pub false_type: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]

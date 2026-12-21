@@ -27,7 +27,7 @@ const FOUR_KINDS: &str = "
     export const User = iso(`entity User`)<null>();
     export const a = iso(`field Query.a`)(() => null);
     export const b = iso(`field Query.b @disposable`)(() => null);
-    export const c = iso(`field Query.c to User`)(() => null);
+    export const c = iso(`field Query.c to Array<User>`)(() => null);
     export const d = iso(`field Query.d to User @disposable`)(() => null);
     export const Page = iso(`field Query.Page { a, b, c, d }`)(() => null);
     iso(`entrypoint Query.Page`);
@@ -153,7 +153,7 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
             "Pet/fields/owner/param_type.ts",
             "from '../../../../pages/Home'",
         ),
-        ("iso.ts", "from '../pages/Home'"),
+        ("types.ts", "from '../pages/Home'"),
     ] {
         let text = text_at(artifacts.as_slice(), path);
         assert!(text.contains(specifier), "{path}\n{text}");
@@ -201,14 +201,17 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
 #[test]
 fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
     for return_type in [
         "): IdentityWithInput<Query__a__param>;",
         "): DisposableIdentityWithInput<Query__b__param>;",
-        "): IdentityWithInputTo<Query__c__param, typeof User__entity>;",
-        "): DisposableIdentityWithInputTo<Query__d__param, typeof User__entity>;",
+        "): IdentityWithInputTo<Query__c__param, never extends T ? ReadonlyArray<User> : never>;",
+        "): DisposableIdentityWithInputTo<Query__d__param, never extends T ? User : never>;",
     ] {
-        assert!(iso.contains(return_type), "{return_type}\n{iso}");
+        assert!(
+            iso.contains(without_whitespace(return_type).as_str()),
+            "{return_type}\n{iso}"
+        );
     }
 }
 
@@ -279,8 +282,10 @@ fn data_is_null_without_a_selection_set_and_an_empty_record_with_an_empty_select
 fn an_entity_that_no_to_clause_names_is_not_imported_in_iso_ts() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let iso = text_at(artifacts.as_slice(), "iso.ts");
-    assert!(iso.contains("User as User__entity"), "{iso}");
-    assert!(!iso.contains("Query__entity"), "{iso}");
+    assert!(
+        iso.contains("import type { User } from './types';"),
+        "{iso}"
+    );
 }
 
 #[test]

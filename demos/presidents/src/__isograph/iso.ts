@@ -8,10 +8,6 @@ import type {
   IdentityWithInputTo,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
-import type {
-  Name as Name__entity,
-  President as President__entity,
-} from '../data-layer/entities';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
 import type { President__Card__param } from './President/fields/Card/param_type';
 import type { President__Lineage__param } from './President/fields/Lineage/param_type';
@@ -36,6 +32,7 @@ import type { Root__president__param } from './Root/fields/president/param_type'
 import type { Root__president__parameters } from './Root/fields/president/parameters_type';
 import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
+import type { Name, President } from './types';
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Name', T>,
@@ -77,7 +74,7 @@ export function iso<T>(
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
-): IdentityWithInputTo<President__name__param, typeof Name__entity>;
+): IdentityWithInputTo<President__name__param, never extends T ? Name : never>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
 ): IdentityWithInputTo<President__number__param, number>;
@@ -91,7 +88,7 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
 ): DisposableIdentityWithInputTo<
   President__predecessor__param,
-  typeof President__entity
+  never extends T ? President : never
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.yearsInOffice', T>,
@@ -134,19 +131,19 @@ export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.predecessor', T>,
 ): DisposableIdentityWithInputTo<
   Root__predecessor__param,
-  typeof President__entity
+  never extends T ? President : never
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): DisposableIdentityWithInputTo<
   Root__president__param,
-  typeof President__entity
+  never extends T ? President : never
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.successor', T>,
 ): DisposableIdentityWithInputTo<
   Root__successor__param,
-  typeof President__entity
+  never extends T ? President : never
 >;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,

@@ -12,13 +12,13 @@ use swc_ecma_ast::{
     ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
     Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr, Null, Number,
     ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat, SimpleAssignTarget,
-    Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType,
-    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTupleElement, TsTupleType, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
-    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
-    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
-    VarDeclarator,
+    Stmt, Str, ThrowStmt, TsAsExpr, TsConditionalType, TsEntityName, TsFnOrConstructorType,
+    TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind,
+    TsLit, TsLitType, TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTupleElement,
+    TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator,
+    TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp,
+    VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -277,6 +277,13 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 type_ann: type_annotation(function.return_type.reference()),
             }))
         }
+        TypeScriptType::Conditional(conditional) => TsType::TsConditionalType(TsConditionalType {
+            span: DUMMY_SP,
+            check_type: ts_type(conditional.check.reference()),
+            extends_type: ts_type(conditional.extends.reference()),
+            true_type: ts_type(conditional.true_type.reference()),
+            false_type: ts_type(conditional.false_type.reference()),
+        }),
         TypeScriptType::Union(types) => {
             TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
                 span: DUMMY_SP,

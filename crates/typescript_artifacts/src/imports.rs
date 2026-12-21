@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
-use iso_types::TypeParameterName;
+use iso_types::{EntityType, TypeParameterName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, SelectableKey,
     ValidationError, entity_host_validity, unsupported_entity_reference,
@@ -12,6 +12,7 @@ use prelude::{ErrClone, Postfix};
 use crate::TypeScriptLiteralContext;
 use crate::built_in::{TypeScriptForm, typescript_form};
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
+use crate::iso_type::typescript_entity_type;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
@@ -280,6 +281,13 @@ impl ModuleImports {
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::Entrypoint(entrypoint)))?;
         TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
+    }
+
+    pub(crate) fn iso_type(
+        &mut self,
+        target: &EntityType,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        typescript_entity_type(target, TypeOwner::Field, self)
     }
 
     pub(crate) fn iso_type_alias(

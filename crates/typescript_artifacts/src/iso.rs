@@ -1,25 +1,28 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
+use common_lang_types::{
+    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, VariableName,
+};
 use intern::Lookup;
+use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget, EntityKeyword,
-    HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
-    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
-    declared_field_keys, entrypoint_keys, field_argument_names, selectable_reader_selection_set,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage,
+    IsographDb, ReaderSelection, ReaderSelectionSet, SelectableDeclarationDirectiveSet,
+    SelectableKey, declared_entity_names, declared_field_keys, entrypoint_keys,
+    field_argument_names, field_directive_set, field_target, selectable_reader_selection_set,
     selection_set_target,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    BooleanLiteral, FunctionSignature, IndexedAccess, MemberKey, ThrowingFunction, TypeParam,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    BooleanLiteral, ConditionalType, FunctionSignature, IndexedAccess, MemberKey, ThrowingFunction,
+    TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -56,10 +59,19 @@ where
     let iso = imports.identifier(LocalName::Generated(ISO))?;
     let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
     let error = imports.identifier(LocalName::Generated("Error"))?;
-    let mut overloads = declared_field_keys(db, client)
+    let fields = declared_field_keys(db, client)
         .iter()
         .map(|key| {
-            let declared = declared_field(db, client, key.entity, key.selectable).clone_err()?;
+            let target = field_target(db, client, key.entity, key.selectable).clone_err()?;
+            let directives = field_directive_set(
+                db,
+                client,
+                EntityNameAndSelectableName {
+                    parent_entity_name: key.entity,
+                    selectable_name: key.selectable,
+                },
+            )
+            .clone_err()?;
             let mut mismatches = Vec::new();
             if let Some(selection_set) =
                 selectable_reader_selection_set(db, client, key.entity, key.selectable)
@@ -74,23 +86,19 @@ where
                     &mut mismatches,
                 )?;
             }
-            let target = match declared.target {
-                DeclaredFieldTarget::Opaque => None,
-                DeclaredFieldTarget::To(name) => {
-                    imports.bare_entity_type(db, client, name)?.wrap_some()
-                }
-            };
             field_overload(
                 key.dereference(),
-                declared.directive_set,
-                target,
+                directives.dereference(),
+                target.as_ref(),
                 mismatches,
                 &mut imports,
             )
             .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    declared_entity_names(db, client)
+    let mut overloads = Vec::new();
+    let entities = declared_entity_names(db, client);
+    entities
         .iter()
         .try_for_each(|(name, keyword)| {
             entity_overload(name.dereference(), keyword.dereference(), &mut imports)
@@ -103,6 +111,17 @@ where
             .map(|entrypoint| entrypoint_overload(entrypoint.dereference(), &mut imports))
             .collect::<Result<Vec<_>, IdentifierError>>()?,
     );
+    let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
+    if !fields.is_empty() {
+        imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
+        imports.identifier(LocalName::Generated("literal"))?;
+        imports.runtime_type_identifier(RuntimeTypeName::MatchesWhitespaceAndString)?;
+        fields.into_iter().try_for_each(|field| {
+            field
+                .finish(&mut imports, entities.reference())
+                .map(|overload| overloads.push(overload))
+        })?;
+    }
     overloads.sort_by(|a, b| overload_order(a.literal.as_str(), b.literal.as_str()));
     let items = overloads
         .into_iter()
@@ -129,7 +148,6 @@ where
             .wrap_ok(),
         ))
         .collect::<Result<Vec<_>, IdentifierError>>()?;
-    let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,
@@ -171,17 +189,25 @@ impl Overload {
     }
 }
 
+struct FieldOverload<'a> {
+    key: SelectableKey,
+    identity: Identifier,
+    param: TypeScriptType,
+    target: Option<&'a EntityType>,
+    checked: Option<(Identifier, Vec<TypeScriptType>)>,
+}
+
 /// `mismatches` holds one `ArgumentMismatch` for each argument in the
 /// declaration selection set of the field that is not a variable. When it
 /// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
-fn field_overload(
+fn field_overload<'a>(
     key: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
-    target: Option<TypeScriptType>,
+    target: Option<&'a EntityType>,
     mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
-) -> Result<Overload, IdentifierError> {
-    let identity = match (target.as_ref(), directive_set) {
+) -> Result<FieldOverload<'a>, IdentifierError> {
+    let identity = match (target, directive_set) {
         (None, SelectableDeclarationDirectiveSet::None(_)) => RuntimeTypeName::IdentityWithInput,
         (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             RuntimeTypeName::DisposableIdentityWithInput
@@ -193,22 +219,85 @@ fn field_overload(
             RuntimeTypeName::DisposableIdentityWithInputTo
         }
     };
-    let param = imports.param_type(key)?;
-    let args = std::iter::once(param).chain(target).collect();
-    let identity = imports.generic_runtime_type(identity, args)?;
-    let returns = if mismatches.is_empty() {
-        identity
-    } else {
-        imports.generic_runtime_type(
-            RuntimeTypeName::CheckedArguments,
-            vec![identity, TypeScriptType::Union(mismatches)],
-        )?
-    };
-    Overload {
-        literal: format!("field {}.{}", key.entity, key.selectable),
-        returns,
+    FieldOverload {
+        key,
+        identity: imports.runtime_type_identifier(identity)?,
+        param: imports.param_type(key)?,
+        target,
+        checked: if mismatches.is_empty() {
+            None
+        } else {
+            (
+                imports.runtime_type_identifier(RuntimeTypeName::CheckedArguments)?,
+                mismatches,
+            )
+                .wrap_some()
+        },
     }
     .wrap_ok()
+}
+
+impl FieldOverload<'_> {
+    fn finish(
+        self,
+        imports: &mut ModuleImports,
+        entities: &BTreeMap<EntityName, EntityKeyword>,
+    ) -> Result<Overload, IdentifierError> {
+        let target = self
+            .target
+            .map(|target| {
+                let ty = imports.iso_type(target)?;
+                if opaque_application(target, entities).is_none() {
+                    return ty.wrap_ok::<IdentifierError>();
+                }
+                // Inferring the entity export requires these overloads.
+                TypeScriptType::Conditional(
+                    ConditionalType {
+                        check: TypeScriptType::Keyword(TypeScriptKeyword::Never),
+                        extends: TypeScriptType::reference(
+                            imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?,
+                        ),
+                        true_type: ty,
+                        false_type: TypeScriptType::Keyword(TypeScriptKeyword::Never),
+                    }
+                    .boxed(),
+                )
+                .wrap_ok()
+            })
+            .transpose()?;
+        let args = std::iter::once(self.param).chain(target).collect();
+        let identity = TypeScriptType::generic(self.identity, args);
+        let returns = match self.checked {
+            None => identity,
+            Some((check, mismatches)) => {
+                TypeScriptType::generic(check, vec![identity, TypeScriptType::Union(mismatches)])
+            }
+        };
+        Overload {
+            literal: format!("field {}.{}", self.key.entity, self.key.selectable),
+            returns,
+        }
+        .wrap_ok()
+    }
+}
+
+fn opaque_application(
+    target: &EntityType,
+    entities: &BTreeMap<EntityName, EntityKeyword>,
+) -> Option<()> {
+    if matches!(
+        entities.get(target.name().reference()),
+        Some(EntityKeyword::Entity)
+    ) {
+        return ().wrap_some();
+    }
+    target
+        .arguments()
+        .iter()
+        .find_map(|argument| match argument {
+            IsoType::Entity(entity) => opaque_application(entity, entities),
+            IsoType::Parameter(_) => None,
+        })
 }
 
 /// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
