@@ -47,14 +47,13 @@ function compileTag(t, path, config) {
       call.replaceWith(call.scope.buildUndefinedNode());
       return;
     }
-    const { keyword, parentObjectEntityName, selectableName } = literal;
-    switch (keyword) {
+    switch (literal.kind) {
       case 'entrypoint':
         compileImportStatement(
           t,
           path,
-          parentObjectEntityName,
-          selectableName,
+          literal.parentObjectEntityName,
+          literal.selectableName,
           'entrypoint',
           config,
         );
@@ -81,13 +80,18 @@ function compileTag(t, path, config) {
 
 const entityRegex = /^\s*(entity|struct|enum)\s+\S/;
 
-const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
-  '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
-);
+const operationRegex =
+  /^\s*(?:(entrypoint)\s+|field(?:\s*<[A-Za-z0-9_,\s]+>\s*|\s+))([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*(<[A-Za-z0-9_,<>\s]+>)?/;
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'declaration', keyword: 'struct' | 'enum' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
+ * @returns {
+ *   | { kind: 'entity' }
+ *   | { kind: 'declaration', keyword: 'struct' | 'enum' }
+ *   | { kind: 'field' }
+ *   | { kind: 'entrypoint', parentObjectEntityName: string,
+ *       selectableName: string }
+ * }
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -120,27 +124,22 @@ function parseIsoLiteral(path) {
     }
     return { kind: 'entity' };
   }
-  const typeAndField =
-    parentObjectEntityNameAndSelectableNameRegex.exec(content);
-
-  const keyword = typeAndField?.[1];
-  const parentObjectEntityName = typeAndField?.[2];
-  const selectableName = typeAndField?.[3];
-
-  if (
-    (keyword !== 'entrypoint' && keyword !== 'field') ||
-    parentObjectEntityName == null ||
-    selectableName == null
-  ) {
+  const operation = operationRegex.exec(content);
+  if (operation == null || operation[2] == null || operation[4] == null) {
     throw new Error(
       'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
     );
   }
+  if (operation[1] == null) {
+    return { kind: 'field' };
+  }
+  const names = [operation[3], operation[5]].flatMap(
+    (args) => args?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [],
+  );
   return {
-    kind: 'selectable',
-    keyword,
-    parentObjectEntityName,
-    selectableName,
+    kind: 'entrypoint',
+    parentObjectEntityName: operation[2],
+    selectableName: [operation[4], ...names].join('$'),
   };
 }
 
