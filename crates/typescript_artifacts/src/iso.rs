@@ -153,7 +153,7 @@ impl Overload {
         let literal_type = || TypeScriptType::reference(literal_type_param);
         FunctionSignature {
             name: imports.identifier(LocalName::Generated(ISO))?,
-            type_params: TypeParam(literal_type_param).wrap_vec(),
+            type_params: TypeParam::unconstrained(literal_type_param).wrap_vec(),
             params: TypedName {
                 name: imports.identifier(LocalName::Generated("literal"))?,
                 type_: TypeScriptType::Intersection(vec![

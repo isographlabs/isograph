@@ -91,14 +91,14 @@ pub(crate) fn iso_type_alias(
         .map(|parameter| {
             imports
                 .identifier(LocalName::TypeParameter((owner, parameter.dereference())))
-                .map(TypeParam)
+                .map(TypeParam::unconstrained)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let aliased = match entity.shape.reference() {
         Shape::Opaque => {
             let arguments = type_params
                 .iter()
-                .map(|param| TypeScriptType::reference(param.0))
+                .map(|param| TypeScriptType::reference(param.name))
                 .collect();
             let export = imports.entity_type(name, arguments)?;
             if type_params.is_empty() {
@@ -214,9 +214,10 @@ fn branded(
 ) -> Result<TypeScriptType, IdentifierError> {
     let mut tuple = TypeScriptType::StringLiteral(name.to_string()).wrap_vec();
     params.iter().try_for_each(|param| {
-        let type_ = TypeScriptType::reference(param.0);
+        let type_ = TypeScriptType::reference(param.name);
         tuple.push(TypeScriptType::Function(
             FunctionType {
+                type_params: Vec::new(),
                 params: TypedName {
                     name: imports.identifier(LocalName::Generated("value"))?,
                     type_: type_.clone(),

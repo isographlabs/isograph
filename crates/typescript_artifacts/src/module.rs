@@ -87,7 +87,19 @@ pub(crate) struct TypedName {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypeParam(pub Identifier);
+pub(crate) struct TypeParam {
+    pub name: Identifier,
+    pub constraint: Option<TypeScriptType>,
+}
+
+impl TypeParam {
+    pub(crate) fn unconstrained(name: Identifier) -> Self {
+        Self {
+            name,
+            constraint: None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionSignature {
@@ -135,6 +147,7 @@ pub(crate) enum TypeScriptType {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FunctionType {
+    pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
     pub return_type: TypeScriptType,
 }

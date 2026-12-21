@@ -273,7 +273,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .iter()
                     .map(|param| TsFnParam::Ident(binding(param)))
                     .collect(),
-                type_params: None,
+                type_params: type_param_decl(function.type_params.as_slice()),
                 type_ann: type_annotation(function.return_type.reference()),
             }))
         }
@@ -495,11 +495,11 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
             .iter()
             .map(|param| TsTypeParam {
                 span: DUMMY_SP,
-                name: ident(param.0.reference()),
+                name: ident(param.name.reference()),
                 is_in: false,
                 is_out: false,
                 is_const: false,
-                constraint: None,
+                constraint: param.constraint.as_ref().map(ts_type),
                 default: None,
             })
             .collect(),
