@@ -1,1607 +1,112 @@
-# Keep host-language conversion in typescript_artifacts
+# TypeScript conversion of iso types
 
-## Scope and preserved properties
+Upstream registers built-ins first and attaches the JavaScript scalar representation to each definition (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36–65`). Its artifact generator asks the target platform for scalar types and writes plural types as `ReadonlyArray` strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5–66`). The language in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#where-entities-and-selectables-come-from) gives a named entity the same meaning across hosts. In i2, `iso_types` owns the definitions and arities. `typescript_artifacts` chooses their TypeScript representation and builds the same AST as its other artifacts. SWC prints the AST.
 
-The core iso_types crate owns language definitions and operations over them. typescript_artifacts owns the total transformation of a valid built-in into its TypeScript form. This correction removes BuiltIn.typescript and moves TypeScriptForm, Primitive, and typescript_form into the TypeScript crate. Existing names remain unchanged; typescript_form now receives &BuiltIn rather than EntityName.
+A user who declares `struct Cursor(String)` gets a branded string. The runtime value is the string itself. A user who declares `struct Box<T>(T)` gets a branded object with `kind` and `value` even for `Box<String>`. The declaration determines the representation. A field with parameters of types `Array<Option<Number>>` and `Boolean` gets a labeled readonly tuple in parameter order. [The examples](iso-types-examples.md) cover the generated aliases and values.
 
-The single BUILT_INS definition list, entity identities, ordered arbitrary-arity type parameters, shapes, literal kinds, literal checking, parent matching, generated type/value shapes, and output ordering remain unchanged. The host mapping is presentation logic, not a second collection of entity definitions. String, Array<T>, and Result<T, E> continue to use the same definition representation with arities zero, one, and two. No TypeScript-specific payload, enum, import, or conversion remains in the core crate.
+The PR 7 excerpts below copy the production changes in #1239 verbatim. The before revision is `e07e16c18` and the after revision is `c76851623`. New modules show their production code through the last item before `#[cfg(test)]`. The last section shows the subsequent PR 10 import change separately.
 
-This plan supersedes the earlier TypeScript-data-on-core-entry snippets. The complete production snippets below use the reviewed combined stack at bfcced903 as their before state. Implementation amends #1236 for core ownership, #1239 for host conversion, and #1257 for its temporary import reader, then restacks dependents. No source code is changed by this document.
+## Resolved parameters and the host dependency
 
-## Typed built-in names
+The field checker supplies each parameter's variable name and resolved type. `typescript_parameters` reads the name for the tuple label and the type for the corresponding element. Before PR 7, `iso_types` exports the entity shapes. PR 7 adds `Parameter` in the same crate.
 
-[The definitions](iso-types.md#types) hold the interned name, description and resolved entity of each built-in. `built_in` looks up an `EntityName`. A literal check starts with the literal’s syntax and checks its expected entity directly. Integer and floating point literals have the same entity.
-
-## Transformation contract
-
-The TypeScript transformation accepts an entry from the canonical BUILT_INS list. Every valid entry produces a TypeScriptForm. An unknown name means an internally malformed built-in definition and panics with the stated invariant; user-written entities take the separate alias branch before this function is called. User source validation continues returning its existing diagnostics. Arity and shapes remain the core entity application and schema responsibilities; this change adds no second definition validator.
-
-The three production readers are typescript_type (rendering), wrapper_form (branding shape), and ModuleImports::entity_type (the existing temporary primitive import conversion). Each resolves built-in membership in the host crate and calls the same total function. Declared entities remain Alias. Primitive keyword conversion stays in typescript_artifacts.
-
-## Complete production changes
-
-### crates/typescript_artifacts/src/iso_type.rs
-
-The complete production portion before and after follows. Existing unit-test source is excluded.
+Before
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs (before)
-use std::collections::BTreeMap;
+// from crates/iso_types/src/lib.rs at e07e16c18:17
+pub use shape::{NamedEntity, Payload, Shape};
+```
 
-use intern::Lookup;
-use iso_types::{
-    EntityName, IsoType, NamedEntity, Parameter, Payload, Primitive, Shape, TypeKind,
-    TypeParameterName, TypeScriptForm, VariantName, typescript_form,
-};
-use prelude::Postfix;
+After
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::ModuleImports;
-use crate::module::{
-    FunctionType, MemberKey, TupleMember, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptType, TypedName,
-};
-
-/// `alias` supplies the local name and records any required import.
-pub(crate) fn typescript_type(
-    type_: &IsoType,
-    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, IdentifierError> {
-    match type_.kind() {
-        TypeKind::Parameter(name) => {
-            Identifier::try_from(name.lookup()).map(TypeScriptType::reference)
-        }
-        TypeKind::Entity(entity) => {
-            let name = match typescript_form(entity.name()) {
-                TypeScriptForm::Primitive(primitive) => {
-                    return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
-                }
-                TypeScriptForm::ReadonlyArray => Identifier::try_from("ReadonlyArray")?,
-                TypeScriptForm::Alias => alias(entity.name())?,
-            };
-            let arguments = entity
-                .arguments()
-                .iter()
-                .map(|argument| typescript_type(argument, alias))
-                .collect::<Result<_, _>>()?;
-            TypeScriptType::generic(name, arguments).wrap_ok()
-        }
-    }
-}
-
-pub(crate) fn primitive_keyword(primitive: Primitive) -> TypeScriptKeyword {
-    match primitive {
-        Primitive::String => TypeScriptKeyword::String,
-        Primitive::Number => TypeScriptKeyword::Number,
-        Primitive::Boolean => TypeScriptKeyword::Boolean,
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IsoTypeAlias {
-    pub name: EntityName,
-    pub type_parameters: Vec<TypeParameterName>,
-    pub body: IsoTypeAliasBody,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum IsoTypeAliasBody {
-    Opaque,
-    Branded(TypeScriptType),
-    Unbranded(TypeScriptType),
-}
-
-#[cfg_attr(not(test), expect(dead_code, reason = "PR 15 generates types.ts"))]
-pub(crate) fn iso_type_alias(
-    name: EntityName,
-    entity: &NamedEntity,
-) -> Result<IsoTypeAlias, IdentifierError> {
-    let body = match entity.shape.reference() {
-        Shape::Opaque => IsoTypeAliasBody::Opaque,
-        Shape::Struct(payload) => IsoTypeAliasBody::Branded(struct_type(name, payload)?),
-        Shape::Enum(variants) => {
-            let type_ = enum_type(name, variants)?;
-            if entity.type_parameters.is_empty() {
-                IsoTypeAliasBody::Unbranded(type_)
-            } else {
-                IsoTypeAliasBody::Branded(type_)
-            }
-        }
-    };
-    IsoTypeAlias {
-        name,
-        type_parameters: entity.type_parameters.clone(),
-        body,
-    }
-    .wrap_ok()
-}
-
-fn local_type(type_: &IsoType) -> Result<TypeScriptType, IdentifierError> {
-    typescript_type(type_, &mut |name| Identifier::try_from(name.lookup()))
-}
-
-fn struct_type(name: EntityName, payload: &Payload) -> Result<TypeScriptType, IdentifierError> {
-    match payload {
-        Payload::Wrapper(type_) => {
-            let value = local_type(type_)?;
-            match wrapper_form(type_) {
-                WrapperForm::BrandedPrimitive => value.wrap_ok(),
-                WrapperForm::KindAndValue => {
-                    kind_and_value(name.to_string(), value).map_err(IdentifierError::from)
-                }
-            }
-        }
-        Payload::Record(keys) => {
-            let mut members = members_with_kind(name.to_string());
-            keys.iter().try_for_each(|(key, type_)| {
-                members.insert(
-                    MemberKey::Named(PropertyName::try_from(key.lookup())?),
-                    local_type(type_)?,
-                );
-                ().wrap_ok::<IdentifierError>()
-            })?;
-            TypeScriptType::Object(members).wrap_ok()
-        }
-    }
-}
-
-fn enum_type(
-    name: EntityName,
-    variants: &BTreeMap<VariantName, Option<IsoType>>,
-) -> Result<TypeScriptType, IdentifierError> {
-    let mut types = variants.iter().map(|(variant, payload)| {
-        let tag = format!("{name}.{variant}");
-        match payload {
-            None => TypeScriptType::Object(members_with_kind(tag)).wrap_ok(),
-            Some(type_) => kind_and_value(tag, local_type(type_)?).map_err(IdentifierError::from),
-        }
-    });
-    let Some(first) = types.next() else {
-        return kind_and_value(
-            name.to_string(),
-            TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        )
-        .map_err(IdentifierError::from);
-    };
-    if variants.len() == 1 {
-        return first;
-    }
-    std::iter::once(first)
-        .chain(types)
-        .collect::<Result<_, _>>()
-        .map(TypeScriptType::Union)
-}
-
-pub(crate) fn members_with_kind(tag: String) -> BTreeMap<MemberKey, TypeScriptType> {
-    BTreeMap::from([(MemberKey::Kind, TypeScriptType::StringLiteral(tag))])
-}
-
-pub(crate) fn kind_and_value(
-    tag: String,
-    value: TypeScriptType,
-) -> Result<TypeScriptType, NotIdentifierNameError> {
-    let mut members = members_with_kind(tag);
-    members.insert(MemberKey::Named(PropertyName::try_from("value")?), value);
-    TypeScriptType::Object(members).wrap_ok()
-}
-
-#[cfg_attr(not(test), expect(dead_code, reason = "PR 15 generates types.ts"))]
-pub(crate) fn iso_type_alias_item(
-    alias: IsoTypeAlias,
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptItem, IdentifierError> {
-    let type_params = alias
-        .type_parameters
-        .iter()
-        .map(|name| Identifier::try_from(name.lookup()).map(TypeParam))
-        .collect::<Result<Vec<_>, _>>()?;
-    let aliased = match alias.body {
-        IsoTypeAliasBody::Opaque => {
-            let args = type_params
-                .iter()
-                .map(|param| TypeScriptType::reference(param.0))
-                .collect();
-            let exported = imports.entity_type(alias.name, args)?;
-            if type_params.is_empty() {
-                exported
-            } else {
-                TypeScriptType::generic(Identifier::try_from("ReturnType")?, exported.wrap_vec())
-            }
-        }
-        IsoTypeAliasBody::Branded(type_) => TypeScriptType::Intersection(vec![
-            type_,
-            brand(alias.name, type_params.as_slice(), imports)?,
-        ]),
-        IsoTypeAliasBody::Unbranded(type_) => type_,
-    };
-    TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        name: Identifier::try_from(alias.name.lookup())?,
-        type_params,
-        aliased,
-    })
-    .wrap_ok()
-}
-
-fn brand(
-    name: EntityName,
-    params: &[TypeParam],
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    let mut members = TypeScriptType::StringLiteral(name.to_string()).wrap_vec();
-    params.iter().try_for_each(|param| {
-        let parameter = TypedName {
-            name: Identifier::try_from("value")?,
-            type_: TypeScriptType::reference(param.0),
-        };
-        members.push(TypeScriptType::Function(
-            FunctionType {
-                params: parameter.wrap_vec(),
-                return_type: TypeScriptType::reference(param.0),
-            }
-            .boxed(),
-        ));
-        ().wrap_ok::<IdentifierError>()
-    })?;
-    TypeScriptType::Object(BTreeMap::from([(
-        imports.nominal(),
-        TypeScriptType::UnlabelledTuple(members),
-    )]))
-    .wrap_ok()
-}
-
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "PR 19 converts field parameters")
-)]
-pub(crate) fn typescript_parameters(
-    parameters: &[Parameter],
-    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, IdentifierError> {
-    parameters
-        .iter()
-        .map(|parameter| {
-            TupleMember {
-                label: Identifier::try_from(parameter.name.lookup())?,
-                type_: typescript_type(parameter.type_.reference(), alias)?,
-            }
-            .wrap_ok()
-        })
-        .collect::<Result<_, _>>()
-        .map(TypeScriptType::Tuple)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WrapperForm {
-    BrandedPrimitive,
-    KindAndValue,
-}
-
-/// A generic wrapper keeps its representation after substitution.
-pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
-    match payload.kind() {
-        TypeKind::Parameter(_) => WrapperForm::KindAndValue,
-        TypeKind::Entity(entity) => match typescript_form(entity.name()) {
-            TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::ReadonlyArray | TypeScriptForm::Alias => WrapperForm::KindAndValue,
-        },
-    }
+```rust
+// from crates/iso_types/src/lib.rs at c76851623:22–26
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parameter {
+    pub name: VariableName,
+    pub type_: IsoType,
 }
 ```
 
-```rust
-// from crates/typescript_artifacts/src/iso_type.rs (after)
-use crate::built_in::{Primitive, TypeScriptForm, typescript_form};
-use std::collections::BTreeMap;
+The host imports the resolved types through the `iso_types` dependency. The alias fixtures construct ordered parameter sets with `indexmap`, so only the tests in this crate require that dependency. Cargo records both dependency edges in `Cargo.lock`.
 
-use intern::Lookup;
-use iso_types::{
-    EntityName, IsoType, NamedEntity, Parameter, Payload, Shape, TypeKind,
-    TypeParameterName, VariantName, built_in,
-};
-use prelude::Postfix;
+Before
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::ModuleImports;
-use crate::module::{
-    FunctionType, MemberKey, TupleMember, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptType, TypedName,
-};
+```text
+// from crates/typescript_artifacts/Cargo.toml at e07e16c18:7–27
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+derive_more = { workspace = true }
+dprint-plugin-typescript = { version = "=0.101.0", default-features = false }
+intern = { path = "../../relay-crates/intern" }
+isograph_compiler = { path = "../isograph_compiler" }
+isograph_parser = { path = "../isograph_parser" }
+pathdiff = { workspace = true }
+pico = { path = "../pico" }
+pico_macros = { path = "../pico_macros" }
+prelude = { path = "../prelude" }
+sha2 = { workspace = true }
+strum = { workspace = true }
+swc_common = { version = "=27.0.0", default-features = false }
+swc_ecma_ast = { version = "=30.0.2", default-features = false }
+swc_ecma_codegen = { version = "=33.0.2", default-features = false }
+thiserror = { workspace = true }
+tracing = { workspace = true }
 
-/// `alias` supplies the local name and records any required import.
-pub(crate) fn typescript_type(
-    type_: &IsoType,
-    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, IdentifierError> {
-    match type_.kind() {
-        TypeKind::Parameter(name) => {
-            Identifier::try_from(name.lookup()).map(TypeScriptType::reference)
-        }
-        TypeKind::Entity(entity) => {
-            let name = match built_in(entity.name()).map_or(TypeScriptForm::Alias, typescript_form) {
-                TypeScriptForm::Primitive(primitive) => {
-                    return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
-                }
-                TypeScriptForm::ReadonlyArray => Identifier::try_from("ReadonlyArray")?,
-                TypeScriptForm::Alias => alias(entity.name())?,
-            };
-            let arguments = entity
-                .arguments()
-                .iter()
-                .map(|argument| typescript_type(argument, alias))
-                .collect::<Result<_, _>>()?;
-            TypeScriptType::generic(name, arguments).wrap_ok()
-        }
-    }
-}
-
-pub(crate) fn primitive_keyword(primitive: Primitive) -> TypeScriptKeyword {
-    match primitive {
-        Primitive::String => TypeScriptKeyword::String,
-        Primitive::Number => TypeScriptKeyword::Number,
-        Primitive::Boolean => TypeScriptKeyword::Boolean,
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IsoTypeAlias {
-    pub name: EntityName,
-    pub type_parameters: Vec<TypeParameterName>,
-    pub body: IsoTypeAliasBody,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum IsoTypeAliasBody {
-    Opaque,
-    Branded(TypeScriptType),
-    Unbranded(TypeScriptType),
-}
-
-#[cfg_attr(not(test), expect(dead_code, reason = "PR 15 generates types.ts"))]
-pub(crate) fn iso_type_alias(
-    name: EntityName,
-    entity: &NamedEntity,
-) -> Result<IsoTypeAlias, IdentifierError> {
-    let body = match entity.shape.reference() {
-        Shape::Opaque => IsoTypeAliasBody::Opaque,
-        Shape::Struct(payload) => IsoTypeAliasBody::Branded(struct_type(name, payload)?),
-        Shape::Enum(variants) => {
-            let type_ = enum_type(name, variants)?;
-            if entity.type_parameters.is_empty() {
-                IsoTypeAliasBody::Unbranded(type_)
-            } else {
-                IsoTypeAliasBody::Branded(type_)
-            }
-        }
-    };
-    IsoTypeAlias {
-        name,
-        type_parameters: entity.type_parameters.clone(),
-        body,
-    }
-    .wrap_ok()
-}
-
-fn local_type(type_: &IsoType) -> Result<TypeScriptType, IdentifierError> {
-    typescript_type(type_, &mut |name| Identifier::try_from(name.lookup()))
-}
-
-fn struct_type(name: EntityName, payload: &Payload) -> Result<TypeScriptType, IdentifierError> {
-    match payload {
-        Payload::Wrapper(type_) => {
-            let value = local_type(type_)?;
-            match wrapper_form(type_) {
-                WrapperForm::BrandedPrimitive => value.wrap_ok(),
-                WrapperForm::KindAndValue => {
-                    kind_and_value(name.to_string(), value).map_err(IdentifierError::from)
-                }
-            }
-        }
-        Payload::Record(keys) => {
-            let mut members = members_with_kind(name.to_string());
-            keys.iter().try_for_each(|(key, type_)| {
-                members.insert(
-                    MemberKey::Named(PropertyName::try_from(key.lookup())?),
-                    local_type(type_)?,
-                );
-                ().wrap_ok::<IdentifierError>()
-            })?;
-            TypeScriptType::Object(members).wrap_ok()
-        }
-    }
-}
-
-fn enum_type(
-    name: EntityName,
-    variants: &BTreeMap<VariantName, Option<IsoType>>,
-) -> Result<TypeScriptType, IdentifierError> {
-    let mut types = variants.iter().map(|(variant, payload)| {
-        let tag = format!("{name}.{variant}");
-        match payload {
-            None => TypeScriptType::Object(members_with_kind(tag)).wrap_ok(),
-            Some(type_) => kind_and_value(tag, local_type(type_)?).map_err(IdentifierError::from),
-        }
-    });
-    let Some(first) = types.next() else {
-        return kind_and_value(
-            name.to_string(),
-            TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        )
-        .map_err(IdentifierError::from);
-    };
-    if variants.len() == 1 {
-        return first;
-    }
-    std::iter::once(first)
-        .chain(types)
-        .collect::<Result<_, _>>()
-        .map(TypeScriptType::Union)
-}
-
-pub(crate) fn members_with_kind(tag: String) -> BTreeMap<MemberKey, TypeScriptType> {
-    BTreeMap::from([(MemberKey::Kind, TypeScriptType::StringLiteral(tag))])
-}
-
-pub(crate) fn kind_and_value(
-    tag: String,
-    value: TypeScriptType,
-) -> Result<TypeScriptType, NotIdentifierNameError> {
-    let mut members = members_with_kind(tag);
-    members.insert(MemberKey::Named(PropertyName::try_from("value")?), value);
-    TypeScriptType::Object(members).wrap_ok()
-}
-
-#[cfg_attr(not(test), expect(dead_code, reason = "PR 15 generates types.ts"))]
-pub(crate) fn iso_type_alias_item(
-    alias: IsoTypeAlias,
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptItem, IdentifierError> {
-    let type_params = alias
-        .type_parameters
-        .iter()
-        .map(|name| Identifier::try_from(name.lookup()).map(TypeParam))
-        .collect::<Result<Vec<_>, _>>()?;
-    let aliased = match alias.body {
-        IsoTypeAliasBody::Opaque => {
-            let args = type_params
-                .iter()
-                .map(|param| TypeScriptType::reference(param.0))
-                .collect();
-            let exported = imports.entity_type(alias.name, args)?;
-            if type_params.is_empty() {
-                exported
-            } else {
-                TypeScriptType::generic(Identifier::try_from("ReturnType")?, exported.wrap_vec())
-            }
-        }
-        IsoTypeAliasBody::Branded(type_) => TypeScriptType::Intersection(vec![
-            type_,
-            brand(alias.name, type_params.as_slice(), imports)?,
-        ]),
-        IsoTypeAliasBody::Unbranded(type_) => type_,
-    };
-    TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        name: Identifier::try_from(alias.name.lookup())?,
-        type_params,
-        aliased,
-    })
-    .wrap_ok()
-}
-
-fn brand(
-    name: EntityName,
-    params: &[TypeParam],
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    let mut members = TypeScriptType::StringLiteral(name.to_string()).wrap_vec();
-    params.iter().try_for_each(|param| {
-        let parameter = TypedName {
-            name: Identifier::try_from("value")?,
-            type_: TypeScriptType::reference(param.0),
-        };
-        members.push(TypeScriptType::Function(
-            FunctionType {
-                params: parameter.wrap_vec(),
-                return_type: TypeScriptType::reference(param.0),
-            }
-            .boxed(),
-        ));
-        ().wrap_ok::<IdentifierError>()
-    })?;
-    TypeScriptType::Object(BTreeMap::from([(
-        imports.nominal(),
-        TypeScriptType::UnlabelledTuple(members),
-    )]))
-    .wrap_ok()
-}
-
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "PR 19 converts field parameters")
-)]
-pub(crate) fn typescript_parameters(
-    parameters: &[Parameter],
-    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, IdentifierError> {
-    parameters
-        .iter()
-        .map(|parameter| {
-            TupleMember {
-                label: Identifier::try_from(parameter.name.lookup())?,
-                type_: typescript_type(parameter.type_.reference(), alias)?,
-            }
-            .wrap_ok()
-        })
-        .collect::<Result<_, _>>()
-        .map(TypeScriptType::Tuple)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WrapperForm {
-    BrandedPrimitive,
-    KindAndValue,
-}
-
-/// A generic wrapper keeps its representation after substitution.
-pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
-    match payload.kind() {
-        TypeKind::Parameter(_) => WrapperForm::KindAndValue,
-        TypeKind::Entity(entity) => match built_in(entity.name()).map_or(TypeScriptForm::Alias, typescript_form) {
-            TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::ReadonlyArray | TypeScriptForm::Alias => WrapperForm::KindAndValue,
-        },
-    }
-}
+[dev-dependencies]
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 ```
 
-### crates/typescript_artifacts/src/imports.rs
+After
 
-The complete production portion before and after follows. Existing unit-test source is excluded.
+```text
+// from crates/typescript_artifacts/Cargo.toml at c76851623:7–29
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+derive_more = { workspace = true }
+dprint-plugin-typescript = { version = "=0.101.0", default-features = false }
+intern = { path = "../../relay-crates/intern" }
+iso_types = { path = "../iso_types" }
+isograph_compiler = { path = "../isograph_compiler" }
+isograph_parser = { path = "../isograph_parser" }
+pathdiff = { workspace = true }
+pico = { path = "../pico" }
+pico_macros = { path = "../pico_macros" }
+prelude = { path = "../prelude" }
+sha2 = { workspace = true }
+strum = { workspace = true }
+swc_common = { version = "=27.0.0", default-features = false }
+swc_ecma_ast = { version = "=30.0.2", default-features = false }
+swc_ecma_codegen = { version = "=33.0.2", default-features = false }
+thiserror = { workspace = true }
+tracing = { workspace = true }
 
-```rust
-// from crates/typescript_artifacts/src/imports.rs (before)
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::iso_type::primitive_keyword;
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
-use intern::Lookup;
-use iso_types::{TypeScriptForm, typescript_form};
-use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-};
-use prelude::{ErrClone, Postfix};
-
-use crate::TypeScriptLiteralContext;
-use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::module::{Expression, Import, ImportClause, ImportKind, MemberKey, TypeScriptType};
-use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
-    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, output_type_name,
-    param_type_name, parameters_type_name, record_plan_alias, record_plan_module_path,
-    resolver_alias,
-};
-use crate::project::{entity_export, field_export, source_from_artifact_folder};
-
-#[derive(Default)]
-pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ImportedName {
-    /// `import type { <name> } from '@isograph/runtime'`
-    RuntimeType(RuntimeTypeName),
-    /// `import { executeEntrypoint } from '@isograph/runtime'`
-    ExecuteEntrypoint,
-    /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
-    ItemCleanupPair,
-    Resolver(SelectableKey),
-    ResolverType(SelectableKey),
-    EntityType(EntityName),
-    OutputType(SelectableKey),
-    ConstructedField(SelectableKey),
-    ParamType(SelectableKey),
-    ParametersType(SelectableKey),
-    ExecutionPlan(SelectableKey),
-    Entrypoint(SelectableKey),
-    /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
-    RecordPlan(RecordPlanFile),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
-pub(crate) enum RuntimeTypeName {
-    ArgumentMismatch,
-    CheckedArguments,
-    CheckedConstructedField,
-    ConstructedOnRecord,
-    DisposableIdentityWithInput,
-    DisposableIdentityWithInputTo,
-    Entity,
-    ExecutionPlan,
-    IdentityWithInput,
-    IdentityWithInputTo,
-    MatchesWhitespaceAndString,
-    NestedPlan,
-    #[strum(serialize = "nominal")]
-    Nominal,
-    SelectionName,
-}
-
-impl ModuleImports {
-    /// The identifier of the function of `field`.
-    pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::Resolver(field));
-        resolver_alias(field).map(Expression::Identifier)
-    }
-
-    /// The identifier of the default export of `file`.
-    pub(crate) fn record_plan(
-        &mut self,
-        file: RecordPlanFile,
-    ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::RecordPlan(file));
-        record_plan_alias(file).map(Expression::Identifier)
-    }
-
-    pub(crate) fn nominal(&mut self) -> MemberKey {
-        self.0
-            .insert(ImportedName::RuntimeType(RuntimeTypeName::Nominal));
-        MemberKey::Nominal
-    }
-
-    /// The reference to the type `name` that `@isograph/runtime` exports.
-    pub(crate) fn runtime_type(
-        &mut self,
-        name: RuntimeTypeName,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        Identifier::try_from(name.to::<&str>()).map(TypeScriptType::reference)
-    }
-
-    /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
-    pub(crate) fn generic_runtime_type(
-        &mut self,
-        name: RuntimeTypeName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        TypeScriptType::generic(Identifier::try_from(name.to::<&str>())?, args).wrap_ok()
-    }
-
-    /// The identifier of the default export of the `execution_plan.ts` of
-    /// `entrypoint`.
-    pub(crate) fn execution_plan(
-        &mut self,
-        entrypoint: SelectableKey,
-    ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecutionPlan(entrypoint));
-        Identifier::try_from(EXECUTION_PLAN).map(Expression::Identifier)
-    }
-
-    /// The identifier of `executeEntrypoint` from `@isograph/runtime`.
-    pub(crate) fn execute_entrypoint(&mut self) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecuteEntrypoint);
-        Identifier::try_from(EXECUTE_ENTRYPOINT).map(Expression::Identifier)
-    }
-
-    /// `ItemCleanupPair<item>`
-    pub(crate) fn item_cleanup_pair(
-        &mut self,
-        item: TypeScriptType,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ItemCleanupPair);
-        TypeScriptType::generic(Identifier::try_from(ITEM_CLEANUP_PAIR)?, item.wrap_vec()).wrap_ok()
-    }
-
-    /// The type that the `param_type.ts` of `field` exports.
-    pub(crate) fn param_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParamType(field));
-        param_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// The type that the `parameters_type.ts` of `field` exports.
-    pub(crate) fn parameters_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParametersType(field));
-        parameters_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// `typeof <name>`, where `<name>` is the default export of the
-    /// `entrypoint.ts` of `entrypoint`, imported as a type.
-    pub(crate) fn entrypoint_type(
-        &mut self,
-        entrypoint: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::Entrypoint(entrypoint));
-        TypeScriptType::typeof_query(entrypoint_import_name(entrypoint)?, Vec::new(), Vec::new())
-            .wrap_ok()
-    }
-
-    /// A primitive keyword or the type of the exported const.
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        // Temporary until PR 38 converts the last reader of a bare name.
-        if let TypeScriptForm::Primitive(primitive) = typescript_form(entity) {
-            return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
-        }
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
-    }
-
-    /// The type that the `output_type.ts` of `field` exports.
-    pub(crate) fn output_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::OutputType(field));
-        output_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// `typeof <E>__<f>__constructed_field.<function><args>`
-    pub(crate) fn constructed_field_function(
-        &mut self,
-        field: SelectableKey,
-        function: &str,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ConstructedField(field));
-        TypeScriptType::typeof_query(
-            constructed_field_name(field)?,
-            PropertyName::try_from(function)?.wrap_vec(),
-            args,
-        )
-        .wrap_ok()
-    }
-
-    /// `typeof resolver`, where `resolver` is the function of `field`, imported
-    /// as a type.
-    pub(crate) fn resolver_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ResolverType(field));
-        TypeScriptType::typeof_query(Identifier::try_from(RESOLVER)?, Vec::new(), Vec::new())
-            .wrap_ok()
-    }
-
-    /// Statements from packages come first and statements from relative modules
-    /// after, and each group is in byte order of the specifier. For one
-    /// specifier, `import type` comes before `import`, a default import comes
-    /// before the named imports, and the named imports are in byte order of
-    /// their local names.
-    pub(crate) fn statements<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        importer: &ArtifactPath,
-    ) -> DiagnosticResult<Vec<Import>>
-    where
-        TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-    {
-        self.0
-            .into_iter()
-            .map(|name| imported_binding(db, client, importer, name))
-            .try_fold(
-                BTreeMap::<(ImportedModule, ImportKind), Bindings>::new(),
-                |mut statements, imported| {
-                    let imported = imported?;
-                    let bindings = statements
-                        .entry((imported.from, imported.kind))
-                        .or_default();
-                    match imported.binding {
-                        Binding::Default(local) => {
-                            bindings.defaults.insert(local);
-                        }
-                        Binding::Named(specifier) => {
-                            bindings.named.insert(specifier.local, specifier.imported);
-                        }
-                    }
-                    statements.wrap_ok::<Diagnostic>()
-                },
-            )?
-            .into_iter()
-            .flat_map(|((from, kind), bindings)| {
-                let from = match from {
-                    ImportedModule::Package(package) => package.to_owned(),
-                    ImportedModule::Relative(specifier) => specifier,
-                };
-                let named = if bindings.named.is_empty() {
-                    None
-                } else {
-                    ImportClause::Named(bindings.named).wrap_some()
-                };
-                bindings
-                    .defaults
-                    .into_iter()
-                    .map(ImportClause::Default)
-                    .chain(named)
-                    .map(move |clause| Import {
-                        kind,
-                        clause,
-                        from: from.clone(),
-                    })
-            })
-            .collect::<Vec<_>>()
-            .wrap_ok()
-    }
-}
-
-/// The derived `Ord` orders import statements. Packages come before relative
-/// modules, and the specifiers of one variant are in byte order.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ImportedModule {
-    Package(&'static str),
-    Relative(String),
-}
-
-struct ImportedBinding {
-    from: ImportedModule,
-    kind: ImportKind,
-    binding: Binding,
-}
-
-enum Binding {
-    /// `import <local> from`
-    Default(Identifier),
-    /// `import { <specifier> } from`
-    Named(ImportSpecifier),
-}
-
-/// `<imported> as <local>`. `imported` is an export name of the module.
-struct ImportSpecifier {
-    imported: String,
-    local: Identifier,
-}
-
-impl ImportSpecifier {
-    fn plain(local: Identifier) -> Self {
-        ImportSpecifier {
-            imported: local.as_str().to_owned(),
-            local,
-        }
-    }
-
-    fn renamed(imported: &str, local: Identifier) -> Self {
-        ImportSpecifier {
-            imported: imported.to_owned(),
-            local,
-        }
-    }
-}
-
-/// A key of `named` is the local name of a specifier, and its value is the
-/// imported name.
-#[derive(Default)]
-struct Bindings {
-    defaults: BTreeSet<Identifier>,
-    named: BTreeMap<Identifier, String>,
-}
-
-fn imported_binding<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    importer: &ArtifactPath,
-    name: ImportedName,
-) -> DiagnosticResult<ImportedBinding>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    let artifact = |key: SelectableKey, artifact: FieldArtifact| {
-        relative_module(importer, artifact_module(key, artifact).as_str())
-    };
-    let entrypoint_artifact = |key: SelectableKey, artifact: EntrypointArtifact| {
-        relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
-    };
-    let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
-        from,
-        kind: ImportKind::Type,
-        binding: Binding::Named(specifier),
-    };
-    match name {
-        ImportedName::RuntimeType(name) => named_type(
-            ImportedModule::Package(RUNTIME),
-            ImportSpecifier::plain(Identifier::try_from(name.to::<&str>())?),
-        ),
-        ImportedName::ExecuteEntrypoint => ImportedBinding {
-            from: ImportedModule::Package(RUNTIME),
-            kind: ImportKind::Value,
-            binding: Binding::Named(ImportSpecifier::plain(Identifier::try_from(
-                EXECUTE_ENTRYPOINT,
-            )?)),
-        },
-        ImportedName::ItemCleanupPair => named_type(
-            ImportedModule::Package(DISPOSABLE_TYPES),
-            ImportSpecifier::plain(Identifier::try_from(ITEM_CLEANUP_PAIR)?),
-        ),
-        ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
-            ImportedBinding {
-                from: source_module(db, importer, export.path)?,
-                kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(
-                    export.name.lookup(),
-                    resolver_alias(key)?,
-                )),
-            }
-        }
-        ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), Identifier::try_from(RESOLVER)?),
-            )
-        }
-        ImportedName::EntityType(entity) => {
-            let export = entity_export(db, client, entity).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), entity_alias(entity)?),
-            )
-        }
-        ImportedName::OutputType(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(output_type_name(key)?),
-        ),
-        ImportedName::ConstructedField(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(constructed_field_name(key)?),
-        ),
-        ImportedName::ParamType(key) => named_type(
-            artifact(key, FieldArtifact::ParamType),
-            ImportSpecifier::plain(param_type_name(key)?),
-        ),
-        ImportedName::ParametersType(key) => named_type(
-            artifact(key, FieldArtifact::ParametersType),
-            ImportSpecifier::plain(parameters_type_name(key)?),
-        ),
-        ImportedName::ExecutionPlan(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::ExecutionPlan),
-            kind: ImportKind::Value,
-            binding: Binding::Default(Identifier::try_from(EXECUTION_PLAN)?),
-        },
-        ImportedName::Entrypoint(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::Entrypoint),
-            kind: ImportKind::Type,
-            binding: Binding::Default(entrypoint_import_name(key)?),
-        },
-        ImportedName::RecordPlan(file) => ImportedBinding {
-            from: relative_module(importer, record_plan_module_path(file).as_str()),
-            kind: ImportKind::Value,
-            binding: Binding::Default(record_plan_alias(file)?),
-        },
-    }
-    .wrap_ok()
-}
-
-/// `target` is a path from the artifact folder, without an extension. A module
-/// in the folder of `importer` gets the specifier `./<file>`. Any other module
-/// gets one `..` for each folder between the artifact folder and `importer`,
-/// followed by `target`.
-fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
-    let importer_folder = importer.as_str().rsplit_once('/').map(|(folder, _)| folder);
-    let from_importer = match target.rsplit_once('/') {
-        Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
-        Some(_) | None => importer_folder
-            .into_iter()
-            .flat_map(|folder| folder.split('/'))
-            .map(|_| "..")
-            .chain(std::iter::once(target))
-            .collect::<Vec<_>>()
-            .join("/"),
-    };
-    ImportedModule::Relative(if from_importer.starts_with("../") {
-        from_importer
-    } else {
-        format!("./{from_importer}")
-    })
-}
-
-fn source_module<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    importer: &ArtifactPath,
-    path: RelativePathToSourceFile,
-) -> DiagnosticResult<ImportedModule> {
-    relative_module(
-        importer,
-        source_from_artifact_folder(db, path).clone_err()?.as_str(),
-    )
-    .wrap_ok()
-}
+[dev-dependencies]
+indexmap = { workspace = true }
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 ```
 
-```rust
-// from crates/typescript_artifacts/src/imports.rs (after)
-use std::collections::{BTreeMap, BTreeSet};
+The TypeScript crate registers the two private conversion modules.
 
-use crate::iso_type::primitive_keyword;
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
-use intern::Lookup;
-use iso_types::built_in;
-use crate::built_in::{TypeScriptForm, typescript_form};
-use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-};
-use prelude::{ErrClone, Postfix};
-
-use crate::TypeScriptLiteralContext;
-use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::module::{Expression, Import, ImportClause, ImportKind, MemberKey, TypeScriptType};
-use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
-    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, output_type_name,
-    param_type_name, parameters_type_name, record_plan_alias, record_plan_module_path,
-    resolver_alias,
-};
-use crate::project::{entity_export, field_export, source_from_artifact_folder};
-
-#[derive(Default)]
-pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ImportedName {
-    /// `import type { <name> } from '@isograph/runtime'`
-    RuntimeType(RuntimeTypeName),
-    /// `import { executeEntrypoint } from '@isograph/runtime'`
-    ExecuteEntrypoint,
-    /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
-    ItemCleanupPair,
-    Resolver(SelectableKey),
-    ResolverType(SelectableKey),
-    EntityType(EntityName),
-    OutputType(SelectableKey),
-    ConstructedField(SelectableKey),
-    ParamType(SelectableKey),
-    ParametersType(SelectableKey),
-    ExecutionPlan(SelectableKey),
-    Entrypoint(SelectableKey),
-    /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
-    RecordPlan(RecordPlanFile),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
-pub(crate) enum RuntimeTypeName {
-    ArgumentMismatch,
-    CheckedArguments,
-    CheckedConstructedField,
-    ConstructedOnRecord,
-    DisposableIdentityWithInput,
-    DisposableIdentityWithInputTo,
-    Entity,
-    ExecutionPlan,
-    IdentityWithInput,
-    IdentityWithInputTo,
-    MatchesWhitespaceAndString,
-    NestedPlan,
-    #[strum(serialize = "nominal")]
-    Nominal,
-    SelectionName,
-}
-
-impl ModuleImports {
-    /// The identifier of the function of `field`.
-    pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::Resolver(field));
-        resolver_alias(field).map(Expression::Identifier)
-    }
-
-    /// The identifier of the default export of `file`.
-    pub(crate) fn record_plan(
-        &mut self,
-        file: RecordPlanFile,
-    ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::RecordPlan(file));
-        record_plan_alias(file).map(Expression::Identifier)
-    }
-
-    pub(crate) fn nominal(&mut self) -> MemberKey {
-        self.0
-            .insert(ImportedName::RuntimeType(RuntimeTypeName::Nominal));
-        MemberKey::Nominal
-    }
-
-    /// The reference to the type `name` that `@isograph/runtime` exports.
-    pub(crate) fn runtime_type(
-        &mut self,
-        name: RuntimeTypeName,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        Identifier::try_from(name.to::<&str>()).map(TypeScriptType::reference)
-    }
-
-    /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
-    pub(crate) fn generic_runtime_type(
-        &mut self,
-        name: RuntimeTypeName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        TypeScriptType::generic(Identifier::try_from(name.to::<&str>())?, args).wrap_ok()
-    }
-
-    /// The identifier of the default export of the `execution_plan.ts` of
-    /// `entrypoint`.
-    pub(crate) fn execution_plan(
-        &mut self,
-        entrypoint: SelectableKey,
-    ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecutionPlan(entrypoint));
-        Identifier::try_from(EXECUTION_PLAN).map(Expression::Identifier)
-    }
-
-    /// The identifier of `executeEntrypoint` from `@isograph/runtime`.
-    pub(crate) fn execute_entrypoint(&mut self) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecuteEntrypoint);
-        Identifier::try_from(EXECUTE_ENTRYPOINT).map(Expression::Identifier)
-    }
-
-    /// `ItemCleanupPair<item>`
-    pub(crate) fn item_cleanup_pair(
-        &mut self,
-        item: TypeScriptType,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ItemCleanupPair);
-        TypeScriptType::generic(Identifier::try_from(ITEM_CLEANUP_PAIR)?, item.wrap_vec()).wrap_ok()
-    }
-
-    /// The type that the `param_type.ts` of `field` exports.
-    pub(crate) fn param_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParamType(field));
-        param_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// The type that the `parameters_type.ts` of `field` exports.
-    pub(crate) fn parameters_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParametersType(field));
-        parameters_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// `typeof <name>`, where `<name>` is the default export of the
-    /// `entrypoint.ts` of `entrypoint`, imported as a type.
-    pub(crate) fn entrypoint_type(
-        &mut self,
-        entrypoint: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::Entrypoint(entrypoint));
-        TypeScriptType::typeof_query(entrypoint_import_name(entrypoint)?, Vec::new(), Vec::new())
-            .wrap_ok()
-    }
-
-    /// A primitive keyword or the type of the exported const.
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        // Temporary until PR 38 converts the last reader of a bare name.
-        if let TypeScriptForm::Primitive(primitive) = built_in(entity).map_or(TypeScriptForm::Alias, typescript_form) {
-            return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
-        }
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
-    }
-
-    /// The type that the `output_type.ts` of `field` exports.
-    pub(crate) fn output_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::OutputType(field));
-        output_type_name(field).map(TypeScriptType::reference)
-    }
-
-    /// `typeof <E>__<f>__constructed_field.<function><args>`
-    pub(crate) fn constructed_field_function(
-        &mut self,
-        field: SelectableKey,
-        function: &str,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ConstructedField(field));
-        TypeScriptType::typeof_query(
-            constructed_field_name(field)?,
-            PropertyName::try_from(function)?.wrap_vec(),
-            args,
-        )
-        .wrap_ok()
-    }
-
-    /// `typeof resolver`, where `resolver` is the function of `field`, imported
-    /// as a type.
-    pub(crate) fn resolver_type(
-        &mut self,
-        field: SelectableKey,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ResolverType(field));
-        TypeScriptType::typeof_query(Identifier::try_from(RESOLVER)?, Vec::new(), Vec::new())
-            .wrap_ok()
-    }
-
-    /// Statements from packages come first and statements from relative modules
-    /// after, and each group is in byte order of the specifier. For one
-    /// specifier, `import type` comes before `import`, a default import comes
-    /// before the named imports, and the named imports are in byte order of
-    /// their local names.
-    pub(crate) fn statements<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        importer: &ArtifactPath,
-    ) -> DiagnosticResult<Vec<Import>>
-    where
-        TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-    {
-        self.0
-            .into_iter()
-            .map(|name| imported_binding(db, client, importer, name))
-            .try_fold(
-                BTreeMap::<(ImportedModule, ImportKind), Bindings>::new(),
-                |mut statements, imported| {
-                    let imported = imported?;
-                    let bindings = statements
-                        .entry((imported.from, imported.kind))
-                        .or_default();
-                    match imported.binding {
-                        Binding::Default(local) => {
-                            bindings.defaults.insert(local);
-                        }
-                        Binding::Named(specifier) => {
-                            bindings.named.insert(specifier.local, specifier.imported);
-                        }
-                    }
-                    statements.wrap_ok::<Diagnostic>()
-                },
-            )?
-            .into_iter()
-            .flat_map(|((from, kind), bindings)| {
-                let from = match from {
-                    ImportedModule::Package(package) => package.to_owned(),
-                    ImportedModule::Relative(specifier) => specifier,
-                };
-                let named = if bindings.named.is_empty() {
-                    None
-                } else {
-                    ImportClause::Named(bindings.named).wrap_some()
-                };
-                bindings
-                    .defaults
-                    .into_iter()
-                    .map(ImportClause::Default)
-                    .chain(named)
-                    .map(move |clause| Import {
-                        kind,
-                        clause,
-                        from: from.clone(),
-                    })
-            })
-            .collect::<Vec<_>>()
-            .wrap_ok()
-    }
-}
-
-/// The derived `Ord` orders import statements. Packages come before relative
-/// modules, and the specifiers of one variant are in byte order.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ImportedModule {
-    Package(&'static str),
-    Relative(String),
-}
-
-struct ImportedBinding {
-    from: ImportedModule,
-    kind: ImportKind,
-    binding: Binding,
-}
-
-enum Binding {
-    /// `import <local> from`
-    Default(Identifier),
-    /// `import { <specifier> } from`
-    Named(ImportSpecifier),
-}
-
-/// `<imported> as <local>`. `imported` is an export name of the module.
-struct ImportSpecifier {
-    imported: String,
-    local: Identifier,
-}
-
-impl ImportSpecifier {
-    fn plain(local: Identifier) -> Self {
-        ImportSpecifier {
-            imported: local.as_str().to_owned(),
-            local,
-        }
-    }
-
-    fn renamed(imported: &str, local: Identifier) -> Self {
-        ImportSpecifier {
-            imported: imported.to_owned(),
-            local,
-        }
-    }
-}
-
-/// A key of `named` is the local name of a specifier, and its value is the
-/// imported name.
-#[derive(Default)]
-struct Bindings {
-    defaults: BTreeSet<Identifier>,
-    named: BTreeMap<Identifier, String>,
-}
-
-fn imported_binding<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    importer: &ArtifactPath,
-    name: ImportedName,
-) -> DiagnosticResult<ImportedBinding>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    let artifact = |key: SelectableKey, artifact: FieldArtifact| {
-        relative_module(importer, artifact_module(key, artifact).as_str())
-    };
-    let entrypoint_artifact = |key: SelectableKey, artifact: EntrypointArtifact| {
-        relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
-    };
-    let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {
-        from,
-        kind: ImportKind::Type,
-        binding: Binding::Named(specifier),
-    };
-    match name {
-        ImportedName::RuntimeType(name) => named_type(
-            ImportedModule::Package(RUNTIME),
-            ImportSpecifier::plain(Identifier::try_from(name.to::<&str>())?),
-        ),
-        ImportedName::ExecuteEntrypoint => ImportedBinding {
-            from: ImportedModule::Package(RUNTIME),
-            kind: ImportKind::Value,
-            binding: Binding::Named(ImportSpecifier::plain(Identifier::try_from(
-                EXECUTE_ENTRYPOINT,
-            )?)),
-        },
-        ImportedName::ItemCleanupPair => named_type(
-            ImportedModule::Package(DISPOSABLE_TYPES),
-            ImportSpecifier::plain(Identifier::try_from(ITEM_CLEANUP_PAIR)?),
-        ),
-        ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
-            ImportedBinding {
-                from: source_module(db, importer, export.path)?,
-                kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(
-                    export.name.lookup(),
-                    resolver_alias(key)?,
-                )),
-            }
-        }
-        ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), Identifier::try_from(RESOLVER)?),
-            )
-        }
-        ImportedName::EntityType(entity) => {
-            let export = entity_export(db, client, entity).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), entity_alias(entity)?),
-            )
-        }
-        ImportedName::OutputType(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(output_type_name(key)?),
-        ),
-        ImportedName::ConstructedField(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(constructed_field_name(key)?),
-        ),
-        ImportedName::ParamType(key) => named_type(
-            artifact(key, FieldArtifact::ParamType),
-            ImportSpecifier::plain(param_type_name(key)?),
-        ),
-        ImportedName::ParametersType(key) => named_type(
-            artifact(key, FieldArtifact::ParametersType),
-            ImportSpecifier::plain(parameters_type_name(key)?),
-        ),
-        ImportedName::ExecutionPlan(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::ExecutionPlan),
-            kind: ImportKind::Value,
-            binding: Binding::Default(Identifier::try_from(EXECUTION_PLAN)?),
-        },
-        ImportedName::Entrypoint(key) => ImportedBinding {
-            from: entrypoint_artifact(key, EntrypointArtifact::Entrypoint),
-            kind: ImportKind::Type,
-            binding: Binding::Default(entrypoint_import_name(key)?),
-        },
-        ImportedName::RecordPlan(file) => ImportedBinding {
-            from: relative_module(importer, record_plan_module_path(file).as_str()),
-            kind: ImportKind::Value,
-            binding: Binding::Default(record_plan_alias(file)?),
-        },
-    }
-    .wrap_ok()
-}
-
-/// `target` is a path from the artifact folder, without an extension. A module
-/// in the folder of `importer` gets the specifier `./<file>`. Any other module
-/// gets one `..` for each folder between the artifact folder and `importer`,
-/// followed by `target`.
-fn relative_module(importer: &ArtifactPath, target: &str) -> ImportedModule {
-    let importer_folder = importer.as_str().rsplit_once('/').map(|(folder, _)| folder);
-    let from_importer = match target.rsplit_once('/') {
-        Some((folder, file)) if importer_folder == folder.wrap_some() => file.to_owned(),
-        Some(_) | None => importer_folder
-            .into_iter()
-            .flat_map(|folder| folder.split('/'))
-            .map(|_| "..")
-            .chain(std::iter::once(target))
-            .collect::<Vec<_>>()
-            .join("/"),
-    };
-    ImportedModule::Relative(if from_importer.starts_with("../") {
-        from_importer
-    } else {
-        format!("./{from_importer}")
-    })
-}
-
-fn source_module<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    importer: &ArtifactPath,
-    path: RelativePathToSourceFile,
-) -> DiagnosticResult<ImportedModule> {
-    relative_module(
-        importer,
-        source_from_artifact_folder(db, path).clone_err()?.as_str(),
-    )
-    .wrap_ok()
-}
-```
-
-### crates/typescript_artifacts/src/lib.rs
-
-The complete production portion before and after follows. Existing unit-test source is excluded.
+Before
 
 ```rust
-// from crates/typescript_artifacts/src/lib.rs (before)
+// from crates/typescript_artifacts/src/lib.rs at e07e16c18:1–7
 mod entrypoint;
 mod execution_plan;
 mod format;
 mod identifier;
 mod imports;
 mod iso;
-mod iso_type;
 mod module;
-mod names;
-mod output_type;
-mod param_type;
-mod parameters_type;
-mod project;
-mod swc;
-
-use common_lang_types::{ConstExportName, DiagnosticResult};
-use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    entrypoint_keys, record_plan_keys,
-};
-use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
-
-use crate::module::TypeScriptModule;
-
-pub use identifier::{Identifier, IdentifierError, ReservedWordError};
-
-const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct TypeScriptLiteralContext {
-    pub const_export_name: Option<ConstExportName>,
-    pub call: IsoCall,
-    pub associated_js_function: AssociatedJsFunction,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum IsoCall {
-    FunctionCall,
-    TaggedTemplate,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum AssociatedJsFunction {
-    Present,
-    Absent,
-}
-
-/// The artifacts are in this order: `iso.ts`, the files of each field, two
-/// files for each entrypoint, each record plan, and `tsconfig.json`. A field
-/// has two files, and a third when it declares an argument.
-pub fn generate_artifacts<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    let fields = declared_field_keys(db, client).iter().flat_map(|key| {
-        [
-            param_type::param_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .wrap_some(),
-            parameters_type::parameters_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .map(Option::as_ref)
-                .transpose(),
-            output_type::output_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .wrap_some(),
-        ]
-        .into_iter()
-        .flatten()
-    });
-    let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
-        [
-            execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable),
-            entrypoint::entrypoint_artifact(db, client, key.entity, key.selectable),
-        ]
-    });
-    let record_plans = record_plan_keys(db, client)
-        .clone_err()?
-        .iter()
-        .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
-    std::iter::once(iso::iso_artifact(db, client).clone_err())
-        .chain(fields)
-        .chain(
-            entrypoints
-                .chain(record_plans)
-                .map(|artifact| artifact.clone_err()),
-        )
-        .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
-        .collect()
-}
-
-/// This function is a memo so that its result can be borrowed from the database
-/// like every other artifact.
-#[memo]
-fn tsconfig_artifact<TProfile: CompilationProfile>(
-    _db: &IsographDb<TProfile>,
-) -> DiagnosticResult<(ArtifactPath, String)> {
-    (
-        ArtifactPath::try_from("tsconfig.json".to_owned())?,
-        TSCONFIG_JSON.to_owned(),
-    )
-        .wrap_ok()
-}
-
-fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
-    let text = format::formatted(
-        format::configuration().reference(),
-        module.path.reference(),
-        swc::print(module.reference())?,
-    )?;
-    (module.path, text).wrap_ok()
-}
 ```
 
+After
+
 ```rust
-// from crates/typescript_artifacts/src/lib.rs (after)
-mod entrypoint;
+// from crates/typescript_artifacts/src/lib.rs at c76851623:1–9
 mod built_in;
+mod entrypoint;
 mod execution_plan;
 mod format;
 mod identifier;
@@ -1609,134 +114,27 @@ mod imports;
 mod iso;
 mod iso_type;
 mod module;
-mod names;
-mod output_type;
-mod param_type;
-mod parameters_type;
-mod project;
-mod swc;
-
-use common_lang_types::{ConstExportName, DiagnosticResult};
-use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    entrypoint_keys, record_plan_keys,
-};
-use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
-
-use crate::module::TypeScriptModule;
-
-pub use identifier::{Identifier, IdentifierError, ReservedWordError};
-
-const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct TypeScriptLiteralContext {
-    pub const_export_name: Option<ConstExportName>,
-    pub call: IsoCall,
-    pub associated_js_function: AssociatedJsFunction,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum IsoCall {
-    FunctionCall,
-    TaggedTemplate,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum AssociatedJsFunction {
-    Present,
-    Absent,
-}
-
-/// The artifacts are in this order: `iso.ts`, the files of each field, two
-/// files for each entrypoint, each record plan, and `tsconfig.json`. A field
-/// has two files, and a third when it declares an argument.
-pub fn generate_artifacts<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
-where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
-{
-    let fields = declared_field_keys(db, client).iter().flat_map(|key| {
-        [
-            param_type::param_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .wrap_some(),
-            parameters_type::parameters_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .map(Option::as_ref)
-                .transpose(),
-            output_type::output_type_artifact(db, client, key.entity, key.selectable)
-                .clone_err()
-                .wrap_some(),
-        ]
-        .into_iter()
-        .flatten()
-    });
-    let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
-        [
-            execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable),
-            entrypoint::entrypoint_artifact(db, client, key.entity, key.selectable),
-        ]
-    });
-    let record_plans = record_plan_keys(db, client)
-        .clone_err()?
-        .iter()
-        .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
-    std::iter::once(iso::iso_artifact(db, client).clone_err())
-        .chain(fields)
-        .chain(
-            entrypoints
-                .chain(record_plans)
-                .map(|artifact| artifact.clone_err()),
-        )
-        .chain(std::iter::once(tsconfig_artifact(db).clone_err()))
-        .collect()
-}
-
-/// This function is a memo so that its result can be borrowed from the database
-/// like every other artifact.
-#[memo]
-fn tsconfig_artifact<TProfile: CompilationProfile>(
-    _db: &IsographDb<TProfile>,
-) -> DiagnosticResult<(ArtifactPath, String)> {
-    (
-        ArtifactPath::try_from("tsconfig.json".to_owned())?,
-        TSCONFIG_JSON.to_owned(),
-    )
-        .wrap_ok()
-}
-
-fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
-    let text = format::formatted(
-        format::configuration().reference(),
-        module.path.reference(),
-        swc::print(module.reference())?,
-    )?;
-    (module.path, text).wrap_ok()
-}
 ```
 
-### crates/typescript_artifacts/src/built_in.rs
+## Built-in forms
 
-This file does not exist before the change. Its complete content follows.
+`typescript_form` accepts a canonical `BuiltIn` from the [core definitions](iso-types.md#types). A missing backend mapping for one of those entries violates the compiler invariant that every built-in has a host representation. `form` selects `Alias` for an entity name absent from the built-in definitions. `Primitive::keyword` supplies the same keyword for a type reference and a field that still uses a bare name.
+
+Before PR 7, the backend reads entity exports by name and has no built-in conversion module.
+
+After
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs
+// from crates/typescript_artifacts/src/built_in.rs at c76851623:1–39
 use intern::Lookup;
 use iso_types::BuiltIn;
 
-/// The TypeScript type of a value of a built-in entity.
+use crate::module::TypeScriptKeyword;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptForm {
-    /// `string`, `number` or `boolean`. A wrapper of it is the primitive
-    /// with the brand.
     Primitive(Primitive),
-    /// `ReadonlyArray<T>`, applied to the converted type argument.
     ReadonlyArray,
-    /// The alias that `types.ts` declares for the entity.
     Alias,
 }
 
@@ -1747,20 +145,1136 @@ pub(crate) enum Primitive {
     Boolean,
 }
 
-pub(crate) fn typescript_form(built_in: &BuiltIn) -> TypeScriptForm {
-    match built_in.name.lookup() {
+impl Primitive {
+    pub(crate) fn keyword(self) -> TypeScriptKeyword {
+        match self {
+            Self::String => TypeScriptKeyword::String,
+            Self::Number => TypeScriptKeyword::Number,
+            Self::Boolean => TypeScriptKeyword::Boolean,
+        }
+    }
+}
+
+pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm {
+    match entry.name.lookup() {
         "String" => TypeScriptForm::Primitive(Primitive::String),
         "Number" => TypeScriptForm::Primitive(Primitive::Number),
         "Boolean" => TypeScriptForm::Primitive(Primitive::Boolean),
         "Array" => TypeScriptForm::ReadonlyArray,
         "Option" | "Result" | "Never" => TypeScriptForm::Alias,
-        _ => panic!("a built-in definition belongs to the canonical BUILT_INS list"),
+        name => panic!("the TypeScript backend must define a form for built-in {name}"),
     }
 }
 ```
 
-## Tests and review
+## Aliases, wrappers and parameter tuples
 
-Core tests retain semantic builtin identities, arities, shapes, literal membership and substitution assertions. TypeScript-form assertions move to the TypeScript crate. A host test maps every canonical entry to its expected form, covers an ordinary declared entity through the alias reader, and asserts string/number/boolean wrapper branding and Array/Option/Result/Never object/alias behavior. The malformed-internal-definition case asserts the invariant panic directly. Existing generated-output assertions establish unchanged imports and types. These are behavior tests, not another parser or printer.
+PR 15 builds `types.ts` in entity-name order. For each valid alias it passes the name, borrowed `NamedEntity` and the module's import set to `iso_type_alias`. The result is a `TypeScriptItem::ExportedTypeAlias`. An opaque alias imports its export. A generic opaque alias applies its ordered parameters to the export before taking `ReturnType`. `local_type` resolves names in the same module. `branded` records the type-only `nominal` import and places each parameter in both positions of a function type so the brand is invariant with `strictFunctionTypes`.
 
-Before publication, an independent reviewer checks every affected exact PR head against this ownership rule and all complete snippets, and verifies that the core source contains no TypeScript vocabulary. CI supplies formatting, Clippy, tests and generated-output checks. No schema identity or rendering decision changes as a side effect of moving ownership.
+`enum_type` handles an empty enum with a distinct tag and a `never` payload. A single variant yields the object directly. Multiple variants form a union. `record` receives the keys after the TypeScript host has checked for a collision with `kind`.
+
+The plan printers use `wrapper_form` in PR 8. PR 19 uses `typescript_parameters` to build the tuple and passes a closure that registers imports for alias references. Identifier errors propagate through the existing artifact diagnostics.
+
+Before PR 7, the backend builds its parameter tuples from bare names in `parameters_type.rs`. The new module converts resolved types and declarations.
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/iso_type.rs at c76851623:1–223
+use std::collections::BTreeMap;
+
+use intern::Lookup;
+use iso_types::{
+    EntityName, IsoType, NamedEntity, Parameter, Payload, Shape, ValueKeyName, VariantName,
+    built_in,
+};
+use prelude::Postfix;
+
+use crate::built_in::{TypeScriptForm, typescript_form};
+use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::imports::ModuleImports;
+use crate::module::{
+    FunctionType, MemberKey, TupleMember, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptType, TypedName,
+};
+
+fn form(name: EntityName) -> TypeScriptForm {
+    built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
+}
+
+fn typescript_type(
+    ty: &IsoType,
+    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
+) -> Result<TypeScriptType, IdentifierError> {
+    match ty {
+        IsoType::Parameter(name) => TypeScriptType::reference(Identifier::try_from(name.lookup())?),
+        IsoType::Entity(entity) => {
+            let name = match form(entity.name()) {
+                TypeScriptForm::Primitive(primitive) => {
+                    return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+                }
+                TypeScriptForm::ReadonlyArray => Identifier::try_from("ReadonlyArray")?,
+                TypeScriptForm::Alias => alias(entity.name())?,
+            };
+            let arguments = entity
+                .arguments()
+                .iter()
+                .map(|argument| typescript_type(argument, alias))
+                .collect::<Result<_, _>>()?;
+            TypeScriptType::generic(name, arguments)
+        }
+    }
+    .wrap_ok()
+}
+
+fn local_type(ty: &IsoType) -> Result<TypeScriptType, IdentifierError> {
+    typescript_type(ty, &mut |name| Identifier::try_from(name.lookup()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WrapperForm {
+    BrandedPrimitive,
+    KindAndValue,
+}
+
+pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
+    match payload {
+        IsoType::Entity(entity) => match form(entity.name()) {
+            TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
+            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::KindAndValue,
+        },
+        IsoType::Parameter(_) => WrapperForm::KindAndValue,
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "types.ts emits aliases in step 15")
+)]
+pub(crate) fn iso_type_alias(
+    name: EntityName,
+    entity: &NamedEntity,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptItem, IdentifierError> {
+    let type_params = entity
+        .type_parameters
+        .iter()
+        .map(|parameter| Identifier::try_from(parameter.lookup()).map(TypeParam))
+        .collect::<Result<Vec<_>, _>>()?;
+    let aliased = match entity.shape.reference() {
+        Shape::Opaque => {
+            let arguments = type_params
+                .iter()
+                .map(|param| TypeScriptType::reference(param.0))
+                .collect();
+            let export = imports.entity_type(name, arguments)?;
+            if type_params.is_empty() {
+                export
+            } else {
+                TypeScriptType::generic(Identifier::try_from("ReturnType")?, export.wrap_vec())
+            }
+        }
+        Shape::Struct(payload) => {
+            let body = match payload {
+                Payload::Wrapper(ty) => match wrapper_form(ty) {
+                    WrapperForm::BrandedPrimitive => local_type(ty)?,
+                    WrapperForm::KindAndValue => tagged_value(name.to_string(), local_type(ty)?)?,
+                },
+                Payload::Record(fields) => record(name, fields)?,
+            };
+            branded(name, type_params.as_slice(), body, imports)?
+        }
+        Shape::Enum(variants) => {
+            let body = enum_type(name, variants)?;
+            if type_params.is_empty() {
+                body
+            } else {
+                branded(name, type_params.as_slice(), body, imports)?
+            }
+        }
+    };
+    TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        name: Identifier::try_from(name.lookup())?,
+        type_params,
+        aliased,
+    })
+    .wrap_ok()
+}
+
+fn kind(tag: String) -> (MemberKey, TypeScriptType) {
+    (MemberKey::Kind, TypeScriptType::StringLiteral(tag))
+}
+
+fn tagged_value(
+    tag: String,
+    value: TypeScriptType,
+) -> Result<TypeScriptType, NotIdentifierNameError> {
+    TypeScriptType::Object(BTreeMap::from([
+        kind(tag),
+        (MemberKey::Named(PropertyName::try_from("value")?), value),
+    ]))
+    .wrap_ok()
+}
+
+fn record(
+    name: EntityName,
+    fields: &BTreeMap<ValueKeyName, IsoType>,
+) -> Result<TypeScriptType, IdentifierError> {
+    let mut members = BTreeMap::from([kind(name.to_string())]);
+    fields.iter().try_for_each(|(key, ty)| {
+        let key = MemberKey::Named(PropertyName::try_from(key.lookup())?);
+        members.insert(key, local_type(ty)?);
+        ().wrap_ok::<IdentifierError>()
+    })?;
+    TypeScriptType::Object(members).wrap_ok()
+}
+
+fn enum_type(
+    name: EntityName,
+    variants: &BTreeMap<VariantName, Option<IsoType>>,
+) -> Result<TypeScriptType, IdentifierError> {
+    let types = variants.iter().map(|(variant, payload)| {
+        let tag = format!("{name}.{variant}");
+        match payload {
+            None => TypeScriptType::Object(BTreeMap::from([kind(tag)])).wrap_ok(),
+            Some(ty) => tagged_value(tag, local_type(ty)?).map_err(IdentifierError::from),
+        }
+    });
+    let mut types = types.peekable();
+    match types.next().transpose()? {
+        None => tagged_value(
+            name.to_string(),
+            TypeScriptType::Keyword(TypeScriptKeyword::Never),
+        )
+        .map_err(IdentifierError::from),
+        Some(first) if types.peek().is_none() => first.wrap_ok(),
+        Some(first) => std::iter::once(first.wrap_ok())
+            .chain(types)
+            .collect::<Result<_, _>>()
+            .map(TypeScriptType::Union),
+    }
+}
+
+fn branded(
+    name: EntityName,
+    params: &[TypeParam],
+    body: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let mut tuple = TypeScriptType::StringLiteral(name.to_string()).wrap_vec();
+    params.iter().try_for_each(|param| {
+        let type_ = TypeScriptType::reference(param.0);
+        tuple.push(TypeScriptType::Function(
+            FunctionType {
+                params: TypedName {
+                    name: Identifier::try_from("value")?,
+                    type_: type_.clone(),
+                }
+                .wrap_vec(),
+                return_type: type_,
+            }
+            .boxed(),
+        ));
+        ().wrap_ok::<IdentifierError>()
+    })?;
+    let brand = TypeScriptType::Object(BTreeMap::from([(
+        MemberKey::Computed(imports.nominal()?),
+        TypeScriptType::UnlabelledTuple(tuple),
+    )]));
+    TypeScriptType::Intersection(vec![body, brand]).wrap_ok()
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "parameter tuples use resolved types in step 19")
+)]
+pub(crate) fn typescript_parameters(
+    parameters: &[Parameter],
+    alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
+) -> Result<TypeScriptType, IdentifierError> {
+    parameters
+        .iter()
+        .map(|param| {
+            TupleMember {
+                label: Identifier::try_from(param.name.lookup())?,
+                type_: typescript_type(param.type_.reference(), alias)?,
+            }
+            .wrap_ok()
+        })
+        .collect::<Result<_, _>>()
+        .map(TypeScriptType::Tuple)
+}
+```
+
+## TypeScript AST
+
+Generic aliases keep parameters in declaration order. The object map orders `kind` before named properties. A computed property carries the identifier returned by the import set. The function node reuses `TypedName` for its parameters.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/module.rs at e07e16c18:63–67
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeAlias {
+    pub name: Identifier,
+    pub aliased: TypeScriptType,
+}
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/module.rs at c76851623:63–68
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeAlias {
+    pub type_params: Vec<TypeParam>,
+    pub name: Identifier,
+    pub aliased: TypeScriptType,
+}
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/module.rs at e07e16c18:98–139
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TypeScriptType {
+    Keyword(TypeScriptKeyword),
+    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
+    Reference(TypeReference),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// The text of an integer, with `-` before a negative one.
+    NumberLiteral(NumberLiteralText),
+    /// `true` or `false`
+    BooleanLiteral(BooleanLiteral),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
+    /// `A | B`
+    Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
+    Object(BTreeMap<PropertyName, TypeScriptType>),
+    /// `typeof <a>.<b><Args>`
+    TypeofQuery(TypeofQuery),
+    /// `<object>[<index>]`
+    IndexedAccess(Box<IndexedAccess>),
+    /// `readonly [<label>: <type>, ...]`. The members are in the order of
+    /// the argument definitions, which is data.
+    Tuple(Vec<TupleMember>),
+    /// `readonly [<type>, ...]`
+    UnlabelledTuple(Vec<TypeScriptType>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TupleMember {
+    pub label: Identifier,
+    pub type_: TypeScriptType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TypeScriptKeyword {
+    String,
+    Null,
+    Unknown,
+    Never,
+    Object,
+}
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/module.rs at c76851623:99–156
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum TypeScriptType {
+    Keyword(TypeScriptKeyword),
+    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
+    Reference(TypeReference),
+    /// `'<text>'`
+    StringLiteral(String),
+    /// The text of an integer, with `-` before a negative one.
+    NumberLiteral(NumberLiteralText),
+    /// `true` or `false`
+    BooleanLiteral(BooleanLiteral),
+    /// `A & B`
+    Intersection(Vec<TypeScriptType>),
+    /// `A | B`
+    Union(Vec<TypeScriptType>),
+    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
+    Object(BTreeMap<MemberKey, TypeScriptType>),
+    /// `typeof <a>.<b><Args>`
+    TypeofQuery(TypeofQuery),
+    /// `<object>[<index>]`
+    IndexedAccess(Box<IndexedAccess>),
+    /// `readonly [<label>: <type>, ...]`. The members are in the order of
+    /// the argument definitions, which is data.
+    Tuple(Vec<TupleMember>),
+    /// `readonly [<type>, ...]`
+    UnlabelledTuple(Vec<TypeScriptType>),
+    Function(Box<FunctionType>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FunctionType {
+    pub params: Vec<TypedName>,
+    pub return_type: TypeScriptType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MemberKey {
+    Kind,
+    Named(PropertyName),
+    Computed(Identifier),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TupleMember {
+    pub label: Identifier,
+    pub type_: TypeScriptType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TypeScriptKeyword {
+    Number,
+    Boolean,
+    String,
+    Null,
+    Unknown,
+    Never,
+    Object,
+}
+```
+
+## Imports
+
+`ModuleImports::nominal` records a type import and returns its local identifier. `ModuleImports::entity_type` records the source export and gives the `typeof` query its arguments. A bare name supplies an empty argument vector.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at e07e16c18:46–61
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
+pub(crate) enum RuntimeTypeName {
+    ArgumentMismatch,
+    CheckedArguments,
+    CheckedConstructedField,
+    ConstructedOnRecord,
+    DisposableIdentityWithInput,
+    DisposableIdentityWithInputTo,
+    Entity,
+    ExecutionPlan,
+    IdentityWithInput,
+    IdentityWithInputTo,
+    MatchesWhitespaceAndString,
+    NestedPlan,
+    SelectionName,
+}
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at c76851623:46–63
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
+pub(crate) enum RuntimeTypeName {
+    ArgumentMismatch,
+    CheckedArguments,
+    CheckedConstructedField,
+    ConstructedOnRecord,
+    DisposableIdentityWithInput,
+    DisposableIdentityWithInputTo,
+    Entity,
+    ExecutionPlan,
+    IdentityWithInput,
+    IdentityWithInputTo,
+    MatchesWhitespaceAndString,
+    NestedPlan,
+    #[strum(serialize = "nominal")]
+    Nominal,
+    SelectionName,
+}
+```
+
+Before, the runtime type imports supply type nodes. The new method supplies an identifier for a computed key.
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at c76851623:66–70
+    pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
+        let name = RuntimeTypeName::Nominal;
+        self.0.insert(ImportedName::RuntimeType(name));
+        Identifier::try_from(name.to::<&str>())
+    }
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at e07e16c18:154–160
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+    }
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at c76851623:162–169
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+        args: Vec<TypeScriptType>,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
+    }
+```
+
+## Existing artifact readers
+
+The entrypoint record and the target of a field overload use a bare name. The argument check in `iso.ts` keeps object entries as named keys.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/entrypoint.rs at e07e16c18:56
+    let record_type = imports.entity_type(entrypoint.entity)?;
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/entrypoint.rs at c76851623:56
+    let record_type = imports.entity_type(entrypoint.entity, Vec::new())?;
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs at e07e16c18:179–182
+    let args = match declared.target {
+        DeclaredFieldTarget::Opaque => param.wrap_vec(),
+        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)?],
+    };
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs at c76851623:179–182
+    let args = match declared.target {
+        DeclaredFieldTarget::Opaque => param.wrap_vec(),
+        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target, Vec::new())?],
+    };
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs at e07e16c18:279–287
+        ArgumentValue::Object(entries) => {
+            return entries
+                .iter()
+                .map(|(key, entry)| {
+                    (PropertyName::try_from(key.lookup())?, argument_type(entry)?).wrap_ok()
+                })
+                .collect::<Result<_, _>>()
+                .map(TypeScriptType::Object);
+        }
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs at c76851623:279–291
+        ArgumentValue::Object(entries) => {
+            return entries
+                .iter()
+                .map(|(key, entry)| {
+                    (
+                        crate::module::MemberKey::Named(PropertyName::try_from(key.lookup())?),
+                        argument_type(entry)?,
+                    )
+                        .wrap_ok()
+                })
+                .collect::<Result<_, _>>()
+                .map(TypeScriptType::Object);
+        }
+```
+
+The output alias, the field parameter object and the parameters tuple each supply an empty parameter list. The object uses named keys. The field parent and each parameter type still use bare entity names.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/output_type.rs at e07e16c18:54–58
+        DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+            name: output_type_name(field)?,
+            aliased: returned,
+        })
+        .wrap_vec(),
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/output_type.rs at c76851623:54–59
+        DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+            type_params: Vec::new(),
+            name: output_type_name(field)?,
+            aliased: returned,
+        })
+        .wrap_vec(),
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at e07e16c18:15–17
+use crate::module::{
+    TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+};
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at c76851623:15–17
+use crate::module::{
+    MemberKey, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+};
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at e07e16c18:64–73
+    let self_type = imports.entity_type(field.entity)?;
+    let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        name: param_type_name(field)?,
+        aliased: TypeScriptType::Object(BTreeMap::from([
+            property("data", data_type)?,
+            property("parameters", parameters_type)?,
+            property("self", self_type)?,
+        ])),
+    })
+    .wrap_vec();
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at c76851623:64–74
+    let self_type = imports.entity_type(field.entity, Vec::new())?;
+    let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        type_params: Vec::new(),
+        name: param_type_name(field)?,
+        aliased: TypeScriptType::Object(BTreeMap::from([
+            property("data", data_type)?,
+            property("parameters", parameters_type)?,
+            property("self", self_type)?,
+        ])),
+    })
+    .wrap_vec();
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at e07e16c18:120–125
+fn property(
+    name: &str,
+    type_: TypeScriptType,
+) -> Result<(PropertyName, TypeScriptType), NotIdentifierNameError> {
+    (PropertyName::try_from(name)?, type_).wrap_ok()
+}
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/param_type.rs at c76851623:121–126
+fn property(
+    name: &str,
+    type_: TypeScriptType,
+) -> Result<(MemberKey, TypeScriptType), NotIdentifierNameError> {
+    (MemberKey::Named(PropertyName::try_from(name)?), type_).wrap_ok()
+}
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/parameters_type.rs at e07e16c18:52–73
+    let members = definitions
+        .iter()
+        .map(|definition| {
+            TupleMember {
+                label: Identifier::try_from(definition.name.lookup()).map_err(|error| {
+                    Diagnostic::new(
+                        format!(
+                            "`{field}` declares an argument that cannot label an element of the tuple type of the field's arguments. {error}"
+                        ),
+                        None,
+                    )
+                })?,
+                type_: imports.entity_type(definition.type_)?,
+            }
+            .wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()?;
+    let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        name: parameters_type_name(field)?,
+        aliased: TypeScriptType::Tuple(members),
+    })
+    .wrap_vec();
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/parameters_type.rs at c76851623:52–74
+    let members = definitions
+        .iter()
+        .map(|definition| {
+            TupleMember {
+                label: Identifier::try_from(definition.name.lookup()).map_err(|error| {
+                    Diagnostic::new(
+                        format!(
+                            "`{field}` declares an argument that cannot label an element of the tuple type of the field's arguments. {error}"
+                        ),
+                        None,
+                    )
+                })?,
+                type_: imports.entity_type(definition.type_, Vec::new())?,
+            }
+            .wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()?;
+    let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        type_params: Vec::new(),
+        name: parameters_type_name(field)?,
+        aliased: TypeScriptType::Tuple(members),
+    })
+    .wrap_vec();
+```
+
+## SWC output
+
+The SWC conversion emits the type parameter declaration, number and boolean keywords, the function types in a brand and the computed key. The parentheses around a union ensure that the intersection with the brand applies to every variant.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs at e07e16c18:8–30
+use swc_ecma_ast::{
+    ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
+    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, Expr, ExprOrSpread, FnDecl,
+    Function, FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier,
+    ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
+    ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
+    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
+    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsPropertySignature, TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl,
+    TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam,
+    TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
+    TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
+    VarDeclarator,
+};
+use swc_ecma_codegen::text_writer::JsWriter;
+use swc_ecma_codegen::{Config, Emitter};
+
+use crate::identifier::{Identifier, PropertyName};
+use crate::module::{
+    BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
+};
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs at c76851623:8–30
+use swc_ecma_ast::{
+    ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
+    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, Expr, ExprOrSpread, FnDecl,
+    Function, FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier,
+    ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
+    ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
+    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
+    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
+    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
+    TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
+    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
+    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
+};
+use swc_ecma_codegen::text_writer::JsWriter;
+use swc_ecma_codegen::{Config, Emitter};
+
+use crate::identifier::{Identifier, PropertyName};
+use crate::module::{
+    BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
+    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptModule, TypeScriptType, TypedName,
+};
+```
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs at e07e16c18:174–307
+fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
+    TsTypeAliasDecl {
+        span: DUMMY_SP,
+        declare: false,
+        id: ident(alias.name.reference()),
+        type_params: None,
+        type_ann: ts_type(alias.aliased.reference()),
+    }
+    .boxed()
+}
+
+fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
+    match ty {
+        TypeScriptType::Keyword(keyword) => TsType::TsKeywordType(TsKeywordType {
+            span: DUMMY_SP,
+            kind: match keyword {
+                TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
+                TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
+                TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
+                TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
+                TypeScriptKeyword::Object => TsKeywordTypeKind::TsObjectKeyword,
+            },
+        }),
+        TypeScriptType::Reference(reference) => TsType::TsTypeRef(TsTypeRef {
+            span: DUMMY_SP,
+            type_name: TsEntityName::Ident(ident(reference.name.reference())),
+            type_params: type_args(reference.args.as_slice()),
+        }),
+        TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Str(string(text.as_str())),
+        }),
+        TypeScriptType::NumberLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Number(number_text(value.lookup())),
+        }),
+        TypeScriptType::BooleanLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Bool(boolean(value.dereference())),
+        }),
+        TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
+            TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
+                span: DUMMY_SP,
+                types: types.iter().map(ts_type).collect(),
+            }),
+        ),
+        TypeScriptType::Union(types) => {
+            TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
+                span: DUMMY_SP,
+                types: types.iter().map(ts_type).collect(),
+            }))
+        }
+        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+            span: DUMMY_SP,
+            members: properties
+                .iter()
+                .map(|(name, type_)| {
+                    TsTypeElement::TsPropertySignature(TsPropertySignature {
+                        span: DUMMY_SP,
+                        readonly: true,
+                        key: Expr::Ident(ident_name(name).to()).boxed(),
+                        computed: false,
+                        optional: false,
+                        type_ann: type_annotation(type_).wrap_some(),
+                    })
+                })
+                .collect(),
+        }),
+        TypeScriptType::TypeofQuery(query) => TsType::TsTypeQuery(TsTypeQuery {
+            span: DUMMY_SP,
+            expr_name: TsTypeQueryExpr::TsEntityName(query.rest.iter().fold(
+                TsEntityName::Ident(ident(query.first.reference())),
+                |left, right| {
+                    TsEntityName::TsQualifiedName(
+                        TsQualifiedName {
+                            span: DUMMY_SP,
+                            left,
+                            right: ident_name(right),
+                        }
+                        .boxed(),
+                    )
+                },
+            )),
+            type_args: type_args(query.args.as_slice()),
+        }),
+        TypeScriptType::IndexedAccess(access) => TsType::TsIndexedAccessType(TsIndexedAccessType {
+            span: DUMMY_SP,
+            readonly: false,
+            obj_type: ts_type(access.object.reference()),
+            index_type: TsType::TsLitType(TsLitType {
+                span: DUMMY_SP,
+                lit: TsLit::Number(number(access.index)),
+            })
+            .boxed(),
+        }),
+        TypeScriptType::Tuple(members) => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: members
+                    .iter()
+                    .map(|member| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: Pat::Ident(BindingIdent {
+                            id: ident(member.label.reference()),
+                            type_ann: None,
+                        })
+                        .wrap_some(),
+                        ty: ts_type(member.type_.reference()),
+                    })
+                    .collect(),
+            })
+            .boxed(),
+        }),
+        TypeScriptType::UnlabelledTuple(types) => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: types
+                    .iter()
+                    .map(|type_| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: None,
+                        ty: ts_type(type_),
+                    })
+                    .collect(),
+            })
+            .boxed(),
+        }),
+    }
+    .boxed()
+}
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/swc.rs at c76851623:174–338
+fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
+    TsTypeAliasDecl {
+        span: DUMMY_SP,
+        declare: false,
+        id: ident(alias.name.reference()),
+        type_params: type_param_decl(alias.type_params.as_slice()),
+        type_ann: ts_type(alias.aliased.reference()),
+    }
+    .boxed()
+}
+
+fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
+    match ty {
+        TypeScriptType::Keyword(keyword) => TsType::TsKeywordType(TsKeywordType {
+            span: DUMMY_SP,
+            kind: match keyword {
+                TypeScriptKeyword::Number => TsKeywordTypeKind::TsNumberKeyword,
+                TypeScriptKeyword::Boolean => TsKeywordTypeKind::TsBooleanKeyword,
+                TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
+                TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
+                TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
+                TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
+                TypeScriptKeyword::Object => TsKeywordTypeKind::TsObjectKeyword,
+            },
+        }),
+        TypeScriptType::Reference(reference) => TsType::TsTypeRef(TsTypeRef {
+            span: DUMMY_SP,
+            type_name: TsEntityName::Ident(ident(reference.name.reference())),
+            type_params: type_args(reference.args.as_slice()),
+        }),
+        TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Str(string(text.as_str())),
+        }),
+        TypeScriptType::NumberLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Number(number_text(value.lookup())),
+        }),
+        TypeScriptType::BooleanLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Bool(boolean(value.dereference())),
+        }),
+        TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
+            TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
+                span: DUMMY_SP,
+                types: types
+                    .iter()
+                    .map(|operand| match operand {
+                        TypeScriptType::Union(_) => {
+                            TsType::TsParenthesizedType(TsParenthesizedType {
+                                span: DUMMY_SP,
+                                type_ann: ts_type(operand),
+                            })
+                            .boxed()
+                        }
+                        _ => ts_type(operand),
+                    })
+                    .collect(),
+            }),
+        ),
+        TypeScriptType::Function(function) => {
+            TsType::TsFnOrConstructorType(TsFnOrConstructorType::TsFnType(TsFnType {
+                span: DUMMY_SP,
+                params: function
+                    .params
+                    .iter()
+                    .map(|param| TsFnParam::Ident(binding(param)))
+                    .collect(),
+                type_params: None,
+                type_ann: type_annotation(function.return_type.reference()),
+            }))
+        }
+        TypeScriptType::Union(types) => {
+            TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
+                span: DUMMY_SP,
+                types: types.iter().map(ts_type).collect(),
+            }))
+        }
+        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+            span: DUMMY_SP,
+            members: properties
+                .iter()
+                .map(|(name, type_)| {
+                    TsTypeElement::TsPropertySignature(TsPropertySignature {
+                        span: DUMMY_SP,
+                        readonly: true,
+                        key: Expr::Ident(match name {
+                            MemberKey::Named(property) => ident_name(property).to(),
+                            MemberKey::Kind => Ident::new_no_ctxt("kind".to(), DUMMY_SP),
+                            MemberKey::Computed(key) => ident(key),
+                        })
+                        .boxed(),
+                        computed: matches!(name, MemberKey::Computed(_)),
+                        optional: false,
+                        type_ann: type_annotation(type_).wrap_some(),
+                    })
+                })
+                .collect(),
+        }),
+        TypeScriptType::TypeofQuery(query) => TsType::TsTypeQuery(TsTypeQuery {
+            span: DUMMY_SP,
+            expr_name: TsTypeQueryExpr::TsEntityName(query.rest.iter().fold(
+                TsEntityName::Ident(ident(query.first.reference())),
+                |left, right| {
+                    TsEntityName::TsQualifiedName(
+                        TsQualifiedName {
+                            span: DUMMY_SP,
+                            left,
+                            right: ident_name(right),
+                        }
+                        .boxed(),
+                    )
+                },
+            )),
+            type_args: type_args(query.args.as_slice()),
+        }),
+        TypeScriptType::IndexedAccess(access) => TsType::TsIndexedAccessType(TsIndexedAccessType {
+            span: DUMMY_SP,
+            readonly: false,
+            obj_type: ts_type(access.object.reference()),
+            index_type: TsType::TsLitType(TsLitType {
+                span: DUMMY_SP,
+                lit: TsLit::Number(number(access.index)),
+            })
+            .boxed(),
+        }),
+        TypeScriptType::Tuple(members) => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: members
+                    .iter()
+                    .map(|member| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: Pat::Ident(BindingIdent {
+                            id: ident(member.label.reference()),
+                            type_ann: None,
+                        })
+                        .wrap_some(),
+                        ty: ts_type(member.type_.reference()),
+                    })
+                    .collect(),
+            })
+            .boxed(),
+        }),
+        TypeScriptType::UnlabelledTuple(types) => TsType::TsTypeOperator(TsTypeOperator {
+            span: DUMMY_SP,
+            op: TsTypeOperatorOp::ReadOnly,
+            type_ann: TsType::TsTupleType(TsTupleType {
+                span: DUMMY_SP,
+                elem_types: types
+                    .iter()
+                    .map(|type_| TsTupleElement {
+                        span: DUMMY_SP,
+                        label: None,
+                        ty: ts_type(type_),
+                    })
+                    .collect(),
+            })
+            .boxed(),
+        }),
+    }
+    .boxed()
+}
+```
+
+## Bare names in PR 10
+
+The presidents demo uses built-in `String`. The field `String.uppercase to String` has `string` as both its input record and its target. The compiler rejects bare references to generic entities, structs and enums in fields and entrypoints at this stage. The host can therefore convert a primitive with `Primitive::keyword` and import the export for each remaining opaque entity. PRs 19, 21 and 38 switch the four bare-name readers to resolved types. PR 38 leaves `entity_type` responsible for opaque exports.
+
+Before
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at 00907fa15:162–169
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+        args: Vec<TypeScriptType>,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
+    }
+```
+
+After
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at ccdf41f8b:11
+use crate::built_in::{TypeScriptForm, typescript_form};
+```
+
+```rust
+// from crates/typescript_artifacts/src/imports.rs at ccdf41f8b:163–175
+    pub(crate) fn entity_type(
+        &mut self,
+        entity: EntityName,
+        args: Vec<TypeScriptType>,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        if let Some(TypeScriptForm::Primitive(primitive)) =
+            iso_types::built_in(entity).map(typescript_form)
+        {
+            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
+        }
+        self.0.insert(ImportedName::EntityType(entity));
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
+    }
+```

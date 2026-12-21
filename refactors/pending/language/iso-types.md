@@ -14,7 +14,7 @@ This doc supersedes the type model of [entity-shapes.md](../../past/language/ent
 
 ## Crates
 
-- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. The core crate contains no host-language representation. `typescript_artifacts` receives a `BuiltIn` and owns its total TypeScript transformation, as specified in [the complete boundary change](core-host-boundary.md).
+- `crates/iso_types` holds the interned names, the resolved type `IsoType`, the named entity `NamedEntity` and its shape, the built-in entities `BUILT_INS`, the application of a type head to its arguments, substitution, the one-way matching of a parent against a record type, the unification of two parents, and the parent key of a field. Every function in it is a plain function over these values. It depends on `intern`, `string_key_newtype`, `serde`, `prelude`, `derive_more`, `indexmap`, `strum` and `thiserror`. It depends on neither pico nor `isograph_parser`, and it has no spans and no source text. The core crate contains no host-language representation. `typescript_artifacts` receives a `BuiltIn` and owns its total TypeScript transformation, as specified in [the complete boundary change](core-host-boundary.md).
 - `crates/isograph_compiler` holds the memos and the functions that read the parse: the definitions of an entity name (`schema.rs`), the entity memos (`entity_declaration.rs`), the resolution of a type (`resolve_type.rs`), the field memos (`field_declaration.rs`), the value check, which also lowers a checked value to the plan's `ArgumentValue` (`check_value.rs`), the resolution of selections and entrypoints and the argument check (`resolve_selection.rs`), and the error variants of `ValidationError`, which `iso_literal_validation_errors_in_file` reports (`validation.rs`).
 - `crates/typescript_artifacts` converts an `IsoType`, a `NamedEntity` and a field's parameters to the nodes of its `module.rs` (`iso_type.rs`), and prints a plan's `ArgumentValue` as the plan's data (`execution_plan.rs`). It depends on `iso_types`.
 - No `iso_types_tests` crate and no `iso_types_typescript` crate exist. The tests of the examples are tests of the compiler's memos through a test database, of `iso_types`, and of `typescript_artifacts` (see "Tests").
@@ -1136,8 +1136,7 @@ impl ParentKey {
 ```
 
 ```rust
-// new in crates/iso_types/src/parameter.rs
-/// A parameter of a field with its resolved type.
+// from crates/iso_types/src/lib.rs at c76851623
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
     pub name: VariableName,
@@ -1752,17 +1751,20 @@ entity Handle<T>                -> type Handle<T> = ReturnType<typeof Handle__en
 
 The conversion lives in `typescript_artifacts`, which already builds a TypeScript AST (`crates/typescript_artifacts/src/module.rs:94-139`), prints it with swc (`crates/typescript_artifacts/src/swc.rs`) and derives the imports from what the module references (`crates/typescript_artifacts/src/imports.rs`). It produces `module.rs` nodes directly, so the rules of the conversion exist once, there is one TypeScript AST and one printer, and no type of the conversion has a `Display`. Upstream prints TypeScript types as strings (`../isograph/crates/artifact_content/src/format_parameter_type.rs:5-66`); i2 deviates because its artifacts are an AST printed by swc.
 
-`module.rs` gains what the conversion needs, and no second type of an existing name:
+The [host conversion](core-host-boundary.md) gives the before and after excerpts for PR 7. The definitions below include the `Void` keyword used for the declaration overloads in PR 10.
 
 ```rust
-// from crates/typescript_artifacts/src/module.rs, after PR 10
+// from crates/typescript_artifacts/src/module.rs at c76851623, lines 63–68
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
-    pub name: Identifier,
     pub type_params: Vec<TypeParam>,
+    pub name: Identifier,
     pub aliased: TypeScriptType,
 }
+```
 
+```rust
+// from crates/typescript_artifacts/src/module.rs at c76851623, lines 99–145
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
@@ -1772,11 +1774,13 @@ pub(crate) enum TypeScriptType {
     StringLiteral(String),
     /// The text of an integer, with `-` before a negative one.
     NumberLiteral(NumberLiteralText),
+    /// `true` or `false`
     BooleanLiteral(BooleanLiteral),
-    /// `A & B`. A `Union` operand prints in parentheses.
+    /// `A & B`
     Intersection(Vec<TypeScriptType>),
+    /// `A | B`
     Union(Vec<TypeScriptType>),
-    /// `{ readonly <key>: <type>; ... }`, in the order of the keys.
+    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
     Object(BTreeMap<MemberKey, TypeScriptType>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
@@ -1787,19 +1791,7 @@ pub(crate) enum TypeScriptType {
     Tuple(Vec<TupleMember>),
     /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
-    /// `(<params>) => <return_type>`
     Function(Box<FunctionType>),
-}
-
-/// The key of a member of an object type. The order of the variants is the
-/// order in which the members print.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum MemberKey {
-    /// `kind`
-    Kind,
-    Named(PropertyName),
-    /// `[nominal]`
-    Nominal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1808,133 +1800,84 @@ pub(crate) struct FunctionType {
     pub return_type: TypeScriptType,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MemberKey {
+    Kind,
+    Named(PropertyName),
+    Computed(Identifier),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TupleMember {
+    pub label: Identifier,
+    pub type_: TypeScriptType,
+}
+```
+
+```rust
+// from crates/typescript_artifacts/src/module.rs at 08d7dae99, lines 147–157
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
-    String,
     Number,
     Boolean,
+    String,
     Null,
     Unknown,
     Never,
-    Object,
     Void,
+    Object,
 }
 ```
 
 - `TypeAlias::type_params` exists because `types.ts` declares `Option<T>`, `Result<T, E>` and the generic structs. The `TypeParam` of `module.rs:82` is reused.
-- `Object` is keyed by `MemberKey` in place of `PropertyName`, so `kind` prints first and the other keys print by name by construction, as AGENTS.md's canonical order requires; every existing object type keys its members with `MemberKey::Named`, so its order does not change. `Nominal` prints the computed key `[nominal]`.
+- `Object` uses `MemberKey` so `Kind` sorts first and `Named(PropertyName)` keys follow in name order. `Computed(Identifier)` carries the identifier for a computed property such as `[nominal]`.
 - `Function` is the type of each element of a brand after the name, `(value: T) => T`, and it reuses `TypedName` (`module.rs:76-79`).
 - `TypeScriptKeyword` gains `Number` and `Boolean`, the conversion of the forms `Primitive(Number)` and `Primitive(Boolean)`, and `Void`, the return type of the `iso()` overload of a `struct` or an `enum` literal.
-- `swc.rs` prints a `Union` operand of an `Intersection` inside a `TsParenthesizedType`, and `MemberKey::Nominal` as a computed property key, because swc's printer adds neither.
-- The kind of a struct or a variant is the existing `StringLiteral`, `'Range'` or `'Size.Compact'`, and the brand is an `Object` with the one key `Nominal` whose type is an `UnlabelledTuple`.
+- `swc.rs` encloses a `Union` operand of an `Intersection` in a `TsParenthesizedType`. A `MemberKey::Computed` sets the SWC property signature’s `computed` flag.
+- A struct or variant tag uses `StringLiteral`, such as `'Range'` or `'Size.Compact'`. The brand is an `Object` whose `MemberKey::Computed(imports.nominal()?)` maps to an `UnlabelledTuple`.
 
-PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The four readers that hold only an entity name until PRs 19, 21 and 38 (`parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs`) reach `ModuleImports::entity_type`, which looks up a built-in and converts its host-owned form when `typescript_form(&BuiltIn)` is `Primitive` with `primitive_keyword`, as `typescript_type` does. They need no arm for `ReadonlyArray` or for a built-in `Alias`, because the interim `StructOrEnumReference` reports every name with an arity above 0 and every enum at those readers. Before PR 15 no uniform path exists, because `types.ts` and its aliases do not exist, and a declared opaque entity converts to `typeof X__entity`. From PR 15 each of these readers could build an `IsoType` and call `ModuleImports::iso_type`; each switches in the PR that gives its position a resolved type, so that each reader and its generated output change once. The branch is temporary, and PR 38 removes it with the last of these readers.
-
-```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after PR 7
-pub(crate) fn primitive_keyword(primitive: Primitive) -> TypeScriptKeyword {
-    match primitive {
-        Primitive::String => TypeScriptKeyword::String,
-        Primitive::Number => TypeScriptKeyword::Number,
-        Primitive::Boolean => TypeScriptKeyword::Boolean,
-    }
-}
-```
+PR 10 removes the demo’s `entity String` declaration. The four readers of bare names in `parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs` use `ModuleImports::entity_type`. That method and `typescript_type` use `Primitive::keyword` to convert built-in primitives. The [import change](core-host-boundary.md#bare-names-in-pr-10) shows the original and revised method.
 
 ```rust
-// from crates/typescript_artifacts/src/imports.rs, before PR 10
-impl ModuleImports {
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
-    }
-}
-```
-
-```rust
-// from crates/typescript_artifacts/src/imports.rs, after PR 10
-impl ModuleImports {
-    pub(crate) fn entity_type(
-        &mut self,
-        entity: EntityName,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        // Temporary until PR 38 converts the last reader of a bare name.
-        if let TypeScriptForm::Primitive(primitive) = built_in(entity).map_or(TypeScriptForm::Alias, typescript_form) {
-            return TypeScriptType::Keyword(primitive_keyword(primitive)).wrap_ok();
+// from crates/typescript_artifacts/src/built_in.rs at c76851623, lines 20–28
+impl Primitive {
+    pub(crate) fn keyword(self) -> TypeScriptKeyword {
+        match self {
+            Self::String => TypeScriptKeyword::String,
+            Self::Number => TypeScriptKeyword::Number,
+            Self::Boolean => TypeScriptKeyword::Boolean,
         }
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
     }
 }
 ```
 
 `StructOrEnumReference` excludes structs, enums and names with positive arity from the positions that still use a bare name. `Never` has arity zero and the keyword `Enum`. A declaration can use `Never` as a payload from PR 10 and `types.ts` defines its alias in PR 15. No import refers to `Never__entity`.
 
-PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias_item` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
+PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias` supplies the type parameters of an opaque alias in order and wraps a generic query in `ReturnType`. The remaining readers of bare names supply `Vec::new()` until PRs 19, 21 and 38 switch them to `ModuleImports::iso_type`. PR 38 removes the primitive branch of `entity_type` because only opaque aliases backed by a literal still use that function.
+
+PR 7 defines the following conversion functions. [The full conversion](core-host-boundary.md#aliases-wrappers-and-parameter-tuples) includes their bodies, helper functions and visibility. The signatures below omit the temporary dead-code lint attributes.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
-/// The TypeScript type of a value of `type_`. `alias` gives the local name
-/// of the alias of each entity of the form `Alias` and records its import.
-pub(crate) fn typescript_type(
-    type_: &IsoType,
+// from crates/typescript_artifacts/src/iso_type.rs at c76851623
+fn typescript_type(
+    ty: &IsoType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
 ) -> Result<TypeScriptType, IdentifierError>;
 
-/// The alias that `types.ts` declares for a named entity of the form
-/// `Alias`.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IsoTypeAlias {
-    pub name: EntityName,
-    pub type_parameters: Vec<TypeParameterName>,
-    pub body: IsoTypeAliasBody,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum IsoTypeAliasBody {
-    /// The type of the export of the entity's literal.
-    Opaque,
-    /// A struct or a generic enum, whose type carries the brand of the
-    /// alias's name and type parameters.
-    Branded(TypeScriptType),
-    /// An enum that is not generic.
-    Unbranded(TypeScriptType),
-}
-
-/// The alias of the entity named `name`, whose types name the aliases of
-/// the module that declares it.
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,
-) -> Result<IsoTypeAlias, IdentifierError>;
-
-/// `export type <name><type parameters> = <body>;`. An `Opaque` body is
-/// `typeof <name>__entity`, or `ReturnType<typeof <name>__entity<...>>`
-/// when the alias has type parameters, with the export imported from the
-/// entity's literal.
-pub(crate) fn iso_type_alias_item(
-    alias: IsoTypeAlias,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptItem, IdentifierError>;
 
-/// `readonly [number: number]`
 pub(crate) fn typescript_parameters(
     parameters: &[Parameter],
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
 ) -> Result<TypeScriptType, IdentifierError>;
 
-/// How a wrapper of the declared payload type `payload` is represented.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WrapperForm {
-    /// The payload's primitive with the brand, `string & { ... }`, and the
-    /// raw primitive as a value.
     BrandedPrimitive,
-    /// `{ kind, value }`, with the brand on the type.
     KindAndValue,
 }
 
@@ -1962,7 +1905,9 @@ pub(crate) enum RuntimeTypeName {
 }
 ```
 
-`iso_type_alias_item` consumes the alias so it can move the body into the output without cloning the TypeScript type tree. `IsoTypeAliasBody` holds the one shape that each body has, so a brand is never nested, never alone and never missing on a struct: `iso_type_alias_item` writes the brand from `alias.name` and `alias.type_parameters`, the only values a brand holds, and the export type of an `Opaque` body with `entity_alias` (`crates/typescript_artifacts/src/names.rs:91`), the function that names the import of every entity export. `wrapper_form` is `BrandedPrimitive` when `payload` is an entity whose `typescript_form` is `Primitive`, and `iso_type_alias` converts the payload with `typescript_type`, which gives the keyword, so the variant holds no keyword. `typescript_type` calls `alias` for each entity of the form `Alias`: `ModuleImports::iso_type` passes a closure that records `ImportedName::IsoTypeAlias`, and `iso_type_alias` passes one that returns the name, because `types.ts` declares every alias that it names.
+`iso_type_alias` returns `TypeScriptItem::ExportedTypeAlias` directly. It builds the ordered `TypeParam` list once. Opaque aliases call `ModuleImports::entity_type`. Structs and generic enums call `branded` with the name and the same parameter list. A non-generic enum uses the result of `enum_type` directly.
+
+`wrapper_form` chooses `BrandedPrimitive` for a primitive entity payload. `local_type` converts the payload through `typescript_type` with a closure that resolves each alias in the same module. A different module records `ImportedName::IsoTypeAlias` for each alias that it imports from `types.ts`. When `ModuleImports::iso_type` starts using the converter in another module, `typescript_type` needs crate visibility.
 
 A plan's literal data is `ArgumentValue` ("Values"), which `argument_value_expression` prints as the plan's data kinds, and `push_argument_value_text` prints as the text of a record plan's hash (`crates/typescript_artifacts/src/execution_plan.rs:203-268`, `crates/typescript_artifacts/src/names.rs:181-212`). These are the two printers of a value that i2 has, and each gains one arm per new variant:
 
@@ -2072,7 +2017,7 @@ The PRs are listed with their contents in [iso-types-integration.md](iso-types-i
 - PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `built_in`.
 - PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
-- PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
+- PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `Parameter` in `crates/iso_types/src/lib.rs`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Number`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
 - PR 10: `Entity::keyword` in place of the memo `entity_keyword`, and `EntityKeyword::Opaque` in place of `EntityKeyword::Entity`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
@@ -2153,7 +2098,7 @@ pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
 // new in crates/typescript_artifacts/src/built_in.rs, after
-pub(crate) fn typescript_form(built_in: &BuiltIn) -> TypeScriptForm;
+pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm;
 ```
 
 ```rust
@@ -2487,7 +2432,8 @@ pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm;
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,
-) -> Result<IsoTypeAlias, IdentifierError>;
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptItem, IdentifierError>;
 pub(crate) fn typescript_parameters(
     parameters: &[Parameter],
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
@@ -2508,7 +2454,7 @@ pub enum ArgumentValue<TVariable> {
 }
 ```
 
-The crate `iso_types_typescript` is removed. Its conversion moves to `typescript_artifacts` and produces `module.rs` nodes, so `TypeScriptType`, `TypeScriptKeyword`, `TypeScriptAlias`, `Kind`, `TypeScriptBrand`, `TypeScriptMemberKey`, `TypeScriptDeclaration`, `TypeScriptTuple`, `joined` and every `Display` of the crate are removed, and a declaration's body is `IsoTypeAliasBody`. `JavaScriptValue`, its `Display` and `BooleanLiteral` are removed: the plan's literal data is i2's `ArgumentValue`, which `check_value` builds, and which `argument_value_expression` and `push_argument_value_text` print. `WrapperForm::BrandedPrimitive` holds no keyword, because `typescript_type` of the payload gives it. `typescript_parameters` takes the parameters of a valid field, which the compiler collects from `field_argument_definitions`.
+The crate `iso_types_typescript` is removed. Its conversion moves to `typescript_artifacts` and produces `module.rs` nodes, so `TypeScriptType`, `TypeScriptKeyword`, `TypeScriptAlias`, `Kind`, `TypeScriptBrand`, `TypeScriptMemberKey`, `TypeScriptDeclaration`, `TypeScriptTuple`, `joined` and every `Display` of the crate are removed, and `iso_type_alias` constructs the exported `TypeAlias` directly. `JavaScriptValue`, its `Display` and `BooleanLiteral` are removed: the plan's literal data is i2's `ArgumentValue`, which `check_value` builds, and which `argument_value_expression` and `push_argument_value_text` print. `WrapperForm::BrandedPrimitive` holds no keyword, because `typescript_type` of the payload gives it. `typescript_parameters` takes the parameters of a valid field, which the compiler collects from `field_argument_definitions`.
 
 `isograph_compiler`, the memos that change, in PRs 19 and 38:
 
