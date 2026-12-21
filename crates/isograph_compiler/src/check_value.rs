@@ -1,8 +1,9 @@
 use common_lang_types::{EntityName, VariableName};
 use intern::string_key::Intern;
-use iso_types::{IsoType, Payload, Shape};
+use iso_types::{IsoType, NamedEntity, Payload, Shape};
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, ParseError, Selection, WrappedValue, items_that_parsed,
+    ConstructorPayload, EntityNameWrapper, NonConstantValue, ParseError, Selection, WrappedValue,
+    items_that_parsed,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -184,24 +185,7 @@ fn check_value<TProfile: CompilationProfile>(
             };
             let written = entity.entity.item.name;
             let name = written.item.0;
-            let named = entity_shape(db, client, name)
-                .inspect_err(|problem| {
-                    report(problem.validation_error().with_span(written.location))
-                })
-                .ok()?;
-            let arguments = match expected {
-                IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
-                IsoType::Entity(_) | IsoType::Parameter(_) => {
-                    report(
-                        ValidationError::NameMismatch(NameMismatch {
-                            found: name,
-                            expected: expected.clone(),
-                        })
-                        .with_span(written.location),
-                    );
-                    return None;
-                }
-            };
+            let (named, arguments) = check_entity(db, client, written, expected, report)?;
             let declared = match named.shape.reference() {
                 Shape::Struct(Payload::Wrapper(ty)) => ty.wrap_ok(),
                 Shape::Struct(Payload::Record(_)) => {
@@ -278,6 +262,33 @@ fn check_value<TProfile: CompilationProfile>(
         }
     }
     .wrap_some()
+}
+
+fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    written: WithSpan<EntityNameWrapper>,
+    expected: &'ty IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<(&'db NamedEntity, &'ty [IsoType])> {
+    let name = written.item.0;
+    let named = entity_shape(db, client, name)
+        .inspect_err(|problem| report(problem.validation_error().with_span(written.location)))
+        .ok()?;
+    let arguments = match expected {
+        IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
+        IsoType::Entity(_) | IsoType::Parameter(_) => {
+            report(
+                ValidationError::NameMismatch(NameMismatch {
+                    found: name,
+                    expected: expected.clone(),
+                })
+                .with_span(written.location),
+            );
+            return None;
+        }
+    };
+    (named, arguments).wrap_some()
 }
 
 fn check_wrapped<TReport: FnMut(WithSpan<ValidationError>)>(
