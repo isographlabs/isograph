@@ -157,3 +157,134 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     })
 }
 ```
+
+## The parser records only unconsumed tokens during recovery
+
+Upstream propagates a parse error in `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:449`. In i2, `parse_stream` retains a failed slot for cursor resolution. The root parser and each chunk supply the original contents when a failed parse exhausts the stream. Those contents already have their semantic tokens. The fallback supplies the recovery span and token tree only.
+
+`ItemCursor::consume_token_if` records the consumed token. `ItemCursor::consume_group_if` records both delimiters and the grammar visits each child chunk. The only skipped items are line breaks, which have no semantic role. `ChunkStream::remaining_contents` yields a disjoint suffix, so each token there needs one visit. A malformed suffix of length n takes n token visits without searching previously recorded spans. A failed parse still retains both the original semantic roles and the source ranges for cursor resolution.
+
+### Before
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+fn record_leftover_span(
+    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    role: Option<IsographSemanticToken>,
+    span: Span,
+) {
+    if let Some(role) = role
+        && tokens
+            .iter()
+            .all(|recorded| recorded.location != span.wrap_some())
+    {
+        tokens.push(WithGenericLocation::new(role, span.wrap_some()));
+    }
+}
+
+pub(crate) fn parse_stream<'a, P>(
+    stream: &mut ChunkStream<'a>,
+    leftover: Expectation,
+    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,
+) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
+    match stream.cursor().spanning(parse) {
+        Ok(item) => {
+            let extra = match stream.remaining_contents() {
+                None => None,
+                Some(remaining) => {
+                    stream.cursor().report_error(
+                        AstError::expected(
+                            leftover,
+                            Found::from(remaining.first().item.reference()),
+                        )
+                        .with_span(remaining.first().location),
+                    );
+                    let leftover_span =
+                        Span::join(remaining.first().location, remaining.last().location);
+                    let extra = UnparsedChunkItems(remaining);
+                    record_leftover_extra(stream.tokens(), extra.reference());
+                    extra.with_span(leftover_span).wrap_some()
+                }
+            };
+            let location = match extra.as_ref() {
+                None => item.location,
+                Some(extra) => Span::join(item.location, extra.location),
+            };
+            Slot { item, extra }.wrap_ok().with_span(location)
+        }
+        Err(reason) => {
+            stream.cursor().report_error(reason);
+            let unparsed = UnparsedChunkItems(match stream.remaining_contents() {
+                Some(remaining) => remaining,
+                None => failed_extra(),
+            });
+            let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
+            record_leftover_extra(stream.tokens(), unparsed.reference());
+            unparsed.wrap_err().with_span(location)
+        }
+    }
+}
+```
+
+### After
+
+```rust
+// from crates/isograph_parser/src/chunk.rs
+fn record_leftover_span(
+    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    role: Option<IsographSemanticToken>,
+    span: Span,
+) {
+    if let Some(role) = role {
+        tokens.push(WithGenericLocation::new(role, span.wrap_some()));
+    }
+}
+
+pub(crate) fn parse_stream<'a, P>(
+    stream: &mut ChunkStream<'a>,
+    leftover: Expectation,
+    parse: impl FnOnce(&mut ItemCursor<'_>) -> Result<P, WithSpan<AstError>>,
+    failed_extra: impl FnOnce() -> NonEmpty<WithSpan<ChunkContentItem>>,
+) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
+    match stream.cursor().spanning(parse) {
+        Ok(item) => {
+            let extra = match stream.remaining_contents() {
+                None => None,
+                Some(remaining) => {
+                    stream.cursor().report_error(
+                        AstError::expected(
+                            leftover,
+                            Found::from(remaining.first().item.reference()),
+                        )
+                        .with_span(remaining.first().location),
+                    );
+                    let leftover_span =
+                        Span::join(remaining.first().location, remaining.last().location);
+                    let extra = UnparsedChunkItems(remaining);
+                    record_leftover_extra(stream.tokens(), extra.reference());
+                    extra.with_span(leftover_span).wrap_some()
+                }
+            };
+            let location = match extra.as_ref() {
+                None => item.location,
+                Some(extra) => Span::join(item.location, extra.location),
+            };
+            Slot { item, extra }.wrap_ok().with_span(location)
+        }
+        Err(reason) => {
+            stream.cursor().report_error(reason);
+            let unparsed = match stream.remaining_contents() {
+                Some(remaining) => {
+                    let extra = UnparsedChunkItems(remaining);
+                    record_leftover_extra(stream.tokens(), extra.reference());
+                    extra
+                }
+                None => UnparsedChunkItems(failed_extra()),
+            };
+            let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
+            unparsed.wrap_err().with_span(location)
+        }
+    }
+}
+```
