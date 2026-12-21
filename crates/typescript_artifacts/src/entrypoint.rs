@@ -1,7 +1,7 @@
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-    field_argument_names, selectable_kind,
+    field_argument_names, field_parent, selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -53,7 +53,6 @@ where
         .dereference();
     let mut imports = ModuleImports::default();
     let record = imports.identifier(LocalName::Generated(RECORD))?;
-    let record_type = imports.bare_entity_type(db, client, entrypoint.entity)?;
     let plan = Expression::Call(
         CallExpression {
             callee: imports.execution_plan(entrypoint)?,
@@ -85,6 +84,12 @@ where
     );
     let item_type = type_without_selection_set(entrypoint, kind, &mut imports)?;
     let result_type = imports.item_cleanup_pair(item_type)?;
+    let path = ArtifactPath::try_from(entrypoint_artifact_path(
+        entrypoint,
+        EntrypointArtifact::Entrypoint,
+    ))?;
+    let parent = field_parent(db, client, entrypoint).clone_err()?;
+    let record_type = imports.iso_type(parent)?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: TypedName {
@@ -105,10 +110,6 @@ where
         .boxed(),
     ))
     .wrap_vec();
-    let path = ArtifactPath::try_from(entrypoint_artifact_path(
-        entrypoint,
-        EntrypointArtifact::Entrypoint,
-    ))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,

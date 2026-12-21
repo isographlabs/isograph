@@ -4,13 +4,12 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathTo
 use intern::Lookup;
 use iso_types::{EntityType, TypeParameterName};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, SelectableKey,
-    ValidationError, entity_host_validity, unsupported_entity_reference,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
+    entity_host_validity,
 };
 use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
-use crate::built_in::{TypeScriptForm, typescript_form};
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::iso_type::typescript_entity_type;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
@@ -295,23 +294,6 @@ impl ModuleImports {
         self.identifier(LocalName::Import(ImportedName::IsoTypeAlias(entity)))
     }
 
-    pub(crate) fn bare_entity_type<TProfile: CompilationProfile>(
-        &mut self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        entity: EntityName,
-    ) -> DiagnosticResult<TypeScriptType> {
-        if unsupported_entity_reference(db, client, entity).is_some() {
-            return Diagnostic::new(
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference).to_string(),
-                None,
-            )
-            .wrap_err();
-        }
-        self.entity_type(entity, Vec::new())
-            .map_err(Diagnostic::from)
-    }
-
     /// `typeof <E>__entity`, where `<E>__entity` is the exported const of
     /// `entity`, imported as a type.
     pub(crate) fn entity_type(
@@ -319,11 +301,6 @@ impl ModuleImports {
         entity: EntityName,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
-        if let Some(TypeScriptForm::Primitive(primitive)) =
-            iso_types::built_in(entity).map(typescript_form)
-        {
-            return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
-        }
         let name = self.identifier(LocalName::Import(ImportedName::EntityType(entity)))?;
         TypeScriptType::typeof_query(name, Vec::new(), args).wrap_ok()
     }

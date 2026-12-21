@@ -1,5 +1,5 @@
-import type { President as President__entity } from '../../../../data-layer/entities';
 import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
+import type { President } from '../../../types';
 
 export type President__predecessor__param = {
   readonly data: {
@@ -8,5 +8,5 @@ export type President__predecessor__param = {
     >;
   };
   readonly parameters: readonly [];
-  readonly self: typeof President__entity;
+  readonly self: President;
 };

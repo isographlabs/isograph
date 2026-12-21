@@ -47,7 +47,7 @@ pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, ObjectArgumentValue, ParameterTypeError,
     PlanVariable, ReaderSelection, ReaderSelectionSet, TargetTypeError, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names, field_declaration,
-    field_declaration_diagnostic, field_target, selectable_reader_selection_set,
+    field_declaration_diagnostic, field_parent, field_target, selectable_reader_selection_set,
 };
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
@@ -81,5 +81,5 @@ pub use validation::{
     QualifiedVariant, SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
-    iso_literal_validation_errors_in_file, unsupported_entity_reference,
+    iso_literal_validation_errors_in_file,
 };

@@ -149,10 +149,7 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
             "Pet/fields/owner/output_type.ts",
             "from '../../../../pages/Home'",
         ),
-        (
-            "Pet/fields/owner/param_type.ts",
-            "from '../../../../pages/Home'",
-        ),
+        ("Pet/fields/owner/param_type.ts", "from '../../../types'"),
         ("types.ts", "from '../pages/Home'"),
     ] {
         let text = text_at(artifacts.as_slice(), path);
@@ -650,7 +647,7 @@ fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
     let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/a/entrypoint.ts");
     assert!(
         without_whitespace(entrypoint).contains(
-            "(record:typeofQuery__entity,...parameters:Query__a__parameters)=>executeEntrypoint(executionPlan(),parameters,record)"
+            "(record:Query,...parameters:Query__a__parameters)=>executeEntrypoint(executionPlan(),parameters,record)"
         ),
         "{entrypoint}"
     );
@@ -714,7 +711,7 @@ fn an_entity_literal_that_is_not_exported_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The `entity Query` literal is not assigned to an exported const."
+        "The declaration of `Query` has an error."
     );
 }
 

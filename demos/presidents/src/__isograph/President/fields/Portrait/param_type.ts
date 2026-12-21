@@ -1,7 +1,7 @@
-import type { President as President__entity } from '../../../../data-layer/entities';
 import type { President__name__constructed_field } from '../../../President/fields/name/output_type';
 import type { President__portraitCredit__constructed_field } from '../../../President/fields/portraitCredit/output_type';
 import type { President__portraitUrl__constructed_field } from '../../../President/fields/portraitUrl/output_type';
+import type { President } from '../../../types';
 
 export type President__Portrait__param = {
   readonly data: {
@@ -16,5 +16,5 @@ export type President__Portrait__param = {
     >;
   };
   readonly parameters: readonly [];
-  readonly self: typeof President__entity;
+  readonly self: President;
 };

@@ -22,7 +22,8 @@ use crate::declaration::{
     resolve_type,
 };
 use crate::schema::{
-    LiteralContextOf, SourceIsoLiteralItem, selection_set_target, source_iso_literal_items,
+    LiteralContextOf, SourceIsoLiteralItem, named_type_head, selection_set_target,
+    source_iso_literal_items,
 };
 use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
@@ -382,6 +383,40 @@ fn unsupported(syntax: IsoSyntax) -> Diagnostic {
 }
 
 #[memo]
+pub fn field_parent<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> DiagnosticResult<EntityType> {
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: key.entity,
+        selectable_name: key.selectable,
+    };
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let name = bare_parent(literal.item)?;
+    let head = named_type_head(db, client, name)
+        .dereference()
+        .and_then(|head| entity_validity(db, client, name).map(|()| head))
+        .map_err(|error| Diagnostic::new(error.validation_error().to_string(), None))?;
+    head.apply(Vec::new())
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
+}
+
+fn bare_parent(declaration: &SelectableDeclaration) -> DiagnosticResult<EntityName> {
+    if declaration.parent_type_parameters.is_some() {
+        return unsupported(IsoSyntax::ParentTypeParameters).wrap_err();
+    }
+    if declaration.parent_type.item.arguments.is_some() {
+        return unsupported(IsoSyntax::ParentTypeArguments).wrap_err();
+    }
+    if declaration.type_parameters.is_some() {
+        return unsupported(IsoSyntax::FieldTypeParameters).wrap_err();
+    }
+    declaration.parent_name().item.0.wrap_ok()
+}
+
+#[memo]
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -394,15 +429,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    if literal.item.parent_type_parameters.is_some() {
-        return unsupported(IsoSyntax::ParentTypeParameters).wrap_err();
-    }
-    if literal.item.parent_type.item.arguments.is_some() {
-        return unsupported(IsoSyntax::ParentTypeArguments).wrap_err();
-    }
-    if literal.item.type_parameters.is_some() {
-        return unsupported(IsoSyntax::FieldTypeParameters).wrap_err();
-    }
+    let entity = bare_parent(literal.item)?;
     let Some(selection_set) = literal.item.selection_set.as_ref() else {
         return None.wrap_ok();
     };

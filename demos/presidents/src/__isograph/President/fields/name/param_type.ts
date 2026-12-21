@@ -1,7 +1,7 @@
-import type { President as President__entity } from '../../../../data-layer/entities';
+import type { President } from '../../../types';
 
 export type President__name__param = {
   readonly data: null;
   readonly parameters: readonly [];
-  readonly self: typeof President__entity;
+  readonly self: President;
 };

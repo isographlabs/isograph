@@ -1,6 +1,6 @@
-import type { President as President__entity } from '../../../../data-layer/entities';
 import type { President__Card__output_type } from '../../../President/fields/Card/output_type';
 import type { President__predecessor__constructed_field } from '../../../President/fields/predecessor/output_type';
+import type { President } from '../../../types';
 import type { President__Lineage__output_type } from './output_type';
 
 export type President__Lineage__param = {
@@ -16,5 +16,5 @@ export type President__Lineage__param = {
     >;
   };
   readonly parameters: readonly [];
-  readonly self: typeof President__entity;
+  readonly self: President;
 };

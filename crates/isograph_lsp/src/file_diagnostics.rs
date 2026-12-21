@@ -304,9 +304,8 @@ mod validation_tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsoSyntax, IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-        UnknownEntityError, UnknownSelectableError, ValidationError,
-        iso_literal_validation_errors_in_file,
+        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -870,23 +869,13 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_struct_is_a_valid_target_but_an_unsupported_parent() {
-        let contents = "iso(`field Cursor.x to Cursor`) iso(`entrypoint Cursor.x`)";
-        let db = db_with(&[
-            ("src/Cursor.ts", "iso(`struct Cursor(String)`)"),
-            ("src/a.ts", contents),
-        ]);
-        assert_eq!(
-            error_starts(&db, "src/a.ts"),
-            contents
-                .match_indices("Cursor.x")
-                .map(|(start, _)| {
-                    (
-                        ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
-                        start,
-                    )
-                })
-                .collect::<Vec<_>>()
+    fn a_struct_is_a_valid_target_and_parent() {
+        assert!(
+            errors_in(
+                "iso(`field Cursor.x to Cursor`) iso(`entrypoint Cursor.x`)",
+                &[("src/Cursor.ts", "iso(`struct Cursor(String)`)")]
+            )
+            .is_empty()
         );
     }
 

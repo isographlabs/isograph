@@ -14,15 +14,15 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
-use span::{Span, WithSpan, WithSpanPostfix};
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::declaration::{parse_error_in, resolve_type};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, EntityKeyword, SelectableKind, entity_named,
-    named_type_head, selectable_definitions, selectable_kind, selection_set_target,
+    DefinitionLocation, DuplicateSelectableError, SelectableKind, entity_named,
+    selectable_definitions, selectable_kind, selection_set_target,
 };
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
@@ -190,8 +190,6 @@ pub enum IsoSyntax {
     SelectionTypeArguments,
     #[strum(to_string = "type arguments of an entrypoint")]
     EntrypointTypeArguments,
-    #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
-    StructOrEnumReference,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -373,36 +371,7 @@ fn unsupported_list<T>(
     parse_error_in(list.location, parse_errors)
         .is_none()
         .to_option()
-        .map(|()| unsupported(syntax, list.location))
-}
-
-fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
-    ValidationError::UnsupportedIsoSyntax(syntax).with_span(location)
-}
-
-pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Option<()> {
-    let entity = entity_named(db, client, name).as_ref().ok()?;
-    if entity.keyword == EntityKeyword::Entity
-        && named_type_head(db, client, name)
-            .as_ref()
-            .is_ok_and(|head| head.apply(Vec::new()).is_ok())
-    {
-        return None;
-    }
-    ().wrap_some()
-}
-
-fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ValidationError>> {
-    unsupported_entity_reference(db, client, name.item.0)
-        .map(|()| unsupported(IsoSyntax::StructOrEnumReference, name.location))
+        .map(|()| ValidationError::UnsupportedIsoSyntax(syntax).with_span(list.location))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -454,13 +423,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
         problems.push(error)
     });
-    if parent.is_some() {
-        problems.extend(struct_or_enum_reference_error(
-            db,
-            client,
-            declaration.parent_name(),
-        ));
-    }
     let key = SelectableKey {
         entity: declaration.parent_name().item.0,
         selectable: declaration.name.item.0,
@@ -585,8 +547,6 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(declaration.name.location),
         );
-    } else if parent.item.arguments.is_none() {
-        errors.extend(struct_or_enum_reference_error(db, client, name));
     }
     errors
 }

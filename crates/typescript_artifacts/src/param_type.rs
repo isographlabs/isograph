@@ -4,8 +4,8 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, selectable_kind,
-    selectable_reader_selection_set, selection_set_target,
+    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, field_parent,
+    selectable_kind, selectable_reader_selection_set, selection_set_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -49,7 +49,6 @@ where
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
-    let name = imports.identifier(LocalName::ParamType(field))?;
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
@@ -62,7 +61,10 @@ where
     } else {
         imports.parameters_type(field)?
     };
-    let self_type = imports.bare_entity_type(db, client, field.entity)?;
+    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
+    let name = imports.identifier(LocalName::ParamType(field))?;
+    let parent = field_parent(db, client, field).clone_err()?;
+    let self_type = imports.iso_type(parent)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: Vec::new(),
         name,
@@ -73,7 +75,6 @@ where
         ])),
     })
     .wrap_vec();
-    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,
