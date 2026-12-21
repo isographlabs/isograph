@@ -302,7 +302,7 @@ impl ValidIsographTemplateLiteral {
             .filter(|path| path.is_relative())
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
-        let mut file_to_artifact = PathBuf::from(format!(
+        let file_to_artifact = PathBuf::from(format!(
             "{}/{}/{}/{}.ts",
             file_to_artifact_dir.display(),
             self.field_type,
@@ -310,14 +310,17 @@ impl ValidIsographTemplateLiteral {
             self.artifact_type
         ));
 
-        if cfg!(target_os = "windows") {
-            file_to_artifact =
-                PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"));
-        }
+        let file_to_artifact = if cfg!(target_os = "windows") {
+            PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"))
+        } else {
+            file_to_artifact
+        };
 
-        if !file_to_artifact.starts_with("..") {
-            file_to_artifact = PathBuf::from(format!("./{}", file_to_artifact.display()));
-        }
+        let file_to_artifact = if file_to_artifact.starts_with("..") {
+            file_to_artifact
+        } else {
+            PathBuf::from(format!("./{}", file_to_artifact.display()))
+        };
 
         Ok(file_to_artifact)
     }
