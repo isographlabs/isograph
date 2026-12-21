@@ -131,9 +131,9 @@ pub struct VariantValue {
     #[resolve_field]
     #[parent_variant(Variant)]
     pub entity: WithSpan<ValueType>,
-    #[resolve_field]
+    #[resolve_field(ok)]
     #[parent_variant(Value)]
-    pub variant: WithSpan<VariantNameWrapper>,
+    pub variant: Result<WithSpan<VariantNameWrapper>, ()>,
     #[resolve_field]
     #[parent_variant(Variant)]
     pub payload: Option<WithSpan<WrappedValue>>,
@@ -358,8 +358,9 @@ fn parse_constructed_value(
             cursor,
             IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
             Expectation::Variant,
-        )?
-        .map(VariantNameWrapper);
+        )
+        .map(|name| name.map(VariantNameWrapper))
+        .map_err(|error| cursor.report_error(error));
         return NonConstantValue::Variant(
             VariantValue {
                 entity,
