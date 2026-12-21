@@ -77,7 +77,7 @@ pub use schema::{
     SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
     entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
     member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selectables_for_record,
+    selectables_for_entity, selectables_for_record, variant_description,
 };
 pub use selectable_for_path::{
     SelectionParent, entity_for_selection_set_path, entrypoint_hover,

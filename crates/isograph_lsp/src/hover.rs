@@ -9,12 +9,12 @@ use isograph_compiler::{
     IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
     document_language, entity_named, entrypoint_hover, field_header, field_target,
     field_type_parameters, member_type, parse_error_in, selectable_for_selectable_name_path,
-    selectable_named, selection_hover, target_detail_of_declaration,
+    selectable_named, selection_hover, target_detail_of_declaration, variant_description,
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
-    ValueKeyNameWrapperParent, VariantNameWrapperParent, canonical_header, items_that_parsed,
-    resolve_offset,
+    ValueKeyNameWrapperParent, VariantDeclaration, VariantNameWrapperParent, canonical_header,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -125,34 +125,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
             .get(key.inner.type_.location.as_usize_range())?;
         return key_hover_markdown(name.inner.0, parent, ty).wrap_some();
     }
-    if let IsographResolutionNode::VariantNameWrapper(name) = node.reference()
-        && let VariantNameWrapperParent::Declaration(variant) = name.parent.reference()
-    {
-        if let Some(hover) = member_hover(db, client, variant_member(name)) {
-            return hover.wrap_some();
-        }
-        let (literal, parent) = written(variant.parent.parent.parent.inner)?;
-        let payload = match variant.inner.payload.as_ref() {
-            Some(wrapped) => {
-                if parse_error_in(wrapped.location, parsed.errors.as_slice()).is_some() {
-                    return None;
-                }
-                let [only] = wrapped.item.0.as_slice() else {
-                    return None;
-                };
-                let slot = only.item.as_ref().ok()?;
-                if slot.extra.is_some() {
-                    return None;
-                }
-                literal
-                    .iso_literal_text
-                    .get(slot.item.item.0.location.as_usize_range())?
-                    .wrap_some()
-            }
-            None => None,
-        };
-        return variant_hover_markdown(name.inner.0, parent, payload).wrap_some();
-    }
     if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
         let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
         return field_hover_markdown(db, client, selectable, details).wrap_some();
@@ -176,7 +148,29 @@ fn hover_markdown<TProfile: CompilationProfile>(
             member_hover(db, client, key_member(name))
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
-            member_hover(db, client, variant_member(name))
+            let member = variant_member(name);
+            let (header, description) = match name.parent.reference() {
+                VariantNameWrapperParent::Declaration(variant) => (
+                    written(variant.parent.parent.parent.inner).and_then(|(literal, parent)| {
+                        written_variant_hover(variant.inner, literal, parsed, parent)
+                    }),
+                    variant
+                        .inner
+                        .description
+                        .map(|description| description.item.0),
+                ),
+                VariantNameWrapperParent::Value(_) => (
+                    member_hover(db, client, member),
+                    variant_description(db, client, member.entity, name.inner.0).dereference(),
+                ),
+            };
+            match (header, description) {
+                (Some(header), Some(description)) => {
+                    format!("{header}\n\n{description}").wrap_some()
+                }
+                (None, Some(description)) => description.to_string().wrap_some(),
+                (header, None) => header,
+            }
         }
         IsographResolutionNode::TypeParameterNameWrapper(_) => None,
         _ => node.to_string().wrap_some(),
@@ -212,6 +206,34 @@ fn written_parent<'a>(
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
     format!("key **{key}** of `{parent}`, of type `{ty}`")
+}
+
+fn written_variant_hover(
+    variant: &VariantDeclaration,
+    literal: &DocumentIsoLiteral,
+    parsed: &ParsedIsoLiteral,
+    parent: &str,
+) -> Option<String> {
+    let payload = match variant.payload.as_ref() {
+        Some(wrapped) => {
+            if parse_error_in(wrapped.location, parsed.errors.as_slice()).is_some() {
+                return None;
+            }
+            let [only] = wrapped.item.0.as_slice() else {
+                return None;
+            };
+            let slot = only.item.as_ref().ok()?;
+            if slot.extra.is_some() {
+                return None;
+            }
+            literal
+                .iso_literal_text
+                .get(slot.item.item.0.location.as_usize_range())?
+                .wrap_some()
+        }
+        None => None,
+    };
+    variant_hover_markdown(variant.name.item.0, parent, payload).wrap_some()
 }
 
 fn variant_hover_markdown(

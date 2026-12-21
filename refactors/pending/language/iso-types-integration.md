@@ -342,7 +342,7 @@ type-arguments  = "<" , list1( type ) , ">" ;
 type            = name , [ type-arguments ] ;
 wrapped-type    = "(" , list( type ) , ")" ;
 record-keys     = "{" , list( name , ":" , type ) , "}" ;
-variant         = name , [ wrapped-type ] ;
+variant         = name , [ wrapped-type ] , [ description ] ;
 parameter       = name , ":" , type ;
 selection-set   = "{" , list( selection ) , "}" ;
 selection       = [ name , ":" ] , name , [ type-arguments ] , [ "(" , list( value ) , ")" ] ,
@@ -362,6 +362,7 @@ list1( x )      = x , { separator , x } , [ separator ] ;
 - A name as a value is a variable, except `true` and `false`, which are booleans. `null` is a variable (E3).
 - A square bracket group starts a list. A name followed directly by an angle group, a parenthesis group, a brace group or a period starts a constructed value. After a value type with type arguments, the value continues with `(`, `{` or `.`. Otherwise the parser reports `Expected '(', '{' or '.' after the type of a value`. A brace group alone is not a value: a record writes its type.
 - A wrapped type and a wrapped value are lists, parsed as an argument list is, so `()` and `(Number, String)` parse. That a wrapped type holds exactly one type is a check of the declaration, `DeclarationProblem::WrappedTypeCount` (PR 10 for a struct, PR 14 for a variant), and that a wrapped value holds exactly one value is a check of the value, `ConstructorShapeMismatch::Wrapper` (PR 28 for a wrapper value, PR 32 for a variant value).
+- A variant can have a quoted or triple-quoted description after its name or payload. The opening quote belongs on the same line because a line break separates variants. Hover shows the description at the declaration and at uses of the variant.
 - A block string is not a value (iso-types.md, "Values"). A string keeps its text between the quotes, with the escapes of the isograph lexer (question 13).
 - A number keeps its text with its sign. A number token that the lexer rejects (`01`, `1a`, `1.`, `.5`) and a character outside the iso syntax (`-` apart from its number, `$`) are `Expected a value` at that token.
 
@@ -409,6 +410,9 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    #[resolve_field]
+    #[parent_variant(EntityDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 /// The payload of a `struct` and the variants of an `enum`.
@@ -559,6 +563,9 @@ pub struct VariantDeclaration {
     #[resolve_field]
     #[parent_variant(Variant)]
     pub payload: Option<WithSpan<WrappedType>>,
+    #[resolve_field]
+    #[parent_variant(VariantDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 #[resolve_position(parent_type = VariantNameWrapperParent<'a>)]

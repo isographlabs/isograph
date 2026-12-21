@@ -6,8 +6,9 @@ use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
+use crate::parse_iso_literal::description_token;
 use crate::{
-    AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
+    AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, Description,
     EntityDeclarationPath, EntityNameWrapper, EntrypointDeclarationPath, Expectation, Found,
     IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
     UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon,
@@ -103,6 +104,9 @@ pub struct VariantDeclaration {
     #[resolve_field]
     #[parent_variant(Variant)]
     pub payload: Option<WithSpan<WrappedType>>,
+    #[resolve_field]
+    #[parent_variant(VariantDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -336,5 +340,11 @@ fn parse_variant_declaration(
     )?
     .map(VariantNameWrapper);
     let payload = consume_wrapped_type(cursor);
-    VariantDeclaration { name, payload }.wrap_ok()
+    let description = description_token(cursor, IsographSemanticToken::VariantDescription);
+    VariantDeclaration {
+        name,
+        payload,
+        description,
+    }
+    .wrap_ok()
 }

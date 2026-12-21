@@ -246,6 +246,20 @@ fn variants(
 }
 
 #[memo]
+pub fn variant_description<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: VariantName,
+) -> Option<DescriptionValue> {
+    let literal = entity_literal(db, client, entity).ok()??;
+    variants(literal.item, name)
+        .next()?
+        .description
+        .map(|description| description.item.0)
+}
+
+#[memo]
 pub fn member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

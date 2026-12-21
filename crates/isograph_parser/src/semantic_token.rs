@@ -34,6 +34,7 @@ pub enum IsographSemanticToken {
     Bracket,
     Error,
     Description,
+    VariantDescription,
     At,
     Comma,
 }
@@ -43,7 +44,7 @@ impl IsographSemanticToken {
         let layout = match self {
             Self::Keyword => Layout::Spaced,
             Self::Colon => Layout::SpaceAfter,
-            Self::At | Self::Type(_) => Layout::SpaceBefore,
+            Self::At | Self::Type(_) | Self::VariantDescription => Layout::SpaceBefore,
             Self::Description => Layout::OwnLine,
             Self::Comma => Layout::Separator,
             Self::AngleBracket => Layout::Open(Group::Inline),
