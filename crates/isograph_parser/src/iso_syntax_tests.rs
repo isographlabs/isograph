@@ -311,7 +311,9 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
     );
     let annotation = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
-        parent => panic!("expected a type annotation parent, got {parent:?}"),
+        parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+            panic!("expected a type annotation parent, got {parent:?}")
+        }
     };
     let item = match annotation.parent {
         TypeAnnotationParent::WrappedTypeItem(item) => item,
@@ -321,7 +323,9 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
     assert_eq!(slot.inner.item.location, span_of(literal, "String"));
     let declaration = match slot.parent.parent {
         WrappedTypeParent::Struct(declaration) => declaration,
-        parent => panic!("expected a struct parent, got {parent:?}"),
+        parent @ WrappedTypeParent::Variant(_) => {
+            panic!("expected a struct parent, got {parent:?}")
+        }
     };
     assert_eq!(
         declaration.inner.name.item,
@@ -1062,7 +1066,9 @@ fn a_type_argument_name_resolves_through_each_enclosing_type_to_the_key() {
     };
     let number = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
-        parent => panic!("expected a type annotation parent, got {parent:?}"),
+        parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+            panic!("expected a type annotation parent, got {parent:?}")
+        }
     };
     assert_eq!(number.inner.name, type_name(literal, "Number"));
     let page = enclosing_type(number);

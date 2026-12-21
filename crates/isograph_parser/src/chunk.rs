@@ -410,7 +410,9 @@ fn separator_token(kind: NonBracketTokenKind) -> Option<SeparatorToken> {
 fn separator_of(item: &WithSpan<BracketItem>) -> Option<SeparatorToken> {
     match item.item.reference() {
         BracketItem::Raw(token) => separator_token(token.0),
-        _ => None,
+        BracketItem::Bracketed(_) | BracketItem::UnclosedAngle(_) | BracketItem::UnmatchedClose => {
+            None
+        }
     }
 }
 
