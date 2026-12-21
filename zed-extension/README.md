@@ -11,6 +11,46 @@ Zed compiles the extension with `cargo`, so Rust must be installed through rustu
 
 Zed writes `extension.wasm` and `target/` into this folder. After a change to `src/lib.rs` or `extension.toml`, run `zed: rebuild dev extension`.
 
+## Running the Presidents demo
+
+From the repository root, these commands install the workspace packages, build the binary and open the folder that contains the demo config and [Zed project settings](../demos/presidents/.zed/settings.json).
+
+```sh
+pnpm install --frozen-lockfile
+cargo build --locked --bin isograph
+zed demos/presidents
+```
+
+After installing the extension, open `zed: open settings file` and merge these entries into your settings. Replace the binary path with the absolute path to your checkout. If you already have a formatter for the host language, keep it first and append Isograph. A `formatter` list replaces Zed’s automatic formatter choice.
+
+```json
+{
+  "format_on_save": "on",
+  "languages": {
+    "TypeScript": {
+      "semantic_tokens": "combined",
+      "formatter": ["prettier", { "language_server": { "name": "isograph" } }]
+    },
+    "TSX": {
+      "semantic_tokens": "combined",
+      "formatter": ["prettier", { "language_server": { "name": "isograph" } }]
+    }
+  },
+  "lsp": {
+    "isograph": {
+      "binary": {
+        "path": "/absolute/path/to/i2/target/debug/isograph",
+        "arguments": ["lsp"]
+      }
+    }
+  }
+}
+```
+
+Zed runs the formatters in order. Prettier formats the surrounding TypeScript. Isograph formats the contents of valid iso literals. With only `format_on_save`, Zed can run Prettier without asking Isograph for any edits. For JavaScript and JSX files the same list goes under `JavaScript`.
+
+In [Card.tsx](../demos/presidents/src/application/components/Card.tsx), hovering over `President` should show the type description. Changing the indentation of `Portrait` inside the selection set and saving should restore the indentation. A literal with a syntax error is skipped so the formatter does not rewrite an incomplete edit.
+
 ## The `isograph` binary
 
 When `isograph` is on the `PATH` of the project's shell environment, the extension starts `isograph lsp` and no setting is needed.
@@ -98,6 +138,21 @@ The plugin recognizes a direct named import of `iso` from a path ending in `__is
 - `zed: open log` shows a failure to compile the extension, and the error when the extension finds no `isograph` binary.
 - `isograph logs`, run in the project folder, follows the log of the daemon that `isograph lsp` talks to.
 
+The daemon already writes debug events to a project-specific file. On macOS the files live in `~/Library/Logs/isograph`. From the repository root, this command follows the Presidents log, including request IDs, method names and responses.
+
+```sh
+target/debug/isograph logs --config demos/presidents/isograph.config.json --level debug --json
+```
+
+A save should produce a `textDocument/formatting` request. If no request arrives, check the active language’s formatter list. If the response has no edits, check the literal for parse errors. For missing colors, look for `textDocument/semanticTokens/full`. The matching response has the same request ID. Debug logs include source text from open files.
+
 ## After rebuilding the binary
 
 `isograph lsp` talks to a daemon that keeps running after Zed closes the server. After a rebuild of `isograph`, run `isograph restart` in the project folder, then `editor: restart language server` in Zed.
+
+From the repository root, these commands update the daemon for the Presidents project.
+
+```sh
+cargo build --locked --bin isograph
+target/debug/isograph restart --config demos/presidents/isograph.config.json
+```
