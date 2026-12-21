@@ -10,10 +10,46 @@ The string branch of `parse_non_constant_value` changes from
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs
-Some(ChunkContentItem::NonBracket(NonBracketToken(
-    NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
-))) => {
-    return NonConstantValue::String(parse_string_literal(cursor)?).wrap_ok();
+fn parse_non_constant_value(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
+    cursor.spanning(|cursor| {
+        match cursor.peek().map(|peek| peek.view().item.reference()) {
+            Some(ChunkContentItem::NonBracket(NonBracketToken(
+                NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
+            ))) => {
+                return NonConstantValue::String(parse_string_literal(cursor)?).wrap_ok();
+            }
+            Some(ChunkContentItem::NonBracket(NonBracketToken(
+                NonBracketTokenKind::IntegerLiteral,
+            ))) => {
+                return NonConstantValue::Integer(parse_integer_value(cursor)?).wrap_ok();
+            }
+            Some(ChunkContentItem::NonBracket(NonBracketToken(
+                NonBracketTokenKind::Identifier,
+            ))) => {
+                return parse_identifier_value(cursor);
+            }
+            Some(ChunkContentItem::Group(group)) if group.opening.item.0 == BracketKind::Brace => {
+                return NonConstantValue::Object(parse_object_literal(cursor)?).wrap_ok();
+            }
+            _ => {}
+        }
+        if let Some(list) = cursor.consume_group_if(
+            BracketKind::Bracket,
+            IsographSemanticToken::Bracket,
+            |cursor, children| {
+                ListLiteral(children.item.parse_each_chunk(
+                    cursor,
+                    Expectation::Separator(BracketKind::Bracket),
+                    parse_list_literal_value,
+                ))
+            },
+        ) {
+            return NonConstantValue::List(list.item).wrap_ok();
+        }
+        cursor.expected(Expectation::Value).wrap_err()
+    })
 }
 ```
 
