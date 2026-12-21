@@ -565,7 +565,7 @@ export type Cursor__show__param = {
 
 ### Record resolution
 
-The field input and entrypoint artifacts need the parent type of the declared field. The previous conversion took a bare name and built a host type from it directly. `field_parent` reads the declaration with `field_literal`, then applies the resolved head to the empty argument list after `bare_parent` has verified there are no type arguments or parameters. The artifact reader returns the first failure as a `Diagnostic`. It does not have to collect multiple diagnostics from a malformed header. The compiler still reports each independent source error. Both the reader and the artifact conversion reject unsupported generic headers before using the name as a key.
+The field input and entrypoint artifacts need the parent type of the declared field. Like `field_target`, `field_parent` memoizes just that answer. An unrelated edit in an earlier file may rerun the lookup. If the parent stays equal, that dependency does not rerun the TypeScript printers. The previous conversion took a bare name and built a host type from it directly. `field_parent` reads the declaration with `field_literal`, then applies the resolved head to the empty argument list after `bare_parent` has verified there are no type arguments or parameters. The artifact reader returns the first failure as a `Diagnostic`. It does not have to collect multiple diagnostics from a malformed header. The compiler still reports each independent source error. Both the reader and the artifact conversion reject unsupported generic headers before using the name as a key.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, before
@@ -594,6 +594,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
+#[memo]
 pub fn field_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -629,8 +630,8 @@ The input module and the entrypoint register all non-record imports first and co
     let name = param_type_name(field)?;
     let mut bindings = imports.local_bindings(db, client, path.reference())?;
     bindings.insert(name);
-    let parent = field_parent(db, client, field)?;
-    let self_type = imports.iso_type(parent.reference(), bindings.reference())?;
+    let parent = field_parent(db, client, field).clone_err()?;
+    let self_type = imports.iso_type(parent, bindings.reference())?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: Vec::new(),
         name,
@@ -747,8 +748,8 @@ The input module and the entrypoint register all non-record imports first and co
         EntrypointArtifact::Entrypoint,
     ))?;
     let bindings = imports.local_bindings(db, client, path.reference())?;
-    let parent = field_parent(db, client, entrypoint)?;
-    let record_type = imports.iso_type(parent.reference(), bindings.reference())?;
+    let parent = field_parent(db, client, entrypoint).clone_err()?;
+    let record_type = imports.iso_type(parent, bindings.reference())?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: TypedName {
@@ -825,15 +826,23 @@ The input module and the entrypoint register all non-record imports first and co
 
 ### Temporary diagnostics
 
-The compiler exports `field_parent` in place of `unsupported_entity_reference`. The field check and the entrypoint check both accept struct and enum records. The remaining syntax error covers explicit parent arguments.
+The compiler exports `field_parent` in place of `unsupported_entity_reference`. The field check and the entrypoint check both accept struct and enum records. The temporary diagnostics for generic field headers, selection type arguments and entrypoint type arguments stay in place.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, before
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "the type parameters after `field`")]
+    ParentTypeParameters,
     #[strum(to_string = "type arguments of a field's parent")]
     ParentTypeArguments,
+    #[strum(to_string = "the type parameters of a field")]
+    FieldTypeParameters,
+    #[strum(to_string = "the type arguments of a selection")]
+    SelectionTypeArguments,
+    #[strum(to_string = "type arguments of an entrypoint")]
+    EntrypointTypeArguments,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -844,8 +853,16 @@ pub enum IsoSyntax {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "the type parameters after `field`")]
+    ParentTypeParameters,
     #[strum(to_string = "type arguments of a field's parent")]
     ParentTypeArguments,
+    #[strum(to_string = "the type parameters of a field")]
+    FieldTypeParameters,
+    #[strum(to_string = "the type arguments of a selection")]
+    SelectionTypeArguments,
+    #[strum(to_string = "type arguments of an entrypoint")]
+    EntrypointTypeArguments,
 }
 ```
 
