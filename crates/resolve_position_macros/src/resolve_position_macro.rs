@@ -470,7 +470,7 @@ fn generate_enum_arm(
                 "`#[resolve_field(transparent)]` is a struct-field attribute; an unmarked payload already forwards `parent`",
             )
             .to_compile_error(),
-            Ok(ResolveFieldForm::Bare) => Error::new_spanned(
+            Ok(ResolveFieldForm::Spanned(_)) => Error::new_spanned(
                 resolve_field,
                 "an enum payload always resolves and passes the parent through; annotate only to construct the parent: `#[parent_variant(SomeVariant)]` or `#[parent_from]`",
             )
@@ -650,8 +650,13 @@ struct FieldAttributes<'a> {
 }
 
 enum ResolveFieldForm {
-    Bare,
+    Spanned(SpannedFieldForm),
     Transparent,
+}
+
+enum SpannedFieldForm {
+    Bare,
+    Ok,
 }
 
 struct ResolveFieldInfo {
@@ -688,23 +693,26 @@ fn parse_resolve_field_form(
     attr: &syn::Attribute,
 ) -> Result<ResolveFieldForm, proc_macro2::TokenStream> {
     match attr.meta.reference() {
-        syn::Meta::Path(_) => ResolveFieldForm::Bare.wrap_ok(),
+        syn::Meta::Path(_) => ResolveFieldForm::Spanned(SpannedFieldForm::Bare).wrap_ok(),
         syn::Meta::List(_) => {
-            if let Ok(path) = attr.parse_args::<syn::Path>()
-                && path.is_ident("transparent")
-            {
-                return ResolveFieldForm::Transparent.wrap_ok();
+            if let Ok(path) = attr.parse_args::<syn::Path>() {
+                if path.is_ident("transparent") {
+                    return ResolveFieldForm::Transparent.wrap_ok();
+                }
+                if path.is_ident("ok") {
+                    return ResolveFieldForm::Spanned(SpannedFieldForm::Ok).wrap_ok();
+                }
             }
             Error::new_spanned(
                 attr.meta.reference(),
-                "expected bare `#[resolve_field]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
+                "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
             )
             .to_compile_error()
             .wrap_err()
         }
         syn::Meta::NameValue(name_value) => Error::new_spanned(
             name_value,
-            "expected bare `#[resolve_field]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
+            "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
         )
         .to_compile_error()
         .wrap_err(),
@@ -775,9 +783,39 @@ fn handle_case(
 
 fn parse_resolve_field_type(
     path: &syn::Path,
+    form: SpannedFieldForm,
     generics_map: &HashMap<syn::Ident, syn::GenericArgument>,
 ) -> Result<ResolveFieldInfoTypeWrapper, proc_macro2::TokenStream> {
     if let Some(last_segment) = path.segments.last() {
+        if (last_segment.ident == "Vec"
+            || last_segment.ident == "Option"
+            || last_segment.ident == "NonEmpty")
+            && let Some(syn::Type::Path(syn::TypePath {
+                path: inner_path, ..
+            })) = extract_single_generic_type(last_segment)
+        {
+            let inner_wrapper = parse_resolve_field_type(inner_path, form, generics_map)?;
+
+            return ResolveFieldInfoTypeWrapper::IteratorWrapper(inner_wrapper.boxed()).wrap_ok();
+        }
+
+        if matches!(form, SpannedFieldForm::Ok) {
+            if last_segment.ident == "Result"
+                && let Some(syn::Type::Path(child)) = extract_single_generic_type(last_segment)
+                && let Some(span) = child.path.segments.last()
+                && span.ident == "WithSpan"
+            {
+                let inner = handle_case(span, generics_map, ResolveFieldInfoType::WithSpan)?;
+                return ResolveFieldInfoTypeWrapper::IteratorWrapper(inner.boxed()).wrap_ok();
+            }
+            return Error::new_spanned(
+                path,
+                "`#[resolve_field(ok)]` requires `Result<WithSpan<T>, E>`",
+            )
+            .to_compile_error()
+            .wrap_err();
+        }
+
         // Base cases: WithSpan<T>, WithLocation<T>, WithEmbeddedLocation<T>,
         // WithOptionalSpan<T>, GraphQLTypeAnnotation
         match last_segment.ident.to_string().as_str() {
@@ -823,20 +861,6 @@ fn parse_resolve_field_type(
             }
             _ => {}
         }
-
-        // Container types: Vec<T>, Option<T>, or NonEmpty<T>
-        if (last_segment.ident == "Vec"
-            || last_segment.ident == "Option"
-            || last_segment.ident == "NonEmpty")
-            && let Some(syn::Type::Path(syn::TypePath {
-                path: inner_path, ..
-            })) = extract_single_generic_type(last_segment)
-        {
-            // Recursively parse the inner type
-            let inner_wrapper = parse_resolve_field_type(inner_path, generics_map)?;
-
-            return ResolveFieldInfoTypeWrapper::IteratorWrapper(inner_wrapper.boxed()).wrap_ok();
-        }
     }
 
     Error::new_spanned(
@@ -872,9 +896,7 @@ fn get_resolve_field_info(
         return None.wrap_ok();
     };
 
-    let form = parse_resolve_field_form(resolve_field)?;
-
-    let parent_construction = match form {
+    let (field_type, parent_construction) = match parse_resolve_field_form(resolve_field)? {
         ResolveFieldForm::Transparent => {
             if let Some(attr) = parent_variant {
                 return Error::new_spanned(
@@ -892,9 +914,20 @@ fn get_resolve_field_info(
                 .to_compile_error()
                 .wrap_err();
             }
-            ParentConstruction::Transparent
+            if type_is_with_span(field.ty.reference()) {
+                return Error::new_spanned(
+                field.ty.reference(),
+                "`#[resolve_field(transparent)]` on a `WithSpan<T>` field is a compile error: span-checked descent is the unmarked `#[resolve_field]` form",
+            )
+            .to_compile_error()
+            .wrap_err();
+            }
+            (
+                ResolveFieldInfoTypeWrapper::Transparent,
+                ParentConstruction::Transparent,
+            )
         }
-        ResolveFieldForm::Bare => {
+        ResolveFieldForm::Spanned(form) => {
             if let (Some(_), Some(attr)) = (parent_variant, parent_from) {
                 return Error::new_spanned(
                     attr,
@@ -903,7 +936,7 @@ fn get_resolve_field_info(
                 .to_compile_error()
                 .wrap_err();
             }
-            if let Some(attr) = parent_from {
+            let parent = if let Some(attr) = parent_from {
                 parse_parent_from(attr)?;
                 ParentConstruction::FromContainer
             } else {
@@ -911,7 +944,19 @@ fn get_resolve_field_info(
                     Some(attr) => ParentConstruction::EnumVariant(parse_parent_variant(attr)?),
                     None => ParentConstruction::ContainerPath,
                 }
-            }
+            };
+            let syn::Type::Path(child) = field.ty.reference() else {
+                return Error::new_spanned(
+                    field.ty.reference(),
+                    "#[resolve_field] fields must be path types",
+                )
+                .to_compile_error()
+                .wrap_err();
+            };
+            (
+                parse_resolve_field_type(child.path.reference(), form, generics_map)?,
+                parent,
+            )
         }
     };
 
@@ -924,41 +969,13 @@ fn get_resolve_field_info(
         }
     };
 
-    if matches!(parent_construction, ParentConstruction::Transparent) {
-        if type_is_with_span(field.ty.reference()) {
-            return Error::new_spanned(
-                field.ty.reference(),
-                "`#[resolve_field(transparent)]` on a `WithSpan<T>` field is a compile error: span-checked descent is the unmarked `#[resolve_field]` form",
-            )
-            .to_compile_error()
-            .wrap_err();
-        }
-        return ResolveFieldInfo {
-            field_accessor,
-            field_type: ResolveFieldInfoTypeWrapper::Transparent,
-            parent_construction,
-        }
-        .wrap_some()
-        .wrap_ok();
+    ResolveFieldInfo {
+        field_accessor,
+        field_type,
+        parent_construction,
     }
-
-    if let syn::Type::Path(syn::TypePath { path, .. }) = field.ty.reference() {
-        parse_resolve_field_type(path, generics_map).map(|field_type| {
-            ResolveFieldInfo {
-                field_accessor,
-                field_type,
-                parent_construction,
-            }
-            .wrap_some()
-        })
-    } else {
-        Error::new_spanned(
-            field.ty.reference(),
-            "#[resolve_field] fields must be path types",
-        )
-        .to_compile_error()
-        .wrap_err()
-    }
+    .wrap_some()
+    .wrap_ok()
 }
 
 fn generate_resolve_code(
