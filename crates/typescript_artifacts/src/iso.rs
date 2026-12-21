@@ -7,8 +7,8 @@ use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
     EntityKeyword, HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
-    declared_field_keys, entrypoint_keys, field_argument_definitions,
-    selectable_reader_selection_set, selection_set_target,
+    declared_field_keys, entrypoint_keys, field_argument_names, selectable_reader_selection_set,
+    selection_set_target,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -223,21 +223,20 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
             .iter()
             .any(|argument| !matches!(argument, ArgumentValue::Variable(_)))
         {
-            let definitions =
-                field_argument_definitions(db, client, entity, selection.name).clone_err()?;
+            let names = field_argument_names(db, client, entity, selection.name).clone_err()?;
             selection
                 .arguments
                 .iter()
-                .zip(definitions.iter())
+                .zip(names.iter())
                 .enumerate()
                 .filter(|(_, (argument, _))| !matches!(argument, ArgumentValue::Variable(_)))
-                .try_for_each(|(position, (argument, definition))| {
+                .try_for_each(|(position, (argument, name))| {
                     let mut message = String::new();
                     write_selection(selection, &mut message);
                     message.push_str(": ");
                     write_value(argument, &mut message);
                     message.push_str(" does not fit ");
-                    message.push_str(definition.name.lookup());
+                    message.push_str(name.lookup());
                     let parameter = TypeScriptType::IndexedAccess(
                         IndexedAccess {
                             object: imports.parameters_type(selected)?,

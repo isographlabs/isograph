@@ -21,9 +21,9 @@ use crate::schema::{
     named_type_head, selectable_definitions, selectable_kind_of_declaration,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan,
-    directive_set, field_argument_definitions, field_declaration, parsed_iso_literals_in_file,
+    ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
+    field_argument_names, field_declaration, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -541,7 +541,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             let declaration = declaration.declaration.reference();
             let arguments = field_argument_errors(
                 key,
-                field_argument_definitions(db, client, key.entity, key.selectable),
+                field_argument_names(db, client, key.entity, key.selectable),
                 selection,
             );
             let nested: ValidationErrors<'a> = match (
@@ -585,7 +585,7 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
 
 fn field_argument_errors<'a>(
     field: SelectableKey,
-    declared: &'a DiagnosticResult<Vec<ArgumentDefinition>>,
+    declared: &'a DiagnosticResult<Vec<VariableName>>,
     selection: &'a Selection,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     declared
@@ -598,7 +598,7 @@ fn field_argument_errors<'a>(
 
 fn argument_count_errors<'a>(
     field: SelectableKey,
-    declared: &'a [ArgumentDefinition],
+    declared: &'a [VariableName],
     selection: &'a Selection,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let passed = argument_slots(selection.arguments.as_ref());
@@ -669,7 +669,7 @@ fn untyped_value_errors(
 /// of `selection` did not parse.
 fn missing_field_arguments<'a>(
     field: SelectableKey,
-    declared: &'a [ArgumentDefinition],
+    declared: &'a [VariableName],
     selection: &'a Selection,
 ) -> impl Iterator<Item = MissingFieldArgument> + 'a {
     selection
@@ -685,9 +685,9 @@ fn missing_field_arguments<'a>(
             declared
                 .iter()
                 .skip(passed.len())
-                .map(move |definition| MissingFieldArgument {
+                .map(move |name| MissingFieldArgument {
                     field,
-                    variable: definition.name,
+                    variable: name.dereference(),
                 })
         })
 }

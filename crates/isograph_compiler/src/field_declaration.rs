@@ -9,7 +9,7 @@ use common_lang_types::{
 use iso_types::IsoType;
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, SelectableDeclaration, Selection,
-    SelectionSet, TypeAnnotation, every_item,
+    SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems, VariableDeclaration, every_item,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
@@ -171,22 +171,11 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
-    let key = SelectableKey { entity, selectable };
-    let mut seen = BTreeSet::new();
-    field_declaration(db, client, field)
-        .as_ref()
-        .ok_or_else(|| field_declaration_diagnostic(field))?
-        .declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| list.item.0.iter())
-        .map(|slot| {
-            let definition = slot.item.as_ref().map_err(|_| {
-                Diagnostic::new(
-                    format!("An argument definition of `{key}` did not parse."),
-                    None,
-                )
-            })?;
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    first_arguments(SelectableKey { entity, selectable }, literal.item)
+        .map(|definition| {
+            let definition = definition?;
             ArgumentDefinition {
                 name: definition.item.item.name.item.0,
                 type_: match definition.extra {
@@ -196,11 +185,48 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
             }
             .wrap_ok()
         })
-        .filter(|definition| match definition {
-            Ok(definition) => seen.insert(definition.name),
+        .collect()
+}
+
+#[memo]
+pub fn field_argument_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<Vec<VariableName>> {
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: entity,
+        selectable_name: selectable,
+    };
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    first_arguments(SelectableKey { entity, selectable }, literal.item)
+        .map(|definition| definition.map(|slot| slot.item.item.name.item.0))
+        .collect()
+}
+
+fn first_arguments(
+    key: SelectableKey,
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>> {
+    let mut seen = BTreeSet::new();
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .map(move |slot| {
+            slot.item.as_ref().map_err(|_| {
+                Diagnostic::new(
+                    format!("An argument definition of `{key}` did not parse."),
+                    None,
+                )
+            })
+        })
+        .filter(move |definition| match definition {
+            Ok(slot) => seen.insert(slot.item.item.name.item.0),
             Err(_) => true,
         })
-        .collect()
 }
 
 #[memo]

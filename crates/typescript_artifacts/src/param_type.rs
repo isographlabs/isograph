@@ -4,7 +4,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_definitions, selectable_kind,
+    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, selectable_kind,
     selectable_reader_selection_set, selection_set_target,
 };
 use pico_macros::memo;
@@ -53,7 +53,7 @@ where
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
     };
-    let parameters_type = if field_argument_definitions(db, client, field.entity, field.selectable)
+    let parameters_type = if field_argument_names(db, client, field.entity, field.selectable)
         .clone_err()?
         .is_empty()
     {
