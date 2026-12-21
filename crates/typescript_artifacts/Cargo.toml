@@ -9,6 +9,7 @@ common_lang_types = { path = "../common_lang_types" }
 derive_more = { workspace = true }
 dprint-plugin-typescript = { version = "=0.101.0", default-features = false }
 intern = { path = "../../relay-crates/intern" }
+iso_types = { path = "../iso_types" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_parser = { path = "../isograph_parser" }
 pathdiff = { workspace = true }
@@ -24,6 +25,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+indexmap = { workspace = true }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 
 [lints]

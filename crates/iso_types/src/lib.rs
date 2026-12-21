@@ -18,3 +18,9 @@ pub use shape::{NamedEntity, Payload, Shape};
 
 #[cfg(test)]
 mod test_types;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parameter {
+    pub name: VariableName,
+    pub type_: IsoType,
+}

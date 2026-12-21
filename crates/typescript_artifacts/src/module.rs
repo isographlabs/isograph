@@ -62,6 +62,7 @@ pub(crate) enum TypeScriptItem {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeAlias {
+    pub type_params: Vec<TypeParam>,
     pub name: Identifier,
     pub aliased: TypeScriptType,
 }
@@ -111,7 +112,7 @@ pub(crate) enum TypeScriptType {
     /// `A | B`
     Union(Vec<TypeScriptType>),
     /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
-    Object(BTreeMap<PropertyName, TypeScriptType>),
+    Object(BTreeMap<MemberKey, TypeScriptType>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
@@ -121,6 +122,20 @@ pub(crate) enum TypeScriptType {
     Tuple(Vec<TupleMember>),
     /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
+    Function(Box<FunctionType>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FunctionType {
+    pub params: Vec<TypedName>,
+    pub return_type: TypeScriptType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MemberKey {
+    Kind,
+    Named(PropertyName),
+    Computed(Identifier),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +146,8 @@ pub(crate) struct TupleMember {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
+    Number,
+    Boolean,
     String,
     Null,
     Unknown,

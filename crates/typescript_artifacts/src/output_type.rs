@@ -52,6 +52,7 @@ where
     let returned = resolver_return_type(field, declared.directive_set, &mut imports)?;
     let items = match declared.target {
         DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+            type_params: Vec::new(),
             name: output_type_name(field)?,
             aliased: returned,
         })

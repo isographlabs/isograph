@@ -1,0 +1,258 @@
+use std::collections::BTreeMap;
+
+use intern::string_key::Intern;
+use iso_types::{BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in};
+use isograph_compiler::ArtifactPath;
+use prelude::Postfix;
+
+use super::{iso_type_alias, typescript_parameters};
+use crate::identifier::Identifier;
+use crate::imports::ModuleImports;
+use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
+use crate::swc;
+
+fn printed(item: TypeScriptItem) -> String {
+    let module = TypeScriptModule {
+        path: ArtifactPath::try_from("types.ts".to_owned()).expect("types.ts is a file name"),
+        items: item.wrap_vec(),
+        imports: Vec::new(),
+    };
+    swc::print(module.reference())
+        .expect("the fixture is a valid module")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn alias(name: &str, entity: &NamedEntity) -> String {
+    let item = iso_type_alias(name.intern().to(), entity, &mut ModuleImports::default())
+        .expect("the fixture uses valid member and type names");
+    printed(item)
+}
+
+fn entry(name: &str) -> &'static BuiltIn {
+    built_in(name.intern().to()).expect("the fixture names a built-in entity")
+}
+
+fn primitive(name: &str) -> IsoType {
+    apply(name, Vec::new())
+}
+
+fn apply(name: &str, arguments: Vec<IsoType>) -> IsoType {
+    let head = EntityHead::resolve(name.intern().to(), || {
+        indexmap::set::Slice::new().wrap_some()
+    })
+    .expect("the fixture declares its entities");
+    IsoType::Entity(
+        head.apply(arguments)
+            .expect("the fixture supplies the declared arguments"),
+    )
+}
+
+fn plain(shape: Shape) -> NamedEntity {
+    NamedEntity {
+        type_parameters: Box::default(),
+        shape,
+    }
+}
+
+fn generic(shape: Shape) -> NamedEntity {
+    NamedEntity {
+        type_parameters: indexmap::IndexSet::from(["T".intern().to()]).into_boxed_slice(),
+        shape,
+    }
+}
+
+#[test]
+fn an_opaque_entity_uses_its_export() {
+    assert_eq!(
+        alias("Clock", plain(Shape::Opaque).reference()),
+        "export type Clock = typeof Clock__entity;"
+    );
+}
+
+#[test]
+fn a_generic_opaque_entity_uses_the_return_type_of_its_export() {
+    assert_eq!(
+        alias("Handle", generic(Shape::Opaque).reference()),
+        "export type Handle<T> = ReturnType<typeof Handle__entity<T>>;"
+    );
+}
+
+#[test]
+fn primitive_wrappers_intersect_the_keyword_with_the_brand() {
+    let wrappers = [
+        ("Cursor", "String"),
+        ("Score", "Number"),
+        ("Flag", "Boolean"),
+    ];
+    assert_eq!(
+        wrappers.map(|(name, wrapped)| {
+            alias(
+                name,
+                plain(Shape::Struct(Payload::Wrapper(primitive(wrapped)))).reference(),
+            )
+        }),
+        [
+            r#"export type Cursor = string & { readonly [nominal]: readonly ["Cursor"]; };"#,
+            r#"export type Score = number & { readonly [nominal]: readonly ["Score"]; };"#,
+            r#"export type Flag = boolean & { readonly [nominal]: readonly ["Flag"]; };"#,
+        ]
+    );
+}
+
+#[test]
+fn a_generic_primitive_wrapper_brands_the_unused_parameter() {
+    assert_eq!(
+        alias(
+            "Id",
+            generic(Shape::Struct(Payload::Wrapper(primitive("String")))).reference()
+        ),
+        r#"export type Id<T> = string & { readonly [nominal]: readonly ["Id", (value: T) => T]; };"#
+    );
+}
+
+#[test]
+fn a_wrapper_of_a_type_parameter_has_a_kind_and_value() {
+    let payload = IsoType::Parameter("T".intern().to());
+    assert_eq!(
+        alias(
+            "Box",
+            generic(Shape::Struct(Payload::Wrapper(payload))).reference()
+        ),
+        r#"export type Box<T> = { readonly kind: "Box"; readonly value: T; } & { readonly [nominal]: readonly ["Box", (value: T) => T]; };"#
+    );
+}
+
+#[test]
+fn a_record_puts_kind_first_then_its_keys_by_name() {
+    let keys = BTreeMap::from([
+        ("to".intern().to(), primitive("Number")),
+        ("from".intern().to(), primitive("Number")),
+    ]);
+    assert_eq!(
+        alias(
+            "Range",
+            plain(Shape::Struct(Payload::Record(keys))).reference()
+        ),
+        r#"export type Range = { readonly kind: "Range"; readonly from: number; readonly to: number; } & { readonly [nominal]: readonly ["Range"]; };"#
+    );
+}
+
+#[test]
+fn an_empty_record_keeps_its_kind_and_brand() {
+    assert_eq!(
+        alias(
+            "Empty",
+            plain(Shape::Struct(Payload::Record(BTreeMap::new()))).reference()
+        ),
+        r#"export type Empty = { readonly kind: "Empty"; } & { readonly [nominal]: readonly ["Empty"]; };"#
+    );
+}
+
+#[test]
+fn an_enum_with_unit_variants_is_a_union_of_kinds() {
+    let variants = BTreeMap::from([
+        ("Full".intern().to(), None),
+        ("Compact".intern().to(), None),
+    ]);
+    assert_eq!(
+        alias("Size", plain(Shape::Enum(variants)).reference()),
+        r#"export type Size = { readonly kind: "Size.Compact"; } | { readonly kind: "Size.Full"; };"#
+    );
+}
+
+#[test]
+fn a_variant_refers_to_the_alias_of_its_payload() {
+    let range = apply("Range", Vec::new());
+    let variants = BTreeMap::from([
+        ("All".intern().to(), None),
+        ("Between".intern().to(), range.wrap_some()),
+    ]);
+    assert_eq!(
+        alias("Filter", plain(Shape::Enum(variants)).reference()),
+        r#"export type Filter = { readonly kind: "Filter.All"; } | { readonly kind: "Filter.Between"; readonly value: Range; };"#
+    );
+}
+
+#[test]
+fn option_brands_the_union_and_sorts_none_before_some() {
+    assert_eq!(
+        alias("Option", entry("Option").entity.reference()),
+        r#"export type Option<T> = ({ readonly kind: "Option.None"; } | { readonly kind: "Option.Some"; readonly value: T; }) & { readonly [nominal]: readonly ["Option", (value: T) => T]; };"#
+    );
+}
+
+#[test]
+fn result_keeps_type_parameter_order_and_sorts_variants_by_name() {
+    assert_eq!(
+        alias("Result", entry("Result").entity.reference()),
+        r#"export type Result<T, E> = ({ readonly kind: "Result.Err"; readonly value: E; } | { readonly kind: "Result.Ok"; readonly value: T; }) & { readonly [nominal]: readonly ["Result", (value: T) => T, (value: E) => E]; };"#
+    );
+}
+
+#[test]
+fn a_single_variant_needs_no_union() {
+    let variants = BTreeMap::from([("Only".intern().to(), None)]);
+    assert_eq!(
+        alias("Tagged", generic(Shape::Enum(variants)).reference()),
+        r#"export type Tagged<T> = { readonly kind: "Tagged.Only"; } & { readonly [nominal]: readonly ["Tagged", (value: T) => T]; };"#
+    );
+}
+
+#[test]
+fn empty_enums_have_distinct_kinds_and_an_impossible_payload() {
+    assert_eq!(
+        alias("Never", entry("Never").entity.reference()),
+        r#"export type Never = { readonly kind: "Never"; readonly value: never; };"#
+    );
+    assert_eq!(
+        alias("Void", plain(Shape::Enum(BTreeMap::new())).reference()),
+        r#"export type Void = { readonly kind: "Void"; readonly value: never; };"#
+    );
+}
+
+#[test]
+fn a_generic_empty_enum_keeps_its_brand() {
+    assert_eq!(
+        alias("NoValue", generic(Shape::Enum(BTreeMap::new())).reference()),
+        r#"export type NoValue<T> = { readonly kind: "NoValue"; readonly value: never; } & { readonly [nominal]: readonly ["NoValue", (value: T) => T]; };"#
+    );
+}
+
+#[test]
+fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
+    let option = apply("Option", primitive("Number").wrap_vec());
+    let items = apply("Array", option.wrap_vec());
+    let parameters = [
+        Parameter {
+            name: "items".intern().to(),
+            type_: items,
+        },
+        Parameter {
+            name: "active".intern().to(),
+            type_: primitive("Boolean"),
+        },
+    ];
+    assert_eq!(
+        parameter_alias(parameters.as_slice()),
+        "export type Params = readonly [items: ReadonlyArray<LocalOption<number>>, active: boolean];"
+    );
+}
+
+#[test]
+fn no_parameters_give_an_empty_tuple() {
+    assert_eq!(parameter_alias(&[]), "export type Params = readonly [];");
+}
+
+fn parameter_alias(parameters: &[Parameter]) -> String {
+    let aliased = typescript_parameters(parameters, &mut |name| {
+        Identifier::try_from(format!("Local{name}"))
+    })
+    .expect("the fixture uses valid names");
+    printed(TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        name: Identifier::try_from("Params").expect("Params is an identifier"),
+        type_params: Vec::new(),
+        aliased,
+    }))
+}
