@@ -242,11 +242,11 @@ pub fn every_item<T, E>(
         .collect()
 }
 
-pub fn items_that_parsed<T, E>(
-    slots: &[WithSpan<Result<Slot<T, E>, E>>],
-) -> impl Iterator<Item = &WithSpan<T>> {
+pub fn items_that_parsed<'a, T: 'a, E: 'a>(
+    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
+) -> impl Iterator<Item = &'a WithSpan<T>> {
     slots
-        .iter()
+        .into_iter()
         .filter_map(|slot| slot.item.as_ref().ok())
         .map(|parsed| parsed.item.reference())
 }
