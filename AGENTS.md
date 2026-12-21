@@ -4,7 +4,7 @@ From upstream isograph we keep pico and pico_macros, the swc plugin and its depe
 
 `crates/pico` and `crates/pico_macros` are the same on `i2` and on `main`, byte for byte. A change to either crate goes to both branches: one PR against `i2` and one against `main`, with the same content.
 
-The other crates kept from upstream (the swc plugin and its dependency chain, `resolve_position`, the relay crates) differ from `main` only where i2 adds something `main` does not have. A bug fix or a general improvement to code that exists on both branches goes to both: one PR against `i2` and one against `main`, with the same content. Code that exists only on `i2` (for example the postfix-constructor lint in `prelude`) has nothing to upstream.
+The other crates kept from upstream (the swc plugin and its dependency chain, `resolve_position`) differ from `main` only where i2 adds something `main` does not have. A bug fix or a general improvement to code that exists on both branches goes to both: one PR against `i2` and one against `main`, with the same content. Code that exists only on `i2` (for example the postfix-constructor lint in `prelude`) has nothing to upstream.
 
 The parser does not use pico. Parser functions are plain functions over `&str`. Memoization applies above the parser (which files changed, which literals were extracted). The iso parser is tokenize, match brackets, chunk, grammar consume. The GraphQL schema parser is tokenize, then grammar consume. We do not add tree-sitter, a tree-sitter grammar, or a tree-sitter crate.
 
@@ -48,6 +48,10 @@ Before calling a function or memo, name the facts the caller needs and the error
 For example, generating a field’s output type needs its directives and whether the declaration has a `to` clause. A misspelled target should still leave that information available. Choosing the type of the target itself requires resolving the annotation and reporting the error.
 
 During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
+
+## Vendored Relay crates
+
+Leave `relay-crates/` unchanged on both `i2` and `main`, including during repository-wide cleanups. If you confirm a bug in upstream Relay, you may open a PR in the Relay repository.
 
 ## Return values from branches
 
