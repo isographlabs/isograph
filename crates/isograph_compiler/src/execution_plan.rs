@@ -597,7 +597,7 @@ fn walk_plans<TProfile: CompilationProfile>(
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error(
-    "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list or an object{}.",
+    "`{field}` reaches itself with a larger argument: `{field}` selects `{selected}` with `{variable}` inside a list, a record or a payload{}.",
     route_text(.route)
 )]
 pub struct GrowingArgumentError {
@@ -1744,7 +1744,7 @@ mod tests {
         assert_eq!(
             tree_keys("iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)"),
             message(
-                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list or an object."
+                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list, a record or a payload."
             )
             .wrap_err()
         );

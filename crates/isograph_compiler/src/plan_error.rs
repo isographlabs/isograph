@@ -2,7 +2,8 @@ use common_lang_types::{
     Diagnostic, EntityNameAndSelectableName, RelativePathToSourceFile, SelectionName, ValueKeyName,
 };
 use isograph_parser::{
-    NonConstantValue, SelectableDeclaration, Selection, SelectionSet, items_that_parsed,
+    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -216,10 +217,20 @@ fn value_at_step(
             .as_ref()
             .ok()
             .map(|slot| slot.item.item.value.reference()),
-        (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
+        (NonConstantValue::Entity(entity), ValueStep::Payload) => {
+            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
+            let [only] = wrapped.0.as_slice() else {
+                return None;
+            };
+            only.item
+                .as_ref()
+                .ok()
+                .map(|slot| slot.item.item.0.reference())
+        }
+        (NonConstantValue::Entity(_), ValueStep::Entry(_) | ValueStep::Item(_))
+        | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
-            NonConstantValue::Entity(_)
-            | NonConstantValue::Variable(_)
+            NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Number(_)
             | NonConstantValue::Boolean(_),

@@ -36,6 +36,10 @@ pub enum ValidationError {
     #[error("{0}")]
     NotFinite(crate::NotFinite),
     #[error("{0}")]
+    NameMismatch(NameMismatch),
+    #[error("{0}")]
+    ConstructorShape(ConstructorShapeMismatch),
+    #[error("{0}")]
     UndeclaredVariable(UndeclaredVariableError),
     #[error("{0}")]
     VariableTypeMismatch(VariableTypeMismatch),
@@ -84,6 +88,27 @@ pub enum ValidationError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of `{found}` does not fit `{expected}`.")]
+pub struct NameMismatch {
+    pub found: EntityName,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+    Wrapper(EntityName),
+    #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
+    Record(EntityName),
+    #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
+    Enum(EntityName),
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
+    List(EntityName),
+    #[error("`{0}` is an opaque entity, so it has no constructed value.")]
+    Opaque(EntityName),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A value of type `{found}` does not fit `{expected}`.")]
 pub struct LiteralMismatch {
     pub found: EntityName,
@@ -112,8 +137,6 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a wrapper value")]
-    WrapperValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -524,7 +547,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             let mut arguments = Vec::new();
             if let Ok(declared) = field_argument_definitions(db, client, key.entity, key.selectable)
             {
-                check_arguments(scope, key, declared, selection, &mut |error| {
+                check_arguments(db, client, scope, key, declared, selection, &mut |error| {
                     arguments.push(error)
                 });
             }

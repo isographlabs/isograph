@@ -1,16 +1,19 @@
 use common_lang_types::{EntityName, VariableName};
 use intern::string_key::Intern;
-use iso_types::IsoType;
-use isograph_parser::{NonConstantValue, ParseError, Selection};
+use iso_types::{IsoType, Payload, Shape};
+use isograph_parser::{
+    ConstructorPayload, NonConstantValue, ParseError, Selection, WrappedValue, items_that_parsed,
+};
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration::parse_error_in;
 use crate::number::finite_number;
 use crate::{
-    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralMismatch,
-    MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
-    ValidationError, VariableTypeMismatch, field_argument_definitions,
+    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, ConstructorShapeMismatch,
+    IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch, SelectableKey,
+    TooManyFieldArguments, UndeclaredVariableError, ValidationError, VariableTypeMismatch,
+    WrapperArgumentValue, entity_shape, field_argument_definitions,
 };
 
 #[derive(Clone, Copy)]
@@ -35,7 +38,9 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn check_arguments(
+pub(crate) fn check_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
     declared: &[ArgumentDefinition],
@@ -83,6 +88,8 @@ pub(crate) fn check_arguments(
         .fold(checked, |values, (argument, definition)| {
             let slot = argument.item.as_ref().ok()?;
             let value = check_value(
+                db,
+                client,
                 scope,
                 selected,
                 slot.item.item.0.reference(),
@@ -95,7 +102,9 @@ pub(crate) fn check_arguments(
         })
 }
 
-fn check_value(
+fn check_value<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
     value: &WithSpan<NonConstantValue>,
@@ -165,12 +174,72 @@ fn check_value(
             literal("Boolean".intern().to())?;
             ArgumentValue::Boolean(boolean.0)
         }
-        NonConstantValue::Entity(_) => {
-            report(
-                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::WrapperValue)
-                    .with_span(value.location),
-            );
-            return None;
+        NonConstantValue::Entity(entity) => {
+            let written = entity.entity.item.name;
+            let name = written.item.0;
+            let named = entity_shape(db, client, name)
+                .inspect_err(|problem| {
+                    report(problem.validation_error().with_span(written.location))
+                })
+                .ok()?;
+            let arguments = match expected {
+                IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
+                IsoType::Entity(_) | IsoType::Parameter(_) => {
+                    report(
+                        ValidationError::NameMismatch(NameMismatch {
+                            found: name,
+                            expected: expected.clone(),
+                        })
+                        .with_span(written.location),
+                    );
+                    return None;
+                }
+            };
+            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
+            let declared = match named.shape.reference() {
+                Shape::Struct(Payload::Wrapper(ty)) => ty.wrap_ok(),
+                Shape::Struct(Payload::Record(_)) => {
+                    ConstructorShapeMismatch::Record(name).wrap_err()
+                }
+                Shape::Enum(_) => ConstructorShapeMismatch::Enum(name).wrap_err(),
+                Shape::Opaque if name == "Array".intern().to::<EntityName>() => {
+                    ConstructorShapeMismatch::List(name).wrap_err()
+                }
+                Shape::Opaque => ConstructorShapeMismatch::Opaque(name).wrap_err(),
+            }
+            .inspect_err(|error| {
+                report(
+                    ValidationError::ConstructorShape(error.dereference())
+                        .with_span(value.location),
+                )
+            })
+            .ok()?;
+            let applied = named.applied_type(declared, arguments)?;
+            let payload = check_wrapped(
+                name,
+                wrapped,
+                entity.payload.location,
+                report,
+                |payload, report| {
+                    check_value(
+                        db,
+                        client,
+                        scope,
+                        selected,
+                        payload,
+                        applied.reference(),
+                        report,
+                    )
+                },
+            )?;
+            ArgumentValue::Wrapper(
+                WrapperArgumentValue {
+                    entity: name,
+                    declared_payload: declared.clone(),
+                    payload,
+                }
+                .boxed(),
+            )
         }
         NonConstantValue::List(list) => {
             let element = literal("Array".intern().to())?.first()?;
@@ -179,6 +248,8 @@ fn check_value(
                 |items, slot| {
                     let slot = slot.item.as_ref().ok()?;
                     let item = check_value(
+                        db,
+                        client,
                         scope,
                         selected,
                         slot.item.item.value.reference(),
@@ -194,4 +265,34 @@ fn check_value(
         }
     }
     .wrap_some()
+}
+
+fn check_wrapped<TReport: FnMut(WithSpan<ValidationError>)>(
+    name: EntityName,
+    wrapped: &WrappedValue,
+    location: Span,
+    report: &mut TReport,
+    mut check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<ArgumentValue<VariableName>> {
+    let slots = wrapped.0.as_slice();
+    if let [only] = slots {
+        return check(only.item.as_ref().ok()?.item.item.0.reference(), report);
+    }
+    if slots
+        .iter()
+        .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
+    {
+        let location = slots.get(1).map_or(location, |second| second.location);
+        report(
+            ValidationError::ConstructorShape(ConstructorShapeMismatch::Wrapper(name))
+                .with_span(location),
+        );
+    }
+    items_that_parsed(slots).for_each(|item| {
+        check(item.item.0.reference(), report);
+    });
+    None
 }

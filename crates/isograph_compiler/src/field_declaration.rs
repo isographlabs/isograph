@@ -445,9 +445,15 @@ fn reader_selection<TProfile: CompilationProfile>(
             })
     });
     let arguments = match declared {
-        Some((selected, definitions)) => {
-            check_arguments(scope, selected, definitions, selection, &mut |_| {})
-        }
+        Some((selected, definitions)) => check_arguments(
+            db,
+            client,
+            scope,
+            selected,
+            definitions,
+            selection,
+            &mut |_| {},
+        ),
         None if selection.arguments.as_ref().is_none_or(|list| {
             list.item.0.is_empty() && parse_error_in(list.location, scope.parse_errors).is_none()
         }) =>

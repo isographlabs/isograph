@@ -28,6 +28,15 @@ pub enum NameProblem {
     InvalidDeclaration(EntityName),
 }
 
+impl NameProblem {
+    pub(crate) fn validation_error(self) -> ValidationError {
+        match self {
+            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+            NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
+        }
+    }
+}
+
 #[memo]
 pub fn entity_validity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -475,11 +484,11 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     let head = named_type_head(db, client, name).dereference();
     let valid = head.and_then(|head| check(name).map(|()| head));
     if let Err(problem) = valid {
-        let error = match problem {
-            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
-            NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
-        };
-        report(error.with_span(annotation.item.name.location));
+        report(
+            problem
+                .validation_error()
+                .with_span(annotation.item.name.location),
+        );
     }
     let arguments = match arguments {
         None => Vec::new().wrap_ok(),

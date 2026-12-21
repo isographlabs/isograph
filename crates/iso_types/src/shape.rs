@@ -25,11 +25,14 @@ pub enum Payload {
 }
 
 impl NamedEntity {
-    pub fn applied_shape(&self, arguments: &[IsoType]) -> Option<Shape> {
+    fn substitution<'a>(
+        &'a self,
+        arguments: &'a [IsoType],
+    ) -> Option<impl Fn(&IsoType) -> IsoType + 'a> {
         if arguments.len() != self.type_parameters.len() {
             return None;
         }
-        let substitute = |ty: &IsoType| {
+        let substitute = move |ty: &IsoType| {
             ty.substitute_with(&|name| {
                 self.type_parameters
                     .iter()
@@ -37,6 +40,15 @@ impl NamedEntity {
                     .and_then(|i| arguments.get(i))
             })
         };
+        substitute.wrap_some()
+    }
+
+    pub fn applied_type(&self, ty: &IsoType, arguments: &[IsoType]) -> Option<IsoType> {
+        self.substitution(arguments)?(ty).wrap_some()
+    }
+
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Option<Shape> {
+        let substitute = self.substitution(arguments)?;
         match self.shape.reference() {
             Shape::Opaque => Shape::Opaque,
             Shape::Struct(Payload::Wrapper(ty)) => Shape::Struct(Payload::Wrapper(substitute(ty))),
@@ -48,7 +60,7 @@ impl NamedEntity {
             Shape::Enum(variants) => Shape::Enum(
                 variants
                     .iter()
-                    .map(|(name, ty)| (name.dereference(), ty.as_ref().map(substitute)))
+                    .map(|(name, ty)| (name.dereference(), ty.as_ref().map(substitute.reference())))
                     .collect(),
             ),
         }
