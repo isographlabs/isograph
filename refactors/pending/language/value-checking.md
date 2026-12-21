@@ -419,3 +419,167 @@ key.into_iter()
     .chain(nested)
     .boxed()
 ```
+
+### Wrapper arguments
+
+Upstream checks a supplied value against the declared parameter at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:143–174` and checks nested values at their own locations. The iso [constructor algorithm](iso-types-algorithms.md#7-check-a-value) supplies a wrapper's arguments from its context. A call to `page(Cursor("a"))` checks the string against `struct Cursor(String)`. A call to `box(Box(1))` checks the integer against `Number` when the parameter expects `Box<Number>` and the declaration is `struct Box<T>(T)`.
+
+The positional substitution in `NamedEntity::applied_shape` currently constructs an entire shape. A wrapper needs its declared type for `wrapper_form` and its applied type for the nested check. The compiler first matches the declared shape to avoid copying all members of a record or enum just to reject a wrapper. Both applications use one substitution operation.
+
+```rust
+// from crates/iso_types/src/shape.rs, before, in applied_shape
+if arguments.len() != self.type_parameters.len() {
+    return None;
+}
+let substitute = |ty: &IsoType| {
+    ty.substitute_with(&|name| {
+        self.type_parameters
+            .iter()
+            .position(|p| p == name)
+            .and_then(|i| arguments.get(i))
+    })
+};
+```
+
+```rust
+// from crates/iso_types/src/shape.rs, after
+impl NamedEntity {
+    fn substitution<'a>(
+        &'a self,
+        arguments: &'a [IsoType],
+    ) -> Option<impl Fn(&IsoType) -> IsoType + 'a> {
+        if arguments.len() != self.type_parameters.len() {
+            return None;
+        }
+        let substitute = move |ty: &IsoType| {
+            ty.substitute_with(&|name| {
+                self.type_parameters
+                    .iter()
+                    .position(|p| p == name)
+                    .and_then(|i| arguments.get(i))
+            })
+        };
+        substitute.wrap_some()
+    }
+
+    pub fn applied_type(&self, ty: &IsoType, arguments: &[IsoType]) -> Option<IsoType> {
+        self.substitution(arguments)?(ty).wrap_some()
+    }
+}
+
+// in applied_shape
+let substitute = self.substitution(arguments)?;
+```
+
+The argument readers previously called `check_arguments(scope, selected, definitions, selection, report)`. The checker rejected every `NonConstantValue::Entity` with `UnsupportedIsoSyntax(IsoSyntax::WrapperValue)`. The selection reader and validation now supply the database and client for the lookup. Each recursive call to `check_value` receives them too. The `WrapperValue` variant and rejection disappear.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+pub(crate) fn check_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    selected: SelectableKey,
+    declared: &[ArgumentDefinition],
+    selection: &Selection,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<Vec<ArgumentValue<VariableName>>>;
+
+fn check_value<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    selected: SelectableKey,
+    value: &WithSpan<NonConstantValue>,
+    expected: &IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<ArgumentValue<VariableName>>;
+
+fn check_wrapped<TReport: FnMut(WithSpan<ValidationError>)>(
+    name: EntityName,
+    wrapped: &WrappedValue,
+    location: Span,
+    report: &mut TReport,
+    check: impl FnMut(&WithSpan<NonConstantValue>, &mut TReport) -> Option<ArgumentValue<VariableName>>,
+) -> Option<ArgumentValue<VariableName>>;
+```
+
+For an entity value, `check_value` calls `entity_shape` once before comparing the name with the expected entity. Both a type annotation and a value report an unknown or invalid declaration at the name. The existing match in `resolve_entity_type_with` moves to `NameProblem::validation_error` for the two readers.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, before
+let error = match problem {
+    NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+    NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
+};
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, after
+impl NameProblem {
+    pub(crate) fn validation_error(self) -> ValidationError {
+        match self {
+            NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+            NameProblem::InvalidDeclaration(entity) => ValidationError::InvalidDeclaration(entity),
+        }
+    }
+}
+```
+
+`ValidationError` gains two cases. At this step a constructor writes only an entity name. The checker reports a name mismatch at the name and an incompatible shape at the complete value. `Array` uses the bare list diagnostic. The messages and examples follow [the value errors](iso-types.md).
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, added ValidationError cases
+#[error("{0}")]
+NameMismatch(NameMismatch),
+#[error("{0}")]
+ConstructorShape(ConstructorShapeMismatch),
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of `{found}` does not fit `{expected}`.")]
+pub struct NameMismatch {
+    pub found: EntityName,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+    Wrapper(EntityName),
+    #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
+    Record(EntityName),
+    #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
+    Enum(EntityName),
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
+    List(EntityName),
+    #[error("`{0}` is an opaque entity, so it has no constructed value.")]
+    Opaque(EntityName),
+}
+```
+
+`check_wrapped` follows the count check in `declaration.rs::check_wrapper`. It reports the empty parentheses of `Cursor()` or the second value in `Cursor("a", "b")`. A failed slot or surplus tokens suppress the count diagnostic. Each parsed child gets its own recursive check, including children of an invalid payload. Only one successful slot can produce a plan value. The enclosing argument reader already rejects any parse errors.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+ArgumentValue::Wrapper(
+    WrapperArgumentValue {
+        entity: name,
+        declared_payload: declared.clone(),
+        payload,
+    }
+    .boxed(),
+)
+```
+
+A plan address previously returned `None` at every entity. The address now enters the sole checked value for a payload step. The growth error in `execution_plan.rs` changes “inside a list or an object” to “inside a list, a record or a payload” and highlights the variable inside a constructor.
+
+```rust
+// from crates/isograph_compiler/src/plan_error.rs, after, in value_at_step
+(NonConstantValue::Entity(entity), ValueStep::Payload) => {
+    let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
+    let [only] = wrapped.0.as_slice() else {
+        return None;
+    };
+    only.item.as_ref().ok().map(|slot| slot.item.item.0.reference())
+}
+```
