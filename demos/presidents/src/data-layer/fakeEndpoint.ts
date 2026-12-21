@@ -345,18 +345,17 @@ function respond(url: string): FakePresident | null {
 const randomDelayMs = (): number => 300 + Math.random() * 700;
 
 /** The wrapper of a cancelled request never settles. */
-export function fetchDisposable<T>(
+export function fetchDisposable(
   url: string,
-): ItemCleanupPair<PromiseWrapper<T>> {
+): ItemCleanupPair<PromiseWrapper<FakePresident | null>> {
   log('request-start', url);
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<T>((resolve, reject) => {
+  const promise = new Promise<FakePresident | null>((resolve, reject) => {
     timer = setTimeout(() => {
       ended = true;
       try {
-        // As with a real fetch's JSON, the caller states the body's type T.
-        const body = respond(url) as T;
+        const body = respond(url);
         log('request-end', url);
         resolve(body);
       } catch (error) {
@@ -366,7 +365,7 @@ export function fetchDisposable<T>(
     }, randomDelayMs());
   });
   return [
-    wrapPromise<T>(promise),
+    wrapPromise(promise),
     function cancel() {
       clearTimeout(timer);
       if (!ended) {

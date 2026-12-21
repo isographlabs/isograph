@@ -1,7 +1,6 @@
 import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import type { President } from './entities';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
 
@@ -58,9 +57,7 @@ export const uppercase = iso(`
 export const president = iso(`
   field Root.president(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
-    `/presidents/${number}`,
-  );
+  const [wrapper, cancel] = fetchDisposable(`/presidents/${number}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -73,7 +70,7 @@ export const president = iso(`
 export const predecessorOf = iso(`
   field Root.predecessor(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
+  const [wrapper, cancel] = fetchDisposable(
     `/presidents/${number}/predecessor`,
   );
   return [
@@ -88,9 +85,7 @@ export const predecessorOf = iso(`
 export const successorOf = iso(`
   field Root.successor(number: Int) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
-    `/presidents/${number}/successor`,
-  );
+  const [wrapper, cancel] = fetchDisposable(`/presidents/${number}/successor`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -105,7 +100,7 @@ export const predecessor = iso(`
     number
   }
 `)(({ data }) => {
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
+  const [wrapper, cancel] = fetchDisposable(
     `/presidents/${data.number}/predecessor`,
   );
   return [
