@@ -69,7 +69,7 @@ pub fn named_type_head<TProfile: CompilationProfile>(
 ) -> Option<EntityHead>;
 ```
 
-Step 16 introduces source declarations whose names exist but whose headers are invalid. `EntityHead::resolve` receives the first declaration's ordered, unique names only when each parameter parsed without surplus text and no parameter duplicates another or shadows an entity. A body error has no effect on this lookup. An invalid list gives `NameProblem::InvalidDeclaration`. A bare use in another declaration receives `InvalidDeclaration`, and a field or entrypoint header still receives `StructOrEnumReference`. Step 17 computes diagnostic counts from the written slots, including failed and duplicated slots. A diagnostic count cannot form a resolved head.
+Step 16 introduces source declarations whose names exist but whose headers are invalid. `EntityHead::resolve` receives the first declaration's ordered, unique names only when each parameter parsed without surplus text and no parameter duplicates another or shadows an entity. `named_type_head` reads the first definition through `entity_literal`. This lookup distinguishes an unknown name from a declared name with an invalid header. The position of a parse error belongs to the header when it starts in the half-open span of the parameter list. This includes a stray comma that produced no slot, as in `entity Page<,T>`. A missing body reported immediately after `>` has no effect on the header. An invalid list gives `NameProblem::InvalidDeclaration`. A bare use in another declaration receives `InvalidDeclaration`, and a field or entrypoint header still receives `StructOrEnumReference`. Step 17 computes diagnostic counts from the written slots, including failed and duplicated slots. A diagnostic count cannot form a resolved head.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs
@@ -119,7 +119,7 @@ struct Expected {
 }
 ```
 
-After step 18 `field_argument_definitions` and `parameter_type_argument_errors` read the same result. The former preserves it for each first definition. The latter reports every occurrence, including duplicates. `parameters_type_module` propagates the error when it needs the tuple member type.
+After step 18 `field_argument_definitions` keeps the unlocated type result for each first definition. Moving a parameter does not change its type. `parameter_type_argument_errors` reads the argument list location from each parsed annotation and reports every occurrence, including duplicates. `parameters_type_module` propagates the error when it needs the tuple member type.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
@@ -133,12 +133,12 @@ pub enum ParameterTypeError {
     #[error("The parameter type did not parse.")]
     Unparsed,
     #[error("{}", ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments))]
-    TypeArguments(LiteralSpan),
+    TypeArguments,
 }
 
-pub(crate) fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeError> {
+fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeError> {
     match annotation.arguments.as_ref() {
-        Some(Ok(arguments)) => ParameterTypeError::TypeArguments(LiteralSpan(arguments.location)).wrap_err(),
+        Some(Ok(_)) => ParameterTypeError::TypeArguments.wrap_err(),
         Some(Err(())) => ParameterTypeError::Unparsed.wrap_err(),
         None => annotation.name.item.0.wrap_ok(),
     }
