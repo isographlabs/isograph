@@ -2,13 +2,14 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use common_lang_types::DiagnosticResult;
-use intern::string_key::Intern;
+use intern::{Lookup, string_key::Intern};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
+    SelectionSet, items_that_parsed,
 };
 use prelude::Postfix;
 use regex::Regex;
@@ -35,6 +36,10 @@ pub enum TypeScriptHostError {
     MissingEntityExport { suggested_name: EntityNameWrapper },
     #[error("Isograph literals must be immediately called, and passed a function")]
     MissingAssociatedFunction,
+    #[error(
+        "TypeScript selections cannot use `__proto__` as an output name. Use a different alias."
+    )]
+    ReservedSelectionName,
 }
 
 const EXTRACT_ISO_LITERAL_PATTERN: &str = r"(?<comment>// )?(export const (?<export_name>[^ ]+) =\s+)?iso(?<open_paren>\()?\s*`(?<literal>[^`]+)`,?\s*(?<close_paren>\))?(?<associated>\()?";
@@ -102,15 +107,16 @@ impl HostLanguage for TypeScriptHostLanguage {
             }
             IsoCall::FunctionCall => None,
         };
-        let unless_exported =
-            |error: TypeScriptHostError, name: Span| match extraction.context.const_export_name {
-                None => WithFileSpan::new(
-                    error,
-                    LiteralSpan(name).in_file(extraction.iso_literal_start_index),
-                )
-                .wrap_some(),
-                Some(_) => None,
-            };
+        let at = |error, name| {
+            WithFileSpan::new(
+                error,
+                LiteralSpan(name).in_file(extraction.iso_literal_start_index),
+            )
+        };
+        let unless_exported = |error, name| match extraction.context.const_export_name {
+            None => at(error, name).wrap_some(),
+            Some(_) => None,
+        };
         let mut errors = Vec::new();
         errors.extend(missing_parentheses);
         match parsed.item.as_ref().map(item_of) {
@@ -127,6 +133,11 @@ impl HostLanguage for TypeScriptHostLanguage {
                         span,
                     ));
                 }
+                if let Some(set) = selectable.selection_set.as_ref() {
+                    validate_selections(set.item.reference(), &mut |error, location| {
+                        errors.push(at(error, location));
+                    });
+                }
             }
             Ok(IsoLiteralItem::Entity(entity)) => {
                 if entity.body.is_none() {
@@ -142,6 +153,18 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
         errors
     }
+}
+
+fn validate_selections(set: &SelectionSet, report: &mut impl FnMut(TypeScriptHostError, Span)) {
+    items_that_parsed(set.0.reference()).for_each(|selection| {
+        let name = selection.item.response_name();
+        if name.item.0.lookup() == "__proto__" {
+            report(TypeScriptHostError::ReservedSelectionName, name.location);
+        }
+        if let Some(children) = selection.item.selection_set.as_ref() {
+            validate_selections(children.item.reference(), report);
+        }
+    });
 }
 
 fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {

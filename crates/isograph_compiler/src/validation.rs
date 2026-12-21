@@ -417,11 +417,7 @@ fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErr
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
         .scan(BTreeSet::new(), |seen, selection| {
-            let name = selection
-                .item
-                .reader_alias
-                .as_ref()
-                .unwrap_or(selection.item.name.reference());
+            let name = selection.item.response_name();
             insert_into_set_if_unique(seen, name.item.0)
                 .err()
                 .map(|DuplicateKey(response_name)| {

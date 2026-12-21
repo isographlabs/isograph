@@ -158,19 +158,10 @@ fn parsed_selection<'a>(
     selection_with_alias(selection_set, address.alias)
 }
 
-/// The alias is the one that `reader_selection_set` gives the selection.
 fn selection_with_alias(selection_set: &SelectionSet, alias: SelectionName) -> Option<&Selection> {
     items_that_parsed(selection_set.0.reference())
         .map(|selection| selection.item.reference())
-        .find(|selection| {
-            selection
-                .reader_alias
-                .as_ref()
-                .unwrap_or(selection.name.reference())
-                .item
-                .0
-                == alias
-        })
+        .find(|selection| selection.response_name().item.0 == alias)
 }
 
 fn argument_value_span(
