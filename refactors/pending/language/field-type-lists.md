@@ -6,7 +6,7 @@ These details amend [steps 41 and 43](iso-types-integration.md#pr-41-the-parser-
 
 Upstream reads the parent identifier before the period and the field name at `../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:171–187`. Iso fields can introduce the type parameters of their parent before that identifier. In `field<T> Page<T>.contains(item: T)` the parser reads the first `<T>` with the same function as in `entity Page<T>`. The following `Page<T>` remains one type annotation.
 
-An inline `TypeParameterList` contains the first slot of a nonempty list. Two inline lists would grow every `IsoLiteralItem` to 576 bytes on a 64-bit host. As with `TypeAnnotation::arguments`, the field stores a box only for a parsed list. The shared parameter parser still returns an inline list for an entity declaration.
+An inline `TypeParameterList` contains the first slot of a nonempty list. As with `TypeAnnotation::arguments`, the field stores a box only for a parsed list. The shared parameter parser still returns an inline list for an entity declaration. On the 64-bit development build, `IsoLiteralItem` occupies 304 bytes at step 41 and 320 bytes at step 43. Storing both lists inline would take 576 bytes.
 
 ```rust
 // from crates/isograph_parser/src/parse_iso_literal.rs, before
@@ -190,6 +190,8 @@ fn type_argument_references(
 ## Interim diagnostics
 
 File diagnostics and direct execution follow [step 37](field-parent-types.md). The validation error covers a parsed list. A parse error within the list suffices when the list is malformed. The selection reader rejects every written list before it returns a plan, including an invalid one. The guards run even if the field has no selection set or the selection has no value arguments. Name and target lookup remain available independently.
+
+The header checks still look up each type name as an entity. If the project has no entity named `T`, the checker also reports an unknown entity at the parent in `field<T> T.describe` or the argument of `Id` in `field Root.printId<T>(id: Id<T>)`. Steps 42 and 44 resolve those names in the field's parameter scope.
 
 ```rust
 // from crates/isograph_compiler/src/validation.rs, before
