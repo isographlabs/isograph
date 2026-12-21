@@ -9,6 +9,10 @@ Every PR description explains what changes and why. Write it for a reviewer who 
 
 Read the final diff against its actual base and keep the description accurate when the patch or stack order changes.
 
+## Owner review for demo and test changes
+
+Small changes confined to demos or tests have standing owner approval. Verify and land them without asking the owner to review them. If a change depends on an unapproved PR, keep it with that dependency and land it when the dependency lands. A PR that also changes production code follows the usual review process.
+
 ## Reordering stacked PRs
 
 GitHub can [mark a PR as merged and close it](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges) when its current base contains its head. For example, if B targets A and a push puts B below A, GitHub can close B before you change its base. Automatic branch deletion can then change the bases of other PRs. An atomic Git push does not include GitHub base changes.
