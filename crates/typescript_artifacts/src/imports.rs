@@ -10,15 +10,15 @@ use isograph_compiler::{
 use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
-use crate::identifier::{Identifier, IdentifierError, PropertyName};
+use crate::identifier::{Identifier, IdentifierError};
 use crate::iso_type::typescript_entity_type;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
     ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, output_type_name,
-    param_type_name, parameters_type_name, record_plan_alias, record_plan_module_path,
-    resolver_alias,
+    entity_alias, entrypoint_artifact_module, entrypoint_import_name, no_selection_set_name,
+    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
+    record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -38,6 +38,8 @@ pub(crate) enum LocalName {
     ParametersType(SelectableKey),
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
+    Read(SelectableKey),
+    NoSelectionSet(SelectableKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -59,7 +61,8 @@ pub(crate) enum ImportedName {
     EntityType(EntityName),
     IsoTypeAlias(EntityName),
     OutputType(SelectableKey),
-    ConstructedField(SelectableKey),
+    Read(SelectableKey),
+    NoSelectionSet(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
     ExecutionPlan(SelectableKey),
@@ -102,9 +105,13 @@ impl LocalName {
             Self::OutputType(key) | Self::Import(ImportedName::OutputType(key)) => {
                 Identifier::try_from(output_type_name(key))
             }
-            Self::ConstructedField(key) | Self::Import(ImportedName::ConstructedField(key)) => {
-                Identifier::try_from(constructed_field_name(key))
+            Self::Read(key) | Self::Import(ImportedName::Read(key)) => {
+                Identifier::try_from(read_name(key))
             }
+            Self::NoSelectionSet(key) | Self::Import(ImportedName::NoSelectionSet(key)) => {
+                Identifier::try_from(no_selection_set_name(key))
+            }
+            Self::ConstructedField(key) => Identifier::try_from(constructed_field_name(key)),
             Self::Import(ImportedName::RuntimeType(name)) => {
                 Identifier::try_from(name.to::<&str>())
             }
@@ -313,21 +320,6 @@ impl ModuleImports {
             .map(TypeScriptType::reference)
     }
 
-    /// `typeof <E>__<f>__constructed_field.<function><args>`
-    pub(crate) fn constructed_field_function(
-        &mut self,
-        field: SelectableKey,
-        function: &str,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        TypeScriptType::typeof_query(
-            self.identifier(LocalName::Import(ImportedName::ConstructedField(field)))?,
-            PropertyName::try_from(function)?.wrap_vec(),
-            args,
-        )
-        .wrap_ok()
-    }
-
     /// `typeof resolver`, where `resolver` is the function of `field`, imported
     /// as a type.
     pub(crate) fn resolver_type(
@@ -519,9 +511,13 @@ where
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::renamed(output_type_name(key).as_str(), local),
         ),
-        ImportedName::ConstructedField(key) => named_type(
+        ImportedName::Read(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::renamed(constructed_field_name(key).as_str(), local),
+            ImportSpecifier::renamed(read_name(key).as_str(), local),
+        ),
+        ImportedName::NoSelectionSet(key) => named_type(
+            artifact(key, FieldArtifact::OutputType),
+            ImportSpecifier::renamed(no_selection_set_name(key).as_str(), local),
         ),
         ImportedName::ParamType(key) => named_type(
             artifact(key, FieldArtifact::ParamType),

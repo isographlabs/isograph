@@ -11,7 +11,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports};
+use crate::imports::{ImportedName, LocalName, ModuleImports};
 use crate::module::{
     MemberKey, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
@@ -158,14 +158,11 @@ fn selected_type<TProfile: CompilationProfile>(
                 imports,
             )?;
             return_type(
-                imports.constructed_field_function(
-                    field,
-                    "readerSelectionSet",
-                    vec![
-                        TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                        nested_type,
-                    ],
-                )?,
+                TypeScriptType::typeof_query(
+                    imports.identifier(LocalName::Import(ImportedName::Read(field)))?,
+                    Vec::new(),
+                    nested_type.wrap_vec(),
+                ),
                 imports,
             )
             .map_err(Diagnostic::from)
@@ -181,13 +178,17 @@ pub(crate) fn type_without_selection_set(
     match kind {
         SelectableKind::Opaque => imports.output_type(field),
         SelectableKind::To(_) => return_type(
-            imports.constructed_field_function(field, "noSelectionSet", Vec::new())?,
+            TypeScriptType::typeof_query(
+                imports.identifier(LocalName::Import(ImportedName::NoSelectionSet(field)))?,
+                Vec::new(),
+                Vec::new(),
+            ),
             imports,
         ),
     }
 }
 
-fn return_type(
+pub(crate) fn return_type(
     function: TypeScriptType,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {

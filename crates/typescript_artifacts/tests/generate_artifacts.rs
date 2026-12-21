@@ -171,14 +171,13 @@ fn an_entrypoint_returns_what_a_selection_of_its_field_without_a_selection_set_r
     let entrypoint = text_at(artifacts.as_slice(), "Query/entrypoints/user/entrypoint.ts");
     assert!(
         entrypoint.contains(
-            "import type { Query__user__constructed_field } from '../../../Query/fields/user/output_type';"
+            "import type { Query__user__no_selection_set } from '../../../Query/fields/user/output_type';"
         ),
         "{entrypoint}"
     );
     assert!(
-        without_whitespace(entrypoint).contains(
-            "asItemCleanupPair<ReturnType<typeofQuery__user__constructed_field.noSelectionSet>>;"
-        ),
+        without_whitespace(entrypoint)
+            .contains("asItemCleanupPair<ReturnType<typeofQuery__user__no_selection_set>>;"),
         "{entrypoint}"
     );
     let plan = text_at(
@@ -243,11 +242,11 @@ fn the_output_type_of_a_disposable_field_is_the_first_element_of_what_its_functi
         ),
         (
             "Query/fields/c/output_type.ts",
-            "ReturnType<typeof resolver>;",
+            "ReturnType<typeof resolver>,",
         ),
         (
             "Query/fields/d/output_type.ts",
-            "ReturnType<typeof resolver>[0];",
+            "ReturnType<typeof resolver>[0],",
         ),
     ] {
         let output_type = text_at(artifacts.as_slice(), path);

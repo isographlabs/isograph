@@ -43,10 +43,7 @@ pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
     RenamedTypeAlias(RenamedTypeAlias),
-    /// `declare const <name>: <type>;`
-    DeclaredConst(DeclaredConst),
-    /// `export declare const <name>: <type>;`
-    ExportedDeclaredConst(DeclaredConst),
+    ExportedDeclaredFunction(FunctionSignature),
     /// `export function <name><type_params>(<params>): <type>;`
     ExportedFunctionOverload(FunctionSignature),
     /// ```ts
@@ -72,12 +69,6 @@ pub(crate) struct TypeAlias {
 pub(crate) struct RenamedTypeAlias {
     pub alias: TypeAlias,
     pub exported: PropertyName,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct DeclaredConst {
-    pub name: Identifier,
-    pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]

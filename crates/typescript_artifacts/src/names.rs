@@ -74,6 +74,14 @@ pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
     format!("{}__{}__constructed_field", key.entity, key.selectable)
 }
 
+pub(crate) fn read_name(key: SelectableKey) -> String {
+    format!("{}__{}__read", key.entity, key.selectable)
+}
+
+pub(crate) fn no_selection_set_name(key: SelectableKey) -> String {
+    format!("{}__{}__no_selection_set", key.entity, key.selectable)
+}
+
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     format!("{}__{}__resolver", key.entity, key.selectable)
 }

@@ -12,8 +12,8 @@ use prelude::{ErrClone, Postfix};
 use crate::identifier::{IdentifierError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
-    DeclaredConst, IndexedAccess, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
-    TypeScriptType,
+    FunctionSignature, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
@@ -35,11 +35,6 @@ where
     )?)
 }
 
-/// For a field declared without `to`, the module
-/// `<E>/fields/<f>/output_type.ts` exports the type of the field's value. For a
-/// field declared with `to`, the module exports `<E>__<f>__constructed_field`,
-/// a declared const whose type is the `ConstructedField` that the field's
-/// function returns.
 pub(crate) fn output_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -67,16 +62,7 @@ where
             aliased: returned,
         })
         .wrap_vec(),
-        SelectableKind::To(_) => vec![
-            TypeScriptItem::DeclaredConst(DeclaredConst {
-                name: imports.identifier(LocalName::Generated(CONSTRUCTED_FIELD))?,
-                type_: returned,
-            }),
-            TypeScriptItem::ExportedDeclaredConst(DeclaredConst {
-                name: imports.identifier(LocalName::ConstructedField(field))?,
-                type_: checked_constructed_field(&mut imports)?,
-            }),
-        ],
+        SelectableKind::To(_) => constructed_functions(field, returned, &mut imports)?,
     };
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::OutputType))?;
     TypeScriptModule {
@@ -85,6 +71,59 @@ where
         items,
     }
     .wrap_ok()
+}
+
+fn constructed_functions(
+    field: SelectableKey,
+    returned: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<Vec<TypeScriptItem>, IdentifierError> {
+    let constructed = imports.identifier(LocalName::Generated(CONSTRUCTED_FIELD))?;
+    let read = imports.identifier(LocalName::Generated("TRead"))?;
+    let parameter = TypedName {
+        name: constructed,
+        type_: returned,
+    };
+    let method = |name: &str, args| {
+        TypeScriptType::typeof_query(constructed, PropertyName::try_from(name)?.wrap_vec(), args)
+            .wrap_ok::<IdentifierError>()
+    };
+    let checked = checked_constructed_field(imports)?;
+    let nested = crate::param_type::return_type(
+        method(
+            "readerSelectionSet",
+            vec![
+                TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+                TypeScriptType::reference(read),
+            ],
+        )?,
+        imports,
+    )?;
+    let plain = crate::param_type::return_type(method("noSelectionSet", Vec::new())?, imports)?;
+    [
+        (LocalName::ConstructedField(field), Vec::new(), checked),
+        (LocalName::NoSelectionSet(field), Vec::new(), plain),
+        (
+            LocalName::Read(field),
+            TypeParam {
+                name: read,
+                constraint: TypeScriptType::Keyword(TypeScriptKeyword::Object).wrap_some(),
+            }
+            .wrap_vec(),
+            nested,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, type_params, return_type)| {
+        TypeScriptItem::ExportedDeclaredFunction(FunctionSignature {
+            name: imports.identifier(name)?,
+            type_params,
+            params: parameter.clone().wrap_vec(),
+            return_type,
+        })
+        .wrap_ok()
+    })
+    .collect()
 }
 
 /// The type is `ReturnType<typeof resolver>`, or

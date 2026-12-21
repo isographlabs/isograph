@@ -25,9 +25,9 @@ use swc_ecma_codegen::{Config, Emitter};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
-    BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
-    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType, TypedName,
+    BooleanLiteral, Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 
 pub(crate) fn print(module: &TypeScriptModule) -> DiagnosticResult<String> {
@@ -155,15 +155,14 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
             ))));
             (declaration, export.wrap_some())
         }
-        TypeScriptItem::DeclaredConst(declared) => {
-            (ModuleItem::Stmt(Stmt::Decl(declared_const(declared))), None)
-        }
-        TypeScriptItem::ExportedDeclaredConst(declared) => {
-            (exported(declared_const(declared)), None)
-        }
-        TypeScriptItem::ExportedFunctionOverload(signature) => {
-            (exported(Decl::Fn(function_decl(signature, None))), None)
-        }
+        TypeScriptItem::ExportedDeclaredFunction(signature) => (
+            exported(Decl::Fn(function_decl(signature, FunctionKind::Declared))),
+            None,
+        ),
+        TypeScriptItem::ExportedFunctionOverload(signature) => (
+            exported(Decl::Fn(function_decl(signature, FunctionKind::Overload))),
+            None,
+        ),
         TypeScriptItem::ExportedThrowingFunction(function) => (throwing_function(function), None),
         TypeScriptItem::NullInitializedLet(name) => (
             ModuleItem::Stmt(Stmt::Decl(Decl::Var(
@@ -423,35 +422,21 @@ fn boolean(value: BooleanLiteral) -> Bool {
     }
 }
 
-/// `declare const <name>: <type>;`
-fn declared_const(declared: &DeclaredConst) -> Decl {
-    Decl::Var(
-        VarDecl {
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            kind: VarDeclKind::Const,
-            declare: true,
-            decls: VarDeclarator {
-                span: DUMMY_SP,
-                name: Pat::Ident(BindingIdent {
-                    id: ident(declared.name.reference()),
-                    type_ann: type_annotation(declared.type_.reference()).wrap_some(),
-                }),
-                init: None,
-                definite: false,
-            }
-            .wrap_vec(),
-        }
-        .boxed(),
-    )
+enum FunctionKind {
+    Declared,
+    Overload,
+    Implementation(FunctionBody),
 }
 
-/// The declaration prints as `function <name><type_params>(<params>): <type>`
-/// followed by `body`, or followed by `;` when `body` is `None`.
-fn function_decl(signature: &FunctionSignature, body: Option<FunctionBody>) -> FnDecl {
+fn function_decl(signature: &FunctionSignature, kind: FunctionKind) -> FnDecl {
+    let (declare, body) = match kind {
+        FunctionKind::Declared => (true, None),
+        FunctionKind::Overload => (false, None),
+        FunctionKind::Implementation(body) => (false, body.wrap_some()),
+    };
     FnDecl {
         ident: ident(signature.name.reference()),
-        declare: false,
+        declare,
         function: Function {
             params: signature
                 .params
@@ -526,11 +511,10 @@ fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
     });
     exported(Decl::Fn(function_decl(
         function.signature.reference(),
-        FunctionBody {
+        FunctionKind::Implementation(FunctionBody {
             span: DUMMY_SP,
             stmts: throw.wrap_vec(),
-        }
-        .wrap_some(),
+        }),
     )))
 }
 

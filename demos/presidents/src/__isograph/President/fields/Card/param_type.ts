@@ -1,21 +1,15 @@
 import type { President__Portrait__output_type } from '../../../President/fields/Portrait/output_type';
-import type { President__name__constructed_field } from '../../../President/fields/name/output_type';
-import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
-import type { President__term__constructed_field } from '../../../President/fields/term/output_type';
+import type { President__name__no_selection_set } from '../../../President/fields/name/output_type';
+import type { President__number__no_selection_set } from '../../../President/fields/number/output_type';
+import type { President__term__no_selection_set } from '../../../President/fields/term/output_type';
 import type { President } from '../../../types';
 
 export type President__Card__param = {
   readonly data: {
     readonly Portrait: President__Portrait__output_type;
-    readonly name: ReturnType<
-      typeof President__name__constructed_field.noSelectionSet
-    >;
-    readonly number: ReturnType<
-      typeof President__number__constructed_field.noSelectionSet
-    >;
-    readonly term: ReturnType<
-      typeof President__term__constructed_field.noSelectionSet
-    >;
+    readonly name: ReturnType<typeof President__name__no_selection_set>;
+    readonly number: ReturnType<typeof President__number__no_selection_set>;
+    readonly term: ReturnType<typeof President__term__no_selection_set>;
   };
   readonly parameters: readonly [];
   readonly self: President;
