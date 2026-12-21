@@ -328,7 +328,7 @@ enum NonConstantValue {
     Integer(IntegerValue),
     Float(FloatValue),
     Boolean(BooleanValue),
-    /// `Array<Number>[1, 2]`
+    /// `[1, 2]`
     List(ListLiteral),
     /// `Cursor("a")` or `Range { from: 1, to: 2 }`
     Entity(Box<EntityValue>),
