@@ -158,7 +158,29 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
 ) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, UnknownEntityError>;
 ```
 
-The alias generator calls `entity_host_validity`, exported from the compiler. The dependency walk gets each local shape with a callback. The host callback checks `literal_host_validity` first. Its per-name memo avoids repeating the host check when several aliases need a common dependency. The iso validity and declaration diagnostic callbacks read the local shape alone. The walk reports an invalid dependency as `InvalidDeclaration` of the requested name.
+Upstream looks up a named entity in a memoized map at `../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:51–58`. In i2 the compiler checks the dependencies of a single declaration on demand. Before, generating an alias asked for both host validity and iso validity.
+
+```rust
+// from crates/typescript_artifacts/src/types.rs
+entity_host_validity(db, client, name).as_ref().ok()?;
+let entity = entity_shape(db, client, name).ok()?;
+```
+
+After, the compiler exports `entity_host_shape`. The alias generator borrows the same local shape after checking host validity, which also checks iso validity for every reachable name. The generated file stays identical.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+pub fn entity_host_shape<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<&NamedEntity, NameProblem> {
+    entity_host_validity(db, client, name).dereference()?;
+    local_shape(db, client, name)
+}
+```
+
+The dependency walk gets each local shape with a callback. The host callback checks `literal_host_validity` first. Its per-name memo avoids repeating the host check when several aliases need a common dependency. The iso validity and declaration diagnostic callbacks read the local shape alone. The walk reports an invalid dependency as `InvalidDeclaration` of the requested name.
 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs
@@ -247,8 +269,7 @@ where
         .copied()
         .filter(|name| form(name.dereference()) == TypeScriptForm::Alias)
         .filter_map(|name| {
-            entity_host_validity(db, client, name).as_ref().ok()?;
-            let entity = entity_shape(db, client, name).ok()?;
+            let entity = entity_host_shape(db, client, name).ok()?;
             iso_type_alias(name, entity, &mut imports).wrap_some()
         })
         .collect::<Result<Vec<_>, _>>()?;
