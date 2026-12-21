@@ -126,35 +126,78 @@ Before, `print` maps each item to one SWC node.
 fn module_item(item: &TypeScriptItem) -> ModuleItem;
 ```
 
-After, `print` uses `.chain(module.items.iter().flat_map(module_item))`. The signature becomes `fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem>`. The existing match supplies the first node and sets the optional second node in one new arm. The prefactor places `#[expect(dead_code, reason = "the alias generator emits renamed type exports in the next PR")]` on the new variant. The alias generator removes the attribute as it starts constructing the variant. The return expression is `std::iter::once(first).chain(export)`.
+After, `print` uses `.chain(module.items.iter().flat_map(module_item))`. The signature becomes `fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem>`. Each match arm returns the first node and an optional export as a tuple. Only a renamed alias needs a separate export. The prefactor places `#[expect(dead_code, reason = "the alias generator emits renamed type exports in the next PR")]` on the new variant. The alias generator removes the attribute as it starts constructing the variant. The return expression is `std::iter::once(first).chain(export)`.
 
 ```rust
 // from crates/typescript_artifacts/src/swc.rs
-let mut export = None;
-```
-
-```rust
-// from crates/typescript_artifacts/src/swc.rs
-TypeScriptItem::RenamedTypeAlias(renamed) => {
-    export = ModuleItem::ModuleDecl(ModuleDecl::ExportNamed(NamedExport {
-        span: DUMMY_SP,
-        specifiers: ExportSpecifier::Named(ExportNamedSpecifier {
-            span: DUMMY_SP,
-            orig: ModuleExportName::Ident(ident(renamed.alias.name.reference())),
-            exported: ModuleExportName::Ident(Ident::new_no_ctxt(
-                renamed.exported.as_str().to(),
-                DUMMY_SP,
-            ))
-            .wrap_some(),
-            is_type_only: false,
-        })
-        .wrap_vec(),
-        src: None,
-        type_only: true,
-        with: None,
-    }))
-    .wrap_some();
-    ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(type_alias(renamed.alias.reference()))))
+fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
+    let (first, export) = match item {
+        TypeScriptItem::ExportedTypeAlias(alias) => {
+            (exported(Decl::TsTypeAlias(type_alias(alias))), None)
+        }
+        TypeScriptItem::RenamedTypeAlias(renamed) => {
+            let export = ModuleItem::ModuleDecl(ModuleDecl::ExportNamed(NamedExport {
+                span: DUMMY_SP,
+                specifiers: ExportSpecifier::Named(ExportNamedSpecifier {
+                    span: DUMMY_SP,
+                    orig: ModuleExportName::Ident(ident(renamed.alias.name.reference())),
+                    exported: ModuleExportName::Ident(Ident::new_no_ctxt(
+                        renamed.exported.as_str().to(),
+                        DUMMY_SP,
+                    ))
+                    .wrap_some(),
+                    is_type_only: false,
+                })
+                .wrap_vec(),
+                src: None,
+                type_only: true,
+                with: None,
+            }));
+            let declaration = ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(type_alias(
+                renamed.alias.reference(),
+            ))));
+            (declaration, export.wrap_some())
+        }
+        TypeScriptItem::DeclaredConst(declared) => {
+            (ModuleItem::Stmt(Stmt::Decl(declared_const(declared))), None)
+        }
+        TypeScriptItem::ExportedDeclaredConst(declared) => {
+            (exported(declared_const(declared)), None)
+        }
+        TypeScriptItem::ExportedFunctionOverload(signature) => {
+            (exported(Decl::Fn(function_decl(signature, None))), None)
+        }
+        TypeScriptItem::ExportedThrowingFunction(function) => (throwing_function(function), None),
+        TypeScriptItem::NullInitializedLet(name) => (
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(
+                VarDecl {
+                    span: DUMMY_SP,
+                    ctxt: SyntaxContext::empty(),
+                    kind: VarDeclKind::Let,
+                    declare: false,
+                    decls: VarDeclarator {
+                        span: DUMMY_SP,
+                        name: Pat::Ident(binding(name)),
+                        init: Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))
+                            .boxed()
+                            .wrap_some(),
+                        definite: false,
+                    }
+                    .wrap_vec(),
+                }
+                .boxed(),
+            ))),
+            None,
+        ),
+        TypeScriptItem::ExportDefault(expression) => (
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr {
+                span: DUMMY_SP,
+                expr: expr(expression),
+            })),
+            None,
+        ),
+    };
+    std::iter::once(first).chain(export)
 }
 ```
 
