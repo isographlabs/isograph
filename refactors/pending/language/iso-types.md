@@ -1001,10 +1001,7 @@ The value that `check_value` returns is the plan's data of a checked value. It h
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
     String(StringLiteralValue),
-    /// The text of the integer with its sign, `-0`, `42`.
-    Integer(NumberLiteralText),
-    /// The text of the float with its sign, `1.5`, `-1e10`.
-    Float(NumberLiteralText),
+    Number(NumberLiteralText),
     Boolean(Boolean),
     /// A record value, `Range { from: 1, to: 2 }`.
     Object(ObjectArgumentValue<TVariable>),
@@ -2076,7 +2073,7 @@ The PRs are listed with their contents in [iso-types-integration.md](iso-types-i
 - PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
-- PR 8: the variants `Float`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
+- PR 8: the variants `Number`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
 - PR 10: `Entity::keyword` in place of the memo `entity_keyword`, and `EntityKeyword::Opaque` in place of `EntityKeyword::Entity`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
 - PR 10: `source_entity_definitions` with the entry of `BUILT_INS` of the name, `EntityDefinition`, `EntityContent`, `EntityLiteral` with `LiteralSite`, `Entity::definition` as `Option<DefinitionLocation>`, `Entity::description`, and the `earlier` location of `DuplicateDefinitionError`.
@@ -2504,7 +2501,7 @@ pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm;
 // from crates/isograph_compiler/src/field_declaration.rs, after
 pub enum ArgumentValue<TVariable> {
     // ...
-    Float(NumberLiteralText),
+    Number(NumberLiteralText),
     Object(ObjectArgumentValue<TVariable>),
     Wrapper(Box<WrapperArgumentValue<TVariable>>),
     Variant(Box<VariantArgumentValue<TVariable>>),
