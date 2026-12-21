@@ -48,15 +48,27 @@ fn matching_arguments<'a>(
 }
 
 /// The most general finite record that matches both parents.
-pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommonRecord {
+    Exact(IsoType),
+    Large,
+}
+
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord> {
     let mut unifier = Unifier::default();
     let left = unifier.term(Parent::Earlier, earlier);
     let right = unifier.term(Parent::Later, later);
     unifier.unify(left, right)?;
-    unifier.applied(left, &mut BTreeMap::new()).wrap_some()
+    // Repeated parameters can make a finite witness exponentially larger
+    // than its two parents. The bound applies only to the diagnostic.
+    let mut remaining = 1024;
+    if unifier.fits(left, &mut remaining).is_none() {
+        return CommonRecord::Large.wrap_some();
+    }
+    CommonRecord::Exact(unifier.applied(left, &mut BTreeMap::new())).wrap_some()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Parent {
     Earlier,
     Later,
@@ -64,14 +76,17 @@ enum Parent {
 
 #[derive(Clone, Copy)]
 enum Term<'a> {
-    Entity((&'a EntityType, Parent)),
+    Entity(Application<'a>),
     Position(usize),
 }
+
+type Application<'a> = (&'a EntityType, Parent);
 
 #[derive(Default)]
 struct Unifier<'a> {
     positions: IndexSet<(Parent, TypeParameterName)>,
     bindings: BTreeMap<usize, Term<'a>>,
+    compared: BTreeSet<(Application<'a>, Application<'a>)>,
 }
 
 impl<'a> Unifier<'a> {
@@ -107,12 +122,23 @@ impl<'a> Unifier<'a> {
                 self.bindings.insert(position, entity);
                 ().wrap_some()
             }
-            (Term::Entity((a, first)), Term::Entity((b, second))) => matching_arguments(a, b)?
-                .try_for_each(|(x, y)| {
+            (Term::Entity(left), Term::Entity(right)) => {
+                // A later binding preserves an equality established earlier.
+                let pair = if left <= right {
+                    (left, right)
+                } else {
+                    (right, left)
+                };
+                if !self.compared.insert(pair) {
+                    return ().wrap_some();
+                }
+                let ((a, first), (b, second)) = (left, right);
+                matching_arguments(a, b)?.try_for_each(|(x, y)| {
                     let left = self.term(first, x);
                     let right = self.term(second, y);
                     self.unify(left, right)
-                }),
+                })
+            }
         }
     }
 
@@ -137,6 +163,17 @@ impl<'a> Unifier<'a> {
             Term::Entity((entity, parent)) => entity.arguments().iter().try_for_each(|argument| {
                 let child = self.term(parent, argument);
                 self.occurs_check(position, child, visited)
+            }),
+        }
+    }
+
+    fn fits(&mut self, term: Term<'a>, remaining: &mut usize) -> Option<()> {
+        *remaining = remaining.checked_sub(1)?;
+        match self.bound(term) {
+            Term::Position(_) => ().wrap_some(),
+            Term::Entity((entity, parent)) => entity.arguments().iter().try_for_each(|argument| {
+                let child = self.term(parent, argument);
+                self.fits(child, remaining)
             }),
         }
     }
@@ -235,7 +272,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent, parent_key,
+        CommonRecord, ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent,
+        parent_key,
     };
     use crate::IsoType;
     use crate::test_types::{
@@ -351,11 +389,11 @@ mod tests {
         let specific = option(cursor());
         assert_eq!(
             common_record(generic.reference(), specific.reference()),
-            option(cursor()).wrap_some()
+            CommonRecord::Exact(option(cursor())).wrap_some()
         );
         assert_eq!(
             common_record(specific.reference(), generic.reference()),
-            option(cursor()).wrap_some()
+            CommonRecord::Exact(option(cursor())).wrap_some()
         );
     }
 
@@ -377,7 +415,7 @@ mod tests {
                 result(parameter("T"), string()).reference(),
                 result(number(), parameter("U")).reference()
             ),
-            result(number(), string()).wrap_some()
+            CommonRecord::Exact(result(number(), string())).wrap_some()
         );
     }
 
@@ -399,7 +437,7 @@ mod tests {
                 parameter("T").reference(),
                 entity("User", Vec::new()).reference()
             ),
-            entity("User", Vec::new()).wrap_some()
+            CommonRecord::Exact(entity("User", Vec::new())).wrap_some()
         );
     }
 
@@ -410,7 +448,7 @@ mod tests {
                 result(parameter("T"), parameter("T")).reference(),
                 result(parameter("U"), parameter("U")).reference()
             ),
-            result(parameter("T0"), parameter("T0")).wrap_some()
+            CommonRecord::Exact(result(parameter("T0"), parameter("T0"))).wrap_some()
         );
     }
 
@@ -421,7 +459,7 @@ mod tests {
                 parameter("T").reference(),
                 option(parameter("T")).reference()
             ),
-            option(parameter("T0")).wrap_some()
+            CommonRecord::Exact(option(parameter("T0"))).wrap_some()
         );
     }
 
@@ -433,7 +471,7 @@ mod tests {
         );
         assert_eq!(
             record,
-            result(parameter("T0"), option(parameter("T1"))).wrap_some()
+            CommonRecord::Exact(result(parameter("T0"), option(parameter("T1")))).wrap_some()
         );
     }
 
@@ -450,11 +488,11 @@ mod tests {
                 ])
                 .reference()
             ),
-            triple(vec![
+            CommonRecord::Exact(triple(vec![
                 parameter("T0"),
                 option(parameter("T0")),
                 option(parameter("T0"))
-            ])
+            ]))
             .wrap_some()
         );
     }
