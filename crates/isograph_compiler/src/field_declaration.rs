@@ -281,6 +281,13 @@ fn reader_selection_set(
                 .item
                 .item
                 .reference();
+            if selection
+                .directive_set
+                .as_ref()
+                .is_some_and(|list| list.item.0.iter().any(Result::is_err))
+            {
+                return ReaderSelectionSetError::Unparsed.wrap_err();
+            }
             let alias = selection
                 .reader_alias
                 .as_ref()

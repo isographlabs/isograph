@@ -318,7 +318,10 @@ fn directive_set_error<'a, T: Deserialize<'a>>(
 ) -> Option<WithSpan<ValidationError>> {
     let list = directives?;
     match directive_set::<T>(list.item.reference()) {
-        Ok(_) | Err(DirectiveSetError::UnparsedArgument(_)) => None,
+        Ok(_)
+        | Err(DirectiveSetError::UnparsedDirective | DirectiveSetError::UnparsedArgument(_)) => {
+            None
+        }
         Err(DirectiveSetError::Deserialization(error)) => ValidationError::DirectiveSet(error)
             .with_span(list.location)
             .wrap_some(),

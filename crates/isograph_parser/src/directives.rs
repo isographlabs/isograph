@@ -1,3 +1,4 @@
+use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
@@ -5,14 +6,16 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    ArgumentList, AstError, ChunkContentItem, EntityDeclarationPath, EntrypointDeclarationPath,
-    Expectation, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, SelectableDeclarationPath, SelectionPath, consume_argument_list,
+    ArgumentList, AstError, EntityDeclarationPath, EntrypointDeclarationPath, Expectation,
+    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, SelectableDeclarationPath,
+    SelectionPath, consume_argument_list,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsographFieldDirectiveListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct IsographFieldDirectiveList(#[resolve_field] pub Vec<WithSpan<IsographFieldDirective>>);
+pub struct IsographFieldDirectiveList(
+    #[resolve_field(ok)] pub NonEmpty<Result<WithSpan<IsographFieldDirective>, ()>>,
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = IsographFieldDirectiveListPath<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -45,32 +48,27 @@ pub type IsographFieldDirectivePath<'a> =
 pub type IsographDirectiveNameWrapperPath<'a> =
     PositionResolutionPath<&'a IsographDirectiveNameWrapper, IsographFieldDirectivePath<'a>>;
 
-fn next_is_at(cursor: &mut ItemCursor<'_>) -> bool {
-    matches!(
-        cursor.peek().map(|peek| peek.view().item.reference()),
-        Some(ChunkContentItem::NonBracket(NonBracketToken(
-            NonBracketTokenKind::At
-        )))
-    )
-}
-
 pub(crate) fn consume_directives(
     cursor: &mut ItemCursor<'_>,
-) -> Result<Option<WithSpan<IsographFieldDirectiveList>>, WithSpan<AstError>> {
-    if !next_is_at(cursor) {
-        return None.wrap_ok();
+) -> Option<WithSpan<IsographFieldDirectiveList>> {
+    let mut consume = || {
+        let at = cursor.consume_token_if(NonBracketTokenKind::At, IsographSemanticToken::At)?;
+        let directive = parse_directive_after_at(cursor, at.location)
+            .map_err(|error| cursor.report_error(error));
+        let span = directive
+            .as_ref()
+            .map_or(at.location, |parsed| parsed.location);
+        (directive, span).wrap_some()
+    };
+    let (first, mut span) = consume()?;
+    let mut directives = NonEmpty::new(first);
+    while let Some((directive, location)) = consume() {
+        span.end = location.end;
+        directives.push(directive);
     }
-    cursor
-        .spanning(|cursor| {
-            let mut directives = Vec::new();
-            while let Some(at) =
-                cursor.consume_token_if(NonBracketTokenKind::At, IsographSemanticToken::At)
-            {
-                directives.push(parse_directive_after_at(cursor, at.location)?);
-            }
-            IsographFieldDirectiveList(directives).wrap_ok()
-        })
-        .map(|list| list.wrap_some())
+    IsographFieldDirectiveList(directives)
+        .with_span(span)
+        .wrap_some()
 }
 
 fn parse_directive_after_at(

@@ -231,11 +231,20 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
 ) -> BTreeSet<SelectableKey> {
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => SelectableKey {
-                entity: declaration.parent_type.item.0,
-                selectable: declaration.name.item.0,
+            IsoLiteralItem::Entrypoint(declaration) => {
+                if declaration
+                    .directive_set
+                    .as_ref()
+                    .is_some_and(|list| list.item.0.iter().any(Result::is_err))
+                {
+                    return None;
+                }
+                SelectableKey {
+                    entity: declaration.parent_type.item.0,
+                    selectable: declaration.name.item.0,
+                }
+                .wrap_some()
             }
-            .wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         })
         .collect()
