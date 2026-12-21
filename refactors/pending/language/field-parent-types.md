@@ -218,3 +218,284 @@ let Some(selection_set) = literal.item.selection_set.as_ref() else {
     return None.wrap_ok();
 };
 ```
+
+## Step 38 starts with the field parent
+
+Upstream looks up a client field's parent at the name and requires an object in `../isograph/crates/isograph_schema/src/process_client_field_declaration.rs:41–83`. In i2 a field can be on any record type, including a primitive. The selection set reads the parent, as in [the mental model](../../../docs-website/docs/design-docs/mental-model.md#selectabledeclaration). The [field declaration rules](iso-types-algorithms.md#4-validate-field-declarations) require the same type resolution for a field parent as for a parameter or target.
+
+For `field Array.size` the error on `Array` gives the declared and supplied argument counts. For `field Gone.x(a: Missing) to Absent { y }` the user sees the three missing types. Checking `y` requires a record type. For `field Box<Missing, 5>.x` the parser reports the number and the compiler checks the name `Box` and the intact argument `Missing`. The broken application gives no arity error.
+
+### Header diagnostics
+
+`selectable_declaration_errors` passes a callback to `field_header_check` following `check_arguments` in `crates/isograph_compiler/src/check_value.rs:48–57`. The return value is the resolved parent when the current field key can represent it. Errors in other annotations leave that record available. The parent's type parameter scope is empty until step 42, so a resolved parent is an `EntityType`. An unparsed application keeps the name check from step 37. The intact arguments use the same recovery as the parameters and target.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, before
+pub(crate) fn field_header_check<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> Vec<WithSpan<ValidationError>> {
+    let mut problems = Vec::new();
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| slot.extra.is_none())
+        .map(|slot| slot.item.item.type_.reference())
+        .chain(declaration.target_type.iter().flatten())
+        .for_each(|annotation| {
+            check_parsed_annotations(annotation, errors, &mut |parsed| {
+                resolve_type(db, client, parsed, &mut |error| problems.push(error));
+            });
+        });
+    problems
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after
+pub(crate) fn field_header_check<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<EntityType> {
+    let annotation = declaration.parent_type.reference();
+    let parent = if annotation_is_unparsed(annotation, errors).is_some() {
+        let name = declaration.parent_name();
+        if let Err(problem) = entity_validity(db, client, name.item.0) {
+            report(problem.validation_error().with_span(name.location));
+        }
+        check_parsed_annotations(annotation, errors, &mut |parsed| {
+            resolve_type(db, client, parsed, report);
+        });
+        None
+    } else {
+        let resolved = resolve_type(db, client, annotation, report);
+        if let Some(Ok(arguments)) = annotation.item.arguments.as_ref() {
+            report(
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments)
+                    .with_span(arguments.location),
+            );
+            None
+        } else {
+            resolved
+        }
+    };
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| slot.extra.is_none())
+        .map(|slot| slot.item.item.type_.reference())
+        .chain(declaration.target_type.iter().flatten())
+        .for_each(|annotation| {
+            check_parsed_annotations(annotation, errors, &mut |parsed| {
+                resolve_type(db, client, parsed, report);
+            });
+        });
+    parent
+}
+```
+
+### Selection checks
+
+`item_validation_errors` delegates the header to `selectable_declaration_errors` so the parent resolves once. A parsed argument list still gets the interim diagnostic on the list until step 39. A resolved bare struct or enum still gets the interim diagnostic on its name until the artifacts convert the record type. When the parent is missing, malformed or uses unsupported type arguments, checking selections by the outer name would assume a record that has not resolved to a supported key. The selection walk takes the name of a resolved bare parent while fields use name keys. The editor keeps the outer name available directly from the parse.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+        IsoLiteralItem::Selectable(declaration) => {
+            let parent = match declaration.parent_type.item.arguments.as_ref() {
+                Some(Ok(arguments)) if parse_error_in(arguments.location, parse_errors).is_none() =>
+                {
+                    unsupported(IsoSyntax::ParentTypeArguments, arguments.location).wrap_some()
+                }
+                Some(_) => None,
+                None => struct_or_enum_reference_error(db, client, declaration.parent_name()),
+            };
+            parent
+                .into_iter()
+                .chain(field_header_check(db, client, declaration, parse_errors))
+                .chain(selectable_declaration_errors(
+                    db,
+                    client,
+                    site,
+                    declaration,
+                    parse_errors,
+                ))
+                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                    declaration.directive_set.as_ref(),
+                ))
+                .boxed()
+        }
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+        IsoLiteralItem::Selectable(declaration) => {
+            selectable_declaration_errors(db, client, site, declaration, parse_errors)
+                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                    declaration.directive_set.as_ref(),
+                ))
+                .boxed()
+        }
+```
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    declaration: &'a SelectableDeclaration,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    let entity = declaration.parent_name().item.0;
+    let parent = entity_named(db, client, entity).as_ref();
+    let key = SelectableKey {
+        entity,
+        selectable: declaration.name.item.0,
+    };
+    let location =
+        DefinitionLocation::of_name(site.path, site.literal_start, declaration.name.location);
+    let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
+        .is_some_and(|definitions| {
+            definitions
+                .later
+                .iter()
+                .any(|selectable| selectable.definition == location)
+        })
+        .to_option()
+        .map(|()| {
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                DuplicateSelectableError(key),
+            ))
+            .with_span(declaration.name.location)
+        });
+    let selections = parent
+        .ok()
+        .and(declaration.selection_set.as_ref())
+        .map(|selection_set| {
+            let scope = if duplicate.is_some() {
+                Scope {
+                    field: key,
+                    variables: None,
+                    parse_errors,
+                }
+            } else {
+                field_scope(db, client, key, parse_errors)
+            };
+            validate_selection_set(db, client, scope, entity, selection_set.item.reference())
+        });
+    parent
+        .err()
+        .map(|_| {
+            ValidationError::UnknownEntity(UnknownEntityError(entity))
+                .with_span(declaration.parent_name().location)
+        })
+        .into_iter()
+        .chain(duplicate)
+        .chain(duplicate_argument_definition_errors(
+            key,
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(literal_argument_name_errors(
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(selections.into_iter().flatten())
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    declaration: &'a SelectableDeclaration,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
+    let mut problems = Vec::new();
+    let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
+        problems.push(error)
+    });
+    if parent.is_some() {
+        problems.extend(struct_or_enum_reference_error(
+            db,
+            client,
+            declaration.parent_name(),
+        ));
+    }
+    let key = SelectableKey {
+        entity: declaration.parent_name().item.0,
+        selectable: declaration.name.item.0,
+    };
+    let location =
+        DefinitionLocation::of_name(site.path, site.literal_start, declaration.name.location);
+    let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
+        .is_some_and(|definitions| {
+            definitions
+                .later
+                .iter()
+                .any(|selectable| selectable.definition == location)
+        })
+        .to_option()
+        .map(|()| {
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                DuplicateSelectableError(key),
+            ))
+            .with_span(declaration.name.location)
+        });
+    let selections = parent
+        .zip(declaration.selection_set.as_ref())
+        .map(|(parent, selection_set)| {
+            let scope = if duplicate.is_some() {
+                Scope {
+                    field: key,
+                    variables: None,
+                    parse_errors,
+                }
+            } else {
+                field_scope(db, client, key, parse_errors)
+            };
+            validate_selection_set(
+                db,
+                client,
+                scope,
+                parent.name(),
+                selection_set.item.reference(),
+            )
+        });
+    problems
+        .into_iter()
+        .chain(duplicate)
+        .chain(duplicate_argument_definition_errors(
+            key,
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(literal_argument_name_errors(
+            declaration.variable_definitions.as_ref(),
+        ))
+        .chain(selections.into_iter().flatten())
+}
+```
+
+The existing field parent test checks the arity of a bare generic.
+
+```rust
+// from crates/isograph_compiler/src/iso_type_tests/declarations.rs, before
+    let error = ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::StructOrEnumReference);
+```
+
+```rust
+// from crates/isograph_compiler/src/iso_type_tests/declarations.rs, after
+    let error = ValidationError::TypeArgumentCount(TypeArgumentCountError {
+        entity: name("Array"),
+        declared: 1,
+        passed: 0,
+    });
+```
