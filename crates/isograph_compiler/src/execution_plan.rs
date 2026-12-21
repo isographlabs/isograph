@@ -1947,7 +1947,7 @@ mod tests {
     #[test]
     fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Inner(b: Int) { leaf(b) }`) iso(`field Query.Outer(a: Int) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
+            "iso(`entity Query`) iso(`field Query.leaf(c: Number)`) iso(`field Query.Inner(b: Number) { leaf(b) }`) iso(`field Query.Outer(a: Number) { Inner(a) }`) iso(`field Query.Page { Outer(7) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2056,7 +2056,7 @@ mod tests {
     #[test]
     fn a_field_that_selects_itself_with_its_own_argument_has_one_record_plan_key() {
         assert_eq!(
-            tree_keys("iso(`field Node.Tree(path: Path) { children { Tree(path) } }`)"),
+            tree_keys("iso(`field Node.Tree(path: Number) { children { Tree(path) } }`)"),
             Ok(1)
         );
     }

@@ -160,7 +160,7 @@ mod tests {
         db.insert_disk_file(
             schema,
             SOURCE_FILE,
-            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: ID) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
+            "export const Query = iso(`entity Query`) export const User = iso(`entity User`) export const user = iso(`field Query.user(id: String) to User`)(() => null) iso(`entrypoint Query.Page`)".to_owned(),
         );
         db.insert_disk_file(
             page,
@@ -620,19 +620,19 @@ mod validation_tests {
             )
         };
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, b: Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Number, b: Number)`)", &[]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, b: Int, a: String)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Number, b: Number, a: String)`)", &[]),
             duplicate().wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, a: Int, a: Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Number, a: Number, a: Number)`)", &[]),
             vec![duplicate(), duplicate()]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.x(a: Int, a Int)`)", &[]),
+            errors_in("iso(`field Owner.x(a: Number, a Number)`)", &[]),
             vec![]
         );
     }
@@ -650,11 +650,14 @@ mod validation_tests {
     fn an_argument_definition_named_as_a_literal_is_an_error_on_its_name() {
         let literal = |name: &str| (ValidationError::LiteralArgumentName, name.to_owned());
         assert_eq!(
-            errors_in("iso(`field Owner.x(true: Int, a: Int, false: Int)`)", &[]),
+            errors_in(
+                "iso(`field Owner.x(true: Number, a: Number, false: Number)`)",
+                &[]
+            ),
             vec![literal("true"), literal("false")]
         );
-        assert_eq!(errors_in("iso(`field Owner.x(a: Int)`)", &[]), vec![]);
-        assert_eq!(errors_in("iso(`field Owner.x(null: Int)`)", &[]), vec![]);
+        assert_eq!(errors_in("iso(`field Owner.x(a: Number)`)", &[]), vec![]);
+        assert_eq!(errors_in("iso(`field Owner.x(null: Number)`)", &[]), vec![]);
     }
 
     const ARGUMENT_FIELDS: (&str, &str) =
@@ -1016,7 +1019,7 @@ mod validation_tests {
             ),
             (
                 "src/Card.ts",
-                "export const card = iso(`field Pet.card(id: ID) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
+                "export const card = iso(`field Pet.card(id: String) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
             ),
         ];
         let db = db_with(&files);

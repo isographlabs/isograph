@@ -198,7 +198,7 @@ mod tests {
     const BROKEN: &str = "iso(`entrypoint`)";
     const CLEAN: &str = "export const Query = iso(`entity Query`) export const HomeRoute = iso(`field Query.HomeRoute`)(() => null)";
     const UNDEFINED_FIELD: &str = "export const Query = iso(`entity Query`) export const x = iso(`field Query.x { nope }`)(() => null)";
-    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: ID)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
+    const UNDECLARED_VARIABLE: &str = "export const Query = iso(`entity Query`) export const id = iso(`field Query.id(id: String)`)(() => null) export const Page = iso(`field Query.Page { id(missing) }`)(() => null) iso(`entrypoint Query.Page`)";
 
     const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
         source_file: isograph_compiler::IncludeFile::Include,
