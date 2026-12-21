@@ -26,9 +26,6 @@ vi.hoisted(
           project_root: './src/components',
           schema: './backend/schema.graphql',
           schema_extensions: ['./backend/schema-extension.graphql'],
-          options: {
-            module: 'esmodule',
-          },
         },
         filepath: `${path.resolve('.')}/isograph.config.json`,
       }),
@@ -106,3 +103,20 @@ describe('Babel plugin Isograph', () => {
     `);
   });
 });
+
+for (const sourceType of /** @type {const} */ (['script', 'module'])) {
+  test(`entrypoint references follow ${sourceType} source type`, () => {
+    const result = transform('iso(`entrypoint Query.HomeRoute`);', {
+      babelrc: false,
+      filename: './src/components/Home/Header/File.ts',
+      plugins: [[plugin, {}]],
+      sourceType,
+    });
+    expect(result?.code).toContain(
+      sourceType === 'module' ? 'import ' : 'require(',
+    );
+    expect(result?.code).not.toContain(
+      sourceType === 'module' ? 'require(' : 'import ',
+    );
+  });
+}
