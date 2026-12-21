@@ -67,5 +67,5 @@ pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, IsoSyntax,
     MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
     TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, ValidationError,
-    iso_literal_validation_errors_in_file,
+    iso_literal_validation_errors_in_file, unsupported_entity_reference,
 };
