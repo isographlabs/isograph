@@ -9,23 +9,24 @@ use crate::map_generics::{replace_generics_in_type, validate_and_map_generics};
 
 pub(crate) fn resolve_position_macro(item: TokenStream) -> TokenStream {
     let mut input = parse_macro_input!(item as syn::DeriveInput);
-    let struct_name = input.ident.clone();
 
-    let resolve_position_args = match deluxe::extract_attributes(&mut input) {
+    let resolve_position_args: ResolvePositionArgs = match deluxe::extract_attributes(&mut input) {
         Ok(resolve_position_args) => resolve_position_args,
         Err(e) => return e.into_compile_error().into(),
     };
 
-    match input.data {
+    match input.data.reference() {
         syn::Data::Struct(data_struct) => handle_data_struct(
-            struct_name,
-            resolve_position_args,
+            input.ident.reference(),
+            resolve_position_args.reference(),
             data_struct,
-            input.generics,
+            input.generics.reference(),
         ),
-        syn::Data::Enum(data_enum) => {
-            handle_data_enum(struct_name, resolve_position_args, data_enum)
-        }
+        syn::Data::Enum(data_enum) => handle_data_enum(
+            input.ident.reference(),
+            resolve_position_args.reference(),
+            data_enum,
+        ),
         syn::Data::Union(_) => {
             Error::new(input.span(), "This derive only works on structs and enums")
                 .to_compile_error()
@@ -35,10 +36,10 @@ pub(crate) fn resolve_position_macro(item: TokenStream) -> TokenStream {
 }
 
 fn handle_data_struct(
-    struct_name: syn::Ident,
-    resolve_position_args: ResolvePositionArgs,
-    data_struct: syn::DataStruct,
-    input_generics: syn::Generics,
+    struct_name: &syn::Ident,
+    resolve_position_args: &ResolvePositionArgs,
+    data_struct: &syn::DataStruct,
+    input_generics: &syn::Generics,
 ) -> TokenStream {
     let ResolvePositionArgs {
         parent_type,
@@ -67,7 +68,7 @@ fn handle_data_struct(
                      field_name,
                      field_type,
                  }| {
-                    generate_resolve_code(&field_name, &field_type, &struct_name)
+                    generate_resolve_code(&field_name, &field_type, struct_name)
                 },
             )
             .collect::<Vec<_>>(),
@@ -97,9 +98,9 @@ fn handle_data_struct(
 }
 
 fn handle_data_enum(
-    enum_name: syn::Ident,
-    resolve_position_args: ResolvePositionArgs,
-    data_enum: syn::DataEnum,
+    enum_name: &syn::Ident,
+    resolve_position_args: &ResolvePositionArgs,
+    data_enum: &syn::DataEnum,
 ) -> TokenStream {
     let ResolvePositionArgs {
         parent_type,
@@ -309,13 +310,13 @@ fn generate_resolve_code(
     wrapper: &ResolveFieldInfoTypeWrapper,
     struct_name: &syn::Ident,
 ) -> proc_macro2::TokenStream {
-    generate_resolve_code_recursive(wrapper, struct_name, quote!(self.#field_name))
+    generate_resolve_code_recursive(wrapper, struct_name, quote!(self.#field_name).reference())
 }
 
 fn generate_resolve_code_recursive(
     wrapper: &ResolveFieldInfoTypeWrapper,
     struct_name: &syn::Ident,
-    field_expr: proc_macro2::TokenStream,
+    field_expr: &proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     match wrapper {
         ResolveFieldInfoTypeWrapper::None(inner) => match &**inner {
@@ -342,7 +343,8 @@ fn generate_resolve_code_recursive(
         },
 
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => {
-            let inner_code = generate_resolve_code_recursive(inner, struct_name, quote!(item));
+            let inner_code =
+                generate_resolve_code_recursive(inner, struct_name, quote!(item).reference());
 
             quote! {
                 for item in #field_expr.iter() {
