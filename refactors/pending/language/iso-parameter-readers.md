@@ -119,7 +119,7 @@ The typed consumers remain `composed_selection_set`, `compose_selection` and `pa
 
 ## 3. Resolve parameter types, compare them and emit the tuple
 
-This is one vertical change. Accepting an applied type in validation requires planning and the generated tuple to use that same application. The compiler uses step 17's two plain functions.
+This is one vertical change. Accepting an applied type in validation requires planning and the generated tuple to use that same application. The compiler uses the annotation checks and resolver from step 17.
 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs, step 17
@@ -191,11 +191,54 @@ fn parameter_type<TProfile: CompilationProfile>(
     client: ClientId,
     slot: &Slot<VariableDeclaration, UnparsedChunkItems>,
     errors: &[WithSpan<ParseError>],
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Result<IsoType, ParameterTypeError>;
+) -> Result<IsoType, ParameterTypeError> {
+    let annotation = slot.item.item.type_.reference();
+    if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
+        return ParameterTypeError::Unparsed.wrap_err();
+    }
+    let mut failure = ParameterTypeError::Unparsed;
+    resolve_type(db, client, Slice::new(), annotation, &mut |_| {
+        failure = ParameterTypeError::Invalid;
+    })
+    .ok_or(failure)
+}
 ```
 
-`parameter_type` returns `Unparsed` for a slot with `extra`, a parse error starting inside the annotation, or a failed list or slot. Otherwise it calls `resolve_type` with `indexmap::set::Slice::new()`. Fields have no type parameter scope yet. The callback forwards every problem. A failed resolution with a reported problem gives `Invalid`. A failed resolution without a reported problem gives `Unparsed`. The existing conversion to `Diagnostic` remains location-free. `field_argument_definitions` obtains the parse errors from `field_literal` and passes a callback that ignores the source diagnostics. Each member holds its own result. A semantically invalid `x` in `field Root.f(x: Missing, y: Number)` cannot prevent a comparison involving only `y`.
+`parameter_type` returns `Unparsed` for a slot with `extra`, a parse error starting inside the annotation, or a failed list or slot. Otherwise it calls `resolve_type` with `indexmap::set::Slice::new()`. Fields have no type parameter scope yet. A failed resolution with a reported problem gives `Invalid`. A failed resolution without a reported problem gives `Unparsed`. The existing conversion to `Diagnostic` remains location-free. `field_argument_definitions` obtains the parse errors from `field_literal`. Each member holds its own result. A semantically invalid `x` in `field Root.f(x: Missing, y: Number)` cannot prevent a comparison involving only `y`.
+
+In `field Root.f(x: Result<Missing, 5>)`, `field_header_check` reports the unresolved `Missing` alongside the parse error on `5`. The type of `x` remains `Err(ParameterTypeError::Unparsed)`. The memoized parameter reader rejects a malformed annotation before looking up any names. Only file diagnostics need to resolve intact siblings. Step 19 makes the walk in `entity-shapes.md` visible inside the compiler crate.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, before
+fn check_parsed_annotations(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
+);
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, after
+pub(crate) fn check_parsed_annotations(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
+);
+```
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, before
+            let _ = parameter_type(db, client, slot, errors, &mut |error| problems.push(error));
+```
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after
+            if slot.extra.is_none() {
+                check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
+                    resolve_type(db, client, Slice::new(), parsed, &mut |error| problems.push(error));
+                });
+            }
+```
 
 File diagnostics run on each declaration's parse. Step 17 supplies `parsed.errors.as_slice()` with the item at `validation.rs:183`. The locations stay in this path, outside the memoized parameter results.
 
@@ -227,7 +270,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 ) -> Vec<WithSpan<ValidationError>>;
 ```
 
-`item_validation_errors` chains `field_header_check` before `selectable_declaration_errors`, independent of parent resolution. The check walks every parsed parameter slot, including later occurrences. It reports `DuplicateArgumentDefinition` at each repeated name using the existing `insert_into_set_if_unique` check at `validation.rs:440-462` and the same field key. It calls `parameter_type` for each slot with a callback pushing the errors into the result. The walk keeps going after an error. The validation path visits all written declarations, including later field definitions. The existing independent host and literal-name checks keep their inputs. Remove the separate duplicate walk, `parameter_type_argument_errors`, `IsoSyntax::ParameterTypeArguments` and the parameter branch of `struct_or_enum_reference_errors`. Keep the parent and target restrictions. `HeaderCheck::parse` and a second error hierarchy would have no reader at this step.
+`item_validation_errors` chains `field_header_check` before `selectable_declaration_errors`, independent of parent resolution. The check walks every parsed parameter slot, including later occurrences. It reports `DuplicateArgumentDefinition` at each repeated name using the existing `insert_into_set_if_unique` check at `validation.rs:440-462` and the same field key. For each slot without surplus tokens the check resolves the intact annotations in the empty scope. The walk keeps going after an error. The validation path visits all written declarations, including later field definitions. The existing independent host and literal-name checks keep their inputs. Remove the separate duplicate walk, `parameter_type_argument_errors`, `IsoSyntax::ParameterTypeArguments` and the parameter branch of `struct_or_enum_reference_errors`. Keep the parent and target restrictions. `HeaderCheck::parse` and a second error hierarchy would have no reader at this step.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
