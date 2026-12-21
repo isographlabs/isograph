@@ -1606,15 +1606,94 @@ About 400 lines and 250 lines of tests. The user writes `` iso(`struct Page<T> {
 - Tests: the generic declaration examples, `struct Triple<A, A, A>` with `DuplicateTypeParameter` on the second and on the third `A`, `struct Box<String, String>(String)`, `Array` and `Result<Number>` type argument counts, `T<Number>` as `TypeParameterArguments`, and the generated generic aliases below.
 - PR 17 removes `DeclarationTypeParameters` and `DeclarationTypeArguments`.
 
+Upstream resolves entity names through the schema (`../isograph/crates/isograph_lsp/src/goto_definition.rs:69-70,211-214`, `../isograph/crates/isograph_lsp/src/hover.rs:72-78`). Its GraphQL type syntax starts with an entity name or a list (`../isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:794`). In i2, the parameter list of `struct Page<T> { items: Array<T>, next: Option<Page<T>> }` introduces a second possible meaning for a name in the payload. Go to definition on either use of `T` leads to the first parsed `T` in the parameter list. Hover on the parameter declaration or a use gives no result. Find references from any of the three names lists the two uses, with the declaration reported separately. Another declaration's `T` and a schema entity named `T` each have their own references.
+
+Before PR 17, the compiler records the outer name of each type in a payload, parameter or field target. The editor resolves each name through the schema.
+
+```rust
+// from crates/isograph_compiler/src/references.rs
+fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_>;
+fn wrapped_type_references(
+    wrapped: &WrappedType,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>>;
+```
+
+```rust
+// from crates/isograph_lsp/src/entity_or_selectable.rs
+pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    node: &IsographResolutionNode<'_>,
+) -> Option<DiagnosticResult<EntityOrSelectable>>;
+```
+
+```rust
+// from crates/isograph_lsp/src/references.rs
+fn entity_or_selectable_at<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    literal_id: LiteralId,
+    cursor: LiteralSpan,
+) -> Option<EntityOrSelectable>;
+```
+
+PR 17 replaces E8's interim treatment of a parameter as an entity. `type_references` yields the written name and then each parsed argument's names in source order. `selectable_declaration_references` uses the walk for variable types and targets. `payload_type_names` uses it for record keys and through `wrapped_type_references` for wrappers and enum variants. `entity_declaration_references` contributes only names outside the local scope to `references_in_file`. A malformed sibling, duplicate name, extra token or shadowing diagnostic leaves each parsed parameter in scope. The first parsed slot of that name wins.
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after PR 17
+pub struct DeclaredTypeParameter<'a> {
+    declaration: &'a EntityDeclaration,
+    parameter: &'a WithSpan<TypeParameterNameWrapper>,
+}
+
+impl<'a> DeclaredTypeParameter<'a> {
+    pub fn named(declaration: &'a EntityDeclaration, name: TypeParameterName) -> Option<Self>;
+    pub fn definition(&self, path: RelativePathToSourceFile, start: IsoLiteralStartIndex) -> DefinitionLocation;
+    pub fn references(&self) -> impl Iterator<Item = LiteralSpan>;
+}
+
+type TypeNameIter<'a> = Box<dyn Iterator<Item = WithSpan<EntityNameWrapper>> + 'a>;
+
+fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_>;
+fn payload_type_names(declaration: &EntityDeclaration) -> TypeNameIter<'_>;
+fn wrapped_type_references(wrapped: &WrappedType) -> impl Iterator<Item = WithSpan<EntityNameWrapper>>;
+fn type_references(annotation: &TypeAnnotation) -> TypeNameIter<'_>;
+```
+
+`isograph_compiler` exports `DeclaredTypeParameter`. The editor borrows the declaration and parameter from the resolved path for one request. `payload_declaration` follows the enclosing annotations through any number of type argument slots to the wrapper, record key or enum payload. A field type has no enclosing entity declaration. A declaration name such as `Page` remains a schema name.
+
 ```rust
 // from crates/isograph_lsp/src/entity_or_selectable.rs, after PR 17
-pub(crate) enum EntityOrSelectable {
-    Entity(Entity),
-    Selectable(Selectable),
-    /// A type parameter, at the span of its declaration in the literal of
-    /// the name.
-    TypeParameter(LiteralSpan),
+pub(crate) enum NavigationTarget<'a> {
+    Schema(DiagnosticResult<EntityOrSelectable>),
+    TypeParameter(DeclaredTypeParameter<'a>),
 }
+
+pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    node: &IsographResolutionNode<'a>,
+) -> Option<NavigationTarget<'a>>;
+
+fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a EntityDeclaration>;
+```
+
+`hover_markdown`, `definition_at_lsp_position` and `entity_or_selectable_at` distinguish the two targets. Only a schema lookup can return a diagnostic. Only an `EntityOrSelectable` can supply a key for a project-wide reference search. A local parameter supplies its declaration span for go to definition and the same span plus its uses for find references. The editor translates the spans from the current literal, including in a Markdown code block.
+
+```rust
+// from crates/isograph_lsp/src/references.rs, after PR 17
+fn entity_or_selectable_at<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    literal_id: LiteralId,
+    cursor: LiteralSpan,
+) -> Option<NavigationTarget<'_>>;
+
+fn type_parameter_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal_id: LiteralId,
+    parameter: DeclaredTypeParameter<'_>,
+) -> Option<References>;
 ```
 
 ```ts
