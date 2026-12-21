@@ -127,12 +127,20 @@ pub struct SelectableKey {
 /// entity have parents that cannot match one record type, so their
 /// canonical parents differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-#[display("{entity}.{selectable}{parent}")]
+#[display("{entity}.{selectable}")]
 pub struct SelectableKey {
-    pub entity: FieldOwner,
+    entity: FieldOwner,
     pub selectable: SelectableName,
-    pub parent: ParentPattern,
+    parent: ParentPattern,
 }
+
+impl SelectableKey {
+    pub fn bare(entity: EntityName, selectable: SelectableName) -> Self;
+    pub fn entity(self) -> FieldOwner;
+    pub fn parent(self) -> ParentPattern;
+}
+
+pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 pub enum FieldOwner {
@@ -155,6 +163,8 @@ pub enum ParentPattern {
     Specific(CanonicalTypeArguments),
 }
 ```
+
+The two constructors keep `EveryType` paired with `General`. Only an entity can have a specific argument pattern. `field_key` derives the owner and pattern from the same parent. `bare` accepts an entity name for a general field. Diagnostics display the owner and field name. File names and record plan hashes include the pattern.
 
 `CanonicalTypeArguments` is a `string_key_newtype!` in `common_lang_types` that holds the encoded text, so `SelectableKey` stays `Copy`. The folder is `{entity}/fields/{selectable}{parent}` and each name is `{entity}__{selectable}{parent}__{suffix}`. The field `entity` keeps its name and holds `FieldOwner`, because a field on every type has no entity. A different field name is a rename, which needs the user's approval.
 
