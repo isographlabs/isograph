@@ -216,7 +216,10 @@ impl ProjectGlobs {
         &self,
         relative: &Path,
     ) -> IncludeFile {
-        if !self.source_files.contains(relative) {
+        let artifacts = self.artifact_folder();
+        if relative.starts_with(artifacts.strip_prefix(".").unwrap_or(artifacts))
+            || !self.source_files.contains(relative)
+        {
             return IncludeFile::Skip;
         }
         TProfile::HostLanguage::should_include_source_file(relative)
