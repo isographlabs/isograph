@@ -291,11 +291,7 @@ fn record_leftover_span(
     role: Option<IsographSemanticToken>,
     span: Span,
 ) {
-    if let Some(role) = role
-        && tokens
-            .iter()
-            .all(|recorded| recorded.location != span.wrap_some())
-    {
+    if let Some(role) = role {
         tokens.push(WithGenericLocation::new(role, span.wrap_some()));
     }
 }
@@ -333,12 +329,15 @@ pub(crate) fn parse_stream<'a, P>(
         }
         Err(reason) => {
             stream.cursor().report_error(reason);
-            let unparsed = UnparsedChunkItems(match stream.remaining_contents() {
-                Some(remaining) => remaining,
-                None => failed_extra(),
-            });
+            let unparsed = match stream.remaining_contents() {
+                Some(remaining) => {
+                    let extra = UnparsedChunkItems(remaining);
+                    record_leftover_extra(stream.tokens(), extra.reference());
+                    extra
+                }
+                None => UnparsedChunkItems(failed_extra()),
+            };
             let location = Span::join(unparsed.0.first().location, unparsed.0.last().location);
-            record_leftover_extra(stream.tokens(), unparsed.reference());
             unparsed.wrap_err().with_span(location)
         }
     }
