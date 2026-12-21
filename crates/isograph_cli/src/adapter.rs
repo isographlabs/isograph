@@ -407,22 +407,24 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::TextEdit>> {
-    let literals = isograph_lsp::document_iso_literals(db, client, path).as_ref()?;
-    let line_index = isograph_lsp::iso_literal_line_index(db, client, path).as_ref()?;
-    literals
-        .iter()
-        .filter_map(|literal| {
-            let parsed =
-                isograph_compiler::parsed_iso_literal(db, literal.iso_literal_text.clone());
+    let contents = isograph_compiler::file_contents(db, client, path).as_deref()?;
+    let ranges = isograph_lsp::formatting_iso_literals::<TProfile::HostLanguage>(
+        isograph_compiler::document_language(db, client, path).dereference(),
+        Path::new(path.lookup()),
+        contents,
+    )?;
+    let line_index = isograph_lsp::LineIndex::new(contents);
+    ranges
+        .into_iter()
+        .filter_map(|span| {
+            let text = &contents[span.0.as_usize_range()];
+            let parsed = isograph_compiler::parsed_iso_literal(db, text.to_owned());
             if !parsed.errors.is_empty() {
                 return None;
             }
             lsp_types::TextEdit {
-                range: line_index.range(literal.span()),
-                new_text: isograph_parser::format_recorded(
-                    literal.iso_literal_text.as_str(),
-                    parsed.tokens.as_slice(),
-                ),
+                range: line_index.range(span),
+                new_text: isograph_parser::format_recorded(text, parsed.tokens.as_slice()),
             }
             .wrap_some()
         })

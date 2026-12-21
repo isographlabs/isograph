@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
@@ -49,6 +51,39 @@ pub fn document_iso_literals<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
+pub fn formatting_iso_literals<THost: HostLanguage>(
+    language: DocumentLanguage,
+    path: &Path,
+    contents: &str,
+) -> Option<Vec<FileSpan>> {
+    match language {
+        DocumentLanguage::HostLanguage => {
+            THost::extract_iso_literals_for_formatting(path, contents).ok()
+        }
+        DocumentLanguage::Markdown => {
+            let mut ranges = Vec::new();
+            fenced_code_blocks(contents).for_each(|block| match block.language {
+                FencedCodeBlockLanguage::Iso => ranges.push(
+                    LiteralSpan(Span::from_usize(0, block.content.len())).in_file(block.start),
+                ),
+                FencedCodeBlockLanguage::TypeScript(path) => {
+                    let spans = TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                        Path::new(path),
+                        block.content,
+                    )
+                    .unwrap_or_default();
+                    ranges.extend(
+                        spans
+                            .into_iter()
+                            .map(|span| LiteralSpan(span.0).in_file(block.start)),
+                    );
+                }
+            });
+            ranges.wrap_some()
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LiteralId {
     pub(crate) client: ClientId,
@@ -79,7 +114,7 @@ fn markdown_iso_literals(contents: &str) -> impl Iterator<Item = DocumentIsoLite
 
 enum FencedCodeBlockLanguage {
     Iso,
-    TypeScript,
+    TypeScript(&'static str),
 }
 
 struct FencedCodeBlock<'a> {
@@ -131,9 +166,9 @@ fn fenced_code_blocks(contents: &str) -> impl Iterator<Item = FencedCodeBlock<'_
 fn fenced_code_block_language(info: &str) -> Option<FencedCodeBlockLanguage> {
     match info.split_whitespace().next()? {
         "iso" => FencedCodeBlockLanguage::Iso.wrap_some(),
-        "ts" | "tsx" | "typescript" | "js" | "jsx" | "javascript" => {
-            FencedCodeBlockLanguage::TypeScript.wrap_some()
-        }
+        "ts" | "typescript" => FencedCodeBlockLanguage::TypeScript("block.ts").wrap_some(),
+        "tsx" => FencedCodeBlockLanguage::TypeScript("block.tsx").wrap_some(),
+        "js" | "jsx" | "javascript" => FencedCodeBlockLanguage::TypeScript("block.jsx").wrap_some(),
         _ => None,
     }
 }
@@ -149,7 +184,7 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
             .wrap_some(),
             Vec::new(),
         ),
-        FencedCodeBlockLanguage::TypeScript => (
+        FencedCodeBlockLanguage::TypeScript(_) => (
             None,
             TypeScriptHostLanguage::extract_iso_literals_from_text(block.content),
         ),

@@ -14,6 +14,11 @@ pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
 regex = { workspace = true }
 span = { path = "../span" }
+swc_common = { version = "=27.0.0", default-features = false }
+swc_ecma_ast = { version = "=30.0.2", default-features = false }
+swc_ecma_parser = "=47.1.0"
+swc_ecma_transforms_base = "=51.0.3"
+swc_ecma_visit = "=30.0.0"
 thiserror = { workspace = true }
 typescript_artifacts = { path = "../typescript_artifacts" }
 tracing = { workspace = true }

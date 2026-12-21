@@ -65,6 +65,12 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
     fn extract_iso_literals_from_text(contents: &str) -> Vec<IsoLiteralExtraction<Self>>;
 
+    /// Non-overlapping literal interiors in source order, safe to replace.
+    fn extract_iso_literals_for_formatting(
+        path: &Path,
+        contents: &str,
+    ) -> DiagnosticResult<Vec<FileSpan>>;
+
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
     fn literal_errors(

@@ -1,11 +1,13 @@
+mod formatting;
+
 use std::path::Path;
 use std::sync::LazyLock;
 
 use common_lang_types::DiagnosticResult;
 use intern::{Lookup, string_key::Intern};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
+    ArtifactPath, ClientId, CompilationProfile, FileSpan, HostLanguage, IncludeFile,
+    IsoLiteralExtraction, IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
@@ -80,6 +82,13 @@ impl HostLanguage for TypeScriptHostLanguage {
                 .wrap_some()
             })
             .collect()
+    }
+
+    fn extract_iso_literals_for_formatting(
+        path: &Path,
+        contents: &str,
+    ) -> DiagnosticResult<Vec<FileSpan>> {
+        formatting::iso_call_ranges(path, contents)
     }
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(

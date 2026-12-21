@@ -40,6 +40,17 @@ impl HostLanguage for TestHostLanguage {
             .collect()
     }
 
+    fn extract_iso_literals_for_formatting(
+        _path: &Path,
+        contents: &str,
+    ) -> DiagnosticResult<Vec<crate::FileSpan>> {
+        Self::extract_iso_literals_from_text(contents)
+            .iter()
+            .map(IsoLiteralExtraction::span)
+            .collect::<Vec<_>>()
+            .wrap_ok()
+    }
+
     fn should_include_source_file(_relative_path: &Path) -> IncludeFile {
         IncludeFile::Include
     }

@@ -1163,7 +1163,7 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/x.ts"),
                 presence: Presence::Present(
-                    "iso(`field Query.x{id}`) iso(`not a declaration`)".to_owned(),
+                    "iso(`field Query.x{id}`); iso(`not a declaration`)".to_owned(),
                 ),
             })),
         )

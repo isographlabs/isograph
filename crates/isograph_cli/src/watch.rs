@@ -695,6 +695,13 @@ mod tests {
             Vec::new()
         }
 
+        fn extract_iso_literals_for_formatting(
+            _path: &Path,
+            _contents: &str,
+        ) -> common_lang_types::DiagnosticResult<Vec<isograph_compiler::FileSpan>> {
+            Vec::new().wrap_ok()
+        }
+
         fn literal_errors(
             _extraction: &IsoLiteralExtraction<Self>,
             _parsed: &isograph_parser::ParsedIsoLiteral,
