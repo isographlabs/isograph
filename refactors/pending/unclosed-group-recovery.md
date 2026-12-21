@@ -165,3 +165,114 @@ if !matches!(
 ```
 
 The existing bracket tests check the matching closer where it exists and the retained children and absent close where the opener is unmatched. The existing wrapper test checks just the unclosed opening. The existing declaration test records the actual leftover opening as a bracket token. The CLI already skips formatting after a parse error in `crates/isograph_cli/src/adapter.rs:416–419` and skips artifact generation in `crates/isograph_cli/src/compile.rs:56–67`. The compiler rejects declarations with parser errors in `crates/isograph_compiler/src/declaration.rs:119–122`.
+
+## Complete lists in compiler reads
+
+Upstream requests complete arguments at `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:551–569` and complete selections at lines 349–357. The i2 editor retains both incomplete lists. A request for the arguments, selections or directives of a field checks the brackets of that part only. For example, in `field Query.Foo(x: Number) { bar`, the field and parameter readers still get the name and the argument, while a plan for the field receives an error on the incomplete selection set. In `field Query.Foo(x: Option<Number)`, the enclosing parentheses match. The existing parameter type error stays with `x` while its position is available.
+
+### Error locations
+
+Before, `SourceIsoLiteralItem` holds the borrowed parse, with its original errors. After, the same view also provides an iterator over the bracket errors in one group. The ranges are literal-relative. The iterator uses the existing error span to distinguish errors in an individual parameter type from errors in the enclosing list. No error list is copied into the declaration memo.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
+    pub(crate) fn bracket_errors_in(&self, span: Span) -> impl Iterator<Item = WithSpan<&BracketError>> {
+        self.parsed.errors.iter().filter_map(move |error| {
+            let ParseError::Bracket(bracket) = error.item.reference() else {
+                return None;
+            };
+            span.contains(error.location).to_option().map(|()| bracket.with_span(error.location))
+        })
+    }
+}
+```
+
+### Argument positions
+
+Before, `field_argument_names` and `field_argument_definitions` pass the entire declaration into `first_arguments`.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+fn first_arguments(
+    key: SelectableKey,
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>>;
+```
+
+After, both pass `argument_list(literal.reference())?` instead of `literal.item`. The first occurrence of each name still determines its position. The only change inside `first_arguments` replaces `declaration.variable_definitions.iter().flat_map(|list| list.item.0.iter())` with `definitions.into_iter().flat_map(|list| list.0.iter())`.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+fn argument_list<'a>(
+    literal: &SourceIsoLiteralItem<'a, impl HostLanguage, SelectableDeclaration>,
+) -> DiagnosticResult<Option<&'a VariableDeclarationList>> {
+    let Some(list) = literal.item.variable_definitions.as_ref() else {
+        return None.wrap_ok();
+    };
+    if let Some(error) = literal.bracket_errors_in(list.location).find(|error| {
+        !items_that_parsed(list.item.0.reference())
+            .any(|definition| definition.item.type_.location.contains(error.location))
+    }) {
+        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    }
+    list.item.reference().wrap_some().wrap_ok()
+}
+
+fn first_arguments(
+    key: SelectableKey,
+    definitions: Option<&VariableDeclarationList>,
+) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>>;
+```
+
+### Selection and directive sets
+
+Before, `selectable_reader_selection_set` and `field_directive_set` read the owned `field_declaration`. The borrowed lookup below is private.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+fn field_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: EntityNameAndSelectableName,
+) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>>;
+```
+
+After, `field_literal` has crate visibility and the same signature. Both readers retain their existing keys, return types and missing-field diagnostic. The selection reader checks the outer selection span once, which includes the nested groups. The directive reader limits the check to the directive list. Both use the first declaration's own errors.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+let literal = field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+let Some(selection_set) = literal.item.selection_set.as_ref() else {
+    return None.wrap_ok();
+};
+if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
+    return Diagnostic::new(error.item.to_string(), None).wrap_err();
+}
+reader_selection_set(selection_set.item.reference()).map(Postfix::wrap_some)
+```
+
+```rust
+// from crates/isograph_compiler/src/directive_set.rs
+let literal = field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+let directives = literal.item.directive_set.as_ref();
+if let Some(list) = directives
+    && let Some(error) = literal.bracket_errors_in(list.location).next()
+{
+    return Diagnostic::new(error.item.to_string(), None).wrap_err();
+}
+from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
+    .map_err(|error| Diagnostic::new(error.to_string(), None))
+```
+
+Before, `entrypoint_keys` skips an entrypoint whose directive list has a failed name. After, the same guard covers a broken argument group in the list. The declaration remains available to the editor.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+if declaration.directive_set.as_ref().is_some_and(|list| {
+    list.item.0.iter().any(Result::is_err)
+        || source_item.bracket_errors_in(list.location).next().is_some()
+}) {
+    return None;
+}
+```
