@@ -16,6 +16,4 @@ export const President = iso(`entity President`)<{
  */
 export const Name = iso(`entity Name`)<string>();
 
-export const StringEntity = iso(`entity String`)<string>();
-
 export const Int = iso(`entity Int`)<number>();

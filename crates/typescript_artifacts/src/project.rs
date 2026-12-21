@@ -37,7 +37,8 @@ where
         )
         .wrap_err();
     }
-    let (path, context) = entity_literal_context(db, client, entity)?;
+    let (path, context) = entity_literal_context(db, client, entity)?
+        .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
     let name = context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
             format!("The `entity {entity}` literal is not assigned to an exported const."),

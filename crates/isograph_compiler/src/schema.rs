@@ -4,6 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName,
 };
+use iso_types::{EntityHead, Shape, built_in};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, SelectableDeclaration,
 };
@@ -21,6 +22,7 @@ use crate::{
 pub struct Entity {
     pub name: EntityName,
     pub keyword: EntityKeyword,
+    pub description: Option<DescriptionValue>,
     pub definition: Option<DefinitionLocation>,
 }
 
@@ -107,16 +109,31 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = Entity> {
-    source_entity_definitions(db, client, name).map(move |literal| Entity {
+    let provided = built_in(name).map(|entry| Entity {
         name,
-        keyword: keyword_of(literal.item),
-        definition: DefinitionLocation::of_name(
-            literal.path,
-            literal.literal_start,
-            literal.item.name.location,
-        )
-        .wrap_some(),
-    })
+        keyword: match entry.entity.shape {
+            Shape::Opaque => EntityKeyword::Entity,
+            Shape::Struct(_) => EntityKeyword::Struct,
+            Shape::Enum(_) => EntityKeyword::Enum,
+        },
+        description: entry.description.wrap_some(),
+        definition: None,
+    });
+    provided.into_iter().chain(
+        std::iter::once_with(move || source_entity_definitions(db, client, name))
+            .flatten()
+            .map(move |literal| Entity {
+                name,
+                keyword: keyword_of(literal.item),
+                description: None,
+                definition: DefinitionLocation::of_name(
+                    literal.path,
+                    literal.literal_start,
+                    literal.item.name.location,
+                )
+                .wrap_some(),
+            }),
+    )
 }
 
 pub fn selectable_definitions<TProfile: CompilationProfile>(
@@ -252,11 +269,10 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> DiagnosticResult<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
-    source_entity_definitions(db, client, name)
-        .next()
-        .map(|literal| (literal.path, literal.context))
-        .ok_or_else(|| unknown_entity_diagnostic(name))
+) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
+    entity_literal(db, client, name)
+        .map(|source| source.map(|literal| (literal.path, literal.context)))
+        .map_err(|_| unknown_entity_diagnostic(name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
@@ -277,6 +293,19 @@ fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
             EntityBody::Enum(_) => EntityKeyword::Enum,
         },
     }
+}
+
+#[memo]
+pub fn named_type_head<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityHead> {
+    EntityHead::resolve(name, || {
+        source_entity_definitions(db, client, name)
+            .next()
+            .map(|_| indexmap::set::Slice::new())
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -320,6 +349,20 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
 
 type EntityLiteral<'db, TLiteralContext> =
     SourceIsoLiteralItem<'db, TLiteralContext, EntityDeclaration>;
+
+pub(crate) fn entity_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<Option<EntityLiteral<'_, LiteralContextOf<TProfile>>>, UnknownEntityError> {
+    if built_in(name).is_some() {
+        return None.wrap_ok();
+    }
+    source_entity_definitions(db, client, name)
+        .next()
+        .map(Postfix::wrap_some)
+        .ok_or(UnknownEntityError(name))
+}
 
 fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -605,7 +648,7 @@ mod tests {
     fn the_keys_of_the_demo() {
         let db = db_with(&[("src/HomePage.tsx", DEMO), ("src/App.tsx", DEMO_ENTRYPOINT)]);
         let entities = declared_entity_names(db.reference(), CLIENT);
-        for entity in ["Query", "President", "String", "Int", "Name"] {
+        for entity in ["Query", "President", "Int", "Name"] {
             assert!(
                 entities.contains_key(entity.intern().to::<EntityName>().reference()),
                 "{entity}"
