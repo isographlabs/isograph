@@ -1,13 +1,13 @@
 use crate::reference_index::{DeclaredTypeParameter, ReferenceTarget};
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, Selectable,
-    SelectableKey, entity_definitions, entity_named, selectable_definitions,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb, MemberName,
+    Selectable, SelectableKey, entity_definitions, entity_named, selectable_definitions,
     selectable_for_selectable_name_path, selectable_for_selection_path,
 };
 use isograph_parser::{
     EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, WrappedTypeParent,
+    TypeAnnotationPath, ValueKeyNameWrapperParent, WrappedTypeParent,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -62,6 +62,7 @@ impl EntityOrSelectable {
 pub(crate) enum NavigationTarget<'a> {
     Schema(DiagnosticResult<EntityOrSelectable>),
     TypeParameter(DeclaredTypeParameter<'a>),
+    Member(EntityMember),
 }
 
 pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
@@ -84,6 +85,21 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
                     .copied()
                     .map(EntityOrSelectable::Entity),
             )
+            .wrap_some()
+        }
+        IsographResolutionNode::ValueKeyNameWrapper(path) => {
+            let entity = match path.parent.reference() {
+                ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+                    entry.parent.parent.parent.inner.entity.item.name.item.0
+                }
+                ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                    key.parent.parent.parent.inner.name.item.0
+                }
+            };
+            NavigationTarget::Member(EntityMember {
+                entity,
+                member: MemberName::Key(path.inner.0),
+            })
             .wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
@@ -124,7 +140,6 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::ObjectLiteral(_)
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
-        | IsographResolutionNode::ValueKeyNameWrapper(_)
         | IsographResolutionNode::VariableNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
         | IsographResolutionNode::VariableDeclarationList(_)

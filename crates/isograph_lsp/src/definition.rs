@@ -1,5 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::{ClientId, CompilationProfile, DefinitionLocation, IsographDb};
+use isograph_compiler::{
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, member_definitions,
+};
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
@@ -18,6 +20,7 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     };
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(NavigationTarget::Schema(Ok(item))) => item.definitions(db, client),
+        Some(NavigationTarget::Member(member)) => member_definitions(db, client, member).collect(),
         Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
             .map(|literal| parameter.definition(path, literal.iso_literal_start_index))

@@ -1,7 +1,11 @@
-use common_lang_types::{DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName};
+use std::fmt::Display;
+
+use common_lang_types::{
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, ValueKeyName,
+};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, Selectable,
-    field_target,
+    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberName,
+    Selectable, field_target, member_type,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
@@ -47,9 +51,18 @@ fn hover_markdown<TProfile: CompilationProfile>(
         Some(NavigationTarget::Schema(lookup)) => lookup
             .ok()
             .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
+        Some(NavigationTarget::Member(member)) => {
+            let MemberName::Key(key) = member.member;
+            let (parent, ty) = member_type(db, client, member).as_ref()?;
+            key_hover_markdown(key, parent, ty).wrap_some()
+        }
         Some(NavigationTarget::TypeParameter(_)) => None,
         None => node.to_string().wrap_some(),
     }
+}
+
+fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
+    format!("key **{key}** of `{parent}`, of type `{ty}`")
 }
 
 fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(

@@ -10,15 +10,16 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, parsed_iso_literals_in_file,
-    selectable_kind,
+    ClientId, CompilationProfile, DefinitionLocation, EntityMember, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, MemberName, SelectableKey, WithFileSpan, WithLiteralSpan,
+    parsed_iso_literals_in_file, selectable_kind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReferenceTarget {
     Entity(EntityName),
     Selectable(SelectableKey),
+    Member(EntityMember),
 }
 
 #[memo]
@@ -283,10 +284,15 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
                     name.chain(wrapped_value_references(wrapped)).boxed()
                 }
                 ConstructorPayload::Record(record) => name
-                    .chain(
-                        items_that_parsed(record.0.reference())
-                            .flat_map(|entry| value_references(entry.item.value.item.reference())),
-                    )
+                    .chain(items_that_parsed(record.0.reference()).flat_map(|entry| {
+                        let key = entry.item.name;
+                        let target = ReferenceTarget::Member(EntityMember {
+                            entity: entity.entity.item.name.item.0,
+                            member: MemberName::Key(key.item.0),
+                        });
+                        std::iter::once(target.with_span(key.location))
+                            .chain(value_references(entry.item.value.item.reference()))
+                    }))
                     .boxed(),
             }
         }

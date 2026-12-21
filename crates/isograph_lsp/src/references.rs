@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, member_definitions,
+    source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
@@ -41,6 +42,17 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
             item.reference_target(),
             item.definition(),
         )),
+        Some(NavigationTarget::Member(member)) => {
+            match member_definitions(db, client, member).next() {
+                Some(declaration) => ReferencesUnderCursor::Target(references_to(
+                    db,
+                    client,
+                    ReferenceTarget::Member(member),
+                    declaration.wrap_some(),
+                )),
+                None => ReferencesUnderCursor::NoTarget,
+            }
+        }
         Some(NavigationTarget::TypeParameter(parameter)) => {
             ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
         }

@@ -2,18 +2,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName,
+    RelativePathToSourceFile, SelectableName, ValueKeyName,
 };
 use indexmap::IndexSet;
-use iso_types::{BUILT_INS, EntityHead, Shape, built_in};
+use iso_types::{BUILT_INS, EntityHead, EntityType, IsoType, Shape, built_in};
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
-    ParsedIsoLiteral, SelectableDeclaration,
+    ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::declaration::{annotation_is_unparsed, resolve_type_with, resolved_type_parameters};
 use crate::field_declaration::{
     field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
@@ -139,6 +140,80 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
                 .wrap_some(),
             }),
     )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EntityMember {
+    pub entity: EntityName,
+    pub member: MemberName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Key(ValueKeyName),
+}
+
+pub fn member_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> impl Iterator<Item = DefinitionLocation> {
+    let MemberName::Key(key) = member.member;
+    source_entity_definitions(db, client, member.entity).flat_map(move |literal| {
+        record_keys(literal.item, key).map(move |entry| {
+            DefinitionLocation::of_name(
+                literal.path,
+                literal.extraction.iso_literal_start_index,
+                entry.key.location,
+            )
+        })
+    })
+}
+
+fn record_keys(
+    declaration: &EntityDeclaration,
+    key: ValueKeyName,
+) -> impl Iterator<Item = &RecordKeyDeclaration> {
+    declaration
+        .body
+        .iter()
+        .flatten()
+        .filter_map(|body| match body.item.reference() {
+            EntityBody::Record(record) => record.wrap_some(),
+            EntityBody::Wrapper(_) | EntityBody::Enum(_) => None,
+        })
+        .flat_map(|record| items_that_parsed(record.0.reference()))
+        .filter(move |entry| entry.item.key.item.0 == key)
+        .map(|entry| entry.item.reference())
+}
+
+#[memo]
+pub fn member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<(EntityType, IsoType)> {
+    let literal = entity_literal(db, client, member.entity).ok()??;
+    let MemberName::Key(key) = member.member;
+    let entry = record_keys(literal.item, key).next()?;
+    let errors = literal.parsed.errors.as_slice();
+    if annotation_is_unparsed(entry.type_.reference(), errors).is_some() {
+        return None;
+    }
+    let parameters = resolved_type_parameters(db, client, literal.item, errors).ok()?;
+    let ty = resolve_type_with(
+        db,
+        client,
+        parameters.as_slice(),
+        entry.type_.reference(),
+        &mut |_| ().wrap_ok(),
+        &mut |_| {},
+    )
+    .ok()?;
+    let parent = EntityHead::resolve(member.entity, || parameters.as_slice().wrap_some())?
+        .apply(parameters.into_iter().map(IsoType::Parameter).collect())
+        .ok()?;
+    (parent, ty).wrap_some()
 }
 
 pub fn selectable_definitions<TProfile: CompilationProfile>(
