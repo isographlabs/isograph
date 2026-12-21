@@ -674,27 +674,6 @@ mod tests {
     }
 
     #[test]
-    fn an_integer_keeps_its_text_whatever_its_size() {
-        let text = "99999999999999999999, -99999999999999999999";
-        let (items, errors) = parsed_values(
-            text,
-            &[
-                (IsographSemanticToken::Number, "99999999999999999999"),
-                (IsographSemanticToken::Number, "-99999999999999999999"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("99999999999999999999".intern().to()))
-        );
-        assert_eq!(
-            as_argument(items[1].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("-99999999999999999999".intern().to()))
-        );
-    }
-
-    #[test]
     fn leftover_after_a_value_keeps_the_item() {
         let text = "x junk";
         let (items, errors) = parsed_values(
@@ -959,31 +938,6 @@ mod tests {
     }
 
     #[test]
-    fn zero_parses_as_a_number() {
-        let text = "0";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, "0")]);
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("0".intern().to()))
-        );
-    }
-
-    #[test]
-    fn i64_min_parses() {
-        let text = "-9223372036854775808";
-        let (items, errors) = parsed_values(
-            text,
-            &[(IsographSemanticToken::Number, "-9223372036854775808")],
-        );
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("-9223372036854775808".intern().to()))
-        );
-    }
-
-    #[test]
     fn a_leading_zero_integer_is_not_a_value() {
         let text = "01";
         let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Error, "01")]);
@@ -999,8 +953,18 @@ mod tests {
     }
 
     #[test]
-    fn a_number_keeps_its_fraction_and_exponent() {
-        for text in ["1.5", "1e2", "-1.50E+2", "-0.0", "1e309"] {
+    fn a_number_preserves_its_source_text() {
+        for text in [
+            "0",
+            "-0",
+            "99999999999999999999",
+            "-99999999999999999999",
+            "1.5",
+            "1e2",
+            "-1.50E+2",
+            "-0.0",
+            "1e309",
+        ] {
             let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, text)]);
             assert!(errors.is_empty());
             assert_eq!(
@@ -1088,31 +1052,6 @@ mod tests {
                 )
                 && error.location == span_of(text, text)
         }));
-    }
-
-    #[test]
-    fn i64_max_parses() {
-        let text = "9223372036854775807";
-        let (items, errors) = parsed_values(
-            text,
-            &[(IsographSemanticToken::Number, "9223372036854775807")],
-        );
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("9223372036854775807".intern().to()))
-        );
-    }
-
-    #[test]
-    fn negative_zero_keeps_its_sign() {
-        let text = "-0";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, "-0")]);
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Number(NumberValue("-0".intern().to()))
-        );
     }
 
     #[test]

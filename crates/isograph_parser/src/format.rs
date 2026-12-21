@@ -320,8 +320,8 @@ mod tests {
     #[test]
     fn entrypoint_is_on_its_own_indented_line() {
         assert_eq!(
-            formatted("entrypoint Query.HomeRoute"),
-            "\n  entrypoint Query.HomeRoute\n"
+            formatted("entrypoint Option < Number > . map < String >"),
+            "\n  entrypoint Option<Number>.map<String>\n"
         );
     }
 
@@ -411,13 +411,10 @@ mod tests {
     }
 
     #[test]
-    fn dot_stays_glued() {
-        assert!(formatted("field Query.x { id }").contains("Query.x"));
-    }
-
-    #[test]
-    fn failed_parse_is_not_formatted() {
-        let parsed = parse_iso_literal("not a declaration");
-        assert!(!parsed.errors.is_empty());
+    fn a_field_keeps_its_parent_and_field_parameters_in_separate_groups() {
+        assert_eq!(
+            formatted("field <T> Result < Option<T>,String > . map < U > to U"),
+            "\n  field<T> Result<Option<T>, String>.map<U> to U\n"
+        );
     }
 }

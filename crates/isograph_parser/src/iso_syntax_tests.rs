@@ -1187,6 +1187,16 @@ fn a_malformed_parameter_type_leaves_the_next_parameter_parsed() {
 }
 
 #[test]
+fn the_overload_header_includes_the_parent_parameters_and_stops_at_the_field_name() {
+    let parsed = parse_iso_literal("field <T> Result < Option<T>,String > . map < U > to U");
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        crate::canonical_header(selectable_of(parsed.reference())),
+        "field<T> Result<Option<T>, String>.map"
+    );
+}
+
+#[test]
 fn type_arguments_after_to_parse() {
     let literal = "field Root.first to Page<Number>";
     let parsed = parse_iso_literal(literal);

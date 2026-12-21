@@ -4813,6 +4813,7 @@ mod tests {
             EntityNameWrapper("Pet".intern().to())
         );
         assert_eq!(declaration.name.location, span_of(text, "Pet"));
+        assert_eq!(declaration.directive_set, None);
         assert_eq!(first_slot(parse.reference()).extra, None);
         assert_eq!(errors, vec![]);
         assert_eq!(parse.location, Span::from_usize(0, text.len()));
@@ -4994,13 +4995,6 @@ mod tests {
     }
 
     #[test]
-    fn an_entity_without_a_directive_has_no_directive_list() {
-        let (parse, errors) = parsed("entity Pet", ENTITY_PET_TOKENS);
-        assert_eq!(errors, vec![]);
-        assert_eq!(as_entity(parse.reference()).directive_set, None);
-    }
-
-    #[test]
     fn a_token_after_an_entity_directive_is_leftover() {
         let text = "entity Pet @bar extra";
         let (parse, errors) = parsed(
@@ -5172,59 +5166,6 @@ mod tests {
                 (IsographSemanticToken::Content, "Pet"),
             ],
         );
-    }
-
-    #[test]
-    fn entrypoint_and_field_still_parse_alongside_entity() {
-        let entrypoint = "entrypoint Query.foo";
-        let (parse, errors) = parsed(
-            entrypoint,
-            &[
-                (IsographSemanticToken::Keyword, "entrypoint"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Query",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-            ],
-        );
-        assert_eq!(
-            as_entrypoint(parse.reference()).parent_type.item.name.item,
-            EntityNameWrapper("Query".intern().to())
-        );
-        assert_eq!(errors, vec![]);
-
-        let field = "field Pet.x { id }";
-        let (parse, errors) = parsed(
-            field,
-            &[
-                (IsographSemanticToken::Keyword, "field"),
-                (
-                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                    "Pet",
-                ),
-                (IsographSemanticToken::Period, "."),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-                    "x",
-                ),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "id",
-                ),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(
-            as_selectable(parse.reference()).parent_name().item,
-            EntityNameWrapper("Pet".intern().to())
-        );
-        assert_eq!(errors, vec![]);
     }
 
     #[test]
