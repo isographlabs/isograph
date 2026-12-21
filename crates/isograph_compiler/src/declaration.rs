@@ -94,6 +94,15 @@ pub fn entity_shape<TProfile: CompilationProfile>(
     local_shape(db, client, name)
 }
 
+pub fn entity_host_shape<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<&NamedEntity, NameProblem> {
+    entity_host_validity(db, client, name).dereference()?;
+    local_shape(db, client, name)
+}
+
 fn local_shape<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

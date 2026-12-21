@@ -26,7 +26,9 @@ pub use database::{
     FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,
     source_file_paths,
 };
-pub use declaration::{NameProblem, entity_host_validity, entity_shape, entity_validity};
+pub use declaration::{
+    NameProblem, entity_host_shape, entity_host_validity, entity_shape, entity_validity,
+};
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,

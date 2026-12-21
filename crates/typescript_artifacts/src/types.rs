@@ -1,7 +1,7 @@
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_validity,
-    entity_names, entity_shape,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_shape,
+    entity_names,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -26,8 +26,7 @@ where
         .copied()
         .filter(|name| form(name.dereference()) == TypeScriptForm::Alias)
         .filter_map(|name| {
-            entity_host_validity(db, client, name).as_ref().ok()?;
-            let entity = entity_shape(db, client, name).ok()?;
+            let entity = entity_host_shape(db, client, name).ok()?;
             iso_type_alias(name, entity, &mut imports).wrap_some()
         })
         .collect::<Result<Vec<_>, _>>()?;
