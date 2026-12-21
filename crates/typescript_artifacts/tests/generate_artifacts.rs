@@ -592,10 +592,8 @@ fn the_overload_of_a_field_that_passes_a_literal_checks_it_against_the_parameter
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
-            export const Int = iso(`entity Int`)<number>();
-            export const Tags = iso(`entity Tags`)<ReadonlyArray<number>>();
-            export const a = iso(`field Query.a(size: Int, tags: Tags)`)(() => null);
-            export const Page = iso(`field Query.Page(n: Int) { a(n, [n, \"x\"]) }`)(() => null);
+            export const a = iso(`field Query.a(size: String, tags: Array<String>)`)(() => null);
+            export const Page = iso(`field Query.Page(n: String) { a(n, [n, \"x\"]) }`)(() => null);
         ",
     )]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
