@@ -450,13 +450,15 @@ fn is_box_new(func: &Expr) -> bool {
 }
 
 fn ctor_name(path: &syn::Path) -> Option<&'static str> {
-    let ident = path.segments.last()?.ident.reference();
-    if ident == "Ok" {
-        "Ok".wrap_some()
-    } else if ident == "Err" {
-        "Err".wrap_some()
-    } else if ident == "Some" {
+    let mut segments = path.segments.iter().rev();
+    let ident = segments.next()?.ident.reference();
+    let owner = segments.next().map(|segment| segment.ident.reference());
+    if ident == "Some" && owner.is_none_or(|name| name == "Option") {
         "Some".wrap_some()
+    } else if ident == "Ok" && owner.is_none_or(|name| name == "Result") {
+        "Ok".wrap_some()
+    } else if ident == "Err" && owner.is_none_or(|name| name == "Result") {
+        "Err".wrap_some()
     } else {
         None
     }
