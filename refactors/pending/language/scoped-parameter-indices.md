@@ -348,7 +348,7 @@ pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType> {
     let later = indexed(later, &mut BTreeMap::new(), &mut next);
     let mut unifier = BTreeMap::new();
     unify(&earlier, &later, &mut unifier)?;
-    Some(applied(&earlier, &unifier))
+    applied(&earlier, &unifier).wrap_some()
 }
 
 fn bound<'a>(mut type_: &'a Term, unifier: &'a BTreeMap<usize, Term>) -> &'a Term {
@@ -370,14 +370,14 @@ fn occurs_check(index: usize, type_: &Term, unifier: &BTreeMap<usize, Term>) -> 
 fn bind_type_parameter(index: usize, type_: &Term, unifier: &mut BTreeMap<usize, Term>) -> Option<()> {
     occurs_check(index, type_, unifier)?;
     unifier.insert(index, type_.clone());
-    Some(())
+    ().wrap_some()
 }
 
 fn unify(earlier: &Term, later: &Term, unifier: &mut BTreeMap<usize, Term>) -> Option<()> {
     let earlier = bound(earlier, unifier).clone();
     let later = bound(later, unifier).clone();
     match (&earlier, &later) {
-        (Term::Parameter(left), Term::Parameter(right)) if left == right => Some(()),
+        (Term::Parameter(left), Term::Parameter(right)) if left == right => ().wrap_some(),
         (Term::Parameter(left), Term::Parameter(right)) => {
             let (index, value) = if left > right { (*left, &later) } else { (*right, &earlier) };
             bind_type_parameter(index, value, unifier)
