@@ -104,7 +104,7 @@ impl IsoType {
     }
 }
 
-fn type_arguments_text(arguments: &[IsoType]) -> impl fmt::Display + '_ {
+pub fn type_arguments_text(arguments: &[IsoType]) -> impl fmt::Display + '_ {
     fmt::from_fn(move |f| {
         if let Some((first, rest)) = arguments.split_first() {
             write!(f, "<{first}")?;
