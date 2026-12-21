@@ -1,7 +1,7 @@
 use crate::identifier::Identifier;
-use crate::imports::ModuleImports;
+use crate::imports::{LocalName, ModuleImports};
 use crate::module::{TupleMember, TypeAlias, TypeScriptItem, TypeScriptModule, TypeScriptType};
-use crate::names::{FieldArtifact, artifact_path, parameters_type_name};
+use crate::names::{FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
@@ -49,6 +49,7 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let mut imports = ModuleImports::default();
+    let name = imports.identifier(LocalName::ParametersType(field))?;
     let members = definitions
         .iter()
         .map(|definition| {
@@ -68,7 +69,7 @@ where
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: Vec::new(),
-        name: parameters_type_name(field)?,
+        name,
         aliased: TypeScriptType::Tuple(members),
     })
     .wrap_vec();

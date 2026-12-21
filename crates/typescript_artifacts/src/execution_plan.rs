@@ -11,7 +11,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, Expression, NullishAssign, ObjectProperty,
@@ -58,12 +58,13 @@ where
         EntrypointArtifact::ExecutionPlan,
     ))?;
     let mut imports = ModuleImports::default();
+    let name = imports.identifier(LocalName::Generated(EXECUTION_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::ExecutionPlan)?;
     let value = plan_expression(db, plan, &mut imports)?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,
-        items: lazy_default_export(EXECUTION_PLAN, type_, value)?,
+        items: lazy_default_export(name, type_, value),
     }
     .wrap_ok()
 }
@@ -97,12 +98,13 @@ where
         record_plan_module_path(record_plan_file(db, key))
     ))?;
     let mut imports = ModuleImports::default();
+    let name = imports.identifier(LocalName::Generated(RECORD_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
     let value = nested_expression(db, record_plan, &mut imports)?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
         path,
-        items: lazy_default_export(RECORD_PLAN, type_, value)?,
+        items: lazy_default_export(name, type_, value),
     }
     .wrap_ok()
 }
@@ -110,11 +112,10 @@ where
 /// `let <name>: <type_> | null = null;` and
 /// `export default (): <type_> => (<name> ??= <value>);`
 fn lazy_default_export(
-    name: &str,
+    name: Identifier,
     type_: TypeScriptType,
     value: Expression,
-) -> Result<Vec<TypeScriptItem>, IdentifierError> {
-    let name = Identifier::try_from(name)?;
+) -> Vec<TypeScriptItem> {
     vec![
         TypeScriptItem::NullInitializedLet(TypedName {
             name,
@@ -139,7 +140,6 @@ fn lazy_default_export(
             .boxed(),
         )),
     ]
-    .wrap_ok()
 }
 
 fn plan_expression<TProfile: CompilationProfile>(

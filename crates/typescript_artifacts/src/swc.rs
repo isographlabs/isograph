@@ -515,7 +515,7 @@ fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
         arg: Expr::New(NewExpr {
             span: DUMMY_SP,
             ctxt: SyntaxContext::empty(),
-            callee: Expr::Ident(Ident::new_no_ctxt("Error".to(), DUMMY_SP)).boxed(),
+            callee: Expr::Ident(ident(function.error.reference())).boxed(),
             args: ExprOrSpread {
                 spread: None,
                 expr: Expr::Lit(Lit::Str(string(function.message.as_str()))).boxed(),

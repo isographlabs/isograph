@@ -103,6 +103,7 @@ pub(crate) struct FunctionSignature {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ThrowingFunction {
+    pub error: Identifier,
     pub signature: FunctionSignature,
     pub message: String,
 }

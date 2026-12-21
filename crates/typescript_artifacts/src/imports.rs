@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
+use iso_types::TypeParameterName;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, SelectableKey,
-    ValidationError, unsupported_entity_reference,
+    ValidationError, entity_host_validity, unsupported_entity_reference,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -22,10 +23,31 @@ use crate::names::{
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
 #[derive(Default)]
-pub(crate) struct ModuleImports(BTreeSet<ImportedName>);
+pub(crate) struct ModuleImports {
+    identifiers: BTreeMap<LocalName, Identifier>,
+    occupied: BTreeMap<Identifier, usize>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ImportedName {
+pub(crate) enum LocalName {
+    Import(ImportedName),
+    Generated(&'static str),
+    Alias(EntityName),
+    TypeParameter((TypeOwner, TypeParameterName)),
+    ParamType(SelectableKey),
+    ParametersType(SelectableKey),
+    OutputType(SelectableKey),
+    ConstructedField(SelectableKey),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TypeOwner {
+    Entity(EntityName),
+    Field,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ImportedName {
     /// `import type { <name> } from '@isograph/runtime'`
     RuntimeType(RuntimeTypeName),
     /// `import { executeEntrypoint } from '@isograph/runtime'`
@@ -35,6 +57,7 @@ enum ImportedName {
     Resolver(SelectableKey),
     ResolverType(SelectableKey),
     EntityType(EntityName),
+    IsoTypeAlias(EntityName),
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
     ParamType(SelectableKey),
@@ -64,7 +87,104 @@ pub(crate) enum RuntimeTypeName {
     SelectionName,
 }
 
+impl LocalName {
+    fn preferred(self) -> Result<Identifier, IdentifierError> {
+        match self {
+            Self::Generated(name) => Identifier::try_from(name),
+            Self::Alias(name) if name.lookup() == "as" => Identifier::try_from("$as"),
+            Self::Alias(name) | Self::Import(ImportedName::IsoTypeAlias(name)) => {
+                type_identifier(name.lookup())
+            }
+            Self::TypeParameter((_, name)) => type_identifier(name.lookup()),
+            Self::ParamType(key) | Self::Import(ImportedName::ParamType(key)) => {
+                Identifier::try_from(param_type_name(key))
+            }
+            Self::ParametersType(key) | Self::Import(ImportedName::ParametersType(key)) => {
+                Identifier::try_from(parameters_type_name(key))
+            }
+            Self::OutputType(key) | Self::Import(ImportedName::OutputType(key)) => {
+                Identifier::try_from(output_type_name(key))
+            }
+            Self::ConstructedField(key) | Self::Import(ImportedName::ConstructedField(key)) => {
+                Identifier::try_from(constructed_field_name(key))
+            }
+            Self::Import(ImportedName::RuntimeType(name)) => {
+                Identifier::try_from(name.to::<&str>())
+            }
+            Self::Import(ImportedName::ExecuteEntrypoint) => {
+                Identifier::try_from(EXECUTE_ENTRYPOINT)
+            }
+            Self::Import(ImportedName::ItemCleanupPair) => Identifier::try_from(ITEM_CLEANUP_PAIR),
+            Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
+            Self::Import(ImportedName::ResolverType(_)) => Identifier::try_from(RESOLVER),
+            Self::Import(ImportedName::EntityType(entity)) => {
+                Identifier::try_from(entity_alias(entity))
+            }
+            Self::Import(ImportedName::ExecutionPlan(_)) => Identifier::try_from(EXECUTION_PLAN),
+            Self::Import(ImportedName::Entrypoint(key)) => {
+                Identifier::try_from(entrypoint_import_name(key))
+            }
+            Self::Import(ImportedName::RecordPlan(file)) => {
+                Identifier::try_from(record_plan_alias(file))
+            }
+        }
+    }
+}
+
+fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
+    match Identifier::try_from(name) {
+        Ok(identifier)
+            if !matches!(
+                name,
+                "any"
+                    | "unknown"
+                    | "never"
+                    | "number"
+                    | "bigint"
+                    | "boolean"
+                    | "string"
+                    | "symbol"
+                    | "object"
+                    | "undefined"
+                    | "infer"
+                    | "keyof"
+                    | "readonly"
+                    | "unique"
+                    | "ReadonlyArray"
+                    | "ReturnType"
+            ) =>
+        {
+            identifier.wrap_ok()
+        }
+        Ok(_) | Err(IdentifierError::ReservedWord(_)) => Identifier::try_from(format!("${name}")),
+        Err(IdentifierError::NotIdentifierName(error)) => error.to::<IdentifierError>().wrap_err(),
+    }
+}
+
 impl ModuleImports {
+    pub(crate) fn identifier(&mut self, name: LocalName) -> Result<Identifier, IdentifierError> {
+        let slot = match self.identifiers.entry(name) {
+            Entry::Occupied(binding) => return binding.get().dereference().wrap_ok(),
+            Entry::Vacant(slot) => slot,
+        };
+        let preferred = name.preferred()?;
+        let mut candidate = preferred;
+        loop {
+            if let Entry::Vacant(entry) = self.occupied.entry(candidate) {
+                entry.insert(0);
+                slot.insert(candidate);
+                return candidate.wrap_ok();
+            }
+            let suffix = self.occupied.entry(preferred).or_default();
+            *suffix += 1;
+            candidate = if suffix.dereference() == 1 {
+                Identifier::try_from(format!("${}", preferred.as_str()))?
+            } else {
+                Identifier::try_from(format!("${suffix}${}", preferred.as_str()))?
+            };
+        }
+    }
+
     pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
         self.runtime_type_identifier(RuntimeTypeName::Nominal)
     }
@@ -73,14 +193,13 @@ impl ModuleImports {
         &mut self,
         name: RuntimeTypeName,
     ) -> Result<Identifier, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        Identifier::try_from(name.to::<&str>())
+        self.identifier(LocalName::Import(ImportedName::RuntimeType(name)))
     }
 
     /// The identifier of the function of `field`.
     pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::Resolver(field));
-        resolver_alias(field).map(Expression::Identifier)
+        self.identifier(LocalName::Import(ImportedName::Resolver(field)))
+            .map(Expression::Identifier)
     }
 
     /// The identifier of the default export of `file`.
@@ -88,8 +207,8 @@ impl ModuleImports {
         &mut self,
         file: RecordPlanFile,
     ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::RecordPlan(file));
-        record_plan_alias(file).map(Expression::Identifier)
+        self.identifier(LocalName::Import(ImportedName::RecordPlan(file)))
+            .map(Expression::Identifier)
     }
 
     /// The reference to the type `name` that `@isograph/runtime` exports.
@@ -116,14 +235,14 @@ impl ModuleImports {
         &mut self,
         entrypoint: SelectableKey,
     ) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecutionPlan(entrypoint));
-        Identifier::try_from(EXECUTION_PLAN).map(Expression::Identifier)
+        self.identifier(LocalName::Import(ImportedName::ExecutionPlan(entrypoint)))
+            .map(Expression::Identifier)
     }
 
     /// The identifier of `executeEntrypoint` from `@isograph/runtime`.
     pub(crate) fn execute_entrypoint(&mut self) -> Result<Expression, IdentifierError> {
-        self.0.insert(ImportedName::ExecuteEntrypoint);
-        Identifier::try_from(EXECUTE_ENTRYPOINT).map(Expression::Identifier)
+        self.identifier(LocalName::Import(ImportedName::ExecuteEntrypoint))
+            .map(Expression::Identifier)
     }
 
     /// `ItemCleanupPair<item>`
@@ -131,8 +250,8 @@ impl ModuleImports {
         &mut self,
         item: TypeScriptType,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ItemCleanupPair);
-        TypeScriptType::generic(Identifier::try_from(ITEM_CLEANUP_PAIR)?, item.wrap_vec()).wrap_ok()
+        let name = self.identifier(LocalName::Import(ImportedName::ItemCleanupPair))?;
+        TypeScriptType::generic(name, item.wrap_vec()).wrap_ok()
     }
 
     /// The type that the `param_type.ts` of `field` exports.
@@ -140,8 +259,8 @@ impl ModuleImports {
         &mut self,
         field: SelectableKey,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParamType(field));
-        param_type_name(field).map(TypeScriptType::reference)
+        self.identifier(LocalName::Import(ImportedName::ParamType(field)))
+            .map(TypeScriptType::reference)
     }
 
     /// The type that the `parameters_type.ts` of `field` exports.
@@ -149,8 +268,8 @@ impl ModuleImports {
         &mut self,
         field: SelectableKey,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ParametersType(field));
-        parameters_type_name(field).map(TypeScriptType::reference)
+        self.identifier(LocalName::Import(ImportedName::ParametersType(field)))
+            .map(TypeScriptType::reference)
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
@@ -159,9 +278,15 @@ impl ModuleImports {
         &mut self,
         entrypoint: SelectableKey,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::Entrypoint(entrypoint));
-        TypeScriptType::typeof_query(entrypoint_import_name(entrypoint)?, Vec::new(), Vec::new())
-            .wrap_ok()
+        let name = self.identifier(LocalName::Import(ImportedName::Entrypoint(entrypoint)))?;
+        TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
+    }
+
+    pub(crate) fn iso_type_alias(
+        &mut self,
+        entity: EntityName,
+    ) -> Result<Identifier, IdentifierError> {
+        self.identifier(LocalName::Import(ImportedName::IsoTypeAlias(entity)))
     }
 
     pub(crate) fn bare_entity_type<TProfile: CompilationProfile>(
@@ -193,8 +318,8 @@ impl ModuleImports {
         {
             return TypeScriptType::Keyword(primitive.keyword()).wrap_ok();
         }
-        self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
+        let name = self.identifier(LocalName::Import(ImportedName::EntityType(entity)))?;
+        TypeScriptType::typeof_query(name, Vec::new(), args).wrap_ok()
     }
 
     /// The type that the `output_type.ts` of `field` exports.
@@ -202,8 +327,8 @@ impl ModuleImports {
         &mut self,
         field: SelectableKey,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::OutputType(field));
-        output_type_name(field).map(TypeScriptType::reference)
+        self.identifier(LocalName::Import(ImportedName::OutputType(field)))
+            .map(TypeScriptType::reference)
     }
 
     /// `typeof <E>__<f>__constructed_field.<function><args>`
@@ -213,9 +338,8 @@ impl ModuleImports {
         function: &str,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ConstructedField(field));
         TypeScriptType::typeof_query(
-            constructed_field_name(field)?,
+            self.identifier(LocalName::Import(ImportedName::ConstructedField(field)))?,
             PropertyName::try_from(function)?.wrap_vec(),
             args,
         )
@@ -228,9 +352,8 @@ impl ModuleImports {
         &mut self,
         field: SelectableKey,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::ResolverType(field));
-        TypeScriptType::typeof_query(Identifier::try_from(RESOLVER)?, Vec::new(), Vec::new())
-            .wrap_ok()
+        let name = self.identifier(LocalName::Import(ImportedName::ResolverType(field)))?;
+        TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
     }
 
     /// Statements from packages come first and statements from relative modules
@@ -247,9 +370,14 @@ impl ModuleImports {
     where
         TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
     {
-        self.0
+        self.identifiers
             .into_iter()
-            .map(|name| imported_binding(db, client, importer, name))
+            .filter_map(|(name, local)| match name {
+                LocalName::Import(import) => {
+                    imported_binding(db, client, importer, import, local).wrap_some()
+                }
+                _ => None,
+            })
             .try_fold(
                 BTreeMap::<(ImportedModule, ImportKind), Bindings>::new(),
                 |mut statements, imported| {
@@ -323,13 +451,6 @@ struct ImportSpecifier {
 }
 
 impl ImportSpecifier {
-    fn plain(local: Identifier) -> Self {
-        ImportSpecifier {
-            imported: local.as_str().to_owned(),
-            local,
-        }
-    }
-
     fn renamed(imported: &str, local: Identifier) -> Self {
         ImportSpecifier {
             imported: imported.to_owned(),
@@ -351,6 +472,7 @@ fn imported_binding<TProfile: CompilationProfile>(
     client: ClientId,
     importer: &ArtifactPath,
     name: ImportedName,
+    local: Identifier,
 ) -> DiagnosticResult<ImportedBinding>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
@@ -369,74 +491,78 @@ where
     match name {
         ImportedName::RuntimeType(name) => named_type(
             ImportedModule::Package(RUNTIME),
-            ImportSpecifier::plain(Identifier::try_from(name.to::<&str>())?),
+            ImportSpecifier::renamed(name.to::<&str>(), local),
         ),
         ImportedName::ExecuteEntrypoint => ImportedBinding {
             from: ImportedModule::Package(RUNTIME),
             kind: ImportKind::Value,
-            binding: Binding::Named(ImportSpecifier::plain(Identifier::try_from(
-                EXECUTE_ENTRYPOINT,
-            )?)),
+            binding: Binding::Named(ImportSpecifier::renamed(EXECUTE_ENTRYPOINT, local)),
         },
         ImportedName::ItemCleanupPair => named_type(
             ImportedModule::Package(DISPOSABLE_TYPES),
-            ImportSpecifier::plain(Identifier::try_from(ITEM_CLEANUP_PAIR)?),
+            ImportSpecifier::renamed(ITEM_CLEANUP_PAIR, local),
         ),
         ImportedName::Resolver(key) => {
             let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
             ImportedBinding {
                 from: source_module(db, importer, export.path)?,
                 kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(
-                    export.name.lookup(),
-                    resolver_alias(key)?,
-                )),
+                binding: Binding::Named(ImportSpecifier::renamed(export.name.lookup(), local)),
             }
         }
         ImportedName::ResolverType(key) => {
             let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
             named_type(
                 source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), Identifier::try_from(RESOLVER)?),
+                ImportSpecifier::renamed(export.name.lookup(), local),
             )
         }
         ImportedName::EntityType(entity) => {
             let export = entity_export(db, client, entity).clone_err()?;
             named_type(
                 source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), entity_alias(entity)?),
+                ImportSpecifier::renamed(export.name.lookup(), local),
+            )
+        }
+        ImportedName::IsoTypeAlias(entity) => {
+            entity_host_validity(db, client, entity)
+                .clone_err()
+                .map_err(|error| Diagnostic::new(error.to_string(), None))?;
+            named_type(
+                relative_module(importer, "types"),
+                ImportSpecifier::renamed(entity.lookup(), local),
             )
         }
         ImportedName::OutputType(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(output_type_name(key)?),
+            ImportSpecifier::renamed(output_type_name(key).as_str(), local),
         ),
         ImportedName::ConstructedField(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::plain(constructed_field_name(key)?),
+            ImportSpecifier::renamed(constructed_field_name(key).as_str(), local),
         ),
         ImportedName::ParamType(key) => named_type(
             artifact(key, FieldArtifact::ParamType),
-            ImportSpecifier::plain(param_type_name(key)?),
+            ImportSpecifier::renamed(param_type_name(key).as_str(), local),
         ),
         ImportedName::ParametersType(key) => named_type(
             artifact(key, FieldArtifact::ParametersType),
-            ImportSpecifier::plain(parameters_type_name(key)?),
+            ImportSpecifier::renamed(parameters_type_name(key).as_str(), local),
         ),
         ImportedName::ExecutionPlan(key) => ImportedBinding {
             from: entrypoint_artifact(key, EntrypointArtifact::ExecutionPlan),
             kind: ImportKind::Value,
-            binding: Binding::Default(Identifier::try_from(EXECUTION_PLAN)?),
+            binding: Binding::Default(local),
         },
         ImportedName::Entrypoint(key) => ImportedBinding {
             from: entrypoint_artifact(key, EntrypointArtifact::Entrypoint),
             kind: ImportKind::Type,
-            binding: Binding::Default(entrypoint_import_name(key)?),
+            binding: Binding::Default(local),
         },
         ImportedName::RecordPlan(file) => ImportedBinding {
             from: relative_module(importer, record_plan_module_path(file).as_str()),
             kind: ImportKind::Value,
-            binding: Binding::Default(record_plan_alias(file)?),
+            binding: Binding::Default(local),
         },
     }
     .wrap_ok()

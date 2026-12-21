@@ -6,8 +6,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::Identifier;
-use crate::imports::ModuleImports;
+use crate::imports::{LocalName, ModuleImports};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
     TypedName,
@@ -53,6 +52,7 @@ where
         .clone_err()?
         .dereference();
     let mut imports = ModuleImports::default();
+    let record = imports.identifier(LocalName::Generated(RECORD))?;
     let record_type = imports.bare_entity_type(db, client, entrypoint.entity)?;
     let plan = Expression::Call(
         CallExpression {
@@ -66,23 +66,20 @@ where
     let (rest, arguments) = if definitions.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {
+        let parameters = imports.identifier(LocalName::Generated(PARAMETERS))?;
         (
             TypedName {
-                name: Identifier::try_from(PARAMETERS)?,
+                name: parameters,
                 type_: imports.parameters_type(entrypoint)?,
             }
             .wrap_some(),
-            Expression::Identifier(Identifier::try_from(PARAMETERS)?),
+            Expression::Identifier(parameters),
         )
     };
     let executed = Expression::Call(
         CallExpression {
             callee: imports.execute_entrypoint()?,
-            args: vec![
-                plan,
-                arguments,
-                Expression::Identifier(Identifier::try_from(RECORD)?),
-            ],
+            args: vec![plan, arguments, Expression::Identifier(record)],
         }
         .boxed(),
     );
@@ -91,7 +88,7 @@ where
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: TypedName {
-                name: Identifier::try_from(RECORD)?,
+                name: record,
                 type_: record_type,
             }
             .wrap_vec(),

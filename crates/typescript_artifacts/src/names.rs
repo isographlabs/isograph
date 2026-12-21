@@ -11,8 +11,6 @@ use isograph_parser::Boolean;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
-use crate::identifier::{Identifier, IdentifierError};
-
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const EXECUTION_PLAN: &str = "executionPlan";
@@ -60,35 +58,32 @@ impl EntrypointArtifact {
     }
 }
 
-pub(crate) fn param_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__param", key.entity, key.selectable))
+pub(crate) fn param_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__param", key.entity, key.selectable)
 }
 
-pub(crate) fn parameters_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__parameters", key.entity, key.selectable))
+pub(crate) fn parameters_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__parameters", key.entity, key.selectable)
 }
 
-pub(crate) fn output_type_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__output_type", key.entity, key.selectable))
+pub(crate) fn output_type_name(key: SelectableKey) -> String {
+    format!("{}__{}__output_type", key.entity, key.selectable)
 }
 
-pub(crate) fn constructed_field_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!(
-        "{}__{}__constructed_field",
-        key.entity, key.selectable
-    ))
+pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
+    format!("{}__{}__constructed_field", key.entity, key.selectable)
 }
 
-pub(crate) fn resolver_alias(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__{}__resolver", key.entity, key.selectable))
+pub(crate) fn resolver_alias(key: SelectableKey) -> String {
+    format!("{}__{}__resolver", key.entity, key.selectable)
 }
 
-pub(crate) fn entrypoint_import_name(key: SelectableKey) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("entrypoint_{}__{}", key.entity, key.selectable))
+pub(crate) fn entrypoint_import_name(key: SelectableKey) -> String {
+    format!("entrypoint_{}__{}", key.entity, key.selectable)
 }
 
-pub(crate) fn entity_alias(name: EntityName) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{name}__entity"))
+pub(crate) fn entity_alias(name: EntityName) -> String {
+    format!("{name}__entity")
 }
 
 /// The path is relative to the artifact folder.
@@ -233,8 +228,8 @@ pub(crate) fn record_plan_module_path(file: RecordPlanFile) -> String {
     format!("{}/record_plans/{:016x}", file.entity, file.hash)
 }
 
-pub(crate) fn record_plan_alias(file: RecordPlanFile) -> Result<Identifier, IdentifierError> {
-    Identifier::try_from(format!("{}__record_plan__{:016x}", file.entity, file.hash))
+pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
+    format!("{}__record_plan__{:016x}", file.entity, file.hash)
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.

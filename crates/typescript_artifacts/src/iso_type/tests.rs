@@ -7,7 +7,7 @@ use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
 use crate::identifier::Identifier;
-use crate::imports::ModuleImports;
+use crate::imports::{LocalName, ModuleImports};
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::swc;
 
@@ -236,7 +236,7 @@ fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
     ];
     assert_eq!(
         parameter_alias(parameters.as_slice()),
-        "export type Params = readonly [items: ReadonlyArray<LocalOption<number>>, active: boolean];"
+        "export type Params = readonly [items: ReadonlyArray<$Option<number>>, active: boolean];"
     );
 }
 
@@ -253,10 +253,12 @@ fn parameter_alias(parameters: &[Parameter]) -> String {
         )
             .wrap_ok()
     });
-    let aliased = typescript_parameters(parameters, &mut |name| {
-        Identifier::try_from(format!("Local{name}"))
-    })
-    .expect("the fixture uses valid names");
+    let mut imports = ModuleImports::default();
+    imports
+        .identifier(LocalName::Generated("Option"))
+        .expect("Option is a binding in the fixture");
+    let aliased =
+        typescript_parameters(parameters, &mut imports).expect("the fixture uses valid names");
     printed(TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: Identifier::try_from("Params").expect("Params is an identifier"),
         type_params: Vec::new(),

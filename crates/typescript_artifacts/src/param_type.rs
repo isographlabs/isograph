@@ -10,12 +10,12 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::ModuleImports;
+use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::imports::{LocalName, ModuleImports};
 use crate::module::{
     MemberKey, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
-use crate::names::{FieldArtifact, artifact_path, param_type_name};
+use crate::names::{FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -49,6 +49,7 @@ where
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
+    let name = imports.identifier(LocalName::ParamType(field))?;
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
@@ -64,7 +65,7 @@ where
     let self_type = imports.bare_entity_type(db, client, field.entity)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: Vec::new(),
-        name: param_type_name(field)?,
+        name,
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type)?,
             property("parameters", parameters_type)?,
@@ -89,7 +90,7 @@ fn object_type<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     if selection_set.0.is_empty() {
-        return empty_object().map_err(Diagnostic::from);
+        return empty_object(imports).map_err(Diagnostic::from);
     }
     TypeScriptType::Object(
         selection_set
@@ -107,11 +108,11 @@ fn object_type<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-fn empty_object() -> Result<TypeScriptType, IdentifierError> {
+fn empty_object(imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError> {
     TypeScriptType::generic(
-        Identifier::try_from("Record")?,
+        imports.identifier(LocalName::Generated("Record"))?,
         vec![
-            TypeScriptType::reference(Identifier::try_from("PropertyKey")?),
+            TypeScriptType::reference(imports.identifier(LocalName::Generated("PropertyKey"))?),
             TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ],
     )
@@ -155,14 +156,17 @@ fn selected_type<TProfile: CompilationProfile>(
                 nested,
                 imports,
             )?;
-            return_type(imports.constructed_field_function(
-                field,
-                "readerSelectionSet",
-                vec![
-                    TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                    nested_type,
-                ],
-            )?)
+            return_type(
+                imports.constructed_field_function(
+                    field,
+                    "readerSelectionSet",
+                    vec![
+                        TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+                        nested_type,
+                    ],
+                )?,
+                imports,
+            )
             .map_err(Diagnostic::from)
         }
     }
@@ -175,12 +179,20 @@ pub(crate) fn type_without_selection_set(
 ) -> Result<TypeScriptType, IdentifierError> {
     match kind {
         SelectableKind::Opaque => imports.output_type(field),
-        SelectableKind::To(_) => {
-            return_type(imports.constructed_field_function(field, "noSelectionSet", Vec::new())?)
-        }
+        SelectableKind::To(_) => return_type(
+            imports.constructed_field_function(field, "noSelectionSet", Vec::new())?,
+            imports,
+        ),
     }
 }
 
-fn return_type(function: TypeScriptType) -> Result<TypeScriptType, IdentifierError> {
-    TypeScriptType::generic(Identifier::try_from("ReturnType")?, function.wrap_vec()).wrap_ok()
+fn return_type(
+    function: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    TypeScriptType::generic(
+        imports.identifier(LocalName::Generated("ReturnType"))?,
+        function.wrap_vec(),
+    )
+    .wrap_ok()
 }

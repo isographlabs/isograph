@@ -14,8 +14,8 @@ use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
     BooleanLiteral, FunctionSignature, IndexedAccess, MemberKey, ThrowingFunction, TypeParam,
@@ -53,6 +53,9 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let mut imports = ModuleImports::default();
+    let iso = imports.identifier(LocalName::Generated(ISO))?;
+    let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
+    let error = imports.identifier(LocalName::Generated("Error"))?;
     let mut overloads = declared_field_keys(db, client)
         .iter()
         .map(|key| {
@@ -111,15 +114,16 @@ where
         .chain(std::iter::once(
             TypeScriptItem::ExportedThrowingFunction(ThrowingFunction {
                 signature: FunctionSignature {
-                    name: Identifier::try_from(ISO)?,
+                    name: iso,
                     type_params: Vec::new(),
                     params: TypedName {
-                        name: Identifier::try_from("_literal")?,
+                        name: implementation_parameter,
                         type_: TypeScriptType::Keyword(TypeScriptKeyword::String),
                     }
                     .wrap_vec(),
                     return_type: TypeScriptType::Keyword(TypeScriptKeyword::Never),
                 },
+                error,
                 message: UNEXPECTED_INVOCATION.to_owned(),
             })
             .wrap_ok(),
@@ -145,13 +149,13 @@ impl Overload {
     ///   <returns>
     /// ```
     fn signature(self, imports: &mut ModuleImports) -> Result<FunctionSignature, IdentifierError> {
-        let literal_type_param = Identifier::try_from(LITERAL_TYPE_PARAM)?;
+        let literal_type_param = imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
         let literal_type = || TypeScriptType::reference(literal_type_param);
         FunctionSignature {
-            name: Identifier::try_from(ISO)?,
+            name: imports.identifier(LocalName::Generated(ISO))?,
             type_params: TypeParam(literal_type_param).wrap_vec(),
             params: TypedName {
-                name: Identifier::try_from("literal")?,
+                name: imports.identifier(LocalName::Generated("literal"))?,
                 type_: TypeScriptType::Intersection(vec![
                     literal_type(),
                     imports.generic_runtime_type(

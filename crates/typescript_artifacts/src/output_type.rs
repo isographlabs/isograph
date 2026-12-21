@@ -9,15 +9,13 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::identifier::{IdentifierError, PropertyName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
     DeclaredConst, IndexedAccess, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
-use crate::names::{
-    CONSTRUCTED_FIELD, FieldArtifact, artifact_path, constructed_field_name, output_type_name,
-};
+use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo]
@@ -65,17 +63,17 @@ where
     let items = match kind {
         SelectableKind::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
             type_params: Vec::new(),
-            name: output_type_name(field)?,
+            name: imports.identifier(LocalName::OutputType(field))?,
             aliased: returned,
         })
         .wrap_vec(),
         SelectableKind::To(_) => vec![
             TypeScriptItem::DeclaredConst(DeclaredConst {
-                name: Identifier::try_from(CONSTRUCTED_FIELD)?,
+                name: imports.identifier(LocalName::Generated(CONSTRUCTED_FIELD))?,
                 type_: returned,
             }),
             TypeScriptItem::ExportedDeclaredConst(DeclaredConst {
-                name: constructed_field_name(field)?,
+                name: imports.identifier(LocalName::ConstructedField(field))?,
                 type_: checked_constructed_field(&mut imports)?,
             }),
         ],
@@ -97,7 +95,7 @@ fn resolver_return_type(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     let returned = TypeScriptType::generic(
-        Identifier::try_from("ReturnType")?,
+        imports.identifier(LocalName::Generated("ReturnType"))?,
         imports.resolver_type(field)?.wrap_vec(),
     );
     match directive_set {
@@ -120,7 +118,7 @@ fn checked_constructed_field(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     let on_record = imports.runtime_type(RuntimeTypeName::ConstructedOnRecord)?;
-    let constructed_field = Identifier::try_from(CONSTRUCTED_FIELD)?;
+    let constructed_field = imports.identifier(LocalName::Generated(CONSTRUCTED_FIELD))?;
     imports.generic_runtime_type(
         RuntimeTypeName::CheckedConstructedField,
         vec![
