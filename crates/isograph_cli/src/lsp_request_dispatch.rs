@@ -32,7 +32,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
     /// `on_request_sync(...)?` calls therefore runs the first matching handler.
     pub fn on_request_sync<TRequest: Request>(
         self,
-        handler: fn(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
+        handler: fn(&TState, ClientId, &TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,
     ) -> ControlFlow<ResponseBody, Self> {
         if self.request.method != TRequest::METHOD {
             return ControlFlow::Continue(self);
@@ -42,7 +42,7 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
             serde_json::from_value::<TRequest::Params>(params)
                 .map_err(|error| InvalidParams { method, error }.response_error())
                 .and_then(|params| {
-                    handler_body::<TRequest>(handler(self.state, self.client, params))
+                    handler_body::<TRequest>(handler(self.state, self.client, params.reference()))
                 }),
         )
     }
@@ -152,7 +152,7 @@ mod test {
     fn hover_handler(
         state: &AtomicI32,
         _client: ClientId,
-        _params: <HoverRequest as Request>::Params,
+        _params: &<HoverRequest as Request>::Params,
     ) -> LSPRuntimeResult<<HoverRequest as Request>::Result> {
         state.store(1, Ordering::Relaxed);
 
@@ -162,7 +162,7 @@ mod test {
     fn goto_definition_handler(
         state: &AtomicI32,
         _client: ClientId,
-        _params: <GotoDefinition as Request>::Params,
+        _params: &<GotoDefinition as Request>::Params,
     ) -> LSPRuntimeResult<<GotoDefinition as Request>::Result> {
         state.store(2, Ordering::Relaxed);
 

@@ -194,7 +194,7 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     match get_response() {
         ControlFlow::Break(body) => send_lsp_response(&mut state.live_sessions, after, body),
         ControlFlow::Continue(request) => {
-            method_not_found(&mut state.live_sessions, after, request)
+            method_not_found(&mut state.live_sessions, after, request.reference())
         }
     }
 }
@@ -230,7 +230,7 @@ fn shut_down<TProfile: CompilationProfile>(
 fn method_not_found(
     sessions: &mut crate::event::LiveSessions,
     after: crate::event::AfterCompute,
-    request: lsp_server::Request,
+    request: &lsp_server::Request,
 ) -> Vec<IsographEffect> {
     send_lsp_response(
         sessions,
@@ -1135,7 +1135,7 @@ mod tests {
         )
     }
 
-    fn did_change(client: ClientId, uri: &str, changes: serde_json::Value) -> IsographEvent {
+    fn did_change(client: ClientId, uri: &str, changes: &serde_json::Value) -> IsographEvent {
         document_notification(
             client,
             lsp_types::notification::DidChangeTextDocument::METHOD,
@@ -1194,7 +1194,11 @@ mod tests {
         handle(&mut state, did_open(client_1, X_URI, "open"));
         let effects = handle(
             &mut state,
-            did_change(client_1, X_URI, serde_json::json!([{ "text": "changed" }])),
+            did_change(
+                client_1,
+                X_URI,
+                serde_json::json!([{ "text": "changed" }]).reference(),
+            ),
         );
         only_timer(effects);
         assert_eq!(
@@ -1220,7 +1224,7 @@ mod tests {
             serde_json::json!([{ "text": "first" }, { "text": "second" }]),
             ranged,
         ] {
-            let effects = handle(&mut state, did_change(client_1, X_URI, changes.clone()));
+            let effects = handle(&mut state, did_change(client_1, X_URI, changes.reference()));
             assert!(effects.is_empty(), "{changes}");
             assert_eq!(
                 read(state.reference(), client_1, "src/x.ts"),
@@ -1666,7 +1670,7 @@ mod tests {
             did_change(
                 one.client,
                 HOME_URI,
-                serde_json::json!([{ "text": ENTRYPOINT_A }]),
+                serde_json::json!([{ "text": ENTRYPOINT_A }]).reference(),
             ),
         );
         let changed = first_token(semantic_tokens(&mut state, &one, HOME_URI));
@@ -1991,7 +1995,7 @@ mod tests {
             did_change(
                 one.client,
                 HOME_URI,
-                serde_json::json!([{ "text": ENTRYPOINT_A }]),
+                serde_json::json!([{ "text": ENTRYPOINT_A }]).reference(),
             ),
         );
         assert_eq!(
@@ -3241,7 +3245,11 @@ mod tests {
     }
 
     fn change(client: ClientId, uri: &str, text: &str) -> IsographEvent {
-        did_change(client, uri, serde_json::json!([{ "text": text }]))
+        did_change(
+            client,
+            uri,
+            serde_json::json!([{ "text": text }]).reference(),
+        )
     }
 
     const BROKEN: &str = "iso(`entrypoint`)";
@@ -3895,7 +3903,7 @@ mod tests {
                 &mut state,
                 did_open(client_1, "https://example.net/a.ts", BROKEN),
             ),
-            handle(&mut state, did_change(client_1, X_URI, ranged)),
+            handle(&mut state, did_change(client_1, X_URI, ranged.reference())),
             handle(&mut state, did_open(ClientId(9), X_URI, BROKEN)),
         ];
         assert!(effects.iter().all(Vec::is_empty));

@@ -77,11 +77,13 @@ fn markdown_iso_literals(contents: &str) -> impl Iterator<Item = DocumentIsoLite
     fenced_code_blocks(contents).flat_map(iso_literals_in_block)
 }
 
+#[derive(Clone, Copy)]
 enum FencedCodeBlockLanguage {
     Iso,
     TypeScript,
 }
 
+#[derive(Clone, Copy)]
 struct FencedCodeBlock<'a> {
     language: FencedCodeBlockLanguage,
     content: &'a str,

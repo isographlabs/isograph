@@ -50,7 +50,7 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
                     db,
                     client,
                     declaration,
-                    SelectionParent::of_declaration(db, client, declaration),
+                    SelectionParent::of_declaration(db, client, declaration).reference(),
                     selection_set.item.reference(),
                     push,
                 );
@@ -63,7 +63,7 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: &SelectableDeclaration,
-    parent: SelectionParent,
+    parent: &SelectionParent,
     selection_set: &SelectionSet,
     push: &mut impl FnMut(WithSpan<SelectableKind>),
 ) {
@@ -80,7 +80,14 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
         if let Some(nested) = selection.selection_set.as_ref()
             && let Ok(target) = lookup.nested(db, client, field, selection)
         {
-            selection_set_kinds(db, client, field, target, nested.item.reference(), push);
+            selection_set_kinds(
+                db,
+                client,
+                field,
+                target.reference(),
+                nested.item.reference(),
+                push,
+            );
         }
     });
 }

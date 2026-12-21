@@ -22,7 +22,7 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     before_caret
         .and_then(|span| {
             let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-            completion_items(db, client, resolve_offset(parsed, span.0)?)
+            completion_items(db, client, resolve_offset(parsed, span.0)?.reference())
         })
         .unwrap_or_default()
         .wrap_some()
@@ -58,7 +58,7 @@ fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
 fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: IsographResolutionNode<'_>,
+    node: &IsographResolutionNode<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let (selection_set_path, under_caret) = match node.reference() {
         IsographResolutionNode::SelectionSet(selection_set_path) => (selection_set_path, None),

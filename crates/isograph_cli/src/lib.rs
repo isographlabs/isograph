@@ -171,6 +171,6 @@ fn post_quit(instance: &Instance) -> Result<(), Box<dyn std::error::Error + Send
         crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
     stream.set_read_timeout(std::time::Duration::from_secs(5).wrap_some())?;
     stream.set_write_timeout(std::time::Duration::from_secs(5).wrap_some())?;
-    crate::send::notify(stream, crate::event::InternalEvent::Quit)?;
+    crate::send::notify(stream, crate::event::InternalEvent::Quit.reference())?;
     ().wrap_ok()
 }

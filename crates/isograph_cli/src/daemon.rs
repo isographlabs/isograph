@@ -122,12 +122,11 @@ async fn serve<TProfile: CompilationProfile>(
         source_files: config.source_files,
         artifact_folder: relative_artifact_folder,
     });
-    let _hold_watch = watch_tx.clone();
     let started = match crate::watch::start_if_watching::<TProfile>(
         filesystem,
-        watch_tx,
+        watch_tx.reference(),
         config_path.reference(),
-        globs.clone(),
+        globs.reference(),
     ) {
         Ok(started) => started,
         Err(e) => {
@@ -135,6 +134,7 @@ async fn serve<TProfile: CompilationProfile>(
             return;
         }
     };
+    let _hold_watch = watch_tx;
     let (_watcher, boot) = match started {
         Some(crate::watch::StartedWatcher { watcher, boot }) => (watcher.wrap_some(), boot),
         None => (None, Vec::new()),

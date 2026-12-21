@@ -74,10 +74,10 @@ fn run_inner(args: &SendArgs) -> Result<(), SendError> {
     })?;
     let internal =
         serde_json::from_str::<InternalEvent>(frame.trim()).map_err(SendError::NotEvent)?;
-    notify(stream, internal)
+    notify(stream, internal.reference())
 }
 
-pub(crate) fn notify(stream: std::net::TcpStream, event: InternalEvent) -> Result<(), SendError> {
+pub(crate) fn notify(stream: std::net::TcpStream, event: &InternalEvent) -> Result<(), SendError> {
     let mut writer = stream.try_clone().map_err(SendError::Clone)?;
     let mut reader = std::io::BufReader::new(stream);
     // JSON-RPC ids are per connection. This client has one outstanding request.
@@ -97,7 +97,7 @@ pub(crate) fn notify(stream: std::net::TcpStream, event: InternalEvent) -> Resul
     })
     .write(&mut writer)
     .map_err(SendError::Write)?;
-    let params = serde_json::to_value(&event).map_err(SendError::Encode)?;
+    let params = serde_json::to_value(event).map_err(SendError::Encode)?;
     lsp_server::Message::Notification(lsp_server::Notification {
         method: IsographEventNotification::METHOD.to_owned(),
         params,

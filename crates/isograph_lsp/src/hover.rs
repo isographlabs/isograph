@@ -34,7 +34,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 ) -> Option<lsp_types::Hover> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     let node = resolve_offset(parsed, cursor.0)?;
-    let value = hover_markdown(db, literal_id, parsed, node)?;
+    let value = hover_markdown(db, literal_id, parsed, node.reference())?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -53,10 +53,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
     parsed: &ParsedIsoLiteral,
-    node: IsographResolutionNode<'_>,
+    node: &IsographResolutionNode<'_>,
 ) -> Option<String> {
     let LiteralId { client, path, .. } = literal_id;
-    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
+    if let IsographResolutionNode::SelectableNameWrapper(name) = node
         && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
             name.parent.reference()
     {
@@ -109,7 +109,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         let literal = document_iso_literal(db, literal_id).as_ref()?;
         (literal, written_parent(literal, declaration)?).wrap_some()
     };
-    if let IsographResolutionNode::ValueKeyNameWrapper(name) = node.reference()
+    if let IsographResolutionNode::ValueKeyNameWrapper(name) = node
         && let ValueKeyNameWrapperParent::RecordKeyDeclaration(key) = name.parent.reference()
     {
         if let Some(hover) = member_hover(db, client, key_member(name)) {
@@ -125,7 +125,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             .get(key.inner.type_.location.as_usize_range())?;
         return key_hover_markdown(name.inner.0, parent, ty).wrap_some();
     }
-    if let IsographResolutionNode::VariantNameWrapper(name) = node.reference()
+    if let IsographResolutionNode::VariantNameWrapper(name) = node
         && let VariantNameWrapperParent::Declaration(variant) = name.parent.reference()
     {
         if let Some(hover) = member_hover(db, client, variant_member(name)) {
@@ -153,18 +153,18 @@ fn hover_markdown<TProfile: CompilationProfile>(
         };
         return variant_hover_markdown(name.inner.0, parent, payload).wrap_some();
     }
-    if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
+    if let IsographResolutionNode::SelectionNameWrapper(name) = node {
         let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
         return field_hover_markdown(db, client, selectable, details).wrap_some();
     }
-    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
+    if let IsographResolutionNode::SelectableNameWrapper(name) = node
         && let SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) =
             name.parent.reference()
     {
         let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
         return field_hover_markdown(db, client, selectable, details).wrap_some();
     }
-    match node.reference() {
+    match node {
         IsographResolutionNode::EntityNameWrapper(name) => {
             if isograph_compiler::type_parameter_for_path(name).is_some() {
                 return None;

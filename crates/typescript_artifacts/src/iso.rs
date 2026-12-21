@@ -36,7 +36,7 @@ pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(iso_module(db, client)?)
+    printed(iso_module(db, client)?.reference())
 }
 
 /// The module `iso.ts` declares one overload of `iso` for each `entity`

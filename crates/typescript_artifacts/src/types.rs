@@ -31,9 +31,12 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
     let path = ArtifactPath::try_from("types.ts".to_owned())?;
-    printed(TypeScriptModule {
-        imports: imports.statements(db, client, path.reference())?,
-        path,
-        items,
-    })
+    printed(
+        TypeScriptModule {
+            imports: imports.statements(db, client, path.reference())?,
+            path,
+            items,
+        }
+        .reference(),
+    )
 }

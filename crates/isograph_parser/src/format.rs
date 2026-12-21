@@ -156,6 +156,7 @@ fn wrap_iso_literal(body: &str) -> String {
         .collect()
 }
 
+#[derive(Copy, Clone)]
 enum Gap {
     None,
     CommaSpace,

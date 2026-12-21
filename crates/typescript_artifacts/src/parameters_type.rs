@@ -27,14 +27,9 @@ where
     if definitions.is_empty() {
         return None.wrap_ok();
     }
-    printed(parameters_type_module(
-        db,
-        client,
-        field,
-        definitions.as_slice(),
-    )?)?
-    .wrap_some()
-    .wrap_ok()
+    printed(parameters_type_module(db, client, field, definitions.as_slice())?.reference())?
+        .wrap_some()
+        .wrap_ok()
 }
 
 /// The module `<E>/fields/<f>/parameters_type.ts` exports the tuple type of

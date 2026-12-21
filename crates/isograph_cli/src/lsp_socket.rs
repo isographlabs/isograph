@@ -122,7 +122,7 @@ pub(crate) async fn accept_loop(
                     debug!(error = %e, %peer, "could not set the lsp stream blocking");
                     continue;
                 }
-                std::thread::spawn(move || session(std_stream, event_tx));
+                std::thread::spawn(move || session(std_stream, event_tx.reference()));
             }
             Err(e) => debug!(error = %e, "accept failed"),
         }
@@ -131,7 +131,7 @@ pub(crate) async fn accept_loop(
 
 fn session(
     stream: std::net::TcpStream,
-    event_tx: tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
+    event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
 ) {
     let (connection, io_threads) = match connection_from_stream(stream) {
         Ok(pair) => pair,
@@ -208,7 +208,7 @@ fn start_session(
         ..Default::default()
     })
     .map_err(StartSessionError::SerializeCapabilities)?;
-    let params = initialize(connection, capabilities)?;
+    let params = initialize(connection, capabilities.reference())?;
     let params = serde_json::from_value::<lsp_types::InitializeParams>(params)
         .map_err(StartSessionError::DeserializeInitializeParams)?;
     let (assign, assigned) = crossbeam::channel::bounded(1);
@@ -241,7 +241,7 @@ enum InitializeError {
 
 fn initialize(
     connection: &lsp_server::Connection,
-    capabilities: serde_json::Value,
+    capabilities: &serde_json::Value,
 ) -> Result<serde_json::Value, InitializeError> {
     let (id, params) = initialize_request(connection)?;
     connection
@@ -631,7 +631,7 @@ mod tests {
         event_rx: &mut UnboundedReceiver<IsographEvent>,
         event: InternalEvent,
     ) {
-        notify(connect(port), event).expect("notify returns");
+        notify(connect(port), event.reference()).expect("notify returns");
         take_started(event_rx).await;
         posted_internal(event_rx.recv().await.expect("the notification arrived"));
     }
@@ -639,7 +639,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn notify_hello_world_arrives_as_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
-        notify(connect(port), InternalEvent::HelloWorld).expect("notify returns");
+        notify(connect(port), InternalEvent::HelloWorld.reference()).expect("notify returns");
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
@@ -656,7 +656,8 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
                 presence: Presence::Present("export const a = 1;\n".to_owned()),
-            })),
+            }))
+            .reference(),
         )
         .expect("notify present returns");
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
@@ -678,7 +679,8 @@ mod tests {
             InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
                 path: PathBuf::from("/tmp/proj/src/a.ts"),
                 presence: Presence::Absent,
-            })),
+            }))
+            .reference(),
         )
         .expect("notify absent returns");
         let started = take_started_and_assign(&mut event_rx, ClientId(2)).await;
@@ -913,14 +915,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_second_connection_can_hello_world() {
         let (port, mut event_rx) = listen_for_events().await;
-        notify(connect(port), InternalEvent::HelloWorld).expect("first notify");
+        notify(connect(port), InternalEvent::HelloWorld.reference()).expect("first notify");
         let first = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("first HelloWorld")),
             InternalEvent::HelloWorld
         ));
         assert_eq!(take_gone(&mut event_rx).await, first);
-        notify(connect(port), InternalEvent::HelloWorld).expect("second notify");
+        notify(connect(port), InternalEvent::HelloWorld.reference()).expect("second notify");
         let second = take_started_and_assign(&mut event_rx, ClientId(2)).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("second HelloWorld")),
@@ -936,7 +938,7 @@ mod tests {
         event_rx: &mut UnboundedReceiver<IsographEvent>,
         client: ClientId,
     ) {
-        notify(connect(port), InternalEvent::HelloWorld).expect("notify returns");
+        notify(connect(port), InternalEvent::HelloWorld.reference()).expect("notify returns");
         take_started_and_assign(event_rx, client).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),

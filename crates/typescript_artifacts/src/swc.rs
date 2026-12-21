@@ -405,6 +405,7 @@ fn boolean(value: BooleanLiteral) -> Bool {
     }
 }
 
+#[derive(Clone, Copy)]
 enum VariableKind {
     DeclaredConst,
     NullInitializedLet,

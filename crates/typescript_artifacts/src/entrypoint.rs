@@ -28,7 +28,7 @@ pub(crate) fn entrypoint_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(entrypoint_module(db, client, entrypoint.reference())?)
+    printed(entrypoint_module(db, client, entrypoint.reference())?.reference())
 }
 
 /// The module `<E>/entrypoints/<f>/entrypoint.ts` default-exports a function

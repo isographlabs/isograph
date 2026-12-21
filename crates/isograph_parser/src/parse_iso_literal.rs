@@ -195,7 +195,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let mut ast_errors = Vec::new();
     let mut tokens = Vec::new();
     let location = tree.location;
-    let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
+    let item = parse_chunked_iso_literal(text, tree.reference(), &mut ast_errors, &mut tokens);
     if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
         ast_errors.push(AstError::EmptyLiteral.with_span(location));
     }
@@ -267,7 +267,7 @@ pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographR
 
 pub(crate) fn parse_chunked_iso_literal(
     text: &str,
-    root: WithSpan<ChunkedRoot>,
+    root: &WithSpan<ChunkedRoot>,
     errors: &mut Vec<WithSpan<AstError>>,
     tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
 ) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {

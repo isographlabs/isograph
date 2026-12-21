@@ -28,7 +28,7 @@ pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(param_type_module(db, client, field)?)
+    printed(param_type_module(db, client, field)?.reference())
 }
 
 /// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that

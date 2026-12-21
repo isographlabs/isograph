@@ -68,9 +68,9 @@ pub struct StartedWatcher {
 
 pub fn start_if_watching<TProfile: CompilationProfile>(
     filesystem: Filesystem,
-    watch_tx: UnboundedSender<Vec<SourceFileEvent>>,
+    watch_tx: &UnboundedSender<Vec<SourceFileEvent>>,
     config_path: &Path,
-    globs: ProjectGlobs,
+    globs: &ProjectGlobs,
 ) -> Result<Option<StartedWatcher>, WatchError> {
     match filesystem {
         Filesystem::Injected => None.wrap_ok(),
@@ -82,9 +82,9 @@ pub fn start_if_watching<TProfile: CompilationProfile>(
 
 #[expect(clippy::extra_unused_type_parameters)]
 pub fn start<TProfile: CompilationProfile>(
-    watch_tx: UnboundedSender<Vec<SourceFileEvent>>,
+    watch_tx: &UnboundedSender<Vec<SourceFileEvent>>,
     config_path: &Path,
-    globs: ProjectGlobs,
+    globs: &ProjectGlobs,
 ) -> Result<StartedWatcher, WatchError> {
     let config_directory = config_path
         .parent()
@@ -542,7 +542,7 @@ fn post_file<TProfile: CompilationProfile>(
         }
         Ok(None) => {}
         Err(ReadFileError::NotFound(path)) => post_file_absent(event_tx, path.reference()),
-        Err(ReadFileError::Unreadable(error)) => warn_unreadable(error),
+        Err(ReadFileError::Unreadable(error)) => warn_unreadable(error.reference()),
     }
 }
 
@@ -573,7 +573,7 @@ fn read_file_error(path: &Path, error: std::io::Error) -> ReadFileError {
     }
 }
 
-fn warn_unreadable(error: UnreadableFileError) {
+fn warn_unreadable(error: &UnreadableFileError) {
     warn!(
         error = %error.error,
         path = %error.path.display(),
@@ -646,7 +646,7 @@ fn post_file_absent(event_tx: &UnboundedSender<IsographEvent>, path: &Path) {
             }),
         ),
         Ok(None) => {}
-        Err(error) => warn_unreadable(error),
+        Err(error) => warn_unreadable(error.reference()),
     }
 }
 
@@ -654,7 +654,7 @@ fn post_folder_removed(event_tx: &UnboundedSender<IsographEvent>, path: &Path) {
     match gone_path(path) {
         Ok(Some(path)) => post(event_tx, DiskChanged::FolderRemoved(FolderRemoved { path })),
         Ok(None) => {}
-        Err(error) => warn_unreadable(error),
+        Err(error) => warn_unreadable(error.reference()),
     }
 }
 
@@ -983,8 +983,12 @@ mod tests {
         let h = Harness::new(&[]);
         h.write("src/a.in", "a");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let started = start::<InHostProfile>(
+            watch_tx.reference(),
+            h.config_path.reference(),
+            h.globs.reference(),
+        )
+        .expect("the watcher starts");
         assert!(started.boot.is_empty());
     }
 
@@ -1046,8 +1050,12 @@ mod tests {
         h.write("src/__isograph/a.in", "skip");
         h.write("src/b.in", "keep");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let started = start::<InHostProfile>(
+            watch_tx.reference(),
+            h.config_path.reference(),
+            h.globs.reference(),
+        )
+        .expect("the watcher starts");
         h.ingest(started.boot);
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
         assert_eq!(
@@ -1152,8 +1160,12 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let (watch_tx, _watch_rx) = unbounded_channel();
-        let started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let started = start::<InHostProfile>(
+            watch_tx.reference(),
+            h.config_path.reference(),
+            h.globs.reference(),
+        )
+        .expect("the watcher starts");
         h.ingest(started.boot);
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
@@ -1166,9 +1178,12 @@ mod tests {
         let h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let started =
-            start::<InHostProfile>(watch_tx.clone(), h.config_path.reference(), h.globs.clone())
-                .expect("the watcher starts");
+        let started = start::<InHostProfile>(
+            watch_tx.reference(),
+            h.config_path.reference(),
+            h.globs.reference(),
+        )
+        .expect("the watcher starts");
         let [(SourceEventKind::CreateOrModify(path), ChangedFileKind::File)] =
             started.boot.as_slice()
         else {
@@ -1194,8 +1209,13 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
         let (watch_tx, mut watch_rx) = unbounded_channel();
-        let _started = start::<InHostProfile>(watch_tx, h.config_path.reference(), h.globs.clone())
-            .expect("the watcher starts");
+        let _started = start::<InHostProfile>(
+            watch_tx.reference(),
+            h.config_path.reference(),
+            h.globs.reference(),
+        )
+        .expect("the watcher starts");
+        drop(watch_tx);
         h.write("src/a.in", "a");
         let events = watch_rx
             .blocking_recv()

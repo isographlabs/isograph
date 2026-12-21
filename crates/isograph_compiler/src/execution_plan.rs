@@ -420,7 +420,7 @@ fn steps<'db, TProfile: CompilationProfile>(
                     .map(|declaration_selection_set| {
                         positions.plan_selection_set(declaration_selection_set)
                     }),
-                target: step_target(db, field.selected),
+                target: step_target(db, field.selected.reference()),
             })
             .collect::<Vec<_>>(),
     )
@@ -428,7 +428,7 @@ fn steps<'db, TProfile: CompilationProfile>(
 
 fn step_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    selected: Selected<'_>,
+    selected: &Selected<'_>,
 ) -> ExecutionPlanStepTarget {
     match selected {
         Selected::Opaque => ExecutionPlanStepTarget::Opaque,
@@ -436,7 +436,7 @@ fn step_target<TProfile: CompilationProfile>(
     }
 }
 
-fn to_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, to: ToSelected<'_>) -> ToStep {
+fn to_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, to: &ToSelected<'_>) -> ToStep {
     let nested = if to.nested_selection_sets.is_empty() {
         None
     } else {

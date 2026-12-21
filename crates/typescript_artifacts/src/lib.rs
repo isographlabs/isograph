@@ -113,7 +113,7 @@ fn tsconfig_artifact<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
+fn printed(module: &TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let text = format::formatted(
         format::configuration().reference(),
         module.path.reference(),

@@ -33,7 +33,7 @@ pub(crate) enum UriPathError {
 pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::SemanticTokensParams,
+    params: &lsp_types::SemanticTokensParams,
 ) -> LSPRuntimeResult<
     <lsp_types::request::SemanticTokensFullRequest as lsp_types::request::Request>::Result,
 > {
@@ -52,9 +52,9 @@ pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
 pub(crate) fn hover_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::HoverParams,
+    params: &lsp_types::HoverParams,
 ) -> LSPRuntimeResult<<lsp_types::request::HoverRequest as lsp_types::request::Request>::Result> {
-    let position = params.text_document_position_params;
+    let position = params.text_document_position_params.reference();
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::hover_for_position(db, client, path, position.position).wrap_ok()
 }
@@ -62,9 +62,9 @@ pub(crate) fn hover_response<TProfile: CompilationProfile>(
 pub(crate) fn definition_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::GotoDefinitionParams,
+    params: &lsp_types::GotoDefinitionParams,
 ) -> LSPRuntimeResult<<lsp_types::request::GotoDefinition as lsp_types::request::Request>::Result> {
-    let position = params.text_document_position_params;
+    let position = params.text_document_position_params.reference();
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     let locations = isograph_lsp::definition_at_lsp_position(db, client, path, position.position)
         .into_iter()
@@ -103,9 +103,9 @@ pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
 pub(crate) fn references_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::ReferenceParams,
+    params: &lsp_types::ReferenceParams,
 ) -> LSPRuntimeResult<<lsp_types::request::References as lsp_types::request::Request>::Result> {
-    let position = params.text_document_position;
+    let position = params.text_document_position.reference();
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::references_at_lsp_position(db, client, path, position.position)
         .map(|under_cursor| match under_cursor {
@@ -165,9 +165,9 @@ fn file_lsp_locations<TProfile: CompilationProfile>(
 pub(crate) fn completion_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::CompletionParams,
+    params: &lsp_types::CompletionParams,
 ) -> LSPRuntimeResult<<lsp_types::request::Completion as lsp_types::request::Request>::Result> {
-    let position = params.text_document_position;
+    let position = params.text_document_position.reference();
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::completion_at_lsp_position(db, client, path, position.position)
         .map(lsp_types::CompletionResponse::Array)
@@ -177,11 +177,11 @@ pub(crate) fn completion_response<TProfile: CompilationProfile>(
 pub(crate) fn document_highlight_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::DocumentHighlightParams,
+    params: &lsp_types::DocumentHighlightParams,
 ) -> LSPRuntimeResult<
     <lsp_types::request::DocumentHighlightRequest as lsp_types::request::Request>::Result,
 > {
-    let position = params.text_document_position_params;
+    let position = params.text_document_position_params.reference();
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::token_range_at_lsp_position(db, client, path, position.position)
         .map(|token| match token {
@@ -233,12 +233,16 @@ pub(crate) fn on_did_change<TProfile: CompilationProfile>(
     )
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "notification handlers take ownership of their parameters"
+)]
 pub(crate) fn on_did_close<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     client: ClientId,
     params: lsp_types::DidCloseTextDocumentParams,
 ) -> Vec<IsographEffect> {
-    did_close(&mut state.db, client, params).map_or_else(
+    did_close(&mut state.db, client, params.reference()).map_or_else(
         |error| {
             warn!(%error, "didClose");
             no_effects()
@@ -293,7 +297,7 @@ fn did_change<TProfile: CompilationProfile>(
 fn did_close<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::DidCloseTextDocumentParams,
+    params: &lsp_types::DidCloseTextDocumentParams,
 ) -> Result<(), UriPathError> {
     let path = relative_from_uri(db, params.text_document.uri.reference())?;
     db.remove_editor_buffer(client, path);
@@ -386,7 +390,7 @@ fn lsp_error(error: UriPathError) -> LSPRuntimeError {
 pub(crate) fn formatting_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::DocumentFormattingParams,
+    params: &lsp_types::DocumentFormattingParams,
 ) -> LSPRuntimeResult<<lsp_types::request::Formatting as lsp_types::request::Request>::Result> {
     let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
     format_iso_literals(db, client, path).wrap_ok()
@@ -395,7 +399,7 @@ pub(crate) fn formatting_response<TProfile: CompilationProfile>(
 pub(crate) fn will_save_wait_until_response<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    params: lsp_types::WillSaveTextDocumentParams,
+    params: &lsp_types::WillSaveTextDocumentParams,
 ) -> LSPRuntimeResult<<lsp_types::request::WillSaveWaitUntil as lsp_types::request::Request>::Result>
 {
     let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
@@ -574,23 +578,23 @@ pub(crate) mod tests {
         }
     }
 
-    fn formatted_source(contents: String) -> String {
-        let db = db_with(contents.clone());
+    fn formatted_source(contents: &str) -> String {
+        let db = db_with(contents.to_owned());
         let edits =
             format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
-        apply_text_edits(&contents, &edits)
+        apply_text_edits(contents, &edits)
     }
 
     #[test]
     fn formatting_a_pretty_literal_is_idempotent() {
-        assert_eq!(formatted_source(PRETTY.to_owned()), PRETTY);
+        assert_eq!(formatted_source(PRETTY), PRETTY);
     }
 
     #[test]
     fn formatting_a_blank_line_after_id_is_pretty_for_each_space_count() {
         (0usize..=4).for_each(|spaces| {
             assert_eq!(
-                formatted_source(source_with_blank_spaces(spaces)),
+                formatted_source(source_with_blank_spaces(spaces).reference()),
                 PRETTY,
                 "spaces={spaces}"
             );

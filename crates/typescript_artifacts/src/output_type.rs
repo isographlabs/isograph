@@ -25,7 +25,7 @@ pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(output_type_module(db, client, field)?)
+    printed(output_type_module(db, client, field)?.reference())
 }
 
 pub(crate) fn output_type_module<TProfile: CompilationProfile>(

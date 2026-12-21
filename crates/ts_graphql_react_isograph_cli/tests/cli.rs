@@ -389,9 +389,9 @@ fn send_of_disk_changed_present_then_absent_exits_0() {
     let path = source_path(daemon.reference(), "src/a.ts");
     send_json(
         daemon.reference(),
-        present(path.reference(), "export const a = 1;\n"),
+        present(path.reference(), "export const a = 1;\n").reference(),
     );
-    send_json(daemon.reference(), absent(path.reference()));
+    send_json(daemon.reference(), absent(path.reference()).reference());
 }
 
 #[test]
@@ -400,7 +400,7 @@ fn send_of_folder_removed_exits_0() {
     let path = source_path(daemon.reference(), "src/a.ts");
     send_json(
         daemon.reference(),
-        present(path.reference(), "export const a = 1;\n"),
+        present(path.reference(), "export const a = 1;\n").reference(),
     );
     let folder = source_path(daemon.reference(), "src");
     send_json(
@@ -408,7 +408,8 @@ fn send_of_folder_removed_exits_0() {
         serde_json::json!({
             "kind": "DiskChanged",
             "value": { "FolderRemoved": { "path": folder } }
-        }),
+        })
+        .reference(),
     );
 }
 
@@ -1083,7 +1084,7 @@ fn file_uri(path: &std::path::Path) -> String {
         .to_string()
 }
 
-fn send_json(daemon: &Daemon, value: serde_json::Value) {
+fn send_json(daemon: &Daemon, value: &serde_json::Value) {
     let frame = write_frame(daemon.dir.path(), value.to_string().as_str());
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
@@ -1126,7 +1127,10 @@ fn send_of_a_present_iso_literal_returns_entrypoint_as_keyword() {
     let daemon = Daemon::start();
     let path = source_path(daemon.reference(), "src/Home.ts");
     assert!(!path.exists(), "injected send does not write the path");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
+    send_json(
+        daemon.reference(),
+        present(path.reference(), CONTENTS).reference(),
+    );
     settle();
     let mut client = LspClient::connect(daemon_port(daemon.reference()));
     let uri = file_uri(path.reference());
@@ -1158,7 +1162,7 @@ fn send_of_a_present_file_with_no_iso_returns_empty_data() {
     let path = source_path(daemon.reference(), "src/Home.ts");
     send_json(
         daemon.reference(),
-        present(path.reference(), "export const x = 1;\n"),
+        present(path.reference(), "export const x = 1;\n").reference(),
     );
     settle();
     let mut client = LspClient::connect(daemon_port(daemon.reference()));
@@ -1173,14 +1177,17 @@ fn send_of_a_present_file_with_no_iso_returns_empty_data() {
 fn send_of_absent_after_present_returns_null_tokens() {
     let daemon = Daemon::start();
     let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
+    send_json(
+        daemon.reference(),
+        present(path.reference(), CONTENTS).reference(),
+    );
     settle();
     let mut client = LspClient::connect(daemon_port(daemon.reference()));
     let uri = file_uri(path.reference());
     let _present = client
         .semantic_tokens_full(uri.as_str())
         .expect("the test interned this path");
-    send_json(daemon.reference(), absent(path.reference()));
+    send_json(daemon.reference(), absent(path.reference()).reference());
     settle();
     assert!(client.semantic_tokens_full(uri.as_str()).is_none());
 }
@@ -1189,7 +1196,10 @@ fn send_of_absent_after_present_returns_null_tokens() {
 fn send_prefix_increments_delta_line_and_keeps_keyword() {
     let daemon = Daemon::start();
     let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
+    send_json(
+        daemon.reference(),
+        present(path.reference(), CONTENTS).reference(),
+    );
     settle();
     let mut client = LspClient::connect(daemon_port(daemon.reference()));
     let uri = file_uri(path.reference());
@@ -1198,7 +1208,7 @@ fn send_prefix_increments_delta_line_and_keeps_keyword() {
         .expect("the test interned this path");
     send_json(
         daemon.reference(),
-        present(path.reference(), &("const x = 1;\n".to_owned() + CONTENTS)),
+        present(path.reference(), &("const x = 1;\n".to_owned() + CONTENTS)).reference(),
     );
     settle();
     let after = client

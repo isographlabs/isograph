@@ -309,7 +309,7 @@ pub fn selectable_definitions<TProfile: CompilationProfile>(
 ) -> Option<Definitions<Selectable>> {
     Definitions::of(
         source_selectable_definitions(db, client, key)
-            .map(|source| selectable_of_declaration(key, source)),
+            .map(|source| selectable_of_declaration(key, source.reference())),
     )
 }
 
@@ -336,7 +336,7 @@ pub fn selectable_named<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Selectable> {
     source_selectable_definitions(db, client, key)
         .next()
-        .map(|source| selectable_of_declaration(key, source))
+        .map(|source| selectable_of_declaration(key, source.reference()))
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 
@@ -774,7 +774,7 @@ fn source_iso_literal_items_in_file<TProfile: CompilationProfile>(
 
 fn selectable_of_declaration(
     key: SelectableKey,
-    source: SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
+    source: &SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
 ) -> Selectable {
     let declaration = source.item;
     let parent_entity = declaration.parent_name().item.0;

@@ -32,7 +32,7 @@ pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(execution_plan_module(db, client, entrypoint)?)
+    printed(execution_plan_module(db, client, entrypoint.reference())?.reference())
 }
 
 /// The module `<E>/entrypoints/<f>/execution_plan.ts` default-exports a
@@ -41,12 +41,12 @@ where
 pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: EntrypointKey,
+    entrypoint: &EntrypointKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let (file, _) = entrypoint_file(db, client, entrypoint.reference())?;
+    let (file, _) = entrypoint_file(db, client, entrypoint)?;
     let plan = entrypoint_execution_plan(db, client, entrypoint.field).clone_err()?;
     let path = ArtifactPath::try_from(entrypoint_artifact_path(
         file,
@@ -73,7 +73,7 @@ pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(record_plan_module(db, client, key.reference())?)
+    printed(record_plan_module(db, client, key.reference())?.reference())
 }
 
 /// Builds the module `<E>/record_plans/<hash>.ts`. Its default export builds
