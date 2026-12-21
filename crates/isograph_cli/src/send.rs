@@ -72,8 +72,8 @@ fn run_inner(args: &SendArgs) -> Result<(), SendError> {
             source,
         })
     })?;
-    let internal: InternalEvent =
-        serde_json::from_str(frame.trim()).map_err(SendError::NotEvent)?;
+    let internal =
+        serde_json::from_str::<InternalEvent>(frame.trim()).map_err(SendError::NotEvent)?;
     notify(stream, internal)
 }
 

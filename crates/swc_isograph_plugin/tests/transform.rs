@@ -454,6 +454,14 @@ fn a_substitution_is_an_error() {
 }
 
 #[test]
+fn a_spread_template_is_not_a_literal_argument() {
+    assert_eq!(
+        transform_errors("const a = iso(...`entrypoint Query.HomeRoute`);"),
+        ["Only template literals are allowed in iso fragments."]
+    );
+}
+
+#[test]
 fn a_non_template_argument_is_an_error() {
     let errors = transform_errors("const a = iso('entrypoint Query.HomeRoute');");
     assert_eq!(

@@ -427,7 +427,9 @@ impl IsoLiteralCompilerVisitor<'_> {
 fn parse_iso_template_literal(
     expr_or_spread: &ExprOrSpread,
 ) -> Result<IsoLiteral, IsographTransformError> {
-    if let Expr::Tpl(Tpl { quasis, .. }) = (*expr_or_spread.expr).reference() {
+    if expr_or_spread.spread.is_none()
+        && let Expr::Tpl(Tpl { quasis, .. }) = (*expr_or_spread.expr).reference()
+    {
         let first = if let Some((first, [])) = quasis.split_first() {
             first
         } else {

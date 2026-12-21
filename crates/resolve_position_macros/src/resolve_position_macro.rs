@@ -156,7 +156,7 @@ fn emit_one_impl(
 
     let has_transparent = field_infos
         .iter()
-        .any(|info| matches!(info.field_type, ResolveFieldInfoTypeWrapper::Transparent(_)));
+        .any(|info| matches!(info.field_type, ResolveFieldInfoTypeWrapper::Transparent));
 
     let mut parent_predicates = quote!(Self: 'a).wrap_vec();
     if let Some(bound) = qself_trait_bound(parent_type) {
@@ -277,7 +277,7 @@ fn resolve_field_inner_type(wrapper: &ResolveFieldInfoTypeWrapper) -> Option<&sy
             | ResolveFieldInfoType::GraphQLTypeAnnotation(inner_type) => inner_type.wrap_some(),
         },
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => resolve_field_inner_type(inner),
-        ResolveFieldInfoTypeWrapper::Transparent(_) => None,
+        ResolveFieldInfoTypeWrapper::Transparent => None,
     }
 }
 
@@ -624,8 +624,7 @@ enum ResolveFieldInfoType {
 enum ResolveFieldInfoTypeWrapper {
     None(Box<ResolveFieldInfoType>),
     IteratorWrapper(Box<ResolveFieldInfoTypeWrapper>),
-    #[expect(dead_code)]
-    Transparent(Box<syn::Type>),
+    Transparent,
 }
 
 /// How an emission builds the value it passes as the child's parent.
@@ -936,7 +935,7 @@ fn get_resolve_field_info(
         }
         return ResolveFieldInfo {
             field_accessor,
-            field_type: ResolveFieldInfoTypeWrapper::Transparent(field.ty.clone().boxed()),
+            field_type: ResolveFieldInfoTypeWrapper::Transparent,
             parent_construction,
         }
         .wrap_some()
@@ -1061,7 +1060,7 @@ fn generate_resolve_code_recursive(
             }
         }
 
-        ResolveFieldInfoTypeWrapper::Transparent(_) => {
+        ResolveFieldInfoTypeWrapper::Transparent => {
             quote! {
                 return #field_expr.resolve(parent, position);
             }

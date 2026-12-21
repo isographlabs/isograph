@@ -41,8 +41,8 @@ use span::{Span, WithGenericLocation};
 /// (Aliases are different types!) So, the parent is the
 /// ClientScalarSelectionPath directly.
 ///
-/// A ClientScalarSelection can have multiple parents, though — for example, it
-/// can appear in the selection set of a linked field or at the top level of
+/// A ClientScalarSelection can have multiple parents, though — for example,
+/// it can appear in the selection set of a linked field or at the top level of
 /// a client field, as is the case with this `id` field. Hence, the parent field
 /// is an enum, `ClientScalarSelectionParent`. In our case, the parent is a
 /// `ClientFieldDefinitionPath`, which has no parent, so its parent field is

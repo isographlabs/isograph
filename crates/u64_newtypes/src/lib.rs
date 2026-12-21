@@ -33,12 +33,6 @@ macro_rules! u64_newtype {
             }
         }
 
-        impl $named {
-            pub fn as_usize(&self) -> usize {
-                self.0 as usize
-            }
-        }
-
         impl serde::Serialize for $named {
             fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
             where
@@ -54,7 +48,7 @@ macro_rules! u64_newtype {
                 D: serde::Deserializer<'de>,
             {
                 use $crate::__Postfix;
-                let v: u64 = serde::Deserialize::deserialize(deserializer)?;
+                let v = <u64 as serde::Deserialize>::deserialize(deserializer)?;
                 $named::from(v).wrap_ok()
             }
         }

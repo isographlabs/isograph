@@ -53,7 +53,10 @@ const opaque =
 /** A record whose name the log can show. */
 type Named = { readonly name: string };
 
-/** A field declared without `to`. Its line in the log names the record that it is constructed on. */
+/**
+ * A field declared without `to`. Its line in the log names the record that it
+ * is constructed on.
+ */
 const opaqueOn =
   (name: string, value: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name} on ${(input.self as Named).name}`);
@@ -68,7 +71,10 @@ const disposableOpaque =
     return [value(input), () => log.push(`dispose ${name}`)];
   };
 
-/** A field declared with `to` that points to `record(input)`. A reader without a selection set gets `record(input)`. */
+/**
+ * A field declared with `to` that points to `record(input)`. A reader without
+ * a selection set gets `record(input)`.
+ */
 const direct =
   (name: string, record: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
@@ -76,8 +82,9 @@ const direct =
   };
 
 /**
- * A field declared with `to` that points to `record(input)`, or to no record when `record(input)` is null. A reader
- * without a selection set gets whether the field points to a record.
+ * A field declared with `to` that points to `record(input)`, or to no record
+ * when `record(input)` is null. A reader without a selection set gets whether
+ * the field points to a record.
  */
 const directOrNull =
   <R>(name: string, record: (input: Input) => R | null) =>
@@ -97,8 +104,10 @@ const directOrNull =
     };
   };
 
-/** A field declared with `to` that points to a record that arrives later. A reader without a selection set gets
- * `'bare'`. */
+/**
+ * A field declared with `to` that points to a record that arrives later. A
+ * reader without a selection set gets `'bare'`.
+ */
 const promised =
   <R>(name: string, record: Promise<R>) =>
   () => {
@@ -117,8 +126,9 @@ const promised =
   };
 
 /**
- * A field declared with `to` that points to a record that arrives later, or to no record when the promise resolves to
- * null. A reader without a selection set gets `'bare'`.
+ * A field declared with `to` that points to a record that arrives later, or to
+ * no record when the promise resolves to null. A reader without a selection set
+ * gets `'bare'`.
  */
 const nullable =
   <R>(name: string, record: Promise<R | null>) =>
@@ -149,8 +159,10 @@ const nullable =
     };
   };
 
-/** A field declared with `to` that points to a list of records. A reader without a selection set gets the list's
- * length. */
+/**
+ * A field declared with `to` that points to a list of records. A reader
+ * without a selection set gets the list's length.
+ */
 const list =
   <R>(name: string, records: ReadonlyArray<R>) =>
   () => {
@@ -194,7 +206,10 @@ const listOfPromised =
     };
   };
 
-/** `field` with `@disposable`: the pair of what `field` returns and a cleanup that writes to the log. */
+/**
+ * `field` with `@disposable`: the pair of what `field` returns and a cleanup
+ * that writes to the log.
+ */
 const disposable =
   <TInput, TField>(name: string, field: (input: TInput) => TField) =>
   (input: TInput): ItemCleanupPair<TField> => [
@@ -1123,8 +1138,10 @@ describe('executeEntrypoint', () => {
     const alice: Person = { name: 'Alice', friend: bob };
 
     /**
-     * The plan of `Page { me { Card } }` with `Card { name friend { Card } }`. The braces under `me` and the braces
-     * under `friend` are one record plan, so the step of `friend` holds the record plan that it is in.
+     * The plan of `Page { me { Card } }` with
+     * `Card { name friend { Card } }`. The braces under `me` and the braces
+     * under `friend` are one record plan, so the step of `friend` holds the
+     * record plan that it is in.
      * `friend(record)` is the record that `friend` points to from `record`.
      */
     const cardPlan = <R extends Named>(
@@ -1380,7 +1397,8 @@ describe('executeEntrypoint', () => {
     });
 
     test('two record plans that refer to each other alternate along a chain', () => {
-      // `Page { me { A } }` with `A { name friend { B } }` and `B { name friend { A } }`
+      // `Page { me { A } }` with `A { name friend { B } }` and
+      // `B { name friend { A } }`
       const recordWithA = (): NestedPlan => ({
         steps: [
           {
@@ -1475,14 +1493,18 @@ describe('executeEntrypoint', () => {
     });
 
     test('the cleanup disposes what was constructed on every record of a chain, in reverse order', () => {
-      /** `field` with `@disposable`. The line that its cleanup writes to the log names the record. */
+      /**
+       * `field` with `@disposable`. The line that its cleanup writes to the
+       * log names the record.
+       */
       const disposableOn =
         <TField>(name: string, field: (input: Input) => TField) =>
         (input: Input): ItemCleanupPair<TField> => [
           field(input),
           () => log.push(`dispose ${name} on ${(input.self as Named).name}`),
         ];
-      // `Page { me { Card } }` with `Card { friend { Card } }`, where `friend` and `Card` are declared `@disposable`
+      // `Page { me { Card } }` with `Card { friend { Card } }`, where
+      // `friend` and `Card` are declared `@disposable`
       const recordWithCard = (): NestedPlan => ({
         steps: [
           {
@@ -1536,7 +1558,10 @@ describe('executeEntrypoint', () => {
     });
 
     test('for data with a cycle, a field that passes no record that it has passed before ends the recursion, and each record is constructed once', () => {
-      /** A user, and the names of the users on the path from the first user to this one. */
+      /**
+       * A user, and the names of the users on the path from the first user to
+       * this one.
+       */
       type Visit = {
         readonly name: string;
         readonly passed: ReadonlySet<string>;
