@@ -28,9 +28,7 @@ fn isograph_bin() -> PathBuf {
     }
 }
 
-struct Daemon {
-    dir: tempfile::TempDir,
-}
+struct Daemon(tempfile::TempDir);
 
 impl Daemon {
     fn start() -> Self {
@@ -38,7 +36,7 @@ impl Daemon {
         let config = dir.path().join("isograph.config.json");
         std::fs::write(config.reference(), "{\"source_files\":[]}\n")
             .expect("a test can write a config file");
-        let daemon = Self { dir };
+        let daemon = Self(dir);
         let output = daemon.isograph(["start", "--filesystem", "injected"].reference());
         assert!(
             output.status.success(),
@@ -56,7 +54,7 @@ impl Daemon {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let config = dir.path().join("isograph.config.json");
         std::fs::write(config.reference(), source_files).expect("a test can write a config file");
-        let daemon = Self { dir };
+        let daemon = Self(dir);
         let output = daemon.isograph(["start"].reference());
         assert!(
             output.status.success(),
@@ -67,11 +65,11 @@ impl Daemon {
     }
 
     fn isograph(&self, args: &[&str]) -> Output {
-        let home = self.dir.path().join("home");
+        let home = self.0.path().join("home");
         std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
         Command::new(isograph_bin())
             .args(args)
-            .current_dir(self.dir.path())
+            .current_dir(self.0.path())
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
             .env("LOCALAPPDATA", home.join("appdata"))
@@ -80,11 +78,11 @@ impl Daemon {
     }
 
     fn spawn(&self, args: &[&str]) -> std::process::Child {
-        let home = self.dir.path().join("home");
+        let home = self.0.path().join("home");
         std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
         Command::new(isograph_bin())
             .args(args)
-            .current_dir(self.dir.path())
+            .current_dir(self.0.path())
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
             .env("LOCALAPPDATA", home.join("appdata"))
@@ -96,7 +94,7 @@ impl Daemon {
     }
 
     fn log_text(&self) -> String {
-        let home = self.dir.path().join("home");
+        let home = self.0.path().join("home");
         let mut out = String::new();
         let mut stack = home.wrap_vec();
         while let Some(dir) = stack.pop() {
@@ -155,7 +153,7 @@ fn write_frame(dir: &std::path::Path, contents: &str) -> std::path::PathBuf {
 }
 
 fn port_file_path(daemon: &Daemon) -> PathBuf {
-    let home = daemon.dir.path().join("home");
+    let home = daemon.0.path().join("home");
     let mut stack = home.wrap_vec();
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(dir.reference()) else {
@@ -219,7 +217,7 @@ fn start_then_status_reports_running() {
     assert!(status.status.success());
     let text = stdout(status.reference());
     let path = daemon
-        .dir
+        .0
         .path()
         .join("isograph.config.json")
         .canonicalize()
@@ -231,7 +229,7 @@ fn start_then_status_reports_running() {
 #[test]
 fn send_after_start_needs_no_extra_wait() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -251,7 +249,7 @@ fn send_after_restart_needs_no_extra_wait() {
         stdout(restarted.reference()),
         stderr(restarted.reference())
     );
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -264,7 +262,7 @@ fn send_after_restart_needs_no_extra_wait() {
 #[test]
 fn start_does_not_open_an_lsp_session() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(sent.status.success(), "{}", stderr(sent.reference()));
     let log = poll(|| {
@@ -288,7 +286,7 @@ fn start_with_a_garbage_leftover_port_file_then_send() {
         stdout(started.reference()),
         stderr(started.reference())
     );
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -322,7 +320,7 @@ fn start_with_a_closed_leftover_port_then_send() {
         stdout(started.reference()),
         stderr(started.reference())
     );
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -356,7 +354,7 @@ fn start_with_missing_source_files_exits_1() {
 fn the_log_contains_the_config_path() {
     let daemon = Daemon::start();
     let path = daemon
-        .dir
+        .0
         .path()
         .join("isograph.config.json")
         .canonicalize()
@@ -371,7 +369,7 @@ fn the_log_contains_the_config_path() {
             && log.contains("\"port\":"))
         .to_option()
     });
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -438,7 +436,7 @@ fn send_with_the_daemon_stopped_fails() {
 fn send_of_not_json_fails() {
     let daemon = Daemon::start();
     poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.dir.path(), "not json\n");
+    let frame = write_frame(daemon.0.path(), "not json\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(!sent.status.success());
     let err = stderr(sent.reference());
@@ -450,7 +448,7 @@ fn send_of_not_json_fails() {
 fn send_of_unknown_kind_fails() {
     let daemon = Daemon::start();
     poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"Nope\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"Nope\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(!sent.status.success());
     let err = stderr(sent.reference());
@@ -475,7 +473,7 @@ fn daemon_with_empty_source_files() -> Daemon {
     let config = dir.path().join("isograph.config.json");
     std::fs::write(config.reference(), "{\"source_files\":[]}\n")
         .expect("a test can write a config file");
-    Daemon { dir }
+    Daemon(dir)
 }
 
 fn initialize_then_eof(child: &mut std::process::Child) {
@@ -663,7 +661,7 @@ fn lsp_stdio_flag_is_ignored() {
 fn stop_after_send_exits_without_force() {
     let daemon = Daemon::start();
     poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -692,7 +690,7 @@ fn two_sends_then_stop_exits_without_force() {
     let daemon = Daemon::start();
     poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     for _ in 0..2 {
-        let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+        let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
         let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
         assert!(
             sent.status.success(),
@@ -731,7 +729,7 @@ fn truncated_body_does_not_kill_the_daemon() {
             .write_all(b"Content-Length: 100\r\n\r\n{")
             .expect("writing a truncated body");
     }
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -764,7 +762,7 @@ fn stop_then_status_reports_not_running() {
 #[test]
 fn send_of_quit_then_status_reports_not_running() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"Quit\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"Quit\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -857,7 +855,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
             "export const Home = iso(`entrypoint Query.HomeRoute`)\n",
         )
         .expect("a test can write Home.ts");
-        let daemon = Daemon { dir };
+        let daemon = Daemon(dir);
         let output = daemon.isograph(["start"].reference());
         assert!(
             output.status.success(),
@@ -870,7 +868,7 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         let log = daemon.log_text();
         (log.contains("disk present") && log.contains("Home.ts")).to_option()
     });
-    let src = daemon.dir.path().join("src");
+    let src = daemon.0.path().join("src");
     std::fs::write(
         src.join("Other.ts"),
         "export const Other = iso(`entrypoint Query.Other`)\n",
@@ -912,7 +910,7 @@ fn a_second_start_adopts_the_running_daemon() {
         stdout(again.reference())
     );
     assert!(daemon.isograph(["status"].reference()).status.success());
-    let frame = write_frame(daemon.dir.path(), "{\"kind\":\"HelloWorld\"}\n");
+    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -1070,7 +1068,7 @@ fn tokens_from_response(response: lsp_server::Response) -> Option<Vec<lsp_types:
 
 fn source_path(daemon: &Daemon, relative: &str) -> std::path::PathBuf {
     daemon
-        .dir
+        .0
         .path()
         .canonicalize()
         .expect("the fixture exists")
@@ -1084,7 +1082,7 @@ fn file_uri(path: &std::path::Path) -> String {
 }
 
 fn send_json(daemon: &Daemon, value: serde_json::Value) {
-    let frame = write_frame(daemon.dir.path(), value.to_string().as_str());
+    let frame = write_frame(daemon.0.path(), value.to_string().as_str());
     let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
     assert!(
         sent.status.success(),
@@ -1220,7 +1218,7 @@ fn semantic_tokens_right_after_a_watch_start_see_the_boot_scan() {
         "{\"source_files\":[\"src/**\"]}",
     )
     .expect("a test can write a config file");
-    let daemon = Daemon { dir };
+    let daemon = Daemon(dir);
     let output = daemon.isograph(["start"].reference());
     assert!(
         output.status.success(),

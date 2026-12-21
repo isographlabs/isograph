@@ -17,7 +17,7 @@ impl<T> Stack<T> {
 
     pub fn pushed(&mut self, item: T) -> Pushed<'_, T> {
         self.0.push(item);
-        Pushed { stack: self }
+        Pushed(self)
     }
 
     pub fn with_pushed<R>(&mut self, item: T, do_stuff: impl FnOnce(&mut Stack<T>) -> R) -> R {
@@ -33,23 +33,21 @@ impl<T> Default for Stack<T> {
 }
 
 #[derive(Debug)]
-pub struct Pushed<'a, T> {
-    stack: &'a mut Stack<T>,
-}
+pub struct Pushed<'a, T>(&'a mut Stack<T>);
 
 impl<T> Pushed<'_, T> {
     pub fn all(&self) -> &[T] {
-        self.stack.all()
+        self.0.all()
     }
 
     pub fn stack(&mut self) -> &mut Stack<T> {
-        self.stack
+        self.0
     }
 }
 
 impl<T> Drop for Pushed<'_, T> {
     fn drop(&mut self) {
-        self.stack.0.pop();
+        self.0.0.pop();
     }
 }
 
