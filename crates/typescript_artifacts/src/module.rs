@@ -43,7 +43,6 @@ pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
     RenamedTypeAlias(RenamedTypeAlias),
-    #[expect(dead_code)]
     DeclaredConst(TypedName),
     ExportedDeclaredFunction(FunctionSignature),
     /// `export function <name><type_params>(<params>): <type>;`

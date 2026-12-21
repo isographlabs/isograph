@@ -10,8 +10,8 @@ use prelude::{ErrClone, Postfix};
 use crate::identifier::{IdentifierError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
-    FunctionSignature, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType, TypedName,
+    FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
@@ -39,16 +39,36 @@ where
     let kind = selectable_kind(db, client, field).clone_err()?;
     let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
-    let returned = resolver_return_type(field, directives.dereference(), &mut imports)?;
-    let items = match kind {
+    let exports = match kind {
+        SelectableKind::Opaque => &[LocalName::OutputType(field)][..],
+        SelectableKind::To(_) => &[
+            LocalName::ConstructedField(field),
+            LocalName::NoSelectionSet(field),
+            LocalName::Read(field),
+        ][..],
+    };
+    exports
+        .iter()
+        .try_for_each(|name| imports.identifier(name.dereference()).map(drop))?;
+    let type_params = imports.field_parameters(db, client, field)?;
+    let (declaration, returned) = resolver_return_type(
+        field,
+        type_params.as_slice(),
+        directives.dereference(),
+        &mut imports,
+    )?;
+    let mut items = match kind {
         SelectableKind::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
-            type_params: Vec::new(),
+            type_params,
             name: imports.identifier(LocalName::OutputType(field))?,
             aliased: returned,
         })
         .wrap_vec(),
-        SelectableKind::To(_) => constructed_functions(field, returned, &mut imports)?,
+        SelectableKind::To(_) => constructed_functions(field, type_params, returned, &mut imports)?,
     };
+    if let Some(declaration) = declaration {
+        items.insert(0, TypeScriptItem::DeclaredConst(declaration));
+    }
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::OutputType))?;
     TypeScriptModule {
         imports: imports.statements(db, client, path.reference())?,
@@ -60,6 +80,7 @@ where
 
 fn constructed_functions(
     field: SelectableKey,
+    type_params: Vec<TypeParam>,
     returned: TypeScriptType,
     imports: &mut ModuleImports,
 ) -> Result<Vec<TypeScriptItem>, IdentifierError> {
@@ -85,18 +106,19 @@ fn constructed_functions(
         imports,
     )?;
     let plain = crate::param_type::return_type(method("noSelectionSet", Vec::new())?, imports)?;
+    let mut reader_params = type_params.clone();
+    reader_params.push(TypeParam {
+        name: read,
+        constraint: TypeScriptType::Keyword(TypeScriptKeyword::Object).wrap_some(),
+    });
     [
-        (LocalName::ConstructedField(field), Vec::new(), checked),
-        (LocalName::NoSelectionSet(field), Vec::new(), plain),
         (
-            LocalName::Read(field),
-            TypeParam {
-                name: read,
-                constraint: TypeScriptType::Keyword(TypeScriptKeyword::Object).wrap_some(),
-            }
-            .wrap_vec(),
-            nested,
+            LocalName::ConstructedField(field),
+            type_params.clone(),
+            checked,
         ),
+        (LocalName::NoSelectionSet(field), type_params, plain),
+        (LocalName::Read(field), reader_params, nested),
     ]
     .into_iter()
     .map(|(name, type_params, return_type)| {
@@ -111,18 +133,37 @@ fn constructed_functions(
     .collect()
 }
 
-/// The type is `ReturnType<typeof resolver>`, or
-/// `ReturnType<typeof resolver>[0]` for a field declared `@disposable`.
 fn resolver_return_type(
     field: SelectableKey,
+    type_params: &[TypeParam],
     directive_set: SelectableDeclarationDirectiveSet,
     imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    let returned = TypeScriptType::generic(
-        imports.identifier(LocalName::Generated("ReturnType"))?,
-        imports.resolver_type(field)?.wrap_vec(),
-    );
-    match directive_set {
+) -> Result<(Option<TypedName>, TypeScriptType), IdentifierError> {
+    let resolver = imports.resolver_type(field)?;
+    let (declaration, result) = if type_params.is_empty() {
+        (None, resolver)
+    } else {
+        // An arrow that ignores its input can retain a non-generic signature.
+        // ReturnType uses the last signature that accepts the type arguments.
+        let fallback = TypeScriptType::Function(
+            FunctionType {
+                type_params: type_params.to_vec(),
+                params: Vec::new(),
+                return_type: crate::param_type::return_type(resolver.clone(), imports)?,
+            }
+            .boxed(),
+        );
+        let name = imports.identifier(LocalName::Generated("typed"))?;
+        let declaration = TypedName {
+            name,
+            type_: TypeScriptType::Intersection(vec![fallback, resolver]),
+        };
+        let applied =
+            TypeScriptType::typeof_query(name, Vec::new(), TypeParam::arguments(type_params));
+        (declaration.wrap_some(), applied)
+    };
+    let returned = crate::param_type::return_type(result, imports)?;
+    let value = match directive_set {
         SelectableDeclarationDirectiveSet::None(_) => returned,
         SelectableDeclarationDirectiveSet::Disposable(_) => TypeScriptType::IndexedAccess(
             IndexedAccess {
@@ -131,8 +172,8 @@ fn resolver_return_type(
             }
             .boxed(),
         ),
-    }
-    .wrap_ok()
+    };
+    (declaration, value).wrap_ok()
 }
 
 /// `CheckedConstructedField<typeof constructedField, typeof
