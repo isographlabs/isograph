@@ -1,25 +1,49 @@
-use common_lang_types::VariantName;
+use common_lang_types::{TypeParameterName, VariantName};
+use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, ChunkedLevel, DeclarationOrReference, EntityDeclarationPath,
-    EntityNameWrapper, Expectation, IsographResolutionNode, IsographSemanticToken, Slot,
-    UnparsedChunkItems, ValueKeyNameWrapper, parse_entity_name, parse_name_colon,
-    require_interned_identifier,
+    AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
+    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
+    IsographSemanticToken, Slot, UnparsedChunkItems, ValueKeyNameWrapper, parse_entity_name,
+    parse_name_colon, require_interned_identifier,
 };
 
-/// `Cursor`: the name of a type.
+/// `Page<Number>`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = TypeAnnotationParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeAnnotation {
     #[resolve_field]
     #[parent_variant(TypeAnnotation)]
     pub name: WithSpan<EntityNameWrapper>,
+    #[resolve_field(ok)]
+    #[parent_from]
+    pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = Box<TypeAnnotationPath<'a>>, resolved_node = IsographResolutionNode<'a>)]
+pub struct TypeArgumentList(
+    #[resolve_field]
+    pub  NonEmpty<WithSpan<Result<Slot<TypeAnnotation, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct TypeParameterList(
+    #[resolve_field]
+    pub  NonEmpty<
+        WithSpan<Result<Slot<TypeParameterNameWrapper, UnparsedChunkItems>, UnparsedChunkItems>>,
+    >,
+);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = TypeParameterSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct TypeParameterNameWrapper(pub TypeParameterName);
 
 /// `(String)`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -84,8 +108,10 @@ pub struct VariantDeclaration {
 #[resolve_position(parent_type = VariantNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariantNameWrapper(pub VariantName);
 
-#[derive(Debug)]
+#[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
+    #[from]
+    TypeArgumentSlot(TypeArgumentSlotPath<'a>),
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
     WrappedTypeItem(WrappedTypeItemPath<'a>),
 }
@@ -101,6 +127,18 @@ pub enum VariantNameWrapperParent<'a> {
     Declaration(VariantDeclarationPath<'a>),
 }
 
+pub type TypeArgumentListPath<'a> =
+    PositionResolutionPath<&'a TypeArgumentList, Box<TypeAnnotationPath<'a>>>;
+pub type TypeArgumentSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>>;
+pub type TypeParameterListPath<'a> =
+    PositionResolutionPath<&'a TypeParameterList, EntityDeclarationPath<'a>>;
+pub type TypeParameterSlotPath<'a> = PositionResolutionPath<
+    &'a Slot<TypeParameterNameWrapper, UnparsedChunkItems>,
+    TypeParameterListPath<'a>,
+>;
+pub type TypeParameterNameWrapperPath<'a> =
+    PositionResolutionPath<&'a TypeParameterNameWrapper, TypeParameterSlotPath<'a>>;
 pub type TypeAnnotationPath<'a> =
     PositionResolutionPath<&'a TypeAnnotation, TypeAnnotationParent<'a>>;
 pub type WrappedTypePath<'a> = PositionResolutionPath<&'a WrappedType, WrappedTypeParent<'a>>;
@@ -132,7 +170,65 @@ fn parse_type_annotation(
 
 fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, WithSpan<AstError>> {
     let name = parse_entity_name(cursor)?;
-    TypeAnnotation { name }.wrap_ok()
+    let arguments = consume_type_list(
+        cursor,
+        Expectation::TypeAnnotation,
+        type_annotation,
+        |slots| TypeArgumentList(slots).boxed(),
+    );
+    TypeAnnotation { name, arguments }.wrap_ok()
+}
+
+pub(crate) fn consume_type_parameter_list(
+    cursor: &mut ItemCursor<'_>,
+) -> Option<Result<WithSpan<TypeParameterList>, ()>> {
+    consume_type_list(
+        cursor,
+        Expectation::TypeParameter,
+        |cursor| {
+            require_interned_identifier(
+                cursor,
+                IsographSemanticToken::TypeParameter,
+                Expectation::TypeParameter,
+            )
+            .map(|name| TypeParameterNameWrapper(name.item))
+        },
+        TypeParameterList,
+    )
+}
+
+fn consume_type_list<T, L>(
+    cursor: &mut ItemCursor<'_>,
+    expected: Expectation,
+    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, WithSpan<AstError>>,
+    list: impl FnOnce(NonEmpty<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
+) -> Option<Result<WithSpan<L>, ()>> {
+    if let Some(peek) = cursor.peek()
+        && matches!(peek.view().item, ChunkContentItem::UnclosedAngle(_))
+    {
+        peek.commit(IsographSemanticToken::AngleBracket);
+        return ().wrap_err().wrap_some();
+    }
+    let group = cursor.consume_group_if(
+        BracketKind::Angle,
+        IsographSemanticToken::AngleBracket,
+        |cursor, children| {
+            let slots = children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Angle),
+                parse,
+            );
+            NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
+                cursor.report_error(
+                    AstError::expected(expected, Found::EndOfChunk).with_span(children.location),
+                )
+            })
+        },
+    )?;
+    group
+        .item
+        .map(|list| list.with_span(group.location))
+        .wrap_some()
 }
 
 pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {

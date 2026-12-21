@@ -19,6 +19,7 @@ pub struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 pub enum BracketItem {
     Raw(NonBracketToken),
     Bracketed(Bracketed),
+    UnclosedAngle,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -130,6 +131,10 @@ fn parse_bracket_items(
                         }
                     }
                     ParsedGroup::Unclosed => {
+                        // A cut here would lose the incomplete type arguments.
+                        if matches!(emission, Emission::Emitting) && kind == BracketKind::Angle {
+                            items.push(BracketItem::UnclosedAngle.with_span(opening.location));
+                        }
                         emission = Emission::Cut;
                     }
                 }

@@ -8,11 +8,12 @@ use crate::{
     ObjectEntrySlotPath, ObjectLiteralPath, OpenBracketPath, RecordDeclarationPath,
     RecordKeyDeclarationPath, RecordKeyDeclarationSlotPath, SelectableDeclarationPath,
     SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
-    SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, UnparsedChunkItemsPath,
-    ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath, VariableNameWrapperPath, VariantDeclarationPath,
-    VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath, WrappedTypeItemPath,
-    WrappedTypeItemSlotPath, WrappedTypePath,
+    SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, TypeArgumentListPath,
+    TypeArgumentSlotPath, TypeParameterListPath, TypeParameterNameWrapperPath,
+    TypeParameterSlotPath, UnclosedAnglePath, UnparsedChunkItemsPath, ValueKeyNameWrapperPath,
+    VariableDeclarationListPath, VariableDeclarationPath, VariableDeclarationSlotPath,
+    VariableNameWrapperPath, VariantDeclarationPath, VariantDeclarationSlotPath, VariantListPath,
+    VariantNameWrapperPath, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath,
 };
 
 /// The node that a position resolves to. A position inside an unparsed region
@@ -69,6 +70,14 @@ pub enum IsographResolutionNode<'a> {
     ListLiteralValue(ListLiteralValuePath<'a>),
     #[from]
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    UnclosedAngle(UnclosedAnglePath<'a>),
+    TypeParameterList(TypeParameterListPath<'a>),
+    #[from]
+    TypeParameterSlot(TypeParameterSlotPath<'a>),
+    TypeParameterNameWrapper(TypeParameterNameWrapperPath<'a>),
+    TypeArgumentList(TypeArgumentListPath<'a>),
+    #[from]
+    TypeArgumentSlot(TypeArgumentSlotPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
     WrappedType(WrappedTypePath<'a>),
     #[from]

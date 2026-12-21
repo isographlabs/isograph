@@ -307,7 +307,7 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
     pub(crate) fn commit(self, token: IsographSemanticToken) -> &'a WithSpan<ChunkContentItem> {
         let (tokens, item) = self.take_item();
         let span = match item.item.reference() {
-            ChunkContentItem::NonBracket(_) => item.location,
+            ChunkContentItem::NonBracket(_) | ChunkContentItem::UnclosedAngle(_) => item.location,
             ChunkContentItem::Group(group) => group.opening.location,
         };
         tokens.push(WithGenericLocation::new(token, span.wrap_some()));

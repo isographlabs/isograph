@@ -13,9 +13,11 @@ use crate::{
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
     ObjectLiteralPath, OpenBracket, RecordDeclarationPath, RecordKeyDeclaration,
     RecordKeyDeclarationSlotPath, Selection, SelectionSetPath, SelectionSlotPath, SplitToken,
-    VariableDeclaration, VariableDeclarationListPath, VariableDeclarationSlotPath,
-    VariantDeclaration, VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem,
-    WrappedTypeItemSlotPath, WrappedTypePath,
+    TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath,
+    TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
+    VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
+    VariantDeclarationSlotPath, VariantListPath, WrappedTypeItem, WrappedTypeItemSlotPath,
+    WrappedTypePath,
     chunk_stream::{ChunkStream, ItemCursor},
     leftover_token,
 };
@@ -58,7 +60,14 @@ pub struct Chunk {
 pub enum ChunkContentItem {
     NonBracket(NonBracketToken),
     Group(ChunkedGroup),
+    UnclosedAngle(UnclosedAngle),
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = ChunkContentItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct UnclosedAngle;
+pub type UnclosedAnglePath<'a> =
+    PositionResolutionPath<&'a UnclosedAngle, ChunkContentItemParent<'a>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkContentItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -179,6 +188,10 @@ pub enum UnparsedChunkItemsParent<'a> {
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
     ListLiteral(ListLiteralPath<'a>),
     ListLiteralValueSlot(ListLiteralValueSlotPath<'a>),
+    TypeArgumentList(TypeArgumentListPath<'a>),
+    TypeArgumentSlot(TypeArgumentSlotPath<'a>),
+    TypeParameterList(TypeParameterListPath<'a>),
+    TypeParameterSlot(TypeParameterSlotPath<'a>),
     WrappedType(WrappedTypePath<'a>),
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),
     RecordDeclaration(RecordDeclarationPath<'a>),
@@ -202,6 +215,8 @@ pub type UnparsedChunkItemsPath<'a> =
         (<Selection, UnparsedChunkItems>, SelectionSetPath<'a>),
         (<VariableDeclaration, UnparsedChunkItems>, VariableDeclarationListPath<'a>),
         (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),
+        (<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>),
+        (<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>),
         (<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>),
         (<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>),
         (<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>),
@@ -248,6 +263,11 @@ fn record_leftover_item(
                 item.location,
             );
         }
+        ChunkContentItem::UnclosedAngle(_) => record_leftover_span(
+            tokens,
+            IsographSemanticToken::AngleBracket.wrap_some(),
+            item.location,
+        ),
         ChunkContentItem::Group(group) => {
             record_leftover_span(
                 tokens,
@@ -470,6 +490,7 @@ fn to_content(
 ) -> ChunkContentItem {
     match item.item.reference() {
         BracketItem::Raw(token) => ChunkContentItem::NonBracket(*token),
+        BracketItem::UnclosedAngle => ChunkContentItem::UnclosedAngle(UnclosedAngle),
         BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group, errors)),
     }
 }

@@ -287,6 +287,7 @@ pub(crate) enum LspTokenType {
     Operator,
     Comment,
     EnumMember,
+    TypeParameter,
 }
 
 impl LspTokenType {
@@ -302,6 +303,7 @@ impl LspTokenType {
             LspTokenType::String => SemanticTokenType::STRING,
             LspTokenType::Operator => SemanticTokenType::OPERATOR,
             LspTokenType::Comment => SemanticTokenType::COMMENT,
+            LspTokenType::TypeParameter => SemanticTokenType::TYPE_PARAMETER,
             LspTokenType::EnumMember => SemanticTokenType::ENUM_MEMBER,
         }
     }
@@ -345,6 +347,10 @@ pub fn semantic_token_legend() -> SemanticTokensLegend {
 fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenModifier]) {
     match token {
         IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),
+        IsographSemanticToken::TypeParameter => (
+            LspTokenType::TypeParameter,
+            &[LspTokenModifier::Declaration],
+        ),
         IsographSemanticToken::Type(role) => (LspTokenType::Type, declaration_modifiers(role)),
         IsographSemanticToken::EnumMember(role) => {
             (LspTokenType::EnumMember, declaration_modifiers(role))
@@ -379,6 +385,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
+        | IsographSemanticToken::AngleBracket
         | IsographSemanticToken::Bracket
         | IsographSemanticToken::Comma => (LspTokenType::Operator, &[]),
         IsographSemanticToken::Error => (LspTokenType::Comment, &[]),

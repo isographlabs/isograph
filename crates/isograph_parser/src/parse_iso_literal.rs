@@ -10,11 +10,12 @@ use crate::{
     AstError, BracketError, BracketKind, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    SelectionSet, Slot, TypeAnnotationPath, UnparsedChunkItems, UnparsedChunkItemsParent,
-    VariableDeclarationList, VariableDeclarationPath, VariantList, WrappedType, chunk,
-    consume_directives, consume_selection_set, consume_variable_declaration_list,
-    consume_wrapped_type, intern_block_string_value, match_brackets, parse_entity_name,
-    parse_record_declaration, parse_stream, parse_variant_list, tokenize,
+    SelectionSet, Slot, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath, VariantList,
+    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
+    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
+    match_brackets, parse_entity_name, parse_record_declaration, parse_stream, parse_variant_list,
+    tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -35,6 +36,8 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub name: WithSpan<EntityNameWrapper>,
+    #[resolve_field(ok)]
+    pub type_parameters: Option<Result<WithSpan<TypeParameterList>, ()>>,
     /// `None` for `entity`, which has no payload.
     #[resolve_field(ok)]
     pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
@@ -310,6 +313,7 @@ fn parse_entity(
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
+    let type_parameters = consume_type_parameter_list(cursor);
     let body = match parse_body(cursor) {
         Ok(body) => body.map(Postfix::wrap_ok),
         Err((missing, error)) => {
@@ -330,6 +334,7 @@ fn parse_entity(
     cursor.consume_line_breaks();
     EntityDeclaration {
         name: name.interned().map(EntityNameWrapper),
+        type_parameters,
         body,
         directive_set,
     }
@@ -3623,7 +3628,7 @@ mod tests {
                     span_of(text, "!")
                 ),
                 (
-                    "Expected a type, like 'String', found a group opened by '['.".to_owned(),
+                    "Expected a type, like 'Number' or 'Option<Cursor>', found a group opened by '['.".to_owned(),
                     span_of(text, "[Int]")
                 ),
             ]

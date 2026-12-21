@@ -45,6 +45,7 @@ pub enum Expectation {
     ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
+    TypeParameter,
     StructPayload,
     RecordKeyDeclaration,
     EnumVariants,
@@ -72,7 +73,8 @@ impl fmt::Display for Expectation {
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
-            Expectation::TypeAnnotation => write!(f, "a type, like 'String'"),
+            Expectation::TypeAnnotation => write!(f, "a type, like 'Number' or 'Option<Cursor>'"),
+            Expectation::TypeParameter => write!(f, "a type parameter, like 'T'"),
             Expectation::StructPayload => {
                 write!(f, "a payload, like '(String)' or '{{ name: String }}'")
             }
@@ -134,6 +136,7 @@ impl From<&ChunkContentItem> for Found {
     fn from(item: &ChunkContentItem) -> Self {
         match item {
             ChunkContentItem::NonBracket(token) => Found::Token(token.0),
+            ChunkContentItem::UnclosedAngle(_) => Found::Group(OpenBracket(BracketKind::Angle)),
             ChunkContentItem::Group(group) => Found::Group(group.opening.item),
         }
     }
@@ -201,7 +204,7 @@ mod tests {
         );
         assert_eq!(
             Expectation::TypeAnnotation.to_string(),
-            "a type, like 'String'",
+            "a type, like 'Number' or 'Option<Cursor>'",
         );
         assert_eq!(
             Expectation::StructPayload.to_string(),

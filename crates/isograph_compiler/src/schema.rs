@@ -4,6 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName,
 };
+use indexmap::IndexSet;
 use iso_types::{EntityHead, Shape, built_in};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, SelectableDeclaration,
@@ -16,7 +17,7 @@ use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, parsed_iso_literals_in_file, source_file_paths,
+    LiteralSpan, NameProblem, parsed_iso_literals_in_file, source_file_paths,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,12 +302,33 @@ pub fn named_type_head<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<EntityHead> {
+) -> Result<EntityHead, NameProblem> {
+    let literal = entity_literal(db, client, name)?;
+    let mut parameters = IndexSet::new();
     EntityHead::resolve(name, || {
-        source_entity_definitions(db, client, name)
-            .next()
-            .map(|_| indexmap::set::Slice::new())
+        let literal = literal?;
+        if let Some(list) = literal.item.type_parameters.as_ref() {
+            let list = list.as_ref().ok()?;
+            let range = list.location.start..list.location.end;
+            if literal
+                .errors
+                .iter()
+                .any(|error| range.contains(error.location.start.reference()))
+            {
+                return None;
+            }
+            list.item.0.iter().try_for_each(|slot| {
+                let parameter = slot.item.as_ref().ok()?;
+                let key = parameter.item.item.0;
+                (parameter.extra.is_none()
+                    && parameters.insert(key)
+                    && entity_named(db, client, key.unchecked_conversion()).is_err())
+                .to_option()
+            })?;
+        }
+        parameters.as_slice().wrap_some()
     })
+    .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

@@ -12,9 +12,9 @@ use crate::{
     EntityBody, EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
     IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
     OpenBracket, ParseError, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration,
-    TypeAnnotation, TypeAnnotationParent, ValueKeyNameWrapper, VariantDeclaration, VariantList,
-    VariantNameWrapper, VariantNameWrapperParent, WrappedType, WrappedTypeParent,
-    parse_iso_literal, resolve_offset,
+    TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeParameterNameWrapper,
+    ValueKeyNameWrapper, VariantDeclaration, VariantList, VariantNameWrapper,
+    VariantNameWrapperParent, WrappedType, WrappedTypeParent, parse_iso_literal, resolve_offset,
 };
 
 fn expected(expected: Expectation, found: Found) -> ParseError {
@@ -137,9 +137,51 @@ fn wrapped_types(wrapped: &WrappedType) -> Vec<&WithSpan<TypeAnnotation>> {
         .collect()
 }
 
+fn type_name(literal: &str, name: &str) -> WithSpan<EntityNameWrapper> {
+    EntityNameWrapper(name.intern().to()).with_span(span_of(literal, name))
+}
+
+fn key_type_of(declaration: &EntityDeclaration) -> &WithSpan<TypeAnnotation> {
+    record_keys_of(declaration)[0].type_.reference()
+}
+
+fn type_arguments_of(type_: &TypeAnnotation) -> Vec<&WithSpan<TypeAnnotation>> {
+    type_
+        .arguments
+        .iter()
+        .flatten()
+        .flat_map(|arguments| arguments.item.0.iter())
+        .map(|slot| as_parsed(slot.item.reference()).item.reference())
+        .collect()
+}
+
+fn type_parameters_of(declaration: &EntityDeclaration) -> Vec<WithSpan<TypeParameterNameWrapper>> {
+    declaration
+        .type_parameters
+        .iter()
+        .flatten()
+        .flat_map(|parameters| parameters.item.0.iter())
+        .map(|slot| as_parsed(slot.item.reference()).item.reference())
+        .copied()
+        .collect()
+}
+
+fn type_parameter(literal: &str, name: &str) -> WithSpan<TypeParameterNameWrapper> {
+    TypeParameterNameWrapper(name.intern().to()).with_span(span_of(literal, name))
+}
+
+fn enclosing_type(type_: TypeAnnotationPath<'_>) -> TypeAnnotationPath<'_> {
+    let slot = match type_.parent {
+        TypeAnnotationParent::TypeArgumentSlot(slot) => slot,
+        parent => panic!("expected a type argument parent, got {parent:?}"),
+    };
+    *slot.parent.parent
+}
+
 fn type_named(name: &str, location: Span) -> WithSpan<TypeAnnotation> {
     TypeAnnotation {
         name: EntityNameWrapper(name.intern().to()).with_span(location),
+        arguments: None,
     }
     .with_span(location)
 }
@@ -731,6 +773,338 @@ fn the_tokens_of_an_enum_declaration() {
                 "Range",
             ),
             (IsographSemanticToken::Parenthesis, ")"),
+            (IsographSemanticToken::Brace, "}"),
+        ],
+    );
+}
+
+#[test]
+fn a_name_parses_as_a_type() {
+    let literal = "struct S { x: Number }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        key_type_of(entity_of(parsed.reference())),
+        type_named("Number", span_of(literal, "Number")).reference()
+    );
+}
+
+#[test]
+fn type_arguments_parse_in_order() {
+    let literal = "struct S { x: Result<Number, String> }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let type_ = key_type_of(entity_of(parsed.reference()));
+    assert_eq!(type_.item.name, type_name(literal, "Result"));
+    assert_eq!(
+        type_arguments_of(type_.item.reference()),
+        [
+            type_named("Number", span_of(literal, "Number")).reference(),
+            type_named("String", span_of(literal, "String")).reference(),
+        ]
+    );
+}
+
+#[test]
+fn adjacent_closing_angle_brackets_close_nested_type_arguments() {
+    let literal = "struct S { x: Option<Option<Number>> }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let outer = key_type_of(entity_of(parsed.reference()));
+    let outer_start = span_of(literal, "Option<Option").start;
+    assert_eq!(outer.location, span_of(literal, "Option<Option<Number>>"));
+    assert_eq!(
+        outer.item.name.location,
+        Span::new(outer_start, outer_start + "Option".len() as u32)
+    );
+    let inner = type_arguments_of(outer.item.reference());
+    assert_eq!(inner[0].location, span_of(literal, "Option<Number>"));
+    assert_eq!(
+        type_arguments_of(inner[0].item.reference()),
+        [type_named("Number", span_of(literal, "Number")).reference()]
+    );
+}
+
+#[test]
+fn spaces_around_angle_brackets_are_ignored() {
+    let literal = "struct S { x: Option < Number > }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let type_ = key_type_of(entity_of(parsed.reference()));
+    assert_eq!(type_.item.name, type_name(literal, "Option"));
+    assert_eq!(
+        type_arguments_of(type_.item.reference()),
+        [type_named("Number", span_of(literal, "Number")).reference()]
+    );
+}
+
+#[test]
+fn a_trailing_comma_in_type_arguments_parses() {
+    let literal = "struct S { x: Result<Number, String,> }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        type_arguments_of(key_type_of(entity_of(parsed.reference())).item.reference()),
+        [
+            type_named("Number", span_of(literal, "Number")).reference(),
+            type_named("String", span_of(literal, "String")).reference(),
+        ]
+    );
+}
+
+#[test]
+fn true_parses_as_a_type_name() {
+    let literal = "struct S { x: true }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        key_type_of(entity_of(parsed.reference())),
+        type_named("true", span_of(literal, "true")).reference()
+    );
+}
+
+#[test]
+fn empty_type_arguments_are_an_error() {
+    let literal = "struct S { x: Array<> }";
+    let interior = span_of(literal, "<").end;
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(Expectation::TypeAnnotation, Found::EndOfChunk)
+            .with_span(Span::new(interior, interior))
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn type_arguments_without_a_separator_are_an_error() {
+    let literal = "struct S { x: Result<Number String> }";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(
+        parsed.errors,
+        expected(
+            Expectation::Separator(BracketKind::Angle),
+            Found::Token(NonBracketTokenKind::Identifier)
+        )
+        .with_span(span_of(literal, "String"))
+        .wrap_vec()
+    );
+    let arguments = key_type_of(entity_of(parsed.reference()))
+        .item
+        .arguments
+        .as_ref()
+        .expect("the fixture's type writes type arguments")
+        .as_ref()
+        .expect("the fixture has a nonempty list");
+    let slot = as_parsed(arguments.item.0.first().item.reference());
+    assert_eq!(slot.item, type_named("Number", span_of(literal, "Number")));
+    assert_eq!(
+        slot.extra.as_ref().map(|extra| extra.location),
+        span_of(literal, "String").wrap_some()
+    );
+    assert_eq!(arguments.item.0.len(), 1);
+}
+
+#[test]
+fn unclosed_type_arguments_are_an_error() {
+    let literal = "struct S { x: Option<Number }";
+    let open = span_of(literal, "<");
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        ParseError::Bracket(BracketError::UnmatchedOpen(
+            OpenBracket(BracketKind::Angle).with_span(open)
+        ))
+        .with_span(open)
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_doubled_comma_in_type_arguments_is_an_error() {
+    let literal = "struct S { x: Result<Number,, String> }";
+    let second = span_of(literal, ",,").end - 1;
+    let comma = Span::new(second, second + 1);
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        ParseError::Comma(CommaWithoutItem(comma))
+            .with_span(comma)
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn a_qualified_variant_is_not_a_type() {
+    let literal = "struct S { x: Size.Compact }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Token(NonBracketTokenKind::Period)
+        )
+        .with_span(span_of(literal, "."))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn a_name_after_a_type_is_an_error() {
+    let literal = "struct S { x: Number String }";
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::Separator(BracketKind::Brace),
+            Found::Token(NonBracketTokenKind::Identifier)
+        )
+        .with_span(span_of(literal, "String"))
+        .wrap_vec()
+    );
+}
+
+#[test]
+fn type_parameters_parse_in_order() {
+    let literal = "entity Handle<A, B>";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let declaration = entity_of(parsed.reference());
+    assert_eq!(declaration.name, type_name(literal, "Handle"));
+    assert_eq!(
+        type_parameters_of(declaration),
+        [type_parameter(literal, "A"), type_parameter(literal, "B")]
+    );
+    assert_eq!(declaration.body, None);
+}
+
+#[test]
+fn a_trailing_comma_in_type_parameters_parses() {
+    let literal = "entity Pair<A, B,>";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    assert_eq!(
+        type_parameters_of(entity_of(parsed.reference())),
+        [type_parameter(literal, "A"), type_parameter(literal, "B")]
+    );
+}
+
+#[test]
+fn empty_type_parameters_are_an_error() {
+    let literal = "entity Pair<>";
+    let interior = span_of(literal, "<").end;
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(Expectation::TypeParameter, Found::EndOfChunk)
+            .with_span(Span::new(interior, interior))
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn a_type_parameter_name_resolves_through_its_list_to_the_declaration() {
+    let literal = "entity Pair<T, E>";
+    let parsed = parse_iso_literal(literal);
+    let name = match node_of(parsed.reference(), literal, "E") {
+        IsographResolutionNode::TypeParameterNameWrapper(name) => name,
+        node => panic!("expected the type parameter leaf, got {node:?}"),
+    };
+    assert_eq!(
+        name.inner.dereference(),
+        TypeParameterNameWrapper("E".intern().to())
+    );
+    let slot = name.parent;
+    assert_eq!(slot.inner.item.location, span_of(literal, "E"));
+    let list = slot.parent;
+    assert_eq!(list.inner.0.len(), 2);
+    let declaration = list.parent;
+    assert_eq!(declaration.inner.name, type_name(literal, "Pair"));
+}
+
+#[test]
+fn a_type_argument_name_resolves_through_each_enclosing_type_to_the_key() {
+    let literal = "struct S { x: Option<Page<Number>> }";
+    let parsed = parse_iso_literal(literal);
+    let name = match node_of(parsed.reference(), literal, "Number") {
+        IsographResolutionNode::EntityNameWrapper(name) => name,
+        node => panic!("expected the type name leaf, got {node:?}"),
+    };
+    let number = match name.parent {
+        EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
+        parent => panic!("expected a type annotation parent, got {parent:?}"),
+    };
+    assert_eq!(number.inner.name, type_name(literal, "Number"));
+    let page = enclosing_type(number);
+    assert_eq!(page.inner.name, type_name(literal, "Page"));
+    let option = enclosing_type(page);
+    assert_eq!(option.inner.name, type_name(literal, "Option"));
+    let key = match option.parent {
+        TypeAnnotationParent::RecordKeyDeclaration(key) => key,
+        parent => panic!("expected a record key parent, got {parent:?}"),
+    };
+    assert_eq!(
+        key.inner.key,
+        ValueKeyNameWrapper("x".intern().to()).with_span(span_of(literal, "x"))
+    );
+    let declaration = key.parent.parent.parent;
+    assert_eq!(declaration.inner.name, type_name(literal, "S"));
+}
+
+#[test]
+fn the_tokens_of_a_generic_enum_declaration() {
+    let literal = "enum Option<T> { Some(T), None }";
+    assert_semantic_tokens(
+        literal,
+        parse_iso_literal(literal).tokens.as_slice(),
+        &[
+            (IsographSemanticToken::Keyword, "enum"),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                "Option",
+            ),
+            (IsographSemanticToken::AngleBracket, "<"),
+            (IsographSemanticToken::TypeParameter, "T"),
+            (IsographSemanticToken::AngleBracket, ">"),
+            (IsographSemanticToken::Brace, "{"),
+            (
+                IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+                "Some",
+            ),
+            (IsographSemanticToken::Parenthesis, "("),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                "T",
+            ),
+            (IsographSemanticToken::Parenthesis, ")"),
+            (
+                IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+                "None",
+            ),
+            (IsographSemanticToken::Brace, "}"),
+        ],
+    );
+}
+
+#[test]
+fn the_tokens_of_a_generic_record_declaration() {
+    let literal = "struct Range<T> { from: T }";
+    assert_semantic_tokens(
+        literal,
+        parse_iso_literal(literal).tokens.as_slice(),
+        &[
+            (IsographSemanticToken::Keyword, "struct"),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Declaration),
+                "Range",
+            ),
+            (IsographSemanticToken::AngleBracket, "<"),
+            (IsographSemanticToken::TypeParameter, "T"),
+            (IsographSemanticToken::AngleBracket, ">"),
+            (IsographSemanticToken::Brace, "{"),
+            (
+                IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
+                "from",
+            ),
+            (IsographSemanticToken::Colon, ":"),
+            (
+                IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                "T",
+            ),
             (IsographSemanticToken::Brace, "}"),
         ],
     );

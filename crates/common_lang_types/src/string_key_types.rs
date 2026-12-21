@@ -5,7 +5,7 @@ use prelude::Postfix;
 
 pub use iso_types::{
     DescriptionValue, EntityName, NumberLiteralText, SelectableName, StringLiteralValue,
-    ValueKeyName, VariableName, VariantName,
+    TypeParameterName, ValueKeyName, VariableName, VariantName,
 };
 
 string_key_newtype!(DirectiveName);
