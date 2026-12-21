@@ -260,3 +260,35 @@ if selection.type_arguments.is_some() {
     return unsupported(IsoSyntax::SelectionTypeArguments).wrap_err();
 }
 ```
+
+## Selection diagnostics without a resolved parent
+
+Upstream checks response names and descends through resolved targets in `isograph/crates/isograph_schema/src/validate_selection_sets.rs:68–85,352–374`. In i2 the editor can also diagnose duplicate response names, invalid selection directives and unsupported type argument lists inside a selection whose parent does not resolve. For example, `field Root.b { unknown { printId<User> } }` has an unknown field and a complete type argument list. The missing field prevents checking the arguments against a declaration. The parser already has the range of `<User>`.
+
+Before the prefactor, `validate_selection_set` checks duplicate names and `validate_selection` checks directives in the same walk that looks up fields.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+fn validate_selection_set<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'a>,
+    parent: EntityName,
+    selection_set: &'a SelectionSet,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a;
+```
+
+After the prefactor, `selectable_declaration_errors` calls `selection_syntax_errors` for each written selection set at the root of a field. The function visits each parsed child once, checks duplicate names within its own set and checks the directives on each selection. The original validation walk keeps its signature and checks only the parts that need a record. Step 43 adds a slice of parse errors to the syntax walk so that the walk can skip a list containing an existing parse error without skipping its siblings.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after the prefactor
+fn selection_syntax_errors(selection_set: &SelectionSet) -> ValidationErrors<'_>;
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after step 43
+fn selection_syntax_errors<'a>(
+    selection_set: &'a SelectionSet,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> ValidationErrors<'a>;
+```
