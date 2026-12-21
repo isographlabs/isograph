@@ -583,3 +583,143 @@ A plan address previously returned `None` at every entity. The address now enter
     only.item.as_ref().ok().map(|slot| slot.item.item.0.reference())
 }
 ```
+
+## Step 32
+
+### Variant arguments
+
+Upstream leaves enum validation open at `../isograph/crates/isograph_schema/src/validate_argument_types.rs:224–225`. The [iso examples](iso-types-examples.md) use a qualified variant such as `Size.Compact`, `Option.Some(5)` or `Result.Err("missing")`. The checker uses the enum in the expected type for any omitted arguments and the written name for diagnostics. A variant of a declared enum and a variant of a built-in enum use the same shape lookup.
+
+The parser's variant case previously reported the interim `IsoSyntax::VariantValue`. The wrapper error held a single entity name.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, before
+NonConstantValue::Variant(_) => {
+    report(
+        ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::VariantValue)
+            .with_span(value.location),
+    );
+    return None;
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+#[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+Wrapper(EntityName),
+```
+
+The compiler drops `IsoSyntax::VariantValue` and adds the following types to the validation exports. The constructor in a payload-count error must distinguish `Cursor` from `Option.Some`. The display of a qualified name follows `SelectableKey` in the same file. The names are bare until step 36.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{entity}.{variant}")]
+pub struct QualifiedVariant {
+    pub entity: EntityName,
+    pub variant: VariantName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum Constructor {
+    #[strum(to_string = "{0}")]
+    Entity(EntityName),
+    #[strum(to_string = "{0}")]
+    Variant(QualifiedVariant),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes no payload, so its value is written `{0}`.")]
+    Unit(QualifiedVariant),
+    #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
+    Wrapper(Constructor),
+    #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
+    Record(EntityName),
+    #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
+    Enum(EntityName),
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
+    List(EntityName),
+    #[error("`{0}` is an opaque entity, so it has no constructed value.")]
+    Opaque(EntityName),
+}
+
+// added to ValidationError
+#[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
+UnknownVariant(QualifiedVariant),
+```
+
+`check_value` uses [the shared constructor lookup](constructor-values.md) before checking a variant. The shape check reports `List` for `Array.Foo`, `Opaque` for another opaque entity and `UnknownVariant` for a struct or an absent enum member. The unknown variant highlights the member name. A payload on a unit variant or a missing payload on a variant that expects one highlights the entire value. For a payload in parentheses, `check_variant` applies the contextual arguments to the declared payload with `NamedEntity::applied_type`, then calls `check_wrapped`. Only the type of its first parameter changes, from `EntityName` to `Constructor`. The wrapper case passes `Constructor::Entity(name)` and a variant passes `Constructor::Variant(qualified)`. The checker reports a wrong count at the second value or at the empty parentheses and checks each parsed slot. A successful check returns the plan value. The existing printer emits the qualified name in `kind` and the payload in `value` only when the variant carries one.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+NonConstantValue::Variant(variant) => {
+    let (named, arguments) =
+        check_entity(db, client, variant.entity.item.name, expected, report)?;
+    let checked = check_variant(
+        variant,
+        value.location,
+        named,
+        arguments,
+        report,
+        |payload, ty, report| check_value(db, client, scope, selected, payload, ty, report),
+    )?;
+    ArgumentValue::Variant(checked.boxed())
+}
+
+fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
+    variant: &VariantValue,
+    location: Span,
+    named: &NamedEntity,
+    arguments: &[IsoType],
+    report: &mut TReport,
+    check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &IsoType,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<VariantArgumentValue<VariableName>>;
+```
+
+The plan address reader previously followed a payload step for a struct only.
+
+```rust
+// from crates/isograph_compiler/src/plan_error.rs, before, in value_at_step
+(NonConstantValue::Entity(entity), ValueStep::Payload) => {
+    let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+        return None;
+    };
+    let [only] = wrapped.0.as_slice() else {
+        return None;
+    };
+    only.item
+        .as_ref()
+        .ok()
+        .map(|slot| slot.item.item.0.reference())
+}
+```
+
+The slot lookup moves unchanged to `wrapped_payload`. A growth error at a variable inside a variant now highlights the variable itself.
+
+```rust
+// from crates/isograph_compiler/src/plan_error.rs, after
+(NonConstantValue::Entity(entity), ValueStep::Payload) => {
+    let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+        return None;
+    };
+    wrapped_payload(wrapped)
+}
+(NonConstantValue::Variant(variant), ValueStep::Payload) => {
+    wrapped_payload(variant.payload.as_ref()?.item.reference())
+}
+
+fn wrapped_payload(wrapped: &WrappedValue) -> Option<&WithSpan<NonConstantValue>> {
+    let [only] = wrapped.0.as_slice() else {
+        return None;
+    };
+    only.item
+        .as_ref()
+        .ok()
+        .map(|slot| slot.item.item.0.reference())
+}
+```
