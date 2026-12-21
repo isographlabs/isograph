@@ -104,9 +104,14 @@ pub fn field_type_parameter(
 }
 
 fn enclosing_field<'a>(selection: &SelectionPath<'a>) -> &'a SelectableDeclaration {
-    match selection.parent.parent.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(field) => field.inner,
-        SelectionSetParent::Selection(parent) => enclosing_field(parent),
+    let mut context = selection.parent.parent.parent.parent.reference();
+    loop {
+        match context {
+            SelectionSetParent::SelectableDeclaration(field) => return field.inner,
+            SelectionSetParent::Selection(chain) => {
+                context = chain.parent.parent.parent.reference()
+            }
+        }
     }
 }
 

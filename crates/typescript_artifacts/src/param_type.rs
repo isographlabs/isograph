@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
-    ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names, field_parent,
-    selectable_kind, selectable_reader_selection_set,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, Projection,
+    ReaderSelection, ReaderSelectionSet, SelectableKey, SelectableKind, field_argument_names,
+    field_parent, selectable_kind, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -150,7 +150,10 @@ fn selected_type<TProfile: CompilationProfile>(
         .map_err(Diagnostic::from),
         Some(Err(error)) => Diagnostic::new(error.to_string(), None).wrap_err(),
         Some(Ok(nested)) => {
-            let nested_type = object_type(db, client, owner, nested, imports)?;
+            let nested_type = match nested {
+                Projection::Object(set) => object_type(db, client, owner, set, imports)?,
+                Projection::Value(value) => selected_type(db, client, owner, value, imports)?,
+            };
             let mut args = args;
             args.push(nested_type);
             return_type(

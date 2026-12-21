@@ -1,7 +1,8 @@
+use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
-use span::WithSpan;
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::ItemCursor;
 use crate::types::consume_type_argument_list;
@@ -16,15 +17,42 @@ use crate::{
 #[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionSet(
     #[resolve_field]
-    pub  Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+    pub  Vec<WithSpan<Result<Slot<SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct Selection {
+pub struct SelectionChain {
     #[resolve_field]
+    #[parent_variant(Alias)]
     pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
+    pub segments: NonEmpty<WithSpan<Selection>>,
+    pub trailing_dot: Option<Span>,
+    #[resolve_field]
+    #[parent_variant(Selection)]
+    pub selection_set: Option<WithSpan<SelectionSet>>,
+}
+
+impl SelectionChain {
+    pub fn response_name(&self) -> &WithSpan<SelectionNameWrapper> {
+        self.reader_alias
+            .as_ref()
+            .unwrap_or_else(|| self.segments.last().item.name.reference())
+    }
+
+    pub fn before(&self, offset: u32) -> impl Iterator<Item = &WithSpan<Selection>> {
+        self.segments
+            .iter()
+            .take_while(move |segment| segment.location.end <= offset)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionChainPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct Selection {
+    #[resolve_field]
+    #[parent_variant(Selection)]
     pub name: WithSpan<SelectionNameWrapper>,
     #[resolve_field(ok)]
     #[parent_variant(Selection)]
@@ -35,30 +63,57 @@ pub struct Selection {
     #[resolve_field]
     #[parent_variant(Selection)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    #[resolve_field]
-    #[parent_variant(Selection)]
-    pub selection_set: Option<WithSpan<SelectionSet>>,
+}
+
+#[derive(Debug)]
+pub enum SelectionNameWrapperParent<'a> {
+    Alias(SelectionChainPath<'a>),
+    Selection(SelectionPath<'a>),
+}
+
+impl<'a> SelectionNameWrapperParent<'a> {
+    pub fn chain(&self) -> &SelectionChainPath<'a> {
+        match self {
+            Self::Alias(chain) => chain,
+            Self::Selection(selection) => selection.parent.reference(),
+        }
+    }
+
+    pub fn selection(&self) -> &'a Selection {
+        match self {
+            Self::Alias(chain) => chain.inner.segments.last().item.reference(),
+            Self::Selection(selection) => selection.inner,
+        }
+    }
+}
+
+impl SelectionSet {
+    pub fn selections(&self) -> impl Iterator<Item = &SelectionChain> {
+        crate::items_that_parsed(self.0.reference()).map(|item| item.item.reference())
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = SelectionNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);
 
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
-    Selection(Box<SelectionPath<'a>>),
+    Selection(Box<SelectionChainPath<'a>>),
 }
 
 pub type SelectionSetPath<'a> = PositionResolutionPath<&'a SelectionSet, SelectionSetParent<'a>>;
 
 pub type SelectionSlotPath<'a> =
-    PositionResolutionPath<&'a Slot<Selection, UnparsedChunkItems>, SelectionSetPath<'a>>;
+    PositionResolutionPath<&'a Slot<SelectionChain, UnparsedChunkItems>, SelectionSetPath<'a>>;
 
-pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionSlotPath<'a>>;
+pub type SelectionChainPath<'a> = PositionResolutionPath<&'a SelectionChain, SelectionSlotPath<'a>>;
+
+pub type SelectionPath<'a> = PositionResolutionPath<&'a Selection, SelectionChainPath<'a>>;
 
 pub type SelectionNameWrapperPath<'a> =
-    PositionResolutionPath<&'a SelectionNameWrapper, SelectionPath<'a>>;
+    PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     cursor.consume_group_if(
@@ -74,50 +129,78 @@ pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithS
     )
 }
 
-fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<AstError>> {
-    let first_role = match cursor.peek_kind_after_next() {
-        Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
-            DeclarationOrReference::Declaration
-        }
-        _ => DeclarationOrReference::Reference,
+fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<SelectionChain, WithSpan<AstError>> {
+    let reader_alias = if matches!(
+        cursor.peek_kind_after_next(),
+        Some(ChunkContentItem::NonBracket(NonBracketToken(
+            NonBracketTokenKind::Colon
+        )))
+    ) {
+        let alias = cursor
+            .require_token(
+                NonBracketTokenKind::Identifier,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+            )
+            .map_err(|()| cursor.expected(Expectation::Selection))?;
+        cursor
+            .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
+            .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))?;
+        alias.interned().map(SelectionNameWrapper).wrap_some()
+    } else {
+        None
     };
-    let first = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::FieldName(first_role),
-        )
-        .map_err(|()| cursor.expected(Expectation::Selection))?;
-    let (reader_alias, name) =
-        match cursor.consume_token_if(NonBracketTokenKind::Colon, IsographSemanticToken::Colon) {
-            Some(_) => {
-                let name = cursor
-                    .require_token(
-                        NonBracketTokenKind::Identifier,
-                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    )
-                    .map_err(|()| {
-                        cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier))
-                    })?;
-                (
-                    first.interned().map(SelectionNameWrapper).wrap_some(),
-                    name.interned().map(SelectionNameWrapper),
-                )
-            }
-            None => (None, first.interned().map(SelectionNameWrapper)),
+    let expected = if reader_alias.is_some() {
+        Expectation::Token(NonBracketTokenKind::Identifier)
+    } else {
+        Expectation::Selection
+    };
+    let mut segments = NonEmpty::new(parse_segment(cursor, expected)?);
+    let trailing_dot = loop {
+        let Some(dot) =
+            cursor.consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
+        else {
+            break None;
         };
-    let type_arguments = consume_type_argument_list(cursor);
-    let arguments = consume_argument_list(cursor);
-    let directive_set = consume_directives(cursor);
-    let selection_set = consume_selection_set(cursor);
-    Selection {
+        let Ok(segment) =
+            parse_segment(cursor, Expectation::Token(NonBracketTokenKind::Identifier))
+                .map_err(|error| cursor.report_error(error))
+        else {
+            break dot.location.wrap_some();
+        };
+        segments.push(
+            segment
+                .item
+                .with_span(Span::new(dot.location.start, segment.location.end)),
+        );
+    };
+    SelectionChain {
         reader_alias,
-        name,
-        type_arguments,
-        arguments,
-        directive_set,
-        selection_set,
+        segments,
+        trailing_dot,
+        selection_set: consume_selection_set(cursor),
     }
     .wrap_ok()
+}
+
+fn parse_segment(
+    cursor: &mut ItemCursor<'_>,
+    expected: Expectation,
+) -> Result<WithSpan<Selection>, WithSpan<AstError>> {
+    cursor.spanning(|cursor| {
+        let name = cursor
+            .require_token(
+                NonBracketTokenKind::Identifier,
+                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+            )
+            .map_err(|()| cursor.expected(expected))?;
+        Selection {
+            name: name.interned().map(SelectionNameWrapper),
+            type_arguments: consume_type_argument_list(cursor),
+            arguments: consume_argument_list(cursor),
+            directive_set: consume_directives(cursor),
+        }
+        .wrap_ok()
+    })
 }
 
 #[cfg(test)]
@@ -134,7 +217,7 @@ mod tests {
     };
 
     type ParsedSelections = (
-        Vec<WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>>,
+        Vec<WithSpan<Result<Slot<SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>>>,
         Vec<WithSpan<AstError>>,
     );
 
@@ -152,14 +235,20 @@ mod tests {
         (items, errors)
     }
 
-    fn as_selection(
-        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
-    ) -> &Selection {
+    fn as_chain(
+        slot: &Result<Slot<SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &SelectionChain {
         slot.as_ref()
             .expect("the fixture's selection parses")
             .item
             .item
             .reference()
+    }
+
+    fn as_selection(
+        slot: &Result<Slot<SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>,
+    ) -> &Selection {
+        as_chain(slot).segments.head.item.reference()
     }
 
     #[test]
@@ -271,7 +360,7 @@ mod tests {
                 ),
             ],
         );
-        let scalar = as_selection(items[0].item.reference());
+        let scalar = as_chain(items[0].item.reference());
         let alias = scalar
             .reader_alias
             .as_ref()
@@ -282,7 +371,10 @@ mod tests {
             alias.location,
             Span::new(alias_anchor.start, alias_anchor.start + 1)
         );
-        assert_eq!(scalar.name.location, span_of(text, "bar"));
+        assert_eq!(
+            scalar.segments.head.item.name.location,
+            span_of(text, "bar")
+        );
         assert_eq!(errors, vec![]);
     }
 
@@ -308,15 +400,17 @@ mod tests {
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
-        let object = as_selection(items[0].item.reference());
-        assert_eq!(object.name.location, span_of(text, "pet"));
-        let inner = object
+        let object = as_chain(items[0].item.reference());
+        assert_eq!(
+            object.segments.head.item.name.location,
+            span_of(text, "pet")
+        );
+        let inner = &object
             .selection_set
             .as_ref()
             .expect("the fixture selects a nested set")
-            .item
-            .0
-            .reference();
+            .item;
+        let inner = inner.0.reference();
         assert_eq!(inner.len(), 2);
         assert_eq!(
             as_selection(inner[0].item.reference()).name.location,
@@ -326,11 +420,7 @@ mod tests {
             as_selection(inner[1].item.reference()).name.location,
             span_of(text, "age")
         );
-        assert!(
-            as_selection(inner[0].item.reference())
-                .selection_set
-                .is_none()
-        );
+        assert!(as_chain(inner[0].item.reference()).selection_set.is_none());
         assert_eq!(errors, vec![]);
     }
 
@@ -362,25 +452,29 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let object = as_selection(items[0].item.reference());
+        let object = as_chain(items[0].item.reference());
         let outer = object
+            .segments
+            .head
+            .item
             .arguments
             .as_ref()
             .expect("the fixture selects with arguments");
         assert_eq!(outer.location, span_of(text, "(petId)"));
-        let inner = as_selection(
-            object
-                .selection_set
-                .as_ref()
-                .expect("the fixture selects a nested set")
-                .item
-                .0[0]
-                .item
-                .reference(),
-        )
-        .arguments
-        .as_ref()
-        .expect("the nested selection selects with arguments");
+        let inner = object
+            .selection_set
+            .as_ref()
+            .expect("the fixture selects a nested set")
+            .item
+            .selections()
+            .next()
+            .expect("the fixture has a nested field")
+            .segments
+            .head
+            .item
+            .arguments
+            .as_ref()
+            .expect("the nested selection selects with arguments");
         assert_eq!(inner.location, span_of(text, "(true)"));
     }
 

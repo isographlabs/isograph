@@ -3,8 +3,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntrypointKey, ExecutionPlan,
     ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan,
-    PlanSelectionSet, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep,
-    entrypoint_execution_plan, nested_record_plan,
+    PlanSelectionSet, PlanVariable, Projection, RecordPlanKey, SelectableDeclarationDirectiveSet,
+    ToStep, entrypoint_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -349,7 +349,10 @@ fn nested_expression<TProfile: CompilationProfile>(
                 nested
                     .selection_sets
                     .iter()
-                    .map(|selection_set| selection_set_expression(selection_set, imports))
+                    .map(|projection| match projection {
+                        Projection::Object(set) => selection_set_expression(set, imports),
+                        Projection::Value(index) => Expression::Number(index.0).wrap_ok(),
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         )?,

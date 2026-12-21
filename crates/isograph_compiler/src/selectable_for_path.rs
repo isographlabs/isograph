@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntrypointDeclaration, SelectableDeclaration, SelectableNameWrapperParent,
-    SelectableNameWrapperPath, Selection, SelectionPath, SelectionSetParent, SelectionSetPath,
+    SelectableNameWrapperPath, Selection, SelectionNameWrapperParent, SelectionSetParent,
     TypeAnnotation,
 };
 use prelude::Postfix;
@@ -186,64 +186,81 @@ impl SelectionLookup {
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_path: &SelectionPath<'_>,
+    path: &SelectionNameWrapperParent<'_>,
 ) -> DiagnosticResult<SelectableKey> {
-    let parent =
-        entity_for_selection_set_path(db, client, selection_path.parent.parent.reference())?;
+    let (_, parent) = selection_name_context(db, client, path)?;
     parent.key(
         db,
         client,
-        selection_path.inner.name.item.0.unchecked_conversion(),
+        path.selection().name.item.0.unchecked_conversion(),
     )
 }
 
-pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
+fn selection_name_context<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_set_path: &SelectionSetPath<'_>,
+    path: &SelectionNameWrapperParent<'a>,
+) -> DiagnosticResult<(&'a SelectableDeclaration, SelectionParent)> {
+    let chain = path.chain();
+    selection_context(
+        db,
+        client,
+        chain.parent.parent.parent.reference(),
+        chain.inner.before(path.selection().name.location.start),
+    )
+}
+
+pub fn entity_for_selection_set_path<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection_set_path: &SelectionSetParent<'a>,
+    preceding: impl Iterator<Item = &'a WithSpan<Selection>>,
 ) -> DiagnosticResult<SelectionParent> {
-    selection_context(db, client, selection_set_path).map(|(_, parent)| parent)
+    selection_context(db, client, selection_set_path, preceding).map(|(_, parent)| parent)
 }
 
 fn selection_context<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_set_path: &SelectionSetPath<'a>,
+    selection_set_path: &SelectionSetParent<'a>,
+    mut preceding: impl Iterator<Item = &'a WithSpan<Selection>>,
 ) -> DiagnosticResult<(&'a SelectableDeclaration, SelectionParent)> {
-    match selection_set_path.parent.reference() {
+    let (field, parent) = match selection_set_path {
         SelectionSetParent::SelectableDeclaration(declaration) => (
             declaration.inner,
             SelectionParent::of_declaration(db, client, declaration.inner),
-        )
-            .wrap_ok(),
-        SelectionSetParent::Selection(selection) => {
-            let (field, parent) =
-                selection_context(db, client, selection.parent.parent.reference())?;
-            let lookup = parent.lookup(
-                db,
-                client,
-                selection.inner.name.item.0.unchecked_conversion(),
-            )?;
-            (field, lookup.nested(db, client, field, selection.inner)?).wrap_ok()
-        }
-    }
+        ),
+        SelectionSetParent::Selection(chain) => selection_context(
+            db,
+            client,
+            chain.parent.parent.parent.reference(),
+            chain.inner.segments.iter(),
+        )?,
+    };
+    let parent = preceding.try_fold(parent, |parent, segment| {
+        let selection = segment.item.reference();
+        let lookup = parent.lookup(db, client, selection.name.item.0.unchecked_conversion())?;
+        lookup.nested(db, client, field, selection)
+    })?;
+    (field, parent).wrap_ok()
 }
 
 pub fn selection_hover<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    path: &SelectionPath<'_>,
+    path: &SelectionNameWrapperParent<'_>,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
+    let (field, parent) = selection_name_context(db, client, path).ok()?;
+    let selection = path.selection();
     let lookup = parent
-        .lookup(db, client, path.inner.name.item.0.unchecked_conversion())
+        .lookup(db, client, selection.name.item.0.unchecked_conversion())
         .ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(
         db,
         client,
         field_parameters(field).as_slice(),
-        path.inner.type_arguments.as_ref(),
+        selection.type_arguments.as_ref(),
     );
     (selectable, details).wrap_some()
 }

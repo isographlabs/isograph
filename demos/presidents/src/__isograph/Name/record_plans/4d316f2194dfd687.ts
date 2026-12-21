@@ -1,6 +1,6 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan } from '@isograph/runtime';
 import { asString as Name__asString__resolver } from '../../../data-layer/fields';
-import String__record_plan__062e08cc45ae75fc from '../../String/record_plans/062e08cc45ae75fc';
+import String__record_plan__404a84e90ca963a3 from '../../String/record_plans/404a84e90ca963a3';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -11,15 +11,10 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       selectedWithoutSelectionSet: false,
-      nested: String__record_plan__062e08cc45ae75fc,
+      nested: String__record_plan__404a84e90ca963a3,
     },
   ],
   selectionSets: [
-    [
-      {
-        alias: 'asString' as SelectionName,
-        valueIndex: 0,
-      },
-    ],
+    0,
   ],
 });

@@ -12,7 +12,8 @@ use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList, ParseError,
-    SelectableDeclaration, SelectionSet, VariableDeclarationList, items_that_parsed,
+    SelectableDeclaration, SelectionChain, SelectionSet, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -373,7 +374,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             client,
             scope,
             parent.reference(),
-            selection_set.item.reference(),
+            selection_set.item.selections(),
             &mut |error| problems.push(error),
         );
     }
@@ -413,15 +414,11 @@ fn literal_argument_name_errors<'a>(
         .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
 }
 
-fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErrors<'a> {
-    let selections = || items_that_parsed(selection_set.0.reference());
-    let duplicates = selections()
+fn selection_syntax_errors<'a>(set: &'a SelectionSet) -> ValidationErrors<'a> {
+    let duplicates = set
+        .selections()
         .scan(BTreeSet::new(), |seen, selection| {
-            let name = selection
-                .item
-                .reader_alias
-                .as_ref()
-                .unwrap_or(selection.item.name.reference());
+            let name = selection.response_name();
             insert_into_set_if_unique(seen, name.item.0)
                 .err()
                 .map(|DuplicateKey(response_name)| {
@@ -432,10 +429,13 @@ fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErr
         })
         .flatten();
     duplicates
-        .chain(selections().flat_map(move |item| {
-            let selection = item.item.reference();
-            directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
-                .into_iter()
+        .chain(set.selections().flat_map(move |selection| {
+            selection
+                .segments
+                .iter()
+                .filter_map(|segment| {
+                    directive_set_error::<EmptyDirectiveSet>(segment.item.directive_set.as_ref())
+                })
                 .chain(
                     selection.selection_set.iter().flat_map(move |children| {
                         selection_syntax_errors(children.item.reference())
@@ -445,55 +445,68 @@ fn selection_syntax_errors<'a>(selection_set: &'a SelectionSet) -> ValidationErr
         .boxed()
 }
 
-fn validate_selection_set<TProfile: CompilationProfile>(
+fn validate_selection_set<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: &IsoType,
-    selection_set: &SelectionSet,
+    selections: impl Iterator<Item = &'a SelectionChain>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) {
-    items_that_parsed(selection_set.0.reference()).for_each(|item| {
-        let selection = item.item.reference();
-        let Some(resolved) = resolve_selection(
-            db,
-            client,
-            scope.type_parameters,
-            parent,
-            selection,
-            scope.parse_errors,
-            report,
-        ) else {
-            return;
-        };
-        check_arguments(
-            db,
-            client,
-            scope,
-            resolved.field,
-            resolved.parameters.as_slice(),
-            selection,
-            report,
-        );
-        if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(record) = resolved.record
-        {
-            match record {
-                None => report(
-                    ValidationError::SelectionSetOnFieldWithoutTarget(
-                        SelectionSetOnFieldWithoutTargetError(resolved.field),
-                    )
-                    .with_span(nested.location),
-                ),
-                Some(target) => validate_selection_set(
-                    db,
-                    client,
-                    scope,
-                    target.reference(),
-                    nested.item.reference(),
-                    report,
-                ),
+    selections.for_each(|chain| {
+        let mut segments = chain.segments.iter().peekable();
+        let mut target = std::borrow::Cow::Borrowed(parent);
+        while let Some(segment) = segments.next() {
+            let selection = segment.item.reference();
+            let Some(resolved) = resolve_selection(
+                db,
+                client,
+                scope.type_parameters,
+                target.as_ref(),
+                selection,
+                scope.parse_errors,
+                report,
+            ) else {
+                return;
+            };
+            check_arguments(
+                db,
+                client,
+                scope,
+                resolved.field,
+                resolved.parameters.as_slice(),
+                selection,
+                report,
+            );
+            let next = segments
+                .peek()
+                .map(|next| next.item.name.location)
+                .or_else(|| chain.selection_set.as_ref().map(|nested| nested.location));
+            let Some(location) = next else {
+                return;
+            };
+            match resolved.record {
+                Err(_) => return,
+                Ok(None) => {
+                    return report(
+                        ValidationError::SelectionSetOnFieldWithoutTarget(
+                            SelectionSetOnFieldWithoutTargetError(resolved.field),
+                        )
+                        .with_span(location),
+                    );
+                }
+                Ok(Some(record)) => target = std::borrow::Cow::Owned(record),
             }
+        }
+        if let Some(nested) = chain.selection_set.as_ref() {
+            validate_selection_set(
+                db,
+                client,
+                scope,
+                target.as_ref(),
+                nested.item.selections(),
+                report,
+            );
         }
     });
 }

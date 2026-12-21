@@ -9,8 +9,8 @@ use intern::string_key::Intern;
 use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, EntrypointKey, FieldOwner, IsographDb,
-    PlanVariable, ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
-    field_type_parameters,
+    PlanVariable, Projection, ReaderProjection, ReaderSelection, RecordPlanKey, SelectableKey,
+    field_declaration_diagnostic, field_type_parameters,
 };
 use isograph_parser::Boolean;
 use prelude::{ErrClone, Postfix};
@@ -225,37 +225,39 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-fn push_selection_set_text(
-    text: &mut String,
-    selection_set: &ReaderSelectionSet<PlanVariable, ()>,
-) {
-    text.push('{');
-    selection_set
-        .0
-        .iter()
-        .enumerate()
-        .for_each(|(index, (alias, selection))| {
-            if index > 0 {
-                text.push(' ');
-            }
-            if alias.lookup() != selection.name.selectable.lookup() {
-                text.push_str(alias.lookup());
-                text.push(':');
-            }
-            text.push_str(selection.name.to_string().as_str());
-            text.push_str(parent_suffix(selection.name).to_string().as_str());
-            if !selection.arguments.is_empty() {
-                text.push('(');
-                push_separated(text, selection.arguments.iter(), push_argument_value_text);
-                text.push(')');
-            }
-            match selection.selection_set.as_ref() {
-                Some(Ok(nested)) => push_selection_set_text(text, nested),
-                Some(Err(_)) => text.push('!'),
-                None => {}
-            }
-        });
-    text.push('}');
+fn push_selection_set_text(text: &mut String, projection: &ReaderProjection<PlanVariable, ()>) {
+    match projection {
+        Projection::Object(set) => {
+            text.push('{');
+            push_separated(text, set.0.iter(), |text, (alias, selection)| {
+                if alias.lookup() != selection.name.selectable.lookup() {
+                    text.push_str(alias.lookup());
+                    text.push(':');
+                }
+                push_selection_text(text, selection);
+            });
+            text.push('}');
+        }
+        Projection::Value(selection) => {
+            text.push('.');
+            push_selection_text(text, selection);
+        }
+    }
+}
+
+fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
+    text.push_str(selection.name.to_string().as_str());
+    text.push_str(parent_suffix(selection.name).to_string().as_str());
+    if !selection.arguments.is_empty() {
+        text.push('(');
+        push_separated(text, selection.arguments.iter(), push_argument_value_text);
+        text.push(')');
+    }
+    match selection.selection_set.as_ref() {
+        Some(Ok(nested)) => push_selection_set_text(text, nested),
+        Some(Err(_)) => text.push('!'),
+        None => {}
+    }
 }
 
 /// Calls `push` for each item, with one space between two items.

@@ -24,7 +24,7 @@ const constructWhenArrived =
       ),
     );
 
-const readWhenArrived = <C, T extends object>(
+const readWhenArrived = <C, T>(
   constructed: PromiseWrapper<C | null>,
   read: (constructedRecord: C) => T,
 ): PromiseWrapper<T | null> =>
@@ -38,7 +38,7 @@ const isRecord = <R>(wrapper: PromiseWrapper<R | null>) =>
 /**
  * The three functions of a field that leads to one record, which arrives
  * later and can be null. A reader with a selection set gets a wrapper of its
- * object, or of null. A reader without one gets a wrapper of whether there
+ * result, or of null. A reader without one gets a wrapper of whether there
  * is a record.
  */
 export const promisedRecord = <R>(wrapper: PromiseWrapper<R | null>) => ({

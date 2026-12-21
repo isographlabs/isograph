@@ -69,15 +69,15 @@ type ConstructDisposableOpaqueFieldStep = {
 
 /**
  * `steps` runs on each record that a field declared with `to` points to.
- * `selectionSets` has one entry for each distinct selection set that readers
- * wrote under the field, and each entry reads the values of `steps`.
+ * Each entry in `selectionSets` reads the values of `steps`. A braced
+ * selection builds an object. A dotted selection reads one value by index.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
  */
 export type NestedPlan = {
   readonly steps: ExecutionPlan;
-  readonly selectionSets: ReadonlyArray<SelectionSet>;
+  readonly selectionSets: ReadonlyArray<SelectionSet | number>;
 };
 
 declare const selectionNameBrand: unique symbol;
@@ -137,8 +137,8 @@ type FieldInput = {
  *
  * `readerSelectionSet` is called once for each reader that wrote a selection
  * set under the field, with the result of `mergedSelectionSet` as
- * `constructed`. `read` returns the reader's object for the fields constructed
- * on one record, and that object is never null. `readerSelectionSet` returns
+ * `constructed`. `read` returns the reader's object or the value of a dotted
+ * selection on one record. `readerSelectionSet` returns
  * `constructed` with the constructed fields of each record replaced by the
  * result of `read`.
  *
@@ -151,7 +151,7 @@ export type ConstructedField<R, TConstructed = never> = {
   readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<unknown>;
-  readonly readerSelectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T>(
     constructed: TConstructed,
     read: (constructedRecord: C) => T,
   ) => unknown;
@@ -160,7 +160,7 @@ export type ConstructedField<R, TConstructed = never> = {
 /**
  * The `ConstructedField` of a field whose record exists when the field is
  * constructed. A reader without a selection set receives `value`, and a reader
- * with a selection set receives its object for `record`.
+ * with a selection set receives its object or value for `record`.
  */
 export const applyDirectly = <V, R>(
   value: V,
@@ -170,7 +170,7 @@ export const applyDirectly = <V, R>(
   readonly mergedSelectionSet: <C>(
     constructRecord: (record: R) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<C>;
-  readonly readerSelectionSet: <C, T extends object>(
+  readonly readerSelectionSet: <C, T>(
     constructed: C,
     read: (constructedRecord: C) => T,
   ) => T;
@@ -310,7 +310,9 @@ function pushSelectionSetResults(
       constructedField.readerSelectionSet(
         constructed,
         function read(nestedValues: ReadonlyArray<unknown>) {
-          return selectionData(selectionSet, nestedValues);
+          return typeof selectionSet === 'number'
+            ? nestedValues[selectionSet]
+            : selectionData(selectionSet, nestedValues);
         },
       ),
     );

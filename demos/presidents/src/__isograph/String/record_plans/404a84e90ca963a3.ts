@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan } from '@isograph/runtime';
 import { uppercase as String__uppercase__resolver } from '../../../data-layer/fields';
 
 let recordPlan: NestedPlan | null = null;
@@ -14,11 +14,6 @@ export default (): NestedPlan => (recordPlan ??= {
     },
   ],
   selectionSets: [
-    [
-      {
-        alias: 'uppercase' as SelectionName,
-        valueIndex: 0,
-      },
-    ],
+    0,
   ],
 });

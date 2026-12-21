@@ -22,7 +22,7 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     before_caret
         .and_then(|span| {
             let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-            completion_items(db, client, resolve_offset(parsed, span.0)?)
+            completion_items(db, client, resolve_offset(parsed, span.0)?, span)
         })
         .unwrap_or_default()
         .wrap_some()
@@ -59,14 +59,29 @@ fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     node: IsographResolutionNode<'_>,
+    cursor: LiteralSpan,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let (selection_set_path, under_caret) = match node.reference() {
-        IsographResolutionNode::SelectionSet(selection_set_path) => (selection_set_path, None),
-        IsographResolutionNode::SelectionNameWrapper(selection_name_path) => (
-            selection_name_path.parent.parent.parent.reference(),
-            selection_name_path.parent.inner.wrap_some(),
-        ),
-        IsographResolutionNode::IsoLiteralSlot(_)
+    let (set, current) = match node.reference() {
+        IsographResolutionNode::SelectionSet(set) => (set, None),
+        IsographResolutionNode::SelectionChain(chain)
+            if chain.inner.trailing_dot == cursor.0.wrap_some() =>
+        {
+            (chain.parent.parent.reference(), chain.inner.wrap_some())
+        }
+        IsographResolutionNode::Selection(segment)
+            if cursor.0.start < segment.inner.name.location.start =>
+        {
+            (
+                segment.parent.parent.parent.reference(),
+                segment.parent.inner.wrap_some(),
+            )
+        }
+        IsographResolutionNode::SelectionNameWrapper(name) => {
+            let chain = name.parent.chain();
+            (chain.parent.parent.reference(), chain.inner.wrap_some())
+        }
+        IsographResolutionNode::SelectionChain(_)
+        | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::EntrypointDeclaration(_)
@@ -127,13 +142,33 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantDeclaration(_)
         | IsographResolutionNode::VariantNameWrapper(_) => return None,
     };
-    let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
-    let selected = items_that_parsed(selection_set_path.inner.0.reference())
+    let preceding = current
+        .into_iter()
+        .flat_map(|chain| chain.before(cursor.0.start));
+    let parent =
+        entity_for_selection_set_path(db, client, set.parent.reference(), preceding).ok()?;
+    let slots = if current.is_some_and(|chain| chain.segments.head.location.end <= cursor.0.start) {
+        &[][..]
+    } else {
+        set.inner.0.as_slice()
+    };
+    let selected = items_that_parsed(slots)
         .filter(|selection| {
-            under_caret
-                .is_none_or(|under_caret| selection.item.name.location != under_caret.name.location)
+            current.is_none_or(|chain| {
+                chain.segments.head.location != selection.item.segments.head.location
+            })
         })
-        .map(|selection| selection.item.name.item.0.unchecked_conversion())
+        .flat_map(|selection| {
+            let chain = selection.item.reference();
+            let direct = chain
+                .segments
+                .tail()
+                .is_empty()
+                .to_option()
+                .map(|()| chain.segments.first().item.name);
+            std::iter::once(chain.response_name().dereference()).chain(direct)
+        })
+        .map(|name| name.item.0.unchecked_conversion())
         .collect::<BTreeSet<SelectableName>>();
     match parent {
         SelectionParent::Typed(record) => selectables_for_record(db, client, record),

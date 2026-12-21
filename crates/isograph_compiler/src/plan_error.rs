@@ -1,7 +1,7 @@
 use common_lang_types::{Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName};
 use isograph_parser::{
-    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    WrappedValue, items_that_parsed,
+    ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, WrappedValue,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -146,31 +146,33 @@ fn parsed_selection<'a>(
     declaration: &'a SelectableDeclaration,
     address: &SelectionAddress,
 ) -> Option<&'a Selection> {
-    let selection_set = address.parents.iter().try_fold(
-        declaration.selection_set.as_ref()?.item.reference(),
-        |selection_set, parent| {
-            selection_with_alias(selection_set, parent.dereference())?
-                .selection_set
-                .as_ref()
-                .map(|nested| nested.item.reference())
-        },
-    )?;
-    selection_with_alias(selection_set, address.alias)
-}
-
-/// The alias is the one that `reader_selection_set` gives the selection.
-fn selection_with_alias(selection_set: &SelectionSet, alias: SelectionName) -> Option<&Selection> {
-    items_that_parsed(selection_set.0.reference())
-        .map(|selection| selection.item.reference())
-        .find(|selection| {
-            selection
-                .reader_alias
-                .as_ref()
-                .unwrap_or(selection.name.reference())
-                .item
-                .0
-                == alias
-        })
+    let mut names = address
+        .parents
+        .iter()
+        .copied()
+        .chain(std::iter::once(address.alias))
+        .peekable();
+    let mut set = declaration.selection_set.as_ref()?.item.reference();
+    while let Some(name) = names.next() {
+        let chain = set
+            .selections()
+            .find(|selection| selection.response_name().item.0 == name)?;
+        let mut segment = chain.segments.first();
+        for child in chain.segments.tail() {
+            if names.peek().is_none() {
+                return segment.item.reference().wrap_some();
+            }
+            if names.next()? != child.item.name.item.0 {
+                return None;
+            }
+            segment = child;
+        }
+        if names.peek().is_none() {
+            return segment.item.reference().wrap_some();
+        }
+        set = chain.selection_set.as_ref()?.item.reference();
+    }
+    None
 }
 
 fn argument_value_span(

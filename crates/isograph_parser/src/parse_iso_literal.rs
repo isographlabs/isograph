@@ -662,7 +662,8 @@ mod tests {
 
     fn selections(
         selection_set: &WithSpan<SelectionSet>,
-    ) -> &[WithSpan<Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>>] {
+    ) -> &[WithSpan<Result<Slot<crate::SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>>]
+    {
         selection_set.item.0.reference()
     }
 
@@ -674,11 +675,14 @@ mod tests {
     }
 
     fn as_selection(
-        slot: &Result<Slot<Selection, UnparsedChunkItems>, UnparsedChunkItems>,
+        slot: &Result<Slot<crate::SelectionChain, UnparsedChunkItems>, UnparsedChunkItems>,
     ) -> &Selection {
         slot.as_ref()
             .expect("the fixture's selection parses")
             .item
+            .item
+            .segments
+            .head
             .item
             .reference()
     }
@@ -2972,7 +2976,7 @@ mod tests {
         }
         match parse.resolve((), span_of(text, "id")) {
             IsographResolutionNode::SelectionNameWrapper(name) => {
-                match name.parent.parent.parent.parent {
+                match name.parent.chain().parent.parent.parent.reference() {
                     SelectionSetParent::SelectableDeclaration(_) => {}
                     parent => panic!("expected the field at the top, got {parent:?}"),
                 }
@@ -3050,13 +3054,16 @@ mod tests {
         );
         match parse.resolve((), span_of(text, "name")) {
             IsographResolutionNode::SelectionNameWrapper(name) => {
-                assert_eq!(name.parent.inner.name.location, span_of(text, "name"));
-                let object = match name.parent.parent.parent.parent {
+                assert_eq!(name.parent.selection().name.location, span_of(text, "name"));
+                let object = match name.parent.chain().parent.parent.parent.reference() {
                     SelectionSetParent::Selection(object) => object,
                     parent => panic!("expected a nested-selection parent, got {parent:?}"),
                 };
-                assert_eq!(object.inner.name.location, span_of(text, "pet"));
-                match object.parent.parent.parent {
+                assert_eq!(
+                    object.inner.segments.head.item.name.location,
+                    span_of(text, "pet")
+                );
+                match object.parent.parent.parent.reference() {
                     SelectionSetParent::SelectableDeclaration(declaration) => {
                         assert_eq!(declaration.inner.name.location, span_of(text, "Foo"));
                     }
@@ -4494,15 +4501,17 @@ mod tests {
             ],
         );
         assert_eq!(errors, vec![]);
-        let selection = as_selection(
-            selections(selection_set_of(as_selectable(parse.reference())))[0]
-                .item
-                .reference(),
-        );
-        assert!(selection.reader_alias.is_some());
-        assert!(selection.arguments.is_some());
-        assert!(selection.directive_set.is_some());
-        assert!(selection.selection_set.is_some());
+        let chain = selections(selection_set_of(as_selectable(parse.reference())))[0]
+            .item
+            .as_ref()
+            .expect("the fixture selects a field")
+            .item
+            .item
+            .reference();
+        assert!(chain.reader_alias.is_some());
+        assert!(chain.segments.head.item.arguments.is_some());
+        assert!(chain.segments.head.item.directive_set.is_some());
+        assert!(chain.selection_set.is_some());
     }
 
     #[test]

@@ -13,9 +13,9 @@ use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    ParseError, SelectableDeclaration, Selection, SelectionSet, Slot, TypeAnnotation,
-    TypeParameterList, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
-    items_that_parsed,
+    ParseError, SelectableDeclaration, Selection, SelectionChain, SelectionSet, Slot,
+    TypeAnnotation, TypeParameterList, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -146,6 +146,17 @@ pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>>(
     pub BTreeMap<SelectionName, ReaderSelection<TVariable, TTypeArguments>>,
 );
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Projection<TSet, TValue> {
+    Object(TSet),
+    Value(TValue),
+}
+
+pub type ReaderProjection<TVariable, TTypeArguments = Vec<IsoType>> = Projection<
+    ReaderSelectionSet<TVariable, TTypeArguments>,
+    Box<ReaderSelection<TVariable, TTypeArguments>>,
+>;
+
 /// Two selection sets are compared pair by pair, alias first, and two
 /// selections are compared field by field, in the order in which the fields are
 /// declared here. A change of that order changes the order of the selection
@@ -157,7 +168,7 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
     pub arguments: Vec<ArgumentValue<TVariable>>,
     pub selection_set: Option<
         Result<
-            ReaderSelectionSet<TVariable, TTypeArguments>,
+            ReaderProjection<TVariable, TTypeArguments>,
             crate::SelectionSetOnFieldWithoutTargetError,
         >,
     >,
@@ -533,19 +544,20 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
-            if selection
-                .directive_set
-                .as_ref()
-                .is_some_and(|list| list.item.0.iter().any(Result::is_err))
+            if selection.trailing_dot.is_some()
+                || selection.segments.iter().any(|segment| {
+                    segment
+                        .item
+                        .directive_set
+                        .as_ref()
+                        .is_some_and(|list| list.item.0.iter().any(Result::is_err))
+                })
             {
                 return unparsed().wrap_err();
             }
-            let alias = selection
-                .reader_alias
-                .as_ref()
-                .map_or(selection.name.item.0, |alias| alias.item.0);
+            let alias = selection.response_name().item.0;
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(reader_selection(db, client, scope, parent, selection)?);
+                entry.insert(reader_chain(db, client, scope, parent, selection)?);
             }
             selections.wrap_ok()
         })
@@ -556,13 +568,67 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 #[error("A selection in the declaration of `{0}` could not be resolved.")]
 pub(crate) struct UnresolvedSelectionError(pub SelectableKey);
 
+fn reader_chain<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: &IsoType,
+    chain: &SelectionChain,
+) -> DiagnosticResult<ReaderSelection<VariableName>> {
+    let (first, target) = reader_selection(
+        db,
+        client,
+        scope,
+        parent,
+        chain.segments.first().item.reference(),
+    )?;
+    let mut prefixes = Vec::new();
+    let (mut last, target) =
+        chain
+            .segments
+            .tail()
+            .iter()
+            .try_fold((first, target), |(step, target), next| {
+                let target = target.ok_or_else(|| {
+                    Diagnostic::new(
+                        crate::SelectionSetOnFieldWithoutTargetError(step.name).to_string(),
+                        None,
+                    )
+                })?;
+                prefixes.push(step);
+                reader_selection(db, client, scope, target.reference(), next.item.reference())
+            })?;
+    if let Some(set) = chain.selection_set.as_ref() {
+        last.selection_set = match target {
+            Some(target) => Projection::Object(reader_selection_set(
+                db,
+                client,
+                scope,
+                target.reference(),
+                set.item.reference(),
+            )?)
+            .wrap_ok(),
+            None => crate::SelectionSetOnFieldWithoutTargetError(last.name).wrap_err(),
+        }
+        .wrap_some();
+    }
+    prefixes
+        .into_iter()
+        .rev()
+        .fold(last, |suffix, prefix| ReaderSelection {
+            selection_set: Projection::Value(suffix.boxed()).wrap_ok().wrap_some(),
+            ..prefix
+        })
+        .wrap_ok()
+}
+
 fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: &IsoType,
     selection: &Selection,
-) -> DiagnosticResult<ReaderSelection<VariableName>> {
+) -> DiagnosticResult<(ReaderSelection<VariableName>, Option<IsoType>)> {
     let unchecked = || Diagnostic::new(UncheckedArgumentsError(scope.field).to_string(), None);
     let mut problem = None;
     let resolved = resolve_selection(
@@ -597,24 +663,16 @@ fn reader_selection<TProfile: CompilationProfile>(
         &mut |_| {},
     )
     .ok_or_else(unchecked)?;
-    ReaderSelection {
-        name: resolved.field,
-        type_arguments: resolved.type_arguments,
-        arguments,
-        selection_set: selection
-            .selection_set
-            .as_ref()
-            .map(|nested| {
-                let Some(target) = record.as_ref() else {
-                    return crate::SelectionSetOnFieldWithoutTargetError(resolved.field)
-                        .wrap_err()
-                        .wrap_ok();
-                };
-                reader_selection_set(db, client, scope, target, nested.item.reference()).map(Ok)
-            })
-            .transpose()?,
-    }
-    .wrap_ok()
+    (
+        ReaderSelection {
+            name: resolved.field,
+            type_arguments: resolved.type_arguments,
+            arguments,
+            selection_set: None,
+        },
+        record,
+    )
+        .wrap_ok()
 }
 
 #[cfg(test)]

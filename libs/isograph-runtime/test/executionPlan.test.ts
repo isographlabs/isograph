@@ -97,7 +97,7 @@ const directOrNull =
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<C | null> =>
         present == null ? [null, () => {}] : constructRecord(present),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: C | null,
         read: (constructedRecord: C) => T,
       ): T | null => (constructed == null ? null : read(constructed)),
@@ -118,7 +118,7 @@ const promised =
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<PromiseWrapper<C>> =>
         transpose(wrapPromise(record.then(constructRecord))),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C>,
         read: (constructedRecord: C) => T,
       ): PromiseWrapper<T> => wrapPromise(constructed.promise.then(read)),
@@ -147,7 +147,7 @@ const nullable =
             ),
           ),
         ),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C | null>,
         read: (constructedRecord: C) => T,
       ): PromiseWrapper<T | null> =>
@@ -173,7 +173,7 @@ const list =
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<ReadonlyArray<C>> =>
         joinCleanups(...records.map(constructRecord)),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: ReadonlyArray<C>,
         read: (constructedRecord: C) => T,
       ): ReadonlyArray<T> => constructed.map(read),
@@ -198,7 +198,7 @@ const listOfPromised =
             transpose(wrapPromise(record.then(constructRecord))),
           ),
         ),
-      readerSelectionSet: <C, T extends object>(
+      readerSelectionSet: <C, T>(
         constructed: ReadonlyArray<PromiseWrapper<C>>,
         read: (constructedRecord: C) => T,
       ): ReadonlyArray<PromiseWrapper<T>> =>

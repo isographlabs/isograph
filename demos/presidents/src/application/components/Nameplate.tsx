@@ -7,11 +7,7 @@ export const Nameplate = iso(`
   field President.Nameplate
   "The caption shows the name, number, years in office and portrait credit."
   {
-    name {
-      asString {
-        uppercase
-      }
-    },
+    name: name.asString.uppercase,
     number,
     term,
     portraitCredit
@@ -21,9 +17,7 @@ export const Nameplate = iso(`
   return function NameplateComponent() {
     return (
       <figcaption className="nameplate">
-        <span className="nameplate-engraving">
-          {data.name.asString.uppercase}
-        </span>
+        <span className="nameplate-engraving">{data.name}</span>
         <span className="nameplate-office">
           {ordinal(data.number)} President of the United States
         </span>

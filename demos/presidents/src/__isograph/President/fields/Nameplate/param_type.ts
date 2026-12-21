@@ -9,15 +9,13 @@ import type { President } from '../../../types';
 export type President__Nameplate__param = {
   readonly data: {
     readonly name: ReturnType<
-      typeof President__name__read<{
-        readonly asString: ReturnType<
-          typeof Name__asString__read<{
-            readonly uppercase: ReturnType<
-              typeof String__uppercase__no_selection_set
-            >;
-          }>
-        >;
-      }>
+      typeof President__name__read<
+        ReturnType<
+          typeof Name__asString__read<
+            ReturnType<typeof String__uppercase__no_selection_set>
+          >
+        >
+      >
     >;
     readonly number: ReturnType<typeof President__number__no_selection_set>;
     readonly portraitCredit: ReturnType<

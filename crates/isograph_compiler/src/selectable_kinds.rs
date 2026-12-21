@@ -1,4 +1,4 @@
-use isograph_parser::{IsoLiteralItem, SelectableDeclaration, SelectionSet, items_that_parsed};
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration, SelectionChain};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -51,7 +51,7 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
                     client,
                     declaration,
                     SelectionParent::of_declaration(db, client, declaration),
-                    selection_set.item.reference(),
+                    selection_set.item.selections(),
                     push,
                 );
             }
@@ -59,28 +59,36 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
     }
 }
 
-fn selection_set_kinds<TProfile: CompilationProfile>(
+fn selection_set_kinds<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: &SelectableDeclaration,
     parent: SelectionParent,
-    selection_set: &SelectionSet,
+    selections: impl Iterator<Item = &'a SelectionChain>,
     push: &mut impl FnMut(WithSpan<SelectableKind>),
 ) {
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        let selection = selection.item.reference();
-        let Ok(lookup) = parent.lookup(db, client, selection.name.item.0.unchecked_conversion())
-        else {
-            return;
-        };
-        let Ok(kind) = selectable_kind(db, client, lookup.key()) else {
-            return;
-        };
-        push(kind.dereference().with_span(selection.name.location));
-        if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(target) = lookup.nested(db, client, field, selection)
-        {
-            selection_set_kinds(db, client, field, target, nested.item.reference(), push);
+    selections.for_each(|chain| {
+        let mut next = None;
+        for segment in &chain.segments {
+            let selection = segment.item.reference();
+            let record = next.as_ref().unwrap_or(parent.reference());
+            let Ok(lookup) =
+                record.lookup(db, client, selection.name.item.0.unchecked_conversion())
+            else {
+                return;
+            };
+            if let Ok(kind) = selectable_kind(db, client, lookup.key()) {
+                push(kind.dereference().with_span(selection.name.location));
+            }
+            if segment.location != chain.segments.last().location || chain.selection_set.is_some() {
+                let Ok(target) = lookup.nested(db, client, field, selection) else {
+                    return;
+                };
+                next = target.wrap_some();
+            }
+        }
+        if let (Some(nested), Some(target)) = (chain.selection_set.as_ref(), next) {
+            selection_set_kinds(db, client, field, target, nested.item.selections(), push);
         }
     });
 }

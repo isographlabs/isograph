@@ -62,6 +62,7 @@ pub enum IsographResolutionNode<'a> {
     BooleanValue(BooleanValuePath<'a>),
     #[from]
     SelectionSlot(SelectionSlotPath<'a>),
+    SelectionChain(crate::SelectionChainPath<'a>),
     SelectionSet(SelectionSetPath<'a>),
     Selection(SelectionPath<'a>),
     SelectionNameWrapper(SelectionNameWrapperPath<'a>),

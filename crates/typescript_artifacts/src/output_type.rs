@@ -107,10 +107,7 @@ fn constructed_functions(
     )?;
     let plain = crate::param_type::return_type(method("noSelectionSet", Vec::new())?, imports)?;
     let mut reader_params = type_params.clone();
-    reader_params.push(TypeParam {
-        name: read,
-        constraint: TypeScriptType::Keyword(TypeScriptKeyword::Object).wrap_some(),
-    });
+    reader_params.push(TypeParam::unconstrained(read));
     [
         (
             LocalName::ConstructedField(field),
@@ -178,7 +175,7 @@ fn resolver_return_type(
 
 /// `CheckedConstructedField<typeof constructedField, typeof
 /// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
-/// constructedField.readerSelectionSet<ConstructedOnRecord, object>>`
+/// constructedField.readerSelectionSet<ConstructedOnRecord, unknown>>`
 fn checked_constructed_field(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
@@ -198,7 +195,7 @@ fn checked_constructed_field(
                 PropertyName::try_from("readerSelectionSet")?.wrap_vec(),
                 vec![
                     on_record,
-                    TypeScriptType::Keyword(TypeScriptKeyword::Object),
+                    TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
                 ],
             ),
         ],

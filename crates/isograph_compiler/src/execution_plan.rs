@@ -9,9 +9,9 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
-    selectable_reader_selection_set,
+    ArgumentValue, ObjectArgumentValue, PlanVariable, Projection, ReaderProjection,
+    ReaderSelection, ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue,
+    field_argument_names, field_target, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -78,14 +78,14 @@ pub struct ToStep {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
     pub entity: FieldOwner,
-    /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
-    pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable, ()>>>,
+    /// Each once, in the order of `ReaderProjection`'s `Ord`.
+    pub nested_selection_sets: Vec<MemoRef<ReaderProjection<PlanVariable, ()>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NestedPlan {
     pub steps: ExecutionPlan,
-    pub selection_sets: Vec<PlanSelectionSet>,
+    pub selection_sets: Vec<Projection<PlanSelectionSet, ValueIndex>>,
 }
 
 /// A map from the alias of each selection to the position of its value.
@@ -208,10 +208,19 @@ fn compose_selection_set(
 }
 
 impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
-    fn nested_for_plan(&self) -> Option<&ReaderSelectionSet<TVariable, TTypeArguments>> {
+    fn nested_for_plan(&self) -> Option<&ReaderProjection<TVariable, TTypeArguments>> {
         self.selection_set
             .as_ref()
             .and_then(|nested| nested.as_ref().ok())
+    }
+}
+
+impl ReaderSelection<PlanVariable, ()> {
+    fn step_key(&self) -> StepKey<'_> {
+        StepKey {
+            field: self.name,
+            arguments: self.arguments.as_slice(),
+        }
     }
 }
 
@@ -230,7 +239,14 @@ fn compose_selection(
         selection_set: selection.selection_set.as_ref().map(|nested| {
             nested
                 .as_ref()
-                .map(|set| compose_selection_set(received, set))
+                .map(|projection| match projection {
+                    Projection::Object(set) => {
+                        Projection::Object(compose_selection_set(received, set))
+                    }
+                    Projection::Value(inner) => {
+                        Projection::Value(compose_selection(received, inner).boxed())
+                    }
+                })
                 .map_err(|error| error.dereference())
         }),
     }
@@ -291,7 +307,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
     key: StepKey<'db>,
-    nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+    nested_selection_set: Option<&'db ReaderProjection<PlanVariable, ()>>,
 ) -> Result<(), PlanError> {
     if let Some(field) = step_order.get_mut(key.reference()) {
         field.selected.add_selection(nested_selection_set);
@@ -354,10 +370,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, selection)| {
-        let step_key = StepKey {
-            field: selection.name,
-            arguments: selection.arguments.as_slice(),
-        };
+        let step_key = selection.step_key();
         if !step_order.contains_key(step_key.reference())
             && let Some(error) = self_selection(entered, selection.name, alias.dereference())
         {
@@ -477,21 +490,28 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     nested_selection_sets
         .iter()
         .copied()
-        .try_for_each(|nested_selection_set| {
-            insert_selection_set(
+        .try_for_each(|projection| match projection {
+            Projection::Object(set) => {
+                insert_selection_set(db, client, &mut step_order, &mut entered, set)
+            }
+            Projection::Value(selection) => insert_selection(
                 db,
                 client,
                 &mut step_order,
                 &mut entered,
-                nested_selection_set,
-            )
+                selection.step_key(),
+                selection.nested_for_plan(),
+            ),
         })?;
     let positions = ValuePositions::of(step_order.reference());
     NestedPlan {
         steps: steps(db, step_order, positions.reference()),
         selection_sets: nested_selection_sets
             .iter()
-            .map(|nested_selection_set| positions.plan_selection_set(nested_selection_set))
+            .map(|projection| match projection {
+                Projection::Object(set) => Projection::Object(positions.plan_selection_set(set)),
+                Projection::Value(selection) => Projection::Value(positions.value_index(selection)),
+            })
             .collect(),
     }
     .wrap_ok()
@@ -672,29 +692,48 @@ fn push_field_selections(
     selections: &mut Vec<FieldSelection>,
 ) {
     selection_set.0.iter().for_each(|(alias, selection)| {
-        selections.push(FieldSelection {
-            selected: selection.name,
-            wrapped_variable: wrapped_variable(selection.arguments.as_slice()).map(
-                |(position, at)| WrappedVariable {
-                    variable: at.variable,
-                    address: ArgumentAddress {
-                        selection: SelectionAddress {
-                            field,
-                            parents: parents.clone(),
-                            alias: alias.dereference(),
-                        },
-                        position,
-                        steps: at.steps,
-                    },
-                },
-            ),
-        });
-        if let Some(nested) = selection.nested_for_plan() {
-            parents.push(alias.dereference());
-            push_field_selections(field, parents, nested, selections);
-            parents.pop();
-        }
+        push_field_selection(field, parents, alias.dereference(), selection, selections);
     });
+}
+
+fn push_field_selection(
+    field: SelectableKey,
+    parents: &mut Vec<SelectionName>,
+    alias: SelectionName,
+    selection: &ReaderSelection<VariableName>,
+    selections: &mut Vec<FieldSelection>,
+) {
+    selections.push(FieldSelection {
+        selected: selection.name,
+        wrapped_variable: wrapped_variable(selection.arguments.as_slice()).map(|(position, at)| {
+            WrappedVariable {
+                variable: at.variable,
+                address: ArgumentAddress {
+                    selection: SelectionAddress {
+                        field,
+                        parents: parents.clone(),
+                        alias,
+                    },
+                    position,
+                    steps: at.steps,
+                },
+            }
+        }),
+    });
+    if let Some(nested) = selection.nested_for_plan() {
+        parents.push(alias);
+        match nested {
+            Projection::Object(set) => push_field_selections(field, parents, set, selections),
+            Projection::Value(inner) => push_field_selection(
+                field,
+                parents,
+                inner.name.selectable.unchecked_conversion(),
+                inner,
+                selections,
+            ),
+        }
+        parents.pop();
+    }
 }
 
 fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<(usize, VariableAt)> {
@@ -807,7 +846,7 @@ enum Selected<'db> {
 struct ToSelected<'db> {
     target: FieldOwner,
     selected_without_selection_set: bool,
-    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable, ()>>,
+    nested_selection_sets: BTreeSet<&'db ReaderProjection<PlanVariable, ()>>,
 }
 
 impl<'db> Selected<'db> {
@@ -815,7 +854,7 @@ impl<'db> Selected<'db> {
     /// Such a selection reads the one value of the field.
     fn first_selection(
         target: DeclaredFieldTarget,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+        nested_selection_set: Option<&'db ReaderProjection<PlanVariable, ()>>,
     ) -> Self {
         match target {
             DeclaredFieldTarget::Opaque => Selected::Opaque,
@@ -829,7 +868,7 @@ impl<'db> Selected<'db> {
 
     fn add_selection(
         &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+        nested_selection_set: Option<&'db ReaderProjection<PlanVariable, ()>>,
     ) {
         match self {
             Selected::Opaque => {}
@@ -841,7 +880,7 @@ impl<'db> Selected<'db> {
 impl<'db> ToSelected<'db> {
     fn add_selection(
         &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+        nested_selection_set: Option<&'db ReaderProjection<PlanVariable, ()>>,
     ) {
         match nested_selection_set {
             None => self.selected_without_selection_set = true,
@@ -855,9 +894,7 @@ impl<'db> ToSelected<'db> {
     /// in order. `None` stands for the value of the field without a selection
     /// set, and `Some` stands for the value read through that nested selection
     /// set.
-    fn values(
-        &self,
-    ) -> impl Iterator<Item = Option<&'db ReaderSelectionSet<PlanVariable, ()>>> + '_ {
+    fn values(&self) -> impl Iterator<Item = Option<&'db ReaderProjection<PlanVariable, ()>>> + '_ {
         let without_selection_set = if self.selected_without_selection_set {
             None.wrap_some()
         } else {
@@ -875,7 +912,7 @@ impl<'db> ToSelected<'db> {
 enum FieldPositions<'db> {
     Opaque(ValueIndex),
     /// `None` is the key of the value of the field without a selection set.
-    To(BTreeMap<Option<&'db ReaderSelectionSet<PlanVariable, ()>>, ValueIndex>),
+    To(BTreeMap<Option<&'db ReaderProjection<PlanVariable, ()>>, ValueIndex>),
 }
 
 struct ValuePositions<'db>(BTreeMap<StepKey<'db>, FieldPositions<'db>>);
@@ -919,21 +956,16 @@ impl<'db> ValuePositions<'db> {
             selection_set
                 .0
                 .iter()
-                .map(|(alias, selection)| {
-                    let key = StepKey {
-                        field: selection.name,
-                        arguments: selection.arguments.as_slice(),
-                    };
-                    let value_index = match self.0[key.reference()].reference() {
-                        FieldPositions::Opaque(value_index) => value_index.dereference(),
-                        FieldPositions::To(positions) => {
-                            positions[selection.nested_for_plan().reference()]
-                        }
-                    };
-                    (alias.dereference(), value_index)
-                })
+                .map(|(alias, selection)| (alias.dereference(), self.value_index(selection)))
                 .collect(),
         )
+    }
+
+    fn value_index(&self, selection: &'db ReaderSelection<PlanVariable, ()>) -> ValueIndex {
+        match self.0[selection.step_key().reference()].reference() {
+            FieldPositions::Opaque(value_index) => value_index.dereference(),
+            FieldPositions::To(positions) => positions[selection.nested_for_plan().reference()],
+        }
     }
 }
 
@@ -949,7 +981,7 @@ mod tests {
         composed_selection_set, declared_field, entrypoint_execution_plan, growing_argument_check,
         nested_record_plan, plan_errors, record_plan_keys,
     };
-    use crate::field_declaration::{ArgumentValue, PlanVariable, ReaderSelectionSet};
+    use crate::field_declaration::{ArgumentValue, PlanVariable, Projection, ReaderSelectionSet};
     use crate::plan_error::{
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         ValueStep,
@@ -1076,7 +1108,7 @@ mod tests {
     fn nested(steps: Vec<ExecutionPlanStep>, selection_sets: Vec<PlanSelectionSet>) -> NestedPlan {
         NestedPlan {
             steps: ExecutionPlan(steps),
-            selection_sets,
+            selection_sets: selection_sets.into_iter().map(Projection::Object).collect(),
         }
     }
 
@@ -1135,7 +1167,10 @@ mod tests {
             nested_selection_sets: nested_selection_sets
                 .iter()
                 .map(|nested_selection_set| {
-                    pico::intern_ref(db, nested_selection_set.dereference())
+                    pico::intern_value(
+                        db,
+                        Projection::Object(nested_selection_set.dereference().clone()),
+                    )
                 })
                 .collect(),
         }
@@ -1188,12 +1223,15 @@ mod tests {
         assert_eq!(
             president.selection_sets,
             vec![
-                selections(vec![
+                Projection::Object(selections(vec![
                     select("name", 0),
                     select("othersOnMountRushmore", 2),
                     select("predecessor", 4),
-                ]),
-                selections(vec![select("name", 1), select("yearsInOffice", 5)]),
+                ])),
+                Projection::Object(selections(vec![
+                    select("name", 1),
+                    select("yearsInOffice", 5)
+                ])),
             ]
         );
         assert_eq!(
@@ -1227,7 +1265,7 @@ mod tests {
         );
         assert_eq!(
             name_record.selection_sets,
-            selections(vec![select("asString", 0)]).wrap_vec()
+            Projection::Object(selections(vec![select("asString", 0)])).wrap_vec()
         );
         let as_string = step(name_record.steps.reference(), key("Name", "asString"));
         assert!(!to_target(as_string).selected_without_selection_set);
@@ -1392,7 +1430,9 @@ mod tests {
             .expect("the fixture's field has a selection set")
     }
 
-    fn selection_sets_under_best_friend(reader: &str) -> Vec<PlanSelectionSet> {
+    fn selection_sets_under_best_friend(
+        reader: &str,
+    ) -> Vec<Projection<PlanSelectionSet, ValueIndex>> {
         let db = db_with(&[(
             "src/a.ts",
             [USER_WITH_CARD_AND_BEST_FRIEND, reader].join(" ").as_str(),
@@ -1426,8 +1466,8 @@ mod tests {
                 "iso(`field User.Reader { A: bestFriend { name }, Card }`)"
             ),
             vec![
-                selections(vec![select("email", 0)]),
-                selections(vec![select("name", 1)]),
+                Projection::Object(selections(vec![select("email", 0)])),
+                Projection::Object(selections(vec![select("name", 1)])),
             ]
         );
     }
@@ -1460,8 +1500,8 @@ mod tests {
         assert_eq!(
             record.selection_sets,
             vec![
-                selections(vec![select("email", 0)]),
-                selections(vec![select("email", 0), select("name", 1)]),
+                Projection::Object(selections(vec![select("email", 0)])),
+                Projection::Object(selections(vec![select("email", 0), select("name", 1)])),
             ]
         );
     }
@@ -1475,7 +1515,7 @@ mod tests {
     fn selection_sets_under_user<'db>(
         db: &'db IsographDb<TestProfile>,
         plan: &ExecutionPlan,
-    ) -> &'db Vec<PlanSelectionSet> {
+    ) -> &'db Vec<Projection<PlanSelectionSet, ValueIndex>> {
         nested_under(db, step(plan, key("Query", "user")))
             .selection_sets
             .reference()
@@ -1489,7 +1529,9 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("name", 0)]).wrap_vec().reference()
+            Projection::Object(selections(vec![select("name", 0)]))
+                .wrap_vec()
+                .reference()
         );
         for reader in ["A", "B"] {
             assert_eq!(
@@ -1508,7 +1550,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("email", 0), select("name", 1)])
+            Projection::Object(selections(vec![select("email", 0), select("name", 1)]))
                 .wrap_vec()
                 .reference()
         );
@@ -1527,7 +1569,7 @@ mod tests {
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
-            selections(vec![select("fullName", 0)])
+            Projection::Object(selections(vec![select("fullName", 0)]))
                 .wrap_vec()
                 .reference()
         );
