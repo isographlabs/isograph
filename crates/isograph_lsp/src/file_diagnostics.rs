@@ -305,7 +305,7 @@ mod validation_tests {
     use isograph_compiler::{
         ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
         IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        UnknownSelectableError, ValidationError, iso_literal_validation_errors_in_file,
+        ValidationError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -394,8 +394,18 @@ mod validation_tests {
         ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
     }
 
-    fn unknown_selectable(entity_name: &str, selectable: &str) -> ValidationError {
-        ValidationError::UnknownSelectable(UnknownSelectableError(key(entity_name, selectable)))
+    fn assert_unknown_selectables(errors: &[(ValidationError, String)], names: &[&str]) {
+        assert_eq!(errors.len(), names.len());
+        errors.iter().zip(names).for_each(|((error, text), name)| {
+            assert!(
+                matches!(
+                    error,
+                    ValidationError::UnknownSelectable(missing) if missing.0 == key("Owner", name)
+                ),
+                "{error:?}"
+            );
+            assert_eq!(text, name.dereference());
+        });
     }
 
     fn directive_set_texts(errors: &[(ValidationError, String)]) -> Vec<&str> {
@@ -453,19 +463,11 @@ mod validation_tests {
 
     #[test]
     fn an_undefined_selection_is_an_error_on_its_field_name_and_stops_its_branch() {
-        assert_eq!(
-            errors_in(
-                "iso(`field Owner.x { nope { deeper }, displayName, nickname }`)",
-                &[]
-            ),
-            vec![
-                (unknown_selectable("Owner", "nope"), "nope".to_owned()),
-                (
-                    unknown_selectable("Owner", "nickname"),
-                    "nickname".to_owned()
-                ),
-            ]
+        let errors = errors_in(
+            "iso(`field Owner.x { nope { deeper }, displayName, nickname }`)",
+            &[],
         );
+        assert_unknown_selectables(errors.as_slice(), &["nope", "nickname"]);
     }
 
     #[test]
@@ -474,10 +476,8 @@ mod validation_tests {
             errors_in("iso(`field Owner.x { alias: displayName }`)", &[]),
             vec![]
         );
-        assert_eq!(
-            errors_in("iso(`field Owner.x { alias: nope }`)", &[]),
-            (unknown_selectable("Owner", "nope"), "nope".to_owned()).wrap_vec()
-        );
+        let errors = errors_in("iso(`field Owner.x { alias: nope }`)", &[]);
+        assert_unknown_selectables(errors.as_slice(), &["nope"]);
     }
 
     fn too_many(
@@ -733,13 +733,11 @@ mod validation_tests {
     #[test]
     fn a_selection_through_to_selects_on_the_target() {
         let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner { id }`) iso(`field Pet.id`)";
-        assert_eq!(
-            errors_in(
-                "iso(`field Pet.card { owner { displayName, nope } }`)",
-                &[("src/Pet.ts", pet)]
-            ),
-            (unknown_selectable("Owner", "nope"), "nope".to_owned()).wrap_vec()
+        let errors = errors_in(
+            "iso(`field Pet.card { owner { displayName, nope } }`)",
+            &[("src/Pet.ts", pet)],
         );
+        assert_unknown_selectables(errors.as_slice(), &["nope"]);
     }
 
     #[test]
@@ -811,10 +809,8 @@ mod validation_tests {
 
     #[test]
     fn an_entrypoint_checks_its_entity_then_its_field() {
-        assert_eq!(
-            errors_in("iso(`entrypoint Owner.missing`)", &[]),
-            (unknown_selectable("Owner", "missing"), "missing".to_owned()).wrap_vec()
-        );
+        let errors = errors_in("iso(`entrypoint Owner.missing`)", &[]);
+        assert_unknown_selectables(errors.as_slice(), &["missing"]);
         assert_eq!(
             errors_in("iso(`entrypoint Ownr.missing`)", &[]),
             (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
@@ -1074,10 +1070,7 @@ mod validation_tests {
         let errors = errors_in("iso(`field Owner.x { missing @updatable }`)", &[]);
         assert_eq!(errors.len(), 2);
         assert_eq!(directive_set_texts(&errors[..1]), "@updatable".wrap_vec());
-        assert_eq!(
-            errors[1],
-            (unknown_selectable("Owner", "missing"), "missing".to_owned())
-        );
+        assert_unknown_selectables(&errors[1..], &["missing"]);
     }
 
     #[test]
@@ -1085,10 +1078,7 @@ mod validation_tests {
         let errors = errors_in("iso(`field Owner.x { missing @loadable }`)", &[]);
         assert_eq!(errors.len(), 2);
         assert_eq!(directive_set_texts(&errors[..1]), "@loadable".wrap_vec());
-        assert_eq!(
-            errors[1],
-            (unknown_selectable("Owner", "missing"), "missing".to_owned())
-        );
+        assert_unknown_selectables(&errors[1..], &["missing"]);
     }
 
     #[test]

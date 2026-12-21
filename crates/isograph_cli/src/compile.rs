@@ -261,16 +261,6 @@ mod tests {
         relative.intern().to()
     }
 
-    fn unknown_selectable_message(entity: &str, selectable: &str) -> String {
-        isograph_compiler::ValidationError::UnknownSelectable(
-            isograph_compiler::UnknownSelectableError(isograph_compiler::SelectableKey {
-                entity: entity.intern().to(),
-                selectable: selectable.intern().to(),
-            }),
-        )
-        .to_string()
-    }
-
     #[test]
     fn project_errors_of_a_broken_disk_file_has_its_absolute_path_range_and_message() {
         let mut state = state();
@@ -368,7 +358,7 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 4)
                 ),
-                message: unknown_selectable_message("Query", "nope"),
+                message: "Field `Query.nope` is not defined.".to_owned(),
             }
             .wrap_vec()
         );
