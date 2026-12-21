@@ -5,7 +5,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName,
 };
 use indexmap::IndexSet;
-use iso_types::{EntityHead, Shape, built_in};
+use iso_types::{BUILT_INS, EntityHead, Shape, built_in};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, SelectableDeclaration,
 };
@@ -273,6 +273,18 @@ pub fn declared_entity_names<TProfile: CompilationProfile>(
     names
 }
 
+#[memo]
+pub fn entity_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<EntityName> {
+    BUILT_INS
+        .iter()
+        .map(|entry| entry.name)
+        .chain(declared_entity_names(db, client).keys().copied())
+        .collect()
+}
+
 pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -393,7 +405,7 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
         .ok_or(UnknownEntityError(name))
 }
 
-fn source_entity_definitions<TProfile: CompilationProfile>(
+pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,

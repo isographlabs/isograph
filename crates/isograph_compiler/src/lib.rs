@@ -26,7 +26,7 @@ pub use database::{
     FileMembership, IsographDb, SourcePathMap, artifact_folder, document_language, file_contents,
     source_file_paths,
 };
-pub use declaration::{NameProblem, entity_validity};
+pub use declaration::{NameProblem, entity_shape, entity_validity};
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
@@ -60,9 +60,9 @@ pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword, LiteralContextOf,
     Selectable, SelectableKind, TargetTypeError, declared_entity_names, declared_field_keys,
-    entity_definitions, entity_literal_context, entity_named, entrypoint_keys, named_type_head,
-    selectable_definitions, selectable_kind, selectable_named, selectables_for_entity,
-    selection_set_target,
+    entity_definitions, entity_literal_context, entity_named, entity_names, entrypoint_keys,
+    named_type_head, selectable_definitions, selectable_kind, selectable_named,
+    selectables_for_entity, selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,
