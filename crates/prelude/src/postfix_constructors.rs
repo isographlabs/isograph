@@ -79,6 +79,18 @@ fn some_is_allowed_in_a_const_initializer_and_not_in_a_function_body() {
     );
 }
 
+#[test]
+fn a_variant_path_named_ok_is_not_a_constructor() {
+    let mut hits = Vec::new();
+    lint_rust_snippet(
+        "snippet.rs",
+        1,
+        "fn a() {\n    Foo::Ok(1);\n    Ok(1)\n}\n",
+        &mut hits,
+    );
+    assert_eq!(hits, "snippet.rs:3: Ok( constructor".to_string().wrap_vec());
+}
+
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -450,14 +462,24 @@ fn is_box_new(func: &Expr) -> bool {
 }
 
 fn ctor_name(path: &syn::Path) -> Option<&'static str> {
-    let ident = path.segments.last()?.ident.reference();
-    if ident == "Ok" {
-        "Ok".wrap_some()
-    } else if ident == "Err" {
-        "Err".wrap_some()
-    } else if ident == "Some" {
-        "Some".wrap_some()
-    } else {
-        None
+    let segs = path
+        .segments
+        .iter()
+        .map(|s| s.ident.to_string())
+        .collect::<Vec<_>>();
+    match segs
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["Ok"] | ["Result", "Ok"] | ["std" | "core", "result", "Result", "Ok"] => "Ok".wrap_some(),
+        ["Err"] | ["Result", "Err"] | ["std" | "core", "result", "Result", "Err"] => {
+            "Err".wrap_some()
+        }
+        ["Some"] | ["Option", "Some"] | ["std" | "core", "option", "Option", "Some"] => {
+            "Some".wrap_some()
+        }
+        _ => None,
     }
 }
