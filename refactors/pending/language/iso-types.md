@@ -785,9 +785,9 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - The expected type is always known where a value appears: a parameter's type, a payload's declared type, a key's declared type, a list's item type. A selection has no expected type for its own type arguments, so `printId(user)` still writes `printId<User>`.
 - The checker accepts a list such as `[1, 2]` or `[]` when the enclosing parameter, record key, payload or array expects `Array<T>` and every item fits `T`. For any other expected type, the checker reports `LiteralMismatch` at the list.
 - The payload, items and keys are checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
-- A string has type `String`, both forms of number have type `Number`, and `true` and `false` have type `Boolean`.
+- A string has type `String`, a number has type `Number`, and `true` and `false` have type `Boolean`.
 - A variable fits only its exact type. A `Never` variable fits only `Never`.
-- A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. The existing finite-float policy remains: a float must be finite (`1e309` does not fit).
+- A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. A number with a fraction or exponent must be finite. The checker rejects `1e309`.
 - A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
 - A block string is not a value.
 - A record value may write a key twice. It parses, and the check reports each later entry of the key.
@@ -802,8 +802,7 @@ A value as written is the parser's `NonConstantValue`, and the type that a const
 pub enum NonConstantValue {
     Variable(VariableNameWrapper),
     String(StringLiteralValueWrapper),
-    Integer(IntegerValue),
-    Float(FloatValue),
+    Number(NumberValue),
     Boolean(BooleanValue),
     List(ListLiteral),
     Entity(Box<EntityValue>),
@@ -816,19 +815,18 @@ pub struct ValueType {
 }
 ```
 
-The finite-float check takes the parser's float node, which holds the text:
+The [number checker](float-values.md) reads the original text from the parser's number node.
 
 ```rust
 // new in crates/isograph_compiler/src/number.rs
-/// `Err` when the `Number` nearest to `float` is not finite.
-pub(crate) fn finite_number(float: FloatValue) -> Result<(), NotFinite>;
+pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("This number has no finite value as a `Number`.")]
 pub struct NotFinite;
 ```
 
-`finite_number` parses float text with `expect("the lexer reads a number as text that f64::from_str accepts")` and reports a nonfinite result. It remains in the compiler because it takes the parser's `FloatValue`. Integer literals have no exact-representability check. Directive integers are converted only as required by the directive's Rust consumer; they receive no JavaScript precision restriction.
+The compiler checks finiteness only for numbers with a fraction or exponent. Conversion failure and a nonfinite result both report `NotFinite`. Directive integers must fit the signed 64-bit conversion.
 
 The value check walks the parse, and a value that it checks without a problem is lowered to the plan's `ArgumentValue` in the same walk:
 
@@ -1772,7 +1770,7 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
-    /// The text of an integer, with `-` before a negative one.
+    /// The text of a number, with `-` before a negative one.
     NumberLiteral(NumberLiteralText),
     /// `true` or `false`
     BooleanLiteral(BooleanLiteral),
@@ -1922,11 +1920,11 @@ fn argument_value_expression(
 ) -> Result<Expression, NotIdentifierNameError>;
 ```
 
-- `Float` prints as the data kind `Literal` with `Expression::NumberLiteral` of its text, as `Integer` does.
+- `Number` prints as the data kind `Literal` with `Expression::NumberLiteral` of its text.
 - `Object` prints as the data kind `Object` whose entries are `['kind', <the entity name as a Literal string>]` and then each entry by key.
 - `Wrapper` prints as its payload when `wrapper_form(&declared_payload)` is `BrandedPrimitive`, and otherwise as the data kind `Object` with the entries `kind` and `value`.
 - `Variant` prints as the data kind `Object` with the entry `kind`, `'<entity>.<variant>'`, and the entry `value` when it has a payload.
-- `push_argument_value_text` writes a float as its text, a record as `Range{from:1 to:2}`, a wrapper as `Cursor("a")` and a variant as `Size.Compact` or `Option.Some(5)`, so two values of one text are one value.
+- `push_argument_value_text` writes a number as its text, a record as `Range{from:1 to:2}`, a wrapper as `Cursor("a")` and a variant as `Size.Compact` or `Option.Some(5)`, so two values of one text are one value.
 
 The JavaScript form of a value is decided here, by the host's printer, and the compiler's `ArgumentValue` holds no `kind`. The boolean of a value is `isograph_parser::Boolean`, which `ArgumentValue::Boolean` holds today, and the printer maps it to `module.rs`'s `BooleanLiteral`, as it does today; no third boolean type exists.
 
@@ -1957,7 +1955,7 @@ fn kind_key_errors(
 - Each iso literal holds exactly one declaration.
 - A separator is a comma, line breaks, or a comma together with line breaks. Every list allows a trailing separator and rejects a leading comma. A type argument list or a type parameter list has at least one item.
 - `<` and `>` are brackets, so `>>` closes two type argument lists.
-- A number is signed and has no leading zero. A float has a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
+- A number is signed and has no leading zero. A number can include a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
 - A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
 - A malformed item of a list is an error at that item, and the other items of the list parse.
@@ -2015,7 +2013,7 @@ The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declaratio
 The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
 - PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `built_in`.
-- PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
+- PR 33 unifies number literals in `NumberValue`. PR 34 adds `finite_number` and `NotFinite` for numbers with a fraction or exponent.
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `Parameter` in `crates/iso_types/src/lib.rs`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Number`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
@@ -2257,10 +2255,10 @@ pub(crate) enum ValueProblem {
 }
 
 // new in crates/isograph_compiler/src/number.rs, after
-pub(crate) fn finite_number(float: FloatValue) -> Result<(), NotFinite>;
+pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite>;
 ```
 
-`Scope` moves to the compiler and gains `field`, which the message of `UndeclaredVariableError` names. `ValueError` and `ValueStep` are removed. `LiteralMismatch`, `NameMismatch`, `QualifiedVariant`, `Constructor` and `ConstructorShapeMismatch` move to the compiler; `QualifiedVariant`, `Constructor` and the shape errors hold the compiler's `WrittenValueType`, whose arguments are resolved `IsoType`s in place of `WrittenType`s. A literal's mismatch holds the entity of its kind, and a written type's mismatch is `WrittenTypeMismatch`. `VariableMismatch` and `UnknownVariable` are i2's `VariableTypeMismatch` and `UndeclaredVariableError`, `DuplicateKey` is i2's `DuplicateObjectKey`, and `ConstructorShapeMismatch::Unconstructed` is removed, because a constructed value of `String` is one of an opaque entity. `check_value` returns the plan's value, so the lowering of the earlier stack is the same walk. The finite-float check lives in the compiler and takes the parser's `FloatValue`; integer text passes through unchanged. The other variants of `ValueProblem` are unchanged.
+`Scope` moves to the compiler and gains `field`, which the message of `UndeclaredVariableError` names. `ValueError` and `ValueStep` are removed. `LiteralMismatch`, `NameMismatch`, `QualifiedVariant`, `Constructor` and `ConstructorShapeMismatch` move to the compiler; `QualifiedVariant`, `Constructor` and the shape errors hold the compiler's `WrittenValueType`, whose arguments are resolved `IsoType`s in place of `WrittenType`s. A literal's mismatch holds the entity of its kind, and a written type's mismatch is `WrittenTypeMismatch`. `VariableMismatch` and `UnknownVariable` are i2's `VariableTypeMismatch` and `UndeclaredVariableError`, `DuplicateKey` is i2's `DuplicateObjectKey`, and `ConstructorShapeMismatch::Unconstructed` is removed, because a constructed value of `String` is one of an opaque entity. `check_value` returns the plan's value, so the lowering of the earlier stack is the same walk. The compiler checks the text of a `NumberValue` for finiteness only when it contains a fraction or exponent. The other variants of `ValueProblem` are unchanged.
 
 `iso_types`, fields and selections, which PRs 6 and 38 replace:
 

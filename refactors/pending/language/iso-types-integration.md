@@ -284,7 +284,7 @@ E8 and E9 read nodes that the parser PRs add, so each lands in the integration P
 
 ## The parser of the iso syntax
 
-This section is the parser of the earlier #1224 (`origin/iso-types/parser`), which the parser PRs of "The PRs" add one syntax at a time. After PR 45, the user writes every literal of iso-types-examples.md, and `parse_iso_literal` returns its AST, every parse error, and its semantic tokens. `isograph_parser` reads the names through `common_lang_types`, which re-exports them from `iso_types` (PR 2). PR 13 adds `VariantName` to the re-export and PR 16 adds `TypeParameterName`. A number in a value is its text, `NumberLiteralText`: an integer since E5, and a float, `FloatValue`, from PR 33 on. The parser parses no number.
+This section is the parser of the earlier #1224 (`origin/iso-types/parser`), which the parser PRs of "The PRs" add one syntax at a time. After PR 45, the user writes every literal of iso-types-examples.md, and `parse_iso_literal` returns its AST, every parse error, and its semantic tokens. `isograph_parser` reads the names through `common_lang_types`, which re-exports them from `iso_types` (PR 2). PR 13 adds `VariantName` to the re-export and PR 16 adds `TypeParameterName`. PR 33 represents every number as a `NumberValue` containing the original `NumberLiteralText`.
 
 A malformed item of a list is an `Err` slot, and the other items of the list parse. The parser resolves no name and checks no arity: `Option`, `Page<Number, String>` and `Foo<Bar>` all parse.
 
@@ -316,7 +316,7 @@ parameter       = name , ":" , type ;
 selection-set   = "{" , list( selection ) , "}" ;
 selection       = [ name , ":" ] , name , [ type-arguments ] , [ "(" , list( value ) , ")" ] ,
                   directives , [ selection-set ] ;
-value           = name | string | integer | float
+value           = name | string | number
                 | "[" , list( value ) , "]"
                 | value-type , "(" , list( value ) , ")"
                 | value-type , "{" , list( name , ":" , value ) , "}"
@@ -639,8 +639,7 @@ pub struct ListLiteral(
 pub enum NonConstantValue {
     Variable(#[parent_variant(Usage)] VariableNameWrapper),
     String(StringLiteralValueWrapper),
-    Integer(IntegerValue),
-    Float(FloatValue),
+    Number(NumberValue),
     Boolean(BooleanValue),
     /// The expected type supplies the element type of a list such as `[1, 2]`.
     List(ListLiteral),
@@ -651,7 +650,7 @@ pub enum NonConstantValue {
 }
 
 #[resolve_position(parent_type = NonConstantValueParent<'a>)]
-pub struct FloatValue(pub common_lang_types::NumberLiteralText);
+pub struct NumberValue(pub common_lang_types::NumberLiteralText);
 
 /// The type that a constructed value writes before its payload.
 #[resolve_position(parent_type = ValueTypeParent<'a>)]
@@ -737,7 +736,7 @@ pub enum NonConstantValueParent<'a> {
 
 `ConstructorPayload::Wrapped` holds its `WrappedValue` unboxed, because a `WrappedValue` and an `ObjectLiteral` are each one `Vec`.
 
-`ListLiteral`, `EntityValue` and `VariantValue` take `NonConstantValueParent<'a>` as their parent, as `ListLiteral` and `ObjectLiteral` do today, because the `ResolvePosition` derive of an enum passes the enum's parent to each payload. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; `ObjectLiteral` takes `EntityValuePath<'a>` as its parent in place of `NonConstantValueParent<'a>`. `ObjectEntry` and `ListLiteralValue` are unchanged. The paths `ListLiteralPath`, `EntityValuePath`, `WrappedValuePath`, `PayloadValueSlotPath`, `PayloadValuePath`, `VariantValuePath`, `ValueTypePath` and `FloatValuePath` follow the pattern above.
+`ListLiteral`, `EntityValue` and `VariantValue` take `NonConstantValueParent<'a>` as their parent, as `ListLiteral` and `ObjectLiteral` do today, because the `ResolvePosition` derive of an enum passes the enum's parent to each payload. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; `ObjectLiteral` takes `EntityValuePath<'a>` as its parent in place of `NonConstantValueParent<'a>`. `ObjectEntry` and `ListLiteralValue` are unchanged. The paths `ListLiteralPath`, `EntityValuePath`, `WrappedValuePath`, `PayloadValueSlotPath`, `PayloadValuePath`, `VariantValuePath`, `ValueTypePath` and `NumberValuePath` follow the pattern above.
 
 The other changed nodes:
 
@@ -880,11 +879,11 @@ pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSp
 - The grammar of a type, of a wrapped type, of record keys and of variants is in `types.rs`. `parse_entity_body` reads the brace group of a `struct` with `parse_record_declaration` and of an `enum` with `parse_variant_list`.
 - `consume_wrapped_type` and `consume_wrapped_value` return `None` when no parenthesis group is next. Each chunk of the group is a slot, so `()` is an empty list, `(Number, String)` is two slots, and two items without a separator are `Expected a comma, a line break, or ')'` at the second item, the slot's `extra`. `parse_each_chunk` records the comma marker after each slot that parsed, so the formatter writes a wrapped group one item per line until PR 50.
 - `parse_iso_literal_item` dispatches on `entity`, `struct`, `enum`, `entrypoint` and `field`. `parse_entity` (`parse_iso_literal.rs:265`) becomes the parse of all three declaration keywords, with `parse_entity_body`. `parse_type_dot_name` (`parse_iso_literal.rs:239`) reads a `TypeAnnotation` before the period and the type parameters or type arguments after the name. `parse_selectable_declaration` reads the type parameters after `field`. `consume_to_target` reads a `TypeAnnotation`. `parse_selection` reads type arguments after the name.
-- `parse_non_constant_value` (`arguments.rs:326`) reads a float, and calls `parse_constructed_value` when an identifier is followed by an angle group, a parenthesis group, a brace group or a period (`ItemCursor::peek_kind_after_next`).
+- `parse_non_constant_value` (`arguments.rs:326`) reads a number, and calls `parse_constructed_value` when an identifier is followed by an angle group, a parenthesis group, a brace group or a period (`ItemCursor::peek_kind_after_next`).
 
 #### Parse errors
 
-The error types stay `ParseError` (`Ast`, `Bracket`, `Comma`) with `WithSpan`, relative to the literal (`crates/isograph_parser/src/parse_error.rs`). `AstError` keeps the variants of E5. The parser records the text of a float token as `NumberLiteralText`, as it records an integer since E5, so no parse error judges a number's value. `Expectation` gains the variants of the iso syntax:
+The error types stay `ParseError` (`Ast`, `Bracket`, `Comma`) with `WithSpan`, relative to the literal (`crates/isograph_parser/src/parse_error.rs`). `AstError` keeps the variants of E5. The parser records the text of every number as `NumberLiteralText`. `Expectation` gains the variants of the iso syntax:
 
 ```rust
 // from crates/isograph_parser/src/parse_error.rs, after #1224
@@ -945,7 +944,7 @@ pub const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
 
 #### Semantic tokens
 
-The parser records `Keyword` for `struct` and `enum`, `Type(Declaration)` for a declared name, `TypeParameter` for each name in a type parameter list, `Type(Reference)` for each name in a type or a value type, `EnumMember(Declaration)` for a variant in an enum and `EnumMember(Reference)` for a variant in a value, `ObjectKey(Declaration)` for a record key in a declaration and `ObjectKey(Reference)` for a key in a record value, `Float` for a float, and `AngleBracket`, which #1224 adds, for `<` and `>`. A name in a type that refers to a type parameter is recorded as `Type(Reference)`, because the parser does not resolve names.
+The parser records `Keyword` for `struct` and `enum`, `Type(Declaration)` for a declared name, `TypeParameter` for each name in a type parameter list, `Type(Reference)` for each name in a type or a value type, `EnumMember(Declaration)` for a variant in an enum and `EnumMember(Reference)` for a variant in a value, `ObjectKey(Declaration)` for a record key in a declaration and `ObjectKey(Reference)` for a key in a record value, `Number` for a number, and `AngleBracket`, which #1224 adds, for `<` and `>`. A name in a type that refers to a type parameter is recorded as `Type(Reference)`, because the parser does not resolve names.
 
 ```rust
 // from crates/isograph_parser/src/semantic_token.rs, after #1224
@@ -959,8 +958,7 @@ pub enum IsographSemanticToken {
     ObjectKey(DeclarationOrReference),
     DirectiveName,
     Variable(DeclarationOrReference),
-    Integer,
-    Float,
+    Number,
     String,
     Boolean,
     Period,
@@ -977,7 +975,7 @@ pub enum IsographSemanticToken {
 }
 ```
 
-`leftover_token` maps `FloatLiteral` to `Float`. `crates/isograph_lsp/src/semantic_tokens.rs:292-343` maps `TypeParameter` to the LSP type `typeParameter` with the `declaration` modifier, `EnumMember` to `enumMember` (with `declaration` for `Declaration`), and `Float` to `number`.
+`leftover_token` maps `NumberLiteral` to `Number`. `crates/isograph_lsp/src/semantic_tokens.rs:292-343` maps `TypeParameter` to the LSP type `typeParameter` with the `declaration` modifier, `EnumMember` to `enumMember` (with `declaration` for `Declaration`), and `Number` to `number`.
 
 #### Formatter
 
@@ -1032,7 +1030,7 @@ fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout;
 
 #### Readers of the changed nodes outside the parser
 
-The compiler, the LSP and `isograph_extract_typescript` read `VariableDeclaration::type_`, `SelectableDeclaration::parent_type` and `target_type`, `EntrypointDeclaration::parent_type` and `NonConstantValue` (`crates/isograph_compiler/src/field_declaration.rs:141-156`, `:276-282`, `validation.rs:247-256`, `:520-540`, `directive_set.rs:157-171`, `plan_error.rs:219-238`, `references.rs:90-94`, `schema.rs:190-235`, `:397`, `crates/isograph_lsp/src/completion.rs`, `entity_or_selectable.rs`, `crates/isograph_extract_typescript/src/lib.rs:138-170`). Between a parser PR and its integration PR, the reader that meets the new syntax reports it ("The PRs", "Interim errors"). Every reader of a type reads `annotation.name` where it read the `EntityNameWrapper`. Every reader matches the new `IsographResolutionNode` variants and the new semantic tokens exhaustively: the LSP maps `TypeParameter` to `typeParameter` with the declaration modifier, `EnumMember` to `enumMember`, `Float` to `number` and `AngleBracket` to `operator`. `MissingEntityExport` in `isograph_extract_typescript` applies only to an `entity` declaration, whose `body` is `None`.
+The compiler, the LSP and `isograph_extract_typescript` read `VariableDeclaration::type_`, `SelectableDeclaration::parent_type` and `target_type`, `EntrypointDeclaration::parent_type` and `NonConstantValue` (`crates/isograph_compiler/src/field_declaration.rs:141-156`, `:276-282`, `validation.rs:247-256`, `:520-540`, `directive_set.rs:157-171`, `plan_error.rs:219-238`, `references.rs:90-94`, `schema.rs:190-235`, `:397`, `crates/isograph_lsp/src/completion.rs`, `entity_or_selectable.rs`, `crates/isograph_extract_typescript/src/lib.rs:138-170`). Between a parser PR and its integration PR, the reader that meets the new syntax reports it ("The PRs", "Interim errors"). Every reader of a type reads `annotation.name` where it read the `EntityNameWrapper`. Every reader matches the new `IsographResolutionNode` variants and the new semantic tokens exhaustively: the LSP maps `TypeParameter` to `typeParameter` with the declaration modifier, `EnumMember` to `enumMember`, `Number` to `number` and `AngleBracket` to `operator`. `MissingEntityExport` in `isograph_extract_typescript` applies only to an `entity` declaration, whose `body` is `None`.
 
 An untyped object literal is no longer a value from PR 23 on, which states what that changes.
 
@@ -1071,12 +1069,12 @@ Covering `crates/isograph_parser/src/parse_iso_literal.rs`, each fixture as one 
 - `a_struct_without_a_payload_is_an_error`: Expected a payload, found nothing more.
 - `a_struct_payload_in_square_brackets_is_an_error`: Expected a payload, found a group opened by '['.
 - `an_enum_without_braces_is_an_error`: Expected the variants of the enum, found nothing more.
-- `a_variant_that_is_not_a_name_is_an_error`: `enum Size { 5 }`: Expected a variant, found integer value, at `5`.
+- `a_variant_that_is_not_a_name_is_an_error`: `enum Size { 5 }`: Expected a variant, found number, at `5`.
 - `a_record_key_in_an_enum_is_an_error`: Expected a comma, a line break, or '}', found colon (':').
 - `a_record_variant_declaration_is_an_error`: Expected a comma, a line break, or '}', found a group opened by '{'.
 - `a_variant_declaration_payload_in_square_brackets_is_an_error`: Expected a comma, a line break, or '}', found a group opened by '['.
 - `a_record_key_without_a_type_is_an_error`: `struct User { name, age: Number }`: Expected colon, found nothing more, at the end of `name` (before: at the `}`); the slot of `name` is `Err`, and the slot of `age` is `age: Number`.
-- `a_record_key_that_is_not_a_name_is_an_error`: `struct User { 5: Number }`: Expected a record key, found integer value, at `5`.
+- `a_record_key_that_is_not_a_name_is_an_error`: `struct User { 5: Number }`: Expected a record key, found number, at `5`.
 - `a_record_key_with_a_colon_and_no_type_is_an_error`: Expected a type, found nothing more (before: found the `}`).
 - `an_unclosed_parenthesis_is_an_error`: `BracketError::UnmatchedOpen` at `(`, and Expected a payload, found nothing more, because the level after an unclosed group yields no items.
 - `an_extra_closing_parenthesis_is_an_error`: `BracketError::UnmatchedClose` at the second `)`.
@@ -1150,11 +1148,11 @@ Covering `crates/isograph_parser/src/arguments.rs`, each fixture inside `field R
 - `a_dollar_sign_is_an_error`: `$x`: Expected a value, found error, at `$`.
 - `an_unterminated_string_is_an_error`: `"abc` on its own line inside `t(` and `)`: Expected a value, found unterminated string.
 - `an_empty_value_is_an_error`, renamed `an_empty_argument_list_has_no_arguments`: `t()` is a selection with no arguments, which parses, and the check reports `MissingFieldArgument` for each parameter.
-- `a_second_value_is_an_error`: `t(1 2)`: Expected a comma, a line break, or ')', found integer value.
+- `a_second_value_is_an_error`: `t(1 2)`: Expected a comma, a line break, or ')', found number.
 - `a_parenthesized_value_is_an_error`: `t((1))`: Expected a value, found a group opened by '('.
 - `a_doubled_comma_in_a_list_is_an_error`: `CommaWithoutItem`, as before.
 - `a_comma_before_the_first_list_item_is_an_error`: `CommaWithoutItem`, as before.
-- `list_items_without_a_separator_are_an_error`: `[1 2]`: Expected a comma, a line break, or ']', found integer value.
+- `list_items_without_a_separator_are_an_error`: `[1 2]`: Expected a comma, a line break, or ']', found number.
 - `an_unclosed_list_is_an_error`: `t([1)`: `BracketError::UnmatchedOpen` at `[`.
 - `a_closing_square_bracket_without_an_opening_one_is_an_error`: `t(1])`: `BracketError::UnmatchedClose` at `]`.
 - `a_list_closed_by_a_parenthesis_is_an_error`: `t([1))`: `BracketError::UnmatchedOpen` at `[`, then `BracketError::UnmatchedClose` at the last `)` (before: one error at the `)`).
@@ -1326,8 +1324,8 @@ pub enum IsoSyntax {
     RecordValue,
     #[strum(to_string = "a variant value")]
     VariantValue,
-    #[strum(to_string = "a float")]
-    Float,
+    #[strum(to_string = "a number with a fraction or exponent")]
+    FractionOrExponent,
     #[strum(to_string = "the type arguments of a value")]
     ValueTypeArguments,
     #[strum(to_string = "type arguments of a field's parent")]
@@ -1350,7 +1348,7 @@ The snippet lists every variant that the stack uses, and at each PR the enum hol
 - `StructRecord`: PR 11 to PR 12. `Enum`: PR 13 to PR 14.
 - `DeclarationTypeParameters` and `DeclarationTypeArguments`: PR 16 to PR 17.
 - `ParameterTypeArguments`: PR 18 to PR 19. `TargetTypeArguments`: PR 20 to PR 21.
-- `WrapperValue`: PR 27 to PR 28. `RecordValue`: PR 29 to PR 30. `VariantValue`: PR 31 to PR 32. `Float`: PR 33 to PR 34. `ValueTypeArguments`: PR 35 to PR 36.
+- `WrapperValue`: PR 27 to PR 28. `RecordValue`: PR 29 to PR 30. `VariantValue`: PR 31 to PR 32. `FractionOrExponent`: PR 33 to PR 34. `ValueTypeArguments`: PR 35 to PR 36.
 - `ParentTypeArguments`: PR 37 to PR 39. PR 38 resolves the parent, but only PR 39 gives two fields with specific parents of one entity different keys.
 - `ParentTypeParameters`: PR 41 to PR 42.
 - `FieldTypeParameters` and `SelectionTypeArguments`: PR 43 to PR 44.
@@ -1831,7 +1829,7 @@ About 150 lines removed and 100 lines of tests changed. A brace group alone is n
 About 1,000 lines, of which 240 are removed, and 300 lines of tests. The user passes a string, a number, a boolean or a variable and sees each value error of iso-types-examples.md that these values reach at the value that has it. `iso.ts` no longer checks literal arguments (question 15).
 
 - Memos and functions: `Scope` with its `field`, `field_scope` keyed by the `SelectableKey { entity, selectable }` of today, `check_value` for a variable, a string, an integer, a boolean and a bare list, which returns the plan's `ArgumentValue` of a value without a problem, `ValueProblem` with the variants that these reach, `LiteralMismatch`, and `check_arguments` with `ArgumentListError`, which returns the values or `CheckFailure<ArgumentListError>`. `ValidationError` gains `LiteralMismatch`, and `ValueProblem` and `ArgumentListError` convert into it. Validation's selection walk calls `check_arguments` with the parameters of `field_argument_definitions` whose type resolves, by the name of the record type and the selection, until PR 38.
-- The parser distinguishes integers from floats. Both lower to `ArgumentValue::Number`, which retains the source text including the sign. Integer arguments are emitted unchanged, without exactness or integer-range rejection. `ValidationError::IntegerDoesNotFitI64` (E5) is removed from ordinary argument validation. `DirectiveDeserializer` takes the iso values and preserves numeric conversion errors required by its Rust consumer; it imposes no JavaScript precision check. A list and a variable deserialize as an error (question 14).
+- Numbers lower to `ArgumentValue::Number`, which retains the source text including the sign. Integer arguments are emitted unchanged, without exactness or integer-range rejection. `ValidationError::IntegerDoesNotFitI64` (E5) is removed from ordinary argument validation. `DirectiveDeserializer` takes the iso values and preserves numeric conversion errors required by its Rust consumer; it imposes no JavaScript precision check. A list and a variable deserialize as an error (question 14).
 - `ValidationError::MissingFieldArgument` and `TooManyFieldArguments` stay, with their messages, and `ArgumentListError` reports them where `field_argument_errors` reported them. `VariableTypeMismatch` and `UndeclaredVariableError` move from the plan (`crates/isograph_compiler/src/execution_plan.rs:198-216`) to `ValidationError`, with their messages, because `check_value` reports them, and `AddressedPlanError` loses `UndeclaredVariable` and `VariableTypeMismatch`. `GrowingArgumentError` stays.
 - Plan: `selectable_reader_selection_set` reads the arguments of a selection from its check, `Ok` of `check_arguments`, or passes none when the selection does not resolve and passes no argument. Otherwise the reader selection set of the declaration is `UncheckedArgumentsError`, which the planner reports as `InvalidDeclarationError::Lookup`, so no unchecked value reaches a plan. `argument_value` and `object_entries` (`crates/isograph_compiler/src/field_declaration.rs:238-270`) are removed, because `check_value` builds each value. `compose_selection` (`crates/isograph_compiler/src/execution_plan.rs`) replaces each `Variable` with the entrypoint's value through its own walk, `compose_value`, which no longer fails: it takes the composition and the value, loses its `place`, `steps` and `expected` parameters, which only its two errors read, and returns `ArgumentValue<PlanVariable>`. It reads each variable with `expect("check_value accepts only a variable that the field declares, and only checked arguments reach a plan")`, as the owner ruled for an impossible state: `check_value` reports an undeclared variable and a variable of another type, a selection set with an argument that has a problem is `UncheckedArgumentsError` and is never composed, and `received` holds the first parameter of each name, as `Scope::variables` does. `argument_value_expression` (`crates/typescript_artifacts/src/execution_plan.rs`) prints a literal as the data kind `Literal`, a number as E5 prints it, and `push_argument_value_text` (`names.rs`) prints the same values.
 - The TypeScript checks of literal arguments are removed: `push_argument_mismatches`, `argument_type`, `write_selection`, `write_value` and `write_separated` (`crates/typescript_artifacts/src/iso.rs`); `RuntimeTypeName::ArgumentMismatch` and `CheckedArguments`; `TypeScriptType::NumberLiteral` (PR 1) and `TypeScriptType::BooleanLiteral` with their arms in `swc.rs`; `ArgumentMismatch` and `CheckedArguments` in `libs/isograph-runtime/src/isoTypes.ts` and their exports; the import of `Root__president__parameters` in the demo's `__isograph/iso.ts`; and the test `the_overload_of_a_field_that_passes_a_literal_is_its_identity`, whose assertion another test of the file already makes. The overload of a field is its identity type.
@@ -1927,13 +1925,13 @@ args: [
 ],
 ```
 
-### PR 33: the parser reads floats
+### PR 33: the parser reads numbers
 
-About 40 lines and 80 lines of tests. `NonConstantValue::Float(FloatValue)`, which holds the token's text as `NumberLiteralText`, and `leftover_token` maps `FloatLiteral` to `Float`. Tokens: `Float`, which the LSP maps to `number`. Tests: `a_float_parses_as_written`, `a_float_with_an_exponent_parses_as_written`, `a_float_with_a_signed_exponent_parses_as_written`, `a_float_with_a_fraction_and_an_exponent_parses_as_written` and `a_float_without_an_integer_part_is_an_error`. Interim: `Float`.
+[Number arguments](float-values.md) defines one `NumberLiteral` token, one `NonConstantValue::Number(NumberValue)` and one `IsographSemanticToken::Number`. The parser keeps the original text including its sign, fraction and exponent. The directive reader only accepts numbers written as integers that fit in `i64`. Until PR 34 a selection with a fraction or exponent reports `IsoSyntax::FractionOrExponent`.
 
-### PR 34: floats are checked
+### PR 34: the compiler checks finiteness
 
-About 60 lines and 50 lines of tests. The user passes `scale(1.5)`. `number.rs` gains `finite_number(float: FloatValue) -> Result<(), NotFinite>` and `NotFinite`, and `ValidationError` gains `NotFinite`. `check_value` checks a float against `Number` with `finite_number`, and returns `ArgumentValue::Number`, which the plan prints as its text. A directive argument that is a float deserializes as an error (question 14). Tests: `1e309` is not finite and `9007199254740993.0` fits. PR 34 removes `Float`.
+`finite_number(number: NumberValue) -> Result<(), NotFinite>` checks a number containing a fraction or exponent. A selection such as `scale(1.5)` passes the original text to the plan. `scale(1e309)` reports `NotFinite`. The existing integer policy stays unchanged. The check replaces `IsoSyntax::FractionOrExponent`.
 
 ### PR 35: the parser reads the type arguments of a value
 

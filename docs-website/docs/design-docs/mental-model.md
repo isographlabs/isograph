@@ -325,8 +325,7 @@ struct Parameter {
 enum NonConstantValue {
     Variable(VariableNameWrapper),
     String(StringLiteralValueWrapper),
-    Integer(IntegerValue),
-    Float(FloatValue),
+    Number(NumberValue),
     Boolean(BooleanValue),
     /// `[1, 2]`
     List(ListLiteral),
