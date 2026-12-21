@@ -1,6 +1,6 @@
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, Entity, FileSpan, IsographDb, LiteralSpan, Selectable,
+    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan,
 };
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
@@ -50,32 +50,42 @@ fn hover_markdown<TProfile: CompilationProfile>(
 
 fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
     match item {
-        EntityOrSelectable::Entity(entity) => entity_hover_markdown(entity),
-        EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(selectable),
+        EntityOrSelectable::Entity(entity) => {
+            entity_hover_markdown(entity.name, entity.keyword, entity.description)
+        }
+        EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(
+            selectable.parent_entity,
+            selectable.name,
+            selectable.target_entity(),
+            selectable.description,
+        ),
     }
 }
 
-fn entity_hover_markdown(entity: &Entity) -> String {
-    let description = entity
-        .description
+fn entity_hover_markdown(
+    name: EntityName,
+    keyword: EntityKeyword,
+    description: Option<DescriptionValue>,
+) -> String {
+    let description = description
         .map(|description| format!("\n\n{description}"))
         .unwrap_or_default();
-    format!("{} **{}**{description}", entity.keyword, entity.name)
+    format!("{keyword} **{name}**{description}")
 }
 
-fn selectable_hover_markdown(selectable: &Selectable) -> String {
-    let description = selectable
-        .description
+fn selectable_hover_markdown(
+    parent: EntityName,
+    name: SelectableName,
+    target: Option<EntityName>,
+    description: Option<DescriptionValue>,
+) -> String {
+    let description = description
         .map(|description| format!("\n\n{description}"))
         .unwrap_or_default();
-    let target = selectable
-        .target_entity()
+    let target = target
         .map(|target| format!(": **{target}**"))
         .unwrap_or_default();
-    format!(
-        "field **{}.{}**{target}{description}",
-        selectable.parent_entity, selectable.name
-    )
+    format!("field **{parent}.{name}**{target}{description}")
 }
 
 pub(crate) fn resolved_position_at_lsp_position<'db, TProfile: CompilationProfile>(
@@ -141,9 +151,9 @@ pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use crate::test_profile::TestProfile;
-    use common_lang_types::{EntityName, RelativePathToSourceFile};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, FileSpan, IsographDb, LiteralSpan, parsed_iso_literal};
+    use isograph_compiler::{ClientId, IsographDb, LiteralSpan, parsed_iso_literal};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
@@ -475,49 +485,35 @@ mod tests {
         assert_eq!(hover_range(&db, path, at(0, closing)), None);
     }
 
-    fn definition() -> isograph_compiler::DefinitionLocation {
-        isograph_compiler::DefinitionLocation {
-            path: intern_path("src/Pet.ts"),
-            span: FileSpan(Span::new(0, 3)),
-        }
-    }
-
-    fn pet_owner(target: Option<&str>, description: Option<&str>) -> isograph_compiler::Selectable {
-        isograph_compiler::Selectable {
-            name: "owner".intern().to(),
-            parent_entity: "Pet".intern().to(),
-            description: description.map(|description| description.intern().to()),
-            definition: definition(),
-            kind: match target {
-                Some(target) => isograph_compiler::SelectableKind::To(
-                    target.intern().to::<EntityName>().wrap_ok(),
-                ),
-                None => isograph_compiler::SelectableKind::Opaque,
-            },
-        }
+    fn pet_owner(target: Option<&str>, description: Option<&str>) -> String {
+        selectable_hover_markdown(
+            "Pet".intern().to(),
+            "owner".intern().to(),
+            target.map(|name| name.intern().to()),
+            description.map(|text| text.intern().to()),
+        )
     }
 
     #[test]
     fn entity_hover_names_the_entity() {
-        let entity = isograph_compiler::Entity {
-            name: "Pet".intern().to(),
-            keyword: isograph_compiler::EntityKeyword::Entity,
-            description: None,
-            definition: definition().wrap_some(),
-        };
-        assert_eq!(entity_hover_markdown(entity.reference()), "entity **Pet**");
+        assert_eq!(
+            entity_hover_markdown(
+                "Pet".intern().to(),
+                isograph_compiler::EntityKeyword::Entity,
+                None
+            ),
+            "entity **Pet**"
+        );
     }
 
     #[test]
     fn selectable_hover_names_parent_name_and_target_then_the_description() {
         assert_eq!(
-            selectable_hover_markdown(
-                pet_owner("User".wrap_some(), "The owner".wrap_some()).reference()
-            ),
+            pet_owner("User".wrap_some(), "The owner".wrap_some()),
             "field **Pet.owner**: **User**\n\nThe owner"
         );
         assert_eq!(
-            selectable_hover_markdown(pet_owner("User".wrap_some(), None).reference()),
+            pet_owner("User".wrap_some(), None),
             "field **Pet.owner**: **User**"
         );
     }
@@ -525,12 +521,9 @@ mod tests {
     #[test]
     fn selectable_hover_of_a_field_without_a_target_names_no_target() {
         assert_eq!(
-            selectable_hover_markdown(pet_owner(None, "The owner".wrap_some()).reference()),
+            pet_owner(None, "The owner".wrap_some()),
             "field **Pet.owner**\n\nThe owner"
         );
-        assert_eq!(
-            selectable_hover_markdown(pet_owner(None, None).reference()),
-            "field **Pet.owner**"
-        );
+        assert_eq!(pet_owner(None, None), "field **Pet.owner**");
     }
 }
