@@ -144,6 +144,7 @@ fn resolved_declaration<TProfile: CompilationProfile>(
                     &mut |_| ().wrap_ok(),
                     &mut |_| {},
                 )
+                .ok()
             })
             .ok_or(invalid)?
         }
@@ -291,7 +292,7 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
                           errors: &mut Vec<WithSpan<ValidationError>>| {
         check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
-            resolve_type_with(
+            let _ = resolve_type_with(
                 db,
                 client,
                 parameters.as_slice(),
@@ -398,13 +399,21 @@ fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<(
         .to_option()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum TypeResolutionError {
+    #[error("The type did not parse.")]
+    Unparsed,
+    #[error("The type has an error.")]
+    Invalid,
+}
+
 pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType> {
+) -> Result<IsoType, TypeResolutionError> {
     resolve_type_with(
         db,
         client,
@@ -422,7 +431,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType> {
+) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
     let parameter = name.unchecked_conversion::<TypeParameterName>();
     let arguments = annotation
@@ -431,7 +440,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
         .as_ref()
         .map(Result::as_ref)
         .transpose()
-        .ok()?;
+        .map_err(|_| TypeResolutionError::Unparsed)?;
     if type_parameters
         .iter()
         .any(|key| key == parameter.reference())
@@ -440,12 +449,12 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
             report(
                 ValidationError::TypeParameterArguments(parameter).with_span(annotation.location),
             );
-            resolve_type_arguments(arguments.item.as_ref(), |argument| {
+            let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
                 resolve_type_with(db, client, type_parameters, argument, check, report)
             });
-            return None;
+            return TypeResolutionError::Invalid.wrap_err();
         }
-        return IsoType::Parameter(parameter).wrap_some();
+        return IsoType::Parameter(parameter).wrap_ok();
     }
     let head = named_type_head(db, client, name).dereference();
     let valid = head.and_then(|head| check(name).map(|()| head));
@@ -457,44 +466,49 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
         report(error.with_span(annotation.item.name.location));
     }
     let arguments = match arguments {
-        None => Vec::new(),
+        None => Vec::new().wrap_ok(),
         Some(arguments) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
             resolve_type_with(db, client, type_parameters, argument, check, report)
-        })?,
+        }),
     };
     if let Err(NameProblem::InvalidDeclaration(_)) = head
+        && let Ok(arguments) = arguments.as_ref()
         && let Some(error) = invalid_header_count(db, client, name, arguments.len())
     {
         report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
     }
     valid
-        .ok()?
-        .apply(arguments)
-        .inspect_err(|error| {
-            report(
-                ValidationError::TypeArgumentCount(error.dereference())
-                    .with_span(annotation.location),
-            )
-        })
-        .ok()
+        .map_err(|_| TypeResolutionError::Invalid)?
+        .apply(arguments?)
         .map(IsoType::Entity)
+        .map_err(|error| {
+            report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
+            TypeResolutionError::Invalid
+        })
 }
 
 fn resolve_type_arguments(
     arguments: &TypeArgumentList,
-    mut resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
-) -> Option<Vec<IsoType>> {
-    arguments.0.iter().fold(
-        Vec::with_capacity(arguments.0.len()).wrap_some(),
-        |values, slot| {
-            let slot = slot.item.as_ref().ok()?;
-            if slot.extra.is_some() {
-                return None;
+    mut resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Result<IsoType, TypeResolutionError>,
+) -> Result<Vec<IsoType>, TypeResolutionError> {
+    use TypeResolutionError::{Invalid, Unparsed};
+
+    let resolved = arguments.0.iter().map(|slot| {
+        let slot = slot.item.as_ref().map_err(|_| Unparsed)?;
+        if slot.extra.is_some() {
+            return Unparsed.wrap_err();
+        }
+        resolve(slot.item.reference())
+    });
+    resolved.fold(
+        Vec::with_capacity(arguments.0.len()).wrap_ok(),
+        |values, ty| match (values, ty) {
+            (Ok(mut values), Ok(ty)) => {
+                values.push(ty);
+                values.wrap_ok()
             }
-            let ty = resolve(slot.item.reference())?;
-            let mut values = values?;
-            values.push(ty);
-            values.wrap_some()
+            (Err(Invalid), _) | (_, Err(Invalid)) => Invalid.wrap_err(),
+            (Err(Unparsed), _) | (_, Err(Unparsed)) => Unparsed.wrap_err(),
         },
     )
 }

@@ -16,7 +16,9 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 use span::WithSpan;
 
-use crate::declaration::{annotation_is_unparsed, check_parsed_annotations, resolve_type};
+use crate::declaration::{
+    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, resolve_type,
+};
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_items};
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
@@ -157,11 +159,10 @@ fn parameter_type<TProfile: CompilationProfile>(
     if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
         return ParameterTypeError::Unparsed.wrap_err();
     }
-    let mut failure = ParameterTypeError::Unparsed;
-    resolve_type(db, client, Slice::new(), annotation, &mut |_| {
-        failure = ParameterTypeError::Invalid;
+    resolve_type(db, client, Slice::new(), annotation, &mut |_| {}).map_err(|error| match error {
+        TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
+        TypeResolutionError::Invalid => ParameterTypeError::Invalid,
     })
-    .ok_or(failure)
 }
 
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
@@ -179,7 +180,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .filter(|slot| slot.extra.is_none())
         .for_each(|slot| {
             check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
-                resolve_type(db, client, Slice::new(), parsed, &mut |error| {
+                let _ = resolve_type(db, client, Slice::new(), parsed, &mut |error| {
                     problems.push(error)
                 });
             });
