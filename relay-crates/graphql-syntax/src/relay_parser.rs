@@ -1506,29 +1506,30 @@ impl<'a> Parser<'a> {
                 ));
                 // Continue parsing value if the next token looks like a value (except for Enum)
                 // break early if the next token is not a valid token for the next argument
-                let mut should_break = false;
-                let value = match self.peek_token_kind() {
+                let (value, should_break) = match self.peek_token_kind() {
                     TokenKind::Dollar
                     | TokenKind::OpenBrace
                     | TokenKind::OpenBracket
                     | TokenKind::StringLiteral
                     | TokenKind::IntegerLiteral
-                    | TokenKind::FloatLiteral => self.parse_value()?,
+                    | TokenKind::FloatLiteral => (self.parse_value()?, false),
                     TokenKind::Identifier => {
                         let source = self.source(self.peek());
-                        if source == "true" || source == "false" || source == "null" {
+                        let value = if source == "true" || source == "false" || source == "null" {
                             self.parse_value()?
                         } else {
                             Value::Constant(ConstantValue::Null(self.empty_token()))
-                        }
+                        };
+                        (value, false)
                     }
-                    TokenKind::CloseParen | TokenKind::Colon => {
-                        Value::Constant(ConstantValue::Null(self.empty_token()))
-                    }
-                    _ => {
-                        should_break = true;
-                        Value::Constant(ConstantValue::Null(self.empty_token()))
-                    }
+                    TokenKind::CloseParen | TokenKind::Colon => (
+                        Value::Constant(ConstantValue::Null(self.empty_token())),
+                        false,
+                    ),
+                    _ => (
+                        Value::Constant(ConstantValue::Null(self.empty_token())),
+                        true,
+                    ),
                 };
                 let span = Span::new(start, self.end_index);
                 items.push(Argument {
