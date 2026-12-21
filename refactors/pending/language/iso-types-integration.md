@@ -1,5 +1,7 @@
 # Iso types integration
 
+The host boundary correction in [core-host-boundary.md](core-host-boundary.md) supplies complete before/after changes for PRs 4, 7, and 10. `iso_types` carries no TypeScript data or exports. `typescript_artifacts` owns `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)` transformation, including the existing temporary import reader. Other rendering behavior remains unchanged.
+
 Isograph checks every type and value in an iso literal with the iso type system of [iso-types.md](iso-types.md) ([iso-types-examples.md](iso-types-examples.md), [iso-types-algorithms.md](iso-types-algorithms.md)), generates TypeScript from the iso types, and the presidents demo uses the built-in entities. This doc holds the design questions, the extracted PRs, the parser of the iso syntax, and the PRs that build the iso types, each with one purpose.
 
 The stack is sliced by feature. A feature PR adds one syntax to the parser, or the checks, the generated output and the editor support of one feature, and nothing else. "The PRs" lists them, bottom first: the prefactors, the core PRs of `iso_types`, of the iso type conversion in `typescript_artifacts` and of the plan's data, then a parser PR and an integration PR for each feature, then the formatter. The extracted PRs E1 to E7 are on i2. The code of the earlier stack, which was sliced by layer (#1224, #1203 and #1205 to #1207, and the integration PRs above them), is the source that each PR extracts its code from.
@@ -1385,7 +1387,7 @@ Landed on i2 as #1227.
 
 ### PR 4: resolved types, shapes and the built-in entities
 
-`iso_types` gains `iso_type.rs`, `shape.rs` and `built_in.rs` of iso-types.md: `IsoType` with `kind`, `apply`, `parameter` and `substitute`, `TypeKind` with its two variants `Entity` and `Parameter`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity` with `pub` fields and `applied_shape`, `Shape` with `Opaque`, `Struct` and `Enum`, `Payload`, and the one list of the built-in entities, `BUILT_INS` of `BuiltIn`, with `BuiltInShape`, `TypeScriptForm`, `Primitive`, `LiteralKind`, `built_in`, `BuiltIn::entity_name`, `head` and `named_entity`, and `typescript_form`. `String`, `Number`, `Boolean` and `Array` are opaque entries of the list, next to the enums `Option`, `Result` and `Never`, and the text of each name is written once, in its entry. Each entry writes its `description`, which hover reads from PR 10:
+`iso_types` gains `iso_type.rs`, `shape.rs` and `built_in.rs` of iso-types.md: `IsoType` with `kind`, `apply`, `parameter` and `substitute`, `TypeKind` with its two variants `Entity` and `Parameter`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity` with `pub` fields and `applied_shape`, `Shape` with `Opaque`, `Struct` and `Enum`, `Payload`, and the one list of the built-in entities, `BUILT_INS` of `BuiltIn`, with `BuiltInShape`, `LiteralKind`, `built_in`, `BuiltIn::entity_name`, `head` and `named_entity`, with no host-language conversion. `String`, `Number`, `Boolean` and `Array` are opaque entries of the list, next to the enums `Option`, `Result` and `Never`, and the core list owns each entity definition. Each entry writes its `description`, which hover reads from PR 10:
 
 ```text
 // from crates/iso_types/src/built_in.rs, the description of each entry of BUILT_INS
@@ -1398,7 +1400,7 @@ Result   The built-in enum of `Ok(T)` and `Err(E)`.
 Never    The built-in enum without variants, which has no values.
 ```
 
-`applied_shape` asserts that it receives one argument per type parameter, with the reason of iso-types.md, "Declarations". The postfix constructor lint already skips a `const` or `static` initializer (`deb9c8d90`), so `BUILT_INS` writes `Some` for a variant's payload. About 250 lines and 200 lines of tests: the display of a nested type (`a_type_prints_as_written`), `apply` with an entity head and each count, `parameter`, `substitute`, `applied_shape`, `named_entity` of each entry, `literal_kind_built_in` for each `LiteralKind`, and `typescript_form` of a built-in and of a declared name. No test asserts only a `#[display]` attribute.
+`applied_shape` asserts that it receives one argument per type parameter, with the reason of iso-types.md, "Declarations". The postfix constructor lint already skips a `const` or `static` initializer (`deb9c8d90`), so `BUILT_INS` writes `Some` for a variant's payload. About 250 lines and 200 lines of tests: the display of a nested type (`a_type_prints_as_written`), `apply` with an entity head and each count, `parameter`, `substitute`, `applied_shape`, `named_entity` of each entry, `literal_kind_built_in` for each `LiteralKind`, and semantic built-in lookup. TypeScript mapping tests belong to PR 7 in `typescript_artifacts`. No test asserts only a `#[display]` attribute.
 
 ### PR 5: the number check of an integer
 
