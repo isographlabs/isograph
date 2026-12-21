@@ -19,12 +19,42 @@ fn form(name: EntityName) -> TypeScriptForm {
     built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
 }
 
+pub(crate) fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
+    match Identifier::try_from(name) {
+        Ok(identifier)
+            if !matches!(
+                name,
+                "any"
+                    | "unknown"
+                    | "never"
+                    | "number"
+                    | "bigint"
+                    | "boolean"
+                    | "string"
+                    | "symbol"
+                    | "object"
+                    | "undefined"
+                    | "infer"
+                    | "keyof"
+                    | "readonly"
+                    | "unique"
+                    | "ReadonlyArray"
+                    | "ReturnType"
+            ) =>
+        {
+            identifier.wrap_ok()
+        }
+        Ok(_) | Err(IdentifierError::ReservedWord(_)) => Identifier::try_from(format!("${name}")),
+        Err(IdentifierError::NotIdentifierName(error)) => error.to::<IdentifierError>().wrap_err(),
+    }
+}
+
 fn typescript_type(
     ty: &IsoType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
 ) -> Result<TypeScriptType, IdentifierError> {
     match ty {
-        IsoType::Parameter(name) => TypeScriptType::reference(Identifier::try_from(name.lookup())?),
+        IsoType::Parameter(name) => TypeScriptType::reference(type_identifier(name.lookup())?),
         IsoType::Entity(entity) => {
             let name = match form(entity.name()) {
                 TypeScriptForm::Primitive(primitive) => {
@@ -76,7 +106,7 @@ pub(crate) fn iso_type_alias(
     let type_params = entity
         .type_parameters
         .iter()
-        .map(|parameter| Identifier::try_from(parameter.lookup()).map(TypeParam))
+        .map(|parameter| type_identifier(parameter.lookup()).map(TypeParam))
         .collect::<Result<Vec<_>, _>>()?;
     let aliased = match entity.shape.reference() {
         Shape::Opaque => {
