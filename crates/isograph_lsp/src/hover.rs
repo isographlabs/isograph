@@ -9,7 +9,7 @@ use isograph_compiler::{
     IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
     document_language, entity_named, entrypoint_hover, field_header, field_target,
     field_type_parameters, member_type, parse_error_in, selectable_for_selectable_name_path,
-    selectable_named, selection_hover, target_detail_of_declaration,
+    selectable_named, selection_hover, target_detail_of_declaration, variable_for_path,
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
@@ -177,6 +177,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
             member_hover(db, client, variant_member(name))
+        }
+        IsographResolutionNode::VariableNameWrapper(name) => {
+            let parameter = variable_for_path(name)?;
+            let span = parameter.type_.location;
+            if parse_error_in(span, parsed.errors.as_slice()).is_some() {
+                return None;
+            }
+            let literal = document_iso_literal(db, literal_id).as_ref()?;
+            let ty = literal.iso_literal_text.get(span.as_usize_range())?;
+            format!("`{}: {ty}`", name.inner.0).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(_) => None,
         _ => node.to_string().wrap_some(),

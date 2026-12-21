@@ -2,6 +2,7 @@ use crate::reference_index::ReferenceTarget;
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
     selectable_for_selectable_name_path, selectable_for_selection_path, type_parameter_for_path,
+    variable_for_path,
 };
 use isograph_parser::{
     IsographResolutionNode, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
@@ -12,7 +13,7 @@ use prelude::Postfix;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NavigationTarget {
     Schema(ReferenceTarget),
-    TypeParameter(LiteralSpan),
+    Parameter(LiteralSpan),
 }
 
 pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
@@ -23,8 +24,7 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     match node {
         IsographResolutionNode::EntityNameWrapper(path) => {
             if let Some(parameter) = type_parameter_for_path(path) {
-                return NavigationTarget::TypeParameter(LiteralSpan(parameter.location))
-                    .wrap_some();
+                return NavigationTarget::Parameter(LiteralSpan(parameter.location)).wrap_some();
             }
             NavigationTarget::Schema(ReferenceTarget::Entity(path.inner.0)).wrap_some()
         }
@@ -35,8 +35,11 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
             NavigationTarget::Schema(ReferenceTarget::Member(key_member(path))).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
-            NavigationTarget::TypeParameter(LiteralSpan(path.parent.inner.item.location))
-                .wrap_some()
+            NavigationTarget::Parameter(LiteralSpan(path.parent.inner.item.location)).wrap_some()
+        }
+        IsographResolutionNode::VariableNameWrapper(path) => {
+            let variable = variable_for_path(path)?;
+            NavigationTarget::Parameter(LiteralSpan(variable.name.location)).wrap_some()
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
             NavigationTarget::Schema(
@@ -74,7 +77,6 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::ObjectLiteral(_)
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
-        | IsographResolutionNode::VariableNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
         | IsographResolutionNode::VariableDeclarationList(_)
         | IsographResolutionNode::VariableDeclaration(_)

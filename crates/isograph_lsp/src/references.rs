@@ -55,7 +55,7 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
                 None => ReferencesUnderCursor::NoTarget,
             }
         }
-        Some(NavigationTarget::TypeParameter(parameter)) => {
+        Some(NavigationTarget::Parameter(parameter)) => {
             ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
         }
         None => ReferencesUnderCursor::NoTarget,

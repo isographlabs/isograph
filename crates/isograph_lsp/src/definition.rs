@@ -33,7 +33,7 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
                 member_definitions(db, client, member).flatten().collect()
             }
         },
-        Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
+        Some(NavigationTarget::Parameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
             .map(|literal| {
                 DefinitionLocation::of_name(path, literal.iso_literal_start_index, parameter.0)

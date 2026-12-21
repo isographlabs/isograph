@@ -1,12 +1,34 @@
-use common_lang_types::TypeParameterName;
+use common_lang_types::{TypeParameterName, VariableName};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
     IsographFieldDirectiveListParent, NonConstantValueParent, SelectableDeclaration, SelectionPath,
     SelectionSetParent, TypeAnnotationParent, TypeArgumentListParent, TypeParameterList,
-    TypeParameterNameWrapper, WrappedTypeParent, WrappedValueParent, items_that_parsed,
+    TypeParameterNameWrapper, VariableDeclaration, VariableNameWrapperParent,
+    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
+
+pub fn variable_for_path<'a>(
+    path: &VariableNameWrapperPath<'a>,
+) -> Option<&'a VariableDeclaration> {
+    match path.parent.reference() {
+        VariableNameWrapperParent::Declaration(variable) => variable.inner.wrap_some(),
+        VariableNameWrapperParent::Usage(parent) => {
+            field_variable(field_of_value(parent)?, path.inner.0)
+        }
+    }
+}
+
+pub fn field_variable(
+    field: &SelectableDeclaration,
+    name: VariableName,
+) -> Option<&VariableDeclaration> {
+    let list = field.variable_definitions.as_ref()?;
+    items_that_parsed(list.item.0.reference())
+        .map(|variable| variable.item.reference())
+        .find(|variable| variable.name.item.0 == name)
+}
 
 pub fn type_parameter_for_path<'a>(
     path: &EntityNameWrapperPath<'a>,

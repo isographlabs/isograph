@@ -85,7 +85,8 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
-    entity_type_parameter, field_type_parameter, parent_type_parameter, type_parameter_for_path,
+    entity_type_parameter, field_type_parameter, field_variable, parent_type_parameter,
+    type_parameter_for_path, variable_for_path,
 };
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
