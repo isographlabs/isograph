@@ -237,21 +237,25 @@ fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<Validat
     })
 }
 
+pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<()> {
+    let entity = entity_named(db, client, name).as_ref().ok()?;
+    match entity.keyword {
+        EntityKeyword::Entity => None,
+        EntityKeyword::Struct | EntityKeyword::Enum => ().wrap_some(),
+    }
+}
+
 fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    match entity_named(db, client, name.item.0)
-        .as_ref()
-        .ok()
-        .map(|entity| entity.keyword)
-    {
-        Some(EntityKeyword::Entity) | None => None,
-        Some(EntityKeyword::Struct | EntityKeyword::Enum) => {
-            unsupported(IsoSyntax::StructOrEnumReference, name.location).wrap_some()
-        }
-    }
+    unsupported_entity_reference(db, client, name.item.0)
+        .map(|()| unsupported(IsoSyntax::StructOrEnumReference, name.location))
 }
 
 /// The `StructOrEnumReference` errors of the header of `declaration`.
