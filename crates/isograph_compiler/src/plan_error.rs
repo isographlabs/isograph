@@ -229,7 +229,15 @@ fn value_at_step(
                 .ok()
                 .map(|slot| slot.item.item.0.reference())
         }
-        (NonConstantValue::Entity(_), ValueStep::Entry(_) | ValueStep::Item(_))
+        (NonConstantValue::Entity(entity), ValueStep::Entry(key)) => {
+            let ConstructorPayload::Record(record) = entity.payload.item.reference() else {
+                return None;
+            };
+            items_that_parsed(record.0.reference())
+                .find(|entry| entry.item.name.item.0 == key)
+                .map(|entry| entry.item.value.reference())
+        }
+        (NonConstantValue::Entity(_), ValueStep::Item(_))
         | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
             NonConstantValue::Variant(_)

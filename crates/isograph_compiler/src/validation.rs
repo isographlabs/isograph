@@ -39,6 +39,12 @@ pub enum ValidationError {
     NameMismatch(NameMismatch),
     #[error("{0}")]
     ConstructorShape(ConstructorShapeMismatch),
+    #[error("This record does not write the key `{0}`.")]
+    MissingKey(ValueKeyName),
+    #[error("The constructor of this record declares no key `{0}`.")]
+    UnknownKey(ValueKeyName),
+    #[error("This object has more than one entry named `{0}`.")]
+    DuplicateObjectKey(ValueKeyName),
     #[error("{0}")]
     UndeclaredVariable(UndeclaredVariableError),
     #[error("{0}")]
@@ -137,8 +143,6 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a record value")]
-    RecordValue,
     #[strum(to_string = "a variant value")]
     VariantValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]

@@ -1,20 +1,22 @@
-use common_lang_types::{EntityName, VariableName};
+use std::collections::{BTreeMap, BTreeSet};
+
+use common_lang_types::{EntityName, ValueKeyName, VariableName};
 use intern::string_key::Intern;
 use iso_types::{IsoType, NamedEntity, Payload, Shape};
 use isograph_parser::{
-    ConstructorPayload, EntityNameWrapper, NonConstantValue, ParseError, Selection, WrappedValue,
-    items_that_parsed,
+    ConstructorPayload, EntityNameWrapper, NonConstantValue, ObjectLiteral, ParseError, Selection,
+    WrappedValue, items_that_parsed,
 };
-use prelude::Postfix;
+use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration::parse_error_in;
 use crate::number::finite_number;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, ConstructorShapeMismatch,
-    IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch, SelectableKey,
-    TooManyFieldArguments, UndeclaredVariableError, ValidationError, VariableTypeMismatch,
-    WrapperArgumentValue, entity_shape, field_argument_definitions,
+    IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch, ObjectArgumentValue,
+    SelectableKey, TooManyFieldArguments, UndeclaredVariableError, ValidationError,
+    VariableTypeMismatch, WrapperArgumentValue, entity_shape, field_argument_definitions,
 };
 
 #[derive(Clone, Copy)]
@@ -176,60 +178,82 @@ fn check_value<TProfile: CompilationProfile>(
             ArgumentValue::Boolean(boolean.0)
         }
         NonConstantValue::Entity(entity) => {
-            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
-                report(
-                    ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::RecordValue)
-                        .with_span(value.location),
-                );
-                return None;
-            };
             let written = entity.entity.item.name;
             let name = written.item.0;
             let (named, arguments) = check_entity(db, client, written, expected, report)?;
-            let declared = match named.shape.reference() {
-                Shape::Struct(Payload::Wrapper(ty)) => ty.wrap_ok(),
-                Shape::Struct(Payload::Record(_)) => {
-                    ConstructorShapeMismatch::Record(name).wrap_err()
-                }
-                Shape::Enum(_) => ConstructorShapeMismatch::Enum(name).wrap_err(),
-                Shape::Opaque if name == "Array".intern().to::<EntityName>() => {
-                    ConstructorShapeMismatch::List(name).wrap_err()
-                }
-                Shape::Opaque => ConstructorShapeMismatch::Opaque(name).wrap_err(),
-            }
-            .inspect_err(|error| {
-                report(
-                    ValidationError::ConstructorShape(error.dereference())
-                        .with_span(value.location),
-                )
-            })
-            .ok()?;
-            let applied = named.applied_type(declared, arguments)?;
-            let payload = check_wrapped(
-                name,
-                wrapped,
-                entity.payload.location,
-                report,
-                |payload, report| {
-                    check_value(
-                        db,
-                        client,
-                        scope,
-                        selected,
-                        payload,
-                        applied.reference(),
+            let mismatch = match (named.shape.reference(), entity.payload.item.reference()) {
+                (
+                    Shape::Struct(Payload::Wrapper(declared)),
+                    ConstructorPayload::Wrapped(wrapped),
+                ) => {
+                    let applied = named.applied_type(declared, arguments)?;
+                    let payload = check_wrapped(
+                        name,
+                        wrapped,
+                        entity.payload.location,
                         report,
+                        |payload, report| {
+                            check_value(
+                                db,
+                                client,
+                                scope,
+                                selected,
+                                payload,
+                                applied.reference(),
+                                report,
+                            )
+                        },
+                    )?;
+                    return ArgumentValue::Wrapper(
+                        WrapperArgumentValue {
+                            entity: name,
+                            declared_payload: declared.clone(),
+                            payload,
+                        }
+                        .boxed(),
                     )
-                },
-            )?;
-            ArgumentValue::Wrapper(
-                WrapperArgumentValue {
-                    entity: name,
-                    declared_payload: declared.clone(),
-                    payload,
+                    .wrap_some();
                 }
-                .boxed(),
-            )
+                (Shape::Struct(Payload::Record(keys)), ConstructorPayload::Record(record)) => {
+                    let entries = check_record(
+                        record,
+                        keys,
+                        value.location,
+                        scope.parse_errors,
+                        report,
+                        |child, declared, report| {
+                            let applied = named.applied_type(declared, arguments)?;
+                            check_value(
+                                db,
+                                client,
+                                scope,
+                                selected,
+                                child,
+                                applied.reference(),
+                                report,
+                            )
+                        },
+                    )?;
+                    return ArgumentValue::Object(ObjectArgumentValue {
+                        entity: name,
+                        entries,
+                    })
+                    .wrap_some();
+                }
+                (Shape::Struct(Payload::Wrapper(_)), ConstructorPayload::Record(_)) => {
+                    ConstructorShapeMismatch::Wrapper(name)
+                }
+                (Shape::Struct(Payload::Record(_)), ConstructorPayload::Wrapped(_)) => {
+                    ConstructorShapeMismatch::Record(name)
+                }
+                (Shape::Enum(_), _) => ConstructorShapeMismatch::Enum(name),
+                (Shape::Opaque, _) if name == "Array".intern().to::<EntityName>() => {
+                    ConstructorShapeMismatch::List(name)
+                }
+                (Shape::Opaque, _) => ConstructorShapeMismatch::Opaque(name),
+            };
+            report(ValidationError::ConstructorShape(mismatch).with_span(value.location));
+            return None;
         }
         NonConstantValue::Variant(_) => {
             report(
@@ -319,4 +343,48 @@ fn check_wrapped<TReport: FnMut(WithSpan<ValidationError>)>(
         check(item.item.0.reference(), report);
     });
     None
+}
+
+fn check_record<TReport: FnMut(WithSpan<ValidationError>)>(
+    record: &ObjectLiteral,
+    keys: &BTreeMap<ValueKeyName, IsoType>,
+    location: Span,
+    parse_errors: &[WithSpan<ParseError>],
+    report: &mut TReport,
+    mut check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &IsoType,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>> {
+    let mut seen = BTreeSet::new();
+    let mut entries = items_that_parsed(record.0.reference()).fold(
+        BTreeMap::new().wrap_some(),
+        |entries, entry| {
+            let name = entry.item.name;
+            let key = name.item.0;
+            if insert_into_set_if_unique(&mut seen, key).is_err() {
+                report(ValidationError::DuplicateObjectKey(key).with_span(name.location));
+                return None;
+            }
+            let Some(declared) = keys.get(key.reference()) else {
+                report(ValidationError::UnknownKey(key).with_span(name.location));
+                return None;
+            };
+            let value = check(entry.item.value.reference(), declared, report)?;
+            let mut entries = entries?;
+            entries.insert(key, value);
+            entries.wrap_some()
+        },
+    );
+    if parse_error_in(location, parse_errors).is_some() {
+        return None;
+    }
+    keys.keys()
+        .filter(|key| !seen.contains(key.dereference()))
+        .for_each(|key| {
+            report(ValidationError::MissingKey(key.dereference()).with_span(location));
+            entries = None;
+        });
+    entries
 }
