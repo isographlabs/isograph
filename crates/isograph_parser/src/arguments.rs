@@ -421,10 +421,10 @@ fn parse_non_constant_value(
                 {
                     parse_constructed_value(cursor)
                 }
-                Some(ChunkContentItem::UnclosedAngle(_))
-                | Some(ChunkContentItem::NonBracket(NonBracketToken(
-                    NonBracketTokenKind::Period,
-                ))) => parse_constructed_value(cursor),
+                Some(
+                    ChunkContentItem::UnclosedAngle(_)
+                    | ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Period)),
+                ) => parse_constructed_value(cursor),
                 _ => parse_identifier_value(cursor),
             };
         }

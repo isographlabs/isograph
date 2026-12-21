@@ -652,7 +652,7 @@ mod tests {
         write_file(path.reference(), "export default {};\n");
         match config_json(path.reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
-            Err(LoadError::NoJsRuntime(_)) | Err(LoadError::JsFailed(_)) => {}
+            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
         }
     }
@@ -664,7 +664,7 @@ mod tests {
         write_file(path.reference(), "module.exports = {};\n");
         match config_json(path.reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
-            Err(LoadError::NoJsRuntime(_)) | Err(LoadError::JsFailed(_)) => {}
+            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json or no runtime, got {e}"),
         }
     }
@@ -680,7 +680,7 @@ mod tests {
         write_file(path.reference(), "export default {};\n");
         match config_json(path.reference()) {
             Ok(json) => assert_eq!(json.trim(), "{}"),
-            Err(LoadError::NoJsRuntime(_)) | Err(LoadError::JsFailed(_)) => {}
+            Err(LoadError::NoJsRuntime(_) | LoadError::JsFailed(_)) => {}
             Err(e) => panic!("expected json, no runtime, or executor failure, got {e}"),
         }
     }
@@ -698,7 +698,7 @@ mod tests {
             Err(LoadError::JsFailed(failed)) if failed.stderr.contains("nope") => {
                 assert_eq!(failed.path, path);
             }
-            Err(LoadError::JsFailed(_)) | Err(LoadError::NoJsRuntime(_)) => {}
+            Err(LoadError::JsFailed(_) | LoadError::NoJsRuntime(_)) => {}
             other => panic!("expected JsFailed or no runtime, got {other:?}"),
         }
     }
