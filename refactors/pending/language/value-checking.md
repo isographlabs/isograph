@@ -723,3 +723,127 @@ fn wrapped_payload(wrapped: &WrappedValue) -> Option<&WithSpan<NonConstantValue>
         .map(|slot| slot.item.item.0.reference())
 }
 ```
+
+### Variant navigation
+
+Upstream resolves the parent name before the selected name at `../isograph/crates/isograph_lsp/src/goto_definition.rs:172–201`. Like [record keys](constructor-values.md#record-key-navigation), variants belong to an entity and have their own namespace. A declaration and a use of `Choice.One` identify the same member. A use of `Other.One` names a different member. Hovering over `Some` in `Option.Some(5)` shows “variant **Some** of `Option<T>`, with a payload of type `T`”. Hovering over `None` shows “variant **None** of `Option<T>`”. Go to definition on a built-in variant has no source location.
+
+Before, every member had a type and a source location.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs, before
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Key(ValueKeyName),
+}
+
+pub fn member_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> impl Iterator<Item = DefinitionLocation>;
+
+#[memo]
+pub fn member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<(EntityType, IsoType)>;
+```
+
+After, `MemberType` keeps the key or variant and its type together for hover. Only a variant can lack a payload. The member name and its parent suffice for reference search and navigation to the declaration. Those operations stay available when the payload type is unknown. The names in the two cases use the same interned roles as the parser.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs, after
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Key(ValueKeyName),
+    Variant(VariantName),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MemberType {
+    Key((ValueKeyName, IsoType)),
+    Variant((VariantName, Option<IsoType>)),
+}
+
+pub fn member_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> impl Iterator<Item = Option<DefinitionLocation>>;
+
+fn variants(
+    declaration: &EntityDeclaration,
+    name: VariantName,
+) -> impl Iterator<Item = &VariantDeclaration>;
+
+fn provided_member(shape: &Shape, member: MemberName) -> Option<MemberType>;
+
+#[memo]
+pub fn member_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<(EntityType, MemberType)>;
+```
+
+`member_definitions` preserves the order of `entity_definitions`. A matching member from a provided shape contributes `None`. For each source declaration the iterator maps matching parsed key or variant names to their own locations. `variants` follows the parsed-slot walk in `record_keys`. The hover memo reads the first entity declaration. For a source member, it resolves the selected annotation in the scope of the declared parameters. A variant payload uses the same single-slot check as the declaration, after rejecting parser errors in the parentheses. The existing function gains crate visibility.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, after
+pub(crate) fn resolve_wrapper(
+    wrapped: &WrappedType,
+    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<IsoType>;
+```
+
+Before, the editor ignored the variant name and the reference walk visited its qualifier and payload. After, the name path gives the enum directly. The walk inserts a member reference between the qualifier and payload only for a parsed variant name. A missing name in `Size.` keeps the qualifier reference.
+
+```rust
+// from crates/isograph_lsp/src/entity_or_selectable.rs, after
+IsographResolutionNode::VariantNameWrapper(path) => {
+    let entity = match path.parent.reference() {
+        VariantNameWrapperParent::Declaration(variant) => variant.parent.parent.parent.inner.name.item.0,
+        VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
+    };
+    NavigationTarget::Member(EntityMember {
+        entity,
+        member: MemberName::Variant(path.inner.0),
+    })
+    .wrap_some()
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after
+let member = variant.variant.iter().map(|name| {
+    ReferenceTarget::Member(EntityMember {
+        entity: variant.entity.item.name.item.0,
+        member: MemberName::Variant(name.item.0),
+    })
+    .with_span(name.location)
+});
+```
+
+The definition reader changes `member_definitions(db, client, member).collect()` to `member_definitions(db, client, member).flatten().collect()`. The first declaration in the reference response changes from `.next()` to `.next().flatten()`. A later duplicate in a file cannot supply a location for an earlier built-in member.
+
+```rust
+// from crates/isograph_lsp/src/hover.rs, before
+let MemberName::Key(key) = member.member;
+let (parent, ty) = member_type(db, client, member).as_ref()?;
+format!("key **{key}** of `{parent}`, of type `{ty}`").wrap_some()
+```
+
+```rust
+// from crates/isograph_lsp/src/hover.rs, after
+let (parent, ty) = member_type(db, client, member).as_ref()?;
+match ty {
+    MemberType::Key((key, ty)) => format!("key **{key}** of `{parent}`, of type `{ty}`"),
+    MemberType::Variant((name, None)) => format!("variant **{name}** of `{parent}`"),
+    MemberType::Variant((name, Some(payload))) => {
+        format!("variant **{name}** of `{parent}`, with a payload of type `{payload}`")
+    }
+}
+.wrap_some()
+```
