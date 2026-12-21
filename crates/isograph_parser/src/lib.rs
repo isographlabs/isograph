@@ -94,4 +94,4 @@ pub(crate) use types::{
     consume_type_parameter_list, consume_wrapped_type, parse_record_declaration,
     parse_type_annotation, parse_variant_list,
 };
-pub(crate) use variables::{consume_variable_declaration_list, parse_entity_name};
+pub(crate) use variables::consume_variable_declaration_list;

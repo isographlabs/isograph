@@ -5,10 +5,9 @@ use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
 use crate::{
-    AstError, BracketKind, DeclarationOrReference, EntityNameWrapper, Expectation,
-    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation,
-    UnparsedChunkItems, VariableNameWrapper, parse_name_colon, parse_type_annotation,
-    require_interned_identifier,
+    AstError, BracketKind, DeclarationOrReference, Expectation, IsographResolutionNode,
+    IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems,
+    VariableNameWrapper, parse_name_colon, parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -75,15 +74,4 @@ fn parse_variable_declaration(
         type_,
     }
     .wrap_ok()
-}
-
-pub(crate) fn parse_entity_name(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
-    require_interned_identifier(
-        cursor,
-        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-        Expectation::TypeAnnotation,
-    )
-    .map(|name| name.map(EntityNameWrapper))
 }

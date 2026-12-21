@@ -408,6 +408,18 @@ mod validation_tests {
     }
 
     #[test]
+    fn type_arguments_after_to_are_unsupported_at_the_list() {
+        assert_eq!(
+            errors_in("iso(`field Owner.first to Owner<Owner>`)", &[]),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::TargetTypeArguments),
+                "<Owner>".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn type_arguments_in_a_parameter_type_are_unsupported_at_the_list() {
         assert_eq!(
             errors_in("iso(`field Owner.pages(after: Option<Cursor>)`)", &[]),
@@ -1040,11 +1052,7 @@ mod validation_tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_validation_errors() {
-        for contents in [
-            "iso(`field Ownr.x to`)",
-            "iso(`entrypoint Ownr.`)",
-            "iso(`  `)",
-        ] {
+        for contents in ["iso(`field Ownr.`)", "iso(`entrypoint Ownr.`)", "iso(`  `)"] {
             assert_eq!(errors_in(contents, &[]), Vec::new(), "{contents:?}");
             let db = db_with(&[("src/a.ts", contents)]);
             assert!(

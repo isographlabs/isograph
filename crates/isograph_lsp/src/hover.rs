@@ -489,9 +489,9 @@ mod tests {
             description: description.map(|description| description.intern().to()),
             definition: definition(),
             kind: match target {
-                Some(target) => {
-                    isograph_compiler::SelectableKind::To(target.intern().to::<EntityName>())
-                }
+                Some(target) => isograph_compiler::SelectableKind::To(
+                    target.intern().to::<EntityName>().wrap_ok(),
+                ),
                 None => isograph_compiler::SelectableKind::Opaque,
             },
         }

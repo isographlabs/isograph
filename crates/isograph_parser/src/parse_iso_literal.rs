@@ -10,12 +10,12 @@ use crate::{
     AstError, BracketError, BracketKind, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    SelectionSet, Slot, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
+    SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclarationList, VariantList, WrappedType, chunk,
     consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
-    match_brackets, parse_entity_name, parse_record_declaration, parse_stream, parse_variant_list,
-    tokenize,
+    match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
+    parse_variant_list, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -89,9 +89,9 @@ pub struct SelectableDeclaration {
     pub name: WithSpan<SelectableNameWrapper>,
     #[resolve_field]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
-    #[resolve_field]
+    #[resolve_field(ok)]
     #[parent_variant(SelectableDeclaration)]
-    pub target_type: Option<WithSpan<EntityNameWrapper>>,
+    pub target_type: Option<Result<WithSpan<TypeAnnotation>, ()>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
@@ -389,7 +389,7 @@ fn parse_selectable_declaration(
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
     let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
     let variable_definitions = consume_variable_declaration_list(cursor);
-    let target_type = consume_to_target(cursor)?;
+    let target_type = consume_to_target(cursor);
     let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     let description = consume_description(cursor);
@@ -408,30 +408,21 @@ fn parse_selectable_declaration(
     .wrap_ok()
 }
 
-fn consume_to_target(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<Option<WithSpan<EntityNameWrapper>>, WithSpan<AstError>> {
-    let peek = cursor.peek();
-    let Some(peek) = peek else {
-        return None.wrap_ok();
-    };
+fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TypeAnnotation>, ()>> {
+    let text = cursor.text();
+    let peek = cursor.peek()?;
     let item = peek.view();
-    let is_identifier = matches!(
-        item.item.reference(),
+    if !matches!(
+        item.item,
         ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Identifier))
-    );
-    let location = item.location;
-    if !is_identifier || &cursor.text()[location.as_usize_range()] != "to" {
-        return None.wrap_ok();
+    ) || &text[item.location.as_usize_range()] != "to"
+    {
+        return None;
     }
-    cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::Keyword,
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    let target_type = parse_entity_name(cursor)?;
-    target_type.wrap_some().wrap_ok()
+    peek.commit(IsographSemanticToken::Keyword);
+    parse_type_annotation(cursor)
+        .map_err(|error| cursor.report_error(error))
+        .wrap_some()
 }
 
 pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
@@ -2587,9 +2578,14 @@ mod tests {
         let target = declaration
             .target_type
             .as_ref()
-            .expect("the fixture writes to Owner");
+            .expect("the fixture writes to Owner")
+            .as_ref()
+            .expect("the fixture has a valid target");
         assert_eq!(target.location, span_of(text, "Owner"));
-        assert_eq!(target.item, EntityNameWrapper("Owner".intern().to()));
+        assert_eq!(
+            target.item.name.item,
+            EntityNameWrapper("Owner".intern().to())
+        );
         assert_eq!(selections(selection_set_of(declaration)).len(), 1);
     }
 
@@ -2642,6 +2638,8 @@ mod tests {
                 .target_type
                 .as_ref()
                 .expect("the fixture writes to Person")
+                .as_ref()
+                .expect("the fixture has a valid target")
                 .location,
             span_of(text, "Person")
         );
@@ -2683,13 +2681,8 @@ mod tests {
     #[test]
     fn a_missing_target_type_reports_after_to() {
         let text = "field Pet.BestFriend to { id }";
-        assert_no_declaration(
+        let (parse, errors) = parsed(
             text,
-            expected(
-                Expectation::TypeAnnotation,
-                Found::Group(OpenBracket(BracketKind::Brace)),
-            ),
-            span_of(text, "{ id }"),
             &[
                 (IsographSemanticToken::Keyword, "field"),
                 (
@@ -2702,21 +2695,34 @@ mod tests {
                     "BestFriend",
                 ),
                 (IsographSemanticToken::Keyword, "to"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "id"),
-                (IsographSemanticToken::Bracket, "}"),
+                (IsographSemanticToken::Brace, "{"),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "id",
+                ),
+                (IsographSemanticToken::Brace, "}"),
             ],
         );
+        assert_eq!(
+            errors,
+            expected(
+                Expectation::TypeAnnotation,
+                Found::Group(OpenBracket(BracketKind::Brace))
+            )
+            .with_span(span_of(text, "{ id }"))
+            .wrap_vec()
+        );
+        let field = as_selectable(parse.reference());
+        assert!(matches!(field.target_type, Some(Err(()))));
+        assert!(field.selection_set.is_some());
     }
 
     #[test]
     fn a_to_at_the_end_of_the_chunk_expects_a_type() {
         let text = "field Pet.BestFriend to";
         let end = span_of(text, "to").end;
-        assert_no_declaration(
+        let (parse, errors) = parsed(
             text,
-            expected(Expectation::TypeAnnotation, Found::EndOfChunk),
-            Span::new(end, end),
             &[
                 (IsographSemanticToken::Keyword, "field"),
                 (
@@ -2731,6 +2737,14 @@ mod tests {
                 (IsographSemanticToken::Keyword, "to"),
             ],
         );
+        assert_eq!(
+            errors,
+            expected(Expectation::TypeAnnotation, Found::EndOfChunk)
+                .with_span(Span::new(end, end))
+                .wrap_vec()
+        );
+        let field = as_selectable(parse.reference());
+        assert!(matches!(field.target_type, Some(Err(()))));
     }
 
     #[test]
@@ -2848,6 +2862,7 @@ mod tests {
                             .inner
                             .target_type
                             .as_ref()
+                            .and_then(|target| target.as_ref().ok())
                             .map(|target| target.location),
                         span_of(text, "Owner").wrap_some(),
                     );
@@ -2858,7 +2873,10 @@ mod tests {
         }
         match parse.resolve((), span_of(text, "Owner")) {
             IsographResolutionNode::EntityNameWrapper(name) => match name.parent {
-                EntityNameWrapperParent::SelectableDeclaration(_) => {}
+                EntityNameWrapperParent::TypeAnnotation(annotation) => assert!(matches!(
+                    annotation.parent,
+                    crate::TypeAnnotationParent::SelectableDeclaration(_)
+                )),
                 parent => panic!("expected the field as type parent, got {parent:?}"),
             },
             node => panic!("expected the type name leaf, got {node:?}"),
@@ -3709,6 +3727,8 @@ mod tests {
                 .target_type
                 .as_ref()
                 .expect("the fixture writes to Pet")
+                .as_ref()
+                .expect("the fixture has a valid target")
                 .location,
             span_of(text, "Pet")
         );
@@ -4209,7 +4229,8 @@ mod tests {
             as_selectable(parse.reference())
                 .target_type
                 .as_ref()
-                .map(|target| target.item),
+                .and_then(|target| target.as_ref().ok())
+                .map(|target| target.item.name.item),
             EntityNameWrapper("to".intern().to()).wrap_some()
         );
     }
