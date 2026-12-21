@@ -1,0 +1,95 @@
+use super::{db_with_fixture, fixture_errors};
+use crate::test_profile::CLIENT;
+use crate::{DuplicateDefinitionError, ValidationError, entrypoint_keys, field_parent};
+use iso_types::IsoType;
+use prelude::Postfix;
+
+#[test]
+fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
+    let db = db_with_fixture(
+        "iso(`field Array<Number>.first`) \
+         iso(`field<T> Array<T>.first`) \
+         iso(`field Array<String>.first`) \
+         iso(`entrypoint Array<String>.first`)",
+    );
+    let errors = fixture_errors(db.reference());
+    assert!(matches!(
+        errors.as_slice(),
+        [(
+            _,
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(_))
+        )]
+    ));
+    let entry = entrypoint_keys(db.reference(), CLIENT)
+        .checked()
+        .expect("the entrypoint has no errors")
+        .first()
+        .expect("the fixture declares an entrypoint");
+    assert_eq!(
+        field_parent(db.reference(), CLIENT, entry.field),
+        IsoType::Entity(entry.record.clone()).wrap_ok().reference()
+    );
+}
+
+#[test]
+fn a_field_parameter_is_out_of_scope_in_the_parent() {
+    let db = db_with_fixture("iso(`field Array<Option<T>>.use<T>(value: T)`)");
+    assert!(matches!(
+        fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::UnknownEntity(_))] if name == "T"
+    ));
+}
+
+#[test]
+fn a_field_parameter_cannot_shadow_a_parent_parameter() {
+    let db = db_with_fixture("iso(`field<T> Array<T>.use<T>(value: T)`)");
+    assert!(matches!(
+        fixture_errors(db.reference()).as_slice(),
+        [(_, ValidationError::DuplicateTypeParameter(_))]
+    ));
+}
+
+#[test]
+fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_target() {
+    let db = db_with_fixture(
+        "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
+         iso(`field Array<Number>.page { get<String>(1) { missing } }`)",
+    );
+    let errors = fixture_errors(db.reference());
+    assert!(matches!(
+        errors.as_slice(),
+        [(text, ValidationError::LiteralMismatch(argument)), (_, ValidationError::UnknownSelectable(child))]
+            if text == "1" && argument.expected.to_string() == "String" && child.record.to_string() == "Number"
+    ));
+}
+
+#[test]
+fn entrypoint_type_arguments_put_the_inferred_types_first() {
+    let db = db_with_fixture(
+        "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
+         iso(`entrypoint Array<Number>.get<String>`)",
+    );
+    let entries = entrypoint_keys(db.reference(), CLIENT)
+        .checked()
+        .expect("the entrypoint supplies both type arguments");
+    let entry = entries.first().expect("the fixture contains an entrypoint");
+    assert_eq!(entry.record.to_string(), "Array<Number>");
+    assert!(
+        entry
+            .type_arguments
+            .iter()
+            .map(IsoType::to_string)
+            .eq(["Number", "String"])
+    );
+}
+
+#[test]
+fn a_selection_does_not_infer_type_arguments_from_values() {
+    let db =
+        db_with_fixture("iso(`field String.use<T>(value: T)`) iso(`field String.page { use(1) }`)");
+    assert!(matches!(
+        fixture_errors(db.reference()).as_slice(),
+        [(name, ValidationError::SelectionTypeArgumentCount(error))]
+            if name == "use" && error.declared == 1 && error.passed == 0
+    ));
+}

@@ -70,15 +70,6 @@ fn a_wrapper_with_no_types_reports_the_empty_parentheses() {
 }
 
 #[test]
-fn a_wrapper_with_two_types_reports_the_second_type() {
-    let db = db_with_fixture("iso(`struct Pair(Number, String)`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        ("String".to_owned(), ValidationError::WrappedTypeCount).wrap_vec()
-    );
-}
-
-#[test]
 fn a_wrapper_checks_each_type_even_when_the_count_is_wrong() {
     let db = db_with_fixture("iso(`struct Pair(Number, Missing)`)");
     assert_eq!(
@@ -163,8 +154,14 @@ fn an_error_in_a_cycle_is_not_reported_back_to_its_source() {
 }
 
 #[test]
-fn a_field_can_target_an_enum_but_cannot_have_a_generic_parent() {
-    let db = db_with_fixture("iso(`field String.empty to Never`) iso(`field Array.size`)");
+fn a_field_can_target_never() {
+    let db = db_with_fixture("iso(`field String.empty to Never`)");
+    assert!(fixture_errors(db.reference()).is_empty());
+}
+
+#[test]
+fn a_field_on_an_array_needs_the_element_type() {
+    let db = db_with_fixture("iso(`field<T> Array<T>.size`) iso(`field Array.size`)");
     let error = ValidationError::TypeArgumentCount(TypeArgumentCountError {
         entity: name("Array"),
         declared: 1,

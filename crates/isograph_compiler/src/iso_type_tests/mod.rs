@@ -1,4 +1,5 @@
 mod declarations;
+mod fields;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::string_key::Intern;
