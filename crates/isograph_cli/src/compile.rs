@@ -499,7 +499,7 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
     const BROKEN: &str = "iso(`entrypoint`)";
 
-    const ARTIFACT_FILES: [&str; 8] = [
+    const ARTIFACT_FILES: [&str; 9] = [
         "Query/entrypoints/HomeRoute/entrypoint.ts",
         "Query/entrypoints/HomeRoute/execution_plan.ts",
         "Query/fields/HomeRoute/output_type.ts",
@@ -508,6 +508,7 @@ mod generation_tests {
         "Query/fields/id/param_type.ts",
         "iso.ts",
         "tsconfig.json",
+        "types.ts",
     ];
 
     fn folder() -> ArtifactFolder {

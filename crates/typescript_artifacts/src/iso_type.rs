@@ -16,7 +16,7 @@ use crate::module::{
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
 
-fn form(name: EntityName) -> TypeScriptForm {
+pub(crate) fn form(name: EntityName) -> TypeScriptForm {
     built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
 }
 
@@ -74,10 +74,6 @@ pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "types.ts emits aliases in step 15")
-)]
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,
