@@ -73,11 +73,10 @@ pub type UnclosedAnglePath<'a> =
 pub struct ChunkedGroup {
     #[resolve_field]
     pub opening: WithSpan<OpenBracket>,
-    /// The span runs from the end of `opening` to the start of `closing`.
     #[resolve_field]
     pub children: WithSpan<ChunkedLevel>,
     #[resolve_field]
-    pub closing: WithSpan<CloseBracket>,
+    pub closing: Option<WithSpan<CloseBracket>>,
 }
 
 /// Line breaks and at most one comma, in source order. A position on any of
@@ -278,13 +277,13 @@ fn record_leftover_item(
             for chunk in group.children.item.0.iter() {
                 record_leftover_chunk(tokens, chunk.item.reference());
             }
-            record_leftover_span(
-                tokens,
-                leftover_token(SplitToken::Bracket(BracketToken::Close(
-                    group.closing.item.0,
-                ))),
-                group.closing.location,
-            );
+            if let Some(closing) = group.closing {
+                record_leftover_span(
+                    tokens,
+                    leftover_token(SplitToken::Bracket(BracketToken::Close(closing.item.0))),
+                    closing.location,
+                );
+            }
         }
     }
 }
@@ -326,13 +325,18 @@ pub(crate) fn parse_stream<'a, P>(
             let extra = match stream.remaining_contents() {
                 None => None,
                 Some(remaining) => {
-                    stream.cursor().report_error(
-                        AstError::expected(
-                            leftover,
-                            Found::from(remaining.first().item.reference()),
-                        )
-                        .with_span(remaining.first().location),
-                    );
+                    if !matches!(
+                        remaining.first().item,
+                        ChunkContentItem::Group(ChunkedGroup { closing: None, .. })
+                    ) {
+                        stream.cursor().report_error(
+                            AstError::expected(
+                                leftover,
+                                Found::from(remaining.first().item.reference()),
+                            )
+                            .with_span(remaining.first().location),
+                        );
+                    }
                     let leftover_span =
                         Span::join(remaining.first().location, remaining.last().location);
                     let extra = UnparsedChunkItems(remaining);
@@ -976,7 +980,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unclosed_brace_demotes_to_raw_items_at_the_top() {
+    fn an_unclosed_brace_keeps_its_contents() {
         let text = "foo { bar";
         let (brackets, errors) = tree(text);
         match errors.as_slice() {
@@ -988,7 +992,10 @@ mod tests {
         }
         let (tree, comma_errors) = chunk(brackets.reference());
         assert_eq!(comma_errors, vec![]);
-        assert_eq!(tree.item.0.len(), 1);
+        assert_eq!(tree.item.0.len(), 2);
+        let brace = as_group(tree.item.0[1].item.reference());
+        assert_eq!(brace.closing, None);
+        assert_eq!(rendered_chunks(text, brace), "bar".wrap_vec());
         assert_eq!(
             as_non_bracket(&tree.item.0[0].item).0,
             NonBracketTokenKind::Identifier
@@ -1029,7 +1036,10 @@ mod tests {
         let tree = chunked(text);
         match tree.resolve((), span_of(text, "{")) {
             IsographResolutionNode::OpenBracket(open) => {
-                assert_eq!(open.parent.inner.closing.item.0, Brace);
+                assert_eq!(
+                    open.parent.inner.closing.map(|close| close.item.0),
+                    Brace.wrap_some()
+                );
                 match open.parent.parent.reference() {
                     ChunkContentItemParent::Root(_) => {}
                     parent => panic!("expected a root parent, got {parent:?}"),
@@ -1215,7 +1225,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dropped_open_inside_a_matched_brace_resolves_to_the_interior_level() {
+    fn an_unclosed_parenthesis_inside_a_matched_brace_resolves_to_the_opening() {
         let text = "foo { ( }";
         let (brackets, errors) = tree(text);
         match errors.as_slice() {
@@ -1227,10 +1237,11 @@ mod tests {
         let (tree, comma_errors) = chunk(brackets.reference());
         assert_eq!(comma_errors, vec![]);
         match tree.resolve((), span_of(text, "(")) {
-            IsographResolutionNode::ChunkedLevel(level) => {
-                assert_eq!(level.parent.inner.opening.item.0, Brace);
+            IsographResolutionNode::OpenBracket(open) => {
+                assert_eq!(open.inner.0, BracketKind::Parenthesis);
+                assert_eq!(open.parent.inner.closing, None);
             }
-            node => panic!("expected the interior level, got {node:?}"),
+            node => panic!("expected the opening parenthesis, got {node:?}"),
         }
     }
 

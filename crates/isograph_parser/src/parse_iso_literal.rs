@@ -835,6 +835,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "foo",
                 ),
+                (IsographSemanticToken::Bracket, "("),
             ],
         );
         assert!(

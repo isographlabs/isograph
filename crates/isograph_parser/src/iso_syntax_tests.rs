@@ -334,14 +334,11 @@ fn an_unclosed_parenthesis_is_an_error() {
     let open = span_of(literal, "(");
     assert_eq!(
         parse_iso_literal(literal).errors,
-        vec![
-            ParseError::Bracket(BracketError::UnmatchedOpen(
-                OpenBracket(BracketKind::Parenthesis).with_span(open)
-            ))
-            .with_span(open),
-            expected(Expectation::StructPayload, Found::EndOfChunk)
-                .with_span(Span::new(open.start, open.start)),
-        ]
+        ParseError::Bracket(BracketError::UnmatchedOpen(
+            OpenBracket(BracketKind::Parenthesis).with_span(open)
+        ))
+        .with_span(open)
+        .wrap_vec()
     );
 }
 

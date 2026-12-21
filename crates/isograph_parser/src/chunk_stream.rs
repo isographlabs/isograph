@@ -205,11 +205,12 @@ impl<'a> ItemCursor<'a> {
         match item.item.reference() {
             ChunkContentItem::Group(group) if group.opening.item.0 == kind => {
                 let location = item.location;
-                let closing = group.closing.location;
                 let children = group.children.reference();
                 peek.commit(token);
                 let inside = parse_inside(self, children);
-                self.record(token, closing);
+                if let Some(closing) = group.closing {
+                    self.record(token, closing.location);
+                }
                 inside.with_span(location).wrap_some()
             }
             _ => None,
