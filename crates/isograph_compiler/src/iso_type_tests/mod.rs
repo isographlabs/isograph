@@ -48,7 +48,7 @@ fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
     assert_eq!(mismatch[0].0, "a");
     assert_eq!(
         mismatch[0].1.to_string(),
-        "`Query.Outer` passes the variable `a`, of type `Option<String>`, to `Query.leaf` at a position of type `Option<Number>`."
+        "`Query.leaf` expects `Option<Number>`, but `Query.Outer` declares `a` as `Option<String>`."
     );
     assert!(errors("Option<Number>").is_empty());
 }

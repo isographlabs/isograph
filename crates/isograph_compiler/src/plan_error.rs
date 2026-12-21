@@ -299,7 +299,7 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "`Query.Page` uses the variable `missing`, which it does not declare.".to_owned(),
+                "Undeclared variable `missing` in `Query.Page`.".to_owned(),
                 span_of(page, "missing", 0)
             )
                 .wrap_vec()

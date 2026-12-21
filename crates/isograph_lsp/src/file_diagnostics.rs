@@ -168,7 +168,7 @@ mod tests {
                 .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.range))
                 .collect::<Vec<_>>(),
             (
-                "`Query.Page` uses the variable `missing`, which it does not declare.",
+                "Undeclared variable `missing` in `Query.Page`.",
                 lsp_types::Range::new(
                     lsp_types::Position::new(1, 7),
                     lsp_types::Position::new(1, 14)
@@ -663,7 +663,7 @@ mod validation_tests {
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(
             diagnostics[0].message,
-            "`Owner.x` uses the variable `missing`, which it does not declare."
+            "Undeclared variable `missing` in `Owner.x`."
         );
         let limited = lsp_types::Position::new(
             0,

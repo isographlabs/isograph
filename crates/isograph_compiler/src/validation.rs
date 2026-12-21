@@ -109,7 +109,7 @@ pub enum ValidationError {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
+    "`{selected}` expects `{expected}`, but `{field}` declares `{variable}` as `{variable_type}`."
 )]
 pub struct VariableTypeMismatch {
     pub field: SelectableKey,
@@ -120,7 +120,7 @@ pub struct VariableTypeMismatch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` uses the variable `{variable}`, which it does not declare.")]
+#[error("Undeclared variable `{variable}` in `{field}`.")]
 pub struct UndeclaredVariableError {
     pub field: SelectableKey,
     pub variable: VariableName,
@@ -131,7 +131,7 @@ pub struct UndeclaredVariableError {
 pub struct DuplicateResponseName(pub SelectionName);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{field}` declares `{variable}`, and this selection does not pass it.")]
+#[error("Missing argument `{variable}` for `{field}`.")]
 pub struct MissingFieldArgument {
     pub field: SelectableKey,
     pub variable: VariableName,
@@ -145,7 +145,7 @@ pub struct DuplicateArgumentDefinition {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Too many arguments: `{field}` takes {declared}, and this selection passes {passed}.")]
+#[error("Too many arguments for `{field}`. Expected {declared}, got {passed}.")]
 pub struct TooManyFieldArguments {
     pub field: SelectableKey,
     pub declared: usize,
@@ -153,7 +153,7 @@ pub struct TooManyFieldArguments {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("Wrong number of arguments: `{field}` takes {declared}, and a selection passes {passed}.")]
+#[error("Wrong number of arguments for `{field}`. Expected {declared}, got {passed}.")]
 pub struct ArgumentCountError {
     pub field: SelectableKey,
     pub declared: usize,

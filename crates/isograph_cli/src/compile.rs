@@ -379,8 +379,7 @@ mod tests {
                     lsp_types::Position::new(0, start),
                     lsp_types::Position::new(0, start + 7)
                 ),
-                message: "`Query.Page` uses the variable `missing`, which it does not declare."
-                    .to_owned(),
+                message: "Undeclared variable `missing` in `Query.Page`.".to_owned(),
             }
             .wrap_vec()
         );
