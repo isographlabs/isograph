@@ -8,7 +8,7 @@ use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
     NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, UnparsedChunkItems,
-    VariableDeclarationPath, intern_block_string_value,
+    VariableDeclarationPath,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -221,27 +221,6 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
     )
 }
 
-fn parse_string_literal(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<StringLiteralValueWrapper, WithSpan<AstError>> {
-    if let Some(span) = cursor.consume_token_if(
-        NonBracketTokenKind::StringLiteral,
-        IsographSemanticToken::String,
-    ) {
-        return StringLiteralValueWrapper(span.exclude_ends(1).interned().item).wrap_ok();
-    }
-    if let Some(span) = cursor.consume_token_if(
-        NonBracketTokenKind::BlockStringLiteral,
-        IsographSemanticToken::String,
-    ) {
-        return StringLiteralValueWrapper(intern_block_string_value(span.exclude_ends(3).text()))
-            .wrap_ok();
-    }
-    cursor
-        .expected(Expectation::Token(NonBracketTokenKind::StringLiteral))
-        .wrap_err()
-}
-
 fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, WithSpan<AstError>> {
     let span = cursor
         .require_token(
@@ -320,12 +299,16 @@ fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
     cursor.spanning(|cursor| {
+        if let Some(span) = cursor.consume_token_if(
+            NonBracketTokenKind::StringLiteral,
+            IsographSemanticToken::String,
+        ) {
+            return NonConstantValue::String(StringLiteralValueWrapper(
+                span.exclude_ends(1).interned().item,
+            ))
+            .wrap_ok();
+        }
         match cursor.peek().map(|peek| peek.view().item.reference()) {
-            Some(ChunkContentItem::NonBracket(NonBracketToken(
-                NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
-            ))) => {
-                return NonConstantValue::String(parse_string_literal(cursor)?).wrap_ok();
-            }
             Some(ChunkContentItem::NonBracket(NonBracketToken(
                 NonBracketTokenKind::IntegerLiteral,
             ))) => {
@@ -1051,37 +1034,18 @@ mod tests {
     }
 
     #[test]
-    fn a_block_string_is_a_value() {
+    fn a_block_string_is_not_a_value() {
         let text = "\"\"\"hi\"\"\"";
-        let (items, errors) =
-            parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"hi\"\"\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("hi".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
-        assert_eq!(
-            as_argument(items[0].item.reference()).0.location,
-            span_of(text, "\"\"\"hi\"\"\"")
-        );
-    }
-
-    #[test]
-    fn a_one_line_block_string_keeps_leading_spaces() {
-        let text = r#""""   hi""""#;
-        let (items, errors) = parsed_values(
-            text,
-            &[(IsographSemanticToken::String, "\"\"\"   hi\"\"\"")],
-        );
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("   hi".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::String, text)]);
+        assert!(items[0].item.is_err());
+        assert!(errors.iter().any(|error| {
+            error.item
+                == AstError::expected(
+                    Expectation::Value,
+                    Found::Token(NonBracketTokenKind::BlockStringLiteral),
+                )
+                && error.location == span_of(text, text)
+        }));
     }
 
     #[test]
@@ -1118,20 +1082,6 @@ mod tests {
             as_argument(items[0].item.reference()).0.item,
             NonConstantValue::String(_)
         ));
-    }
-
-    #[test]
-    fn an_empty_block_string_is_a_value() {
-        let text = "\"\"\"\"\"\"";
-        let (items, errors) =
-            parsed_values(text, &[(IsographSemanticToken::String, "\"\"\"\"\"\"")]);
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::String(value) => {
-                assert_eq!(*value, StringLiteralValueWrapper("".intern().to()));
-            }
-            value => panic!("expected a string, got {value:?}"),
-        }
     }
 
     #[test]

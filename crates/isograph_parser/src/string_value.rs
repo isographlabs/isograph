@@ -1,11 +1,10 @@
 use std::collections::VecDeque;
 
+use common_lang_types::DescriptionValue;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-pub(crate) fn intern_block_string_value<T: From<intern::string_key::StringKey>>(
-    interior: &str,
-) -> T {
+pub(crate) fn intern_block_string_value(interior: &str) -> DescriptionValue {
     clean_block_string(interior).intern().to()
 }
 
