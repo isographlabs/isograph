@@ -70,7 +70,7 @@ fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn target_detail<TProfile: CompilationProfile>(
+fn target_detail<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selectable: &Selectable,

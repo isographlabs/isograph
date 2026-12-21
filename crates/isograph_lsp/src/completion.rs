@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, IsographDb, LiteralSpan, Selectable,
+    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan,
     entity_for_selection_set_path, selectables_for_entity,
 };
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
 
-use crate::hover::target_detail;
 use crate::line_index::byte_offset_at_lsp_position;
 use crate::markdown::{LiteralId, document_iso_literals, parsed_iso_literal_by_id};
 
@@ -134,20 +133,16 @@ fn completion_items<TProfile: CompilationProfile>(
     selectables_for_entity(db, client, entity)
         .iter()
         .filter(|selectable| !selected.contains(&selectable.name))
-        .map(|selectable| completion_item(db, client, selectable))
+        .map(completion_item)
         .collect::<Vec<_>>()
         .wrap_some()
 }
 
-fn completion_item<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    selectable: &Selectable,
-) -> lsp_types::CompletionItem {
+fn completion_item(selectable: &CompletionCandidate) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         label: selectable.name.to_string(),
         kind: lsp_types::CompletionItemKind::FIELD.wrap_some(),
-        detail: target_detail(db, client, selectable),
+        detail: selectable.detail.clone(),
         documentation: selectable
             .description
             .map(|description| lsp_types::Documentation::String(description.to_string())),
@@ -325,13 +320,10 @@ mod tests {
         assert_eq!(
             selectables_for_entity(&db, client(), entity("Pet"))
                 .iter()
-                .map(|selectable| (selectable.name, selectable.target_entity()))
+                .map(|selectable| (selectable.name, selectable.detail.as_deref()))
                 .collect::<Vec<_>>(),
             vec![
-                (
-                    "a".intern().to::<SelectableName>(),
-                    entity("Pet").wrap_some()
-                ),
+                ("a".intern().to::<SelectableName>(), "Pet".wrap_some()),
                 ("b".intern().to::<SelectableName>(), None),
             ]
         );

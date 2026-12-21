@@ -14,7 +14,9 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::field_declaration::{field_declaration_diagnostic, field_target};
+use crate::field_declaration::{
+    field_declaration_diagnostic, field_target, target_detail_of_declaration,
+};
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
@@ -346,37 +348,45 @@ pub fn named_type_head<TProfile: CompilationProfile>(
 #[error("Field `{0}` is defined more than once.")]
 pub struct DuplicateSelectableError(pub SelectableKey);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompletionCandidate {
+    pub name: SelectableName,
+    pub description: Option<DescriptionValue>,
+    pub detail: Option<String>,
+}
+
 /// The first definition of each selectable name, in name order.
 #[memo]
 pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> Vec<Selectable> {
-    let source =
-        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
-                == entity_name)
-                .to_option()
-                .map(|()| {
-                    selectable_of_declaration(
-                        source_item.path,
-                        source_item.extraction.iso_literal_start_index,
-                        declaration,
-                    )
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
-        });
-    source
-        .fold(
-            BTreeMap::<SelectableName, Selectable>::new(),
-            |mut by_name, selectable| {
-                by_name.entry(selectable.name).or_insert(selectable);
-                by_name
-            },
-        )
-        .into_values()
-        .collect()
+) -> Vec<CompletionCandidate> {
+    let mut candidates = BTreeMap::new();
+    source_iso_literal_items(db, client).for_each(|source| {
+        let IsoLiteralItem::Selectable(declaration) = source.item else {
+            return;
+        };
+        if declaration.parent_type.item.0 != entity_name {
+            return;
+        }
+        let name = declaration.name.item.0;
+        candidates
+            .entry(name)
+            .or_insert_with(|| CompletionCandidate {
+                name,
+                description: declaration
+                    .description
+                    .map(|description| description.item.0),
+                detail: target_detail_of_declaration(
+                    db,
+                    client,
+                    declaration,
+                    source.parsed.errors.as_slice(),
+                ),
+            });
+    });
+    candidates.into_values().collect()
 }
 
 type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;

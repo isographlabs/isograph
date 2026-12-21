@@ -9,8 +9,8 @@ use common_lang_types::{
 use iso_types::{EntityType, IsoType};
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ParseError, SelectableDeclaration, Selection,
-    SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
-    every_item, items_that_parsed,
+    SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -181,25 +181,34 @@ impl From<TargetTypeError> for Diagnostic {
     }
 }
 
-fn target_type<TProfile: CompilationProfile>(
+pub(crate) fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
     errors: &[WithSpan<ParseError>],
-) -> Result<Option<EntityType>, TargetTypeError> {
-    let Some(target) = declaration.target_type.as_ref() else {
-        return None.wrap_ok();
-    };
-    let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
+) -> Option<String> {
+    let target = declaration.target_type.as_ref()?.as_ref().ok()?;
+    if let Some(Ok(_)) = target.item.arguments.as_ref()
+        && let Ok(resolved) = target_type(db, client, target, errors)
+    {
+        return resolved.to_string().wrap_some();
+    }
+    target.item.name.item.0.to_string().wrap_some()
+}
+
+fn target_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    annotation: &WithSpan<TypeAnnotation>,
+    errors: &[WithSpan<ParseError>],
+) -> Result<EntityType, TargetTypeError> {
     if annotation_is_unparsed(annotation, errors).is_some() {
         return TargetTypeError::Unparsed.wrap_err();
     }
-    resolve_type(db, client, annotation, &mut |_| {})
-        .map(Some)
-        .map_err(|error| match error {
-            TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
-            TypeResolutionError::Invalid => TargetTypeError::Invalid,
-        })
+    resolve_type(db, client, annotation, &mut |_| {}).map_err(|error| match error {
+        TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
+        TypeResolutionError::Invalid => TargetTypeError::Invalid,
+    })
 }
 
 #[memo]
@@ -215,7 +224,12 @@ pub fn field_target<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    target_type(db, client, literal.item, literal.parsed.errors.as_slice())
+    let Some(target) = literal.item.target_type.as_ref() else {
+        return None.wrap_ok();
+    };
+    let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
+    target_type(db, client, annotation, literal.parsed.errors.as_slice())
+        .map(Some)
         .map_err(Diagnostic::from)
 }
 
