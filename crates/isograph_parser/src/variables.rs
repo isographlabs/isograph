@@ -3,7 +3,7 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
-use crate::chunk_stream::ItemCursor;
+use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
     AstError, BracketKind, DeclarationOrReference, Expectation, IsographResolutionNode,
     IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems,
@@ -42,17 +42,13 @@ pub type VariableDeclarationPath<'a> =
 pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
-    cursor.consume_group_if(
-        BracketKind::Parenthesis,
-        IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            VariableDeclarationList(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Parenthesis),
-                parse_variable_declaration,
-            ))
-        },
-    )
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
+        VariableDeclarationList(children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Parenthesis),
+            parse_variable_declaration,
+        ))
+    })
 }
 
 fn parse_variable_declaration(

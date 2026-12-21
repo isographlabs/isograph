@@ -1,8 +1,8 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{ClientId, CompilationProfile, FileSpan, IsographDb, LiteralSpan};
-use isograph_parser::IsographSemanticToken;
+use isograph_parser::RecordedToken;
 use prelude::Postfix;
-use span::{Span, WithOptionalSpan};
+use span::Span;
 
 use crate::hover::{file_span_of_literal_span, iso_literal_at_lsp_position};
 use crate::line_index::iso_literal_line_index;
@@ -63,10 +63,7 @@ fn literal_token_at_lsp_position<TProfile: CompilationProfile>(
     (literal_id, token).wrap_some()
 }
 
-fn semantic_token_span_at(
-    tokens: &[WithOptionalSpan<IsographSemanticToken>],
-    cursor: Span,
-) -> Option<Span> {
+fn semantic_token_span_at(tokens: &[RecordedToken], cursor: Span) -> Option<Span> {
     tokens
         .iter()
         .filter_map(|token| token.location)

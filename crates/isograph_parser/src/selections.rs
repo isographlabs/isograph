@@ -3,7 +3,7 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
-use crate::chunk_stream::ItemCursor;
+use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
@@ -67,17 +67,13 @@ pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionPath<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
-    cursor.consume_group_if(
-        BracketKind::Brace,
-        IsographSemanticToken::Brace,
-        |cursor, children| {
-            SelectionSet(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Brace),
-                parse_selection,
-            ))
-        },
-    )
+    cursor.consume_group_if(GroupKind::Brace, |cursor, children| {
+        SelectionSet(children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Brace),
+            parse_selection,
+        ))
+    })
 }
 
 fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<AstError>> {

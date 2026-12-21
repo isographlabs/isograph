@@ -1,16 +1,16 @@
 use prelude::Postfix;
 use span::{Span, WithGenericLocation, WithOptionalSpan};
 
-use crate::IsographSemanticToken;
+use crate::{IsographSemanticToken, RecordedToken};
 
 pub(crate) fn assert_semantic_tokens(
     text: &str,
-    actual: &[WithOptionalSpan<IsographSemanticToken>],
+    actual: &[RecordedToken],
     expected: &[(IsographSemanticToken, &str)],
 ) {
     let actual = actual
         .iter()
-        .copied()
+        .map(|token| token.semantic)
         .filter(|token| token.item != IsographSemanticToken::Comma)
         .collect::<Vec<_>>();
     let mut search_from = 0usize;
@@ -66,14 +66,11 @@ mod tests {
     fn sequential_search_skips_an_unrecorded_occurrence() {
         let text = "Pet,,";
         let actual = [
-            WithGenericLocation::new(
+            RecordedToken::new(
                 IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                Span::from_usize(0, 3).wrap_some(),
+                Span::from_usize(0, 3),
             ),
-            WithGenericLocation::new(
-                IsographSemanticToken::Content,
-                Span::from_usize(4, 5).wrap_some(),
-            ),
+            RecordedToken::new(IsographSemanticToken::Content, Span::from_usize(4, 5)),
         ];
         assert_semantic_tokens(
             text,
@@ -92,14 +89,8 @@ mod tests {
     fn sequential_search_keeps_source_order_when_both_occurrences_are_recorded() {
         let text = "aa";
         let actual = [
-            WithGenericLocation::new(
-                IsographSemanticToken::Content,
-                Span::from_usize(0, 1).wrap_some(),
-            ),
-            WithGenericLocation::new(
-                IsographSemanticToken::Content,
-                Span::from_usize(1, 2).wrap_some(),
-            ),
+            RecordedToken::new(IsographSemanticToken::Content, Span::from_usize(0, 1)),
+            RecordedToken::new(IsographSemanticToken::Content, Span::from_usize(1, 2)),
         ];
         assert_semantic_tokens(
             text,

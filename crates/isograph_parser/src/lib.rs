@@ -4,6 +4,7 @@ mod chunk_stream;
 mod directives;
 mod format;
 mod isograph_resolution_node;
+mod layout;
 mod matched_brackets;
 mod non_bracket_token;
 mod parse_error;
@@ -67,7 +68,7 @@ pub use selections::{
     SelectionSetParent, SelectionSetPath, SelectionSlotPath,
 };
 pub(crate) use semantic_token::leftover_token;
-pub use semantic_token::{DeclarationOrReference, IsographSemanticToken};
+pub use semantic_token::{DeclarationOrReference, IsographSemanticToken, RecordedToken};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,

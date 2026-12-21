@@ -1,5 +1,7 @@
 use prelude::Postfix;
+use span::{Span, WithOptionalSpan};
 
+use crate::layout::Layout;
 use crate::{NonBracketTokenKind, SplitToken};
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
@@ -32,6 +34,57 @@ pub enum IsographSemanticToken {
     Description,
     At,
     Comma,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Deref)]
+pub struct RecordedToken {
+    #[deref]
+    pub(crate) semantic: WithOptionalSpan<IsographSemanticToken>,
+    pub(crate) layout: Layout,
+}
+
+impl RecordedToken {
+    pub fn new(item: IsographSemanticToken, span: Span) -> Self {
+        use IsographSemanticToken as Token;
+        let layout = match item {
+            Token::Keyword => Layout::Spaced,
+            Token::Colon => Layout::SpaceAfter,
+            Token::At | Token::Type(_) => Layout::SpaceBefore,
+            Token::Description => Layout::OwnLine,
+            Token::Comma => Layout::Separator,
+            Token::TypeParameter
+            | Token::EnumMember(_)
+            | Token::FieldName(_)
+            | Token::ObjectKey(_)
+            | Token::DirectiveName
+            | Token::Variable(_)
+            | Token::Number
+            | Token::String
+            | Token::Boolean
+            | Token::Period
+            | Token::Content
+            | Token::Error
+            | Token::AngleBracket
+            | Token::Parenthesis
+            | Token::Brace
+            | Token::Bracket => Layout::Plain,
+        };
+        Self::with_layout(item, span, layout)
+    }
+
+    pub(crate) fn with_layout(item: IsographSemanticToken, span: Span, layout: Layout) -> Self {
+        Self {
+            semantic: WithOptionalSpan::new(item, span.wrap_some()),
+            layout,
+        }
+    }
+
+    pub(crate) fn separator() -> Self {
+        Self {
+            semantic: WithOptionalSpan::new(IsographSemanticToken::Comma, None),
+            layout: Layout::Separator,
+        }
+    }
 }
 
 pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> {

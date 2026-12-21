@@ -3,7 +3,7 @@ use prelude::Postfix;
 use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use safe_peekable::{IntoSafePeekable, SafePeekable};
-use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 use thiserror::Error;
 
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
     IsographSemanticToken, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath,
     MatchedBrackets, NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath,
     ObjectLiteralPath, OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath,
-    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, Selection, SelectionSetPath,
+    RecordKeyDeclaration, RecordKeyDeclarationSlotPath, RecordedToken, Selection, SelectionSetPath,
     SelectionSlotPath, SplitToken, TypeAnnotation, TypeArgumentListPath, TypeArgumentSlotPath,
     TypeParameterListPath, TypeParameterNameWrapper, TypeParameterSlotPath, VariableDeclaration,
     VariableDeclarationListPath, VariableDeclarationSlotPath, VariantDeclaration,
@@ -127,7 +127,7 @@ impl Chunk {
     pub(crate) fn stream<'a>(
         &'a self,
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> ChunkStream<'a> {
         ChunkStream::from_nonempty(self.contents.reference(), text, tokens, errors)
@@ -143,17 +143,16 @@ impl ChunkedLevel {
     ) -> Vec<WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>>> {
         self.0
             .iter()
-            .map(|chunk| {
+            .enumerate()
+            .map(|(index, chunk)| {
                 let slot = parse_stream(
                     &mut parent.stream_chunk(&chunk.item),
                     leftover,
                     &parse_item,
                     || chunk.item.contents.clone(),
                 );
-                if slot.item.is_ok() {
-                    parent
-                        .tokens()
-                        .push(WithGenericLocation::new(IsographSemanticToken::Comma, None));
+                if slot.item.is_ok() && index + 1 < self.0.len() {
+                    parent.tokens().push(RecordedToken::separator());
                 }
                 slot
             })
@@ -252,10 +251,7 @@ pub fn items_that_parsed<'a, T: 'a, E: 'a>(
         .map(|parsed| parsed.item.reference())
 }
 
-fn record_leftover_item(
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-    item: &WithSpan<ChunkContentItem>,
-) {
+fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkContentItem>) {
     match item.item.reference() {
         ChunkContentItem::NonBracket(token) => {
             record_leftover_span(
@@ -291,16 +287,13 @@ fn record_leftover_item(
     }
 }
 
-fn record_leftover_chunk(tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>, chunk: &Chunk) {
+fn record_leftover_chunk(tokens: &mut Vec<RecordedToken>, chunk: &Chunk) {
     for item in chunk.contents.iter() {
         record_leftover_item(tokens, item);
     }
 }
 
-fn record_leftover_extra(
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-    extra: &UnparsedChunkItems,
-) {
+fn record_leftover_extra(tokens: &mut Vec<RecordedToken>, extra: &UnparsedChunkItems) {
     extra
         .0
         .iter()
@@ -308,12 +301,12 @@ fn record_leftover_extra(
 }
 
 fn record_leftover_span(
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    tokens: &mut Vec<RecordedToken>,
     role: Option<IsographSemanticToken>,
     span: Span,
 ) {
     if let Some(role) = role {
-        tokens.push(WithGenericLocation::new(role, span.wrap_some()));
+        tokens.push(RecordedToken::new(role, span));
     }
 }
 

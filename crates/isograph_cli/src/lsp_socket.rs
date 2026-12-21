@@ -1151,7 +1151,7 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id,\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1182,7 +1182,7 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id,\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]

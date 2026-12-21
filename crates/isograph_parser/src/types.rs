@@ -5,7 +5,7 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::chunk_stream::ItemCursor;
+use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
     EntityDeclarationPath, EntityNameWrapper, EntrypointDeclarationPath, Expectation, Found,
@@ -247,22 +247,18 @@ fn consume_type_list<T, L>(
         peek.commit(IsographSemanticToken::AngleBracket);
         return ().wrap_err().wrap_some();
     }
-    let group = cursor.consume_group_if(
-        BracketKind::Angle,
-        IsographSemanticToken::AngleBracket,
-        |cursor, children| {
-            let slots = children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Angle),
-                parse,
-            );
-            NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
-                cursor.report_error(
-                    AstError::expected(expected, Found::EndOfChunk).with_span(children.location),
-                )
-            })
-        },
-    )?;
+    let group = cursor.consume_group_if(GroupKind::Angle, |cursor, children| {
+        let slots = children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Angle),
+            parse,
+        );
+        NonEmpty::from_vec(slots).map(list).ok_or_else(|| {
+            cursor.report_error(
+                AstError::expected(expected, Found::EndOfChunk).with_span(children.location),
+            )
+        })
+    })?;
     group
         .item
         .map(|list| list.with_span(group.location))
@@ -270,17 +266,13 @@ fn consume_type_list<T, L>(
 }
 
 pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {
-    cursor.consume_group_if(
-        BracketKind::Parenthesis,
-        IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            WrappedType(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Parenthesis),
-                |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
-            ))
-        },
-    )
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
+        WrappedType(children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Parenthesis),
+            |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
+        ))
+    })
 }
 
 pub(crate) fn parse_record_declaration(

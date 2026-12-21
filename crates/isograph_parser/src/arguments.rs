@@ -3,7 +3,7 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
-use crate::chunk_stream::ItemCursor;
+use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
@@ -270,17 +270,13 @@ fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSp
 }
 
 pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ArgumentList>> {
-    cursor.consume_group_if(
-        BracketKind::Parenthesis,
-        IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            ArgumentList(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Parenthesis),
-                parse_argument,
-            ))
-        },
-    )
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
+        ArgumentList(children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Parenthesis),
+            parse_argument,
+        ))
+    })
 }
 
 /// What an identifier in value position is.
@@ -358,17 +354,13 @@ fn parse_constructed_value(
     let payload = consume_wrapped_value(cursor)
         .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
         .or_else(|| {
-            cursor.consume_group_if(
-                BracketKind::Brace,
-                IsographSemanticToken::Brace,
-                |cursor, children| {
-                    ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
-                        cursor,
-                        Expectation::Separator(BracketKind::Brace),
-                        parse_object_entry,
-                    )))
-                },
-            )
+            cursor.consume_group_if(GroupKind::Record, |cursor, children| {
+                ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
+                    cursor,
+                    Expectation::Separator(BracketKind::Brace),
+                    parse_object_entry,
+                )))
+            })
         })
         .ok_or_else(|| cursor.expected(Expectation::Constructor))
         .map_err(|error| cursor.report_error(error));
@@ -376,17 +368,13 @@ fn parse_constructed_value(
 }
 
 fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>> {
-    cursor.consume_group_if(
-        BracketKind::Parenthesis,
-        IsographSemanticToken::Parenthesis,
-        |cursor, children| {
-            WrappedValue(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Parenthesis),
-                |cursor| parse_non_constant_value(cursor).map(PayloadValue),
-            ))
-        },
-    )
+    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
+        WrappedValue(children.item.parse_each_chunk(
+            cursor,
+            Expectation::Separator(BracketKind::Parenthesis),
+            |cursor| parse_non_constant_value(cursor).map(PayloadValue),
+        ))
+    })
 }
 
 fn parse_non_constant_value(
@@ -428,17 +416,13 @@ fn parse_non_constant_value(
                 _ => parse_identifier_value(cursor),
             };
         }
-        if let Some(list) = cursor.consume_group_if(
-            BracketKind::Bracket,
-            IsographSemanticToken::Bracket,
-            |cursor, children| {
-                ListLiteral(children.item.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Bracket),
-                    parse_list_literal_value,
-                ))
-            },
-        ) {
+        if let Some(list) = cursor.consume_group_if(GroupKind::Bracket, |cursor, children| {
+            ListLiteral(children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Bracket),
+                parse_list_literal_value,
+            ))
+        }) {
             return NonConstantValue::List(list.item).wrap_ok();
         }
         cursor.expected(Expectation::Value).wrap_err()

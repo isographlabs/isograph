@@ -1,10 +1,10 @@
 use isograph_compiler::{
     FileSpan, IsoLiteralStartIndex, LiteralSpan, SelectableKind, WithFileSpan,
 };
-use isograph_parser::{DeclarationOrReference, IsographSemanticToken};
+use isograph_parser::{DeclarationOrReference, IsographSemanticToken, RecordedToken};
 use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
-use span::{Span, WithOptionalSpan, WithSpan};
+use span::{Span, WithSpan};
 use strum::IntoEnumIterator;
 
 use crate::line_index::{LineBreak, LineIndex};
@@ -15,7 +15,7 @@ use crate::line_index::{LineBreak, LineIndex};
 /// in source order.
 pub struct LiteralTokens<'a> {
     pub start: IsoLiteralStartIndex,
-    pub tokens: &'a [WithOptionalSpan<IsographSemanticToken>],
+    pub tokens: &'a [RecordedToken],
     pub selectable_kinds: &'a [WithSpan<SelectableKind>],
 }
 
@@ -71,7 +71,7 @@ fn lsp_semantic_tokens_with<'a>(
 
 fn file_tokens(
     start: IsoLiteralStartIndex,
-    tokens: &[WithOptionalSpan<IsographSemanticToken>],
+    tokens: &[RecordedToken],
 ) -> impl Iterator<Item = WithFileSpan<IsographSemanticToken>> {
     tokens
         .iter()
@@ -418,7 +418,9 @@ fn modifier_bits(modifiers: impl IntoIterator<Item = LspTokenModifier>) -> u32 {
 #[cfg(test)]
 mod tests {
     use isograph_compiler::IsoLiteralStartIndex;
-    use isograph_parser::{DeclarationOrReference, IsographSemanticToken, parse_iso_literal};
+    use isograph_parser::{
+        DeclarationOrReference, IsographSemanticToken, RecordedToken, parse_iso_literal,
+    };
     use lsp_types::{SemanticToken, SemanticTokenModifier, SemanticTokenType};
     use prelude::Postfix;
     use span::{Span, WithGenericLocation, WithOptionalSpan};
@@ -430,7 +432,13 @@ mod tests {
 
     fn encoded(source: &str) -> Vec<SemanticToken> {
         let parsed = parse_iso_literal(source);
-        encode(&parsed.tokens, source)
+        lsp_semantic_tokens(
+            LineIndex::new(source).reference(),
+            [without_kinds(
+                IsoLiteralStartIndex(0),
+                parsed.tokens.as_slice(),
+            )],
+        )
     }
 
     fn of_type(lsp: &[SemanticToken], token_type: u32) -> Vec<SemanticToken> {
@@ -444,15 +452,24 @@ mod tests {
         tokens: &[WithOptionalSpan<IsographSemanticToken>],
         page_content: &str,
     ) -> Vec<SemanticToken> {
+        let tokens = tokens
+            .iter()
+            .map(|token| {
+                RecordedToken::new(
+                    token.item,
+                    token.location.expect("the fixture provides a span"),
+                )
+            })
+            .collect::<Vec<_>>();
         lsp_semantic_tokens(
             LineIndex::new(page_content).reference(),
-            [without_kinds(IsoLiteralStartIndex(0), tokens)],
+            [without_kinds(IsoLiteralStartIndex(0), tokens.as_slice())],
         )
     }
 
     fn without_kinds<'a>(
         start: IsoLiteralStartIndex,
-        tokens: &'a [WithOptionalSpan<IsographSemanticToken>],
+        tokens: &'a [RecordedToken],
     ) -> LiteralTokens<'a> {
         LiteralTokens {
             start,

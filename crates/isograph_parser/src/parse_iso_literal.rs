@@ -3,20 +3,20 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
-use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::chunk_stream::{ChunkStream, ItemCursor};
+use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::types::consume_type_argument_list;
 use crate::{
-    AstError, BracketError, BracketKind, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
+    AstError, BracketError, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeArgumentList, TypeParameterList,
-    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariantList,
-    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
-    consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
-    match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
-    parse_variant_list, require_interned_identifier, tokenize,
+    RecordedToken, SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeArgumentList,
+    TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList,
+    VariantList, WrappedType, chunk, consume_directives, consume_selection_set,
+    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
+    intern_block_string_value, match_brackets, parse_record_declaration, parse_stream,
+    parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -177,7 +177,7 @@ pub type SelectableNameWrapperPath<'a> =
 pub struct ParsedIsoLiteral {
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
     pub errors: Vec<WithSpan<ParseError>>,
-    pub tokens: Vec<WithOptionalSpan<IsographSemanticToken>>,
+    pub tokens: Vec<RecordedToken>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,10 +224,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     }
 }
 
-fn record_unmatched_closes(
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-    errors: &[BracketError],
-) {
+fn record_unmatched_closes(tokens: &mut Vec<RecordedToken>, errors: &[BracketError]) {
     let mut closes = errors
         .iter()
         .filter_map(|error| match error {
@@ -238,8 +235,7 @@ fn record_unmatched_closes(
     if closes.peek().is_none() {
         return;
     }
-    let token =
-        |span: Span| WithGenericLocation::new(IsographSemanticToken::Bracket, span.wrap_some());
+    let token = |span: Span| RecordedToken::new(IsographSemanticToken::Bracket, span);
     let mut merged = Vec::with_capacity(tokens.len() + errors.len());
     tokens.drain(..).for_each(|recorded| {
         if let Some(location) = recorded.location {
@@ -269,7 +265,7 @@ pub(crate) fn parse_chunked_iso_literal(
     text: &str,
     root: WithSpan<ChunkedRoot>,
     errors: &mut Vec<WithSpan<AstError>>,
-    tokens: &mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    tokens: &mut Vec<RecordedToken>,
 ) -> Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral> {
     let location = root.location;
     let Some((head, tail)) = root.item.0.split_first() else {
@@ -400,11 +396,7 @@ fn parse_struct_body(
         return wrapped.map(EntityBody::Wrapper).wrap_ok();
     }
     cursor
-        .require_group(
-            BracketKind::Brace,
-            IsographSemanticToken::Brace,
-            parse_record_declaration,
-        )
+        .require_group(GroupKind::Brace, parse_record_declaration)
         .map(|record| record.map(EntityBody::Record))
         .map_err(|()| cursor.expected(Expectation::StructPayload))
 }
@@ -413,11 +405,7 @@ fn parse_enum_body(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityBody>, WithSpan<AstError>> {
     cursor
-        .require_group(
-            BracketKind::Brace,
-            IsographSemanticToken::Brace,
-            parse_variant_list,
-        )
+        .require_group(GroupKind::Brace, parse_variant_list)
         .map(|variants| variants.map(EntityBody::Enum))
         .map_err(|()| cursor.expected(Expectation::EnumVariants))
 }
@@ -514,7 +502,7 @@ mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
     use resolve_position::ResolvePosition;
-    use span::{Span, WithOptionalSpan, WithSpan, WithSpanPostfix};
+    use span::{Span, WithSpan, WithSpanPostfix};
 
     use super::*;
     use crate::{
@@ -615,7 +603,7 @@ mod tests {
     fn stream_of<'a>(
         tree: &'a WithSpan<ChunkedRoot>,
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> crate::chunk_stream::ChunkStream<'a> {
         crate::chunk_stream::ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
@@ -3472,7 +3460,7 @@ mod tests {
         assert_eq!(consume_description(cursor), None);
         assert_eq!(
             cursor
-                .consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+                .consume_group_if(GroupKind::Brace, |_, _| ())
                 .map(|group| group.location),
             span_of(text, "{ bar }").wrap_some(),
         );

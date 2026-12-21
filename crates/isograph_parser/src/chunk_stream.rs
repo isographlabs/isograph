@@ -2,11 +2,12 @@ use intern::string_key::Intern;
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use safe_peekable::{IntoSafePeekable, Peek, SafePeekable};
-use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::layout::{Group, Layout};
 use crate::{
     AstError, BracketKind, Chunk, ChunkContentItem, ChunkedLevel, Expectation, Found,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken,
 };
 
 #[derive(Clone)]
@@ -31,18 +32,39 @@ impl<'a> Iterator for ContentIter<'a> {
     }
 }
 
+pub(crate) enum GroupKind {
+    Parenthesis,
+    Bracket,
+    Angle,
+    Brace,
+    Record,
+}
+
+impl GroupKind {
+    fn delimiters(self) -> (BracketKind, IsographSemanticToken, Group) {
+        use IsographSemanticToken as Token;
+        match self {
+            Self::Parenthesis => (BracketKind::Parenthesis, Token::Parenthesis, Group::Compact),
+            Self::Bracket => (BracketKind::Bracket, Token::Bracket, Group::Compact),
+            Self::Angle => (BracketKind::Angle, Token::AngleBracket, Group::Inline),
+            Self::Brace => (BracketKind::Brace, Token::Brace, Group::Block),
+            Self::Record => (BracketKind::Brace, Token::Brace, Group::Padded),
+        }
+    }
+}
+
 pub(crate) struct ItemCursor<'a> {
     items: SafePeekable<ContentIter<'a>>,
     previous_end: u32,
     text: &'a str,
-    tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    tokens: &'a mut Vec<RecordedToken>,
     errors: &'a mut Vec<WithSpan<AstError>>,
 }
 
 pub(crate) struct CursorPeek<'c, 'a> {
     peek: Peek<'c, &'a WithSpan<ChunkContentItem>>,
     previous_end: &'c mut u32,
-    tokens: &'c mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+    tokens: &'c mut Vec<RecordedToken>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -75,7 +97,7 @@ impl<'a> ChunkStream<'a> {
     pub(crate) fn new(
         contents: &'a [WithSpan<ChunkContentItem>],
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> Self {
         Self::from_iter(
@@ -93,7 +115,7 @@ impl<'a> ChunkStream<'a> {
     pub(crate) fn from_nonempty(
         contents: &'a NonEmpty<WithSpan<ChunkContentItem>>,
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> Self {
         Self::from_iter(
@@ -109,7 +131,7 @@ impl<'a> ChunkStream<'a> {
         items: ContentIter<'a>,
         previous_end: u32,
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> Self {
         ChunkStream(ItemCursor {
@@ -125,7 +147,7 @@ impl<'a> ChunkStream<'a> {
         &mut self.0
     }
 
-    pub(crate) fn tokens(&mut self) -> &mut Vec<WithOptionalSpan<IsographSemanticToken>> {
+    pub(crate) fn tokens(&mut self) -> &mut Vec<RecordedToken> {
         self.0.tokens
     }
 
@@ -155,7 +177,7 @@ impl<'a> ItemCursor<'a> {
         }
     }
 
-    pub(crate) fn tokens(&mut self) -> &mut Vec<WithOptionalSpan<IsographSemanticToken>> {
+    pub(crate) fn tokens(&mut self) -> &mut Vec<RecordedToken> {
         self.tokens
     }
 
@@ -196,20 +218,29 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn consume_group_if<R>(
         &mut self,
-        kind: BracketKind,
-        token: IsographSemanticToken,
+        kind: GroupKind,
         parse_inside: impl FnOnce(&mut Self, &'a WithSpan<ChunkedLevel>) -> R,
     ) -> Option<WithSpan<R>> {
         let peek = self.peek()?;
         let item = peek.view();
+        let (kind, token, style) = kind.delimiters();
         match item.item.reference() {
             ChunkContentItem::Group(group) if group.opening.item.0 == kind => {
                 let location = item.location;
                 let children = group.children.reference();
-                peek.commit(token);
+                peek.advance();
+                self.tokens.push(RecordedToken::with_layout(
+                    token,
+                    group.opening.location,
+                    Layout::Open(style),
+                ));
                 let inside = parse_inside(self, children);
                 if let Some(closing) = group.closing {
-                    self.record(token, closing.location);
+                    self.tokens.push(RecordedToken::with_layout(
+                        token,
+                        closing.location,
+                        Layout::Close,
+                    ));
                 }
                 inside.with_span(location).wrap_some()
             }
@@ -223,11 +254,6 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn stream_chunk<'c>(&'c mut self, chunk: &'c Chunk) -> ChunkStream<'c> {
         chunk.stream(self.text, self.tokens, self.errors)
-    }
-
-    fn record(&mut self, token: IsographSemanticToken, span: Span) {
-        self.tokens
-            .push(WithGenericLocation::new(token, span.wrap_some()));
     }
 
     pub(crate) fn expected(&mut self, expected: Expectation) -> WithSpan<AstError> {
@@ -251,11 +277,10 @@ impl<'a> ItemCursor<'a> {
 
     pub(crate) fn require_group<R>(
         &mut self,
-        kind: BracketKind,
-        token: IsographSemanticToken,
+        kind: GroupKind,
         parse_inside: impl FnOnce(&mut Self, &'a WithSpan<ChunkedLevel>) -> R,
     ) -> Result<WithSpan<R>, ()> {
-        self.consume_group_if(kind, token, parse_inside).ok_or(())
+        self.consume_group_if(kind, parse_inside).ok_or(())
     }
 
     pub(crate) fn text(&self) -> &'a str {
@@ -290,12 +315,7 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
         self.peek.view().dereference()
     }
 
-    fn take_item(
-        self,
-    ) -> (
-        &'c mut Vec<WithOptionalSpan<IsographSemanticToken>>,
-        &'a WithSpan<ChunkContentItem>,
-    ) {
+    fn take_item(self) -> (&'c mut Vec<RecordedToken>, &'a WithSpan<ChunkContentItem>) {
         let item = self.peek.commit();
         *self.previous_end = item.location.end;
         (self.tokens, item)
@@ -312,7 +332,7 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
             ChunkContentItem::UnclosedAngle(opening) => opening.0,
             ChunkContentItem::Group(group) => group.opening.location,
         };
-        tokens.push(WithGenericLocation::new(token, span.wrap_some()));
+        tokens.push(RecordedToken::new(token, span));
         item
     }
 }
@@ -320,9 +340,9 @@ impl<'c, 'a> CursorPeek<'c, 'a> {
 #[cfg(test)]
 mod tests {
     use prelude::Postfix;
-    use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
+    use span::{Span, WithGenericLocation, WithSpan, WithSpanPostfix};
 
-    use super::{ChunkStream, TokenText};
+    use super::{ChunkStream, GroupKind, RecordedToken, TokenText};
     use crate::{
         AstError, BracketKind, ChunkedRoot, DeclarationOrReference, Expectation, Found,
         IsographSemanticToken, NonBracketTokenKind, OpenBracket, chunk, match_brackets,
@@ -355,7 +375,7 @@ mod tests {
     fn stream_of<'a>(
         tree: &'a WithSpan<crate::ChunkedRoot>,
         text: &'a str,
-        tokens: &'a mut Vec<WithOptionalSpan<IsographSemanticToken>>,
+        tokens: &'a mut Vec<RecordedToken>,
         errors: &'a mut Vec<WithSpan<AstError>>,
     ) -> ChunkStream<'a> {
         ChunkStream::new(tree.item.0.as_slice(), text, tokens, errors)
@@ -404,10 +424,7 @@ mod tests {
         let mut errors = Vec::new();
         let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
         let cursor = stream.cursor();
-        assert_eq!(
-            cursor.consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ()),
-            None
-        );
+        assert_eq!(cursor.consume_group_if(GroupKind::Brace, |_, _| ()), None);
         assert_eq!(
             cursor.consume_token_if(
                 NonBracketTokenKind::Identifier,
@@ -416,21 +433,14 @@ mod tests {
             token_text(text, "foo").wrap_some(),
         );
         assert_eq!(
-            cursor.consume_group_if(
-                BracketKind::Parenthesis,
-                IsographSemanticToken::Parenthesis,
-                |_, _| ()
-            ),
+            cursor.consume_group_if(GroupKind::Parenthesis, |_, _| ()),
             None
         );
         let group = cursor
-            .consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+            .consume_group_if(GroupKind::Brace, |_, _| ())
             .expect("the next item is a brace group");
         assert_eq!(group.location, span_of(text, "{ bar }"));
-        assert_eq!(
-            cursor.consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ()),
-            None
-        );
+        assert_eq!(cursor.consume_group_if(GroupKind::Brace, |_, _| ()), None);
     }
 
     #[test]
@@ -449,11 +459,11 @@ mod tests {
             ().wrap_err(),
         );
         let group = cursor
-            .require_group(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+            .require_group(GroupKind::Brace, |_, _| ())
             .expect("the first item is a brace group");
         assert_eq!(group.location, span_of(text, "{ bar }"));
         assert_eq!(
-            cursor.require_group(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ()),
+            cursor.require_group(GroupKind::Brace, |_, _| ()),
             ().wrap_err(),
         );
         assert_eq!(
@@ -503,7 +513,7 @@ mod tests {
             .with_span(span_of(text, "{ bar }")),
         );
         cursor
-            .consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+            .consume_group_if(GroupKind::Brace, |_, _| ())
             .expect("the group is present");
         let group_end = span_of(text, "{ bar }").end;
         assert_eq!(
@@ -713,7 +723,7 @@ mod tests {
         assert_eq!(stream.require_end(), ().wrap_err());
         stream
             .cursor()
-            .require_group(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+            .require_group(GroupKind::Brace, |_, _| ())
             .expect("the chunk is a brace group");
         assert_eq!(stream.require_end(), ().wrap_ok());
         assert_eq!(stream.remaining_contents(), None);
@@ -754,7 +764,10 @@ mod tests {
                 );
             }
             assert_eq!(
-                tokens,
+                tokens
+                    .iter()
+                    .map(|token| token.semantic)
+                    .collect::<Vec<_>>(),
                 WithGenericLocation::new(token, span_of(text, text).wrap_some()).wrap_vec()
             );
         }
@@ -825,7 +838,10 @@ mod tests {
             );
         }
         assert_eq!(
-            tokens,
+            tokens
+                .iter()
+                .map(|token| token.semantic)
+                .collect::<Vec<_>>(),
             vec![
                 WithGenericLocation::new(
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -853,11 +869,14 @@ mod tests {
                 let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
                 stream
                     .cursor()
-                    .consume_group_if(BracketKind::Brace, IsographSemanticToken::Brace, |_, _| ())
+                    .consume_group_if(GroupKind::Brace, |_, _| ())
                     .expect("the chunk is a brace group");
             }
             assert_eq!(
-                tokens,
+                tokens
+                    .iter()
+                    .map(|token| token.semantic)
+                    .collect::<Vec<_>>(),
                 vec![
                     WithGenericLocation::new(
                         IsographSemanticToken::Brace,
@@ -882,11 +901,7 @@ mod tests {
         {
             let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
             assert_eq!(
-                stream.cursor().require_group(
-                    BracketKind::Brace,
-                    IsographSemanticToken::Brace,
-                    |_, _| ()
-                ),
+                stream.cursor().require_group(GroupKind::Brace, |_, _| ()),
                 ().wrap_err(),
             );
         }
@@ -943,7 +958,10 @@ mod tests {
             );
         }
         assert_eq!(
-            tokens,
+            tokens
+                .iter()
+                .map(|token| token.semantic)
+                .collect::<Vec<_>>(),
             WithGenericLocation::new(
                 IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                 span_of(text, "foo").wrap_some()
