@@ -127,3 +127,216 @@ fn argument_value(value: &NonConstantValue) -> Result<ArgumentValue<VariableName
 ```
 
 `selectable_reader_selection_set` still maps the failure to `UnparsedSelectionError`. The `Object` arms leave `DirectiveDeserializer`, `untyped_value_errors` and `value_at_step`. The first two stop processing objects and validation loses `ValidationError::DuplicateObjectKey`. The last still resolves `ValueStep::Item` through parsed lists and returns `None` for an entry or payload. Step 30 supplies typed objects to the existing plan printers.
+
+## Step 24
+
+Upstream matches the supplied variable against its declaration and the expected type at the value's location in `../isograph/crates/isograph_schema/src/validate_argument_types.rs:143-174`. Upstream tries multiple scalar types for an integer or string and recurses into a list at lines 175–244. Iso uses nominal equality. A literal has exactly one built-in type. A variable declared as `Id<User>` fits a parameter of type `Id<User>`. A string does not, even if the field function represents the ID as a string.
+
+Before this change, validation checked the count and inspected each untyped integer, the plan compared top-level variable types, and the TypeScript overload checked literal data. The plan could miss a field without a reachable entrypoint. The TypeScript comparison could accept two different opaque iso types with the same backing type or reject the unbranded data of a valid branded value. Validation now walks the written selection set in every declaration. The plan reads only values produced by that same check.
+
+### Value check
+
+The parameter fixture for a numeric literal uses `field Query.user(id: Number)` in place of `field Query.user(id: ID)`. An argument fixture that passes `[path]` gives that position type `Array<Number>` and gives `path` type `Number`. These inputs also work with the earlier plan checks.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+let arguments = field_argument_errors(
+    key,
+    field_argument_names(db, client, key.entity, key.selectable),
+    selection,
+);
+```
+
+The replacement takes the types in declaration order including the individual failures from step 19.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+let mut arguments = Vec::new();
+if let Ok(declared) = field_argument_definitions(db, client, key.entity, key.selectable) {
+    check_arguments(scope, key, declared, selection, &mut |error| arguments.push(error));
+}
+```
+
+The check borrows the existing memo of argument definitions. It uses the first definition of a name, which is also the position used to substitute the entrypoint's arguments. A failed declaration list makes its variable bindings unavailable. A declaration with a bad individual type still has its other types. A duplicate field declaration cannot use the first declaration's variable bindings. The duplicate still receives the independent count and literal checks. The selection walk carries the enclosing field's scope through nested selections even as a target changes the entity on which a field is selected.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs
+#[derive(Clone, Copy)]
+pub(crate) struct Scope<'a> {
+    pub(crate) field: SelectableKey,
+    pub(crate) variables: Option<&'a [ArgumentDefinition]>,
+    pub(crate) parse_errors: &'a [WithSpan<ParseError>],
+}
+
+pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> Scope<'a>;
+
+pub(crate) fn check_arguments(
+    scope: Scope<'_>,
+    selected: SelectableKey,
+    declared: &[ArgumentDefinition],
+    selection: &Selection,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<Vec<ArgumentValue<VariableName>>>;
+
+fn check_value(
+    scope: Scope<'_>,
+    selected: SelectableKey,
+    value: &WithSpan<NonConstantValue>,
+    expected: &IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<ArgumentValue<VariableName>>;
+```
+
+`field_scope` borrows `field_argument_definitions(db, client, field.entity, field.selectable)` and the literal's parse errors. The memo already owns these types, so the borrow requires neither a second memo nor copies of the types. `selectable_declaration_errors` takes the literal's `parse_errors: &'a [WithSpan<ParseError>]`. It passes the same `scope: Scope<'a>` through `validate_selection_set`, `validate_selection` and `selection_set_errors`. Each function keeps its existing remaining arguments and iterator result. The former `field_argument_errors`, `argument_count_errors`, `argument_slots`, `missing_field_arguments`, `argument_value_errors` and `untyped_value_errors` become the two checks above.
+
+The two checks use the same result convention as `resolve_type` and `resolve_type_arguments` in `crates/isograph_compiler/src/declaration.rs:401-417,483-500`. Both report spanned validation errors immediately and return `None` on an unresolved position, parse error or value problem. A reader needing only the checked values passes an empty callback. Neither reader stores an intermediate list of problems, so the separate `ValueProblem`, `ArgumentListError` and `CheckFailure` conversions in the integration outline are unnecessary.
+
+- `check_arguments` matches slots by index before inspecting whether they parsed. Each extra argument receives `TooManyFieldArguments` on its slot. Each missing parameter receives `MissingFieldArgument` on the selection name when the arguments parsed. An unparsed argument cannot shift later arguments. A parse error in the argument list precludes lowering. The half-open range check reuses `parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()>` from the declaration check with crate visibility.
+- A valid string, integer or boolean lowers to `ArgumentValue::String`, `Number` or `Boolean` when the expected entity is `String`, `Number` or `Boolean` respectively. Integer text including `-0` and `9007199254740993` survives unchanged. Only the directive integer conversion retains `IntegerDoesNotFitI64` at the integer.
+- A bare list fits `Array<T>`. Every parsed item must fit `T`, including nested lists. A fold visits every slot after a failure and returns a vector only on complete success. Thus `take([1, :, "bad"])` against `Array<Number>` reports both the syntax error and the mismatch at `"bad"`. An empty list succeeds against any array type. A non-array parameter receives one mismatch at the list. The parser's value location excludes unrelated trailing text.
+- A variable reads its declared type in the enclosing field. The comparison uses full `IsoType` equality. When the variable exists but its type failed to resolve, its declaration reports the problem. A variable problem points to the variable itself, including inside a list.
+
+The two existing plan messages move unchanged alongside the new mismatch. The three payloads are the corresponding variants of `ValidationError`. The variable errors leave `AddressedPlanError` and lose its `Hash` requirement.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of type `{found}` does not fit `{expected}`.")]
+pub struct LiteralMismatch {
+    pub found: EntityName,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
+)]
+pub struct VariableTypeMismatch {
+    pub field: SelectableKey,
+    pub variable: VariableName,
+    pub variable_type: IsoType,
+    pub selected: SelectableKey,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` uses the variable `{variable}`, which it does not declare.")]
+pub struct UndeclaredVariableError {
+    pub field: SelectableKey,
+    pub variable: VariableName,
+}
+```
+
+### Reader selections and substitution
+
+The earlier reader passed each parsed value directly to `argument_value`.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+.map(|argument| argument_value(argument.item.0.item.reference()))
+.collect::<Result<Vec<_>, _>>()?
+```
+
+The reader now calls `check_arguments` with the selected field's definitions. The original memo keeps its signature. The selection set still checks parse failures and directives before reading the first selection of each alias. The enclosing scope stays fixed and the parent of each nested selection is the result of `selection_set_target`. A failed lookup leaves the parent unknown. An unresolved selection without arguments still yields a reader selection so that an independent use can inspect its name. Any argument with no expected type prevents lowering. A malformed selection still yields `UnparsedSelectionError`. A value failure becomes a lookup error of the plan.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A selection in the declaration of `{0}` passes arguments that have an error.")]
+pub(crate) struct UncheckedArgumentsError(pub SelectableKey);
+
+fn reader_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: Option<EntityName>,
+    selection_set: &SelectionSet,
+) -> DiagnosticResult<ReaderSelectionSet<VariableName>>;
+
+fn reader_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: Option<EntityName>,
+    selection: &Selection,
+) -> DiagnosticResult<ReaderSelection<VariableName>>;
+```
+
+The old substitution required the variable type, selected parameter type and address of each value.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+compose_value(composition, place, &mut Vec::new(), argument, expected)
+```
+
+The public `composed_selection_set` accepts an arbitrary vector, so it checks the vector length against `field_argument_names` before zipping the names and values. The existing `InvalidDeclarationError::ArgumentCount` guard moves here from `insert_selection_set`. Every checked variable has a position in this map. Composition now substitutes recursively without a second lookup of the selected parameter types. This removes `Composition`, `Received`, `VariableCheck`, `Callee`, `Expected`, `ArgumentPlace`, `selection_set_first_variable` and `first_variable`. The separate growing argument check retains its walk and addresses.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+fn compose_selection_set(
+    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
+    selection_set: &ReaderSelectionSet<VariableName>,
+) -> ReaderSelectionSet<PlanVariable>;
+
+fn compose_selection(
+    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
+    selection: &ReaderSelection<VariableName>,
+) -> ReaderSelection<PlanVariable>;
+
+fn compose_value(
+    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
+    value: &ArgumentValue<VariableName>,
+) -> ArgumentValue<PlanVariable>;
+```
+
+The variable branch uses the established invariant that the checker accepts only a declared variable and the vector covers every declaration.
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs
+ArgumentValue::Variable(name) => received
+    .get(name)
+    .expect("check_value accepts only declared variables and each has a received value")
+    .dereference()
+    .clone(),
+```
+
+### TypeScript
+
+The previous overload computed an identity type and then applied a conditional type if any literal appeared.
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs
+let returns = if mismatches.is_empty() {
+    identity
+} else {
+    imports.generic_runtime_type(
+        RuntimeTypeName::CheckedArguments,
+        vec![identity, TypeScriptType::Union(mismatches)],
+    )?
+};
+```
+
+The field overload returns the identity selected by the target and directive set.
+
+```rust
+// from crates/typescript_artifacts/src/iso.rs
+fn field_overload(
+    key: SelectableKey,
+    directive_set: SelectableDeclarationDirectiveSet,
+    target: Option<TypeScriptType>,
+    imports: &mut ModuleImports,
+) -> Result<Overload, IdentifierError>;
+
+Overload {
+    literal: format!("field {}.{}", key.entity, key.selectable),
+    returns: imports.generic_runtime_type(identity, args)?,
+}
+.wrap_ok()
+```
+
+`iso_module` drops the mismatches walk. The change removes `push_argument_mismatches`, `argument_type`, `write_selection`, `write_value`, `write_separated`, the runtime types `CheckedArguments` and `ArgumentMismatch` including their exports and imports, the numeric and boolean literal type nodes and their SWC arms. Numeric and boolean expressions remain in execution plans. The regenerated presidents overload no longer imports a parameter tuple just to compare an argument. The Rust check and the TypeScript removal ship together.
