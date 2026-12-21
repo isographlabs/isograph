@@ -46,11 +46,11 @@ export type CacheItemOptions = {
  * - PRC = Permanent Retain Count
  *
  * A CacheItem<T> can be in three states:
- *   In parent cache? | Item disposed? | TRC | PRC | Name
- *   -----------------+----------------+-----+-----+-------------------------------
- *   In parent cache  | Not disposed   | >0  | >=0 | InParentCacheAndNotDisposed
- *   Removed          | Not disposed   |  0  |  >0 | NotInParentCacheAndNotDisposed
- *   Removed          | Disposed       |  0  |   0 | NotInParentCacheAndNotDisposed
+ * In parent cache? | Disposed?    | TRC | PRC | Name
+ * -----------------+--------------+-----+-----+-------------------------------
+ * In parent cache  | Not disposed | >0  | >=0 | InParentCacheAndNotDisposed
+ * Removed          | Not disposed |  0  |  >0 | NotInParentCacheAndNotDisposed
+ * Removed          | Disposed     |  0  |   0 | NotInParentCacheAndNotDisposed
  *
  * A cache item can only move down rows. As in, if its in the parent cache,
  * it can be removed. It can never be replaced in the parent cache. (If a
@@ -83,8 +83,8 @@ export class CacheItem<T> {
       value,
       disposeValue,
       removeFromParentCache,
-      // NOTE: we are creating the CacheItem in an invalid state. This is okay, because
-      // we are immediately calling .temporaryRetain.
+      // NOTE: we are creating the CacheItem in an invalid state. This is
+      // okay, because we are immediately calling .temporaryRetain.
       temporaryRetainCount: 0,
       permanentRetainCount: 0,
     };

@@ -1,5 +1,7 @@
 # Iso types integration
 
+[Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
+
 The host boundary correction in [core-host-boundary.md](core-host-boundary.md) supplies complete before/after changes for PRs 4, 7, and 10. `iso_types` carries no TypeScript data or exports. `typescript_artifacts` owns `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)` transformation, including the existing temporary import reader. Other rendering behavior remains unchanged.
 
 Isograph checks every type and value in an iso literal with the iso type system of [iso-types.md](iso-types.md) ([iso-types-examples.md](iso-types-examples.md), [iso-types-algorithms.md](iso-types-algorithms.md)), generates TypeScript from the iso types, and the presidents demo uses the built-in entities. This doc holds the design questions, the extracted PRs, the parser of the iso syntax, and the PRs that build the iso types, each with one purpose.
@@ -208,7 +210,7 @@ Decided: A, for every field with `to`, generic or not, so that the artifacts hav
 
 ### 13. `null`, object literals and block strings
 
-Today a value is a variable, a string or block string, an `i64` integer, `true`, `false`, `null`, an object `{ k: v }` or a list `[a, b]` (`crates/isograph_parser/src/arguments.rs:69-78`), as upstream's (`../isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:49-59`). In the iso grammar, a record writes its type (`Range { from: 1 }`), a list may write its type (`Array[1, 2]`), a block string is not a value (iso-types.md, "Values"), and a number is its text, checked against `Number`; integer text is emitted unchanged and nonfinite floats report `NotFinite`.
+Today a value is a variable, a string or block string, an `i64` integer, `true`, `false`, `null`, an object `{ k: v }` or a list `[a, b]` (`crates/isograph_parser/src/arguments.rs:69-78`), as upstream's (`../isograph/crates/isograph_lang_types/src/declarations/selection_argument.rs:49-59`). In the iso grammar, a record writes its type (`Range { from: 1 }`), a list is written without a type prefix (`[1, 2]`), a block string is not a value (iso-types.md, "Values"), and a number is its text, checked against `Number`; integer text is emitted unchanged and nonfinite floats report `NotFinite`.
 
 Decided: `null` is an ordinary variable name (E3), and `true` and `false` stay lowercase booleans. The rest is the iso grammar, and PR 23 removes the untyped object literal. The integer range check left the parser in E5 (`ValidationError::IntegerDoesNotFitI64`), and PR 24 replaces it with the iso check. `ValidationError::LiteralArgumentName` keeps rejecting a parameter named `true` or `false` and accepts one named `null` (E3). The deviation from upstream is the iso type design.
 
@@ -315,7 +317,7 @@ selection-set   = "{" , list( selection ) , "}" ;
 selection       = [ name , ":" ] , name , [ type-arguments ] , [ "(" , list( value ) , ")" ] ,
                   directives , [ selection-set ] ;
 value           = name | string | integer | float
-                | [ value-type ] , "[" , list( value ) , "]"
+                | "[" , list( value ) , "]"
                 | value-type , "(" , list( value ) , ")"
                 | value-type , "{" , list( name , ":" , value ) , "}"
                 | value-type , "." , name , [ "(" , list( value ) , ")" ] ;
@@ -327,7 +329,7 @@ list1( x )      = x , { separator , x } , [ separator ] ;
 - Each literal holds exactly one declaration. Content after it is `Expected the end of the declaration` at the first item after it, and is the slot's `extra`.
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
 - A name as a value is a variable, except `true` and `false`, which are booleans. `null` is a variable (E3).
-- A name followed directly by an angle group, a parenthesis group, a brace group, a square bracket group or a period starts a constructed value or a typed list. After a value type with type arguments, the value continues with `(`, `{`, `[` or `.`; otherwise the error is `Expected '(', '{', '[' or '.' after the type of a value`. A brace group alone is not a value: a record writes its type.
+- A square bracket group starts a list. A name followed directly by an angle group, a parenthesis group, a brace group or a period starts a constructed value. After a value type with type arguments, the value continues with `(`, `{` or `.`. Otherwise the parser reports `Expected '(', '{' or '.' after the type of a value`. A brace group alone is not a value: a record writes its type.
 - A wrapped type and a wrapped value are lists, parsed as an argument list is, so `()` and `(Number, String)` parse. That a wrapped type holds exactly one type is a check of the declaration, `DeclarationProblem::WrappedTypeCount` (PR 10 for a struct, PR 14 for a variant), and that a wrapped value holds exactly one value is a check of the value, `ConstructorShapeMismatch::Wrapper` (PR 28 for a wrapper value, PR 32 for a variant value).
 - A block string is not a value (iso-types.md, "Values"). A string keeps its text between the quotes, with the escapes of the isograph lexer (question 13).
 - A number keeps its text with its sign. A number token that the lexer rejects (`01`, `1a`, `1.`, `.5`) and a character outside the iso syntax (`-` apart from its number, `$`) are `Expected a value` at that token.
@@ -437,7 +439,7 @@ pub struct SelectableDeclaration {
 }
 ```
 
-`ChunkedLevel` keeps its shape. A list node is a tuple struct of its slots, as `ListLiteral` and `ArgumentList` are on i2, and its readers read `.0`: `TypeArgumentList`, `TypeParameterList`, `WrappedType`, `RecordDeclaration`, `VariantList`, `ListItems` and `WrappedValue`. `WrappedType` and `WrappedValue` are `Vec`s, as `ArgumentList` is, so that `()` parses.
+`ChunkedLevel` keeps its shape. A list node is a tuple struct of its slots, as `ListLiteral` and `ArgumentList` are on i2, and its readers read `.0`: `TypeArgumentList`, `TypeParameterList`, `WrappedType`, `RecordDeclaration`, `VariantList` and `WrappedValue`. `WrappedType` and `WrappedValue` are `Vec`s, as `ArgumentList` is, so that `()` parses.
 
 The variants of `EntityBody` pass `EntityDeclarationPath` to their payloads: `WrappedType` wraps it in `WrappedTypeParent::Struct`, and `RecordDeclaration` and `VariantList` take it as their parent.
 
@@ -612,7 +614,7 @@ pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 ```
 
-The derive of `Slot` (`crates/isograph_parser/src/chunk.rs:185-196`) gains the pairs `(<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>)`, `(<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>)`, `(<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>)`, `(<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>)`, `(<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>)` and `(<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>)`, and its `ListLiteralValue` pair takes `ListItemsPath<'a>` in place of `ListLiteralPath<'a>`. `UnparsedChunkItemsParent` gains a variant for each new list path and slot path, as it has `ArgumentList` and `ArgumentSlot`: `WrappedType` and `WrappedTypeItemSlot` in PR 9, and the others in the parser PR of each list. `IsographResolutionNode` gains a variant for each new path, with `#[from]` on each slot path, as today.
+The derive of `Slot` (`crates/isograph_parser/src/chunk.rs:185-196`) gains the pairs `(<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>)`, `(<TypeParameterNameWrapper, UnparsedChunkItems>, TypeParameterListPath<'a>)`, `(<WrappedTypeItem, UnparsedChunkItems>, WrappedTypePath<'a>)`, `(<RecordKeyDeclaration, UnparsedChunkItems>, RecordDeclarationPath<'a>)`, `(<VariantDeclaration, UnparsedChunkItems>, VariantListPath<'a>)` and `(<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>)`, and its `ListLiteralValue` pair retains `ListLiteralPath<'a>`. `UnparsedChunkItemsParent` gains a variant for each new list path and slot path, as it has `ArgumentList` and `ArgumentSlot`: `WrappedType` and `WrappedTypeItemSlot` in PR 9, and the others in the parser PR of each list. `IsographResolutionNode` gains a variant for each new path, with `#[from]` on each slot path, as today.
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs, after E5
@@ -640,7 +642,7 @@ pub enum NonConstantValue {
     Integer(IntegerValue),
     Float(FloatValue),
     Boolean(BooleanValue),
-    /// `Array<Number>[1, 2]`, `Array[1, 2]` or `[1, 2]`
+    /// The expected type supplies the element type of a list such as `[1, 2]`.
     List(ListLiteral),
     /// `Cursor("a")` or `Range { from: 1 }`
     Entity(Box<EntityValue>),
@@ -651,7 +653,7 @@ pub enum NonConstantValue {
 #[resolve_position(parent_type = NonConstantValueParent<'a>)]
 pub struct FloatValue(pub common_lang_types::NumberLiteralText);
 
-/// The type that a list or a constructed value writes before its payload.
+/// The type that a constructed value writes before its payload.
 #[resolve_position(parent_type = ValueTypeParent<'a>)]
 pub struct ValueType {
     #[resolve_field]
@@ -663,16 +665,7 @@ pub struct ValueType {
 }
 
 #[resolve_position(parent_type = NonConstantValueParent<'a>)]
-pub struct ListLiteral {
-    #[resolve_field]
-    #[parent_variant(List)]
-    pub type_: Option<WithSpan<ValueType>>,
-    #[resolve_field]
-    pub items: WithSpan<ListItems>,
-}
-
-#[resolve_position(parent_type = ListLiteralPath<'a>)]
-pub struct ListItems(
+pub struct ListLiteral(
     #[resolve_field]
     pub Vec<WithSpan<Result<Slot<ListLiteralValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
@@ -723,7 +716,6 @@ pub struct VariantValue {
 
 #[derive(Debug)]
 pub enum ValueTypeParent<'a> {
-    List(ListLiteralPath<'a>),
     Entity(EntityValuePath<'a>),
     Variant(VariantValuePath<'a>),
 }
@@ -745,7 +737,7 @@ pub enum NonConstantValueParent<'a> {
 
 `ConstructorPayload::Wrapped` holds its `WrappedValue` unboxed, because a `WrappedValue` and an `ObjectLiteral` are each one `Vec`.
 
-`ListLiteral`, `EntityValue` and `VariantValue` take `NonConstantValueParent<'a>` as their parent, as `ListLiteral` and `ObjectLiteral` do today, because the `ResolvePosition` derive of an enum passes the enum's parent to each payload. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; `ObjectLiteral` takes `EntityValuePath<'a>` as its parent in place of `NonConstantValueParent<'a>`. `ObjectEntry` and `ListLiteralValue` are unchanged. The paths `ListLiteralPath`, `ListItemsPath`, `EntityValuePath`, `WrappedValuePath`, `PayloadValueSlotPath`, `PayloadValuePath`, `VariantValuePath`, `ValueTypePath` and `FloatValuePath` follow the pattern above.
+`ListLiteral`, `EntityValue` and `VariantValue` take `NonConstantValueParent<'a>` as their parent, as `ListLiteral` and `ObjectLiteral` do today, because the `ResolvePosition` derive of an enum passes the enum's parent to each payload. `ObjectLiteral` and `ObjectEntry` keep their names and are the record payload; `ObjectLiteral` takes `EntityValuePath<'a>` as its parent in place of `NonConstantValueParent<'a>`. `ObjectEntry` and `ListLiteralValue` are unchanged. The paths `ListLiteralPath`, `EntityValuePath`, `WrappedValuePath`, `PayloadValueSlotPath`, `PayloadValuePath`, `VariantValuePath`, `ValueTypePath` and `FloatValuePath` follow the pattern above.
 
 The other changed nodes:
 
@@ -888,7 +880,7 @@ pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSp
 - The grammar of a type, of a wrapped type, of record keys and of variants is in `types.rs`. `parse_entity_body` reads the brace group of a `struct` with `parse_record_declaration` and of an `enum` with `parse_variant_list`.
 - `consume_wrapped_type` and `consume_wrapped_value` return `None` when no parenthesis group is next. Each chunk of the group is a slot, so `()` is an empty list, `(Number, String)` is two slots, and two items without a separator are `Expected a comma, a line break, or ')'` at the second item, the slot's `extra`. `parse_each_chunk` records the comma marker after each slot that parsed, so the formatter writes a wrapped group one item per line until PR 50.
 - `parse_iso_literal_item` dispatches on `entity`, `struct`, `enum`, `entrypoint` and `field`. `parse_entity` (`parse_iso_literal.rs:265`) becomes the parse of all three declaration keywords, with `parse_entity_body`. `parse_type_dot_name` (`parse_iso_literal.rs:239`) reads a `TypeAnnotation` before the period and the type parameters or type arguments after the name. `parse_selectable_declaration` reads the type parameters after `field`. `consume_to_target` reads a `TypeAnnotation`. `parse_selection` reads type arguments after the name.
-- `parse_non_constant_value` (`arguments.rs:326`) reads a float, and calls `parse_constructed_value` when an identifier is followed by an angle group, a group of another kind or a period (`ItemCursor::peek_kind_after_next`).
+- `parse_non_constant_value` (`arguments.rs:326`) reads a float, and calls `parse_constructed_value` when an identifier is followed by an angle group, a parenthesis group, a brace group or a period (`ItemCursor::peek_kind_after_next`).
 
 #### Parse errors
 
@@ -924,7 +916,7 @@ pub enum Expectation {
 // arms of Display for Expectation
 Expectation::Value => write!(
     f,
-    "a value, like foo, 42, \"bar\", true, Size.Compact, Cursor(\"a\") or Array[1]"
+    "a value, like foo, 42, \"bar\", true, Size.Compact, Cursor(\"a\") or [1]"
 ),
 Expectation::TypeAnnotation => write!(f, "a type, like 'Number' or 'Option<Cursor>'"),
 Expectation::TypeParameter => write!(f, "a type parameter, like 'T'"),
@@ -936,7 +928,7 @@ Expectation::VariantDeclaration => write!(f, "a variant, like 'Compact' or 'Betw
 Expectation::RecordKeyDeclaration => write!(f, "a record key, like 'name: String'"),
 Expectation::Variant => write!(f, "a variant, like 'Compact'"),
 Expectation::Constructor => {
-    write!(f, "'(', '{{', '[' or '.' after the type of a value")
+    write!(f, "'(', '{{' or '.' after the type of a value")
 }
 ```
 
@@ -1125,8 +1117,7 @@ Covering the grammar of a value (`crates/isograph_parser/src/arguments.rs`), eac
 - `a_float_with_an_exponent_parses_as_written`
 - `a_float_with_a_signed_exponent_parses_as_written`
 - `a_float_with_a_fraction_and_an_exponent_parses_as_written`
-- `a_list_with_its_type_parses_in_order`
-- `a_list_without_its_type_parses`
+- `a_bare_list_parses_in_order`
 - `an_empty_list_parses`
 - `a_list_of_only_a_line_break_is_empty`
 - `nested_lists_parse`
@@ -1147,7 +1138,6 @@ Covering the grammar of a value (`crates/isograph_parser/src/arguments.rs`), eac
 - `a_wrapper_variant_parses`
 - `a_value_may_start_with_a_type`
 - `a_value_that_leaves_its_type_arguments_out_writes_none`
-- `a_list_after_its_type_name_parses_without_type_arguments`
 
 Covering `crates/isograph_parser/src/arguments.rs`, each fixture inside `field Root.t { t(...) }`:
 
@@ -1170,7 +1160,7 @@ Covering `crates/isograph_parser/src/arguments.rs`, each fixture inside `field R
 - `a_list_closed_by_a_parenthesis_is_an_error`: `t([1))`: `BracketError::UnmatchedOpen` at `[`, then `BracketError::UnmatchedClose` at the last `)` (before: one error at the `)`).
 - `a_record_entry_without_a_value_is_an_error`: `Range { from }`: Expected colon, found nothing more.
 - `a_record_entry_with_a_colon_and_no_value_is_an_error`: `Range { from: }`: Expected a value, found nothing more.
-- `a_type_without_a_constructor_is_an_error`: `Option<Number>`: Expected '(', '{', '[' or '.' after the type of a value, found nothing more.
+- `a_type_without_a_constructor_is_an_error`: `Option<Number>`: Expected '(', '{' or '.' after the type of a value, found nothing more.
 - `a_variant_value_with_its_payload_in_braces_is_an_error`: `Option.Some { value: 5 }`: Expected a comma, a line break, or ')', found a group opened by '{'.
 - `a_line_break_after_the_period_of_a_variant_is_an_error`: `Size.` then a line break then `Compact`: the line break is a separator, so `Size.` is Expected a variant, found nothing more, and `Compact` is a second argument, a variable.
 - `a_period_without_a_variant_name_is_an_error`: `Size.`: Expected a variant, found nothing more.
@@ -1285,7 +1275,6 @@ The PRs, each with what the user can do after it that they could not do before:
 - PRs 20 and 21: `field Root.first to Page<Number>`.
 - PR 22: the presidents demo passes `Number`s.
 - PRs 23 and 24: every literal and variable argument is checked in Rust against its parameter's iso type, and `iso.ts` no longer checks arguments.
-- PRs 25 and 26: `ids(Array[id])`.
 - PRs 27 and 28: `page(Cursor("a"))`.
 - PRs 29 and 30: `range(Range { from: 1, to: 16 })`.
 - PRs 31 and 32: `paint(Size.Compact)` and `page(Option.Some(5))`.
@@ -1331,8 +1320,6 @@ pub enum IsoSyntax {
     ParameterTypeArguments,
     #[strum(to_string = "type arguments after `to`")]
     TargetTypeArguments,
-    #[strum(to_string = "a list that writes its type")]
-    TypedList,
     #[strum(to_string = "a wrapper value")]
     WrapperValue,
     #[strum(to_string = "a record value")]
@@ -1363,7 +1350,7 @@ The snippet lists every variant that the stack uses, and at each PR the enum hol
 - `StructRecord`: PR 11 to PR 12. `Enum`: PR 13 to PR 14.
 - `DeclarationTypeParameters` and `DeclarationTypeArguments`: PR 16 to PR 17.
 - `ParameterTypeArguments`: PR 18 to PR 19. `TargetTypeArguments`: PR 20 to PR 21.
-- `TypedList`: PR 25 to PR 26. `WrapperValue`: PR 27 to PR 28. `RecordValue`: PR 29 to PR 30. `VariantValue`: PR 31 to PR 32. `Float`: PR 33 to PR 34. `ValueTypeArguments`: PR 35 to PR 36.
+- `WrapperValue`: PR 27 to PR 28. `RecordValue`: PR 29 to PR 30. `VariantValue`: PR 31 to PR 32. `Float`: PR 33 to PR 34. `ValueTypeArguments`: PR 35 to PR 36.
 - `ParentTypeArguments`: PR 37 to PR 39. PR 38 resolves the parent, but only PR 39 gives two fields with specific parents of one entity different keys.
 - `ParentTypeParameters`: PR 41 to PR 42.
 - `FieldTypeParameters` and `SelectionTypeArguments`: PR 43 to PR 44.
@@ -1387,7 +1374,7 @@ Landed on i2 as #1227.
 
 ### PR 4: resolved types, shapes and the built-in entities
 
-`iso_types` gains `iso_type.rs`, `shape.rs` and `built_in.rs` of iso-types.md: `IsoType` with `kind`, `apply`, `parameter` and `substitute`, `TypeKind` with its two variants `Entity` and `Parameter`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity` with `pub` fields and `applied_shape`, `Shape` with `Opaque`, `Struct` and `Enum`, `Payload`, and the one list of the built-in entities, `BUILT_INS` of `BuiltIn`, with `BuiltInShape`, `LiteralKind`, `built_in`, `BuiltIn::entity_name`, `head` and `named_entity`, with no host-language conversion. `String`, `Number`, `Boolean` and `Array` are opaque entries of the list, next to the enums `Option`, `Result` and `Never`, and the core list owns each entity definition. Each entry writes its `description`, which hover reads from PR 10:
+`iso_types` gains `iso_type.rs`, `shape.rs` and `built_in.rs` of iso-types.md: `IsoType` with `kind`, `apply`, `parameter` and `substitute`, `TypeKind` with its two variants `Entity` and `Parameter`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity` with `pub` fields and `applied_shape`, `Shape` with `Opaque`, `Struct` and `Enum`, `Payload`, and the one list of the built-in entities, `BUILT_INS` of `BuiltIn`, with `BuiltInShape`, `LiteralKind`, `built_in`, `head` and `named_entity`, with no host-language conversion. `String`, `Number`, `Boolean` and `Array` are opaque entries of the list, next to the enums `Option`, `Result` and `Never`, and the core list owns each entity definition. Each entry writes its `description`, which hover reads from PR 10:
 
 ```text
 // from crates/iso_types/src/built_in.rs, the description of each entry of BUILT_INS
@@ -1400,7 +1387,7 @@ Result   The built-in enum of `Ok(T)` and `Err(E)`.
 Never    The built-in enum without variants, which has no values.
 ```
 
-`applied_shape` asserts that it receives one argument per type parameter, with the reason of iso-types.md, "Declarations". The postfix constructor lint already skips a `const` or `static` initializer (`deb9c8d90`), so `BUILT_INS` writes `Some` for a variant's payload. About 250 lines and 200 lines of tests: the display of a nested type (`a_type_prints_as_written`), `apply` with an entity head and each count, `parameter`, `substitute`, `applied_shape`, `named_entity` of each entry, `literal_kind_built_in` for each `LiteralKind`, and semantic built-in lookup. TypeScript mapping tests belong to PR 7 in `typescript_artifacts`. No test asserts only a `#[display]` attribute.
+`applied_shape` asserts that it receives one argument per type parameter, with the reason of iso-types.md, "Declarations". A single `LazyLock` initializes the seven definitions with interned entity, parameter and variant names. About 250 lines and 200 lines of tests: the display of a nested type (`a_type_prints_as_written`), `apply` with an entity head and each count, `parameter`, `substitute`, `applied_shape`, `named_entity` of each entry, `literal_kind_built_in` for each `LiteralKind`, and semantic built-in lookup. TypeScript mapping tests belong to PR 7 in `typescript_artifacts`. No test asserts only a `#[display]` attribute.
 
 ### PR 5: closed
 
@@ -1408,7 +1395,7 @@ The exact-integer restriction and #1237 are removed. Integer text is emitted unc
 
 ### PR 6: parent keys, one-way matching and unification of parents
 
-`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey` with `Entity` and `Position`, `ParentKeyEntity` and `ParentKeyKind`, whose `Specific` borrows a `ParentKeyEntity`. `ParentKey` mirrors `TypeKind`, so it has no variant per built-in entity, and `parent_key` writes each entity's name once, from its `EntityType`. `common_record(earlier, later)` takes only the two parent types. It walks the later parent and appends `'` to each type parameter it encounters. No identifier ends in `'`, so the two fields' type parameters stay distinct. About 350 lines and 350 lines of tests, which are the matching and overlap examples of iso-types-examples.md: the parent key of `Result<B, A>` is positions 0 and 1, `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify, and the record of `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` is `Result<T, Option<T'>>`. No test names a type parameter that contains `'`, because the lexer produces none.
+`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey` with `Entity` and `Position`, `ParentKeyEntity` and `ParentKeyKind`, whose `Specific` borrows a `ParentKeyEntity`. `ParentKey` mirrors `TypeKind`, so it has no variant per built-in entity, and `parent_key` writes each entity's name once, from its `EntityType`. `common_record(earlier, later)` uses [disjoint parameter indices](scoped-parameter-indices.md) for the two parents. The parent key of `Result<B, A>` uses positions 0 and 1. `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, and `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify. The common record of `field<T, U> Result<T, U>.x` and `field<T, V> Result<V, Option<T>>.x` is `Result<T0, Option<T1>>`.
 
 ### PR 7: the TypeScript conversion of types, declarations and parameters
 
@@ -1712,12 +1699,12 @@ About 150 lines removed and 100 lines of tests changed. A brace group alone is n
 
 About 1,000 lines, of which 240 are removed, and 300 lines of tests. The user passes a string, a number, a boolean or a variable and sees each value error of iso-types-examples.md that these values reach at the value that has it. `iso.ts` no longer checks literal arguments (question 15).
 
-- Memos and functions: `Scope` with its `field`, `field_scope` keyed by the `SelectableKey { entity, selectable }` of today, `check_value` for a variable, a string, an integer, a boolean and a list without its type (`ListWithoutType`), which returns the plan's `ArgumentValue` of a value without a problem, `ValueProblem` with the variants that these reach, `LiteralMismatch`, and `check_arguments` with `ArgumentListError`, which returns the values or `CheckFailure<ArgumentListError>`. `ValidationError` gains `LiteralMismatch` and `ListWithoutType`, and `ValueProblem` and `ArgumentListError` convert into it. Validation's selection walk calls `check_arguments` with the parameters of `field_argument_definitions` whose type resolves, by the name of the record type and the selection, until PR 38.
+- Memos and functions: `Scope` with its `field`, `field_scope` keyed by the `SelectableKey { entity, selectable }` of today, `check_value` for a variable, a string, an integer, a boolean and a bare list, which returns the plan's `ArgumentValue` of a value without a problem, `ValueProblem` with the variants that these reach, `LiteralMismatch`, and `check_arguments` with `ArgumentListError`, which returns the values or `CheckFailure<ArgumentListError>`. `ValidationError` gains `LiteralMismatch`, and `ValueProblem` and `ArgumentListError` convert into it. Validation's selection walk calls `check_arguments` with the parameters of `field_argument_definitions` whose type resolves, by the name of the record type and the selection, until PR 38.
 - A number is its text. Integer arguments are emitted unchanged, without exactness or integer-range rejection. `ValidationError::IntegerDoesNotFitI64` (E5) is removed from ordinary argument validation. `DirectiveDeserializer` takes the iso values and preserves numeric conversion errors required by its Rust consumer; it imposes no JavaScript precision check. A list and a variable deserialize as an error (question 14).
 - `ValidationError::MissingFieldArgument` and `TooManyFieldArguments` stay, with their messages, and `ArgumentListError` reports them where `field_argument_errors` reported them. `VariableTypeMismatch` and `UndeclaredVariableError` move from the plan (`crates/isograph_compiler/src/execution_plan.rs:198-216`) to `ValidationError`, with their messages, because `check_value` reports them, and `AddressedPlanError` loses `UndeclaredVariable` and `VariableTypeMismatch`. `GrowingArgumentError` stays.
 - Plan: `selectable_reader_selection_set` reads the arguments of a selection from its check, `Ok` of `check_arguments`, or passes none when the selection does not resolve and passes no argument. Otherwise the reader selection set of the declaration is `UncheckedArgumentsError`, which the planner reports as `InvalidDeclarationError::Lookup`, so no unchecked value reaches a plan. `argument_value` and `object_entries` (`crates/isograph_compiler/src/field_declaration.rs:238-270`) are removed, because `check_value` builds each value. `compose_selection` (`crates/isograph_compiler/src/execution_plan.rs`) replaces each `Variable` with the entrypoint's value through its own walk, `compose_value`, which no longer fails: it takes the composition and the value, loses its `place`, `steps` and `expected` parameters, which only its two errors read, and returns `ArgumentValue<PlanVariable>`. It reads each variable with `expect("check_value accepts only a variable that the field declares, and only checked arguments reach a plan")`, as the owner ruled for an impossible state: `check_value` reports an undeclared variable and a variable of another type, a selection set with an argument that has a problem is `UncheckedArgumentsError` and is never composed, and `received` holds the first parameter of each name, as `Scope::variables` does. `argument_value_expression` (`crates/typescript_artifacts/src/execution_plan.rs`) prints a literal as the data kind `Literal`, a number as E5 prints it, and `push_argument_value_text` (`names.rs`) prints the same values.
 - The TypeScript checks of literal arguments are removed: `push_argument_mismatches`, `argument_type`, `write_selection`, `write_value` and `write_separated` (`crates/typescript_artifacts/src/iso.rs`); `RuntimeTypeName::ArgumentMismatch` and `CheckedArguments`; `TypeScriptType::NumberLiteral` (PR 1) and `TypeScriptType::BooleanLiteral` with their arms in `swc.rs`; `ArgumentMismatch` and `CheckedArguments` in `libs/isograph-runtime/src/isoTypes.ts` and their exports; the import of `Root__president__parameters` in the demo's `__isograph/iso.ts`; and the test `the_overload_of_a_field_that_passes_a_literal_is_its_identity`, whose assertion another test of the file already makes. The overload of a field is its identity type.
-- Tests: the literal and variable examples of iso-types-examples.md, as `field Root.takes(x: <expected>)` and `field Root.Value { takes(<value>) }`, `MissingFieldArgument`, `TooManyFieldArguments`, acceptance of `9007199254740993`, `[1, 2]` as `ListWithoutType`, a directive integer within its Rust consumer's range, and an unchecked argument that is not lowered.
+- Tests: the literal and variable examples of iso-types-examples.md, as `field Root.takes(x: <expected>)` and `field Root.Value { takes(<value>) }`, `MissingFieldArgument`, `TooManyFieldArguments`, acceptance of `9007199254740993`, a directive integer within its Rust consumer's range, and an unchecked argument that is not lowered.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after PR 24
@@ -1728,13 +1715,7 @@ pub(crate) struct UncheckedArgumentsError(pub SelectableKey);
 
 `ArgumentValue` keeps the shape of PR 8, and `check_value` is its producer.
 
-### PR 25: the parser reads a list that writes its type
-
-About 120 lines and 150 lines of tests. `value = ... | [ value-type ] , "[" , list( value ) , "]"`, with `value-type = name ;`. `ListLiteral` holds `type_: Option<WithSpan<ValueType>>` and `items: WithSpan<ListItems>`, `ListItems` holds the slots that `ListLiteral` held, `ValueType` holds its `name`, and `ValueTypeParent::List`, `EntityNameWrapperParent::ValueType` and their paths are added. `parse_non_constant_value` reads an identifier followed by a square bracket group as a typed list. Tests: `a_list_with_its_type_parses_in_order`, `a_list_without_its_type_parses`, `a_list_after_its_type_name_parses_without_type_arguments`, `nested_lists_parse`, and the list errors of "The parser of the iso syntax", "Tests". Interim: `TypedList`.
-
-### PR 26: a list that writes its type is checked
-
-About 200 lines and 100 lines of tests. The user passes `ids(Array[id])`. `check_value` resolves the list's written type through `type_lookup` and checks each item against the one type argument of the entity of `LiteralKind::List`: `ConstructorShape` for a list of another entity, `NameMismatch`, and `Type` for a type name that does not resolve. `ValidationError` gains `NameMismatch`, `WrittenTypeMismatch` and `ConstructorShape`. `check_value` returns `ArgumentValue::List`, which the plan prints as the data kind `List`. Hover and go to definition on `Array` in `Array[1]` work as on a type. Tests: the list examples. PR 26 removes `TypedList`.
+The user passes `ids([id])`. The parser retains the existing `ListLiteral` slots for `[a, b]` and `[]`. `check_value` receives the expected type, verifies it is the built-in entity of `LiteralKind::List` applied to one element type, and recursively checks every parsed item against that element type. Empty lists succeed against the same expected array type. For any other expected type, `check_value` reports `LiteralMismatch` at the list. The plan emits `ArgumentValue::List` as a JavaScript array. Tests cover empty and nested lists, valid and mismatched elements, malformed slots with valid siblings, and lists against non-array types. Existing parser tests continue asserting bare list syntax.
 
 ### PR 27: the parser reads wrapper values
 
@@ -1829,13 +1810,15 @@ About 60 lines and 100 lines of tests. `ValueType::arguments`, with `TypeArgumen
 
 ### PR 36: the type arguments of a value are checked
 
-About 150 lines and 100 lines of tests. The user passes `page(Option<Number>.Some(5))` and `ids(Array<Id<User>>[id])`. `check_value` resolves the written type with `resolve_type_arguments`: `WrittenTypeMismatch` when it resolves to another type than the expected type, and `Type` for `Result<Option<Number>>.Ok(...)`. `WrittenValueType::arguments` holds the resolved arguments. Tests: the examples that write type arguments on a value. PR 36 removes `ValueTypeArguments`.
+About 150 lines and 100 lines of tests. The user passes `page(Option<Number>.Some(5))`. `check_value` resolves the written type with `resolve_type_arguments`: `WrittenTypeMismatch` when it resolves to another type than the expected type, and `Type` for `Result<Option<Number>>.Ok(...)`. `WrittenValueType::arguments` holds the resolved arguments. Tests: the examples that write type arguments on a value. PR 36 removes `ValueTypeArguments`.
 
 ### PR 37: the parser reads a field's parent as a type
 
 About 60 lines and 80 lines of tests. `SelectableDeclaration::parent_type` becomes `WithSpan<TypeAnnotation>`, and `parse_type_dot_name` reads a `TypeAnnotation` before the period. `EntityNameWrapperParent` loses `SelectableDeclaration`. Tests: `field Page<Number>.sum` and `field Option<Option<Cursor>>.flat` parse. Interim: `ParentTypeArguments`.
 
 ### PR 38: selections resolve by matching the field's parent against the record type
+
+Before using `common_record` for diagnostics, address [exponential expansion of finite records](scoped-parameter-indices.md#integration-limit-for-step-38). Verify that a large finite overlap produces a diagnostic and that a pair requiring an infinite type does not.
 
 About 1,400 lines and 500 lines of tests. The user sees `ParentMismatch`, `UnknownSelectable` and `InvalidSelectable` at the selection's name, sees `DuplicateDefinition` on the later of two fields of one name whose parents one record type matches, with that record type and the earlier as related information, and hovers a selection to its field.
 

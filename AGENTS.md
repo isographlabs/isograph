@@ -110,7 +110,7 @@ Fixtures are inputs only. Expected results are assertions in the test, never che
 
 `expect` is allowed with a reason that names an invariant the test itself established (a fixture it built, an env the harness sets). Production code is not a test fixture.
 
-An API only tests call should not exist. A helper tests need lives in the tests crate or under `#[cfg(test)]`.
+An API needs a production caller, which can come in a later PR in the same stack. A helper used only by tests across the whole stack lives in the tests crate or under `#[cfg(test)]`.
 
 Do not test another crate. pico, intern, serde, std. Re-invoke counts, intern identity, and `ptr::eq` of interned values are pico or intern. Assert `Eq` of the values those memos return.
 
@@ -166,7 +166,7 @@ A function that rejects input which none of its callers asked it to judge valida
 
 Make impossible states unrepresentable. Use the correct representation. Extra refactoring to get the right building blocks is required. Prefer the structurally correct solution to the easy one, even when the easy one is fast. Reuse the seams the code already has. Over-engineering is good when it constrains future agents that lack this context.
 
-We do not have anything we do not use. A token kind, field, variant, or recorded value exists only because something reads it. Tests-only is not a reader. A semantic token, span, or resolve leaf is a reader only if it carries information worth highlighting or hovering. An AST field is a reader only if resolve or a later pass uses it.
+We do not have anything we do not use. A token kind, field, variant, or recorded value exists only because something reads it. A production reader can come in a later PR in the same stack. In that case, the review identifies the later PR and what reads the item there. Tests alone do not count as a reader. A semantic token, span, or resolve leaf is a reader only if it carries information worth highlighting or hovering. An AST field is a reader only if resolve or a later pass uses it.
 
 A token that carries no semantic information is not recorded and is not a resolve leaf. Consume it if the parse needs the presence, and leave it off the child's span. A position on it resolves to the parent. `!` after a type decides Null vs not and is this case.
 
@@ -263,7 +263,7 @@ An audit fixes the whole class, not the quoted instance. Sweep every file the st
 - Selection, Selectable, and SelectionSet are defined in `docs-website/docs/design-docs/mental-model.md`. Do not name a selection node `Selectable*`. Checking that a selection refers to a selectable that exists is a later pass.
 - Prefer `map.entry(k).or_insert(...)`, `or_default`, `and_modify`, or a match on `Entry` over `contains_key` / `get` / `get_mut` plus `insert` when both reading and writing a slot.
 - Try not to mix match levels in one function. If each variant calls a function, do not inline other arms. If each arm matches one level, do not match two levels on some arms. `Result<Option<T>, E>` and `Option<Result<T, E>>` break this regularly and correctly. Guidance, not a hard rule.
-- Never `#[allow(lint)]`. Use `#[expect(lint)]`. An item whose only callers are tests is `#[cfg_attr(not(test), expect(dead_code))]`. Clippy `allow_attributes` is deny in workspace lints and covers outer `#[allow]` only; do not use inner `#![allow]` in our crates either. Relay crates keep crate-level `#![allow(clippy::all)]`.
+- Never `#[allow(lint)]`. Use `#[expect(lint)]`. An item that only tests call until a later PR in the stack uses `#[cfg_attr(not(test), expect(dead_code))]`. The PR that adds the production caller removes the attribute. Clippy `allow_attributes` is deny in workspace lints and covers outer `#[allow]` only; do not use inner `#![allow]` in our crates either. Relay crates keep crate-level `#![allow(clippy::all)]`.
 
 ## TypeScript
 

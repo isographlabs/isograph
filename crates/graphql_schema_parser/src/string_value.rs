@@ -110,8 +110,7 @@ fn clean_block_string(source: &str) -> String {
         formatted_lines.pop_back();
     }
 
-    let lines_vec = formatted_lines.into_iter().collect::<Vec<String>>();
-    lines_vec.join("\n")
+    formatted_lines.make_contiguous().join("\n")
 }
 
 fn get_common_indent(source: &str) -> usize {
