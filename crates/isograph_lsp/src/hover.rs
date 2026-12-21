@@ -5,9 +5,10 @@ use common_lang_types::{
     ValueKeyName, VariantName,
 };
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberType,
-    ParentKeyKind, Selectable, SelectionDetails, entrypoint_hover, field_header, field_target,
-    field_type_parameters, member_type, selectable_for_selectable_name_path, selection_hover,
+    ClientId, CompilationProfile, EntityKeyword, EntityMember, FileSpan, IsographDb, LiteralSpan,
+    MemberType, ParentKeyKind, Selectable, SelectionDetails, entity_named, entrypoint_hover,
+    field_header, field_target, field_type_parameters, member_type,
+    selectable_for_selectable_name_path, selectable_named, selection_hover,
     target_detail_of_declaration,
 };
 use isograph_parser::{
@@ -16,9 +17,7 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{
-    EntityOrSelectable, NavigationTarget, entity_or_selectable_of_node,
-};
+use crate::entity_or_selectable::{key_member, variant_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
     LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
@@ -57,8 +56,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
         && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
             name.parent.reference()
     {
-        if let Ok(selectable) = selectable_for_selectable_name_path(db, client, name) {
-            return field_hover_markdown(db, client, selectable.reference(), None).wrap_some();
+        if let Ok(key) = selectable_for_selectable_name_path(db, client, name)
+            && let Ok(selectable) = selectable_named(db, client, key)
+        {
+            return field_hover_markdown(db, client, selectable, None).wrap_some();
         }
         let field = declaration.inner;
         let target = target_detail_of_declaration(
@@ -105,23 +106,38 @@ fn hover_markdown<TProfile: CompilationProfile>(
         let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
         return field_hover_markdown(db, client, selectable, details).wrap_some();
     }
-    match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(lookup)) => lookup
-            .ok()
-            .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
-        Some(NavigationTarget::Member(member)) => {
-            let (parent, ty) = member_type(db, client, member).as_ref()?;
-            match ty {
-                MemberType::Key((key, ty)) => key_hover_markdown(key.dereference(), parent, ty),
-                MemberType::Variant((name, payload)) => {
-                    variant_hover_markdown(name.dereference(), parent, payload.as_ref())
-                }
+    match node.reference() {
+        IsographResolutionNode::EntityNameWrapper(name) => {
+            if isograph_compiler::type_parameter_for_path(name).is_some() {
+                return None;
             }
-            .wrap_some()
+            let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
+            entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some()
         }
-        Some(NavigationTarget::TypeParameter(_)) => None,
-        None => node.to_string().wrap_some(),
+        IsographResolutionNode::ValueKeyNameWrapper(name) => {
+            member_hover(db, client, key_member(name))
+        }
+        IsographResolutionNode::VariantNameWrapper(name) => {
+            member_hover(db, client, variant_member(name))
+        }
+        IsographResolutionNode::TypeParameterNameWrapper(_) => None,
+        _ => node.to_string().wrap_some(),
     }
+}
+
+fn member_hover<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    member: EntityMember,
+) -> Option<String> {
+    let (parent, ty) = member_type(db, client, member).as_ref()?;
+    match ty {
+        MemberType::Key((key, ty)) => key_hover_markdown(key.dereference(), parent, ty),
+        MemberType::Variant((name, payload)) => {
+            variant_hover_markdown(name.dereference(), parent, payload.as_ref())
+        }
+    }
+    .wrap_some()
 }
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
@@ -136,21 +152,6 @@ fn variant_hover_markdown(
     match payload {
         Some(ty) => format!("variant **{name}** of `{parent}`, with a payload of type `{ty}`"),
         None => format!("variant **{name}** of `{parent}`"),
-    }
-}
-
-fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    item: &EntityOrSelectable,
-) -> String {
-    match item {
-        EntityOrSelectable::Entity(entity) => {
-            entity_hover_markdown(entity.name, entity.keyword, entity.description)
-        }
-        EntityOrSelectable::Selectable(selectable) => {
-            field_hover_markdown(db, client, selectable, None)
-        }
     }
 }
 

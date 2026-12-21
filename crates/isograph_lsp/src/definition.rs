@@ -1,12 +1,14 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, member_definitions,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, entity_definitions,
+    member_definitions, selectable_definitions,
 };
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::hover::resolved_position_at_lsp_position;
 use crate::markdown::document_iso_literal;
+use crate::reference_index::ReferenceTarget;
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -19,17 +21,25 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
         return Vec::new();
     };
     match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(Ok(item))) => item.definitions(db, client),
-        Some(NavigationTarget::Member(member)) => {
-            member_definitions(db, client, member).flatten().collect()
-        }
+        Some(NavigationTarget::Schema(target)) => match target {
+            ReferenceTarget::Entity(name) => entity_definitions(db, client, name)
+                .filter_map(|entity| entity.definition)
+                .collect(),
+            ReferenceTarget::Selectable(key) => selectable_definitions(db, client, key)
+                .iter()
+                .flat_map(|definitions| definitions.iter().map(|selectable| selectable.definition))
+                .collect(),
+            ReferenceTarget::Member(member) => {
+                member_definitions(db, client, member).flatten().collect()
+            }
+        },
         Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
             .map(|literal| {
                 DefinitionLocation::of_name(path, literal.iso_literal_start_index, parameter.0)
             })
             .collect(),
-        Some(NavigationTarget::Schema(Err(_))) | None => Vec::new(),
+        None => Vec::new(),
     }
 }
 

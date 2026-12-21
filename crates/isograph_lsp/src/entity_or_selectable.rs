@@ -1,64 +1,18 @@
 use crate::reference_index::ReferenceTarget;
-use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
-    LiteralSpan, MemberName, Selectable, entity_definitions, entity_named, selectable_definitions,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName,
     selectable_for_selectable_name_path, selectable_for_selection_path, type_parameter_for_path,
 };
 use isograph_parser::{
-    IsographResolutionNode, ValueKeyNameWrapperParent, VariantNameWrapperParent,
+    IsographResolutionNode, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
+    VariantNameWrapperParent, VariantNameWrapperPath,
 };
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum EntityOrSelectable {
-    Entity(Entity),
-    Selectable(Selectable),
-}
-
-impl EntityOrSelectable {
-    pub(crate) fn definition(&self) -> Option<DefinitionLocation> {
-        match self {
-            EntityOrSelectable::Entity(entity) => entity.definition,
-            EntityOrSelectable::Selectable(selectable) => selectable.definition.wrap_some(),
-        }
-    }
-
-    /// Every definition of the item's name, in source order.
-    pub(crate) fn definitions<TProfile: CompilationProfile>(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-    ) -> Vec<DefinitionLocation> {
-        match self {
-            EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
-                .filter_map(|entity| entity.definition)
-                .collect(),
-            EntityOrSelectable::Selectable(selectable) => {
-                selectable_definitions(db, client, selectable.key)
-                    .iter()
-                    .flat_map(|definitions| {
-                        definitions.iter().map(|selectable| selectable.definition)
-                    })
-                    .collect()
-            }
-        }
-    }
-
-    pub(crate) fn reference_target(&self) -> ReferenceTarget {
-        match self {
-            EntityOrSelectable::Entity(entity) => ReferenceTarget::Entity(entity.name),
-            EntityOrSelectable::Selectable(selectable) => {
-                ReferenceTarget::Selectable(selectable.key)
-            }
-        }
-    }
-}
-
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NavigationTarget {
-    Schema(DiagnosticResult<EntityOrSelectable>),
+    Schema(ReferenceTarget),
     TypeParameter(LiteralSpan),
-    Member(EntityMember),
 }
 
 pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
@@ -72,41 +26,13 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
                 return NavigationTarget::TypeParameter(LiteralSpan(parameter.location))
                     .wrap_some();
             }
-            NavigationTarget::Schema(
-                entity_named(db, client, path.inner.0)
-                    .clone_err()
-                    .copied()
-                    .map(EntityOrSelectable::Entity),
-            )
-            .wrap_some()
+            NavigationTarget::Schema(ReferenceTarget::Entity(path.inner.0)).wrap_some()
         }
         IsographResolutionNode::VariantNameWrapper(path) => {
-            let entity = match path.parent.reference() {
-                VariantNameWrapperParent::Declaration(variant) => {
-                    variant.parent.parent.parent.inner.name.item.0
-                }
-                VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
-            };
-            NavigationTarget::Member(EntityMember {
-                entity,
-                member: MemberName::Variant(path.inner.0),
-            })
-            .wrap_some()
+            NavigationTarget::Schema(ReferenceTarget::Member(variant_member(path))).wrap_some()
         }
         IsographResolutionNode::ValueKeyNameWrapper(path) => {
-            let entity = match path.parent.reference() {
-                ValueKeyNameWrapperParent::ObjectEntry(entry) => {
-                    entry.parent.parent.parent.inner.entity.item.name.item.0
-                }
-                ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-                    key.parent.parent.parent.inner.name.item.0
-                }
-            };
-            NavigationTarget::Member(EntityMember {
-                entity,
-                member: MemberName::Key(path.inner.0),
-            })
-            .wrap_some()
+            NavigationTarget::Schema(ReferenceTarget::Member(key_member(path))).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
             NavigationTarget::TypeParameter(LiteralSpan(path.parent.inner.item.location))
@@ -115,14 +41,16 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
             NavigationTarget::Schema(
                 selectable_for_selectable_name_path(db, client, selectable_name_path)
-                    .map(EntityOrSelectable::Selectable),
+                    .map(ReferenceTarget::Selectable)
+                    .ok()?,
             )
             .wrap_some()
         }
         IsographResolutionNode::SelectionNameWrapper(selection_name_path) => {
             NavigationTarget::Schema(
                 selectable_for_selection_path(db, client, selection_name_path.parent.reference())
-                    .map(EntityOrSelectable::Selectable),
+                    .map(ReferenceTarget::Selectable)
+                    .ok()?,
             )
             .wrap_some()
         }
@@ -185,43 +113,30 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use common_lang_types::{EntityName, RelativePathToSourceFile};
-    use intern::string_key::Intern;
-    use isograph_compiler::{
-        DefinitionLocation, Entity, FileSpan, Selectable, SelectableKey, SelectableKind,
-    };
-    use prelude::Postfix;
-    use span::Span;
-
-    use super::EntityOrSelectable;
-
-    fn location(path: &str, start: u32, end: u32) -> DefinitionLocation {
-        DefinitionLocation {
-            path: path.intern().to::<RelativePathToSourceFile>(),
-            span: FileSpan(Span::new(start, end)),
+pub(crate) fn variant_member(path: &VariantNameWrapperPath<'_>) -> EntityMember {
+    let entity = match path.parent.reference() {
+        VariantNameWrapperParent::Declaration(variant) => {
+            variant.parent.parent.parent.inner.name.item.0
         }
+        VariantNameWrapperParent::Value(variant) => variant.inner.entity.item.name.item.0,
+    };
+    EntityMember {
+        entity,
+        member: MemberName::Variant(path.inner.0),
     }
+}
 
-    #[test]
-    fn the_definition_is_the_items_own() {
-        let entity_definition = location("src/Pet.ts", 5, 8);
-        let selectable_definition = location("src/Pet.ts", 20, 25);
-        let entity = EntityOrSelectable::Entity(Entity {
-            name: "Pet".intern().to(),
-            keyword: isograph_compiler::EntityKeyword::Entity,
-            description: None,
-            definition: entity_definition.wrap_some(),
-        });
-        let selectable = EntityOrSelectable::Selectable(Selectable {
-            parent_entity: "Pet".intern().to(),
-            key: SelectableKey::bare("Pet".intern().to(), "owner".intern().to()),
-            description: None,
-            definition: selectable_definition,
-            kind: SelectableKind::To("User".intern().to::<EntityName>().wrap_some()),
-        });
-        assert_eq!(entity.definition(), entity_definition.wrap_some());
-        assert_eq!(selectable.definition(), selectable_definition.wrap_some());
+pub(crate) fn key_member(path: &ValueKeyNameWrapperPath<'_>) -> EntityMember {
+    let entity = match path.parent.reference() {
+        ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+            entry.parent.parent.parent.inner.entity.item.name.item.0
+        }
+        ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+            key.parent.parent.parent.inner.name.item.0
+        }
+    };
+    EntityMember {
+        entity,
+        member: MemberName::Key(path.inner.0),
     }
 }

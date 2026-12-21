@@ -181,15 +181,14 @@ pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_path: &SelectionPath<'_>,
-) -> DiagnosticResult<Selectable> {
+) -> DiagnosticResult<SelectableKey> {
     let parent =
         entity_for_selection_set_path(db, client, selection_path.parent.parent.reference())?;
-    let key = parent.key(
+    parent.key(
         db,
         client,
         selection_path.inner.name.item.0.unchecked_conversion(),
-    )?;
-    selectable_named(db, client, key).clone()
+    )
 }
 
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
@@ -273,17 +272,16 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selectable_name_path: &SelectableNameWrapperPath<'_>,
-) -> DiagnosticResult<Selectable> {
+) -> DiagnosticResult<SelectableKey> {
     let name = selectable_name_path.inner.0;
-    let key = match selectable_name_path.parent.reference() {
+    match selectable_name_path.parent.reference() {
         SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
             SelectionParent::of_entrypoint(db, client, entrypoint.inner).key(db, client, name)
         }
         SelectableNameWrapperParent::SelectableDeclaration(field) => {
             SelectionParent::of_declaration(db, client, field.inner).declaration_key(name)
         }
-    }?;
-    selectable_named(db, client, key).clone()
+    }
 }
 
 #[cfg(test)]
@@ -316,7 +314,9 @@ mod tests {
         let IsographResolutionNode::SelectionNameWrapper(selection_name_path) = node else {
             panic!("expected {needle:?} to resolve to a selection name, got {node}");
         };
-        selectable_for_selection_path(db, CLIENT, selection_name_path.parent.reference())
+        let key =
+            selectable_for_selection_path(db, CLIENT, selection_name_path.parent.reference())?;
+        selectable_named(db, CLIENT, key).clone()
     }
 
     fn declaration_name_at(
@@ -332,7 +332,9 @@ mod tests {
         let IsographResolutionNode::SelectableNameWrapper(selectable_name_path) = node else {
             panic!("expected {needle:?} to resolve to a selectable name, got {node}");
         };
-        selectable_for_selectable_name_path(db, CLIENT, selectable_name_path.reference())
+        let key =
+            selectable_for_selectable_name_path(db, CLIENT, selectable_name_path.reference())?;
+        selectable_named(db, CLIENT, key).clone()
     }
 
     fn selectable_named_error(

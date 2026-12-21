@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, member_definitions,
-    source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, entity_named,
+    member_definitions, selectable_named, source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
@@ -36,27 +36,29 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
 ) -> Option<ReferencesUnderCursor> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     match entity_or_selectable_at(db, client, literal_id, cursor) {
-        Some(NavigationTarget::Schema(Ok(item))) => ReferencesUnderCursor::Target(references_to(
-            db,
-            client,
-            item.reference_target(),
-            item.definition(),
-        )),
-        Some(NavigationTarget::Member(member)) => {
-            match member_definitions(db, client, member).next() {
-                Some(declaration) => ReferencesUnderCursor::Target(references_to(
-                    db,
-                    client,
-                    ReferenceTarget::Member(member),
-                    declaration,
-                )),
+        Some(NavigationTarget::Schema(target)) => {
+            let definition = match target {
+                ReferenceTarget::Entity(name) => entity_named(db, client, name)
+                    .as_ref()
+                    .ok()
+                    .map(|entity| entity.definition),
+                ReferenceTarget::Selectable(key) => selectable_named(db, client, key)
+                    .as_ref()
+                    .ok()
+                    .map(|field| field.definition.wrap_some()),
+                ReferenceTarget::Member(member) => member_definitions(db, client, member).next(),
+            };
+            match definition {
+                Some(declaration) => {
+                    ReferencesUnderCursor::Target(references_to(db, client, target, declaration))
+                }
                 None => ReferencesUnderCursor::NoTarget,
             }
         }
         Some(NavigationTarget::TypeParameter(parameter)) => {
             ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
         }
-        Some(NavigationTarget::Schema(Err(_))) | None => ReferencesUnderCursor::NoTarget,
+        None => ReferencesUnderCursor::NoTarget,
     }
     .wrap_some()
 }
