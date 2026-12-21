@@ -499,3 +499,87 @@ The existing field parent test checks the arity of a bare generic.
         passed: 0,
     });
 ```
+
+## Step 38 checks entrypoint records
+
+Upstream looks up the field on the entrypoint parent in `../isograph/crates/isograph_schema/src/memoized/entrypoint_access.rs:42–70`. The [i2 entrypoint](../../../docs-website/docs/design-docs/mental-model.md#entrypoint) has a record type. At this step the user writes one name. The compiler resolves that name in an empty scope and applies its head to zero arguments before looking for the field. The parent check uses `named_type_head` and `entity_validity` as in `crates/isograph_compiler/src/declaration.rs:466–509`.
+
+`entrypoint Option.x` reports the arity at `Option`. `entrypoint Gone.x` reports the missing entity and `entrypoint Broken.x` reports the invalid declaration when `Broken` has an invalid payload. A resolved record without the requested field gives an error at the field name. A defined field on a struct or enum keeps the temporary diagnostic until the record conversion in the artifacts.
+
+`item_validation_errors` receives the first error of the record or its field from `entrypoint_declaration_error`. Directives keep an independent check.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+            entrypoint_declaration_error(db, client, declaration)
+                .into_iter()
+                .chain(struct_or_enum_reference_error(
+                    db,
+                    client,
+                    declaration.parent_type,
+                ))
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+            entrypoint_declaration_error(db, client, declaration)
+                .into_iter()
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, before
+fn entrypoint_declaration_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntrypointDeclaration,
+) -> Option<WithSpan<ValidationError>> {
+    let entity = declaration.parent_type.item.0;
+    match entity_named(db, client, entity) {
+        Err(_) => ValidationError::UnknownEntity(UnknownEntityError(entity))
+            .with_span(declaration.parent_type.location)
+            .wrap_some(),
+        Ok(_) => {
+            let key = SelectableKey {
+                entity,
+                selectable: declaration.name.item.0,
+            };
+            match selectable_definitions(db, client, key.entity, key.selectable) {
+                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
+                    .with_span(declaration.name.location)
+                    .wrap_some(),
+                Some(_) => None,
+            }
+        }
+    }
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+fn entrypoint_declaration_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntrypointDeclaration,
+) -> Option<WithSpan<ValidationError>> {
+    let entity = declaration.parent_type.item.0;
+    let record = named_type_head(db, client, entity)
+        .dereference()
+        .and_then(|head| entity_validity(db, client, entity).map(|()| head))
+        .map_err(NameProblem::validation_error)
+        .and_then(|head| head.apply(Vec::new()).map_err(ValidationError::TypeArgumentCount));
+    match record {
+        Err(error) => error.with_span(declaration.parent_type.location).wrap_some(),
+        Ok(record) => {
+            let key = SelectableKey {
+                entity: record.name(),
+                selectable: declaration.name.item.0,
+            };
+            match selectable_definitions(db, client, key.entity, key.selectable) {
+                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
+                    .with_span(declaration.name.location)
+                    .wrap_some(),
+                Some(_) => struct_or_enum_reference_error(db, client, declaration.parent_type),
+            }
+        }
+    }
+}
+```
