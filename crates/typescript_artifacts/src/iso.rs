@@ -61,8 +61,12 @@ where
             let literal = field_header(db, client, key).clone_err()?.clone();
             let target = field_target(db, client, key).clone_err()?;
             let directives = field_directive_set(db, client, key).clone_err()?;
+            let type_params = imports.field_parameters(db, client, key)?;
+            let param = imports.param_type(key, TypeParam::arguments(type_params.as_slice()))?;
             let returns = field_overload(
                 key,
+                param,
+                type_params,
                 directives.dereference(),
                 target.as_ref(),
                 entities.reference(),
@@ -154,14 +158,15 @@ impl Overload {
 
 fn field_overload(
     key: SelectableKey,
+    param: TypeScriptType,
+    type_params: Vec<TypeParam>,
     directive_set: SelectableDeclarationDirectiveSet,
     target: Option<&EntityType>,
     entities: &BTreeMap<EntityName, EntityKeyword>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
-    let param = imports.param_type(key)?;
     match target {
-        None => {
+        None if type_params.is_empty() => {
             let identity = match directive_set {
                 SelectableDeclarationDirectiveSet::None(_) => RuntimeTypeName::IdentityWithInput,
                 SelectableDeclarationDirectiveSet::Disposable(_) => {
@@ -170,6 +175,13 @@ fn field_overload(
             };
             imports.generic_runtime_type(identity, param.wrap_vec())
         }
+        None => resolver_identity(
+            param,
+            type_params,
+            TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+            directive_set,
+            imports,
+        ),
         Some(target) => {
             let ty = typescript_entity_type(target, TypeOwner::Field(key), imports)?;
             let record = if opaque_application(target, entities).is_some() {
@@ -190,13 +202,14 @@ fn field_overload(
             };
             let constructed = imports
                 .generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
-            resolver_identity(param, constructed, directive_set, imports)
+            resolver_identity(param, type_params, constructed, directive_set, imports)
         }
     }
 }
 
 fn resolver_identity(
     param: TypeScriptType,
+    type_params: Vec<TypeParam>,
     value: TypeScriptType,
     directive_set: SelectableDeclarationDirectiveSet,
     imports: &mut ModuleImports,
@@ -207,7 +220,7 @@ fn resolver_identity(
     };
     let constraint = TypeScriptType::Function(
         FunctionType {
-            type_params: Vec::new(),
+            type_params,
             params: TypedName {
                 name: imports.identifier(LocalName::Generated("input"))?,
                 type_: param,

@@ -277,9 +277,10 @@ impl ModuleImports {
     pub(crate) fn param_type(
         &mut self,
         field: SelectableKey,
+        args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::ParamType(field)))
-            .map(TypeScriptType::reference)
+            .map(|name| TypeScriptType::generic(name, args))
     }
 
     /// The type that the `parameters_type.ts` of `field` exports.
