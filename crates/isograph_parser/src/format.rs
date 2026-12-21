@@ -7,6 +7,7 @@ pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticTo
         Formatted {
             out: String::new(),
             indent: 0,
+            open_groups: Vec::new(),
             previous: Previous::Nothing,
         },
         |formatted, token| formatted.with_token(text, token),
@@ -17,6 +18,7 @@ pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticTo
 struct Formatted {
     out: String,
     indent: usize,
+    open_groups: Vec<GroupLayout>,
     previous: Previous,
 }
 
@@ -35,42 +37,68 @@ struct PreviousToken {
     list: ListIndent,
 }
 
+#[derive(Copy, Clone)]
+enum GroupLayout {
+    Lines,
+    Inline(Previous),
+}
+
+fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout {
+    match (role, previous) {
+        (IsographSemanticToken::AngleBracket, _)
+        | (
+            IsographSemanticToken::Parenthesis,
+            Previous::Token(PreviousToken {
+                role: IsographSemanticToken::Type(_) | IsographSemanticToken::EnumMember(_),
+                ..
+            }),
+        ) => GroupLayout::Inline(previous),
+        _ => GroupLayout::Lines,
+    }
+}
+
 impl Formatted {
-    fn with_token(self, text: &str, token: &WithOptionalSpan<IsographSemanticToken>) -> Self {
-        // A comma is always recorded with location `None`, even when the source
-        // has a comma, so there is no text to slice.
-        if token.item == IsographSemanticToken::Comma {
-            return Formatted {
-                out: self.out + ",",
-                indent: self.indent,
-                previous: Previous::Comma,
-            };
+    fn with_token(mut self, text: &str, token: &WithOptionalSpan<IsographSemanticToken>) -> Self {
+        let role = token.item;
+        let group = self.open_groups.last().copied();
+        if role == IsographSemanticToken::Comma {
+            if matches!(group, Some(GroupLayout::Lines)) {
+                self.out.push(',');
+            }
+            self.previous = Previous::Comma;
+            return self;
         }
         let span = token
             .location
             .expect("only Comma is recorded with location None");
         let lexeme = &text[span.as_usize_range()];
-        let role = token.item;
         let list = list_indent(role, lexeme);
-        // A closing bracket gets the indent of the line that holds its opening
-        // bracket, as in `foo: {\n}`.
-        let indent = match list {
-            ListIndent::Close => self.indent - 1,
-            ListIndent::Open | ListIndent::Neither => self.indent,
-        };
-        let mut out = self.out;
-        apply_gap(&mut out, gap(self.previous, role, lexeme), indent);
-        out.push_str(lexeme);
-        Formatted {
-            out,
-            // An opening bracket increases the indent of the lines after it.
-            // The line break after it comes from the gap before the next token.
-            indent: match list {
-                ListIndent::Open => indent + 1,
-                ListIndent::Close | ListIndent::Neither => indent,
-            },
-            previous: Previous::Token(PreviousToken { role, list }),
+        if let ListIndent::Close = list {
+            match self.open_groups.pop() {
+                Some(GroupLayout::Inline(previous)) => {
+                    self.out.push_str(lexeme);
+                    self.previous = previous;
+                    return self;
+                }
+                Some(GroupLayout::Lines) => self.indent -= 1,
+                None => {}
+            }
         }
+        apply_gap(
+            &mut self.out,
+            gap(self.previous, role, lexeme, group),
+            self.indent,
+        );
+        self.out.push_str(lexeme);
+        if let ListIndent::Open = list {
+            let layout = group_layout(self.previous, role);
+            if let GroupLayout::Lines = layout {
+                self.indent += 1;
+            }
+            self.open_groups.push(layout);
+        }
+        self.previous = Previous::Token(PreviousToken { role, list });
+        self
     }
 }
 
@@ -82,6 +110,7 @@ fn wrap_iso_literal(body: &str) -> String {
 
 enum Gap {
     None,
+    CommaSpace,
     Space,
     Line,
 }
@@ -107,14 +136,26 @@ fn list_indent(role: IsographSemanticToken, lexeme: &str) -> ListIndent {
     }
 }
 
-fn gap(previous: Previous, role: IsographSemanticToken, lexeme: &str) -> Gap {
+fn gap(
+    previous: Previous,
+    role: IsographSemanticToken,
+    lexeme: &str,
+    group: Option<GroupLayout>,
+) -> Gap {
+    if role == IsographSemanticToken::AngleBracket {
+        return Gap::None;
+    }
     match previous {
         Previous::Nothing => Gap::None,
+        Previous::Comma if matches!(group, Some(GroupLayout::Inline(_))) => Gap::CommaSpace,
         Previous::Comma => Gap::Line,
         Previous::Token(PreviousToken {
             list: ListIndent::Open,
             ..
-        }) => Gap::Line,
+        }) => match group {
+            Some(GroupLayout::Inline(_)) => Gap::None,
+            Some(GroupLayout::Lines) | None => Gap::Line,
+        },
         Previous::Token(PreviousToken {
             role: prev,
             list: ListIndent::Close | ListIndent::Neither,
@@ -149,6 +190,7 @@ fn space_before(role: IsographSemanticToken, lexeme: &str) -> bool {
 fn apply_gap(out: &mut String, gap: Gap, indent: usize) {
     match gap {
         Gap::None => {}
+        Gap::CommaSpace => out.push_str(", "),
         Gap::Space => out.push(' '),
         Gap::Line => {
             out.push('\n');
@@ -171,10 +213,10 @@ mod tests {
     }
 
     #[test]
-    fn angle_groups_break() {
+    fn angle_groups_stay_inline() {
         assert_eq!(
             formatted("struct Page<T> { items: Array<T> }"),
-            "\n  struct Page<\n    T,\n  > {\n    items: Array<\n      T,\n    >,\n  }\n"
+            "\n  struct Page<T> {\n    items: Array<T>,\n  }\n"
         );
     }
 
@@ -242,10 +284,10 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_payload_breaks() {
+    fn a_wrapper_payload_stays_inline() {
         assert_eq!(
             formatted("struct Cursor(String)"),
-            "\n  struct Cursor(\n    String,\n  )\n"
+            "\n  struct Cursor(String)\n"
         );
     }
 
@@ -261,7 +303,7 @@ mod tests {
     fn variants_break() {
         assert_eq!(
             formatted("enum Size { Compact, Between(Range) }"),
-            "\n  enum Size {\n    Compact,\n    Between(\n      Range,\n    ),\n  }\n"
+            "\n  enum Size {\n    Compact,\n    Between(Range),\n  }\n"
         );
     }
 
