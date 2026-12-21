@@ -212,14 +212,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_object_breaks() {
-        assert_eq!(
-            formatted("field Query.x { user({}) }"),
-            "\n  field Query.x {\n    user(\n      {\n      },\n    ),\n  }\n"
-        );
-    }
-
-    #[test]
     fn empty_value_list_breaks() {
         assert_eq!(
             formatted("field Query.x { foo([]) }"),
@@ -282,10 +274,10 @@ mod tests {
     }
 
     #[test]
-    fn nested_object_and_args_break() {
+    fn nested_list_and_args_break() {
         assert_eq!(
-            formatted("field Query.x { user({ b: true }, false) }"),
-            "\n  field Query.x {\n    user(\n      {\n        b: true,\n      },\n      false,\n    ),\n  }\n"
+            formatted("field Query.x { user([true], false) }"),
+            "\n  field Query.x {\n    user(\n      [\n        true,\n      ],\n      false,\n    ),\n  }\n"
         );
     }
 

@@ -1270,7 +1270,7 @@ impl<'db> ValuePositions<'db> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, SelectableName, SelectionName, ValueKeyName};
+    use common_lang_types::{EntityName, SelectableName, SelectionName};
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -1986,18 +1986,6 @@ mod tests {
     }
 
     #[test]
-    fn two_objects_with_the_same_entries_in_another_order_are_one_step() {
-        let plan = page_plan(
-            "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user({ x: 1, y: 2 }), b: user({ y: 2, x: 1 }) }`)",
-        )
-        .expect("the fixture's plan derives");
-        assert_eq!(
-            fields(plan.reference()).collect::<Vec<_>>(),
-            vec![key("Query", "user"), key("Query", "Page")]
-        );
-    }
-
-    #[test]
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
@@ -2065,19 +2053,6 @@ mod tests {
             tree_keys("iso(`field Node.Tree(path: Path) { children { Tree([path]) } }`)"),
             message(
                 "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Tree` with `path` inside a list or an object."
-            )
-            .wrap_err()
-        );
-    }
-
-    #[test]
-    fn a_field_that_reaches_itself_through_another_field_with_a_larger_argument_is_an_error() {
-        assert_eq!(
-            tree_keys(
-                "iso(`field Node.Tree(path: Path) { children { Branch({ parent: path }) } }`) iso(`field Node.Branch(path: Path) { Tree(path) }`)"
-            ),
-            message(
-                "`Node.Tree` reaches itself with a larger argument: `Node.Tree` selects `Node.Branch` with `path` inside a list or an object, which selects `Node.Tree`."
             )
             .wrap_err()
         );
@@ -2222,24 +2197,6 @@ mod tests {
                 field: key("Query", "Second"),
                 parents: Vec::new(),
                 alias: selection_name("Second"),
-            })
-        );
-    }
-
-    #[test]
-    fn an_undeclared_variable_inside_an_object_is_placed_at_its_entry() {
-        assert_eq!(
-            address(page_plan_error(
-                "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(filter: Filter) to User`) iso(`field Query.Page { a: user({ id: missing }) }`)",
-            )),
-            PlanErrorAddress::Argument(ArgumentAddress {
-                selection: SelectionAddress {
-                    field: key("Query", "Page"),
-                    parents: Vec::new(),
-                    alias: selection_name("a"),
-                },
-                position: 0,
-                steps: ValueStep::Entry("id".intern().to::<ValueKeyName>()).wrap_vec(),
             })
         );
     }

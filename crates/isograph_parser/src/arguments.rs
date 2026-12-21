@@ -78,7 +78,6 @@ pub enum NonConstantValue {
     String(StringLiteralValueWrapper),
     Integer(IntegerValue),
     Boolean(BooleanValue),
-    Object(ObjectLiteral),
     List(ListLiteral),
 }
 
@@ -188,25 +187,6 @@ fn parse_argument(cursor: &mut ItemCursor<'_>) -> Result<Argument, WithSpan<AstE
     Argument(parse_non_constant_value(cursor)?).wrap_ok()
 }
 
-fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, WithSpan<AstError>> {
-    let (name, value) = parse_name_colon(
-        cursor,
-        |cursor| {
-            require_interned_identifier(
-                cursor,
-                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                Expectation::ObjectEntry,
-            )
-        },
-        parse_non_constant_value,
-    )?;
-    ObjectEntry {
-        name: name.map(ValueKeyNameWrapper),
-        value,
-    }
-    .wrap_ok()
-}
-
 pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ArgumentList>> {
     cursor.consume_group_if(
         BracketKind::Parenthesis,
@@ -278,23 +258,6 @@ fn parse_list_literal_value(
     ListLiteralValue { value }.wrap_ok()
 }
 
-fn parse_object_literal(cursor: &mut ItemCursor<'_>) -> Result<ObjectLiteral, WithSpan<AstError>> {
-    let object = cursor
-        .require_group(
-            BracketKind::Brace,
-            IsographSemanticToken::Brace,
-            |cursor, children| {
-                ObjectLiteral(children.item.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Brace),
-                    parse_object_entry,
-                ))
-            },
-        )
-        .map_err(|()| cursor.expected(Expectation::Value))?;
-    object.item.wrap_ok()
-}
-
 fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
@@ -318,9 +281,6 @@ fn parse_non_constant_value(
                 NonBracketTokenKind::Identifier,
             ))) => {
                 return parse_identifier_value(cursor);
-            }
-            Some(ChunkContentItem::Group(group)) if group.opening.item.0 == BracketKind::Brace => {
-                return NonConstantValue::Object(parse_object_literal(cursor)?).wrap_ok();
             }
             _ => {}
         }
@@ -401,16 +361,6 @@ mod tests {
     ) -> &Argument {
         slot.as_ref()
             .expect("the fixture's argument parses")
-            .item
-            .item
-            .reference()
-    }
-
-    fn as_entry(
-        slot: &Result<Slot<ObjectEntry, UnparsedChunkItems>, UnparsedChunkItems>,
-    ) -> &ObjectEntry {
-        slot.as_ref()
-            .expect("the fixture's object entry parses")
             .item
             .item
             .reference()
@@ -555,52 +505,6 @@ mod tests {
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
             NonConstantValue::Variable(VariableNameWrapper("null".intern().to()))
-        );
-    }
-
-    #[test]
-    fn object_values_use_braces() {
-        let text = "{ id: 4, nested: { on: true } }";
-        let (items, errors) = parsed_values(
-            text,
-            &[
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                    "id",
-                ),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "4"),
-                (
-                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                    "nested",
-                ),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                    "on",
-                ),
-                (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Boolean, "true"),
-                (IsographSemanticToken::Brace, "}"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        let value = as_argument(items[0].item.reference()).0.reference();
-        assert_eq!(
-            value.location,
-            span_of(text, "{ id: 4, nested: { on: true } }")
-        );
-        let object = match value.item.reference() {
-            NonConstantValue::Object(object) => object,
-            value => panic!("expected an object, got {value:?}"),
-        };
-        assert_eq!(object.0.len(), 2);
-        assert_eq!(
-            as_entry(object.0[1].item.reference()).name.location,
-            span_of(text, "nested")
         );
     }
 
@@ -773,8 +677,8 @@ mod tests {
     }
 
     #[test]
-    fn a_list_value_parses_nested_lists_and_objects() {
-        let text = "[[1], { a: 2 }]";
+    fn a_list_value_parses_nested_lists() {
+        let text = "[[1], 2]";
         let (items, errors, comma_errors) = parsed_items(
             text,
             Expectation::Value,
@@ -784,14 +688,7 @@ mod tests {
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Integer, "1"),
                 (IsographSemanticToken::Bracket, "]"),
-                (IsographSemanticToken::Brace, "{"),
-                (
-                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                    "a",
-                ),
-                (IsographSemanticToken::Colon, ":"),
                 (IsographSemanticToken::Integer, "2"),
-                (IsographSemanticToken::Brace, "}"),
                 (IsographSemanticToken::Bracket, "]"),
             ],
         );
@@ -809,7 +706,7 @@ mod tests {
         ));
         assert!(matches!(
             as_list_value(list.0[1].item.reference()).value.item,
-            NonConstantValue::Object(_)
+            NonConstantValue::Integer(_)
         ));
     }
 
@@ -973,20 +870,24 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_object_is_a_value() {
+    fn an_empty_object_is_not_a_value() {
         let text = "{}";
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::Brace, "}"),
+                (IsographSemanticToken::Bracket, "{"),
+                (IsographSemanticToken::Bracket, "}"),
             ],
         );
-        assert_eq!(errors, vec![]);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::Object(object) => assert_eq!(object.0.len(), 0),
-            value => panic!("expected an object, got {value:?}"),
-        }
+        assert!(items[0].item.is_err());
+        assert!(errors.iter().any(|error| {
+            error.item
+                == AstError::expected(
+                    Expectation::Value,
+                    Found::Group(OpenBracket(BracketKind::Brace)),
+                )
+                && error.location == span_of(text, text)
+        }));
     }
 
     #[test]
@@ -1101,8 +1002,7 @@ mod tests {
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a value, like foo, 42, \"bar\", true, false, or an object literal, found error."
-                    .to_owned(),
+                "Expected a value, found error.".to_owned(),
                 span_of(text, "$")
             )
                 .wrap_vec()
@@ -1163,35 +1063,5 @@ mod tests {
                 "for literal {text:?}, errors were {errors:?}",
             );
         }
-    }
-
-    #[test]
-    fn an_object_entry_that_does_not_start_with_a_name_fails_that_entry() {
-        let text = "{ 1: 2 }";
-        let (items, errors) = parsed_values(
-            text,
-            &[
-                (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Content, ":"),
-                (IsographSemanticToken::Integer, "2"),
-                (IsographSemanticToken::Brace, "}"),
-            ],
-        );
-        assert_eq!(errors.len(), 1);
-        match as_argument(items[0].item.reference()).0.item.reference() {
-            NonConstantValue::Object(object) => {
-                assert!(object.0[0].item.is_err());
-            }
-            value => panic!("expected an object, got {value:?}"),
-        }
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::ObjectEntry,
-                    Found::Token(NonBracketTokenKind::IntegerLiteral),
-                )
-                && error.location == span_of(text, "1")
-        }));
     }
 }

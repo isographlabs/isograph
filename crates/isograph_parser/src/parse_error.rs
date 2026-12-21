@@ -42,7 +42,6 @@ pub enum Expectation {
     Selection,
     Separator(BracketKind),
     Value,
-    ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
     TypeParameter,
@@ -65,11 +64,7 @@ impl fmt::Display for Expectation {
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }
-            Expectation::Value => write!(
-                f,
-                "a value, like foo, 42, \"bar\", true, false, or an object literal"
-            ),
-            Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
+            Expectation::Value => write!(f, "a value"),
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")
             }
@@ -190,14 +185,7 @@ mod tests {
             "a selection set, like '{ id, name }'",
         );
         assert_eq!(Expectation::Selection.to_string(), "a selection");
-        assert_eq!(
-            Expectation::Value.to_string(),
-            "a value, like foo, 42, \"bar\", true, false, or an object literal",
-        );
-        assert_eq!(
-            Expectation::ObjectEntry.to_string(),
-            "an object entry, like 'id: 4'",
-        );
+        assert_eq!(Expectation::Value.to_string(), "a value");
         assert_eq!(
             Expectation::VariableDeclaration.to_string(),
             "a variable declaration, like 'id: ID'",
