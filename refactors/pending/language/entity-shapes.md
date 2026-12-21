@@ -182,3 +182,81 @@ fn entity_validity_without<'db>(
     lookup: impl Fn(EntityName) -> Result<&'db NamedEntity, NameProblem>,
 ) -> Result<(), NameProblem>;
 ```
+
+## The generated types module
+
+Upstream prints a parameter type at its point of use in `../isograph/crates/artifact_content/src/format_parameter_type.rs:5-20`. The shared TypeScript module in i2 gives each named entity a single importable alias, including recursive entities. The generator uses the module printer and import collector from `crates/typescript_artifacts/src/iso.rs:33-43`. An invalid declaration excludes dependent aliases. A printer or import error remains an artifact diagnostic.
+
+Before, the artifact iterator starts with one shared module. The form of a type is private to the conversion.
+
+```rust
+// from crates/typescript_artifacts/src/lib.rs
+std::iter::once(iso::iso_artifact(db, client).clone_err())
+    .chain(fields)
+```
+
+```rust
+// from crates/typescript_artifacts/src/iso_type.rs
+fn form(name: EntityName) -> TypeScriptForm;
+```
+
+After, the iterator starts with both shared modules. The conversion and the generator use the same classification. The generator skips primitives and arrays because their TypeScript representations have no alias.
+
+```rust
+// from crates/typescript_artifacts/src/lib.rs
+[
+    iso::iso_artifact(db, client).clone_err(),
+    types::types_artifact(db, client).clone_err(),
+]
+.into_iter()
+.chain(fields)
+```
+
+```rust
+// from crates/typescript_artifacts/src/iso_type.rs
+pub(crate) fn form(name: EntityName) -> TypeScriptForm;
+```
+
+```rust
+// from crates/typescript_artifacts/src/types.rs
+use common_lang_types::DiagnosticResult;
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_validity,
+    entity_names, entity_shape,
+};
+use pico_macros::memo;
+use prelude::Postfix;
+
+use crate::built_in::TypeScriptForm;
+use crate::imports::ModuleImports;
+use crate::iso_type::{form, iso_type_alias};
+use crate::module::TypeScriptModule;
+use crate::{TypeScriptLiteralContext, printed};
+
+#[memo]
+pub(crate) fn types_artifact<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> DiagnosticResult<(ArtifactPath, String)>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    let mut imports = ModuleImports::default();
+    let items = entity_names(db, client)
+        .iter()
+        .copied()
+        .filter(|name| form(name.dereference()) == TypeScriptForm::Alias)
+        .filter_map(|name| {
+            entity_host_validity(db, client, name).as_ref().ok()?;
+            let entity = entity_shape(db, client, name).ok()?;
+            iso_type_alias(name, entity, &mut imports).wrap_some()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let path = ArtifactPath::try_from("types.ts".to_owned())?;
+    printed(TypeScriptModule {
+        imports: imports.statements(db, client, path.reference())?,
+        path,
+        items,
+    })
+}
+```
