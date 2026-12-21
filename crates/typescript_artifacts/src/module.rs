@@ -42,6 +42,11 @@ pub(crate) enum ImportClause {
 pub(crate) enum TypeScriptItem {
     /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
+    #[expect(
+        dead_code,
+        reason = "the alias generator emits renamed type exports in the next PR"
+    )]
+    RenamedTypeAlias(RenamedTypeAlias),
     /// `declare const <name>: <type>;`
     DeclaredConst(DeclaredConst),
     /// `export declare const <name>: <type>;`
@@ -65,6 +70,12 @@ pub(crate) struct TypeAlias {
     pub type_params: Vec<TypeParam>,
     pub name: Identifier,
     pub aliased: TypeScriptType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RenamedTypeAlias {
+    pub alias: TypeAlias,
+    pub exported: PropertyName,
 }
 
 #[derive(Clone, Debug, PartialEq)]

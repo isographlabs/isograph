@@ -7,17 +7,18 @@ use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
 use swc_ecma_ast::{
     ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
-    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, Expr, ExprOrSpread, FnDecl,
-    Function, FunctionBody, Ident, IdentName, ImportDecl, ImportDefaultSpecifier,
-    ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
-    ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
-    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
-    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
-    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
-    TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
-    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
+    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, ExportNamedSpecifier,
+    ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody, Ident, IdentName,
+    ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
+    Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr, Null, Number,
+    ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat, SimpleAssignTarget,
+    Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType,
+    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTupleElement, TsTupleType, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
+    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
+    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -36,7 +37,7 @@ pub(crate) fn print(module: &TypeScriptModule) -> DiagnosticResult<String> {
             .imports
             .iter()
             .map(import)
-            .chain(module.items.iter().map(module_item))
+            .chain(module.items.iter().flat_map(module_item))
             .collect(),
         shebang: None,
     };
@@ -126,42 +127,74 @@ fn string(value: &str) -> Str {
     }
 }
 
-fn module_item(item: &TypeScriptItem) -> ModuleItem {
-    match item {
-        TypeScriptItem::ExportedTypeAlias(alias) => exported(Decl::TsTypeAlias(type_alias(alias))),
-        TypeScriptItem::DeclaredConst(declared) => {
-            ModuleItem::Stmt(Stmt::Decl(declared_const(declared)))
+fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
+    let (first, export) = match item {
+        TypeScriptItem::ExportedTypeAlias(alias) => {
+            (exported(Decl::TsTypeAlias(type_alias(alias))), None)
         }
-        TypeScriptItem::ExportedDeclaredConst(declared) => exported(declared_const(declared)),
-        TypeScriptItem::ExportedFunctionOverload(signature) => {
-            exported(Decl::Fn(function_decl(signature, None)))
-        }
-        TypeScriptItem::ExportedThrowingFunction(function) => throwing_function(function),
-        TypeScriptItem::NullInitializedLet(name) => ModuleItem::Stmt(Stmt::Decl(Decl::Var(
-            VarDecl {
+        TypeScriptItem::RenamedTypeAlias(renamed) => {
+            let export = ModuleItem::ModuleDecl(ModuleDecl::ExportNamed(NamedExport {
                 span: DUMMY_SP,
-                ctxt: SyntaxContext::empty(),
-                kind: VarDeclKind::Let,
-                declare: false,
-                decls: VarDeclarator {
+                specifiers: ExportSpecifier::Named(ExportNamedSpecifier {
                     span: DUMMY_SP,
-                    name: Pat::Ident(binding(name)),
-                    init: Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))
-                        .boxed()
-                        .wrap_some(),
-                    definite: false,
-                }
+                    orig: ModuleExportName::Ident(ident(renamed.alias.name.reference())),
+                    exported: ModuleExportName::Ident(Ident::new_no_ctxt(
+                        renamed.exported.as_str().to(),
+                        DUMMY_SP,
+                    ))
+                    .wrap_some(),
+                    is_type_only: false,
+                })
                 .wrap_vec(),
-            }
-            .boxed(),
-        ))),
-        TypeScriptItem::ExportDefault(expression) => {
+                src: None,
+                type_only: true,
+                with: None,
+            }));
+            let declaration = ModuleItem::Stmt(Stmt::Decl(Decl::TsTypeAlias(type_alias(
+                renamed.alias.reference(),
+            ))));
+            (declaration, export.wrap_some())
+        }
+        TypeScriptItem::DeclaredConst(declared) => {
+            (ModuleItem::Stmt(Stmt::Decl(declared_const(declared))), None)
+        }
+        TypeScriptItem::ExportedDeclaredConst(declared) => {
+            (exported(declared_const(declared)), None)
+        }
+        TypeScriptItem::ExportedFunctionOverload(signature) => {
+            (exported(Decl::Fn(function_decl(signature, None))), None)
+        }
+        TypeScriptItem::ExportedThrowingFunction(function) => (throwing_function(function), None),
+        TypeScriptItem::NullInitializedLet(name) => (
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(
+                VarDecl {
+                    span: DUMMY_SP,
+                    ctxt: SyntaxContext::empty(),
+                    kind: VarDeclKind::Let,
+                    declare: false,
+                    decls: VarDeclarator {
+                        span: DUMMY_SP,
+                        name: Pat::Ident(binding(name)),
+                        init: Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))
+                            .boxed()
+                            .wrap_some(),
+                        definite: false,
+                    }
+                    .wrap_vec(),
+                }
+                .boxed(),
+            ))),
+            None,
+        ),
+        TypeScriptItem::ExportDefault(expression) => (
             ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr {
                 span: DUMMY_SP,
                 expr: expr(expression),
-            }))
-        }
-    }
+            })),
+            None,
+        ),
+    };
+    std::iter::once(first).chain(export)
 }
 
 fn exported(decl: Decl) -> ModuleItem {
