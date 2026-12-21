@@ -2,8 +2,9 @@ use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{ClientId, CompilationProfile, DefinitionLocation, IsographDb};
 use prelude::Postfix;
 
-use crate::entity_or_selectable::entity_or_selectable_of_node;
+use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::hover::resolved_position_at_lsp_position;
+use crate::markdown::document_iso_literal;
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -11,11 +12,18 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Vec<DefinitionLocation> {
-    resolved_position_at_lsp_position(db, client, path, position)
-        .and_then(|(_, node, _)| entity_or_selectable_of_node(db, client, node.reference()))
-        .and_then(Result::ok)
-        .map(|item| item.definitions(db, client))
-        .unwrap_or_default()
+    let Some((literal_id, node, _)) = resolved_position_at_lsp_position(db, client, path, position)
+    else {
+        return Vec::new();
+    };
+    match entity_or_selectable_of_node(db, client, node.reference()) {
+        Some(NavigationTarget::Schema(Ok(item))) => item.definitions(db, client),
+        Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
+            .iter()
+            .map(|literal| parameter.definition(path, literal.iso_literal_start_index))
+            .collect(),
+        Some(NavigationTarget::Schema(Err(_))) | None => Vec::new(),
+    }
 }
 
 #[cfg(test)]

@@ -5,7 +5,9 @@ use isograph_compiler::{
 use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{
+    EntityOrSelectable, NavigationTarget, entity_or_selectable_of_node,
+};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
     LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
@@ -41,9 +43,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
     match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(lookup) => lookup
+        Some(NavigationTarget::Schema(lookup)) => lookup
             .ok()
             .map(|item| entity_or_selectable_hover_markdown(item.reference())),
+        Some(NavigationTarget::TypeParameter(_)) => None,
         None => node.to_string().wrap_some(),
     }
 }

@@ -1,16 +1,17 @@
-use common_lang_types::{EntityName, RelativePathToSourceFile};
+use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName};
 use isograph_parser::{
     EntityBody, EntityDeclaration, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, WrappedType, items_that_parsed,
+    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, TypeParameterNameWrapper,
+    WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
-    WithLiteralSpan, entity_named, parsed_iso_literals_in_file, selectable_named,
-    selectable_target,
+    ClientId, CompilationProfile, DefinitionLocation, IsoLiteralStartIndex, IsographDb,
+    LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, entity_named,
+    parsed_iso_literals_in_file, selectable_named, selectable_target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,8 +60,46 @@ fn item_references<'a, TProfile: CompilationProfile>(
     references.map(|reference| reference.map_location(LiteralSpan))
 }
 
+pub struct DeclaredTypeParameter<'a> {
+    declaration: &'a EntityDeclaration,
+    parameter: &'a WithSpan<TypeParameterNameWrapper>,
+}
+
+impl<'a> DeclaredTypeParameter<'a> {
+    pub fn named(declaration: &'a EntityDeclaration, name: TypeParameterName) -> Option<Self> {
+        declaration
+            .type_parameters
+            .iter()
+            .flatten()
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .find(|parameter| parameter.item.0 == name)
+            .map(|parameter| Self {
+                declaration,
+                parameter,
+            })
+    }
+
+    pub fn definition(
+        &self,
+        path: RelativePathToSourceFile,
+        start: IsoLiteralStartIndex,
+    ) -> DefinitionLocation {
+        DefinitionLocation::of_name(path, start, self.parameter.location)
+    }
+
+    pub fn references(&self) -> impl Iterator<Item = LiteralSpan> {
+        let name = self.parameter.item.0.unchecked_conversion::<EntityName>();
+        payload_type_names(self.declaration)
+            .filter(move |candidate| candidate.item.0 == name)
+            .map(|candidate| LiteralSpan(candidate.location))
+    }
+}
+
 fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_> {
     payload_type_names(declaration)
+        .filter(|name| {
+            DeclaredTypeParameter::named(declaration, name.item.0.unchecked_conversion()).is_none()
+        })
         .map(entity_reference)
         .boxed()
 }
