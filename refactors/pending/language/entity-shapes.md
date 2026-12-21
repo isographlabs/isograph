@@ -99,3 +99,86 @@ fn resolve_type<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
 ) -> Option<Result<EntityType, WithSpan<ValidationError>>>;
 ```
+
+## Host validity
+
+Upstream projects entity data by name in `isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:50-58`. In i2 the host validates one literal with `HostLanguage::literal_errors` in `crates/isograph_compiler/src/iso_literals.rs:73-85`. A request for an alias checks only the first literal of the named declaration and the first definitions of the names it uses. A host error on a later duplicate or on another declaration in the file does not suppress the alias. For example, a missing export of `entity Clock` prevents an alias for both `Clock` and `struct Watch(Clock)`. The iso shapes of both remain available. The compiler checks a record key named `kind` in the TypeScript host alone.
+
+Before, the borrowed source view exposes parts of the extraction and parse. The dependency walk gets the local shape directly.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext, TItem = IsoLiteralItem> {
+    pub path: RelativePathToSourceFile,
+    pub literal_start: IsoLiteralStartIndex,
+    pub item: &'db TItem,
+    pub errors: &'db [WithSpan<ParseError>],
+    pub context: &'db TLiteralContext,
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+fn entity_validity_without<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+    visited: BTreeSet<EntityName>,
+) -> Result<(), NameProblem>;
+```
+
+After, the source view borrows the same extraction and parse that file diagnostics pass to the host. The entity iterator carries both references into its projection. Existing readers use `source.extraction.iso_literal_start_index`, `source.extraction.context` and `source.parsed.errors`. The field declaration memo still owns just its context, declaration, path and offset.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLiteralItem> {
+    pub path: RelativePathToSourceFile,
+    pub extraction: &'db IsoLiteralExtraction<THost>,
+    pub parsed: &'db ParsedIsoLiteral,
+    pub item: &'db TItem,
+}
+
+type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;
+
+pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage>>;
+
+pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>>;
+
+pub(crate) fn entity_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, UnknownEntityError>;
+```
+
+The alias generator calls `entity_host_validity`, exported from the compiler. The dependency walk gets each local shape with a callback. The host callback checks `literal_host_validity` first. Its per-name memo avoids repeating the host check when several aliases need a common dependency. The iso validity and declaration diagnostic callbacks read the local shape alone. The walk reports an invalid dependency as `InvalidDeclaration` of the requested name.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+#[memo]
+pub fn entity_host_validity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<(), NameProblem>;
+
+#[memo]
+fn literal_host_validity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<(), NameProblem>;
+
+fn entity_validity_without<'db>(
+    name: EntityName,
+    visited: BTreeSet<EntityName>,
+    lookup: impl Fn(EntityName) -> Result<&'db NamedEntity, NameProblem>,
+) -> Result<(), NameProblem>;
+```
