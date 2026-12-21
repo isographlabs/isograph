@@ -3,9 +3,11 @@ use intern::string_key::Intern;
 use iso_types::TypeArgumentCountError;
 use prelude::Postfix;
 
-use super::{db_with_fixture, fixture_errors};
+use super::{db_with_fixture, fixture_errors, fixture_path};
 use crate::test_profile::CLIENT;
+use crate::{FileSpan, WithFileSpan, iso_literal_validation_errors_in_file};
 use crate::{NameProblem, UnknownEntityError, ValidationError, entity_validity};
+use span::Span;
 
 fn name(text: &str) -> EntityName {
     text.intern().to()
@@ -168,5 +170,52 @@ fn a_field_cannot_yet_use_an_enum_or_a_generic_entity() {
             ("Never".to_owned(), error.clone()),
             ("Array".to_owned(), error)
         ]
+    );
+}
+
+#[test]
+fn every_later_occurrence_of_a_record_key_is_a_duplicate() {
+    let text = "iso(`struct User { kind: String extra, kind: Number, kind: Boolean }`)";
+    let db = db_with_fixture(text);
+    let duplicate = |member: &str| {
+        let start = text.find(member).expect("the fixture includes this member");
+        WithFileSpan::new(
+            ValidationError::DuplicateRecordKey("kind".intern().to()),
+            FileSpan(Span::from_usize(start, start + "kind".len())),
+        )
+    };
+    assert_eq!(
+        iso_literal_validation_errors_in_file(db.reference(), CLIENT, fixture_path()).as_deref(),
+        [duplicate("kind: Number"), duplicate("kind: Boolean")]
+            .as_slice()
+            .wrap_some()
+    );
+}
+
+#[test]
+fn a_malformed_key_leaves_later_types_available_for_validation() {
+    let db = db_with_fixture("iso(`struct User { name, age: Missing }`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        ("Missing".to_owned(), unknown("Missing")).wrap_vec()
+    );
+}
+
+#[test]
+fn a_failed_record_slot_invalidates_its_dependents() {
+    let db =
+        db_with_fixture("iso(`struct User { name, age: Number }`) iso(`struct Account(User)`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        ("User".to_owned(), invalid("User")).wrap_vec()
+    );
+}
+
+#[test]
+fn a_record_depends_on_the_declarations_of_its_member_types() {
+    let db = db_with_fixture("iso(`struct Age(Missing)`) iso(`struct User { age: Age }`)");
+    assert_eq!(
+        entity_validity(db.reference(), CLIENT, name("User")).dereference(),
+        NameProblem::InvalidDeclaration(name("User")).wrap_err()
     );
 }

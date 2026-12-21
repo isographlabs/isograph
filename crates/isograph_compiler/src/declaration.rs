@@ -5,7 +5,7 @@ use isograph_parser::{
     EntityBody, EntityDeclaration, TypeAnnotation, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::entity_literal;
@@ -130,11 +130,20 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
         EntityBody::Wrapper(wrapped) => {
             check_wrapper(wrapped, body.location, check_type.reference(), &mut visit)
         }
-        EntityBody::Record(_) => visit(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructRecord)
-                .with_span(body.location)
-                .wrap_err(),
-        ),
+        EntityBody::Record(record) => {
+            let mut keys = BTreeSet::new();
+            items_that_parsed(record.0.reference()).for_each(|member| {
+                let key = member.item.key;
+                if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
+                    visit(
+                        ValidationError::DuplicateRecordKey(name)
+                            .with_span(key.location)
+                            .wrap_err(),
+                    );
+                }
+                visit(check_type(member.item.type_.reference()));
+            });
+        }
         EntityBody::Enum(_) => visit(
             ValidationError::UnsupportedIsoSyntax(IsoSyntax::Enum)
                 .with_span(body.location)
