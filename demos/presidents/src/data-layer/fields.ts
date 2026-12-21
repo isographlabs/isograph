@@ -87,7 +87,9 @@ function fetchPresident(
 }
 
 export const president = iso(`
-  field Root.president(number: Number) to President @disposable
+  field Root.president(
+    number: Number,
+  ) to President @disposable
   "The almanack covers presidencies 1 through 37."
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
@@ -101,7 +103,10 @@ export const president = iso(`
 });
 
 export const neighbor = iso(`
-  field Root.neighbor(number: Number, side: Neighbor) to President @disposable
+  field Root.neighbor(
+    number: Number,
+    side: Neighbor,
+  ) to President @disposable
   "The lookup returns null when the chosen direction leads past either end."
 `)(({ parameters: [number, side] }) => {
   const path =
@@ -120,7 +125,7 @@ export const predecessor = iso(`
   field President.predecessor to President @disposable
   "The succession ends with George Washington, whose predecessor is null."
   {
-    number
+    number,
   }
 `)(({ data }) => {
   const [wrapper, cancel] = fetchPresident(

@@ -3,9 +3,15 @@ import { iso } from '../__isograph/iso';
 import { log } from '../log';
 import { Log } from './Log';
 
-const loadGalleryPage = iso(`entrypoint Root.GalleryPage`);
-const loadLineagePage = iso(`entrypoint Root.LineagePage`);
-const loadMountRushmorePage = iso(`entrypoint Root.MountRushmorePage`);
+const loadGalleryPage = iso(`
+  entrypoint Root.GalleryPage
+`);
+const loadLineagePage = iso(`
+  entrypoint Root.LineagePage
+`);
+const loadMountRushmorePage = iso(`
+  entrypoint Root.MountRushmorePage
+`);
 
 type Route =
   | { readonly kind: 'Gallery'; readonly number: number }

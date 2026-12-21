@@ -8,9 +8,9 @@ export const Portrait = iso(`
   field President.Portrait
   "The height scales with the requested width to preserve the image proportions."
   {
-    name
-    portraitUrl
-    portraitCredit
+    name,
+    portraitUrl,
+    portraitCredit,
   }
 `)(({ data }) => {
   log('constructing', 'President.Portrait');

@@ -9,10 +9,10 @@ export const Card = iso(`
   field President.Card
   "Clicking the framed portrait selects that presidency."
   {
-    Portrait
-    name
-    number
-    term
+    Portrait,
+    name,
+    number,
+    term,
   }
 `)(({ data }) => {
   log('constructing', 'President.Card');

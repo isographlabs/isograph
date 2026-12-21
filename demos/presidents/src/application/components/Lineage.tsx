@@ -12,10 +12,10 @@ export const Lineage = iso(`
   field President.Lineage
   "Each request for a predecessor waits for the current record to arrive."
   {
-    Card
+    Card,
     predecessor {
-      Lineage
-    }
+      Lineage,
+    },
   }
 `)(({ data }): Component<SelectProps> => {
   log('constructing', 'President.Lineage');

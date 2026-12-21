@@ -9,12 +9,12 @@ export const Nameplate = iso(`
   {
     name {
       asString {
-        uppercase
-      }
-    }
-    number
-    term
-    portraitCredit
+        uppercase,
+      },
+    },
+    number,
+    term,
+    portraitCredit,
   }
 `)(({ data }) => {
   log('constructing', 'President.Nameplate');
