@@ -223,7 +223,7 @@ pub enum LiteralKind {
     Integer,
     Float,
     Boolean,
-    /// A list, `Array[1, 2]`. Its items have the entity's one type argument.
+    /// A list, `[1, 2]`. Its items have the expected array type's element type.
     List,
 }
 

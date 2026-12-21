@@ -257,7 +257,7 @@ pub enum LiteralKind {
     Integer,
     Float,
     Boolean,
-    /// A list, `Array[1, 2]`. Its items have the entity's one type argument.
+    /// A list, `[1, 2]`. Its items have the expected array type's element type.
     List,
 }
 
@@ -670,7 +670,7 @@ The errors of a file call `entity_declaration_check` with `type_lookup_without(d
 ```text
 // from crates/isograph_parser/src/arguments.rs, the grammar of a value
 value          = variable | string | integer | float | "true" | "false"
-               | [ value-type ] , "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
+               | "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
                | value-type , "(" , value , ")"                                  (* wrapper *)
                | value-type , "{" , [ record-entries ] , "}"                     (* record *)
                | value-type , "." , name , [ "(" , value , ")" ] ;               (* variant *)
@@ -678,13 +678,13 @@ value-type     = name , [ "<" , type , { separator , type } , [ separator ] , ">
 record-entries = name , ":" , value , { separator , name , ":" , value } , [ separator ] ;
 ```
 
-- A list or a constructed value writes its type's name before its payload, with all of the type's arguments or none: `Option<Number>.Some(5)` or `Option.Some(5)`, `Array<Number>[1, 2]` or `Array[1, 2]`, `Id<User>("u1")` or `Id("u1")`. Some of the arguments is an error: `Result<Option<Number>>.Ok(...)` is a `TypeArgumentCount` of `Result`. `Foo<>` does not parse.
+- A constructed value writes its type's name before its payload, with all of the type's arguments or none: `Option<Number>.Some(5)` or `Option.Some(5)`, `Id<User>("u1")` or `Id("u1")`. Some of the arguments is an error: `Result<Option<Number>>.Ok(...)` is a `TypeArgumentCount` of `Result`. `Foo<>` does not parse.
 - Written with all of its arguments, the value's type is resolved like any other type and must equal the expected type.
 - Written without arguments, the value's type name must be the expected type's name, and the value takes the expected type's arguments. Nothing is solved: the expected type passes down to the payload, so `Option.Some(Option.None)` where `Option<Option<Number>>` is expected checks `Option.None` against `Option<Number>`. A name that is not the expected type's name is an error that names both (`Option.None` where `Size` is expected, `Option.Some(item)` where `T` is expected). A type that takes no arguments is always written this way, so `Density.Compact` where `Size` is expected is that error too.
 - The expected type is always known where a value appears: a parameter's type, a payload's declared type, a key's declared type, a list's item type. A selection has no expected type for its own type arguments, so `printId(user)` still writes `printId<User>`.
-- A list without its type's name (`[1, 2]`) is an error: a list is written `Array[1, 2]`.
+- The checker accepts a list such as `[1, 2]` or `[]` when the enclosing parameter, record key, payload or array expects `Array<T>` and every item fits `T`. For any other expected type, the checker reports `LiteralMismatch` at the list.
 - The payload, items and keys are checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
-- The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the items of a list are the one type argument of an `Array`.
+- The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the type of each list item is the one type argument of the expected `Array`.
 - A variable fits only its exact type. A `Never` variable fits only `Never`.
 - A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. The existing finite-float policy remains: a float must be finite (`1e309` does not fit).
 - A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
@@ -694,7 +694,7 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - A payload in parentheses holds exactly one value. The parser reads it as a list, so `Cursor("a", "b")`, `Cursor()` and `Option.Some(1, 2)` parse, and the check reports each.
 - No constructed value is a value of an opaque entity or of a type parameter. A literal is a value of the opaque entity that its kind names, and a list a value of `Array`.
 
-A value as written is the parser's `NonConstantValue`, and the type that a list or a constructed value writes is its `ValueType`, whose `arguments` is `None` when no `<...>` is written:
+A value as written is the parser's `NonConstantValue`, and the type that a constructed value writes is its `ValueType`, whose `arguments` is `None` when no `<...>` is written:
 
 ```rust
 // from crates/isograph_parser/src/arguments.rs
@@ -775,9 +775,8 @@ pub(crate) enum ValueProblem {
     MissingKey(ValueKeyName),
     UnknownKey(ValueKeyName),
     DuplicateObjectKey(ValueKeyName),
-    /// The type that a list or a constructed value writes does not resolve.
+    /// The type that a constructed value writes does not resolve.
     Type(TypeProblem),
-    ListWithoutType,
     NotFinite(NotFinite),
 }
 
@@ -790,7 +789,7 @@ pub struct LiteralMismatch {
     pub expected: IsoType,
 }
 
-/// A list or a constructed value that writes all of its type arguments,
+/// A constructed value that writes all of its type arguments,
 /// and whose type is not the expected type.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A value of type `{found}` does not fit `{expected}`.")]
@@ -799,7 +798,7 @@ pub struct WrittenTypeMismatch {
     pub expected: IsoType,
 }
 
-/// A list or a constructed value that leaves its type arguments out, and
+/// A constructed value that leaves its type arguments out, and
 /// whose type's name is not the expected type's.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("A value of `{found}` does not fit `{expected}`.")]
@@ -808,7 +807,7 @@ pub struct NameMismatch {
     pub expected: IsoType,
 }
 
-/// The type that a list or a constructed value writes, with its resolved
+/// The type that a constructed value writes, with its resolved
 /// type arguments when it writes them: `Option<Number>` in
 /// `Option<Number>.Some(5)`, and `Option` in `Option.Some(5)`.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
@@ -847,7 +846,7 @@ pub enum ConstructorShapeMismatch {
     Record(WrittenValueType),
     #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
     Enum(WrittenValueType),
-    #[error("`{0}` is a list, so its value is written `{0}[<items>]`.")]
+    #[error("`{0}` is a list, so its value is written `[<items>]`.")]
     List(WrittenValueType),
     #[error("`{0}` is an opaque entity, so it has no constructed value.")]
     Opaque(WrittenValueType),
@@ -883,14 +882,13 @@ A shape error is found only after the value's written type resolved, so `Written
 How each error arises, and where it is:
 
 - `UndeclaredVariable` and `VariableTypeMismatch` for a variable, at the variable.
-- `LiteralMismatch` for a literal whose kind's entity is not the expected type, at the literal. `WrittenTypeMismatch` for a list or a constructed value that writes all of its type arguments and whose type resolves and is not the expected type (`Id<Post>("u1")` where `Id<User>` is expected), at the value.
-- `NameMismatch` for a list or a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
-- `Type` for a list or a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
-- `ListWithoutType` for a list without its type's name (`[1, 2]`), at the list.
+- `LiteralMismatch` for a literal whose kind's entity is not the expected type, at the literal. `WrittenTypeMismatch` for a constructed value that writes all of its type arguments and whose type resolves and is not the expected type (`Id<Post>("u1")` where `Id<User>` is expected), at the value.
+- `NameMismatch` for a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
+- `Type` for a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
 - `NotFinite` for a nonfinite float where `Number` is expected, at the number.
 - `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct (`Cursor.Foo`) or of a type parameter (`T.Foo`), at the variant's name.
 - `ConstructorShapeMismatch::Wrapper` for a payload in parentheses that does not hold exactly one value, at its second value, or at its parentheses when it holds none. Each value of the payload is checked against the payload type.
-- `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a list of an entity other than the list entity of `LiteralKind::List`, which reports the form of that entity, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).
+- `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).
 - `MissingKey` at the record, and `UnknownKey` and `DuplicateObjectKey` at the key of the entry. The first entry of a key wins, and each later entry of that key has its own `DuplicateObjectKey`: the check walks the entries with `prelude::insert_into_set_if_unique`. A later entry's value and an unknown key's value are not checked.
 
 The value that `check_value` returns is the plan's data of a checked value. It holds what the value writes, at the iso level, and `typescript_artifacts` decides its JavaScript form ("TypeScript"):
@@ -1526,9 +1524,6 @@ pub enum ValidationError {
     #[error("The constructor of this record declares no key `{0}`.")]
     #[from(skip)]
     UnknownKey(ValueKeyName),
-    #[error("A list is written after its type's name, as in `Array[1, 2]`.")]
-    #[from(skip)]
-    ListWithoutType,
     #[error("{0}")]
     NotFinite(NotFinite),
 }
@@ -1919,7 +1914,7 @@ fn kind_key_errors(
 - `<` and `>` are brackets, so `>>` closes two type argument lists.
 - A number is signed and has no leading zero. A float has a fraction, an exponent or both. A number followed directly by a letter, `_` or `.` is an error, and so is `.5`. The minus sign belongs to the number, so `- 1` is an error.
 - Keywords are contextual: `entity entity` is an opaque entity named `entity`.
-- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{`, `[` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
+- A value may start with a type name, with all of its type arguments or none: `Option<Number>.Some(5)`, `Option.Some(5)`. An empty list `Option<>` is an error. After a type with type arguments, the value continues with `(`, `{` or `.`. A variant's payload is in parentheses, so `Option<Number>.Some { value: 5 }` is an error. Parentheses do not group values.
 - A malformed item of a list is an error at that item, and the other items of the list parse.
 - A payload in parentheses, of a declaration or of a value, is a list, so `()` and `(Number, String)` parse. The check of the declaration or of the value reports a payload that does not hold exactly one item ("Validate on demand" in AGENTS.md).
 

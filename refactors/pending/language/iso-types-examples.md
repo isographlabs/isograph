@@ -122,13 +122,13 @@ Single.Only                                               // Single
 Filter.Between(Range { from: 1, to: 16 })                 // Filter
 Expr.Add(Sum { left: Expr.Lit(1), right: Expr.Neg(Expr.Lit(2)) })   // Expr
 
-Array<Number>[1, 2]                                       // Array<Number>
-Array<Number>[]                                           // Array<Number>
-Array<Array<Number>>[Array<Number>[1], Array<Number>[]]   // Array<Array<Number>>
+[1, 2]                                                    // Array<Number>
+[]                                                        // Array<Number>
+[[1], []]                                                 // Array<Array<Number>>
 Box<Number>(1)                                            // Box<Number>
 Box<Box<Number>>(Box<Number>(1))                          // Box<Box<Number>>
 Id<User>("u1")                                            // Id<User>
-Page<Cursor> { items: Array<Cursor>[Cursor("a")], next: Option<Cursor>.None }   // Page<Cursor>
+Page<Cursor> { items: [Cursor("a")], next: Option<Cursor>.None }   // Page<Cursor>
 Either<Number, String>.Left(1)                            // Either<Number, String>
 Tagged<User>.Only                                         // Tagged<User>
 Option<Number>.Some(5)                                    // Option<Number>
@@ -144,12 +144,12 @@ Lookup<Number> { found: Result<Option<Number>, String>.Ok(Option<Number>.None) }
 // the type arguments left out: each value next to its expected type
 Option.Some(5)                                            // expected Option<Number>: fits as Option<Number>.Some(5)
 Option.None                                               // expected Option<Number>: fits
-Array[1, 2]                                               // expected Array<Number>: fits
-Array[]                                                   // expected Array<Number>: fits
+[1, 2]                                                    // expected Array<Number>: fits
+[]                                                        // expected Array<Number>: fits
 Id("u1")                                                  // expected Id<User>: fits as Id<User>("u1")
 Tagged.Only                                               // expected Tagged<User>: fits
 Option.Some(Option.None)                                  // expected Option<Option<Number>>: the inner value is expected to be an Option<Number>
-Page { items: Array[Cursor("a")], next: Option.None }     // expected Page<Cursor>: items is expected to be an Array<Cursor>
+Page { items: [Cursor("a")], next: Option.None }          // expected Page<Cursor>: items is expected to be an Array<Cursor>
 Option<Option<Number>>.Some(Option.None)                  // expected Option<Option<Number>>: written outside, left out inside
 Result.Err("missing")                                     // expected Result<Option<Number>, String>: fits
 ```
@@ -204,12 +204,10 @@ Never.Some                                                // error: Never declar
 Void.Some                                                 // error: a Void is not a Never
 
 // expected Array<Number>
-[1, 2]                                                    // error: a list is written after its type's name, as in Array[1, 2]
-Array(1)                                                  // error: Array is a list, so its value is written Array[<items>]
-Array.Foo                                                 // error: Array is a list, so its value is written Array[<items>]
-Array["a"]                                                // error at item 0: a String is not a Number
-Array<Number>[1, "a"]                                     // error at item 1
-Array<String>["a"]                                        // error: an Array<String> is not an Array<Number>
+Array(1)                                                  // error: Array is a list, so its value is written [<items>]
+Array.Foo                                                 // error: Array is a list, so its value is written [<items>]
+["a"]                                                     // error at item 0: a String is not a Number
+[1, "a"]                                                  // error at item 1
 
 // expected Option<Number>
 Option.Some("a")                                          // error in the payload: a String is not a Number
@@ -258,7 +256,7 @@ field Root.Example(n: Number, c: Cursor, o: Option<Number>, b: Box<Number>, h: H
   takesNestedOption(o)                                    // error: an Option<Number> is not an Option<Option<Number>>
   takesBoxString(b)                                       // error: a Box<Number> is not a Box<String>
   takesHandleString(h)                                    // error: a Handle<Number> is not a Handle<String>
-  takesArrayNumber(Array<Number>[n, 7])                   // fits
+  takesArrayNumber([n, 7])                                // fits
   takesRange(Range { from: n, to: 46 })                   // fits
   takesResultNever(r)                                     // fits
   takesResultString(r)                                    // error: a Result<User, Never> is not a Result<User, String>
@@ -564,7 +562,7 @@ Option.Some(Option.None), expected Option<Option<Number>>
                                 -> { kind: 'Option.Some', value: { kind: 'Option.None' } }
 Id("u1"), expected Id<User>     -> 'u1'
 Result<Number, Never>.Ok(1)     -> { kind: 'Result.Ok', value: 1 }
-Array<Number>[1, 2]             -> [1, 2]
+[1, 2]             -> [1, 2]
 
 // hand-written TypeScript, with
 // type Unbranded<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T extends unknown ? Omit<T, typeof nominal> : never
