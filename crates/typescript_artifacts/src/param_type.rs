@@ -61,7 +61,7 @@ where
     } else {
         imports.parameters_type(field)?
     };
-    let self_type = imports.entity_type(field.entity, Vec::new())?;
+    let self_type = imports.bare_entity_type(db, client, field.entity)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: Vec::new(),
         name: param_type_name(field)?,

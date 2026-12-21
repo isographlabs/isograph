@@ -6,9 +6,8 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, ValidationError,
-    artifact_folder, entity_literal_context, field_declaration, field_declaration_diagnostic,
-    unsupported_entity_reference,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, artifact_folder,
+    entity_literal_context, field_declaration, field_declaration_diagnostic,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -30,13 +29,6 @@ pub(crate) fn entity_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    if unsupported_entity_reference(db, client, entity).is_some() {
-        return Diagnostic::new(
-            ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference).to_string(),
-            None,
-        )
-        .wrap_err();
-    }
     let (path, context) = entity_literal_context(db, client, entity)?
         .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
     let name = context.const_export_name.ok_or_else(|| {

@@ -61,7 +61,7 @@ where
                         None,
                     )
                 })?,
-                type_: imports.entity_type(definition.type_?, Vec::new())?,
+                type_: imports.bare_entity_type(db, client, definition.type_?)?,
             }
             .wrap_ok()
         })

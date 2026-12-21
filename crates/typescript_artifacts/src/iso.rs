@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredField, DeclaredFieldTarget,
-    EntityKeyword, HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget, EntityKeyword,
+    HostLanguage, IsographDb, ReaderSelection, ReaderSelectionSet,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field,
     declared_field_keys, entrypoint_keys, field_argument_names, selectable_reader_selection_set,
     selection_set_target,
@@ -71,8 +71,20 @@ where
                     &mut mismatches,
                 )?;
             }
-            field_overload(key.dereference(), declared, mismatches, &mut imports)
-                .map_err(Diagnostic::from)
+            let target = match declared.target {
+                DeclaredFieldTarget::Opaque => None,
+                DeclaredFieldTarget::To(name) => {
+                    imports.bare_entity_type(db, client, name)?.wrap_some()
+                }
+            };
+            field_overload(
+                key.dereference(),
+                declared.directive_set,
+                target,
+                mismatches,
+                &mut imports,
+            )
+            .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     declared_entity_names(db, client)
@@ -160,29 +172,25 @@ impl Overload {
 /// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
 fn field_overload(
     key: SelectableKey,
-    declared: &DeclaredField,
+    directive_set: SelectableDeclarationDirectiveSet,
+    target: Option<TypeScriptType>,
     mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<Overload, IdentifierError> {
-    let identity = match (declared.target, declared.directive_set) {
-        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::None(_)) => {
-            RuntimeTypeName::IdentityWithInput
-        }
-        (DeclaredFieldTarget::Opaque, SelectableDeclarationDirectiveSet::Disposable(_)) => {
+    let identity = match (target.as_ref(), directive_set) {
+        (None, SelectableDeclarationDirectiveSet::None(_)) => RuntimeTypeName::IdentityWithInput,
+        (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
             RuntimeTypeName::DisposableIdentityWithInput
         }
-        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::None(_)) => {
+        (Some(_), SelectableDeclarationDirectiveSet::None(_)) => {
             RuntimeTypeName::IdentityWithInputTo
         }
-        (DeclaredFieldTarget::To(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
+        (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
             RuntimeTypeName::DisposableIdentityWithInputTo
         }
     };
     let param = imports.param_type(key)?;
-    let args = match declared.target {
-        DeclaredFieldTarget::Opaque => param.wrap_vec(),
-        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target, Vec::new())?],
-    };
+    let args = std::iter::once(param).chain(target).collect();
     let identity = imports.generic_runtime_type(identity, args)?;
     let returns = if mismatches.is_empty() {
         identity

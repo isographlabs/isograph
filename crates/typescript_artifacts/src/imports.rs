@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoSyntax, IsographDb, SelectableKey,
+    ValidationError, unsupported_entity_reference,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -156,6 +157,23 @@ impl ModuleImports {
         self.0.insert(ImportedName::Entrypoint(entrypoint));
         TypeScriptType::typeof_query(entrypoint_import_name(entrypoint)?, Vec::new(), Vec::new())
             .wrap_ok()
+    }
+
+    pub(crate) fn bare_entity_type<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        entity: EntityName,
+    ) -> DiagnosticResult<TypeScriptType> {
+        if unsupported_entity_reference(db, client, entity).is_some() {
+            return Diagnostic::new(
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference).to_string(),
+                None,
+            )
+            .wrap_err();
+        }
+        self.entity_type(entity, Vec::new())
+            .map_err(Diagnostic::from)
     }
 
     /// `typeof <E>__entity`, where `<E>__entity` is the exported const of
