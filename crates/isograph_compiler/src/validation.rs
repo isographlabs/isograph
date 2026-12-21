@@ -8,8 +8,8 @@ use intern::Lookup;
 use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
-    ParseError, SelectableDeclaration, Selection, SelectionSet, TypeAnnotation,
-    VariableDeclarationList, items_that_parsed,
+    ParseError, SelectableDeclaration, Selection, SelectionSet, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -17,7 +17,7 @@ use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
-use crate::declaration::parse_error_in;
+use crate::declaration::{parse_error_in, resolve_type};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::schema::{
@@ -350,14 +350,8 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
             ))
             .boxed(),
         IsoLiteralItem::Entrypoint(declaration) => {
-            entrypoint_declaration_error(db, client, declaration)
+            entrypoint_declaration_error(db, client, declaration, parse_errors)
                 .into_iter()
-                .chain(parent_type_error(
-                    db,
-                    client,
-                    declaration.parent_type.item.reference(),
-                    parse_errors,
-                ))
                 .chain(declaration.type_arguments.iter().filter_map(|list| {
                     unsupported_list(IsoSyntax::EntrypointTypeArguments, list, parse_errors)
                 }))
@@ -400,20 +394,6 @@ pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
         return None;
     }
     ().wrap_some()
-}
-
-fn parent_type_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parent: &TypeAnnotation,
-    parse_errors: &[WithSpan<ParseError>],
-) -> Option<WithSpan<ValidationError>> {
-    match parent.arguments.as_ref() {
-        Some(arguments) => {
-            unsupported_list(IsoSyntax::EntrypointTypeArguments, arguments, parse_errors)
-        }
-        None => struct_or_enum_reference_error(db, client, parent.name),
-    }
 }
 
 fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
@@ -575,25 +555,40 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntrypointDeclaration,
-) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.name.item.0;
-    match entity_named(db, client, entity) {
-        Err(_) => ValidationError::UnknownEntity(UnknownEntityError(entity))
-            .with_span(declaration.parent_type.item.name.location)
-            .wrap_some(),
-        Ok(_) => {
-            let key = SelectableKey {
-                entity,
-                selectable: declaration.name.item.0,
-            };
-            match selectable_definitions(db, client, key.entity, key.selectable) {
-                None => ValidationError::UnknownSelectable(UnknownSelectableError(key))
-                    .with_span(declaration.name.location)
-                    .wrap_some(),
-                Some(_) => None,
-            }
+    parse_errors: &[WithSpan<ParseError>],
+) -> Vec<WithSpan<ValidationError>> {
+    let parent = declaration.parent_type.reference();
+    let name = parent.item.name;
+    let mut errors = Vec::new();
+    if let Some(arguments) = parent.item.arguments.as_ref() {
+        errors.extend(unsupported_list(
+            IsoSyntax::EntrypointTypeArguments,
+            arguments,
+            parse_errors,
+        ));
+        if entity_named(db, client, name.item.0).is_err() {
+            errors.push(
+                ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
+                    .with_span(name.location),
+            );
+            return errors;
         }
+    } else if resolve_type(db, client, parent, &mut |error| errors.push(error)).is_err() {
+        return errors;
     }
+    let key = SelectableKey {
+        entity: name.item.0,
+        selectable: declaration.name.item.0,
+    };
+    if selectable_definitions(db, client, key.entity, key.selectable).is_none() {
+        errors.push(
+            ValidationError::UnknownSelectable(UnknownSelectableError(key))
+                .with_span(declaration.name.location),
+        );
+    } else if parent.item.arguments.is_none() {
+        errors.extend(struct_or_enum_reference_error(db, client, name));
+    }
+    errors
 }
 
 fn selection_syntax_errors<'a>(
