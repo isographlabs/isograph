@@ -6,9 +6,9 @@ use prelude::Postfix;
 use crate::{IsoType, TypeParameterName, ValueKeyName, VariantName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NamedEntity {
+pub struct NamedEntity<S = Shape> {
     pub type_parameters: Box<Slice<TypeParameterName>>,
-    pub shape: Shape,
+    pub shape: S,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +24,13 @@ pub enum Payload {
     Record(BTreeMap<ValueKeyName, IsoType>),
 }
 
-impl NamedEntity {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberName {
+    Key(ValueKeyName),
+    Variant(VariantName),
+}
+
+impl<S> NamedEntity<S> {
     fn substitution<'a>(
         &'a self,
         arguments: &'a [IsoType],
@@ -46,7 +52,9 @@ impl NamedEntity {
     pub fn applied_type(&self, ty: &IsoType, arguments: &[IsoType]) -> Option<IsoType> {
         self.substitution(arguments)?(ty).wrap_some()
     }
+}
 
+impl NamedEntity {
     pub fn applied_shape(&self, arguments: &[IsoType]) -> Option<Shape> {
         let substitute = self.substitution(arguments)?;
         match self.shape.reference() {

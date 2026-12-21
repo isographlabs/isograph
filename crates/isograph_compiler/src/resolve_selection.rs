@@ -487,9 +487,6 @@ pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
         own,
         report,
     )?;
-    if field_validity(db, client, applied.field).dereference() == FieldValidity::Invalid {
-        return None;
-    }
     EntrypointKey {
         record,
         field: applied.field,

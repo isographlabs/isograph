@@ -15,7 +15,7 @@ pub use matching::{
     CommonRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind, common_record,
     match_parent, parent_key,
 };
-pub use shape::{NamedEntity, Payload, Shape};
+pub use shape::{MemberName, NamedEntity, Payload, Shape};
 
 #[cfg(test)]
 mod test_types;

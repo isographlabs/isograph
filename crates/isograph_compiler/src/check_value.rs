@@ -1,15 +1,16 @@
-use crate::declaration::{annotation_is_unparsed, check_parsed_annotations};
+use crate::declaration::{
+    annotation_is_unparsed, check_parsed_annotations, constructor_shape, resolve_type_with,
+};
 use crate::resolve_selection::resolve_field_type;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb,
     MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
-    ValidationError, VariableTypeMismatch, WrittenValueType, entity_shape,
-    field_argument_definitions,
+    ValidationError, VariableTypeMismatch, WrittenValueType, field_argument_definitions,
 };
 use common_lang_types::VariableName;
 use indexmap::set::Slice;
 use iso_types::{IsoType, NamedEntity, TypeParameterName};
-use iso_value_check::ValueError;
+use iso_value_check::{ConstructorShape, ValueError};
 use isograph_parser::{ParseError, Selection, ValueType};
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -54,7 +55,20 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
         declared,
         selection,
         report,
-        &|written, report| resolve_constructor(db, client, written, scope, report),
+        &|written, report| {
+            let (named, found) = resolve_constructor(db, client, written, scope, report)?;
+            let entity = written.item.name.item.0;
+            let member_type = move |member| {
+                let (_, ty) =
+                    crate::member_type(db, client, crate::EntityMember { entity, member })
+                        .as_ref()?;
+                match ty {
+                    crate::MemberType::Key((_, ty)) => ty.wrap_some(),
+                    crate::MemberType::Variant((_, payload)) => payload.as_ref(),
+                }
+            };
+            (named, found, member_type).wrap_some()
+        },
         &|report, error| {
             report(error.map(|problem| validation_error(problem, scope.field, selected)))
         },
@@ -67,7 +81,7 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     written: &WithSpan<ValueType>,
     scope: Scope<'_>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<(&'db NamedEntity, WrittenValueType)> {
+) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType)> {
     let name = written.item.name;
     let found = if written.item.arguments.is_none() {
         WrittenValueType::Name(name.item.0)
@@ -78,14 +92,22 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
             });
             return None;
         }
-        let IsoType::Entity(applied) =
-            resolve_field_type(db, client, scope.type_parameters, written, report).ok()?
+        let IsoType::Entity(applied) = resolve_type_with(
+            db,
+            client,
+            scope.type_parameters,
+            written,
+            &mut |_| ().wrap_ok(),
+            report,
+        )
+        .ok()?
         else {
             return None;
         };
         WrittenValueType::Applied(applied)
     };
-    let named = entity_shape(db, client, name.item.0)
+    let named = constructor_shape(db, client, name.item.0)
+        .as_ref()
         .inspect_err(|problem| report(problem.validation_error().with_span(name.location)))
         .ok()?;
     (named, found).wrap_some()

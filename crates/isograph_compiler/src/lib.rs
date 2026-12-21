@@ -30,8 +30,7 @@ pub use database::{
     source_file_paths,
 };
 pub use declaration::{
-    NameProblem, entity_host_shape, entity_host_validity, entity_shape, entity_validity,
-    parse_error_in,
+    NameProblem, entity_host_shape, entity_host_validity, entity_validity, parse_error_in,
 };
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,

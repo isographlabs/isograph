@@ -6,9 +6,10 @@ use iso_types::{
     EntityType, IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName,
     built_in,
 };
+use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, ParseError, TypeAnnotation, TypeArgumentList,
-    TypeParameterNameWrapper, WrappedType, items_that_parsed,
+    BracketError, EntityBody, EntityDeclaration, ParseError, Slot, TypeAnnotation,
+    TypeArgumentList, TypeParameterNameWrapper, UnparsedChunkItems, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
@@ -93,15 +94,6 @@ fn entity_validity_without<'db>(
         }
     }
     ().wrap_ok()
-}
-
-pub fn entity_shape<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-) -> Result<&NamedEntity, NameProblem> {
-    entity_validity(db, client, name).dereference()?;
-    local_shape(db, client, name)
 }
 
 pub fn entity_host_shape<TProfile: CompilationProfile>(
@@ -211,7 +203,98 @@ pub(crate) fn resolve_wrapper(
     let [slot] = wrapped.0.as_slice() else {
         return None;
     };
-    resolve(slot.item.as_ref().ok()?.item.item.0.reference())
+    let slot = slot.item.as_ref().ok()?;
+    if slot.extra.is_some() {
+        return None;
+    }
+    resolve(slot.item.item.0.reference())
+}
+
+#[memo]
+pub(crate) fn constructor_shape<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<NamedEntity<ConstructorShape>, NameProblem> {
+    if let Some(builtin) = built_in(name) {
+        return NamedEntity {
+            type_parameters: builtin.entity.type_parameters.clone(),
+            shape: builtin.entity.shape.reference().to(),
+        }
+        .wrap_ok();
+    }
+    let literal = source_entity_definitions(db, client, name)
+        .next()
+        .ok_or(UnknownEntityError(name))?;
+    let errors = literal.parsed.errors.as_slice();
+    let parameters = resolved_type_parameters(db, client, literal.item, errors)?;
+    let shape = match literal.item.body.as_ref() {
+        None => ConstructorShape::Opaque,
+        Some(Err(_)) => return NameProblem::InvalidDeclaration(name).wrap_err(),
+        Some(Ok(body)) => match body.item.reference() {
+            EntityBody::Wrapper(wrapper) => {
+                ConstructorShape::Wrapper(resolve_wrapper(wrapper, &|annotation| {
+                    if annotation_is_unparsed(annotation, errors).is_some() {
+                        return None;
+                    }
+                    crate::resolve_selection::record_type(
+                        db,
+                        client,
+                        parameters.as_slice(),
+                        annotation,
+                    )
+                    .ok()
+                }))
+            }
+            EntityBody::Record(record) => ConstructorShape::Record(member_names(
+                body.location,
+                errors,
+                record.0.as_slice(),
+                |member| member.key.item.0,
+                |_| (),
+            )),
+            EntityBody::Enum(variants) => ConstructorShape::Enum(member_names(
+                body.location,
+                errors,
+                variants.0.as_slice(),
+                |variant| variant.name.item.0,
+                |variant| variant.payload.as_ref().map(|_| ()),
+            )),
+        },
+    };
+    NamedEntity {
+        type_parameters: parameters.into_boxed_slice(),
+        shape,
+    }
+    .wrap_ok()
+}
+
+fn member_names<T, K: Ord, V>(
+    body: Span,
+    errors: &[WithSpan<ParseError>],
+    slots: &[WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
+    name: impl Fn(&T) -> K,
+    value: impl Fn(&T) -> V,
+) -> MemberNames<K, V> {
+    let mut members = BTreeMap::new();
+    items_that_parsed(slots).for_each(|member| {
+        let item = member.item.reference();
+        members.entry(name(item)).or_insert_with(|| value(item));
+    });
+    if errors.iter().any(|error| {
+        error.location.start == body.start
+            && matches!(
+                error.item,
+                ParseError::Bracket(BracketError::UnmatchedOpen(_))
+            )
+    }) || slots
+        .iter()
+        .any(|slot| !slot.item.as_ref().is_ok_and(|slot| slot.extra.is_none()))
+    {
+        MemberNames::Incomplete(members)
+    } else {
+        MemberNames::Complete(members)
+    }
 }
 
 fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
@@ -486,8 +569,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .transpose()
         .map_err(|_| TypeResolutionError::Unparsed)?;
     let head = named_type_head(db, client, name).dereference();
-    let valid = head.and_then(|head| check(name).map(|()| head));
-    if let Err(problem) = valid {
+    if let Err(problem) = head.and_then(|_| check(name)) {
         report(
             problem
                 .validation_error()
@@ -506,8 +588,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     {
         report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
     }
-    valid
-        .map_err(|_| TypeResolutionError::Invalid)?
+    head.map_err(|_| TypeResolutionError::Invalid)?
         .apply(arguments?)
         .map_err(|error| {
             report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));

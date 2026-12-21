@@ -158,11 +158,7 @@ pub struct EntityMember {
     pub member: MemberName,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MemberName {
-    Key(ValueKeyName),
-    Variant(VariantName),
-}
+pub use iso_types::MemberName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MemberType {
@@ -418,6 +414,7 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
                 problem.get_or_insert(error.item);
             },
         )
+        .filter(|_| problem.is_none())
         .ok_or_else(|| {
             problem.map_or_else(unparsed, |error| Diagnostic::new(error.to_string(), None))
         })
