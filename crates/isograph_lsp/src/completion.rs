@@ -137,7 +137,9 @@ fn completion_items<TProfile: CompilationProfile>(
         .collect::<BTreeSet<SelectableName>>();
     match parent {
         SelectionParent::Typed(record) => selectables_for_record(db, client, record),
-        SelectionParent::Written(name) => selectables_for_entity(db, client, name),
+        SelectionParent::Written(name) | SelectionParent::Incomplete(name) => {
+            selectables_for_entity(db, client, name)
+        }
     }
     .iter()
     .filter(|selectable| !selected.contains(&selectable.name))

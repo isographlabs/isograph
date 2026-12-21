@@ -818,7 +818,6 @@ mod tests {
     use super::{
         EntityKeyword, SelectableKind, declared_entity_names, declared_field_keys,
         entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
-        selectable_named,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint, key};
 
@@ -837,11 +836,10 @@ mod tests {
     fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Query", selectable);
-        crate::selectable_target(
-            selectable_named(db.reference(), CLIENT, key)
-                .as_ref()
-                .map_err(Clone::clone)?,
-        )
+        let literal = crate::field_declaration::field_literal(db.reference(), CLIENT, key)
+            .ok_or_else(|| crate::field_declaration::field_declaration_diagnostic(key))?;
+        crate::selectable_for_path::selectable_target(key, literal.item)
+            .map(|annotation| annotation.item.name.item.0)
     }
 
     fn error(message: &str) -> Diagnostic {

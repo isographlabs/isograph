@@ -41,7 +41,7 @@ mod tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
-        SelectableKey, entity_named, selectable_named, selectable_target,
+        SelectableKey, entity_named, selectable_named,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -218,13 +218,6 @@ mod tests {
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(selecting, "plain")),
             "field **Pet.plain**".to_owned().wrap_some()
-        );
-        let plain_selectable = selectable_named(&db, client(), selectable("Pet", "plain"))
-            .clone_err()
-            .expect("the fixture declares Pet.plain once");
-        assert_eq!(
-            selectable_target(plain_selectable),
-            error("Field `Pet.plain` has no target to select into.").wrap_err()
         );
     }
 

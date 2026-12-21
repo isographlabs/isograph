@@ -6,23 +6,28 @@ use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntrypointDeclaration, SelectableDeclaration, SelectableNameWrapperParent,
     SelectableNameWrapperPath, Selection, SelectionPath, SelectionSetParent, SelectionSetPath,
+    TypeAnnotation,
 };
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
+use span::WithSpan;
 
-use crate::field_declaration::{field_parameters, parent_parameters};
+use crate::field_declaration::{
+    field_declaration_diagnostic, field_literal, field_parameters, parent_parameters,
+};
 use crate::resolve_selection::{
     SelectionDetails, TypeArguments, field_key, record_type, selected_field, selection_details,
 };
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, TargetTypeError,
-    field_type_parameters, selectable_named,
+    ClientId, CompilationProfile, IsographDb, Selectable, TargetTypeError, named_type_head,
+    selectable_named,
 };
 
 /// An unresolved annotation still supplies an outer name for navigation.
 pub enum SelectionParent {
     Typed(IsoType),
     Written(EntityName),
+    Incomplete(EntityName),
 }
 
 impl SelectionParent {
@@ -31,13 +36,12 @@ impl SelectionParent {
         client: ClientId,
         field: &SelectableDeclaration,
     ) -> Self {
-        record_type(
+        Self::of_annotation(
             db,
             client,
             parent_parameters(field).as_slice(),
             field.parent_type.reference(),
         )
-        .map_or_else(|_| Self::Written(field.parent_name().item.0), Self::Typed)
     }
 
     pub fn of_entrypoint<TProfile: CompilationProfile>(
@@ -45,16 +49,46 @@ impl SelectionParent {
         client: ClientId,
         entrypoint: &EntrypointDeclaration,
     ) -> Self {
-        record_type(db, client, Slice::new(), entrypoint.parent_type.reference()).map_or_else(
-            |_| Self::Written(entrypoint.parent_type.item.name.item.0),
-            Self::Typed,
-        )
+        Self::of_annotation(db, client, Slice::new(), entrypoint.parent_type.reference())
     }
 
-    fn declaration_key(&self, name: SelectableName) -> SelectableKey {
+    fn of_annotation<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        parameters: &Slice<TypeParameterName>,
+        annotation: &WithSpan<TypeAnnotation>,
+    ) -> Self {
+        let name = annotation.item.name.item.0;
+        match record_type(db, client, parameters, annotation) {
+            Ok(record) => Self::Typed(record),
+            Err(_) if annotation.item.arguments.is_some() || !parameters.is_empty() => {
+                Self::Incomplete(name)
+            }
+            Err(_) => Self::written(db, client, name),
+        }
+    }
+
+    fn written<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        entity: EntityName,
+    ) -> Self {
+        if named_type_head(db, client, entity).is_ok_and(|head| head.apply(Vec::new()).is_err()) {
+            Self::Incomplete(entity)
+        } else {
+            Self::Written(entity)
+        }
+    }
+
+    fn declaration_key(&self, name: SelectableName) -> DiagnosticResult<SelectableKey> {
         match self {
-            Self::Typed(record) => field_key(name, record),
-            Self::Written(entity) => SelectableKey::bare(entity.dereference(), name),
+            Self::Typed(record) => field_key(name, record).wrap_ok(),
+            Self::Written(entity) => SelectableKey::bare(entity.dereference(), name).wrap_ok(),
+            Self::Incomplete(entity) => Diagnostic::new(
+                format!("The parent type of field `{entity}.{name}` could not be resolved."),
+                None,
+            )
+            .wrap_err(),
         }
     }
 
@@ -63,8 +97,8 @@ impl SelectionParent {
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: SelectableName,
-    ) -> SelectableKey {
-        self.lookup(db, client, name).key()
+    ) -> DiagnosticResult<SelectableKey> {
+        self.lookup(db, client, name).map(|lookup| lookup.key())
     }
 
     pub fn lookup<TProfile: CompilationProfile>(
@@ -72,13 +106,13 @@ impl SelectionParent {
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: SelectableName,
-    ) -> SelectionLookup {
+    ) -> DiagnosticResult<SelectionLookup> {
         if let Self::Typed(record) = self
             && let Some(matched) = selected_field(db, client, record, name)
         {
-            return SelectionLookup::Matched(matched);
+            return SelectionLookup::Matched(matched).wrap_ok();
         }
-        SelectionLookup::Written(self.declaration_key(name))
+        self.declaration_key(name).map(SelectionLookup::Written)
     }
 }
 
@@ -124,17 +158,22 @@ impl SelectionLookup {
         {
             return SelectionParent::Typed(target).wrap_ok();
         }
-        let target = selectable_target(selectable_named(db, client, key).clone_err()?)?;
-        if let Ok(scope) = field_type_parameters(db, client, key)
-            && scope
-                .parent
-                .iter()
-                .chain(scope.own.iter())
-                .any(|parameter| parameter.unchecked_conversion::<EntityName>() == target)
-        {
+        let literal =
+            field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
+        let declaration = literal.item;
+        let annotation = selectable_target(key, declaration)?;
+        let target = annotation.item.name.item.0;
+        if field_parameters(declaration).contains(
+            target
+                .unchecked_conversion::<TypeParameterName>()
+                .reference(),
+        ) {
             return TargetTypeError::Invalid.to::<Diagnostic>().wrap_err();
         }
-        SelectionParent::Written(target).wrap_ok()
+        if annotation.item.arguments.is_some() {
+            return SelectionParent::Incomplete(target).wrap_ok();
+        }
+        SelectionParent::written(db, client, target).wrap_ok()
     }
 }
 
@@ -149,7 +188,7 @@ pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
         db,
         client,
         selection_path.inner.name.item.0.unchecked_conversion(),
-    );
+    )?;
     selectable_named(db, client, key).clone()
 }
 
@@ -179,7 +218,7 @@ fn selection_context<'a, TProfile: CompilationProfile>(
                 db,
                 client,
                 selection.inner.name.item.0.unchecked_conversion(),
-            );
+            )?;
             (field, lookup.nested(db, client, field, selection.inner)?).wrap_ok()
         }
     }
@@ -191,7 +230,9 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     path: &SelectionPath<'_>,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
     let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
-    let lookup = parent.lookup(db, client, path.inner.name.item.0.unchecked_conversion());
+    let lookup = parent
+        .lookup(db, client, path.inner.name.item.0.unchecked_conversion())
+        .ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(
         db,
@@ -208,21 +249,24 @@ pub fn entrypoint_hover<'db, TProfile: CompilationProfile>(
     entrypoint: &EntrypointDeclaration,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
     let parent = SelectionParent::of_entrypoint(db, client, entrypoint);
-    let lookup = parent.lookup(db, client, entrypoint.name.item.0);
+    let lookup = parent.lookup(db, client, entrypoint.name.item.0).ok()?;
     let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
     let details = lookup.details(db, client, Slice::new(), entrypoint.type_arguments.as_ref());
     (selectable, details).wrap_some()
 }
 
-pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
-    match selectable.kind {
-        SelectableKind::To(target) => target.ok_or_else(|| TargetTypeError::Unparsed.to()),
-        SelectableKind::Opaque => Diagnostic::new(
-            SelectionSetOnFieldWithoutTargetError(selectable.key).to_string(),
-            None,
-        )
-        .wrap_err(),
-    }
+pub(crate) fn selectable_target(
+    key: SelectableKey,
+    declaration: &SelectableDeclaration,
+) -> DiagnosticResult<&WithSpan<TypeAnnotation>> {
+    declaration
+        .target_type
+        .as_ref()
+        .ok_or_else(|| {
+            Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None)
+        })?
+        .as_ref()
+        .map_err(|()| TargetTypeError::Unparsed.to())
 }
 
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
@@ -238,7 +282,7 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
         SelectableNameWrapperParent::SelectableDeclaration(field) => {
             SelectionParent::of_declaration(db, client, field.inner).declaration_key(name)
         }
-    };
+    }?;
     selectable_named(db, client, key).clone()
 }
 

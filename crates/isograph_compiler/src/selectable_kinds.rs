@@ -37,8 +37,8 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
         IsoLiteralItem::Entity(_) => {}
         IsoLiteralItem::Entrypoint(declaration) => {
             let parent = SelectionParent::of_entrypoint(db, client, declaration);
-            if let Ok(kind) =
-                selectable_kind(db, client, parent.key(db, client, declaration.name.item.0))
+            if let Ok(key) = parent.key(db, client, declaration.name.item.0)
+                && let Ok(kind) = selectable_kind(db, client, key)
             {
                 push(kind.dereference().with_span(declaration.name.location));
             }
@@ -69,7 +69,10 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
 ) {
     items_that_parsed(selection_set.0.reference()).for_each(|selection| {
         let selection = selection.item.reference();
-        let lookup = parent.lookup(db, client, selection.name.item.0.unchecked_conversion());
+        let Ok(lookup) = parent.lookup(db, client, selection.name.item.0.unchecked_conversion())
+        else {
+            return;
+        };
         let Ok(kind) = selectable_kind(db, client, lookup.key()) else {
             return;
         };

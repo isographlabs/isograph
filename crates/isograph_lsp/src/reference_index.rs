@@ -179,14 +179,16 @@ fn entrypoint_references<'a, TProfile: CompilationProfile>(
     declaration: &'a EntrypointDeclaration,
 ) -> impl Iterator<Item = WithSpan<ParsedReference>> + use<'a, TProfile> {
     let parent = SelectionParent::of_entrypoint(db, client, declaration);
-    let field = ParsedReference::Target(ReferenceTarget::Selectable(parent.key(
-        db,
-        client,
-        declaration.name.item.0,
-    )));
+    let field = parent
+        .key(db, client, declaration.name.item.0)
+        .ok()
+        .map(|key| {
+            ParsedReference::Target(ReferenceTarget::Selectable(key))
+                .with_span(declaration.name.location)
+        });
     type_references(declaration.parent_type.item.reference())
         .map(entity_reference)
-        .chain(std::iter::once(field.with_span(declaration.name.location)))
+        .chain(field)
         .chain(
             declaration
                 .type_arguments
@@ -323,8 +325,11 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     parent: Option<&SelectionParent>,
     selection: &'a Selection,
 ) -> ReferenceIter<'a> {
-    let lookup = parent
-        .map(|parent| parent.lookup(db, client, selection.name.item.0.unchecked_conversion()));
+    let lookup = parent.and_then(|parent| {
+        parent
+            .lookup(db, client, selection.name.item.0.unchecked_conversion())
+            .ok()
+    });
     let key = lookup.as_ref().map(|matched| matched.key());
     let nested = selection.selection_set.as_ref().map(|set| {
         let target = lookup.and_then(|matched| matched.nested(db, client, field, selection).ok());
