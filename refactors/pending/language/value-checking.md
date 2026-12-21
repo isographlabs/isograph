@@ -847,3 +847,50 @@ match ty {
 }
 .wrap_some()
 ```
+
+### Member declarations in open documents
+
+Upstream resolves names from the schema at `../isograph/crates/isograph_lsp/src/goto_definition.rs:229–245`. The editor in i2 also reads Markdown examples and excluded TypeScript files. In `hover.rs`, the existing `document_only` check uses local declarations for entity and field names in these files. The same condition applies to member declarations. In an example declaring `struct Pair<T> { left: T }`, hover on `left` displays `Pair<T>` and `T` even when the project declares `Pair` with a different list of parameters.
+
+Before, the only member case asked the project for its type, as in the record key and variant snippets above. After, `hover_markdown` reads the parent name through its type parameter list and the annotation from the current literal's own spans. The project lookup still supplies hovers for member uses and project declarations. The two sources share the formatting. The record change adds the parent reader and key formatter. The variant change adds the variant formatter. A variant with no parentheses is a unit variant. A malformed payload does not supply the type for a hover.
+
+```rust
+// from crates/isograph_lsp/src/hover.rs, after
+fn written_parent<'a>(literal: &'a DocumentIsoLiteral, declaration: &EntityDeclaration) -> Option<&'a str>;
+fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String;
+fn variant_hover_markdown(
+    name: VariantName,
+    parent: impl Display,
+    payload: Option<impl Display>,
+) -> String;
+```
+
+Reference search previously passed `member_definitions(db, client, member).next()` directly as the optional declaration of a record key. This made a miss look like a declaration without a location. The record change checks for a matching declaration before running the reference search.
+
+```rust
+// from crates/isograph_lsp/src/references.rs, after record navigation
+Some(NavigationTarget::Member(member)) => match member_definitions(db, client, member).next() {
+    Some(declaration) => ReferencesUnderCursor::Target(references_to(
+        db,
+        client,
+        ReferenceTarget::Member(member),
+        declaration.wrap_some(),
+    )),
+    None => ReferencesUnderCursor::NoTarget,
+},
+```
+
+With variants, the iterator's item becomes optional. A built-in variant such as `Option.Some` supplies `Some(None)` from `.next()`. An unknown member such as `Option.Other` supplies `None` and has no references. This replaces the `.next().flatten()` in the variant navigation section.
+
+```rust
+// from crates/isograph_lsp/src/references.rs, after variant navigation
+Some(NavigationTarget::Member(member)) => match member_definitions(db, client, member).next() {
+    Some(declaration) => ReferencesUnderCursor::Target(references_to(
+        db,
+        client,
+        ReferenceTarget::Member(member),
+        declaration,
+    )),
+    None => ReferencesUnderCursor::NoTarget,
+},
+```
