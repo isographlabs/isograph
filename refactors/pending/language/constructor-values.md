@@ -299,3 +299,127 @@ fn wrapped_value_references(
             .chain(variant.payload.iter().flat_map(|payload| wrapped_value_references(payload.item.reference())))
             .boxed(),
 ```
+
+## Step 30
+
+Upstream validates object fields against the expected object and recursively checks the values at `isograph/crates/isograph_schema/src/validate_argument_types.rs:300–351,409–445`. Its fields are selectables. Iso records declare their keys directly, and their values name their constructor. An iso argument `Range { to: 16, from: 1 }` has the same plan and generated code as `Range { from: 1, to: 16 }`. The [record examples](iso-types-examples.md) and [integration plan](iso-types-integration.md#pr-30-record-values-are-checked) specify the diagnostics.
+
+### Checking the name
+
+The check of a wrapper's name in step 28 applies to all the constructors. Before the extraction, the entity case of `check_value` reads the name, calls `entity_shape`, and checks the expected type inline.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, before
+            let written = entity.entity.item.name;
+            let name = written.item.0;
+            let named = entity_shape(db, client, name)
+                .inspect_err(|problem| {
+                    report(problem.validation_error().with_span(written.location))
+                })
+                .ok()?;
+            let arguments = match expected {
+                IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
+                IsoType::Entity(_) | IsoType::Parameter(_) => {
+                    report(
+                        ValidationError::NameMismatch(NameMismatch {
+                            found: name,
+                            expected: expected.clone(),
+                        })
+                        .with_span(written.location),
+                    );
+                    return None;
+                }
+            };
+```
+
+After, `check_value` retains the name and borrows the shape from the database and the arguments from the expected type. The helper receives the spanned name and returns both borrows after the same checks. No argument vector or shape is copied. The variant check can use the same function.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+            let written = entity.entity.item.name;
+            let name = written.item.0;
+            let (named, arguments) = check_entity(db, client, written, expected, report)?;
+```
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    written: WithSpan<EntityNameWrapper>,
+    expected: &'ty IsoType,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<(&'db NamedEntity, &'ty [IsoType])>;
+```
+
+### The name in a plan
+
+Before, the plan keeps only a record's entries. Its TypeScript printer produces an array of entries, and `push_argument_value_text` starts the name with a brace.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, before
+    Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
+```
+
+After, `field_declaration` exports the following data through `lib.rs`. The rest of `ArgumentValue` is unchanged. `compose_value` copies the entity, composing the value of every entry as before. `first_variable_at` visits `record.entries` and keeps the entry key in `ValueStep::Entry`.
+
+```rust
+// from crates/isograph_compiler/src/field_declaration.rs, after
+    Object(ObjectArgumentValue<TVariable>),
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ObjectArgumentValue<TVariable> {
+    pub entity: EntityName,
+    pub entries: BTreeMap<ValueKeyName, ArgumentValue<TVariable>>,
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/execution_plan.rs, after
+        ArgumentValue::Object(record) => ArgumentValue::Object(ObjectArgumentValue {
+            entity: record.entity,
+            entries: record.entries.iter()
+                .map(|(key, entry)| (key.dereference(), compose(entry)))
+                .collect(),
+        }),
+```
+
+The object printer shares the `kind` entry with wrappers and variants. The first pair holds the entity as a string literal and all other pairs follow in key order. The existing object case in `libs/isograph-runtime/src/executionPlan.ts:342–346` passes these pairs to `Object.fromEntries`. Before, a wrapper or variant built the pair inline and a record had no such pair.
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs, after
+    let kind_entry = |name| literal(Expression::String(name)).map(|value| entry("kind", value));
+```
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs, after
+        ArgumentValue::Object(record) => {
+            let values = std::iter::once(kind_entry(record.entity.to_string()))
+                .chain(record.entries.iter().map(|(key, value)| {
+                    argument_value_expression(value).map(|value| entry(key.lookup(), value))
+                }))
+                .collect::<Result<_, _>>()?;
+            return tagged("Object", "value", Expression::Array(values));
+        }
+```
+
+```rust
+// from crates/typescript_artifacts/src/execution_plan.rs, after
+    let mut entries = kind_entry(kind)?.wrap_vec();
+```
+
+The text used for plan names includes the entity before the brace, as in `Range{from:1 to:16}`.
+
+```rust
+// from crates/typescript_artifacts/src/names.rs, after
+        ArgumentValue::Object(record) => {
+            text.push_str(record.entity.lookup());
+            text.push('{');
+            push_separated(text, record.entries.iter(), |text, (key, entry)| {
+                text.push_str(key.lookup());
+                text.push(':');
+                push_argument_value_text(text, entry);
+            });
+            text.push('}');
+        }
+```
