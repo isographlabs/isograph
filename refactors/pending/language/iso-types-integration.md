@@ -1772,7 +1772,7 @@ About 700 lines and 200 lines of tests. The user writes `field Root.pages(after:
 
 - `field_argument_definitions` resolves each parameter type through `resolve_type` with `type_lookup`, so `ArgumentDefinition::type_` holds the resolved type (below). `field_header_check` reports `FieldProblem::Type` for a parameter type and `FieldProblem::DuplicateArgumentDefinition`, which i2's `duplicate_argument_definition_errors` reported, with the same `ValidationError::DuplicateArgumentDefinition` and message. `item_validation_errors` reports the problems of `field_header_check`. A parameter type that names an opaque entity resolves as the entity, and an unknown name in a parameter type is the existing `ValidationError::UnknownEntity`.
 - `VariableTypeMismatch` (`crates/isograph_compiler/src/execution_plan.rs`) holds `variable_type: IsoType` and `expected: IsoType`, compares the full types, type arguments included, and prints both: a variable of type `Option<Number>` does not fill a position of type `Option<Cursor>`. PR 24 moves `VariableTypeMismatch` to `ValidationError`.
-- Output: `ModuleImports::iso_type(&IsoType)` (`crates/typescript_artifacts/src/imports.rs`) converts an `IsoType` with `typescript_type` and imports each alias from `types.ts`, and the parameters type is `typescript_parameters` of the field's parameters.
+- Output: `ModuleImports::iso_type(SelectableKey, &IsoType)` (`crates/typescript_artifacts/src/imports.rs`) converts an `IsoType` with `typescript_type` and imports each alias from `types.ts`, and the parameters type is `typescript_parameters` of the field's parameters.
 - LSP: hover and go to definition on each name of a parameter type and its type arguments, and find references lists them (`type_references` of E8).
 - Tests: the parameter type examples, the error inside type arguments at the name that has it and a `TypeArgumentCount` at the whole type (`Result<Number>` in `Array<Result<Number>>`), the full-type variable mismatch, and the generated parameters type.
 - PR 19 removes `ParameterTypeArguments` and stops reporting `StructOrEnumReference` for a parameter type.
@@ -2035,30 +2035,54 @@ pub(crate) struct InvalidFieldError(pub SelectableKey);
 
 About 900 lines and 250 lines of tests. The user declares `field Option<Cursor>.after` and `field Option<Range>.after`, selects `after` on an `Option<Range>` record, and go to definition leads to `field Option<Range>.after`.
 
-- `SelectableKey` is the key of question 6, with `FieldOwner::Entity` and `ParentPattern`, and `CanonicalTypeArguments`, a `string_key_newtype!` in `common_lang_types`. `FieldOwner::EveryType` is PR 42. `field_key` takes the parent key (below), and `fields_named` passes it `iso_types::parent_key` of the resolved parent.
-- `Selectable` gains `key: Option<SelectableKey>`, `None` for a declaration with an error, and `header`, `canonical_header` of the declaration (E9). `selectable_definitions` and `selectable_named` take a key; the definitions of a key are its declaration, then each later declaration of `fields_named` whose overlaps name it, so go to definition lists both. `ReaderSelection.name` holds the `SelectableKey` that the selection resolves to, in place of the selection's name, and a selection that does not resolve fails its reader selection set with `UnresolvedSelectionError(SelectableKey)`. `selection_set_target` is removed, because nothing reads it once the planner reads resolved keys. `field_declaration`, `field_argument_definitions`, `field_validity`, `field_scope`, `field_selection_checks`, `selectable_reader_selection_set`, `field_directive_set` and `selectable_kind` take the new key, and `source_selectable_definitions` matches by key.
+- `SelectableKey` is the key of question 6, with `FieldOwner::Entity` and `ParentPattern`, and `CanonicalTypeArguments`, a `string_key_newtype!` in `common_lang_types`. `FieldOwner::EveryType` is PR 42. `field_key` derives the owner and parent pattern from the same resolved type.
+- Each resolved `Selectable` stores the selected key. Its name comes from `key.selectable`. The written parent name remains available for a declaration such as `field<T> T.describe`, whose owner is `EveryType`. The separate `field_header` memo formats the header on demand. `selectable_definitions` and `selectable_named` take a key; the definitions of a key are its declaration, then each later declaration of `fields_named` whose overlaps name it, so go to definition lists both. `ReaderSelection.name` holds the `SelectableKey` that the selection resolves to, in place of the selection's name, and a selection that does not resolve fails its reader selection set with `UnresolvedSelectionError(SelectableKey)`. `selection_set_target` is removed, because nothing reads it once the planner reads resolved keys. `field_declaration`, `field_argument_definitions`, `field_validity`, `field_scope`, `field_selection_checks`, `selectable_reader_selection_set`, `field_directive_set` and `selectable_kind` take the new key, and `source_selectable_definitions` matches by key.
 - Output: `artifact_path` and the name functions of `crates/typescript_artifacts/src/names.rs` read the key: `{E}/fields/{name}` and `{E}__{name}` for `ParentPattern::General`, and `{E}/fields/{name}{arguments}` and `{E}__{name}{arguments}` with the encoded arguments for `Specific` (question 6). The overload key is the canonical header (question 7, below). `overload_order` keeps a longer key ahead of any key that is its prefix. The record-plan hash text holds the encoded parent of each selection.
 - LSP: hover on a field is a code span of its header and the type after `to`, followed by its description. Go to definition and hover on a selection read `SelectionResolution::field`.
 - Tests: the specific-parent examples, the artifact folders and names of question 6 without `$0`, and the overload key of a specific parent.
 - PR 39 removes `ParentTypeArguments`.
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs, after PR 39
-/// The key of a field named `name` whose parent has the key `parent`.
-pub(crate) fn field_key(name: SelectableName, parent: &ParentKey) -> SelectableKey;
+// from crates/isograph_compiler/src/field_key.rs, after PR 39
+pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey;
+```
+
+The compiler keeps the location even when a field parent fails to resolve. The internal lookup returns the error with that candidate. A complete key exists only on success.
+
+```rust
+// from crates/isograph_compiler/src/resolve_selection.rs
+pub(crate) struct FieldOfName {
+    pub definition: DefinitionLocation,
+    pub parent: DiagnosticResult<KeyedField>,
+}
+
+pub(crate) struct KeyedField {
+    pub key: SelectableKey,
+    pub parent: IsoType,
+    pub overlaps: Vec<DuplicateSelectableError>,
+}
+```
+
+The planner visits resolved keys even when another declaration fails. Artifact generation calls `checked` so that an incomplete set cannot silently produce incomplete output.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+pub struct DeclarationKeys<K> {
+    pub(crate) keys: BTreeSet<K>,
+    error: Option<Diagnostic>,
+}
+
+impl<K: Ord> DeclarationKeys<K> {
+    pub fn checked(&self) -> DiagnosticResult<&BTreeSet<K>>;
+}
 ```
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs, after PR 39
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selectable {
-    pub name: SelectableName,
     pub parent_entity: EntityName,
-    /// `None` for a declaration with an error.
-    pub key: Option<SelectableKey>,
-    /// The header of the declaration up to the field's name, as the
-    /// formatter writes it: `field Root.president`.
-    pub header: String,
+    pub key: SelectableKey,
     pub description: Option<DescriptionValue>,
     pub definition: DefinitionLocation,
     pub kind: SelectableKind,
