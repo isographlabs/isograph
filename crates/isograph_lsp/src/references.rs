@@ -36,7 +36,12 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
     entity_or_selectable_at(db, client, literal_id, cursor)
         .map_or(ReferencesUnderCursor::NoTarget, |item| {
-            ReferencesUnderCursor::Target(references_to(db, client, item.reference()))
+            ReferencesUnderCursor::Target(references_to(
+                db,
+                client,
+                item.reference_target(),
+                item.definition(),
+            ))
         })
         .wrap_some()
 }
@@ -54,11 +59,11 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    item: &EntityOrSelectable,
+    target: ReferenceTarget,
+    declaration: Option<DefinitionLocation>,
 ) -> References {
-    let target = item.reference_target();
     References {
-        declaration: item.definition(),
+        declaration,
         references: source_file_paths(db, client)
             .iter()
             .filter_map(|path| {
