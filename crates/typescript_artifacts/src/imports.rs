@@ -66,7 +66,13 @@ pub(crate) enum RuntimeTypeName {
 
 impl ModuleImports {
     pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
-        let name = RuntimeTypeName::Nominal;
+        self.runtime_type_identifier(RuntimeTypeName::Nominal)
+    }
+
+    pub(crate) fn runtime_type_identifier(
+        &mut self,
+        name: RuntimeTypeName,
+    ) -> Result<Identifier, IdentifierError> {
         self.0.insert(ImportedName::RuntimeType(name));
         Identifier::try_from(name.to::<&str>())
     }
@@ -91,8 +97,8 @@ impl ModuleImports {
         &mut self,
         name: RuntimeTypeName,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        Identifier::try_from(name.to::<&str>()).map(TypeScriptType::reference)
+        self.runtime_type_identifier(name)
+            .map(TypeScriptType::reference)
     }
 
     /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
@@ -101,8 +107,7 @@ impl ModuleImports {
         name: RuntimeTypeName,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.0.insert(ImportedName::RuntimeType(name));
-        TypeScriptType::generic(Identifier::try_from(name.to::<&str>())?, args).wrap_ok()
+        TypeScriptType::generic(self.runtime_type_identifier(name)?, args).wrap_ok()
     }
 
     /// The identifier of the default export of the `execution_plan.ts` of
