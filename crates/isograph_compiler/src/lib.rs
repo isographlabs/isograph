@@ -57,6 +57,7 @@ pub use iso_literals::{
     extract_iso_literals, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     parsed_iso_literal, parsed_iso_literals_in_file,
 };
+pub use number::NotFinite;
 pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,

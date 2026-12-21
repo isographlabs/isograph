@@ -34,6 +34,8 @@ pub enum ValidationError {
     #[error("{0}")]
     LiteralMismatch(LiteralMismatch),
     #[error("{0}")]
+    NotFinite(crate::NotFinite),
+    #[error("{0}")]
     UndeclaredVariable(UndeclaredVariableError),
     #[error("{0}")]
     VariableTypeMismatch(VariableTypeMismatch),
@@ -110,8 +112,6 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a number with a fraction or exponent")]
-    FractionOrExponent,
     #[strum(to_string = "a wrapper value")]
     WrapperValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
