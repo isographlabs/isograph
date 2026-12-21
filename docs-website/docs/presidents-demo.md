@@ -30,6 +30,10 @@ Read the files in this order.
 
 The compiler writes the folder `__isograph`. No file in it is written by hand.
 
+The declaration `struct Name(String)` gives a president's name a distinct type. The compiler generates a branded string type for `Name` in `__isograph/types.ts`. In `fields.ts`, `fetchPresident` applies `brand<Name>(body.name)` to the string from the endpoint. The value remains a string at runtime.
+
+`Nameplate` selects `name { asString { uppercase } }`. The field `President.name` returns a `Name`. The field `Name.asString` returns the underlying `String`, so the component can select `String.uppercase`.
+
 ## What to look for in the log
 
 - Opening the Gallery starts three requests at once: the president, his predecessor and his successor. The page and the Stepper both select the predecessor and the successor, and the log has one request for each. From one navigation until the last request of that navigation ends, no URL is requested twice.

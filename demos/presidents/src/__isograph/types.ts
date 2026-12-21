@@ -1,11 +1,12 @@
 import type { nominal } from '@isograph/runtime';
 import type {
-  Name as Name__entity,
   President as President__entity,
   Root as Root__entity,
 } from '../data-layer/entities';
 
-export type Name = typeof Name__entity;
+export type Name = string & {
+  readonly [nominal]: readonly ['Name'];
+};
 export type Neighbor = {
   readonly kind: 'Neighbor.Predecessor';
   readonly value: null;

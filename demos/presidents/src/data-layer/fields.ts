@@ -6,7 +6,7 @@ import {
   type PromiseWrapper,
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { President, Term } from '../__isograph/types';
+import type { Name, President, Term } from '../__isograph/types';
 import { log } from '../log';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
@@ -71,6 +71,7 @@ function fetchPresident(
         ? null
         : {
             ...body,
+            name: brand<Name>(body.name),
             term: brand<Term>(body.term),
           },
     ),

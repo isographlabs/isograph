@@ -31,9 +31,6 @@ import type { String__uppercase__param } from './String/fields/uppercase/param_t
 import type { Name, President, Term } from './types';
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity Name', T>,
-): Entity;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity President', T>,
 ): Entity;
 export function iso<T>(
@@ -73,7 +70,7 @@ export function iso<T>(
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
-): IdentityWithInputTo<President__name__param, never extends T ? Name : never>;
+): IdentityWithInputTo<President__name__param, Name>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
 ): IdentityWithInputTo<President__number__param, number>;
@@ -119,6 +116,9 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): IdentityWithInputTo<String__uppercase__param, string>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct Name', T>,
+): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Term', T>,
 ): void;
