@@ -161,7 +161,7 @@ fn a_pointer_literal_is_an_error() {
     let errors = transform_errors("export const p = iso(`pointer Query.p to Pet { id }`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
     );
 }
 
@@ -406,7 +406,7 @@ export const HomeRoute = iso(`
     );
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
     );
 }
 
@@ -415,7 +415,7 @@ fn an_unknown_keyword_before_field_text_is_an_error() {
     let errors = transform_errors("export const p = iso(`unknown fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
     );
 }
 
@@ -424,7 +424,7 @@ fn a_keyword_joined_to_the_type_is_an_error() {
     let errors = transform_errors("export const p = iso(`fieldx.y`)(f);");
     assert_eq!(
         errors,
-        ["Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'."]
+        ["Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'."]
     );
 }
 
@@ -486,6 +486,38 @@ fn a_relative_file_name_cannot_reach_the_artifact() {
         errors,
         [
             "Cannot compute the path from this file to the entrypoint artifact. root_dir and the file name must both be absolute."
+        ]
+    );
+}
+
+#[test]
+fn a_struct_statement_is_removed() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "iso(`struct Cursor(String)`);\nconst a = 1;\nfunction f() {\n  iso(`struct Range(Number)`);\n}",
+        "const a = 1;\nfunction f() {}",
+    );
+}
+
+#[test]
+fn a_struct_statement_that_is_the_body_of_another_statement_becomes_an_empty_block() {
+    assert_transform(
+        no_output_directory().reference(),
+        FILE,
+        SourceType::Module,
+        "if (x) (iso(`struct Cursor(String)`));",
+        "if (x) {}",
+    );
+}
+
+#[test]
+fn a_struct_literal_that_is_not_a_statement_is_an_error() {
+    assert_eq!(
+        transform_errors("const a = iso(`struct Cursor(String)`);"),
+        [
+            "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
         ]
     );
 }

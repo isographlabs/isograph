@@ -216,6 +216,29 @@ describe('Babel plugin Isograph', () => {
     ).toThrow(message);
   });
 
+  test('should remove a struct statement', () => {
+    const code =
+      'iso(`struct Cursor(String)`); const a = 1; function f() { iso(`struct Range(Number)`); }';
+
+    expect(transformIn(code, project)).toBe(
+      ['const a = 1;', 'function f() {}'].join('\n'),
+    );
+  });
+
+  test('should replace a struct statement that is the body of another statement with an empty block', () => {
+    expect(transformIn('if (x) iso(`struct Cursor(String)`);', project)).toBe(
+      'if (x) {}',
+    );
+  });
+
+  test('should reject a struct literal that is not a statement', () => {
+    expect(() =>
+      transformIn('const a = iso(`struct Cursor(String)`);', project),
+    ).toThrow(
+      'Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);',
+    );
+  });
+
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Query.HomeRoute`);';
 

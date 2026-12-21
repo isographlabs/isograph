@@ -14,6 +14,24 @@ function compileTag(t, path, config) {
   const callee = path.node.callee;
   if (t.isIdentifier(callee) && callee.name === 'iso') {
     const literal = parseIsoLiteral(path);
+    if (literal.kind === 'declaration') {
+      const statement = path.parentPath;
+      if (!statement.isExpressionStatement()) {
+        throw new Error(
+          'Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);',
+        );
+      }
+      const next = statement.key === 0 ? statement.getNextSibling().node : null;
+      if (
+        !statement.inList ||
+        (t.isExpressionStatement(next) && t.isStringLiteral(next.expression))
+      ) {
+        statement.replaceWith(t.blockStatement([]));
+      } else {
+        statement.remove();
+      }
+      return;
+    }
     if (literal.kind === 'entity') {
       const call = path.parentPath;
       if (
@@ -59,7 +77,7 @@ function compileTag(t, path, config) {
   }
 }
 
-const entityRegex = /^\s*entity\s+\S/;
+const entityRegex = /^\s*(entity|struct)\s+\S/;
 
 const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
   '^\\s*(entrypoint|field)\\s+([^\\.\\s]+)\\.([^\\s\\(]+)',
@@ -67,7 +85,7 @@ const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
 
 /**
  * @param {babel.NodePath<babel.types.CallExpression>} path
- * @returns {{ kind: 'entity' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
+ * @returns {{ kind: 'entity' } | { kind: 'declaration' } | { kind: 'selectable', keyword: 'entrypoint' | 'field', parentObjectEntityName: string, selectableName: string }}
  **/
 function parseIsoLiteral(path) {
   const firstArg = path.node.arguments[0];
@@ -92,8 +110,11 @@ function parseIsoLiteral(path) {
   }
 
   const content = firstQuasi.value.raw;
-  if (entityRegex.test(content)) {
-    return { kind: 'entity' };
+  const declaration = entityRegex.exec(content);
+  if (declaration != null) {
+    return declaration[1] === 'entity'
+      ? { kind: 'entity' }
+      : { kind: 'declaration' };
   }
   const typeAndField =
     parentObjectEntityNameAndSelectableNameRegex.exec(content);
