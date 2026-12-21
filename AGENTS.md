@@ -35,6 +35,8 @@ Do not iterate `untracked()`. A newly inserted key is not seen. pico `tracking_f
 An important PR (a feature, the parser, the type system, code generation) is ready for the owner only after a reviewer subagent that did not write it has reviewed its exact commit against the refactor doc, this file, the owner's global instructions and the review standards in `../pico/plan-iso/i2/review-standards.md`, and its findings are fixed. A change to the commit after the review gets a new review before the PR is reported ready again. The review covers the PR's structure (whether it should exist in this form) as well as its lines.
 A simple PR (a rename, a mechanical sweep, a one-line fix) does not need this review.
 
+A PR that enables a clippy lint and makes only the uncontroversial fixes it requires merges once CI is green, without waiting for the owner's approval. A fix that needs a design decision is not uncontroversial and goes to the owner.
+
 The refactor doc is not the authority on design. The reviewer checks each type, memo, lookup and special case in the PR against `docs-website/docs/design-docs/mental-model.md` and against the upstream or i2 pattern it should follow (`path:line`), and reports a finding where the PR or the doc it follows contradicts them. A PR that matches a wrong doc is not ready.
 
 The review answers "why" for every item the PR adds or changes (a type, field, variant, function, parameter, return type, dependency, special case, test): what reads it, why it has this shape and not the simpler one, and which upstream or i2 pattern it follows. An item whose answer is "the doc says so", "the old code did it", or none is a finding. The owner should never be the first to ask why.
