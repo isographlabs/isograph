@@ -7,17 +7,18 @@ use common_lang_types::{
 use indexmap::IndexSet;
 use iso_types::{BUILT_INS, EntityHead, Shape, built_in};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError, SelectableDeclaration,
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParsedIsoLiteral,
+    SelectableDeclaration,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::WithSpan;
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{IsoSyntax, SelectableKey, UnknownEntityError, ValidationError};
 use crate::{
-    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, NameProblem, parsed_iso_literals_in_file, source_file_paths,
+    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, NameProblem, parsed_iso_literals_in_file,
+    source_file_paths,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +147,7 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
                 description: None,
                 definition: DefinitionLocation::of_name(
                     literal.path,
-                    literal.literal_start,
+                    literal.extraction.iso_literal_start_index,
                     literal.item.name.location,
                 )
                 .wrap_some(),
@@ -291,7 +292,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_literal(db, client, name)
-        .map(|source| source.map(|literal| (literal.path, literal.context)))
+        .map(|source| source.map(|literal| (literal.path, literal.extraction.context.reference())))
         .map_err(|_| unknown_entity_diagnostic(name))
 }
 
@@ -329,6 +330,7 @@ pub fn named_type_head<TProfile: CompilationProfile>(
             let list = list.as_ref().ok()?;
             let range = list.location.start..list.location.end;
             if literal
+                .parsed
                 .errors
                 .iter()
                 .any(|error| range.contains(error.location.start.reference()))
@@ -369,7 +371,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
                 .map(|()| {
                     selectable_of_declaration(
                         source_item.path,
-                        source_item.literal_start,
+                        source_item.extraction.iso_literal_start_index,
                         declaration,
                     )
                 }),
@@ -388,14 +390,13 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-type EntityLiteral<'db, TLiteralContext> =
-    SourceIsoLiteralItem<'db, TLiteralContext, EntityDeclaration>;
+type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;
 
 pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<Option<EntityLiteral<'_, LiteralContextOf<TProfile>>>, UnknownEntityError> {
+) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, UnknownEntityError> {
     if built_in(name).is_some() {
         return None.wrap_ok();
     }
@@ -409,7 +410,7 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = EntityLiteral<'_, LiteralContextOf<TProfile>>> {
+) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
     source_iso_literal_items(db, client).filter_map(move |source| {
         let IsoLiteralItem::Entity(declaration) = source.item else {
             return None;
@@ -419,9 +420,8 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
             .map(|()| EntityLiteral {
                 item: declaration,
                 path: source.path,
-                literal_start: source.literal_start,
-                context: source.context,
-                errors: source.errors,
+                extraction: source.extraction,
+                parsed: source.parsed,
             })
     })
 }
@@ -442,7 +442,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
                 .map(|()| {
                     selectable_of_declaration(
                         source_item.path,
-                        source_item.literal_start,
+                        source_item.extraction.iso_literal_start_index,
                         declaration,
                     )
                 }),
@@ -451,19 +451,18 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
-pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext, TItem = IsoLiteralItem> {
+pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLiteralItem> {
     pub path: RelativePathToSourceFile,
-    pub literal_start: IsoLiteralStartIndex,
+    pub extraction: &'db IsoLiteralExtraction<THost>,
+    pub parsed: &'db ParsedIsoLiteral,
     pub item: &'db TItem,
-    pub errors: &'db [WithSpan<ParseError>],
-    pub context: &'db TLiteralContext,
 }
 
 /// A literal with parse errors still contributes the item that it parsed.
 pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> impl Iterator<Item = SourceIsoLiteralItem<'_, LiteralContextOf<TProfile>>> {
+) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
     source_file_paths(db, client).iter().flat_map(move |path| {
         parsed_iso_literals_in_file(db, client, path.dereference())
             .iter()
@@ -471,10 +470,9 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
             .filter_map(move |(extraction, parsed)| match parsed.item.reference() {
                 Ok(parse) => SourceIsoLiteralItem {
                     path: path.dereference(),
-                    literal_start: extraction.iso_literal_start_index,
+                    extraction,
+                    parsed,
                     item: parse.item.item.item.reference(),
-                    errors: parsed.errors.as_slice(),
-                    context: extraction.context.reference(),
                 }
                 .wrap_some(),
                 Err(_) => None,
