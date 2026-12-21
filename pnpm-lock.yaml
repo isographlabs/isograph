@@ -54,6 +54,9 @@ importers:
       '@isograph/babel-plugin':
         specifier: workspace:*
         version: link:../../libs/isograph-babel-plugin
+      '@isograph/ts-plugin':
+        specifier: workspace:*
+        version: link:../../libs/isograph-ts-plugin
       '@types/react':
         specifier: 18.3.12
         version: 18.3.12
@@ -177,6 +180,12 @@ importers:
       vitest:
         specifier: ^2.1.2
         version: 2.1.9(@types/node@22.17.2)(terser@5.43.1)
+
+  libs/isograph-ts-plugin:
+    devDependencies:
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
 
   libs/pico-js:
     devDependencies:

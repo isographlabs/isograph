@@ -1,0 +1,12 @@
+{
+  "name": "@isograph/ts-plugin",
+  "description": "The Isograph TypeScript language service plugin.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3"
+  }
+}

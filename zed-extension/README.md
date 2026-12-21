@@ -84,6 +84,14 @@ With `combined`, Zed draws semantic tokens over its own highlighting. The settin
 
 In a Markdown file, the server colors the content of each ` ```iso ` code block and each `iso` literal in a ` ```ts `, ` ```tsx `, ` ```typescript `, ` ```js `, ` ```jsx ` or ` ```javascript ` code block, reports their parse errors and formats them. It does not check them against the project. A code block in a list item or a block quote, or whose fence is indented, is not colored.
 
+## TypeScript document highlights
+
+Zed asks the first language server that supports document highlights. When that server is `vtsls`, TypeScript highlights the whole template while the cursor is inside an `iso` literal. The [TypeScript plugin](../libs/isograph-ts-plugin) suppresses that range. Zed does not then ask Isograph for a second highlight. Ordinary TypeScript references still highlight.
+
+After `pnpm install`, the [Presidents demo settings](../demos/presidents/.zed/settings.json) enable the plugin when Zed opens `demos/presidents` as a project root. For another project in this workspace, add `@isograph/ts-plugin` as a `workspace:*` dev dependency, install dependencies and copy the demo’s `lsp.vtsls.settings` into the project’s `.zed/settings.json`. If Zed is already running, use `editor: restart language server`.
+
+The plugin recognizes a direct named import of `iso` from a path ending in `__isograph/iso`, optionally followed by `.js` or `.ts`. It leaves other imports and interpolated strings unchanged.
+
 ## Logs
 
 - `dev: open language server logs`, then the `isograph` server, shows the LSP messages and what `isograph lsp` wrote to stderr.
