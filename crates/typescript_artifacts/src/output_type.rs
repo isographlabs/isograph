@@ -1,7 +1,10 @@
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{
+    DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
+};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DeclaredFieldTarget, HostLanguage, IsographDb,
-    SelectableDeclarationDirectiveSet, SelectableKey, declared_field,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
+    SelectableDeclarationDirectiveSet, SelectableKey, SelectableKind, field_directive_set,
+    selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -47,17 +50,26 @@ pub(crate) fn output_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let declared = declared_field(db, client, field.entity, field.selectable).clone_err()?;
+    let kind = selectable_kind(db, client, field.entity, field.selectable).clone_err()?;
+    let directives = field_directive_set(
+        db,
+        client,
+        EntityNameAndSelectableName {
+            parent_entity_name: field.entity,
+            selectable_name: field.selectable,
+        },
+    )
+    .clone_err()?;
     let mut imports = ModuleImports::default();
-    let returned = resolver_return_type(field, declared.directive_set, &mut imports)?;
-    let items = match declared.target {
-        DeclaredFieldTarget::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+    let returned = resolver_return_type(field, directives.dereference(), &mut imports)?;
+    let items = match kind {
+        SelectableKind::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
             type_params: Vec::new(),
             name: output_type_name(field)?,
             aliased: returned,
         })
         .wrap_vec(),
-        DeclaredFieldTarget::To(_) => vec![
+        SelectableKind::To(_) => vec![
             TypeScriptItem::DeclaredConst(DeclaredConst {
                 name: Identifier::try_from(CONSTRUCTED_FIELD)?,
                 type_: returned,

@@ -30,6 +30,7 @@ pub use declaration::{NameProblem, entity_host_validity, entity_shape, entity_va
 pub use directive_set::{
     DirectiveSetError, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, UnparsedDirectiveArgumentError, directive_set,
+    field_directive_set,
 };
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
