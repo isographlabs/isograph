@@ -188,7 +188,9 @@ fn record_notification(state: &mut ProxyState, notification: &Notification) {
         Initialized::METHOD => {
             state.handshake = match mem::take(&mut state.handshake) {
                 Handshake::Answered(initialize) => Handshake::Initialized(initialize),
-                handshake => handshake,
+                handshake @ (Handshake::NotStarted
+                | Handshake::Requested(_)
+                | Handshake::Initialized(_)) => handshake,
             };
         }
         DidOpenTextDocument::METHOD => {

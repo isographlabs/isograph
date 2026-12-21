@@ -25,8 +25,14 @@ pub fn run(args: &LspArgs) -> ExitCode {
     let (daemon, from_daemon) = match connect(args.id.config.as_deref()) {
         Ok(pair) => pair,
         Err(LspError::Start(status)) => return exit_from_status(status),
-        Err(e) => {
-            eprintln!("{e}");
+        Err(
+            error @ (LspError::Discover(_)
+            | LspError::CurrentExe(_)
+            | LspError::Spawn(_)
+            | LspError::Port(_)
+            | LspError::Clone(_)),
+        ) => {
+            eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
