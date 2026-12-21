@@ -23,34 +23,12 @@ pub enum SelectableKind {
     To(Option<EntityName>),
 }
 
-pub(crate) fn selectable_kind_of_declaration(
+pub fn selectable_kind_of_declaration(
     declaration: &SelectableDeclaration,
-    errors: &[WithSpan<ParseError>],
 ) -> SelectableKind
 ```
 
-`Opaque` means no clause. `To(None)` means the clause failed to parse. `To(Some(name))` gives the outer name of a parsed type, including an unknown name or an application of the wrong arity. `selectable_of_declaration` receives the error slice from each source item in `selectables_for_entity` and `source_selectable_definitions`. The token walk receives the errors of its own literal. The target annotation and its parse errors determine the name independently of errors in other parts of the field.
-
-```rust
-// from crates/isograph_compiler/src/schema.rs, after
-pub(crate) fn selectable_of_declaration(
-    path: RelativePathToSourceFile,
-    literal_start: IsoLiteralStartIndex,
-    declaration: &SelectableDeclaration,
-    errors: &[WithSpan<ParseError>],
-) -> Selectable
-```
-
-```rust
-// from crates/isograph_compiler/src/selectable_kinds.rs, after
-fn item_selectable_kinds<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    item: &IsoLiteralItem,
-    errors: &[WithSpan<ParseError>],
-    push: &mut impl FnMut(WithSpan<SelectableKind>),
-)
-```
+`Opaque` means no clause. `To(None)` means the clause has no parsed name. `To(Some(name))` gives the written outer name even when the application is incomplete. A user who has typed `to Page<` can still navigate to fields declared on `Page`. The token and lookup readers keep their original signatures. Only the compiler reader needs the error slice to reject an incomplete application.
 
 `selectable_target` converts a missing annotation into the existing parse diagnostic. The reference walk follows the same written target as definition and completion. The existing recursive walk of annotation names continues to visit each argument independently. A semantic token for a field written with `to` retains its role even when the name is absent.
 
@@ -187,7 +165,7 @@ For file diagnostics, `field_header_check` visits the annotation in each occurre
 
 ## Show the resolved type
 
-Upstream resolves the selected item for hover at `isograph/crates/isograph_lsp/src/hover.rs:72-78`. The field name and description remain available even on a failed target. For a resolved target hover shows `field **Root.first**: **Page<Number>**` and completion shows `Page<Number>` in the detail. In a Markdown or out-of-glob buffer the field declaration comes from the current document and its target names resolve in the project. A project field uses the first visible declaration. Completion asks only for the fields left after filtering siblings.
+Upstream resolves the selected item for hover at `isograph/crates/isograph_lsp/src/hover.rs:72-78`. Hover and completion fall back to the written outer name when the target cannot resolve. A bare `to` has no name to display. The field name and description remain available in both cases. For a resolved target hover shows `field **Root.first**: **Page<Number>**` and completion shows `Page<Number>` in the detail. In a Markdown or out-of-glob buffer the field declaration comes from the current document and its target names resolve in the project. A project field uses the first visible declaration. Completion asks only for the fields left after filtering siblings.
 
 ```rust
 // from crates/isograph_lsp/src/hover.rs, before
