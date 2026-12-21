@@ -14,10 +14,10 @@ pub(crate) enum EntityOrSelectable {
 }
 
 impl EntityOrSelectable {
-    pub(crate) fn definition(&self) -> DefinitionLocation {
+    pub(crate) fn definition(&self) -> Option<DefinitionLocation> {
         match self {
             EntityOrSelectable::Entity(entity) => entity.definition,
-            EntityOrSelectable::Selectable(selectable) => selectable.definition,
+            EntityOrSelectable::Selectable(selectable) => selectable.definition.wrap_some(),
         }
     }
 
@@ -29,7 +29,7 @@ impl EntityOrSelectable {
     ) -> Vec<DefinitionLocation> {
         match self {
             EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
-                .map(|entity| entity.definition)
+                .filter_map(|entity| entity.definition)
                 .collect(),
             EntityOrSelectable::Selectable(selectable) => {
                 selectable_definitions(db, client, selectable.parent_entity, selectable.name)
@@ -153,7 +153,7 @@ mod tests {
         let entity = EntityOrSelectable::Entity(Entity {
             name: "Pet".intern().to(),
             keyword: isograph_compiler::EntityKeyword::Entity,
-            definition: entity_definition,
+            definition: entity_definition.wrap_some(),
         });
         let selectable = EntityOrSelectable::Selectable(Selectable {
             name: "owner".intern().to(),
@@ -162,7 +162,7 @@ mod tests {
             definition: selectable_definition,
             kind: SelectableKind::To("User".intern().to::<EntityName>()),
         });
-        assert_eq!(entity.definition(), entity_definition);
-        assert_eq!(selectable.definition(), selectable_definition);
+        assert_eq!(entity.definition(), entity_definition.wrap_some());
+        assert_eq!(selectable.definition(), selectable_definition.wrap_some());
     }
 }

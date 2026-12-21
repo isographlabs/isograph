@@ -21,7 +21,7 @@ pub enum ReferencesUnderCursor {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct References {
-    pub declaration: DefinitionLocation,
+    pub declaration: Option<DefinitionLocation>,
     /// A file with no reference has no entry.
     pub references: BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>,
 }

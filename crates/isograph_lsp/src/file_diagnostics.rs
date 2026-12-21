@@ -77,7 +77,7 @@ fn earlier_definition<TProfile: CompilationProfile>(
         DuplicateDefinitionError::Entity(name) => entity_named(db, client, name.dereference())
             .as_ref()
             .ok()
-            .map(|entity| entity.definition),
+            .and_then(|entity| entity.definition),
         DuplicateDefinitionError::Selectable(field) => {
             selectable_named(db, client, field.0.entity, field.0.selectable)
                 .as_ref()

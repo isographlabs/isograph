@@ -498,7 +498,7 @@ mod tests {
         let entity = isograph_compiler::Entity {
             keyword: isograph_compiler::EntityKeyword::Entity,
             name: "Pet".intern().to(),
-            definition: definition(),
+            definition: definition().wrap_some(),
         };
         assert_eq!(entity_hover_markdown(entity.reference()), "entity **Pet**");
     }

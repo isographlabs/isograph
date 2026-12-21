@@ -264,7 +264,7 @@ mod tests {
                 entity_named(&db, client(), entity("Pet"))
                     .clone_err()
                     .map(|entity| entity.definition),
-                definitions[0].wrap_ok()
+                definitions[0].wrap_some().wrap_ok()
             );
         }
     }
