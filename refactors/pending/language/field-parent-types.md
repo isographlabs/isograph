@@ -565,7 +565,7 @@ export type Cursor__show__param = {
 
 ### Record resolution
 
-The field input and entrypoint artifacts need the parent type of the declared field. The previous conversion took a bare name and built a host type from it directly. `field_parent` reads the declaration with `field_literal`, then uses `resolve_type` on the actual annotation. Direct generation returns the first diagnostic when resolution fails. The compiler still reports each independent source error. Both the reader and the artifact conversion reject unsupported generic headers before using the name as a key.
+The field input and entrypoint artifacts need the parent type of the declared field. The previous conversion took a bare name and built a host type from it directly. `field_parent` reads the declaration with `field_literal`, then applies the resolved head to the empty argument list after `bare_parent` has verified there are no type arguments or parameters. The artifact reader returns the first failure as a `Diagnostic`. It does not have to collect multiple diagnostics from a malformed header. The compiler still reports each independent source error. Both the reader and the artifact conversion reject unsupported generic headers before using the name as a key.
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, before
