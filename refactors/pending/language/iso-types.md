@@ -770,7 +770,7 @@ The errors of a file call `entity_declaration_check` with `type_lookup_without(d
 
 ```text
 // from crates/isograph_parser/src/arguments.rs, the grammar of a value
-value          = variable | string | integer | float | "true" | "false"
+value          = variable | string | number | "true" | "false"
                | "[" , [ value , { separator , value } , [ separator ] ] , "]"   (* list *)
                | value-type , "(" , value , ")"                                  (* wrapper *)
                | value-type , "{" , [ record-entries ] , "}"                     (* record *)
@@ -984,7 +984,7 @@ How each error arises, and where it is:
 - `LiteralMismatch` for a literal whose kind's entity is not the expected type, at the literal. `WrittenTypeMismatch` for a constructed value that writes all of its type arguments and whose type resolves and is not the expected type (`Id<Post>("u1")` where `Id<User>` is expected), at the value.
 - `NameMismatch` for a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
 - `Type` for a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
-- `NotFinite` for a nonfinite float where `Number` is expected, at the number.
+- The checker reports `NotFinite` at a number with a fraction or exponent if conversion to a finite `Number` fails.
 - `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct (`Cursor.Foo`) or of a type parameter (`T.Foo`), at the variant's name.
 - `ConstructorShapeMismatch::Wrapper` for a payload in parentheses that does not hold exactly one value, at its second value, or at its parentheses when it holds none. Each value of the payload is checked against the payload type.
 - `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).

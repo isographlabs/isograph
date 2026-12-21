@@ -1108,13 +1108,9 @@ Covering the grammar of a value (`crates/isograph_parser/src/arguments.rs`), eac
 - `an_empty_string_parses`
 - `brackets_inside_a_string_are_not_structural`
 - `an_escaped_quote_does_not_end_a_string`
-- `an_integer_parses_as_written`
-- `a_negative_integer_parses_as_written`
-- `minus_zero_keeps_its_sign`
-- `a_float_parses_as_written`
-- `a_float_with_an_exponent_parses_as_written`
-- `a_float_with_a_signed_exponent_parses_as_written`
-- `a_float_with_a_fraction_and_an_exponent_parses_as_written`
+- `an_integer_keeps_its_text_whatever_its_size`
+- `negative_zero_keeps_its_sign`
+- `a_number_keeps_its_fraction_and_exponent`
 - `a_bare_list_parses_in_order`
 - `an_empty_list_parses`
 - `a_list_of_only_a_line_break_is_empty`
@@ -1141,7 +1137,7 @@ Covering `crates/isograph_parser/src/arguments.rs`, each fixture inside `field R
 
 - `a_leading_zero_is_an_error`: `01`: Expected a value, found unsupported number literal (`ErrorNumberLiteralLeadingZero`).
 - `a_negative_leading_zero_is_an_error`: `-01`: the same.
-- `a_float_without_an_integer_part_is_an_error`: `.5`: Expected a value, found unsupported number literal (`ErrorFloatLiteralMissingZero`).
+- `a_malformed_number_is_not_a_value` covers both `.5` and `1.`.
 - `a_letter_after_a_number_is_an_error`: `1a`: Expected a value, found unsupported number literal (`ErrorNumberLiteralTrailingInvalid`).
 - `a_period_after_a_number_is_an_error`: `1.`: the same.
 - `a_minus_sign_apart_from_its_number_is_an_error`: `- 1`: Expected a value, found error, at `-`; the `1` is the slot's `extra`.
@@ -1418,7 +1414,7 @@ pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 ```
 
-The declaration provider reads the name, shape and parameters. Hover reads the description. The value checker maps integer and floating point syntax to the same `Number` entity, as both forms have the same type. Each entry supplies one description.
+The declaration provider reads the name, shape and parameters. Hover reads the description. The value checker maps every numeric literal to the `Number` entity. Each entry supplies one description.
 
 ```text
 // from crates/iso_types/src/built_in.rs, the description of each entry of BUILT_INS
@@ -1453,9 +1449,9 @@ PR 8 reads `wrapper_form`. PR 15 reads `iso_type_alias` for `types.ts`. PR 19 re
 
 `ArgumentValue` (`crates/isograph_compiler/src/field_declaration.rs:84-93`) uses `Number(NumberLiteralText)` for both numeric syntaxes and gains `Wrapper(Box<WrapperArgumentValue<_>>)` and `Variant(Box<VariantArgumentValue<_>>)` (iso-types.md, "Values"). `Object` keeps its payload until PR 30, because the untyped object literal produces it until PR 23 and it has no entity. `IsoType` and `EntityType` derive `Hash`, `PartialOrd` and `Ord` because `WrapperArgumentValue::declared_payload` is an `IsoType` and `ArgumentValue` derives them. `string_key_newtype!` already derives all three for `EntityName` and `TypeParameterName` (`crates/string_key_newtype/src/lib.rs:7`). `argument_value_expression` and `push_argument_value_text` print each new variant (iso-types.md, "TypeScript"): a wrapper whose `wrapper_form` is `BrandedPrimitive` as its payload, and any other wrapper and a variant as the data kind `Object` with `kind` first. These are the two printers of a plan value that i2 has, and no third is added. About 120 lines and 120 lines of tests in `typescript_artifacts`, which build `ArgumentValue`s and assert the printed plan data: a branded primitive wrapper, a `{ kind, value }` wrapper, a unit variant and a payload variant, and `-0` as a float. No compiler code builds the new variants until PRs 28, 32 and 34.
 
-`compose_value` substitutes variables in wrapper and variant payloads. `wrapped_variable`, `first_variable_at` and `first_variable` descend into the same payloads to detect growing arguments. A float and a unit variant contain no variables. `ValueStep::Payload` records the step into either payload. The parser has no payload syntax yet, so `value_at_step` returns `None` for that step until PRs 28 and 32 add the corresponding syntax to the lookup.
+`compose_value` substitutes variables in wrapper and variant payloads. `wrapped_variable`, `first_variable_at` and `first_variable` descend into the same payloads to detect growing arguments. A number and a unit variant contain no variables. `ValueStep::Payload` records the step into either payload. The parser has no payload syntax yet, so `value_at_step` returns `None` for that step until PRs 28 and 32 add the corresponding syntax to the lookup.
 
-Until PR 24 removes the TypeScript argument checks, `argument_type` converts the same data that the plan prints. A primitive wrapper has the type of its payload. Other wrappers and variants have the literal `kind` and, for a payload, the type of `value`. `write_value` prints each constructor with its name and arguments. Both readers handle a float by its text.
+Until PR 24 removes the TypeScript argument checks, `argument_type` converts the same data that the plan prints. A primitive wrapper has the type of its payload. Other wrappers and variants have the literal `kind` and, for a payload, the type of `value`. `write_value` prints each constructor with its name and arguments. Both readers use the original text of a number.
 
 ### PR 9: the parser reads `struct` wrapper declarations
 
