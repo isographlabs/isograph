@@ -75,12 +75,15 @@ fn references_in_file_to<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     target: ReferenceTarget,
 ) -> Option<Vec<lsp_types::Range>> {
-    let references = references_in_file(db, client, path).as_ref()?;
-    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
-    let ranges = references
+    let mut references = references_in_file(db, client, path)
+        .as_ref()?
         .iter()
         .filter(|reference| reference.item == target)
+        .peekable();
+    references.peek()?;
+    let line_index = iso_literal_line_index(db, client, path).as_ref()?;
+    references
         .map(|reference| line_index.range(reference.location))
-        .collect::<Vec<_>>();
-    (!ranges.is_empty()).to_option().map(|()| ranges)
+        .collect::<Vec<_>>()
+        .wrap_some()
 }
