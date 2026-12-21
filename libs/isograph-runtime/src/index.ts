@@ -19,6 +19,7 @@ export {
 } from './PromiseWrapper';
 export {
   type ArgumentMismatch,
+  brand,
   type CheckedArguments,
   type CheckedConstructedField,
   type ConstructedOnRecord,
@@ -28,4 +29,6 @@ export {
   type IdentityWithInput,
   type IdentityWithInputTo,
   type MatchesWhitespaceAndString,
+  type nominal,
+  type Unbranded,
 } from './isoTypes';
