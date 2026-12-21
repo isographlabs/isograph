@@ -3,7 +3,7 @@ import type { Name__asString__constructed_field } from '../../../Name/fields/asS
 import type { President__name__constructed_field } from '../../../President/fields/name/output_type';
 import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
 import type { President__portraitCredit__constructed_field } from '../../../President/fields/portraitCredit/output_type';
-import type { President__yearsInOffice__constructed_field } from '../../../President/fields/yearsInOffice/output_type';
+import type { President__term__constructed_field } from '../../../President/fields/term/output_type';
 import type { String__uppercase__constructed_field } from '../../../String/fields/uppercase/output_type';
 
 export type President__Nameplate__param = {
@@ -25,8 +25,8 @@ export type President__Nameplate__param = {
     readonly portraitCredit: ReturnType<
       typeof President__portraitCredit__constructed_field.noSelectionSet
     >;
-    readonly yearsInOffice: ReturnType<
-      typeof President__yearsInOffice__constructed_field.noSelectionSet
+    readonly term: ReturnType<
+      typeof President__term__constructed_field.noSelectionSet
     >;
   };
   readonly parameters: readonly [];

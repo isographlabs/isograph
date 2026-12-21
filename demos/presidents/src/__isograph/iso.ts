@@ -19,7 +19,7 @@ import type { President__number__param } from './President/fields/number/param_t
 import type { President__portraitCredit__param } from './President/fields/portraitCredit/param_type';
 import type { President__portraitUrl__param } from './President/fields/portraitUrl/param_type';
 import type { President__predecessor__param } from './President/fields/predecessor/param_type';
-import type { President__yearsInOffice__param } from './President/fields/yearsInOffice/param_type';
+import type { President__term__param } from './President/fields/term/param_type';
 import type entrypoint_Root__GalleryPage from './Root/entrypoints/GalleryPage/entrypoint';
 import type entrypoint_Root__LineagePage from './Root/entrypoints/LineagePage/entrypoint';
 import type entrypoint_Root__MountRushmorePage from './Root/entrypoints/MountRushmorePage/entrypoint';
@@ -32,7 +32,7 @@ import type { Root__president__param } from './Root/fields/president/param_type'
 import type { Root__president__parameters } from './Root/fields/president/parameters_type';
 import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
-import type { Name, President } from './types';
+import type { Name, President, Term } from './types';
 
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Name', T>,
@@ -91,8 +91,8 @@ export function iso<T>(
   never extends T ? President : never
 >;
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'field President.yearsInOffice', T>,
-): IdentityWithInputTo<President__yearsInOffice__param, string>;
+  literal: T & MatchesWhitespaceAndString<'field President.term', T>,
+): IdentityWithInputTo<President__term__param, Term>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
@@ -148,6 +148,9 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
 ): IdentityWithInputTo<String__uppercase__param, string>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct Term', T>,
+): void;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

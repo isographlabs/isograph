@@ -2,7 +2,7 @@ import type { President as President__entity } from '../../../../data-layer/enti
 import type { President__Portrait__output_type } from '../../../President/fields/Portrait/output_type';
 import type { President__name__constructed_field } from '../../../President/fields/name/output_type';
 import type { President__number__constructed_field } from '../../../President/fields/number/output_type';
-import type { President__yearsInOffice__constructed_field } from '../../../President/fields/yearsInOffice/output_type';
+import type { President__term__constructed_field } from '../../../President/fields/term/output_type';
 
 export type President__Card__param = {
   readonly data: {
@@ -13,8 +13,8 @@ export type President__Card__param = {
     readonly number: ReturnType<
       typeof President__number__constructed_field.noSelectionSet
     >;
-    readonly yearsInOffice: ReturnType<
-      typeof President__yearsInOffice__constructed_field.noSelectionSet
+    readonly term: ReturnType<
+      typeof President__term__constructed_field.noSelectionSet
     >;
   };
   readonly parameters: readonly [];

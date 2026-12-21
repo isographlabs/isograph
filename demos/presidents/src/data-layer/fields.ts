@@ -1,5 +1,12 @@
-import { applyDirectly } from '@isograph/runtime';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import {
+  applyDirectly,
+  brand,
+  mapPromiseWrapper,
+  type PromiseWrapper,
+} from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
+import type { President, Term } from '../__isograph/types';
 import { log } from '../log';
 import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
@@ -18,11 +25,11 @@ export const name = iso(`
   return applyDirectly(self.name, self.name);
 });
 
-export const yearsInOffice = iso(`
-  field President.yearsInOffice to String
+export const term = iso(`
+  field President.term to Term
 `)(({ self }) => {
-  log('constructing', 'President.yearsInOffice');
-  return applyDirectly(self.yearsInOffice, self.yearsInOffice);
+  log('constructing', 'President.term');
+  return applyDirectly(self.term, self.term);
 });
 
 export const portraitUrl = iso(`
@@ -54,10 +61,27 @@ export const uppercase = iso(`
   return applyDirectly(uppercased, uppercased);
 });
 
+function fetchPresident(
+  url: string,
+): ItemCleanupPair<PromiseWrapper<President | null>> {
+  const [wrapper, cancel] = fetchDisposable(url);
+  return [
+    mapPromiseWrapper(wrapper, (body) =>
+      body == null
+        ? null
+        : {
+            ...body,
+            term: brand<Term>({ kind: 'Term', ...body.term }),
+          },
+    ),
+    cancel,
+  ];
+}
+
 export const president = iso(`
   field Root.president(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable(`/presidents/${number}`);
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -70,9 +94,7 @@ export const president = iso(`
 export const predecessorOf = iso(`
   field Root.predecessor(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable(
-    `/presidents/${number}/predecessor`,
-  );
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/predecessor`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -85,7 +107,7 @@ export const predecessorOf = iso(`
 export const successorOf = iso(`
   field Root.successor(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
-  const [wrapper, cancel] = fetchDisposable(`/presidents/${number}/successor`);
+  const [wrapper, cancel] = fetchPresident(`/presidents/${number}/successor`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -100,7 +122,7 @@ export const predecessor = iso(`
     number
   }
 `)(({ data }) => {
-  const [wrapper, cancel] = fetchDisposable(
+  const [wrapper, cancel] = fetchPresident(
     `/presidents/${data.number}/predecessor`,
   );
   return [

@@ -8,7 +8,7 @@ import {
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
   predecessor as President__predecessor__resolver,
-  yearsInOffice as President__yearsInOffice__resolver,
+  term as President__term__resolver,
 } from '../../../data-layer/fields';
 import President__record_plan__79a57c7f28070624 from './79a57c7f28070624';
 
@@ -68,7 +68,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: President__yearsInOffice__resolver,
+      field: President__term__resolver,
       args: [],
       data: null,
       selectedWithoutSelectionSet: true,
@@ -92,7 +92,7 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 4,
         },
         {
-          alias: 'yearsInOffice' as SelectionName,
+          alias: 'term' as SelectionName,
           valueIndex: 5,
         },
       ],

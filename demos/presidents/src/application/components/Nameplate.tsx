@@ -1,6 +1,7 @@
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import { ordinal } from '../ordinal';
+import { yearsInOffice } from '../yearsInOffice';
 
 export const Nameplate = iso(`
   field President.Nameplate {
@@ -10,7 +11,7 @@ export const Nameplate = iso(`
       }
     }
     number
-    yearsInOffice
+    term
     portraitCredit
   }
 `)(({ data }) => {
@@ -24,7 +25,7 @@ export const Nameplate = iso(`
         <span className="nameplate-office">
           {ordinal(data.number)} President of the United States
         </span>
-        <span className="nameplate-years">{data.yearsInOffice}</span>
+        <span className="nameplate-years">{yearsInOffice(data.term)}</span>
         <span className="nameplate-credit">{data.portraitCredit}.</span>
       </figcaption>
     );

@@ -33,3 +33,10 @@ export type Result<$T, E> =
     readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
   };
 export type Root = typeof Root__entity;
+export type Term = {
+  readonly kind: 'Term';
+  readonly end: number;
+  readonly start: number;
+} & {
+  readonly [nominal]: readonly ['Term'];
+};
