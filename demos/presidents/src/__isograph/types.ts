@@ -1,0 +1,37 @@
+import type { nominal } from '@isograph/runtime';
+import type {
+  Int as Int__entity,
+  Name as Name__entity,
+  President as President__entity,
+  Root as Root__entity,
+} from '../data-layer/entities';
+
+export type Int = typeof Int__entity;
+export type Name = typeof Name__entity;
+export type Never = {
+  readonly kind: 'Never';
+  readonly value: never;
+};
+export type Option<T> =
+  & ({
+    readonly kind: 'Option.None';
+  } | {
+    readonly kind: 'Option.Some';
+    readonly value: T;
+  })
+  & {
+    readonly [nominal]: readonly ['Option', (value: T) => T];
+  };
+export type President = typeof President__entity;
+export type Result<$T, E> =
+  & ({
+    readonly kind: 'Result.Err';
+    readonly value: E;
+  } | {
+    readonly kind: 'Result.Ok';
+    readonly value: $T;
+  })
+  & {
+    readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
+  };
+export type Root = typeof Root__entity;
