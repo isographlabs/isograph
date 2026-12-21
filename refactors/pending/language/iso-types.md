@@ -235,10 +235,10 @@ The built-in entities are one list, `BUILT_INS`, and each language-level fact ab
 /// A named entity that no literal declares.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BuiltIn {
-    pub name: &'static str,
+    pub name: EntityName,
     /// A sentence that describes the entity.
     pub description: &'static str,
-    pub type_parameters: &'static [&'static str],
+    pub type_parameters: Vec<TypeParameterName>,
     pub shape: BuiltInShape,
     pub literal_kinds: &'static [LiteralKind],
 }
@@ -247,7 +247,7 @@ pub struct BuiltIn {
 pub enum BuiltInShape {
     Opaque,
     /// Each variant, with the type parameter that its payload is.
-    Enum(&'static [(&'static str, Option<&'static str>)]),
+    Enum(Vec<(VariantName, Option<TypeParameterName>)>),
 }
 
 /// The kind of a literal value, whose type is a built-in entity.
@@ -266,20 +266,19 @@ impl LiteralKind {
     pub fn built_in(self) -> &'static BuiltIn;
 }
 
-pub const BUILT_INS: [BuiltIn; 7];
+pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 
 /// The entry named `name`.
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
 impl BuiltIn {
-    pub fn entity_name(&self) -> EntityName;
     pub fn head(&self) -> EntityHead;
     pub fn named_entity(&self) -> NamedEntity;
 }
 
 ```
 
-`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The TypeScript backend maps these entries to its own forms; that mapping introduces no second entity-definition list. `built_in` finds the entry whose `name` is the text of `name`. `head` has the arity of `type_parameters`, and `named_entity` builds `Shape::Opaque` or the `Shape::Enum` of the variants with each name interned. The list holds `&'static str`, because the interned `EntityName`, `TypeParameterName` and `VariantName` cannot be built in a `const`.
+`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The [host boundary](core-host-boundary.md#typed-built-in-names) defines the initializer and TypeScript conversion. `built_in` compares interned entity names. `head` takes the arity from the length of `type_parameters`. `named_entity` copies the parameters in order and converts each enum payload parameter to an `IsoType`.
 
 Upstream checks each literal against an entity name in [the upstream argument check](https://github.com/isographlabs/isograph/blob/00f71267c/crates/isograph_schema/src/validate_argument_types.rs#L173). The iso type checker gets that name from the same entry that defines the entity. Each entry lists its `literal_kinds`. The entry for `Number` lists both `Integer` and `Float`. The entries for `String`, `Boolean` and `Array` list `String`, `Boolean` and `List` respectively. The enums have empty lists.
 
@@ -2049,7 +2048,7 @@ pub(crate) fn resolve_type(
 ) -> Result<IsoType, CheckFailure<TypeProblem>>;
 
 // new in crates/iso_types/src/built_in.rs, after
-pub const BUILT_INS: [BuiltIn; 7];
+pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
 // new in crates/typescript_artifacts/src/built_in.rs, after
