@@ -13,7 +13,8 @@ use prelude::{ErrClone, Postfix};
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentDefinition, ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
-    field_argument_definitions, selectable_reader_selection_set,
+    VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
+    selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -444,6 +445,12 @@ fn compose_value<TProfile: CompilationProfile>(
     value: &ArgumentValue<VariableName>,
     expected: Option<Expected>,
 ) -> Result<ArgumentValue<PlanVariable>, PlanError> {
+    let mut compose = |step, child| {
+        steps.push(step);
+        let result = compose_value(composition, place, steps, child, None);
+        steps.pop();
+        result
+    };
     match value {
         ArgumentValue::Variable(name) => {
             let received = composition.received.get(name).ok_or_else(|| {
@@ -477,30 +484,43 @@ fn compose_value<TProfile: CompilationProfile>(
             ArgumentValue::clone(received.value)
         }
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
-        ArgumentValue::Integer(integer) => ArgumentValue::Integer(integer.dereference()),
+        ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
         ArgumentValue::Object(entries) => ArgumentValue::Object(
             entries
                 .iter()
                 .map(|(key, entry)| {
-                    steps.push(ValueStep::Entry(key.dereference()));
-                    let composed = compose_value(composition, place, steps, entry, None);
-                    steps.pop();
-                    (key.dereference(), composed?).wrap_ok::<PlanError>()
+                    let key = key.dereference();
+                    compose(ValueStep::Entry(key), entry).map(|value| (key, value))
                 })
-                .collect::<Result<BTreeMap<_, _>, _>>()?,
+                .collect::<Result<_, _>>()?,
         ),
         ArgumentValue::List(items) => ArgumentValue::List(
             items
                 .iter()
                 .enumerate()
-                .map(|(index, item)| {
-                    steps.push(ValueStep::Item(index));
-                    let composed = compose_value(composition, place, steps, item, None);
-                    steps.pop();
-                    composed
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+                .map(|(index, item)| compose(ValueStep::Item(index), item))
+                .collect::<Result<_, _>>()?,
+        ),
+        ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
+            WrapperArgumentValue {
+                entity: wrapper.entity,
+                declared_payload: wrapper.declared_payload.clone(),
+                payload: compose(ValueStep::Payload, wrapper.payload.reference())?,
+            }
+            .boxed(),
+        ),
+        ArgumentValue::Variant(variant) => ArgumentValue::Variant(
+            VariantArgumentValue {
+                entity: variant.entity,
+                variant: variant.variant,
+                payload: variant
+                    .payload
+                    .as_ref()
+                    .map(|payload| compose(ValueStep::Payload, payload))
+                    .transpose()?,
+            }
+            .boxed(),
         ),
     }
     .wrap_ok()
@@ -872,8 +892,7 @@ fn route_text(route: &[SelectableKey]) -> String {
 /// A selection in the declaration of a field, at any depth.
 struct FieldSelection {
     selected: SelectableKey,
-    /// The first variable that an argument of the selection holds inside a
-    /// list or an object.
+    /// The first variable nested inside an argument.
     wrapped_variable: Option<WrappedVariable>,
 }
 
@@ -882,10 +901,8 @@ struct WrappedVariable {
     address: ArgumentAddress,
 }
 
-/// `Err` when the declaration of a field selects a field that reaches the
-/// first field, with a variable inside a list or an object. Each level of
-/// such a recursion passes a larger argument, so its record plans have no
-/// end.
+/// Recursion that nests a variable inside a larger argument would create
+/// an unbounded number of record plans.
 #[memo]
 pub fn growing_argument_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -992,21 +1009,14 @@ fn push_field_selections<TProfile: CompilationProfile>(
     });
 }
 
-/// The position of the first argument that holds a variable inside a list or
-/// an object, and that variable. A variable that is itself an argument is not
-/// inside one.
 fn wrapped_variable(arguments: &[ArgumentValue<VariableName>]) -> Option<(usize, VariableAt)> {
     arguments
         .iter()
         .enumerate()
-        .find_map(|(position, argument)| match argument {
-            ArgumentValue::Variable(_)
-            | ArgumentValue::String(_)
-            | ArgumentValue::Integer(_)
-            | ArgumentValue::Boolean(_) => None,
-            ArgumentValue::Object(_) | ArgumentValue::List(_) => {
-                first_variable_at(argument).map(|at| (position, at))
-            }
+        .find_map(|(position, argument)| {
+            first_variable_at(argument)
+                .filter(|at| !at.steps.is_empty())
+                .map(|at| (position, at))
         })
 }
 
@@ -1023,7 +1033,6 @@ impl VariableAt {
     }
 }
 
-/// The variable that `first_variable` returns, and the steps to it.
 fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> {
     match value {
         ArgumentValue::Variable(name) => VariableAt {
@@ -1031,13 +1040,19 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
             steps: Vec::new(),
         }
         .wrap_some(),
-        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
+        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => None,
         ArgumentValue::Object(entries) => entries.iter().find_map(|(key, entry)| {
             first_variable_at(entry).map(|at| at.inside(ValueStep::Entry(key.dereference())))
         }),
         ArgumentValue::List(items) => items.iter().enumerate().find_map(|(index, item)| {
             first_variable_at(item).map(|at| at.inside(ValueStep::Item(index)))
         }),
+        ArgumentValue::Wrapper(wrapper) => {
+            first_variable_at(wrapper.payload.reference()).map(|at| at.inside(ValueStep::Payload))
+        }
+        ArgumentValue::Variant(variant) => {
+            first_variable_at(variant.payload.as_ref()?).map(|at| at.inside(ValueStep::Payload))
+        }
     }
 }
 
@@ -1045,9 +1060,11 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
 fn first_variable(value: &ArgumentValue<VariableName>) -> Option<VariableName> {
     match value {
         ArgumentValue::Variable(name) => name.dereference().wrap_some(),
-        ArgumentValue::String(_) | ArgumentValue::Integer(_) | ArgumentValue::Boolean(_) => None,
+        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => None,
         ArgumentValue::Object(entries) => entries.values().find_map(first_variable),
         ArgumentValue::List(items) => items.iter().find_map(first_variable),
+        ArgumentValue::Wrapper(wrapper) => first_variable(wrapper.payload.reference()),
+        ArgumentValue::Variant(variant) => first_variable(variant.payload.as_ref()?),
     }
 }
 
@@ -1910,11 +1927,11 @@ mod tests {
             vec![
                 (
                     key("Query", "user"),
-                    ArgumentValue::Integer("1".intern().to()).wrap_vec()
+                    ArgumentValue::Number("1".intern().to()).wrap_vec()
                 ),
                 (
                     key("Query", "user"),
-                    ArgumentValue::Integer("2".intern().to()).wrap_vec()
+                    ArgumentValue::Number("2".intern().to()).wrap_vec()
                 ),
                 (key("Query", "Page"), vec![]),
             ]
@@ -1932,15 +1949,15 @@ mod tests {
             vec![
                 (
                     key("Query", "leaf"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
                 (
                     key("Query", "Inner"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
                 (
                     key("Query", "Outer"),
-                    ArgumentValue::Integer("7".intern().to()).wrap_vec()
+                    ArgumentValue::Number("7".intern().to()).wrap_vec()
                 ),
                 (key("Query", "Page"), vec![]),
             ]

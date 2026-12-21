@@ -6,7 +6,7 @@ use prelude::Postfix;
 
 use crate::{EntityName, TypeParameterName, built_in};
 
-#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
     #[strum(transparent)]
     Entity(EntityType),
@@ -14,7 +14,7 @@ pub enum IsoType {
     Parameter(TypeParameterName),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::Display)]
 #[display("{name}{}", type_arguments_text(arguments))]
 pub struct EntityType {
     name: EntityName,

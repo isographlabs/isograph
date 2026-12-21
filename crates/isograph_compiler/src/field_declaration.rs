@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, NumberLiteralText,
     RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
-    VariableName,
+    VariableName, VariantName,
 };
+use iso_types::IsoType;
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, SelectableDeclaration, Selection,
     SelectionSet, every_item,
@@ -85,11 +86,28 @@ pub struct ReaderSelection<TVariable> {
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
     String(StringLiteralValue),
-    /// The text of the integer with its sign, `-0`, `42`.
-    Integer(NumberLiteralText),
+    Number(NumberLiteralText),
     Boolean(Boolean),
     Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
     List(Vec<ArgumentValue<TVariable>>),
+    Wrapper(Box<WrapperArgumentValue<TVariable>>),
+    Variant(Box<VariantArgumentValue<TVariable>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WrapperArgumentValue<TVariable> {
+    pub entity: EntityName,
+    /// The declared type before substitution distinguishes `Box<T>(T)`
+    /// applied to `String` from a wrapper declared with `String`.
+    pub declared_payload: IsoType,
+    pub payload: ArgumentValue<TVariable>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct VariantArgumentValue<TVariable> {
+    pub entity: EntityName,
+    pub variant: VariantName,
+    pub payload: Option<ArgumentValue<TVariable>>,
 }
 
 /// A position in the arguments of the entrypoint whose plan holds the
@@ -241,7 +259,7 @@ fn argument_value(
     match value {
         NonConstantValue::Variable(variable) => ArgumentValue::Variable(variable.0),
         NonConstantValue::String(string) => ArgumentValue::String(string.0),
-        NonConstantValue::Integer(integer) => ArgumentValue::Integer(integer.0),
+        NonConstantValue::Integer(integer) => ArgumentValue::Number(integer.0),
         NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
         NonConstantValue::Object(object) => ArgumentValue::Object(object_entries(object)?),
         NonConstantValue::List(list) => ArgumentValue::List(
@@ -443,7 +461,7 @@ mod tests {
                     "user".intern().to(),
                     ReaderSelection {
                         name: "user".intern().to(),
-                        arguments: ArgumentValue::Integer("1".intern().to()).wrap_vec(),
+                        arguments: ArgumentValue::Number("1".intern().to()).wrap_vec(),
                         selection_set: None,
                     },
                 ),
@@ -489,7 +507,7 @@ mod tests {
                     "a".intern().to(),
                     ArgumentValue::Variable("after".intern().to())
                 ),
-                ("b".intern().to(), ArgumentValue::Integer("2".intern().to())),
+                ("b".intern().to(), ArgumentValue::Number("2".intern().to())),
             ]))
             .wrap_vec()
             .wrap_ok()

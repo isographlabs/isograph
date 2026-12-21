@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
@@ -15,9 +16,10 @@ use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    BooleanLiteral, FunctionSignature, IndexedAccess, ThrowingFunction, TypeParam, TypeScriptItem,
-    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    BooleanLiteral, FunctionSignature, IndexedAccess, MemberKey, ThrowingFunction, TypeParam,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -199,7 +201,7 @@ fn field_overload(
 /// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
 /// argument that is not a variable, of each selection of `selection_set`, a
 /// selection set on `entity`, at any depth. `<argument>` is the type of the
-/// value, with `never` for a variable inside a list or an object, which
+/// value, with `never` for a nested variable, which
 /// every type accepts. `<parameter>` is the type of the parameter that the
 /// argument fills.
 fn push_argument_mismatches<TProfile: CompilationProfile>(
@@ -266,10 +268,15 @@ fn push_argument_mismatches<TProfile: CompilationProfile>(
 fn argument_type(
     value: &ArgumentValue<VariableName>,
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
+    let kind = |name| (MemberKey::Kind, TypeScriptType::StringLiteral(name));
+    let payload = |value| {
+        let key = MemberKey::Named(PropertyName::try_from("value")?);
+        argument_type(value).map(|ty| (key, ty))
+    };
     match value {
         ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
-        ArgumentValue::Integer(integer) => TypeScriptType::NumberLiteral(integer.dereference()),
+        ArgumentValue::Number(number) => TypeScriptType::NumberLiteral(number.dereference()),
         ArgumentValue::Boolean(Boolean::True) => {
             TypeScriptType::BooleanLiteral(BooleanLiteral::True)
         }
@@ -281,7 +288,7 @@ fn argument_type(
                 .iter()
                 .map(|(key, entry)| {
                     (
-                        crate::module::MemberKey::Named(PropertyName::try_from(key.lookup())?),
+                        MemberKey::Named(PropertyName::try_from(key.lookup())?),
                         argument_type(entry)?,
                     )
                         .wrap_ok()
@@ -295,6 +302,23 @@ fn argument_type(
                 .map(argument_type)
                 .collect::<Result<_, _>>()
                 .map(TypeScriptType::UnlabelledTuple);
+        }
+        ArgumentValue::Wrapper(wrapper) => match wrapper_form(wrapper.declared_payload.reference())
+        {
+            WrapperForm::BrandedPrimitive => return argument_type(wrapper.payload.reference()),
+            WrapperForm::KindAndValue => TypeScriptType::Object(BTreeMap::from([
+                kind(wrapper.entity.to_string()),
+                payload(wrapper.payload.reference())?,
+            ])),
+        },
+        ArgumentValue::Variant(variant) => {
+            let tag = format!("{}.{}", variant.entity, variant.variant);
+            let mut members = BTreeMap::from([kind(tag)]);
+            if let Some(value) = variant.payload.as_ref() {
+                let (key, ty) = payload(value)?;
+                members.insert(key, ty);
+            }
+            TypeScriptType::Object(members)
         }
     }
     .wrap_ok()
@@ -320,7 +344,7 @@ fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
             out.push_str(string.lookup());
             out.push('"');
         }
-        ArgumentValue::Integer(integer) => out.push_str(integer.lookup()),
+        ArgumentValue::Number(number) => out.push_str(number.lookup()),
         ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
         ArgumentValue::Object(entries) => {
@@ -340,6 +364,22 @@ fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
             out.push('[');
             write_separated(items.iter(), out, write_value);
             out.push(']');
+        }
+        ArgumentValue::Wrapper(wrapper) => {
+            out.push_str(wrapper.entity.lookup());
+            out.push('(');
+            write_value(wrapper.payload.reference(), out);
+            out.push(')');
+        }
+        ArgumentValue::Variant(variant) => {
+            out.push_str(variant.entity.lookup());
+            out.push('.');
+            out.push_str(variant.variant.lookup());
+            if let Some(payload) = variant.payload.as_ref() {
+                out.push('(');
+                write_value(payload, out);
+                out.push(')');
+            }
         }
     }
 }

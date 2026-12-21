@@ -36,8 +36,8 @@ pub use execution_plan::{
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, PlanVariable, ReaderSelection,
-    ReaderSelectionSet, field_argument_definitions, field_declaration,
-    field_declaration_diagnostic, selectable_reader_selection_set,
+    ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
+    field_declaration, field_declaration_diagnostic, selectable_reader_selection_set,
 };
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
