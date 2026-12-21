@@ -222,7 +222,8 @@ fn a_generic_empty_enum_keeps_its_brand() {
 
 #[test]
 fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
-    let option = apply("Option", primitive("Number").wrap_vec());
+    let result = apply("Result", vec![primitive("Number"), primitive("Never")]);
+    let option = apply("Option", result.wrap_vec());
     let items = apply("Array", option.wrap_vec());
     let parameters = [
         Parameter {
@@ -236,7 +237,7 @@ fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
     ];
     assert_eq!(
         parameter_alias(parameters.as_slice()),
-        "export type Params = readonly [items: ReadonlyArray<$Option<number>>, active: boolean];"
+        "export type Params = readonly [items: ReadonlyArray<$Option<Result<number, Never>>>, active: boolean];"
     );
 }
 
