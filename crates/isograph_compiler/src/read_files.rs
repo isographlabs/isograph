@@ -19,14 +19,7 @@ pub fn read_files_in_folder(
 ) -> LocationFreeDiagnosticResult<Vec<(RelativePathToSourceFile, String)>> {
     read_dir_recursive(folder)?
         .into_iter()
-        .filter(|p| {
-            let extension = p.extension().and_then(|x| x.to_str());
-
-            matches!(
-                extension,
-                Some("ts") | Some("tsx") | Some("js") | Some("jsx")
-            )
-        })
+        .filter(|p| is_javascript_source_file(p))
         .filter(|p| {
             !p.to_str()
                 .expect("Expected path to be stringable")
@@ -34,6 +27,16 @@ pub fn read_files_in_folder(
         })
         .map(|path| read_file(path, current_working_directory))
         .collect()
+}
+
+/// Whether the path has an extension of a file that can contain iso literals.
+/// Other files in the project, such as editor swap files (`.Foo.tsx.swp`),
+/// are not source files and must not be read.
+pub fn is_javascript_source_file(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|x| x.to_str()),
+        Some("ts") | Some("tsx") | Some("js") | Some("jsx")
+    )
 }
 
 pub fn read_file(
@@ -88,4 +91,38 @@ fn visit_dirs_skipping_isograph(dir: &Path, cb: &mut dyn FnMut(&DirEntry)) -> io
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn javascript_and_typescript_files_are_source_files() {
+        for name in [
+            "a.ts",
+            "a.tsx",
+            "a.js",
+            "a.jsx",
+            "src/components/UserLink.tsx",
+        ] {
+            assert!(is_javascript_source_file(Path::new(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn other_files_are_not_source_files() {
+        for name in [
+            ".UserLink.tsx.swp",
+            "UserLink.tsx~",
+            "UserLink.tsx.orig",
+            "package.json",
+            "README.md",
+            "image.png",
+            "Makefile",
+            "src/components",
+        ] {
+            assert!(!is_javascript_source_file(Path::new(name)), "{name}");
+        }
+    }
 }
