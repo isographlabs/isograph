@@ -1,7 +1,7 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
-    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, SelectableDeclaration, Selection,
-    SelectionSet, items_that_parsed,
+    EntityBody, EntityDeclaration, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
+    SelectableDeclaration, Selection, SelectionSet, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -50,13 +50,29 @@ fn item_references<'a, TProfile: CompilationProfile>(
     item: &'a IsoLiteralItem,
 ) -> impl Iterator<Item = WithLiteralSpan<ReferenceTarget>> + 'a {
     let references: ReferenceIter<'a> = match item {
-        IsoLiteralItem::Entity(_) => std::iter::empty().boxed(),
+        IsoLiteralItem::Entity(declaration) => entity_declaration_references(declaration),
         IsoLiteralItem::Entrypoint(declaration) => entrypoint_references(declaration).boxed(),
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_references(db, client, declaration)
         }
     };
     references.map(|reference| reference.map_location(LiteralSpan))
+}
+
+fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_> {
+    let Some(Ok(body)) = declaration.body.as_ref() else {
+        return std::iter::empty().boxed();
+    };
+    match body.item.reference() {
+        EntityBody::Wrapper(wrapped) => wrapped_type_references(wrapped).boxed(),
+        EntityBody::Record(_) | EntityBody::Enum(_) => std::iter::empty().boxed(),
+    }
+}
+
+fn wrapped_type_references(
+    wrapped: &WrappedType,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+    items_that_parsed(wrapped.0.reference()).map(|item| entity_reference(item.item.0.item.name))
 }
 
 /// In `entrypoint E.x`, returns `E` and then `E.x`.
@@ -358,5 +374,14 @@ mod tests {
         for contents in ["const x = 1;", "iso(``)", "iso(`  `)"] {
             assert_eq!(references_beside(&[], contents), Vec::new(), "{contents:?}");
         }
+    }
+
+    #[test]
+    fn the_type_of_a_wrapper_that_parsed_is_an_entity_reference() {
+        let contents = "iso(`struct W(Cursor)`) iso(`struct E(5)`)";
+        assert_eq!(
+            references_beside(&[], contents),
+            named(entity("Cursor"), "Cursor").wrap_vec()
+        );
     }
 }
