@@ -55,9 +55,6 @@ fn iso_literal_before_lsp_position<TProfile: CompilationProfile>(
     })
 }
 
-/// `node` is the node that the char before the caret resolves to. Returns
-/// `None` when `node` is not in a selection set, or when the entity of the
-/// selection set is unknown.
 fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -134,8 +131,6 @@ fn completion_items<TProfile: CompilationProfile>(
         .map(|selection| selection.item.name.item.0.unchecked_conversion())
         .collect::<BTreeSet<SelectableName>>();
     selectables_for_entity(db, client, entity)
-        .as_ref()
-        .ok()?
         .iter()
         .filter(|selectable| !selected.contains(&selectable.name))
         .map(completion_item)
@@ -163,7 +158,7 @@ mod tests {
         ClientId, FileMembership, IncludeFile, IsographDb, selectables_for_entity,
     };
     use lsp_types::Position;
-    use prelude::{ErrClone, Postfix};
+    use prelude::Postfix;
 
     use super::completion_at_lsp_position;
     use crate::test_profile::TestProfile;
@@ -302,8 +297,8 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_parent_is_empty() {
-        assert_eq!(labels_at("iso(`field Nope.card { | }`)"), labels(&[]));
+    fn completion_requires_a_parent_name_but_no_entity_declaration() {
+        assert_eq!(labels_at("iso(`field Nope.card { | }`)"), labels(&["card"]));
         assert_eq!(
             labels_at("iso(`field Pet.card { plain { | } }`)"),
             labels(&[])
@@ -324,11 +319,9 @@ mod tests {
         );
         assert_eq!(
             selectables_for_entity(&db, client(), entity("Pet"))
-                .clone_err()
-                .map(|selectables| selectables
-                    .iter()
-                    .map(|selectable| (selectable.name, selectable.target_entity()))
-                    .collect::<Vec<_>>()),
+                .iter()
+                .map(|selectable| (selectable.name, selectable.target_entity()))
+                .collect::<Vec<_>>(),
             vec![
                 (
                     "a".intern().to::<SelectableName>(),
@@ -336,9 +329,14 @@ mod tests {
                 ),
                 ("b".intern().to::<SelectableName>(), None),
             ]
-            .wrap_ok()
         );
-        assert!(selectables_for_entity(&db, client(), entity("Other")).is_err());
+        assert_eq!(
+            selectables_for_entity(db.reference(), client(), entity("Other"))
+                .iter()
+                .map(|field| field.name)
+                .collect::<Vec<_>>(),
+            "c".intern().to::<SelectableName>().wrap_vec()
+        );
     }
 
     #[test]
