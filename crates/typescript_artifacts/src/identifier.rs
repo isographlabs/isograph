@@ -36,6 +36,29 @@ pub enum IdentifierError {
     ReservedWord(ReservedWordError),
 }
 
+pub fn reserved_type_name(name: &str) -> Option<&str> {
+    if name.is_reserved()
+        || name.is_reserved_in_strict_mode(true)
+        || matches!(
+            name,
+            "any"
+                | "unknown"
+                | "never"
+                | "number"
+                | "bigint"
+                | "boolean"
+                | "string"
+                | "symbol"
+                | "object"
+                | "undefined"
+        )
+    {
+        name.wrap_some()
+    } else {
+        None
+    }
+}
+
 impl TryFrom<String> for Identifier {
     type Error = IdentifierError;
 

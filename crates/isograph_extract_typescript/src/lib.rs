@@ -9,15 +9,15 @@ use isograph_compiler::{
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityBody, EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral,
-    SelectableDeclaration, SelectableNameWrapper, items_that_parsed,
+    EntityBody, EntityDeclaration, EntityNameWrapper, IsoLiteralItem, IsoLiteralParse,
+    ParsedIsoLiteral, SelectableDeclaration, SelectableNameWrapper, items_that_parsed,
 };
 use prelude::Postfix;
 use regex::Regex;
 use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
-use typescript_artifacts::{Identifier, IdentifierError};
+use typescript_artifacts::{Identifier, IdentifierError, reserved_type_name};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -46,6 +46,8 @@ pub enum TypeScriptHostError {
         "{0} It cannot name an argument, because an argument name labels an element of the tuple type of the field's arguments."
     )]
     ReservedArgumentName(IdentifierError),
+    #[error("`{0}` cannot name a TypeScript type alias or type parameter.")]
+    ReservedTypeName(&'static str),
 }
 
 const EXTRACT_ISO_LITERAL_PATTERN: &str = r"(?<comment>// )?(export const (?<export_name>[^ ]+) =\s+)?iso(?<open_paren>\()?\s*`(?<literal>[^`]+)`,?\s*(?<close_paren>\))?(?<associated>\()?";
@@ -143,20 +145,27 @@ impl HostLanguage for TypeScriptHostLanguage {
                     selectable,
                 ));
             }
-            Ok(IsoLiteralItem::Entity(entity)) => match entity.body.as_ref() {
-                None => errors.extend(unless_exported(
-                    TypeScriptHostError::MissingEntityExport {
-                        suggested_name: entity.name.item,
-                    },
-                    entity.name.location,
-                )),
-                Some(Ok(body)) => {
-                    if let EntityBody::Record(record) = body.item.reference() {
-                        errors.extend(kind_key_error(extraction.iso_literal_start_index, record));
+            Ok(IsoLiteralItem::Entity(entity)) => {
+                errors.extend(reserved_type_name_errors(
+                    extraction.iso_literal_start_index,
+                    entity,
+                ));
+                match entity.body.as_ref() {
+                    None => errors.extend(unless_exported(
+                        TypeScriptHostError::MissingEntityExport {
+                            suggested_name: entity.name.item,
+                        },
+                        entity.name.location,
+                    )),
+                    Some(Ok(body)) => {
+                        if let EntityBody::Record(record) = body.item.reference() {
+                            errors
+                                .extend(kind_key_error(extraction.iso_literal_start_index, record));
+                        }
                     }
+                    Some(Err(_)) => {}
                 }
-                Some(Err(_)) => {}
-            },
+            }
             Ok(IsoLiteralItem::Entrypoint(_)) | Err(_) => {}
         }
         errors
@@ -175,6 +184,28 @@ fn kind_key_error(
                 TypeScriptHostError::KindKey,
                 LiteralSpan(key.location).in_file(start),
             )
+        })
+}
+
+fn reserved_type_name_errors(
+    start: IsoLiteralStartIndex,
+    declaration: &EntityDeclaration,
+) -> impl Iterator<Item = WithFileSpan<TypeScriptHostError>> + '_ {
+    let parameters = declaration
+        .type_parameters
+        .iter()
+        .flatten()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .map(|parameter| parameter.map(|name| name.0.lookup()));
+    std::iter::once(declaration.name.map(|name| name.0.lookup()))
+        .chain(parameters)
+        .filter_map(move |name| {
+            let reserved = reserved_type_name(name.item)?;
+            WithFileSpan::new(
+                TypeScriptHostError::ReservedTypeName(reserved),
+                LiteralSpan(name.location).in_file(start),
+            )
+            .wrap_some()
         })
 }
 
