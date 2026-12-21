@@ -104,7 +104,7 @@ pub enum StringToken {
     #[regex(r#"\n|\r|\r\n"#)]
     LineTerminator,
 
-    #[regex(r#"[\u0009\u0020\u0021\u0023-\u005B\u005D-\uFFFF]+"#)]
+    #[regex(r#"[\u0009\u0020\u0021\u0023-\u005B\u005D-\u{10FFFF}]+"#)]
     StringCharacters,
 }
 
@@ -119,7 +119,7 @@ pub enum BlockStringToken {
     #[token("\"\"\"")]
     TripleQuote,
 
-    #[regex(r#"[\u0009\u000A\u000D\u0020-\uFFFF]"#)]
+    #[regex(r#"[\u0009\u000A\u000D\u0020-\u{10FFFF}]"#)]
     Other,
 }
 
