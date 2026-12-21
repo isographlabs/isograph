@@ -292,7 +292,6 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                         readonly: true,
                         key: Expr::Ident(match name {
                             MemberKey::Named(property) => ident_name(property).to(),
-                            MemberKey::Kind => Ident::new_no_ctxt("kind".to(), DUMMY_SP),
                             MemberKey::Computed(key) => ident(key),
                         })
                         .boxed(),

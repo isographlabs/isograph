@@ -144,16 +144,15 @@ pub(crate) fn iso_type_alias(
     .wrap_ok()
 }
 
-fn kind(tag: String) -> (MemberKey, TypeScriptType) {
-    (MemberKey::Kind, TypeScriptType::StringLiteral(tag))
-}
-
 fn tagged_value(
     tag: String,
     value: TypeScriptType,
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
     TypeScriptType::Object(BTreeMap::from([
-        kind(tag),
+        (
+            MemberKey::Named(PropertyName::try_from("kind")?),
+            TypeScriptType::StringLiteral(tag),
+        ),
         (MemberKey::Named(PropertyName::try_from("value")?), value),
     ]))
     .wrap_ok()
@@ -182,11 +181,11 @@ fn enum_type(
     let owner = TypeOwner::Entity(name);
     let types = variants.iter().map(|(variant, payload)| {
         let tag = format!("{name}.{variant}");
-        match payload {
-            None => TypeScriptType::Object(BTreeMap::from([kind(tag)])).wrap_ok(),
-            Some(ty) => tagged_value(tag, typescript_type(ty, owner, imports)?)
-                .map_err(IdentifierError::from),
-        }
+        let value = match payload {
+            None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
+            Some(ty) => typescript_type(ty, owner, imports)?,
+        };
+        tagged_value(tag, value).map_err(IdentifierError::from)
     });
     let mut types = types.peekable();
     match types.next().transpose()? {

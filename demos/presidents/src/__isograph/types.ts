@@ -13,6 +13,7 @@ export type Never = {
 export type Option<T> =
   & ({
     readonly kind: 'Option.None';
+    readonly value: null;
   } | {
     readonly kind: 'Option.Some';
     readonly value: T;

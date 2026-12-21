@@ -159,7 +159,6 @@ pub(crate) struct FunctionType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum MemberKey {
-    Kind,
     Named(PropertyName),
     Computed(Identifier),
 }

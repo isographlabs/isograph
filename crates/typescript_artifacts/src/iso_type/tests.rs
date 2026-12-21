@@ -151,14 +151,14 @@ fn an_empty_record_keeps_its_brand() {
 }
 
 #[test]
-fn an_enum_with_unit_variants_is_a_union_of_kinds() {
+fn unit_variants_have_a_null_value() {
     let variants = BTreeMap::from([
         ("Full".intern().to(), None),
         ("Compact".intern().to(), None),
     ]);
     assert_eq!(
         alias("Size", plain(Shape::Enum(variants)).reference()),
-        r#"export type Size = { readonly kind: "Size.Compact"; } | { readonly kind: "Size.Full"; };"#
+        r#"export type Size = { readonly kind: "Size.Compact"; readonly value: null; } | { readonly kind: "Size.Full"; readonly value: null; };"#
     );
 }
 
@@ -171,7 +171,7 @@ fn a_variant_refers_to_the_alias_of_its_payload() {
     ]);
     assert_eq!(
         alias("Filter", plain(Shape::Enum(variants)).reference()),
-        r#"export type Filter = { readonly kind: "Filter.All"; } | { readonly kind: "Filter.Between"; readonly value: Range; };"#
+        r#"export type Filter = { readonly kind: "Filter.All"; readonly value: null; } | { readonly kind: "Filter.Between"; readonly value: Range; };"#
     );
 }
 
@@ -179,7 +179,7 @@ fn a_variant_refers_to_the_alias_of_its_payload() {
 fn option_brands_the_union_and_sorts_none_before_some() {
     assert_eq!(
         alias("Option", entry("Option").entity.reference()),
-        r#"export type Option<T> = ({ readonly kind: "Option.None"; } | { readonly kind: "Option.Some"; readonly value: T; }) & { readonly [nominal]: readonly ["Option", (value: T) => T]; };"#
+        r#"export type Option<T> = ({ readonly kind: "Option.None"; readonly value: null; } | { readonly kind: "Option.Some"; readonly value: T; }) & { readonly [nominal]: readonly ["Option", (value: T) => T]; };"#
     );
 }
 
@@ -196,7 +196,7 @@ fn a_single_variant_needs_no_union() {
     let variants = BTreeMap::from([("Only".intern().to(), None)]);
     assert_eq!(
         alias("Tagged", generic(Shape::Enum(variants)).reference()),
-        r#"export type Tagged<T> = { readonly kind: "Tagged.Only"; } & { readonly [nominal]: readonly ["Tagged", (value: T) => T]; };"#
+        r#"export type Tagged<T> = { readonly kind: "Tagged.Only"; readonly value: null; } & { readonly [nominal]: readonly ["Tagged", (value: T) => T]; };"#
     );
 }
 

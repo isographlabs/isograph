@@ -105,7 +105,7 @@ type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: number }
   | {
       readonly kind: 'Literal';
-      readonly value: string | number | boolean;
+      readonly value: string | number | boolean | null;
     }
   | {
       readonly kind: 'Object';

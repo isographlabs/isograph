@@ -263,11 +263,14 @@ fn argument_value_expression(
         },
         ArgumentValue::Variant(variant) => {
             let kind = format!("{}.{}", variant.entity, variant.variant);
-            let mut entries = entry("kind", literal(Expression::String(kind))?).wrap_vec();
-            if let Some(payload) = variant.payload.as_ref() {
-                entries.push(entry("value", argument_value_expression(payload)?));
-            }
-            entries
+            let value = match variant.payload.as_ref() {
+                Some(payload) => argument_value_expression(payload)?,
+                None => literal(Expression::Null)?,
+            };
+            vec![
+                entry("kind", literal(Expression::String(kind))?),
+                entry("value", value),
+            ]
         }
     };
     tagged("Object", "value", Expression::Array(entries))
@@ -417,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_variant_only_has_a_kind() {
+    fn a_unit_variant_has_a_null_value() {
         let none = VariantArgumentValue {
             entity: "Option".intern().to(),
             variant: "None".intern().to(),
@@ -425,7 +428,7 @@ mod tests {
         };
         assert!(
             printed(ArgumentValue::Variant(none.boxed()).reference()).contains(
-                r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.None"}]]}"#
+                r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.None"}],["value",{kind:"Literal",value:null}]]}"#
             )
         );
     }
