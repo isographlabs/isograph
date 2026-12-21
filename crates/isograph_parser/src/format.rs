@@ -51,16 +51,17 @@ fn push_angle_list<T>(
 }
 
 pub fn format_recorded(text: &str, tokens: &[WithOptionalSpan<IsographSemanticToken>]) -> String {
-    let formatted = tokens.iter().fold(
+    let mut formatted = tokens.iter().fold(
         Formatted {
             out: String::new(),
-            indent: 0,
+            indent: 1,
             open_groups: Vec::new(),
             previous: Previous::Nothing,
         },
         |formatted, token| formatted.with_token(text, token),
     );
-    wrap_iso_literal(&formatted.out)
+    formatted.out.push('\n');
+    formatted.out
 }
 
 struct Formatted {
@@ -150,12 +151,6 @@ impl Formatted {
     }
 }
 
-fn wrap_iso_literal(body: &str) -> String {
-    std::iter::once("\n")
-        .chain(body.lines().flat_map(|line| ["  ", line, "\n"]))
-        .collect()
-}
-
 enum Gap {
     None,
     CommaSpace,
@@ -194,7 +189,7 @@ fn gap(
         return Gap::None;
     }
     match previous {
-        Previous::Nothing => Gap::None,
+        Previous::Nothing => Gap::Line,
         Previous::Comma if matches!(group, Some(GroupLayout::Inline(_))) => Gap::CommaSpace,
         Previous::Comma => Gap::Line,
         Previous::Token(PreviousToken {
