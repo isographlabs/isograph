@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::EntityName;
+use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, built_in};
 use isograph_parser::{
     EntityBody, EntityDeclaration, TypeAnnotation, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique, vacant_entry_if_unique};
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::schema::entity_literal;
+use crate::schema::source_entity_definitions;
 use crate::{
     ClientId, CompilationProfile, IsoSyntax, IsographDb, UnknownEntityError, ValidationError,
     named_type_head,
@@ -40,42 +41,133 @@ fn entity_validity_without<TProfile: CompilationProfile>(
     let mut pending = name.wrap_vec();
     while let Some(current) = pending.pop() {
         if visited.insert(current) {
-            let names = entity_dependencies(db, client, current)
-                .as_ref()
-                .map_err(|error| {
-                    if current == name {
-                        error.dereference()
-                    } else {
-                        NameProblem::InvalidDeclaration(name)
-                    }
-                })?;
-            pending.extend(names.iter().copied());
+            let entity = local_shape(db, client, current).map_err(|error| {
+                if current == name {
+                    error
+                } else {
+                    NameProblem::InvalidDeclaration(name)
+                }
+            })?;
+            push_dependencies(entity.shape.reference(), &mut pending);
         }
     }
     ().wrap_ok()
 }
 
-#[memo]
-fn entity_dependencies<TProfile: CompilationProfile>(
+pub fn entity_shape<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<BTreeSet<EntityName>, NameProblem> {
-    let mut names = BTreeSet::new();
-    let Some(literal) = entity_literal(db, client, name)? else {
-        return names.wrap_ok();
-    };
-    if !literal.errors.is_empty() {
-        return NameProblem::InvalidDeclaration(name).wrap_err();
+) -> Result<&NamedEntity, NameProblem> {
+    entity_validity(db, client, name).dereference()?;
+    local_shape(db, client, name)
+}
+
+fn local_shape<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<&NamedEntity, NameProblem> {
+    if let Some(entry) = built_in(name) {
+        return entry.entity.reference().wrap_ok();
     }
-    let mut result = ().wrap_ok();
-    entity_declaration_check(db, client, literal.item, |item| match item {
-        Ok(dependency) => {
-            names.insert(dependency.item);
+    resolved_declaration(db, client, name)
+        .as_ref()
+        .map_err(|error| error.dereference())
+}
+
+#[memo]
+fn resolved_declaration<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<NamedEntity, NameProblem> {
+    let literal = source_entity_definitions(db, client, name)
+        .next()
+        .ok_or(UnknownEntityError(name))?;
+    let invalid = NameProblem::InvalidDeclaration(name);
+    if !literal.errors.is_empty() || literal.item.type_parameters.is_some() {
+        return invalid.wrap_err();
+    }
+    let shape = match literal.item.body.as_ref() {
+        None => Shape::Opaque,
+        Some(body) => {
+            let body = body.as_ref().map_err(|_| invalid)?;
+            resolve_body(body.item.reference(), &|annotation| {
+                resolve_type(db, client, annotation)?
+                    .ok()
+                    .map(IsoType::Entity)
+            })
+            .ok_or(invalid)?
         }
-        Err(_) => result = NameProblem::InvalidDeclaration(name).wrap_err(),
-    });
-    result.map(|()| names)
+    };
+    NamedEntity {
+        type_parameters: Box::default(),
+        shape,
+    }
+    .wrap_ok()
+}
+
+fn resolve_body(
+    body: &EntityBody,
+    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<Shape> {
+    match body {
+        EntityBody::Wrapper(wrapped) => {
+            Shape::Struct(Payload::Wrapper(resolve_wrapper(wrapped, resolve)?))
+        }
+        EntityBody::Record(record) => {
+            let mut fields = BTreeMap::new();
+            items_that_parsed(record.0.reference()).try_for_each(|member| {
+                vacant_entry_if_unique(&mut fields, member.item.key.item.0)
+                    .ok()?
+                    .insert(resolve(member.item.type_.reference())?);
+                ().wrap_some()
+            })?;
+            Shape::Struct(Payload::Record(fields))
+        }
+        EntityBody::Enum(variants) => {
+            let mut entries = BTreeMap::new();
+            items_that_parsed(variants.0.reference()).try_for_each(|variant| {
+                let payload = match variant.item.payload.as_ref() {
+                    Some(payload) => {
+                        resolve_wrapper(payload.item.reference(), resolve)?.wrap_some()
+                    }
+                    None => None,
+                };
+                vacant_entry_if_unique(&mut entries, variant.item.name.item.0)
+                    .ok()?
+                    .insert(payload);
+                ().wrap_some()
+            })?;
+            Shape::Enum(entries)
+        }
+    }
+    .wrap_some()
+}
+
+fn resolve_wrapper(
+    wrapped: &WrappedType,
+    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<IsoType> {
+    let [slot] = wrapped.0.as_slice() else {
+        return None;
+    };
+    resolve(slot.item.as_ref().ok()?.item.item.0.reference())
+}
+
+fn push_dependencies(shape: &Shape, pending: &mut Vec<EntityName>) {
+    let mut push = |ty: &IsoType| {
+        if let IsoType::Entity(entity) = ty {
+            pending.push(entity.name());
+        }
+    };
+    match shape {
+        Shape::Opaque => {}
+        Shape::Struct(Payload::Wrapper(ty)) => push(ty),
+        Shape::Struct(Payload::Record(fields)) => fields.values().for_each(push),
+        Shape::Enum(variants) => variants.values().flatten().for_each(push),
+    }
 }
 
 pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
@@ -123,33 +215,8 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
         return;
     };
     let check_type = |annotation: &WithSpan<TypeAnnotation>| {
-        if let Some(arguments) = annotation.item.arguments.as_ref() {
-            return arguments.as_ref().ok().map(|list| {
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments)
-                    .with_span(list.location)
-                    .wrap_err()
-            });
-        }
-        let name = annotation.item.name;
-        named_type_head(db, client, name.item.0)
-            .as_ref()
-            .map_err(|problem| {
-                match problem.dereference() {
-                    NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
-                    NameProblem::InvalidDeclaration(entity) => {
-                        ValidationError::InvalidDeclaration(entity)
-                    }
-                }
-                .with_span(name.location)
-            })
-            .and_then(|head| {
-                head.apply(Vec::new())
-                    .map(|ty| ty.name().with_span(name.location))
-                    .map_err(|error| {
-                        ValidationError::TypeArgumentCount(error).with_span(annotation.location)
-                    })
-            })
-            .wrap_some()
+        resolve_type(db, client, annotation)
+            .map(|result| result.map(|ty| ty.name().with_span(annotation.item.name.location)))
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
@@ -195,6 +262,38 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
             });
         }
     }
+}
+
+fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Option<Result<EntityType, WithSpan<ValidationError>>> {
+    if let Some(arguments) = annotation.item.arguments.as_ref() {
+        return arguments.as_ref().ok().map(|list| {
+            ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments)
+                .with_span(list.location)
+                .wrap_err()
+        });
+    }
+    let name = annotation.item.name;
+    named_type_head(db, client, name.item.0)
+        .as_ref()
+        .map_err(|problem| {
+            match problem.dereference() {
+                NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+                NameProblem::InvalidDeclaration(entity) => {
+                    ValidationError::InvalidDeclaration(entity)
+                }
+            }
+            .with_span(name.location)
+        })
+        .and_then(|head| {
+            head.apply(Vec::new()).map_err(|error| {
+                ValidationError::TypeArgumentCount(error).with_span(annotation.location)
+            })
+        })
+        .wrap_some()
 }
 
 fn check_wrapper(
