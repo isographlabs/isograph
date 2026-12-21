@@ -50,6 +50,6 @@ Step 27 extends the existing value matches for lists, literals and variables wit
 // from crates/isograph_compiler/src/check_value.rs, after
 NonConstantValue::Entity(_) => {
     report(ValidationError::UnsupportedIsoSyntax(IsoSyntax::WrapperValue).with_span(value.location));
-    None
+    return None;
 }
 ```
