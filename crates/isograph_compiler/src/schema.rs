@@ -20,6 +20,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entity {
     pub name: EntityName,
+    pub keyword: EntityKeyword,
     pub definition: DefinitionLocation,
 }
 
@@ -104,13 +105,17 @@ impl<T> Definitions<T> {
 pub fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-) -> Option<Definitions<Entity>> {
-    Definitions::of(
-        source_entity_definitions(db, client, entity_name)
-            .iter()
-            .copied(),
-    )
+    name: EntityName,
+) -> impl Iterator<Item = Entity> {
+    source_entity_definitions(db, client, name).map(move |literal| Entity {
+        name,
+        keyword: keyword_of(literal.item),
+        definition: DefinitionLocation::of_name(
+            literal.path,
+            literal.literal_start,
+            literal.item.name.location,
+        ),
+    })
 }
 
 pub fn selectable_definitions<TProfile: CompilationProfile>(
@@ -133,7 +138,7 @@ pub fn entity_named<TProfile: CompilationProfile>(
     entity_name: EntityName,
 ) -> DiagnosticResult<Entity> {
     entity_definitions(db, client, entity_name)
-        .map(|definitions| definitions.first)
+        .next()
         .ok_or_else(|| unknown_entity_diagnostic(entity_name))
 }
 
@@ -239,50 +244,23 @@ pub fn declared_entity_names<TProfile: CompilationProfile>(
         .collect()
 }
 
-#[memo]
 pub fn entity_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-) -> DiagnosticResult<LiteralContextOf<TProfile>> {
-    let contexts =
-        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entity(declaration) => {
-                if declaration.name.item.0 == entity_name {
-                    source_item.context.clone().wrap_some()
-                } else {
-                    None
-                }
-            }
-            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
-        });
-    Definitions::of(contexts)
-        .map(|definitions| definitions.first)
-        .ok_or_else(|| unknown_entity_diagnostic(entity_name))
+    name: EntityName,
+) -> DiagnosticResult<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
+    source_entity_definitions(db, client, name)
+        .next()
+        .map(|literal| (literal.path, literal.context))
+        .ok_or_else(|| unknown_entity_diagnostic(name))
 }
 
-/// The keyword of a declaration of an entity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "lowercase")]
 pub enum EntityKeyword {
     Entity,
     Struct,
     Enum,
-}
-
-/// The keyword of the first declaration of `entity_name`, or `None` when no
-/// literal declares it.
-#[memo]
-pub fn entity_keyword<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity_name: EntityName,
-) -> Option<EntityKeyword> {
-    source_iso_literal_items(db, client).find_map(|source_item| match source_item.item {
-        IsoLiteralItem::Entity(declaration) => (declaration.name.item.0 == entity_name)
-            .to_option()
-            .map(|()| keyword_of(declaration)),
-        IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
-    })
 }
 
 fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
@@ -336,27 +314,27 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-#[memo]
-pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
+type EntityLiteral<'db, TLiteralContext> =
+    SourceIsoLiteralItem<'db, TLiteralContext, EntityDeclaration>;
+
+fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity_name: EntityName,
-) -> Vec<Entity> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entity(declaration) => (declaration.name.item.0 == entity_name)
-                .to_option()
-                .map(|()| Entity {
-                    name: entity_name,
-                    definition: DefinitionLocation::of_name(
-                        source_item.path,
-                        source_item.literal_start,
-                        declaration.name.location,
-                    ),
-                }),
-            IsoLiteralItem::Entrypoint(_) | IsoLiteralItem::Selectable(_) => None,
-        })
-        .collect()
+    name: EntityName,
+) -> impl Iterator<Item = EntityLiteral<'_, LiteralContextOf<TProfile>>> {
+    source_iso_literal_items(db, client).filter_map(move |source| {
+        let IsoLiteralItem::Entity(declaration) = source.item else {
+            return None;
+        };
+        (declaration.name.item.0 == name)
+            .to_option()
+            .map(|()| EntityLiteral {
+                item: declaration,
+                path: source.path,
+                literal_start: source.literal_start,
+                context: source.context,
+            })
+    })
 }
 
 #[memo]
@@ -384,10 +362,10 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
         .collect()
 }
 
-pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext> {
+pub(crate) struct SourceIsoLiteralItem<'db, TLiteralContext, TItem = IsoLiteralItem> {
     pub path: RelativePathToSourceFile,
     pub literal_start: IsoLiteralStartIndex,
-    pub item: &'db IsoLiteralItem,
+    pub item: &'db TItem,
     pub context: &'db TLiteralContext,
 }
 
@@ -510,7 +488,7 @@ mod tests {
         for files in [vec![], ("src/a.ts", KINDS).wrap_vec()] {
             let db = db_with(files.reference());
             assert_eq!(
-                entity_definitions(db.reference(), CLIENT, "Missing".intern().to()),
+                entity_definitions(db.reference(), CLIENT, "Missing".intern().to()).next(),
                 None,
                 "{files:?}"
             );
@@ -524,27 +502,18 @@ mod tests {
         name: &str,
     ) -> Option<(String, Vec<String>)> {
         let db = db_with(files);
-        entity_definitions(db.reference(), CLIENT, name.intern().to()).map(|definitions| {
-            (
-                definitions.first.definition.path.to_string(),
-                definitions
-                    .later
-                    .iter()
-                    .map(|entity| entity.definition.path.to_string())
-                    .collect(),
-            )
-        })
+        let mut paths = entity_definitions(db.reference(), CLIENT, name.intern().to())
+            .map(|entity| entity.definition.path.to_string());
+        (paths.next()?, paths.collect()).wrap_some()
     }
 
     #[test]
     fn the_definitions_of_an_entity_in_one_file_are_in_position_order() {
         let text = "iso(`entity Query`) iso(`entity Query`)";
         let db = db_with(&[("src/a.ts", text)]);
-        let definitions = entity_definitions(db.reference(), CLIENT, "Query".intern().to())
-            .expect("the test defines Query");
+        let definitions = entity_definitions(db.reference(), CLIENT, "Query".intern().to());
         assert_eq!(
             definitions
-                .iter()
                 .map(|entity| entity.definition.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![
@@ -593,7 +562,11 @@ mod tests {
             "iso(`entity Query`) iso(`field Query.a to`) iso(`entity`) iso(`  `)",
         )]);
         let key = key("Query", "a");
-        assert!(entity_definitions(db.reference(), CLIENT, key.entity).is_some());
+        assert!(
+            entity_definitions(db.reference(), CLIENT, key.entity)
+                .next()
+                .is_some()
+        );
         assert_eq!(
             selectable_definitions(db.reference(), CLIENT, key.entity, key.selectable),
             None

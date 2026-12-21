@@ -18,8 +18,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_definitions,
-    entity_keyword, selectable_definitions, selectable_kind_of_declaration,
+    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_named,
+    selectable_definitions, selectable_kind_of_declaration,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex,
@@ -242,7 +242,11 @@ fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    match entity_keyword(db, client, name.item.0) {
+    match entity_named(db, client, name.item.0)
+        .as_ref()
+        .ok()
+        .map(|entity| entity.keyword)
+    {
         Some(EntityKeyword::Entity) | None => None,
         Some(EntityKeyword::Struct | EntityKeyword::Enum) => {
             unsupported(IsoSyntax::StructOrEnumReference, name.location).wrap_some()
@@ -290,10 +294,11 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
     let location = DefinitionLocation::of_name(site.path, site.literal_start, name.location);
-    entity_definitions(db, client, name.item.0)?
-        .later
-        .iter()
-        .any(|entity| entity.definition == location)
+    (entity_named(db, client, name.item.0)
+        .as_ref()
+        .ok()?
+        .definition
+        != location)
         .to_option()
         .map(|()| {
             ValidationError::DuplicateDefinition(DuplicateDefinitionError::Entity(name.item.0))
@@ -308,13 +313,13 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     declaration: &'a SelectableDeclaration,
 ) -> ValidationErrors<'a> {
     let entity = declaration.parent_type.item.0;
-    match entity_definitions(db, client, entity) {
-        None => std::iter::once(
+    match entity_named(db, client, entity) {
+        Err(_) => std::iter::once(
             ValidationError::UnknownEntity(UnknownEntityError(entity))
                 .with_span(declaration.parent_type.location),
         )
         .boxed(),
-        Some(_) => {
+        Ok(_) => {
             let key = SelectableKey {
                 entity,
                 selectable: declaration.name.item.0,
@@ -407,11 +412,11 @@ fn pointer_target_error<TProfile: CompilationProfile>(
     client: ClientId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
-    match entity_definitions(db, client, name.item.0) {
-        None => ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
+    match entity_named(db, client, name.item.0) {
+        Err(_) => ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
             .with_span(name.location)
             .wrap_some(),
-        Some(_) => None,
+        Ok(_) => None,
     }
 }
 
@@ -421,11 +426,11 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     declaration: &EntrypointDeclaration,
 ) -> Option<WithSpan<ValidationError>> {
     let entity = declaration.parent_type.item.0;
-    match entity_definitions(db, client, entity) {
-        None => ValidationError::UnknownEntity(UnknownEntityError(entity))
+    match entity_named(db, client, entity) {
+        Err(_) => ValidationError::UnknownEntity(UnknownEntityError(entity))
             .with_span(declaration.parent_type.location)
             .wrap_some(),
-        Some(_) => {
+        Ok(_) => {
             let key = SelectableKey {
                 entity,
                 selectable: declaration.name.item.0,
@@ -526,9 +531,9 @@ fn selection_set_errors<'a, TProfile: CompilationProfile>(
     nested: &'a WithSpan<SelectionSet>,
     target: EntityName,
 ) -> ValidationErrors<'a> {
-    match entity_definitions(db, client, target) {
-        Some(_) => validate_selection_set(db, client, target, nested.item.reference()).boxed(),
-        None => std::iter::empty().boxed(),
+    match entity_named(db, client, target) {
+        Ok(_) => validate_selection_set(db, client, target, nested.item.reference()).boxed(),
+        Err(_) => std::iter::empty().boxed(),
     }
 }
 
