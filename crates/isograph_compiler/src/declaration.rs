@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::EntityName;
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{
-    IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName, built_in,
+    EntityType, IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError, TypeParameterName,
+    built_in,
 };
 use isograph_parser::{
     EntityBody, EntityDeclaration, ParseError, TypeAnnotation, TypeArgumentList, WrappedType,
@@ -410,14 +411,13 @@ pub(crate) enum TypeResolutionError {
 pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Result<IsoType, TypeResolutionError> {
-    resolve_type_with(
+) -> Result<EntityType, TypeResolutionError> {
+    resolve_entity_type_with(
         db,
         client,
-        type_parameters,
+        Slice::new(),
         annotation,
         &mut |name| entity_validity(db, client, name).dereference(),
         report,
@@ -434,18 +434,14 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
 ) -> Result<IsoType, TypeResolutionError> {
     let name = annotation.item.name.item.0;
     let parameter = name.unchecked_conversion::<TypeParameterName>();
-    let arguments = annotation
-        .item
-        .arguments
-        .as_ref()
-        .map(Result::as_ref)
-        .transpose()
-        .map_err(|_| TypeResolutionError::Unparsed)?;
     if type_parameters
         .iter()
         .any(|key| key == parameter.reference())
     {
-        if let Some(arguments) = arguments {
+        if let Some(arguments) = annotation.item.arguments.as_ref() {
+            let arguments = arguments
+                .as_ref()
+                .map_err(|_| TypeResolutionError::Unparsed)?;
             report(
                 ValidationError::TypeParameterArguments(parameter).with_span(annotation.location),
             );
@@ -456,6 +452,26 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
         }
         return IsoType::Parameter(parameter).wrap_ok();
     }
+    resolve_entity_type_with(db, client, type_parameters, annotation, check, report)
+        .map(IsoType::Entity)
+}
+
+fn resolve_entity_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Result<EntityType, TypeResolutionError> {
+    let name = annotation.item.name.item.0;
+    let arguments = annotation
+        .item
+        .arguments
+        .as_ref()
+        .map(Result::as_ref)
+        .transpose()
+        .map_err(|_| TypeResolutionError::Unparsed)?;
     let head = named_type_head(db, client, name).dereference();
     let valid = head.and_then(|head| check(name).map(|()| head));
     if let Err(problem) = valid {
@@ -480,7 +496,6 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     valid
         .map_err(|_| TypeResolutionError::Invalid)?
         .apply(arguments?)
-        .map(IsoType::Entity)
         .map_err(|error| {
             report(ValidationError::TypeArgumentCount(error).with_span(annotation.location));
             TypeResolutionError::Invalid
