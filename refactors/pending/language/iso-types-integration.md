@@ -2140,7 +2140,7 @@ iso(`struct Term { start: Number, end: Number }`);
 
 ### PR 49: the presidents demo passes an enum literal, `Neighbor`
 
-About 60 lines and the regenerated files. `` iso(`enum Neighbor { Predecessor, Successor }`); `` is declared, and `Root.predecessor` and `Root.successor` become one field:
+The gallery and stepper keep their current buttons, cards, request URLs and cancellation behavior. The two relationships on `Root` share the same resolver and differ only in which path the user selects. The unparameterized field on `President` still reads its number from the record. `` iso(`enum Neighbor { Predecessor, Successor }`); `` is declared, and `Root.predecessor` and `Root.successor` become one field:
 
 ```ts
 // from demos/presidents/src/data-layer/fields.ts, after PR 49
@@ -2148,7 +2148,7 @@ export const neighbor = iso(`
   field Root.neighbor(number: Number, side: Neighbor) to President @disposable
 `)(({ parameters: [number, side] }) => {
   const path = side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = fetchDisposable<typeof President | null>(
+  const [wrapper, cancel] = fetchPresident(
     `/presidents/${number}/${path}`,
   );
   return [
@@ -2161,7 +2161,7 @@ export const neighbor = iso(`
 });
 ```
 
-`Root.GalleryPage` selects `predecessor: neighbor(number, Neighbor.Predecessor)` and `successor: neighbor(number, Neighbor.Successor)`, and `Root.Stepper` selects `previous: neighbor(number, Neighbor.Predecessor)` and `next: neighbor(number, Neighbor.Successor)`. The aliases keep the names that the functions read, and the plans carry the literals `{ kind: 'Neighbor.Predecessor' }` and `{ kind: 'Neighbor.Successor' }`. The paths that the demo test of `isograph_cli` asserts follow.
+`Root.GalleryPage` selects `predecessor: neighbor(number, Neighbor.Predecessor)` and `successor: neighbor(number, Neighbor.Successor)`, and `Root.Stepper` selects `previous: neighbor(number, Neighbor.Predecessor)` and `next: neighbor(number, Neighbor.Successor)`. The aliases keep the names that the functions read, and the plans carry the literals `{ kind: 'Neighbor.Predecessor' }` and `{ kind: 'Neighbor.Successor' }`. The existing CLI demo assertion expects `Root/fields/neighbor/parameters_type.ts` in place of the two earlier tuple files. The resolver uses the same typed `fetchPresident` conversion as the other fields so `Term` retains its brand.
 
 ### PR 50: angle brackets and wrapped groups format on one line
 
