@@ -5,7 +5,7 @@ use intern::string_key::Intern;
 use iso_types::{IsoType, NamedEntity, Payload, Shape};
 use isograph_parser::{
     ConstructorPayload, EntityNameWrapper, NonConstantValue, ObjectLiteral, ParseError, Selection,
-    WrappedValue, items_that_parsed,
+    VariantValue, WrappedValue, items_that_parsed,
 };
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
@@ -13,10 +13,11 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::declaration::parse_error_in;
 use crate::number::finite_number;
 use crate::{
-    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, ConstructorShapeMismatch,
-    IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch, ObjectArgumentValue,
-    SelectableKey, TooManyFieldArguments, UndeclaredVariableError, ValidationError,
-    VariableTypeMismatch, WrapperArgumentValue, entity_shape, field_argument_definitions,
+    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, Constructor,
+    ConstructorShapeMismatch, IsographDb, LiteralMismatch, MissingFieldArgument, NameMismatch,
+    ObjectArgumentValue, QualifiedVariant, SelectableKey, TooManyFieldArguments,
+    UndeclaredVariableError, ValidationError, VariableTypeMismatch, VariantArgumentValue,
+    WrapperArgumentValue, entity_shape, field_argument_definitions,
 };
 
 #[derive(Clone, Copy)]
@@ -188,7 +189,7 @@ fn check_value<TProfile: CompilationProfile>(
                 ) => {
                     let applied = named.applied_type(declared, arguments)?;
                     let payload = check_wrapped(
-                        name,
+                        Constructor::Entity(name),
                         wrapped,
                         entity.payload.location,
                         report,
@@ -241,7 +242,7 @@ fn check_value<TProfile: CompilationProfile>(
                     .wrap_some();
                 }
                 (Shape::Struct(Payload::Wrapper(_)), ConstructorPayload::Record(_)) => {
-                    ConstructorShapeMismatch::Wrapper(name)
+                    ConstructorShapeMismatch::Wrapper(Constructor::Entity(name))
                 }
                 (Shape::Struct(Payload::Record(_)), ConstructorPayload::Wrapped(_)) => {
                     ConstructorShapeMismatch::Record(name)
@@ -255,12 +256,18 @@ fn check_value<TProfile: CompilationProfile>(
             report(ValidationError::ConstructorShape(mismatch).with_span(value.location));
             return None;
         }
-        NonConstantValue::Variant(_) => {
-            report(
-                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::VariantValue)
-                    .with_span(value.location),
-            );
-            return None;
+        NonConstantValue::Variant(variant) => {
+            let (named, arguments) =
+                check_entity(db, client, variant.entity.item.name, expected, report)?;
+            let checked = check_variant(
+                variant,
+                value.location,
+                named,
+                arguments,
+                report,
+                |payload, ty, report| check_value(db, client, scope, selected, payload, ty, report),
+            )?;
+            ArgumentValue::Variant(checked.boxed())
         }
         NonConstantValue::List(list) => {
             let element = literal("Array".intern().to())?.first()?;
@@ -315,8 +322,80 @@ fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
     (named, arguments).wrap_some()
 }
 
+fn check_variant<TReport: FnMut(WithSpan<ValidationError>)>(
+    variant: &VariantValue,
+    location: Span,
+    named: &NamedEntity,
+    arguments: &[IsoType],
+    report: &mut TReport,
+    mut check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &IsoType,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<VariantArgumentValue<VariableName>> {
+    let member = variant.variant.as_ref().ok()?;
+    let qualified = QualifiedVariant {
+        entity: variant.entity.item.name.item.0,
+        variant: member.item.0,
+    };
+    let declared = match named.shape.reference() {
+        Shape::Enum(variants) => variants.get(qualified.variant.reference()),
+        Shape::Struct(_) => None,
+        Shape::Opaque => {
+            let error = if qualified.entity == "Array".intern().to::<EntityName>() {
+                ConstructorShapeMismatch::List(qualified.entity)
+            } else {
+                ConstructorShapeMismatch::Opaque(qualified.entity)
+            };
+            report(ValidationError::ConstructorShape(error).with_span(location));
+            return None;
+        }
+    };
+    let Some(declared) = declared else {
+        report(ValidationError::UnknownVariant(qualified).with_span(member.location));
+        return None;
+    };
+    let payload = match (declared, variant.payload.as_ref()) {
+        (None, None) => None,
+        (None, Some(_)) => {
+            report(
+                ValidationError::ConstructorShape(ConstructorShapeMismatch::Unit(qualified))
+                    .with_span(location),
+            );
+            return None;
+        }
+        (Some(_), None) => {
+            report(
+                ValidationError::ConstructorShape(ConstructorShapeMismatch::Wrapper(
+                    Constructor::Variant(qualified),
+                ))
+                .with_span(location),
+            );
+            return None;
+        }
+        (Some(ty), Some(wrapped)) => {
+            let applied = named.applied_type(ty, arguments)?;
+            check_wrapped(
+                Constructor::Variant(qualified),
+                wrapped.item.reference(),
+                wrapped.location,
+                report,
+                |payload, report| check(payload, applied.reference(), report),
+            )?
+            .wrap_some()
+        }
+    };
+    VariantArgumentValue {
+        entity: qualified.entity,
+        variant: qualified.variant,
+        payload,
+    }
+    .wrap_some()
+}
+
 fn check_wrapped<TReport: FnMut(WithSpan<ValidationError>)>(
-    name: EntityName,
+    name: Constructor,
     wrapped: &WrappedValue,
     location: Span,
     report: &mut TReport,

@@ -76,9 +76,9 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
-    ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
+    Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateResponseName, IsoSyntax, LiteralMismatch, MissingFieldArgument, NameMismatch,
-    SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
+    QualifiedVariant, SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, iso_literal_validation_errors_in_file, unsupported_entity_reference,
 };

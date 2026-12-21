@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{
     DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
-    ValueKeyName, VariableName,
+    ValueKeyName, VariableName, VariantName,
 };
 use intern::Lookup;
 use iso_types::{IsoType, TypeParameterName};
@@ -37,6 +37,8 @@ pub enum ValidationError {
     NotFinite(crate::NotFinite),
     #[error("{0}")]
     NameMismatch(NameMismatch),
+    #[error("`{}` declares no variant `{}`.", .0.entity, .0.variant)]
+    UnknownVariant(QualifiedVariant),
     #[error("{0}")]
     ConstructorShape(ConstructorShapeMismatch),
     #[error("This record does not write the key `{0}`.")]
@@ -100,10 +102,27 @@ pub struct NameMismatch {
     pub expected: IsoType,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{entity}.{variant}")]
+pub struct QualifiedVariant {
+    pub entity: EntityName,
+    pub variant: VariantName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub enum Constructor {
+    #[strum(to_string = "{0}")]
+    Entity(EntityName),
+    #[strum(to_string = "{0}")]
+    Variant(QualifiedVariant),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ConstructorShapeMismatch {
+    #[error("`{0}` takes no payload, so its value is written `{0}`.")]
+    Unit(QualifiedVariant),
     #[error("`{0}` takes one value, so it is written `{0}(<value>)`.")]
-    Wrapper(EntityName),
+    Wrapper(Constructor),
     #[error("`{0}` is a record, so its value is written `{0} {{ <key>: <value> }}`.")]
     Record(EntityName),
     #[error("`{0}` is an enum, so its value is one of its variants, `{0}.<Variant>`.")]
@@ -143,8 +162,6 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a variant value")]
-    VariantValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }

@@ -3,7 +3,7 @@ use common_lang_types::{
 };
 use isograph_parser::{
     ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
-    items_that_parsed,
+    WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -221,13 +221,7 @@ fn value_at_step(
             let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
                 return None;
             };
-            let [only] = wrapped.0.as_slice() else {
-                return None;
-            };
-            only.item
-                .as_ref()
-                .ok()
-                .map(|slot| slot.item.item.0.reference())
+            wrapped_payload(wrapped)
         }
         (NonConstantValue::Entity(entity), ValueStep::Entry(key)) => {
             let ConstructorPayload::Record(record) = entity.payload.item.reference() else {
@@ -237,17 +231,30 @@ fn value_at_step(
                 .find(|entry| entry.item.name.item.0 == key)
                 .map(|entry| entry.item.value.reference())
         }
+        (NonConstantValue::Variant(variant), ValueStep::Payload) => {
+            wrapped_payload(variant.payload.as_ref()?.item.reference())
+        }
         (NonConstantValue::Entity(_), ValueStep::Item(_))
+        | (NonConstantValue::Variant(_), ValueStep::Entry(_) | ValueStep::Item(_))
         | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
-            NonConstantValue::Variant(_)
-            | NonConstantValue::Variable(_)
+            NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Number(_)
             | NonConstantValue::Boolean(_),
             _,
         ) => None,
     }
+}
+
+fn wrapped_payload(wrapped: &WrappedValue) -> Option<&WithSpan<NonConstantValue>> {
+    let [only] = wrapped.0.as_slice() else {
+        return None;
+    };
+    only.item
+        .as_ref()
+        .ok()
+        .map(|slot| slot.item.item.0.reference())
 }
 
 #[cfg(test)]
