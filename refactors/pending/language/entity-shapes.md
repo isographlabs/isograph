@@ -370,3 +370,60 @@ fn invalid_header_count<TProfile: CompilationProfile>(
 ```
 
 The two existing LSP diagnostic fixtures for unsupported declaration lists now check the unresolved nested argument names and the valid use of a declared parameter.
+
+### Diagnostics for intact arguments of a malformed application
+
+Upstream propagates a failed child parse at `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:833`. The i2 parser retains separate argument slots in `crates/isograph_parser/src/types.rs:229`. In `struct Example(Result<Missing, 5>)`, the editor reports both the unknown `Missing` and the unexpected `5`. The malformed application supplies no resolved type or argument count diagnostic. A dropped comma also invalidates the containing application.
+
+Before, the check in `declaration_errors` skips all the arguments if any one fails.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+        if annotation_is_unparsed(annotation, parse_errors).is_none() {
+            resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                annotation,
+                &mut check,
+                &mut |error| errors.push(error),
+            );
+        }
+```
+
+After, `check_parsed_annotations` invokes the resolver once per intact subtree, in source order and in the enclosing scope. For an application with a parse error, the walk descends through each parsed slot without surplus tokens. Failed slots and slots with surplus tokens supply no type. The existing resolver handles all descendants of a clean annotation. The same walk applies to wrappers, record members and enum payloads.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+        check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
+            resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                parsed,
+                &mut check,
+                &mut |error| errors.push(error),
+            );
+        });
+
+fn check_parsed_annotations(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
+) {
+    if annotation_is_unparsed(annotation, parse_errors).is_none() {
+        check(annotation);
+        return;
+    }
+    let Some(Ok(arguments)) = annotation.item.arguments.as_ref() else {
+        return;
+    };
+    arguments
+        .item
+        .0
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| slot.extra.is_none())
+        .for_each(|slot| check_parsed_annotations(slot.item.reference(), parse_errors, check));
+}
+```
