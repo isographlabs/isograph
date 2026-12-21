@@ -448,7 +448,7 @@ pub(crate) fn type_lookup_without<TProfile: CompilationProfile>(
 
 ## Unsupported references
 
-`struct_or_enum_reference_error` places the diagnostic at the span of the name. `entity_export` requires the same support check before reading a TypeScript export. The compiler exports `unsupported_entity_reference` for both readers. The export memo applies to the imports from every field and entrypoint artifact.
+`struct_or_enum_reference_error` places the diagnostic at the span of the name. `entity_export` requires the same support check before reading a TypeScript export. The compiler returns the final `ValidationError` from `unsupported_entity_reference`. The file pass adds a span and the artifact reader converts the error to a diagnostic. The export memo applies to the imports from every field and entrypoint artifact.
 
 Before
 
@@ -479,21 +479,21 @@ fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<WithSpan<ValidationError>> {
     unsupported_entity_reference(db, client, name.item.0)
-        .map(|syntax| unsupported(syntax, name.location))
+        .map(|error| error.with_span(name.location))
 }
 
 pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<IsoSyntax> {
+) -> Option<ValidationError> {
     let entity = entity_named(db, client, name).as_ref().ok()?;
     if entity.keyword == EntityKeyword::Opaque
         && named_type_head(db, client, entity.name).as_ref()?.arity == 0
     {
         return None;
     }
-    IsoSyntax::StructOrEnumReference.wrap_some()
+    ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference).wrap_some()
 }
 ```
 
@@ -538,12 +538,8 @@ pub(crate) fn entity_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    if let Some(syntax) = unsupported_entity_reference(db, client, entity) {
-        return Diagnostic::new(
-            ValidationError::UnsupportedIsoSyntax(syntax).to_string(),
-            None,
-        )
-        .wrap_err();
+    if let Some(error) = unsupported_entity_reference(db, client, entity) {
+        return Diagnostic::new(error.to_string(), None).wrap_err();
     }
     entity_literal_context(db, client, entity)?
         .and_then(|(path, context)| {
@@ -558,4 +554,20 @@ where
             )
         })
 }
+```
+
+## Module declarations
+
+Upstream folds every module item in `../isograph/crates/swc_isograph_plugin/src/lib.rs:438-442`. The i2 transform can remove a struct or enum statement. It preserves each module declaration and folds its contents. After the statement case, the remaining item is a `ModuleDecl`.
+
+```rust
+// from crates/swc_isograph_plugin/src/lib.rs (before)
+                _ => item.fold_children_with(self).wrap_some(),
+```
+
+```rust
+// from crates/swc_isograph_plugin/src/lib.rs (after)
+                ModuleItem::ModuleDecl(declaration) => {
+                    ModuleItem::ModuleDecl(declaration.fold_with(self)).wrap_some()
+                }
 ```
