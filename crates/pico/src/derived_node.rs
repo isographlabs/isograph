@@ -61,7 +61,7 @@ impl<Db: Database> fmt::Debug for DerivedNode<Db> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.debug_struct("DerivedNode")
             .field("value", &self.value)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

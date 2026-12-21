@@ -108,13 +108,13 @@ impl<Db: Database> InternalStorage<Db> {
         }
 
         debug!(
-            r#"Garbage collection finished:
+            r"Garbage collection finished:
     params:
         before: {}
         after: {}
     derived_nodes:
         before: {}
-        after: {}"#,
+        after: {}",
             self.params.count(),
             new_params.count(),
             self.derived_nodes.count(),
