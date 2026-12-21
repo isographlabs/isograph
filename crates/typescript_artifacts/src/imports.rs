@@ -71,8 +71,6 @@ pub(crate) enum ImportedName {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 pub(crate) enum RuntimeTypeName {
-    ArgumentMismatch,
-    CheckedArguments,
     CheckedConstructedField,
     ConstructedOnRecord,
     DisposableIdentityWithInput,

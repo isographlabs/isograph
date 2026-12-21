@@ -239,14 +239,6 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             lit: TsLit::Str(string(text.as_str())),
         }),
-        TypeScriptType::NumberLiteral(value) => TsType::TsLitType(TsLitType {
-            span: DUMMY_SP,
-            lit: TsLit::Number(number_text(value.lookup())),
-        }),
-        TypeScriptType::BooleanLiteral(value) => TsType::TsLitType(TsLitType {
-            span: DUMMY_SP,
-            lit: TsLit::Bool(boolean(value.dereference())),
-        }),
         TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
             TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
                 span: DUMMY_SP,

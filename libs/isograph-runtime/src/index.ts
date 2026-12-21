@@ -18,9 +18,7 @@ export {
   wrapResolvedValue,
 } from './PromiseWrapper';
 export {
-  type ArgumentMismatch,
   brand,
-  type CheckedArguments,
   type CheckedConstructedField,
   type ConstructedOnRecord,
   type DisposableIdentityWithInput,

@@ -44,30 +44,6 @@ export type DisposableIdentityWithInput<TInput> = <TValue>(
 ) => (input: TInput) => ItemCleanupPair<TValue>;
 
 /**
- * `TMessage` when `TArgument`, the type of an argument that a selection
- * passes, is not assignable to `TParameter`, the type of the parameter that
- * the argument fills, and `never` otherwise.
- */
-export type ArgumentMismatch<TArgument, TParameter, TMessage extends string> = [
-  TArgument,
-] extends [TParameter]
-  ? never
-  : TMessage;
-
-/**
- * `TIso` when `TMismatch` is `never`. Otherwise a function whose parameter
- * also requires a property named by each message of `TMismatch`, so that
- * passing the field's function to it is an error that names the messages.
- */
-export type CheckedArguments<TIso, TMismatch extends string> = [
-  TMismatch,
-] extends [never]
-  ? TIso
-  : TIso extends (field: infer TField) => unknown
-    ? (field: TField & { readonly [TKey in TMismatch]: never }) => never
-    : never;
-
-/**
  * The type of `iso` for an entity. The const it is assigned to has the entity's
  * backing type.
  */

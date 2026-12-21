@@ -1,28 +1,21 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, VariableName,
-};
-use intern::Lookup;
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName};
 use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage,
-    IsographDb, ReaderSelection, ReaderSelectionSet, SelectableDeclarationDirectiveSet,
-    SelectableKey, declared_entity_names, declared_field_keys, entrypoint_keys,
-    field_argument_names, field_directive_set, field_target, selectable_reader_selection_set,
-    selection_set_target,
+    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
+    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field_keys,
+    entrypoint_keys, field_directive_set, field_target,
 };
-use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::identifier::{Identifier, IdentifierError};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
-use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    BooleanLiteral, ConditionalType, FunctionSignature, IndexedAccess, MemberKey, ThrowingFunction,
-    TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ConditionalType, FunctionSignature, ThrowingFunction, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -72,25 +65,10 @@ where
                 },
             )
             .clone_err()?;
-            let mut mismatches = Vec::new();
-            if let Some(selection_set) =
-                selectable_reader_selection_set(db, client, key.entity, key.selectable)
-                    .clone_err()?
-            {
-                push_argument_mismatches(
-                    db,
-                    client,
-                    key.entity,
-                    selection_set,
-                    &mut imports,
-                    &mut mismatches,
-                )?;
-            }
             field_overload(
                 key.dereference(),
                 directives.dereference(),
                 target.as_ref(),
-                mismatches,
                 &mut imports,
             )
             .map_err(Diagnostic::from)
@@ -194,17 +172,12 @@ struct FieldOverload<'a> {
     identity: Identifier,
     param: TypeScriptType,
     target: Option<&'a EntityType>,
-    checked: Option<(Identifier, Vec<TypeScriptType>)>,
 }
 
-/// `mismatches` holds one `ArgumentMismatch` for each argument in the
-/// declaration selection set of the field that is not a variable. When it
-/// holds one, the overload returns `CheckedArguments<<identity>, <mismatches>>`.
 fn field_overload<'a>(
     key: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
     target: Option<&'a EntityType>,
-    mismatches: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<FieldOverload<'a>, IdentifierError> {
     let identity = match (target, directive_set) {
@@ -224,15 +197,6 @@ fn field_overload<'a>(
         identity: imports.runtime_type_identifier(identity)?,
         param: imports.param_type(key)?,
         target,
-        checked: if mismatches.is_empty() {
-            None
-        } else {
-            (
-                imports.runtime_type_identifier(RuntimeTypeName::CheckedArguments)?,
-                mismatches,
-            )
-                .wrap_some()
-        },
     }
     .wrap_ok()
 }
@@ -266,16 +230,9 @@ impl FieldOverload<'_> {
             })
             .transpose()?;
         let args = std::iter::once(self.param).chain(target).collect();
-        let identity = TypeScriptType::generic(self.identity, args);
-        let returns = match self.checked {
-            None => identity,
-            Some((check, mismatches)) => {
-                TypeScriptType::generic(check, vec![identity, TypeScriptType::Union(mismatches)])
-            }
-        };
         Overload {
             literal: format!("field {}.{}", self.key.entity, self.key.selectable),
-            returns,
+            returns: TypeScriptType::generic(self.identity, args),
         }
         .wrap_ok()
     }
@@ -298,204 +255,6 @@ fn opaque_application(
             IsoType::Entity(entity) => opaque_application(entity, entities),
             IsoType::Parameter(_) => None,
         })
-}
-
-/// Pushes `ArgumentMismatch<<argument>, <parameter>, <message>>` for each
-/// argument that is not a variable, of each selection of `selection_set`, a
-/// selection set on `entity`, at any depth. `<argument>` is the type of the
-/// value, with `never` for a nested variable, which
-/// every type accepts. `<parameter>` is the type of the parameter that the
-/// argument fills.
-fn push_argument_mismatches<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    selection_set: &ReaderSelectionSet<VariableName>,
-    imports: &mut ModuleImports,
-    mismatches: &mut Vec<TypeScriptType>,
-) -> DiagnosticResult<()> {
-    selection_set.0.values().try_for_each(|selection| {
-        let selected = SelectableKey {
-            entity,
-            selectable: selection.name,
-        };
-        if selection
-            .arguments
-            .iter()
-            .any(|argument| !matches!(argument, ArgumentValue::Variable(_)))
-        {
-            let names = field_argument_names(db, client, entity, selection.name).clone_err()?;
-            selection
-                .arguments
-                .iter()
-                .zip(names.iter())
-                .enumerate()
-                .filter(|(_, (argument, _))| !matches!(argument, ArgumentValue::Variable(_)))
-                .try_for_each(|(position, (argument, name))| {
-                    let mut message = String::new();
-                    write_selection(selection, &mut message);
-                    message.push_str(": ");
-                    write_value(argument, &mut message);
-                    message.push_str(" does not fit ");
-                    message.push_str(name.lookup());
-                    let parameter = TypeScriptType::IndexedAccess(
-                        IndexedAccess {
-                            object: imports.parameters_type(selected)?,
-                            index: position,
-                        }
-                        .boxed(),
-                    );
-                    mismatches.push(imports.generic_runtime_type(
-                        RuntimeTypeName::ArgumentMismatch,
-                        vec![
-                            argument_type(argument)?,
-                            parameter,
-                            TypeScriptType::StringLiteral(message),
-                        ],
-                    )?);
-                    ().wrap_ok::<IdentifierError>()
-                })?;
-        }
-        if let Some(nested) = selection.selection_set.as_ref() {
-            let target = selection_set_target(db, client, entity, selection.name)
-                .clone_err()?
-                .dereference();
-            push_argument_mismatches(db, client, target, nested, imports, mismatches)?;
-        }
-        ().wrap_ok()
-    })
-}
-
-fn argument_type(
-    value: &ArgumentValue<VariableName>,
-) -> Result<TypeScriptType, NotIdentifierNameError> {
-    let kind = |name| (MemberKey::Kind, TypeScriptType::StringLiteral(name));
-    let payload = |value| {
-        let key = MemberKey::Named(PropertyName::try_from("value")?);
-        argument_type(value).map(|ty| (key, ty))
-    };
-    match value {
-        ArgumentValue::Variable(_) => TypeScriptType::Keyword(TypeScriptKeyword::Never),
-        ArgumentValue::String(string) => TypeScriptType::StringLiteral(string.lookup().to_owned()),
-        ArgumentValue::Number(number) => TypeScriptType::NumberLiteral(number.dereference()),
-        ArgumentValue::Boolean(Boolean::True) => {
-            TypeScriptType::BooleanLiteral(BooleanLiteral::True)
-        }
-        ArgumentValue::Boolean(Boolean::False) => {
-            TypeScriptType::BooleanLiteral(BooleanLiteral::False)
-        }
-        ArgumentValue::Object(entries) => {
-            return entries
-                .iter()
-                .map(|(key, entry)| {
-                    (
-                        MemberKey::Named(PropertyName::try_from(key.lookup())?),
-                        argument_type(entry)?,
-                    )
-                        .wrap_ok()
-                })
-                .collect::<Result<_, _>>()
-                .map(TypeScriptType::Object);
-        }
-        ArgumentValue::List(items) => {
-            return items
-                .iter()
-                .map(argument_type)
-                .collect::<Result<_, _>>()
-                .map(TypeScriptType::UnlabelledTuple);
-        }
-        ArgumentValue::Wrapper(wrapper) => match wrapper_form(wrapper.declared_payload.reference())
-        {
-            WrapperForm::BrandedPrimitive => return argument_type(wrapper.payload.reference()),
-            WrapperForm::KindAndValue => TypeScriptType::Object(BTreeMap::from([
-                kind(wrapper.entity.to_string()),
-                payload(wrapper.payload.reference())?,
-            ])),
-        },
-        ArgumentValue::Variant(variant) => {
-            let tag = format!("{}.{}", variant.entity, variant.variant);
-            let mut members = BTreeMap::from([kind(tag)]);
-            if let Some(value) = variant.payload.as_ref() {
-                let (key, ty) = payload(value)?;
-                members.insert(key, ty);
-            }
-            TypeScriptType::Object(members)
-        }
-    }
-    .wrap_ok()
-}
-
-/// `<name>(<argument>, ...)`, or `<name>` without arguments.
-fn write_selection(selection: &ReaderSelection<VariableName>, out: &mut String) {
-    out.push_str(selection.name.lookup());
-    if selection.arguments.is_empty() {
-        return;
-    }
-    out.push('(');
-    write_separated(selection.arguments.iter(), out, write_value);
-    out.push(')');
-}
-
-/// The value as an iso literal writes it.
-fn write_value(value: &ArgumentValue<VariableName>, out: &mut String) {
-    match value {
-        ArgumentValue::Variable(name) => out.push_str(name.lookup()),
-        ArgumentValue::String(string) => {
-            out.push('"');
-            out.push_str(string.lookup());
-            out.push('"');
-        }
-        ArgumentValue::Number(number) => out.push_str(number.lookup()),
-        ArgumentValue::Boolean(Boolean::True) => out.push_str("true"),
-        ArgumentValue::Boolean(Boolean::False) => out.push_str("false"),
-        ArgumentValue::Object(entries) => {
-            if entries.is_empty() {
-                out.push_str("{}");
-                return;
-            }
-            out.push_str("{ ");
-            write_separated(entries.iter(), out, |(key, entry), out| {
-                out.push_str(key.lookup());
-                out.push_str(": ");
-                write_value(entry, out);
-            });
-            out.push_str(" }");
-        }
-        ArgumentValue::List(items) => {
-            out.push('[');
-            write_separated(items.iter(), out, write_value);
-            out.push(']');
-        }
-        ArgumentValue::Wrapper(wrapper) => {
-            out.push_str(wrapper.entity.lookup());
-            out.push('(');
-            write_value(wrapper.payload.reference(), out);
-            out.push(')');
-        }
-        ArgumentValue::Variant(variant) => {
-            out.push_str(variant.entity.lookup());
-            out.push('.');
-            out.push_str(variant.variant.lookup());
-            if let Some(payload) = variant.payload.as_ref() {
-                out.push('(');
-                write_value(payload, out);
-                out.push(')');
-            }
-        }
-    }
-}
-
-fn write_separated<T>(
-    items: impl Iterator<Item = T>,
-    out: &mut String,
-    mut write: impl FnMut(T, &mut String),
-) {
-    items.enumerate().for_each(|(index, item)| {
-        if index > 0 {
-            out.push_str(", ");
-        }
-        write(item, out);
-    });
 }
 
 fn entity_overload(

@@ -123,10 +123,6 @@ pub(crate) enum TypeScriptType {
     Reference(TypeReference),
     /// `'<text>'`
     StringLiteral(String),
-    /// The text of an integer, with `-` before a negative one.
-    NumberLiteral(NumberLiteralText),
-    /// `true` or `false`
-    BooleanLiteral(BooleanLiteral),
     /// `A & B`
     Intersection(Vec<TypeScriptType>),
     /// `A | B`
