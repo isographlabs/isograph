@@ -1597,6 +1597,8 @@ About 350 lines and 350 lines of tests.
 
 ### PR 17: type parameters and type arguments in declarations are checked, and `types.ts` has generic aliases
 
+The generator preserves public iso names and chooses legal local TypeScript identifiers as described in [Local TypeScript names](contextual-type-names.md). [Bare references and entity exports](opaque-export-imports.md) describes the separate checks for a bare reference and a generic export.
+
 About 400 lines and 250 lines of tests. The user writes `` iso(`struct Page<T> { items: Array<T>, next: Option<Cursor> }`); `` and `` export const Handle = iso(`entity Handle<T>`)<<T>() => HandleImpl<T>>(); ``.
 
 - Diagnostics count the written slots of the declaration's type parameter list, including erroneous slots. A malformed or duplicated parameter list cannot produce a resolved head. `named_type_head` uses the ordered, unique parameters of a valid header. A body error does not invalidate the header. `entity_declaration_check` checks each later occurrence of a name with `insert_into_set_if_unique` and checks the first occurrence against the entity namespace. `ValidationError` gains `DuplicateTypeParameter` and `ShadowingTypeParameter`. A malformed slot makes the declaration `OwnError`. The parsed parameters are in scope in the body.
