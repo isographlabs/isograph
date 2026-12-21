@@ -10,7 +10,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::entity_literal;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, UnknownEntityError, ValidationError, named_type_head,
+    ClientId, CompilationProfile, IsoSyntax, IsographDb, UnknownEntityError, ValidationError,
+    named_type_head,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::From, thiserror::Error)]
@@ -108,22 +109,47 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
     declaration: &EntityDeclaration,
     mut visit: impl FnMut(DeclarationItem),
 ) {
+    if let Some(parameters) = declaration.type_parameters.as_ref() {
+        if let Ok(parameters) = parameters {
+            visit(
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeParameters)
+                    .with_span(parameters.location)
+                    .wrap_err(),
+            );
+        }
+        return;
+    }
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return;
     };
     let check_type = |annotation: &WithSpan<TypeAnnotation>| {
+        if let Some(arguments) = annotation.item.arguments.as_ref() {
+            return arguments.as_ref().ok().map(|list| {
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments)
+                    .with_span(list.location)
+                    .wrap_err()
+            });
+        }
         let name = annotation.item.name;
-        let head = named_type_head(db, client, name.item.0)
+        named_type_head(db, client, name.item.0)
             .as_ref()
-            .ok_or_else(|| {
-                ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
-                    .with_span(name.location)
-            })?;
-        head.apply(Vec::new())
-            .map(|ty| ty.name().with_span(name.location))
-            .map_err(|error| {
-                ValidationError::TypeArgumentCount(error).with_span(annotation.location)
+            .map_err(|problem| {
+                match problem.dereference() {
+                    NameProblem::UnknownEntity(error) => ValidationError::UnknownEntity(error),
+                    NameProblem::InvalidDeclaration(entity) => {
+                        ValidationError::InvalidDeclaration(entity)
+                    }
+                }
+                .with_span(name.location)
             })
+            .and_then(|head| {
+                head.apply(Vec::new())
+                    .map(|ty| ty.name().with_span(name.location))
+                    .map_err(|error| {
+                        ValidationError::TypeArgumentCount(error).with_span(annotation.location)
+                    })
+            })
+            .wrap_some()
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
@@ -140,7 +166,9 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
                             .wrap_err(),
                     );
                 }
-                visit(check_type(member.item.type_.reference()));
+                if let Some(item) = check_type(member.item.type_.reference()) {
+                    visit(item);
+                }
             });
         }
         EntityBody::Enum(variants) => {
@@ -172,7 +200,7 @@ fn entity_declaration_check<TProfile: CompilationProfile>(
 fn check_wrapper(
     wrapped: &WrappedType,
     location: span::Span,
-    check_type: &impl Fn(&WithSpan<TypeAnnotation>) -> DeclarationItem,
+    check_type: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<DeclarationItem>,
     visit: &mut impl FnMut(DeclarationItem),
 ) {
     let slots = wrapped.0.as_slice();
@@ -194,5 +222,7 @@ fn check_wrapper(
             ),
         }
     }
-    items_that_parsed(slots).for_each(|item| visit(check_type(item.item.0.reference())));
+    items_that_parsed(slots)
+        .filter_map(|item| check_type(item.item.0.reference()))
+        .for_each(visit);
 }

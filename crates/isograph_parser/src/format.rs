@@ -95,10 +95,12 @@ enum ListIndent {
 
 fn list_indent(role: IsographSemanticToken, lexeme: &str) -> ListIndent {
     match (role, lexeme) {
-        (IsographSemanticToken::Brace, "{")
+        (IsographSemanticToken::AngleBracket, "<")
+        | (IsographSemanticToken::Brace, "{")
         | (IsographSemanticToken::Parenthesis, "(")
         | (IsographSemanticToken::Bracket, "[") => ListIndent::Open,
-        (IsographSemanticToken::Brace, "}")
+        (IsographSemanticToken::AngleBracket, ">")
+        | (IsographSemanticToken::Brace, "}")
         | (IsographSemanticToken::Parenthesis, ")")
         | (IsographSemanticToken::Bracket, "]") => ListIndent::Close,
         _ => ListIndent::Neither,
@@ -166,6 +168,14 @@ mod tests {
         let parsed = parse_iso_literal(text);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         format_recorded(text, parsed.tokens.as_slice())
+    }
+
+    #[test]
+    fn angle_groups_break() {
+        assert_eq!(
+            formatted("struct Page<T> { items: Array<T> }"),
+            "\n  struct Page<\n    T,\n  > {\n    items: Array<\n      T,\n    >,\n  }\n"
+        );
     }
 
     #[test]

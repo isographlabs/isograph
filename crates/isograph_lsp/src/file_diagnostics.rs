@@ -408,6 +408,40 @@ mod validation_tests {
     }
 
     #[test]
+    fn type_arguments_in_a_declaration_are_unsupported_at_each_list() {
+        let unsupported = |text: &str| {
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeArguments),
+                text.to_owned(),
+            )
+        };
+        assert_eq!(
+            errors_in(
+                "iso(`struct A(Option<Number>)`) iso(`struct B { x: Array<Side> }`) \
+                 iso(`enum C { D(Result<E, F>) }`)",
+                &[]
+            ),
+            vec![
+                unsupported("<Number>"),
+                unsupported("<Side>"),
+                unsupported("<E, F>"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_type_parameters_of_a_declaration_are_unsupported_at_the_list() {
+        assert_eq!(
+            errors_in("iso(`struct Handle<T>(T)`)", &[]),
+            (
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::DeclarationTypeParameters),
+                "<T>".to_owned()
+            )
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn an_undefined_parent_entity_is_one_error_on_its_name() {
         assert_eq!(
             errors_in("iso(`field Ownr.x { a { b }, c }`)", &[]),

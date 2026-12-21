@@ -69,6 +69,10 @@ pub enum ValidationError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "the type parameters of a declaration")]
+    DeclarationTypeParameters,
+    #[strum(to_string = "type arguments in a declaration")]
+    DeclarationTypeArguments,
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -240,9 +244,8 @@ pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
     let entity = entity_named(db, client, name).as_ref().ok()?;
     if entity.keyword == EntityKeyword::Entity
         && named_type_head(db, client, name)
-            .as_ref()?
-            .apply(Vec::new())
-            .is_ok()
+            .as_ref()
+            .is_ok_and(|head| head.apply(Vec::new()).is_ok())
     {
         return None;
     }
