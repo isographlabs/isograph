@@ -203,12 +203,22 @@ impl<'a> ItemCursor<'a> {
         kind: NonBracketTokenKind,
         token: IsographSemanticToken,
     ) -> Option<TokenText<'a>> {
+        self.consume_token_if_with(kind, |span| RecordedToken::new(token, span))
+    }
+
+    pub(crate) fn consume_token_if_with(
+        &mut self,
+        kind: NonBracketTokenKind,
+        record: impl FnOnce(Span) -> RecordedToken,
+    ) -> Option<TokenText<'a>> {
         let peek = self.peek()?;
         match peek.view().item.reference() {
             ChunkContentItem::NonBracket(found) if found.0 == kind => {}
             _ => return None,
         }
-        let location = peek.commit(token).location;
+        let (tokens, item) = peek.take_item();
+        let location = item.location;
+        tokens.push(record(location));
         TokenText {
             location,
             text: self.text,

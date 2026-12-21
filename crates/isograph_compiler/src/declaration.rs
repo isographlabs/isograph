@@ -196,10 +196,10 @@ fn resolve_body(
     .wrap_some()
 }
 
-pub(crate) fn resolve_wrapper(
+pub(crate) fn resolve_wrapper<T>(
     wrapped: &WrappedType,
-    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
-) -> Option<IsoType> {
+    resolve: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<T>,
+) -> Option<T> {
     let [slot] = wrapped.0.as_slice() else {
         return None;
     };

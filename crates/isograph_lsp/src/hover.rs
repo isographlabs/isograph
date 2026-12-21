@@ -10,7 +10,8 @@ use isograph_compiler::{
     IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
     document_language, entity_named, entrypoint_hover, field_header, field_target,
     field_type_parameters, field_value_parameters, member_type, parse_error_in, selection_hover,
-    target_detail_of_declaration, variable_for_path,
+    target_detail_of_declaration, variable_for_path, variant_signature,
+    variant_signature_of_declaration,
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
@@ -86,31 +87,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
         let ty = canonical_type(key.inner.type_.item.reference());
         return key_hover_markdown(name.inner.0, parent, ty).wrap_some();
     }
-    if let IsographResolutionNode::VariantNameWrapper(name) = node.reference()
-        && let VariantNameWrapperParent::Declaration(variant) = name.parent.reference()
-    {
-        if let Some(hover) = member_hover(db, client, variant_member(name)) {
-            return hover.wrap_some();
-        }
-        let parent = written(variant.parent.parent.parent.inner)?;
-        let payload = match variant.inner.payload.as_ref() {
-            Some(wrapped) => {
-                if parse_error_in(wrapped.location, parsed.errors.as_slice()).is_some() {
-                    return None;
-                }
-                let [only] = wrapped.item.0.as_slice() else {
-                    return None;
-                };
-                let slot = only.item.as_ref().ok()?;
-                if slot.extra.is_some() {
-                    return None;
-                }
-                canonical_type(slot.item.item.0.item.reference()).wrap_some()
-            }
-            None => None,
-        };
-        return variant_hover_markdown(name.inner.0, parent, payload).wrap_some();
-    }
     match node.reference() {
         IsographResolutionNode::SelectableNameWrapper(name) => {
             selectable_name_hover(db, client, parsed, name)
@@ -130,7 +106,22 @@ fn hover_markdown<TProfile: CompilationProfile>(
             member_hover(db, client, key_member(name))
         }
         IsographResolutionNode::VariantNameWrapper(name) => {
-            member_hover(db, client, variant_member(name))
+            let (parent, payload, description) = match name.parent.reference() {
+                VariantNameWrapperParent::Declaration(variant) => &variant_signature_of_declaration(
+                    variant.parent.parent.parent.inner,
+                    variant.inner,
+                    parsed.errors.as_slice(),
+                ),
+                VariantNameWrapperParent::Value(_) => {
+                    variant_signature(db, client, variant_member(name).entity, name.inner.0).as_ref()?
+                }
+            };
+            let header = variant_hover_markdown(name.inner.0, parent, payload.as_ref());
+            match description {
+                Some(description) => format!("{header}\n\n{description}"),
+                None => header,
+            }
+            .wrap_some()
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
             let parameter = variable_for_path(name)?;
@@ -260,14 +251,10 @@ fn member_hover<TProfile: CompilationProfile>(
     client: ClientId,
     member: EntityMember,
 ) -> Option<String> {
-    let (parent, ty) = member_type(db, client, member).as_ref()?;
-    match ty {
-        MemberType::Key((key, ty)) => key_hover_markdown(key.dereference(), parent, ty),
-        MemberType::Variant((name, payload)) => {
-            variant_hover_markdown(name.dereference(), parent, payload.as_ref())
-        }
-    }
-    .wrap_some()
+    let (parent, MemberType::Key((key, ty))) = member_type(db, client, member).as_ref()? else {
+        return None;
+    };
+    key_hover_markdown(key.dereference(), parent, ty).wrap_some()
 }
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {

@@ -11,7 +11,7 @@ use iso_types::{
 use isograph_parser::{
     BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
     ParsedIsoLiteral, RecordKeyDeclaration, SelectableDeclaration, TypeAnnotation,
-    VariantDeclaration, items_that_parsed,
+    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -243,6 +243,55 @@ fn variants(
         .flat_map(|list| items_that_parsed(list.0.reference()))
         .filter(move |variant| variant.item.name.item.0 == name)
         .map(|variant| variant.item.reference())
+}
+
+#[memo]
+pub fn variant_signature<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: VariantName,
+) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
+    let Some(literal) = entity_literal(db, client, entity).ok()? else {
+        let member = EntityMember {
+            entity,
+            member: MemberName::Variant(name),
+        };
+        let (parent, MemberType::Variant((_, payload))) =
+            member_type(db, client, member).as_ref()?
+        else {
+            return None;
+        };
+        return (
+            parent.to_string(),
+            payload.as_ref().map(ToString::to_string),
+            None,
+        )
+            .wrap_some();
+    };
+    let variant = variants(literal.item, name).next()?;
+    variant_signature_of_declaration(literal.item, variant, literal.parsed.errors.as_slice())
+        .wrap_some()
+}
+
+pub fn variant_signature_of_declaration(
+    parent: &EntityDeclaration,
+    variant: &VariantDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> (String, Option<String>, Option<DescriptionValue>) {
+    let payload = variant.payload.as_ref().and_then(|wrapped| {
+        if parse_error_in(wrapped.location, errors).is_some() {
+            return None;
+        }
+        resolve_wrapper(wrapped.item.reference(), &|annotation| {
+            canonical_type(annotation.item.reference()).wrap_some()
+        })
+    });
+    (
+        canonical_entity_name(parent),
+        payload,
+        variant.description.map(|description| description.item.0),
+    )
 }
 
 #[memo]

@@ -13,10 +13,10 @@ use crate::{
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
     RecordedToken, SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeArgumentList,
     TypeParameterList, UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList,
-    VariantList, WrappedType, chunk, consume_directives, consume_selection_set,
-    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
-    intern_block_string_value, match_brackets, parse_record_declaration, parse_stream,
-    parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
+    VariantDeclarationPath, VariantList, WrappedType, chunk, consume_directives,
+    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
+    consume_wrapped_type, intern_block_string_value, match_brackets, parse_record_declaration,
+    parse_stream, parse_type_annotation, parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -140,6 +140,7 @@ pub struct Description(pub common_lang_types::DescriptionValue);
 
 #[derive(Debug)]
 pub enum DescriptionParent<'a> {
+    VariantDeclaration(VariantDeclarationPath<'a>),
     EntityDeclaration(EntityDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
 }
@@ -477,20 +478,25 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
         .wrap_some()
 }
 
-pub(crate) fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
-    if let Some(span) = cursor.consume_token_if(
-        NonBracketTokenKind::StringLiteral,
-        IsographSemanticToken::Description,
-    ) {
+fn consume_description(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Description>> {
+    description_token(cursor, crate::layout::Layout::OwnLine)
+}
+
+pub(crate) fn description_token(
+    cursor: &mut ItemCursor<'_>,
+    layout: crate::layout::Layout,
+) -> Option<WithSpan<Description>> {
+    let description =
+        |span| RecordedToken::with_layout(IsographSemanticToken::Description, span, layout);
+    if let Some(span) =
+        cursor.consume_token_if_with(NonBracketTokenKind::StringLiteral, description)
+    {
         return Description(span.exclude_ends(1).interned().item)
             .with_span(span.location)
             .wrap_some();
     }
     cursor
-        .consume_token_if(
-            NonBracketTokenKind::BlockStringLiteral,
-            IsographSemanticToken::Description,
-        )
+        .consume_token_if_with(NonBracketTokenKind::BlockStringLiteral, description)
         .map(|span| {
             Description(intern_block_string_value(span.exclude_ends(3).text()))
                 .with_span(span.location)
