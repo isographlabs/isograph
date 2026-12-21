@@ -73,11 +73,10 @@ pub(crate) enum RuntimeTypeName {
     CheckedConstructedField,
     ConstructedOnRecord,
     DisposableIdentityWithInput,
-    DisposableIdentityWithInputTo,
+    ConstructedField,
     Entity,
     ExecutionPlan,
     IdentityWithInput,
-    IdentityWithInputTo,
     MatchesWhitespaceAndString,
     NestedPlan,
     #[strum(serialize = "nominal")]

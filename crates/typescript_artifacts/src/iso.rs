@@ -11,10 +11,10 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError};
+use crate::identifier::IdentifierError;
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
-    ConditionalType, FunctionSignature, ThrowingFunction, TypeParam, TypeScriptItem,
+    ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptLiteralContext, printed};
@@ -52,7 +52,8 @@ where
     let iso = imports.identifier(LocalName::Generated(ISO))?;
     let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
     let error = imports.identifier(LocalName::Generated("Error"))?;
-    let fields = declared_field_keys(db, client)
+    let entities = declared_entity_names(db, client);
+    let mut overloads = declared_field_keys(db, client)
         .iter()
         .map(|key| {
             let target = field_target(db, client, key.entity, key.selectable).clone_err()?;
@@ -69,13 +70,12 @@ where
                 key.dereference(),
                 directives.dereference(),
                 target.as_ref(),
+                entities.reference(),
                 &mut imports,
             )
             .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    let mut overloads = Vec::new();
-    let entities = declared_entity_names(db, client);
     entities
         .iter()
         .try_for_each(|(name, keyword)| {
@@ -90,16 +90,6 @@ where
             .collect::<Result<Vec<_>, IdentifierError>>()?,
     );
     let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
-    if !fields.is_empty() {
-        imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
-        imports.identifier(LocalName::Generated("literal"))?;
-        imports.runtime_type_identifier(RuntimeTypeName::MatchesWhitespaceAndString)?;
-        fields.into_iter().try_for_each(|field| {
-            field
-                .finish(&mut imports, entities.reference())
-                .map(|overload| overloads.push(overload))
-        })?;
-    }
     overloads.sort_by(|a, b| overload_order(a.literal.as_str(), b.literal.as_str()));
     let items = overloads
         .into_iter()
@@ -167,53 +157,27 @@ impl Overload {
     }
 }
 
-struct FieldOverload<'a> {
-    key: SelectableKey,
-    identity: Identifier,
-    param: TypeScriptType,
-    target: Option<&'a EntityType>,
-}
-
-fn field_overload<'a>(
+fn field_overload(
     key: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
-    target: Option<&'a EntityType>,
+    target: Option<&EntityType>,
+    entities: &BTreeMap<EntityName, EntityKeyword>,
     imports: &mut ModuleImports,
-) -> Result<FieldOverload<'a>, IdentifierError> {
-    let identity = match (target, directive_set) {
-        (None, SelectableDeclarationDirectiveSet::None(_)) => RuntimeTypeName::IdentityWithInput,
-        (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            RuntimeTypeName::DisposableIdentityWithInput
-        }
-        (Some(_), SelectableDeclarationDirectiveSet::None(_)) => {
-            RuntimeTypeName::IdentityWithInputTo
-        }
-        (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            RuntimeTypeName::DisposableIdentityWithInputTo
-        }
-    };
-    FieldOverload {
-        key,
-        identity: imports.runtime_type_identifier(identity)?,
-        param: imports.param_type(key)?,
-        target,
-    }
-    .wrap_ok()
-}
-
-impl FieldOverload<'_> {
-    fn finish(
-        self,
-        imports: &mut ModuleImports,
-        entities: &BTreeMap<EntityName, EntityKeyword>,
-    ) -> Result<Overload, IdentifierError> {
-        let target = self
-            .target
-            .map(|target| {
-                let ty = imports.iso_type(target)?;
-                if opaque_application(target, entities).is_none() {
-                    return ty.wrap_ok::<IdentifierError>();
+) -> Result<Overload, IdentifierError> {
+    let param = imports.param_type(key)?;
+    let returns = match target {
+        None => {
+            let identity = match directive_set {
+                SelectableDeclarationDirectiveSet::None(_) => RuntimeTypeName::IdentityWithInput,
+                SelectableDeclarationDirectiveSet::Disposable(_) => {
+                    RuntimeTypeName::DisposableIdentityWithInput
                 }
+            };
+            imports.generic_runtime_type(identity, param.wrap_vec())?
+        }
+        Some(target) => {
+            let ty = imports.iso_type(target)?;
+            let record = if opaque_application(target, entities).is_some() {
                 // Inferring the entity export requires these overloads.
                 TypeScriptType::Conditional(
                     ConditionalType {
@@ -226,16 +190,61 @@ impl FieldOverload<'_> {
                     }
                     .boxed(),
                 )
-                .wrap_ok()
-            })
-            .transpose()?;
-        let args = std::iter::once(self.param).chain(target).collect();
-        Overload {
-            literal: format!("field {}.{}", self.key.entity, self.key.selectable),
-            returns: TypeScriptType::generic(self.identity, args),
+            } else {
+                ty
+            };
+            let constructed = imports
+                .generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
+            resolver_identity(param, constructed, directive_set, imports)?
         }
-        .wrap_ok()
+    };
+    Overload {
+        literal: format!("field {}.{}", key.entity, key.selectable),
+        returns,
     }
+    .wrap_ok()
+}
+
+fn resolver_identity(
+    param: TypeScriptType,
+    value: TypeScriptType,
+    directive_set: SelectableDeclarationDirectiveSet,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let result = match directive_set {
+        SelectableDeclarationDirectiveSet::None(_) => value,
+        SelectableDeclarationDirectiveSet::Disposable(_) => imports.item_cleanup_pair(value)?,
+    };
+    let constraint = TypeScriptType::Function(
+        FunctionType {
+            type_params: Vec::new(),
+            params: TypedName {
+                name: imports.identifier(LocalName::Generated("input"))?,
+                type_: param,
+            }
+            .wrap_vec(),
+            return_type: result,
+        }
+        .boxed(),
+    );
+    let function = imports.identifier(LocalName::Generated("F"))?;
+    TypeScriptType::Function(
+        FunctionType {
+            type_params: TypeParam {
+                name: function,
+                constraint: constraint.wrap_some(),
+            }
+            .wrap_vec(),
+            params: TypedName {
+                name: imports.identifier(LocalName::Generated("field"))?,
+                type_: TypeScriptType::reference(function),
+            }
+            .wrap_vec(),
+            return_type: TypeScriptType::reference(function),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
 }
 
 fn opaque_application(

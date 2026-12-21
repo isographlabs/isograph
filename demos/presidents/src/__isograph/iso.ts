@@ -1,9 +1,9 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
+  ConstructedField,
   DisposableIdentityWithInput,
-  DisposableIdentityWithInputTo,
   Entity,
   IdentityWithInput,
-  IdentityWithInputTo,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './Name/fields/asString/param_type';
@@ -52,7 +52,9 @@ export function iso<T>(
 ): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Name.asString', T>,
-): IdentityWithInputTo<Name__asString__param, string>;
+): <F extends (input: Name__asString__param) => ConstructedField<string>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.Card', T>,
 ): IdentityWithInput<President__Card__param>;
@@ -70,25 +72,38 @@ export function iso<T>(
 ): DisposableIdentityWithInput<President__TabTitle__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.name', T>,
-): IdentityWithInputTo<President__name__param, Name>;
+): <F extends (input: President__name__param) => ConstructedField<Name>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
-): IdentityWithInputTo<President__number__param, number>;
+): <F extends (input: President__number__param) => ConstructedField<number>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitCredit', T>,
-): IdentityWithInputTo<President__portraitCredit__param, string>;
+): <
+  F extends (
+    input: President__portraitCredit__param,
+  ) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitUrl', T>,
-): IdentityWithInputTo<President__portraitUrl__param, string>;
+): <
+  F extends (input: President__portraitUrl__param) => ConstructedField<string>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.predecessor', T>,
-): DisposableIdentityWithInputTo<
-  President__predecessor__param,
-  never extends T ? President : never
->;
+): <
+  F extends (
+    input: President__predecessor__param,
+  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.term', T>,
-): IdentityWithInputTo<President__term__param, Term>;
+): <F extends (input: President__term__param) => ConstructedField<Term>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.GalleryPage', T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
@@ -103,19 +118,23 @@ export function iso<T>(
 ): IdentityWithInput<Root__Stepper__param>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.neighbor', T>,
-): DisposableIdentityWithInputTo<
-  Root__neighbor__param,
-  never extends T ? President : never
->;
+): <
+  F extends (
+    input: Root__neighbor__param,
+  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
-): DisposableIdentityWithInputTo<
-  Root__president__param,
-  never extends T ? President : never
->;
+): <
+  F extends (
+    input: Root__president__param,
+  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+>(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
-): IdentityWithInputTo<String__uppercase__param, string>;
+): <F extends (input: String__uppercase__param) => ConstructedField<string>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Name', T>,
 ): void;

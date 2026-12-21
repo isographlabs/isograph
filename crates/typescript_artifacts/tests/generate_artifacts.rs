@@ -202,8 +202,8 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
     for return_type in [
         "): IdentityWithInput<Query__a__param>;",
         "): DisposableIdentityWithInput<Query__b__param>;",
-        "): IdentityWithInputTo<Query__c__param, never extends T ? ReadonlyArray<User> : never>;",
-        "): DisposableIdentityWithInputTo<Query__d__param, never extends T ? User : never>;",
+        "=> ConstructedField<never extends T ? ReadonlyArray<User> : never>",
+        "=> ItemCleanupPair<ConstructedField<never extends T ? User : never>>",
     ] {
         assert!(
             iso.contains(without_whitespace(return_type).as_str()),
