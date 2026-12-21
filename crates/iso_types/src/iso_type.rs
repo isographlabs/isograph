@@ -1,0 +1,182 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
+use indexmap::set::Slice;
+use prelude::Postfix;
+
+use crate::{EntityName, TypeParameterName, built_in};
+
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+pub enum IsoType {
+    #[strum(transparent)]
+    Entity(EntityType),
+    #[strum(transparent)]
+    Parameter(TypeParameterName),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
+#[display("{name}{}", type_arguments_text(arguments))]
+pub struct EntityType {
+    name: EntityName,
+    arguments: Vec<IsoType>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntityHead {
+    name: EntityName,
+    arity: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "Wrong number of type arguments: `{entity}` takes {declared}, and this type passes {passed}."
+)]
+pub struct TypeArgumentCountError {
+    pub entity: EntityName,
+    pub declared: usize,
+    pub passed: usize,
+}
+
+impl EntityHead {
+    pub fn resolve<'a>(
+        name: EntityName,
+        declared: impl FnOnce() -> Option<&'a Slice<TypeParameterName>>,
+    ) -> Option<Self> {
+        let parameters = built_in(name)
+            .map(|entry| entry.entity.type_parameters.as_ref())
+            .or_else(declared)?;
+        Self {
+            name,
+            arity: parameters.len(),
+        }
+        .wrap_some()
+    }
+
+    pub fn apply(self, arguments: Vec<IsoType>) -> Result<EntityType, TypeArgumentCountError> {
+        if self.arity != arguments.len() {
+            return TypeArgumentCountError {
+                entity: self.name,
+                declared: self.arity,
+                passed: arguments.len(),
+            }
+            .wrap_err();
+        }
+        EntityType {
+            name: self.name,
+            arguments,
+        }
+        .wrap_ok()
+    }
+}
+
+impl EntityType {
+    pub fn name(&self) -> EntityName {
+        self.name
+    }
+
+    pub fn arguments(&self) -> &[IsoType] {
+        self.arguments.as_slice()
+    }
+}
+
+impl IsoType {
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Self {
+        self.substitute_with(&|name| substitution.get(name))
+    }
+
+    pub(crate) fn substitute_with<'a>(
+        &self,
+        lookup: &impl Fn(&TypeParameterName) -> Option<&'a IsoType>,
+    ) -> Self {
+        match self {
+            Self::Parameter(name) => lookup(name).unwrap_or(self).clone(),
+            Self::Entity(entity) => Self::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_with(lookup))
+                    .collect(),
+            }),
+        }
+    }
+}
+
+fn type_arguments_text(arguments: &[IsoType]) -> impl fmt::Display + '_ {
+    fmt::from_fn(move |f| {
+        if let Some((first, rest)) = arguments.split_first() {
+            write!(f, "<{first}")?;
+            rest.iter()
+                .try_for_each(|argument| write!(f, ", {argument}"))?;
+            f.write_str(">")?;
+        }
+        ().wrap_ok()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntityHead, TypeArgumentCountError};
+    use crate::test_types::{
+        array, entity, entity_name, number, parameter, string, type_parameter,
+    };
+    use prelude::Postfix;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn a_type_prints_as_written() {
+        let type_ = entity(
+            "Either",
+            vec![
+                array(entity("Option", number().wrap_vec())),
+                entity("Result", vec![string(), entity("Cursor", Vec::new())]),
+            ],
+        );
+        assert_eq!(
+            type_.to_string(),
+            "Either<Array<Option<Number>>, Result<String, Cursor>>"
+        );
+    }
+
+    #[test]
+    fn applying_an_entity_checks_the_number_of_arguments() {
+        let head = EntityHead::resolve(entity_name("Array"), || {
+            indexmap::set::Slice::new().wrap_some()
+        })
+        .expect("Array is built in");
+        let mismatch = |passed| {
+            TypeArgumentCountError {
+                entity: head.name,
+                declared: 1,
+                passed,
+            }
+            .wrap_err()
+        };
+        assert_eq!(head.apply(Vec::new()), mismatch(0));
+        assert_eq!(head.apply(vec![string(), number()]), mismatch(2));
+        let applied = head
+            .apply(number().wrap_vec())
+            .expect("Array takes one argument");
+        assert_eq!(applied.name(), head.name);
+        assert_eq!(applied.arguments(), [number()]);
+    }
+
+    #[test]
+    fn substitution_replaces_only_bound_parameters_and_does_so_simultaneously() {
+        let substitutions = BTreeMap::from([
+            (type_parameter("T"), parameter("U")),
+            (type_parameter("U"), number()),
+        ]);
+        let ty = entity(
+            "Triple",
+            vec![array(parameter("T")), parameter("U"), parameter("V")],
+        );
+        assert_eq!(
+            ty.substitute(substitutions.reference()),
+            entity(
+                "Triple",
+                vec![array(parameter("U")), number(), parameter("V")]
+            )
+        );
+    }
+}

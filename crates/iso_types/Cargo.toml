@@ -5,9 +5,14 @@ edition = { workspace = true }
 license = { workspace = true }
 
 [dependencies]
+derive_more = { workspace = true }
+indexmap = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
+prelude = { path = "../prelude" }
 serde = { workspace = true }
 string_key_newtype = { path = "../string_key_newtype" }
+strum = { workspace = true }
+thiserror = { workspace = true }
 
 [lints]
 workspace = true
