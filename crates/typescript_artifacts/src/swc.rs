@@ -192,6 +192,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
                 TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
                 TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
+                TypeScriptKeyword::Void => TsKeywordTypeKind::TsVoidKeyword,
                 TypeScriptKeyword::Never => TsKeywordTypeKind::TsNeverKeyword,
                 TypeScriptKeyword::Object => TsKeywordTypeKind::TsObjectKeyword,
             },

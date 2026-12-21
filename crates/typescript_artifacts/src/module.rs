@@ -152,6 +152,7 @@ pub(crate) enum TypeScriptKeyword {
     Null,
     Unknown,
     Never,
+    Void,
     Object,
 }
 
