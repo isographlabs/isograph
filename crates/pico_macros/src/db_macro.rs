@@ -11,13 +11,10 @@ pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
 
     let input = parse_macro_input!(item as ItemStruct);
 
-    let fields = match &input.fields {
-        syn::Fields::Named(named) => named,
-        _ => {
-            return syn::Error::new_spanned(&input.fields, "#[db] requires named fields")
-                .to_compile_error()
-                .into();
-        }
+    let syn::Fields::Named(fields) = &input.fields else {
+        return syn::Error::new_spanned(&input.fields, "#[db] requires named fields")
+            .to_compile_error()
+            .into();
     };
 
     let struct_ident = input.ident.clone();

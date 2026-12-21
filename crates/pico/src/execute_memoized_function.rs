@@ -148,14 +148,12 @@ fn update_derived_node<Db: Database>(
 ) -> (DidRecalculate, Epoch) {
     match invoke_with_dependency_tracking(db, derived_node_id, inner_fn) {
         Some((value, tracked_dependencies)) => {
-            let mut occupied = if let Entry::Occupied(occupied) = db
+            let Entry::Occupied(mut occupied) = db
                 .get_storage()
                 .internal
                 .derived_node_id_to_revision
                 .entry(derived_node_id)
-            {
-                occupied
-            } else {
+            else {
                 panic!("Expected derived_node_id_to_revision to not be empty at this time");
             };
 
