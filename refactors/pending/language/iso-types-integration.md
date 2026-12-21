@@ -1,5 +1,7 @@
 # Iso types integration
 
+[Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
+
 The host boundary correction in [core-host-boundary.md](core-host-boundary.md) supplies complete before/after changes for PRs 4, 7, and 10. `iso_types` carries no TypeScript data or exports. `typescript_artifacts` owns `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)` transformation, including the existing temporary import reader. Other rendering behavior remains unchanged.
 
 Isograph checks every type and value in an iso literal with the iso type system of [iso-types.md](iso-types.md) ([iso-types-examples.md](iso-types-examples.md), [iso-types-algorithms.md](iso-types-algorithms.md)), generates TypeScript from the iso types, and the presidents demo uses the built-in entities. This doc holds the design questions, the extracted PRs, the parser of the iso syntax, and the PRs that build the iso types, each with one purpose.

@@ -1,5 +1,7 @@
 # Iso types
 
+[Declaration validity](declaration-validity.md) specifies how a lookup distinguishes missing and malformed definitions. [Generic declaration readers](iso-types-interim-readers.md) specifies how steps 16, 18 and 20 retain arity, parameter positions and fields with invalid targets. These amendments supersede the corresponding signatures and staging below.
+
 Isograph checks every value written in an iso literal against a type that Isograph itself declares. The check gives the same answer whatever language the artifacts are generated in. The host language receives a conversion of each type (TypeScript today) and never decides whether a value is valid. A host language may reject a declaration that it cannot convert, as a host error of its own (`TypeScriptHostError::KindKey`, "TypeScript").
 
 The cases are [iso-types-examples.md](iso-types-examples.md), and every example there is a test. The algorithms are [iso-types-algorithms.md](iso-types-algorithms.md). The iso syntax is parsed by `isograph_parser`, whose grammar, nodes and errors are in [iso-types-integration.md](iso-types-integration.md), "The parser of the iso syntax".
