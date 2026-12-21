@@ -979,10 +979,28 @@ pub enum IsographSemanticToken {
 
 #### Formatter
 
-This subsection is PR 50. Until PR 50, `format_recorded` writes an angle group and a wrapped group one item per line, as every group. In PR 50, `format_recorded` (`crates/isograph_parser/src/format.rs`) writes an angle group and a wrapped group on the line of its opening bracket, with no space inside it: `Page<Number>`, `Result<A, B>`, `field<T> Page<T>.contains<U>`, `struct Cursor(String)`, `Between(Range)`, `Cursor("a")`, `Option.Some(5)`. A list, which is a `{`, a `[` or the `(` of arguments or parameters, keeps one item per line. `Formatted` keeps the layouts of the open groups in place of a depth count, and `Previous` loses `InlineComma`:
+Upstream formats a parsed literal using the line and indentation behavior on its tokens in `isograph/crates/isograph_lsp/src/format.rs:94–135`. In i2 the semantic tokens give each bracket its role. The formatter needs the preceding name to distinguish a wrapper from a parameter list. Step 50 keeps this decision in `crates/isograph_parser/src/format.rs`, so the parser does not depend on layout.
+
+Before step 50, every group breaks across lines and every comma marker writes a trailing comma. After step 50, `format_recorded` keeps angle groups and wrapped types and values inline, as in `Page<Number>`, `Result<A, B>`, `field<T> Page<T>.contains<U>`, `struct Cursor(String)`, `Between(Range)`, `Cursor("a")` and `Option.Some(5)`. Braces, square brackets, argument lists and parameter lists keep one item per line, including when a wrapper contains a list. A later header reader uses the same formatting rules.
 
 ```rust
-// from crates/isograph_parser/src/format.rs, after #1224
+// from crates/isograph_parser/src/format.rs, before
+struct Formatted {
+    out: String,
+    indent: usize,
+    previous: Previous,
+}
+
+struct PreviousToken {
+    role: IsographSemanticToken,
+    list: ListIndent,
+}
+
+fn gap(previous: Previous, role: IsographSemanticToken, lexeme: &str) -> Gap;
+```
+
+```rust
+// from crates/isograph_parser/src/format.rs, after
 struct Formatted {
     out: String,
     indent: usize,
@@ -1003,18 +1021,18 @@ enum GroupLayout {
 }
 
 /// `role` does not distinguish an opening bracket from a closing bracket, so
-/// `side` records which one the token was.
+/// `list` records which one the token was.
 #[derive(Copy, Clone)]
 struct PreviousToken {
     role: IsographSemanticToken,
-    side: BracketSide,
+    list: ListIndent,
 }
 
 /// Which bracket of a group a token is.
 #[derive(Copy, Clone)]
-enum BracketSide {
-    Opening,
-    Closing,
+enum ListIndent {
+    Open,
+    Close,
     Neither,
 }
 
@@ -1022,6 +1040,7 @@ enum BracketSide {
 /// `previous`. A parenthesis after a type or a variant starts a wrapped type
 /// or a wrapped value.
 fn group_layout(previous: Previous, role: IsographSemanticToken) -> GroupLayout;
+fn gap(previous: Previous, role: IsographSemanticToken, lexeme: &str, group: Option<GroupLayout>) -> Gap;
 ```
 
 - An opening `<` is `Inline`. An opening `(` is `Inline` when the previous token is a `Type` or an `EnumMember`; after a closing `>` the previous token is the one before its `<`, so `Page<Number>(1)` and `struct Cursor<T>(T)` are wrapped groups and `contains<U>(item: U)` and `user<Number>(1)` are lists. Every other opening bracket is `Lines`.
@@ -2159,4 +2178,4 @@ export const neighbor = iso(`
 
 ### PR 50: angle brackets and wrapped groups format on one line
 
-About 200 lines and 150 lines of tests, and only the formatter. "The parser of the iso syntax", "Formatter" above is this PR: `GroupLayout`, `Inline`, `BracketSide` and `PreviousToken`, and `Previous` loses `InlineComma`. The tests of PRs 9 to 45 that assert the layout of an angle group or a wrapped group change to one line, `struct Cursor(String)`, `Page<Number>` and `user(Cursor("a"))`, so the diff of each test shows the change of layout. `canonical_header` writes the header as the formatter writes it, so the `iso()` overload key of a header with `<` changes to one line, `field<T> Page<T>.first`, and the demo's `iso.ts` and every formatted literal follow.
+The [formatter change](#formatter) keeps `struct Cursor(String)`, `Page<Number>` and `user(Cursor("a"))` inline within their surrounding lists. Existing formatting assertions change with the layout. The header reader introduced with field keys uses the same rules for `iso()` overloads.
