@@ -105,10 +105,16 @@ pub enum ArgumentValue<TVariable> {
     String(StringLiteralValue),
     Number(NumberLiteralText),
     Boolean(Boolean),
-    Object(BTreeMap<ValueKeyName, ArgumentValue<TVariable>>),
+    Object(ObjectArgumentValue<TVariable>),
     List(Vec<ArgumentValue<TVariable>>),
     Wrapper(Box<WrapperArgumentValue<TVariable>>),
     Variant(Box<VariantArgumentValue<TVariable>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ObjectArgumentValue<TVariable> {
+    pub entity: EntityName,
+    pub entries: BTreeMap<ValueKeyName, ArgumentValue<TVariable>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

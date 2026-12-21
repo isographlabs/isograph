@@ -234,8 +234,9 @@ fn argument_value_expression(
         ArgumentValue::Boolean(Boolean::False) => {
             return literal(Expression::Boolean(BooleanLiteral::False));
         }
-        ArgumentValue::Object(entries) => {
-            let values = entries
+        ArgumentValue::Object(record) => {
+            let values = record
+                .entries
                 .iter()
                 .map(|(key, value)| {
                     argument_value_expression(value).map(|value| entry(key.lookup(), value))

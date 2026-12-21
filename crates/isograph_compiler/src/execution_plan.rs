@@ -12,8 +12,9 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet, VariantArgumentValue,
-    WrapperArgumentValue, field_argument_names, field_target, selectable_reader_selection_set,
+    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
+    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
+    selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -244,12 +245,14 @@ fn compose_value(
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
-        ArgumentValue::Object(entries) => ArgumentValue::Object(
-            entries
+        ArgumentValue::Object(record) => ArgumentValue::Object(ObjectArgumentValue {
+            entity: record.entity,
+            entries: record
+                .entries
                 .iter()
                 .map(|(key, entry)| (key.dereference(), compose(entry)))
                 .collect(),
-        ),
+        }),
         ArgumentValue::List(items) => ArgumentValue::List(items.iter().map(compose).collect()),
         ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
             WrapperArgumentValue {
@@ -768,7 +771,7 @@ fn first_variable_at(value: &ArgumentValue<VariableName>) -> Option<VariableAt> 
         }
         .wrap_some(),
         ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => None,
-        ArgumentValue::Object(entries) => entries.iter().find_map(|(key, entry)| {
+        ArgumentValue::Object(record) => record.entries.iter().find_map(|(key, entry)| {
             first_variable_at(entry).map(|at| at.inside(ValueStep::Entry(key.dereference())))
         }),
         ArgumentValue::List(items) => items.iter().enumerate().find_map(|(index, item)| {

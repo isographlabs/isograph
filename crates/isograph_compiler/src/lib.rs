@@ -44,8 +44,8 @@ pub use execution_plan::{
     record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, FieldDeclaration, ParameterTypeError, PlanVariable,
-    ReaderSelection, ReaderSelectionSet, TargetTypeError, VariantArgumentValue,
+    ArgumentDefinition, ArgumentValue, FieldDeclaration, ObjectArgumentValue, ParameterTypeError,
+    PlanVariable, ReaderSelection, ReaderSelectionSet, TargetTypeError, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names, field_declaration,
     field_declaration_diagnostic, field_target, selectable_reader_selection_set,
 };
