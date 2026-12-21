@@ -6,7 +6,8 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::imports::{LocalName, ModuleImports};
+use crate::imports::{LocalName, ModuleImports, TypeOwner};
+use crate::iso_type::typescript_entity_type;
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, TypeScriptItem, TypeScriptModule,
     TypedName,
@@ -63,7 +64,7 @@ where
         (
             TypedName {
                 name: parameters,
-                type_: imports.parameters_type(entrypoint)?,
+                type_: imports.parameters_type(entrypoint, Vec::new())?,
             }
             .wrap_some(),
             Expression::Identifier(parameters),
@@ -83,7 +84,7 @@ where
         EntrypointArtifact::Entrypoint,
     ))?;
     let parent = field_parent(db, client, entrypoint).clone_err()?;
-    let record_type = imports.iso_type(parent)?;
+    let record_type = typescript_entity_type(parent, TypeOwner::Field(entrypoint), &mut imports)?;
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             params: TypedName {

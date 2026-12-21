@@ -20,7 +20,7 @@ pub(crate) fn form(name: EntityName) -> TypeScriptForm {
     built_in(name).map_or(TypeScriptForm::Alias, typescript_form)
 }
 
-fn typescript_type(
+pub(crate) fn typescript_type(
     ty: &IsoType,
     owner: TypeOwner,
     imports: &mut ModuleImports,
@@ -47,7 +47,7 @@ pub(crate) fn typescript_entity_type(
         }
         TypeScriptForm::Alias => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
-            TypeOwner::Field => imports.iso_type_alias(entity.name())?,
+            TypeOwner::Field(_) => imports.iso_type_alias(entity.name())?,
         },
     };
     let arguments = entity
@@ -230,6 +230,7 @@ fn branded(
 }
 
 pub(crate) fn typescript_parameters<'a>(
+    field: isograph_compiler::SelectableKey,
     parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -238,7 +239,7 @@ pub(crate) fn typescript_parameters<'a>(
             let (label, type_) = parameter?;
             TupleMember {
                 label,
-                type_: typescript_type(type_, TypeOwner::Field, imports)?,
+                type_: imports.iso_type(field, type_)?,
             }
             .wrap_ok()
         })

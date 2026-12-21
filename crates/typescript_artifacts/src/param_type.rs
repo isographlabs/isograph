@@ -11,9 +11,11 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports};
+use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
+use crate::iso_type::typescript_entity_type;
 use crate::module::{
-    MemberKey, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType,
 };
 use crate::names::{FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
@@ -44,24 +46,30 @@ where
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
+    let name = imports.identifier(LocalName::ParamType(field))?;
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
     };
-    let parameters_type = if field_argument_names(db, client, field)
+    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
+    let parent = field_parent(db, client, field).clone_err()?;
+    let self_type = typescript_entity_type(parent, TypeOwner::Field(field), &mut imports)?;
+    let (type_params, parameters_type) = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()
     {
-        TypeScriptType::Tuple(Vec::new())
+        (
+            imports.alias_parameters(db, client, field)?,
+            TypeScriptType::Tuple(Vec::new()),
+        )
     } else {
-        imports.parameters_type(field)?
+        let type_params = imports.field_parameters(db, client, field)?;
+        let parameters =
+            imports.parameters_type(field, TypeParam::arguments(type_params.as_slice()))?;
+        (type_params, parameters)
     };
-    let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
-    let name = imports.identifier(LocalName::ParamType(field))?;
-    let parent = field_parent(db, client, field).clone_err()?;
-    let self_type = imports.iso_type(parent)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        type_params: Vec::new(),
+        type_params,
         name,
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type)?,

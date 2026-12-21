@@ -257,8 +257,12 @@ fn parameter_alias(parameters: &[Parameter]) -> String {
     imports
         .identifier(LocalName::Generated("Option"))
         .expect("Option is a binding in the fixture");
-    let aliased =
-        typescript_parameters(parameters, &mut imports).expect("the fixture uses valid names");
+    let aliased = typescript_parameters(
+        isograph_compiler::SelectableKey::bare("Root".intern().to(), "field".intern().to()),
+        parameters,
+        &mut imports,
+    )
+    .expect("the fixture uses valid names");
     printed(TypeScriptItem::ExportedTypeAlias(TypeAlias {
         name: Identifier::try_from("Params").expect("Params is an identifier"),
         type_params: Vec::new(),

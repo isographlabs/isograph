@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
-use iso_types::{EntityType, TypeParameterName};
+use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
     entity_host_validity,
@@ -11,7 +11,8 @@ use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError};
-use crate::iso_type::typescript_entity_type;
+use crate::iso_type::typescript_type;
+use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
@@ -34,6 +35,7 @@ pub(crate) enum LocalName {
     Generated(&'static str),
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
+    UnusedParameter((SelectableKey, TypeParameterName)),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
     OutputType(SelectableKey),
@@ -45,7 +47,7 @@ pub(crate) enum LocalName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TypeOwner {
     Entity(EntityName),
-    Field,
+    Field(SelectableKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,6 +98,7 @@ impl LocalName {
                 type_identifier(name.lookup())
             }
             Self::TypeParameter((_, name)) => type_identifier(name.lookup()),
+            Self::UnusedParameter((_, name)) => Identifier::try_from(format!("_{name}")),
             Self::ParamType(key) | Self::Import(ImportedName::ParamType(key)) => {
                 Identifier::try_from(param_type_name(key))
             }
@@ -155,6 +158,8 @@ fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
                     | "readonly"
                     | "unique"
                     | "ReadonlyArray"
+                    | "Record"
+                    | "PropertyKey"
                     | "ReturnType"
             ) =>
         {
@@ -167,7 +172,17 @@ fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
 
 impl ModuleImports {
     pub(crate) fn identifier(&mut self, name: LocalName) -> Result<Identifier, IdentifierError> {
-        let slot = match self.identifiers.entry(name) {
+        // The alias body registers each parameter it uses before the list
+        // of binders receives fallback names for the unused parameters.
+        let (key, prefix) = if let LocalName::UnusedParameter((field, parameter)) = name {
+            (
+                LocalName::TypeParameter((TypeOwner::Field(field), parameter)),
+                "_",
+            )
+        } else {
+            (name, "")
+        };
+        let slot = match self.identifiers.entry(key) {
             Entry::Occupied(binding) => return binding.get().dereference().wrap_ok(),
             Entry::Vacant(slot) => slot,
         };
@@ -182,9 +197,9 @@ impl ModuleImports {
             let suffix = self.occupied.entry(preferred).or_default();
             *suffix += 1;
             candidate = if suffix.dereference() == 1 {
-                Identifier::try_from(format!("${}", preferred.as_str()))?
+                Identifier::try_from(format!("{prefix}${}", preferred.as_str()))?
             } else {
-                Identifier::try_from(format!("${suffix}${}", preferred.as_str()))?
+                Identifier::try_from(format!("{prefix}${suffix}${}", preferred.as_str()))?
             };
         }
     }
@@ -271,9 +286,10 @@ impl ModuleImports {
     pub(crate) fn parameters_type(
         &mut self,
         field: SelectableKey,
+        args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::ParametersType(field)))
-            .map(TypeScriptType::reference)
+            .map(|name| TypeScriptType::generic(name, args))
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
@@ -288,9 +304,52 @@ impl ModuleImports {
 
     pub(crate) fn iso_type(
         &mut self,
-        target: &EntityType,
+        field: SelectableKey,
+        target: &IsoType,
     ) -> Result<TypeScriptType, IdentifierError> {
-        typescript_entity_type(target, TypeOwner::Field, self)
+        typescript_type(target, TypeOwner::Field(field), self)
+    }
+
+    pub(crate) fn field_parameters<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: SelectableKey,
+    ) -> DiagnosticResult<Vec<TypeParam>> {
+        self.field_parameters_with(db, client, field, |name| {
+            LocalName::TypeParameter((TypeOwner::Field(field), name))
+        })
+    }
+
+    pub(crate) fn alias_parameters<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: SelectableKey,
+    ) -> DiagnosticResult<Vec<TypeParam>> {
+        self.field_parameters_with(db, client, field, |name| {
+            LocalName::UnusedParameter((field, name))
+        })
+    }
+
+    fn field_parameters_with<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: SelectableKey,
+        local: impl Fn(TypeParameterName) -> LocalName,
+    ) -> DiagnosticResult<Vec<TypeParam>> {
+        let parameters = isograph_compiler::field_type_parameters(db, client, field).clone_err()?;
+        parameters
+            .parent
+            .iter()
+            .chain(parameters.own.iter())
+            .map(|name| {
+                self.identifier(local(name.dereference()))
+                    .map(TypeParam::unconstrained)
+                    .map_err(Diagnostic::from)
+            })
+            .collect()
     }
 
     pub(crate) fn iso_type_alias(

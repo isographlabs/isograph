@@ -61,9 +61,9 @@ where
         (label, definition.type_.clone_err()?).wrap_ok()
     });
     let name = imports.identifier(LocalName::ParametersType(field))?;
-    let aliased = typescript_parameters(parameters, &mut imports)?;
+    let aliased = typescript_parameters(field, parameters, &mut imports)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
-        type_params: Vec::new(),
+        type_params: imports.alias_parameters(db, client, field)?,
         name,
         aliased,
     })

@@ -12,7 +12,8 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::IdentifierError;
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::iso_type::typescript_entity_type;
 use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
@@ -170,7 +171,7 @@ fn field_overload(
             imports.generic_runtime_type(identity, param.wrap_vec())
         }
         Some(target) => {
-            let ty = imports.iso_type(target)?;
+            let ty = typescript_entity_type(target, TypeOwner::Field(key), imports)?;
             let record = if opaque_application(target, entities).is_some() {
                 // Inferring the entity export requires these overloads.
                 TypeScriptType::Conditional(
