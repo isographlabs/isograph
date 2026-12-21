@@ -260,3 +260,113 @@ where
     })
 }
 ```
+
+## Step 17. Generic declarations
+
+Upstream parses nested types at `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:794-854` and represents a named or list annotation in `isograph/crates/isograph_lang_types/src/declarations/isograph_type_annotation_declaration.rs:26-30`. The i2 mental model at `docs-website/docs/design-docs/mental-model.md:150-203` makes any declared name applicable to its ordered type arguments. A type parameter in scope refers to the parameter before the global lookup. This section supersedes the type resolver signatures in `iso-types.md` for steps 17 and 19.
+
+Before, the first definition of `struct Page<T> { items: Array<T> }` has a valid head and an unsupported parameter list. The file check reports the list and skips the body. The local shape rejects a declaration with a parameter list. A written argument list produces the other interim error. The header lookup checks names inline and accepts no malformed parameter list.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+IsoSyntax::DeclarationTypeParameters
+IsoSyntax::DeclarationTypeArguments
+```
+
+After, the compiler removes those two interim variants. For `Page` it constructs one ordered type parameter and a record with one key whose type is the application of `Array` to that parameter. An alias reader receives this shape through the existing `entity_shape` query. The dependency walk includes the outer name and each entity in a nested argument, and skips parameters. It does not substitute arguments or expand a named type's body.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+#[error("The type parameter `{0}` takes no type arguments.")]
+TypeParameterArguments(TypeParameterName),
+#[error("The type parameter `{0}` has the name of a type, so the name would refer to two types.")]
+ShadowingTypeParameter(TypeParameterName),
+#[error("The type parameter `{0}` is declared more than once.")]
+DuplicateTypeParameter(TypeParameterName),
+```
+
+`named_type_head` and `resolved_declaration` use the same checked scope. `declaration_errors` also needs the first parsed occurrence of each parameter when another slot failed. The ordered set supplies both the duplicate check and the parameter order for `NamedEntity`. An entity lookup checks the first occurrence of each distinct parameter for shadowing. For `struct Box<String, String>(String)` the first name shadows the built-in entity, the second is a duplicate and the payload resolves to the parameter. A parse error in the half-open list span invalidates the header. A body error leaves the header intact.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+pub(crate) fn resolved_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Result<IndexSet<TypeParameterName>, NameProblem>;
+
+fn type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    report: impl FnMut(WithSpan<ValidationError>),
+) -> IndexSet<TypeParameterName>;
+
+fn push_type_dependencies(ty: &IsoType, pending: &mut Vec<EntityName>);
+```
+
+The file diagnostic walk replaces the `DeclarationItem` callback with per-annotation resolution. The existing item validation function receives the parsed literal's errors after the item. `declaration_errors` checks parameters and visits the parsed members of each body. The wrapper check still reports a count only when all outer slots parsed without surplus text. A parse error within an annotation suppresses that annotation's semantic checks. Independent annotations still resolve. The half-open span includes dropped commas. The compiler does not store the error list in any new memo result.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+fn item_validation_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    item: &'a IsoLiteralItem,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> impl Iterator<Item = WithLiteralSpan<ValidationError>> + 'a;
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Vec<WithSpan<ValidationError>>;
+
+fn check_wrapper(
+    wrapped: &WrappedType,
+    location: Span,
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<WithSpan<ValidationError>>),
+    errors: &mut Vec<WithSpan<ValidationError>>,
+);
+
+pub(crate) fn annotation_is_unparsed(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Option<()>;
+
+fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()>;
+```
+
+`resolve_type_with` replaces the bare `resolve_type` in step 15. The same resolver accepts a dependency check and an error reporter. In local shape resolution the named head suffices and no diagnostic is emitted. File validation reads the validity of a dependency without visiting the declaration being diagnosed, caching the answer for repeated uses. In parameter validation the dependency check reads `entity_validity`. These callbacks keep the resolution independent of whether a reader needs located errors or only failure. A parsed annotation with an invalid name and a missing argument type reports both problems at their own names. A type parameter with arguments reports the error at the entire annotation. When the name and arguments resolve, `EntityHead::apply` reports the wrong argument count at the annotation. A malformed declaration header cannot create a resolved head. For an invalid header with a nonempty list, a diagnostic can still count all written slots, including duplicates and failed slots.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<IsoType>;
+
+fn resolve_type_arguments(
+    arguments: &TypeArgumentList,
+    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
+) -> Option<Vec<IsoType>>;
+
+fn invalid_header_count<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+    passed: usize,
+) -> Option<TypeArgumentCountError>;
+```
+
+The two existing LSP diagnostic fixtures for unsupported declaration lists now check the unresolved nested argument names and the valid use of a declared parameter.
