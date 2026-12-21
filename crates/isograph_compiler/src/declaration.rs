@@ -281,16 +281,16 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     };
     let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
                           errors: &mut Vec<WithSpan<ValidationError>>| {
-        if annotation_is_unparsed(annotation, parse_errors).is_none() {
+        check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
             resolve_type_with(
                 db,
                 client,
                 parameters.as_slice(),
-                annotation,
+                parsed,
                 &mut check,
                 &mut |error| errors.push(error),
             );
-        }
+        });
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
@@ -351,6 +351,27 @@ fn check_wrapper(
         }
     }
     items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
+}
+
+fn check_parsed_annotations(
+    annotation: &WithSpan<TypeAnnotation>,
+    parse_errors: &[WithSpan<ParseError>],
+    check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
+) {
+    if annotation_is_unparsed(annotation, parse_errors).is_none() {
+        check(annotation);
+        return;
+    }
+    let Some(Ok(arguments)) = annotation.item.arguments.as_ref() else {
+        return;
+    };
+    arguments
+        .item
+        .0
+        .iter()
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| slot.extra.is_none())
+        .for_each(|slot| check_parsed_annotations(slot.item.reference(), parse_errors, check));
 }
 
 pub(crate) fn annotation_is_unparsed(
