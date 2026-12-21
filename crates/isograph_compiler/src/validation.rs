@@ -137,6 +137,8 @@ pub struct UndeclaredVariableError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
+    #[strum(to_string = "a record value")]
+    RecordValue,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }

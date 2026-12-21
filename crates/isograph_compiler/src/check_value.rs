@@ -175,6 +175,13 @@ fn check_value<TProfile: CompilationProfile>(
             ArgumentValue::Boolean(boolean.0)
         }
         NonConstantValue::Entity(entity) => {
+            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+                report(
+                    ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::RecordValue)
+                        .with_span(value.location),
+                );
+                return None;
+            };
             let written = entity.entity.item.name;
             let name = written.item.0;
             let named = entity_shape(db, client, name)
@@ -195,7 +202,6 @@ fn check_value<TProfile: CompilationProfile>(
                     return None;
                 }
             };
-            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
             let declared = match named.shape.reference() {
                 Shape::Struct(Payload::Wrapper(ty)) => ty.wrap_ok(),
                 Shape::Struct(Payload::Record(_)) => {

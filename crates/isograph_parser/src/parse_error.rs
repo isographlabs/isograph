@@ -43,6 +43,7 @@ pub enum Expectation {
     Separator(BracketKind),
     Value,
     Constructor,
+    ObjectEntry,
     VariableDeclaration,
     TypeAnnotation,
     TypeParameter,
@@ -65,7 +66,8 @@ impl fmt::Display for Expectation {
             Expectation::Separator(kind) => {
                 write!(f, "a comma, a line break, or {}", kind.closing())
             }
-            Expectation::Constructor => write!(f, "'(' after the type of a value"),
+            Expectation::Constructor => write!(f, "'(' or '{{' after the type of a value"),
+            Expectation::ObjectEntry => write!(f, "an object entry, like 'id: 4'"),
             Expectation::Value => write!(f, "a value"),
             Expectation::VariableDeclaration => {
                 write!(f, "a variable declaration, like 'id: ID'")

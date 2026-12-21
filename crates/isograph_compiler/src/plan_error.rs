@@ -218,7 +218,9 @@ fn value_at_step(
             .ok()
             .map(|slot| slot.item.item.value.reference()),
         (NonConstantValue::Entity(entity), ValueStep::Payload) => {
-            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
+            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+                return None;
+            };
             let [only] = wrapped.0.as_slice() else {
                 return None;
             };
