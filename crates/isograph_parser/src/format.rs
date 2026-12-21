@@ -78,7 +78,7 @@ fn push_type(text: &mut String, annotation: &TypeAnnotation) {
                     Ok(slot) => push_type(text, slot.item.item.reference()),
                     Err(_) => text.push('?'),
                 },
-            )
+            );
         }
     }
 }

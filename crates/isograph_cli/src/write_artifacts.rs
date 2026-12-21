@@ -23,7 +23,7 @@ pub(crate) fn read_artifact_files(folder: &ArtifactFolder) -> ArtifactFiles {
                 let file = folder.0.join(relative.reference());
                 let bytes = std::fs::read(file.reference())
                     .map_err(|error| {
-                        tracing::warn!(%error, path = %file.display(), "could not read an artifact")
+                        tracing::warn!(%error, path = %file.display(), "could not read an artifact");
                     })
                     .ok()?;
                 (path, String::from_utf8_lossy(bytes.as_slice()).into_owned()).wrap_some()
@@ -52,7 +52,7 @@ fn files_under(root: &Path, relative: PathBuf) -> Box<dyn Iterator<Item = PathBu
         .filter_map(move |entry| {
             entry
                 .map_err(|error| {
-                    tracing::warn!(%error, path = %directory.display(), "could not read a folder entry")
+                    tracing::warn!(%error, path = %directory.display(), "could not read a folder entry");
                 })
                 .ok()
         })

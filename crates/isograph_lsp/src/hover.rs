@@ -314,7 +314,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
             .chain(parameters.own.iter())
             .zip(details.type_arguments)
             .for_each(|(name, argument)| {
-                text.push_str(format!("\n\n`{name}` is `{argument}`").as_str())
+                text.push_str(format!("\n\n`{name}` is `{argument}`").as_str());
             });
     }
     text

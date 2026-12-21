@@ -54,7 +54,7 @@ fn decode_string_value(interior: TokenText<'_>) -> Result<String, WithSpan<Parse
                 value.push_str(&decode_code_units(units.reference())?);
             }
             StringToken::EscapedVariableWidthUnicode(VariableWidthEscape::Scalar(scalar)) => {
-                value.push(scalar)
+                value.push(scalar);
             }
             StringToken::EscapedVariableWidthUnicode(VariableWidthEscape::NotAScalar) => {
                 return ParseError::InvalidUnicodeEscape
