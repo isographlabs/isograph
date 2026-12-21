@@ -12,8 +12,8 @@ use crate::built_in::{TypeScriptForm, typescript_form};
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, TypeOwner};
 use crate::module::{
-    FunctionType, MemberKey, TupleMember, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptType, TypedName,
+    FunctionType, MemberKey, RenamedTypeAlias, TupleMember, TypeAlias, TypeParam, TypeScriptItem,
+    TypeScriptKeyword, TypeScriptType, TypedName,
 };
 
 fn form(name: EntityName) -> TypeScriptForm {
@@ -131,11 +131,19 @@ pub(crate) fn iso_type_alias(
             }
         }
     };
-    TypeScriptItem::ExportedTypeAlias(TypeAlias {
+    let alias = TypeAlias {
         name: local,
         type_params,
         aliased,
-    })
+    };
+    if alias.name.as_str() == name.lookup() {
+        TypeScriptItem::ExportedTypeAlias(alias)
+    } else {
+        TypeScriptItem::RenamedTypeAlias(RenamedTypeAlias {
+            alias,
+            exported: PropertyName::try_from(name.lookup())?,
+        })
+    }
     .wrap_ok()
 }
 
