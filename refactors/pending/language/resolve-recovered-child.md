@@ -241,6 +241,8 @@ fn get_resolve_field_info(
 
 ## After
 
+The attribute parser in `crates/resolve_position_macros/src/resolve_position_macro.rs:692-716` maps a bare attribute to `Spanned(Bare)`, the argument `ok` to `Spanned(Ok)` and `transparent` to `Transparent`. An invalid argument produces a compile error listing the three accepted forms.
+
 ```rust
 // from crates/resolve_position_macros/src/resolve_position_macro.rs
 enum ResolveFieldForm {
@@ -255,33 +257,7 @@ enum SpannedFieldForm {
 
 fn parse_resolve_field_form(
     attr: &syn::Attribute,
-) -> Result<ResolveFieldForm, proc_macro2::TokenStream> {
-    match attr.meta.reference() {
-        syn::Meta::Path(_) => ResolveFieldForm::Spanned(SpannedFieldForm::Bare).wrap_ok(),
-        syn::Meta::List(_) => {
-            if let Ok(path) = attr.parse_args::<syn::Path>() {
-                if path.is_ident("transparent") {
-                    return ResolveFieldForm::Transparent.wrap_ok();
-                }
-                if path.is_ident("ok") {
-                    return ResolveFieldForm::Spanned(SpannedFieldForm::Ok).wrap_ok();
-                }
-            }
-            Error::new_spanned(
-                attr.meta.reference(),
-                "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
-            )
-            .to_compile_error()
-            .wrap_err()
-        }
-        syn::Meta::NameValue(name_value) => Error::new_spanned(
-            name_value,
-            "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
-        )
-        .to_compile_error()
-        .wrap_err(),
-    }
-}
+) -> Result<ResolveFieldForm, proc_macro2::TokenStream>;
 
 fn parse_resolve_field_type(
     path: &syn::Path,
