@@ -9,8 +9,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WithFileSpan,
-    WithLiteralSpan, entity_named, parsed_iso_literals_in_file, selectable_named,
-    selectable_target,
+    WithLiteralSpan, entity_named, parsed_iso_literals_in_file, selection_set_target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,11 +157,10 @@ fn nested_selection_set_entity<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> Option<EntityName> {
-    let selectable = selectable_named(db, client, key.entity, key.selectable)
+    let target = selection_set_target(db, client, key.entity, key.selectable)
         .as_ref()
         .ok()?;
-    let target = selectable_target(selectable).ok()?;
-    entity_named(db, client, target)
+    entity_named(db, client, target.dereference())
         .as_ref()
         .ok()
         .map(|entity| entity.name)
