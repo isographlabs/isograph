@@ -18,6 +18,38 @@ fn record(fields: &BTreeMap<ValueKeyName, IsoType>) -> Result<TypeScriptType, Id
 
 `iso_type_alias` calls `record` with just the fields. The TypeScript host drops `TypeScriptHostError::KindKey` and `kind_key_error`. The plan printer prints just the sorted entries. The demo converts `brand<Term>({ kind: 'Term', ...body.term })` to `brand<Term>(body.term)`.
 
+TypeScript accepts any non-nullish value for `{}`. The existing `brand` helper removes the nominal key from a struct input. If it is the only key, the input must represent an object with no entries. This check is type-only. `brand<Empty>({})` succeeds and `brand<Empty>(42)` fails. Primitive branches precede object handling.
+
+```ts
+// from libs/isograph-runtime/src/isoTypes.ts, before
+export type Unbranded<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends unknown
+        ? Omit<T, typeof nominal>
+        : never;
+```
+
+```ts
+// from libs/isograph-runtime/src/isoTypes.ts, after
+type ObjectInput<T> = T extends Branded
+  ? keyof T extends typeof nominal
+    ? Readonly<Record<PropertyKey, never>>
+    : Omit<T, typeof nominal>
+  : Omit<T, typeof nominal>;
+
+export type Unbranded<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : ObjectInput<T>;
+```
+
 ## Wrappers
 
 ```rust
