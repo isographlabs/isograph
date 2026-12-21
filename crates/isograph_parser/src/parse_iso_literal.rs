@@ -1622,7 +1622,7 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "b"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (
@@ -3073,7 +3073,7 @@ mod tests {
                     "Foo",
                 ),
                 (IsographSemanticToken::Brace, "{"),
-                (IsographSemanticToken::Integer, "42"),
+                (IsographSemanticToken::Number, "42"),
                 (IsographSemanticToken::Brace, "}"),
             ],
         );
@@ -3553,7 +3553,7 @@ mod tests {
                     "b",
                 ),
                 (IsographSemanticToken::Colon, ":"),
-                (IsographSemanticToken::Integer, "42"),
+                (IsographSemanticToken::Number, "42"),
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "ID"),
                 (
@@ -4123,7 +4123,7 @@ mod tests {
                     "Int",
                 ),
                 (IsographSemanticToken::Error, "="),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (
                     IsographSemanticToken::Variable(DeclarationOrReference::Declaration),
                     "b",
@@ -4644,7 +4644,7 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "lazyLoad"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
             ],
         );
@@ -4685,7 +4685,7 @@ mod tests {
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::Brace, "{"),
                 (

@@ -1,4 +1,5 @@
 use common_lang_types::{EntityName, VariableName};
+use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::IsoType;
 use isograph_parser::{NonConstantValue, ParseError, Selection};
@@ -6,6 +7,7 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::declaration::parse_error_in;
+use crate::number::fraction_or_exponent;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralMismatch,
     MissingFieldArgument, SelectableKey, TooManyFieldArguments, UndeclaredVariableError,
@@ -152,9 +154,16 @@ fn check_value(
             literal("String".intern().to())?;
             ArgumentValue::String(string.0)
         }
-        NonConstantValue::Integer(integer) => {
+        NonConstantValue::Number(number) => {
+            if fraction_or_exponent(number.0.lookup()).is_some() {
+                report(
+                    ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::FractionOrExponent)
+                        .with_span(value.location),
+                );
+                return None;
+            }
             literal("Number".intern().to())?;
-            ArgumentValue::Number(integer.0)
+            ArgumentValue::Number(number.0)
         }
         NonConstantValue::Boolean(boolean) => {
             literal("Boolean".intern().to())?;

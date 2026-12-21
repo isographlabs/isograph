@@ -17,6 +17,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::{Span, WithSpan};
 
 use crate::field_declaration::{field_declaration_diagnostic, field_literal};
+use crate::number::fraction_or_exponent;
 use crate::validation::ValidationError;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
@@ -165,13 +166,19 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DirectiveSetError> {
         match self.0.item.reference() {
             NonConstantValue::String(value) => visitor.visit_borrowed_str(value.0.lookup()),
-            NonConstantValue::Integer(value) => visitor.visit_i64(
-                value
-                    .0
-                    .lookup()
-                    .parse()
-                    .map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
-            ),
+            NonConstantValue::Number(value) => {
+                let text = value.0.lookup();
+                if fraction_or_exponent(text).is_some() {
+                    return DirectiveSetError::custom(
+                        "A directive argument cannot be a floating-point value.",
+                    )
+                    .wrap_err();
+                }
+                visitor.visit_i64(
+                    text.parse()
+                        .map_err(|_| DirectiveSetError::IntegerDoesNotFitI64(self.0.location))?,
+                )
+            }
             NonConstantValue::Boolean(value) => visitor.visit_bool(match value.0 {
                 Boolean::True => true,
                 Boolean::False => false,

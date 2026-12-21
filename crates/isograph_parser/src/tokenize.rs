@@ -90,24 +90,24 @@ mod tests {
     }
 
     #[test]
-    fn integers_are_their_kind() {
+    fn integers_are_number_literals() {
         for text in ["0", "-0", "42", "-7", "9223372036854775807"] {
             assert_eq!(
                 tokenized(text)[0].item,
-                IsographLangTokenKind::IntegerLiteral,
+                IsographLangTokenKind::NumberLiteral,
                 "for literal {text:?}"
             );
         }
     }
 
     #[test]
-    fn floats_are_their_kind() {
+    fn fractions_and_exponents_are_number_literals() {
         for text in ["1.5", "12.34", "0.0", "-1.5", "1e2", "1.5e2"] {
             let tokens = tokenized(text);
             assert_eq!(tokens.len(), 1, "for literal {text:?}");
             assert_eq!(
                 tokens[0].item,
-                IsographLangTokenKind::FloatLiteral,
+                IsographLangTokenKind::NumberLiteral,
                 "for literal {text:?}"
             );
         }

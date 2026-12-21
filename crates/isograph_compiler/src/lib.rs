@@ -11,6 +11,7 @@ mod host_language;
 mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
+mod number;
 mod plan_error;
 mod references;
 mod schema;

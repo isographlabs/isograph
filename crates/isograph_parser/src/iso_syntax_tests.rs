@@ -488,7 +488,7 @@ fn a_record_key_that_is_not_a_name_is_an_error() {
         parse_iso_literal(literal).errors,
         expected(
             Expectation::RecordKeyDeclaration,
-            Found::Token(NonBracketTokenKind::IntegerLiteral)
+            Found::Token(NonBracketTokenKind::NumberLiteral)
         )
         .with_span(span_of(literal, "5"))
         .wrap_vec()
@@ -752,7 +752,7 @@ fn a_variant_that_is_not_a_name_is_an_error() {
         parse_iso_literal(literal).errors,
         expected(
             Expectation::VariantDeclaration,
-            Found::Token(NonBracketTokenKind::IntegerLiteral)
+            Found::Token(NonBracketTokenKind::NumberLiteral)
         )
         .with_span(span_of(literal, "5"))
         .wrap_vec()

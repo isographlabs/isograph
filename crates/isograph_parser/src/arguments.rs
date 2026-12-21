@@ -78,7 +78,7 @@ pub struct ListLiteralValue {
 pub enum NonConstantValue {
     Variable(#[parent_variant(Usage)] VariableNameWrapper),
     String(StringLiteralValueWrapper),
-    Integer(IntegerValue),
+    Number(NumberValue),
     Boolean(BooleanValue),
     List(ListLiteral),
     Entity(Box<EntityValue>),
@@ -152,8 +152,8 @@ pub struct StringLiteralValueWrapper(pub common_lang_types::StringLiteralValue);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-/// The text of an integer with its sign, `-0`, `9007199254740993`.
-pub struct IntegerValue(pub common_lang_types::NumberLiteralText);
+/// The original text, including the sign, fraction and exponent.
+pub struct NumberValue(pub common_lang_types::NumberLiteralText);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -207,8 +207,7 @@ pub type ObjectEntryPath<'a> = PositionResolutionPath<&'a ObjectEntry, ObjectEnt
 pub type StringLiteralValueWrapperPath<'a> =
     PositionResolutionPath<&'a StringLiteralValueWrapper, NonConstantValueParent<'a>>;
 
-pub type IntegerValuePath<'a> =
-    PositionResolutionPath<&'a IntegerValue, NonConstantValueParent<'a>>;
+pub type NumberValuePath<'a> = PositionResolutionPath<&'a NumberValue, NonConstantValueParent<'a>>;
 
 pub type BooleanValuePath<'a> =
     PositionResolutionPath<&'a BooleanValue, NonConstantValueParent<'a>>;
@@ -259,16 +258,6 @@ pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithS
             ))
         },
     )
-}
-
-fn parse_integer_value(cursor: &mut ItemCursor<'_>) -> Result<IntegerValue, WithSpan<AstError>> {
-    let span = cursor
-        .require_token(
-            NonBracketTokenKind::IntegerLiteral,
-            IsographSemanticToken::Integer,
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::IntegerLiteral)))?;
-    IntegerValue(span.interned().item).wrap_ok()
 }
 
 /// What an identifier in value position is.
@@ -356,23 +345,22 @@ fn parse_non_constant_value(
             ))
             .wrap_ok();
         }
-        match cursor.peek().map(|peek| peek.view().item.reference()) {
-            Some(ChunkContentItem::NonBracket(NonBracketToken(
-                NonBracketTokenKind::IntegerLiteral,
-            ))) => {
-                return NonConstantValue::Integer(parse_integer_value(cursor)?).wrap_ok();
+        if let Some(span) = cursor.consume_token_if(
+            NonBracketTokenKind::NumberLiteral,
+            IsographSemanticToken::Number,
+        ) {
+            return NonConstantValue::Number(NumberValue(span.interned().item)).wrap_ok();
+        }
+        if let Some(ChunkContentItem::NonBracket(NonBracketToken(
+            NonBracketTokenKind::Identifier,
+        ))) = cursor.peek().map(|peek| peek.view().item.reference())
+        {
+            if let Some(ChunkContentItem::Group(group)) = cursor.peek_kind_after_next()
+                && group.opening.item.0 == BracketKind::Parenthesis
+            {
+                return parse_constructed_value(cursor);
             }
-            Some(ChunkContentItem::NonBracket(NonBracketToken(
-                NonBracketTokenKind::Identifier,
-            ))) => {
-                if let Some(ChunkContentItem::Group(group)) = cursor.peek_kind_after_next()
-                    && group.opening.item.0 == BracketKind::Parenthesis
-                {
-                    return parse_constructed_value(cursor);
-                }
-                return parse_identifier_value(cursor);
-            }
-            _ => {}
+            return parse_identifier_value(cursor);
         }
         if let Some(list) = cursor.consume_group_if(
             BracketKind::Bracket,
@@ -500,7 +488,7 @@ mod tests {
                     "a",
                 ),
                 (IsographSemanticToken::Content, ":"),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
             ],
         );
         assert_eq!(
@@ -527,7 +515,7 @@ mod tests {
             text,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
-            &[(IsographSemanticToken::Integer, "1")],
+            &[(IsographSemanticToken::Number, "1")],
         );
         assert_eq!(comma_errors.len(), 1);
         assert_eq!(
@@ -548,8 +536,8 @@ mod tests {
                     "x",
                 ),
                 (IsographSemanticToken::String, "\"hi\""),
-                (IsographSemanticToken::Integer, "42"),
-                (IsographSemanticToken::Integer, "-7"),
+                (IsographSemanticToken::Number, "42"),
+                (IsographSemanticToken::Number, "-7"),
                 (IsographSemanticToken::Boolean, "true"),
                 (IsographSemanticToken::Boolean, "false"),
             ],
@@ -566,11 +554,11 @@ mod tests {
         assert!(matches!(values[1], NonConstantValue::String(_)));
         assert_eq!(
             values[2],
-            NonConstantValue::Integer(IntegerValue("42".intern().to())).reference()
+            NonConstantValue::Number(NumberValue("42".intern().to())).reference()
         );
         assert_eq!(
             values[3],
-            NonConstantValue::Integer(IntegerValue("-7".intern().to())).reference()
+            NonConstantValue::Number(NumberValue("-7".intern().to())).reference()
         );
         assert!(matches!(
             values[4],
@@ -610,7 +598,7 @@ mod tests {
     #[test]
     fn a_trailing_comma_after_a_value_is_not_a_parse_error() {
         let text = "1,";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "1")]);
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, "1")]);
         assert_eq!(items.len(), 1);
         assert_eq!(
             as_argument(items[0].item.reference()).0.location,
@@ -625,18 +613,18 @@ mod tests {
         let (items, errors) = parsed_values(
             text,
             &[
-                (IsographSemanticToken::Integer, "99999999999999999999"),
-                (IsographSemanticToken::Integer, "-99999999999999999999"),
+                (IsographSemanticToken::Number, "99999999999999999999"),
+                (IsographSemanticToken::Number, "-99999999999999999999"),
             ],
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("99999999999999999999".intern().to()))
+            NonConstantValue::Number(NumberValue("99999999999999999999".intern().to()))
         );
         assert_eq!(
             as_argument(items[1].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("-99999999999999999999".intern().to()))
+            NonConstantValue::Number(NumberValue("-99999999999999999999".intern().to()))
         );
     }
 
@@ -677,8 +665,8 @@ mod tests {
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
             &[
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Integer, "2"),
+                (IsographSemanticToken::Number, "1"),
+                (IsographSemanticToken::Number, "2"),
             ],
         );
         assert_eq!(comma_errors.len(), 1);
@@ -741,7 +729,7 @@ mod tests {
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (
                     IsographSemanticToken::Variable(DeclarationOrReference::Reference),
                     "x",
@@ -754,7 +742,7 @@ mod tests {
         assert_eq!(items.len(), 3);
         assert_eq!(
             as_list_value(items[0].item.reference()).value.item,
-            NonConstantValue::Integer(IntegerValue("1".intern().to()))
+            NonConstantValue::Number(NumberValue("1".intern().to()))
         );
         assert!(matches!(
             as_list_value(items[1].item.reference()).value.item,
@@ -776,9 +764,9 @@ mod tests {
             &[
                 (IsographSemanticToken::Bracket, "["),
                 (IsographSemanticToken::Bracket, "["),
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Bracket, "]"),
-                (IsographSemanticToken::Integer, "2"),
+                (IsographSemanticToken::Number, "2"),
                 (IsographSemanticToken::Bracket, "]"),
             ],
         );
@@ -796,7 +784,7 @@ mod tests {
         ));
         assert!(matches!(
             as_list_value(list.0[1].item.reference()).value.item,
-            NonConstantValue::Integer(_)
+            NonConstantValue::Number(_)
         ));
     }
 
@@ -830,7 +818,7 @@ mod tests {
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
-            &[(IsographSemanticToken::Integer, "1")],
+            &[(IsographSemanticToken::Number, "1")],
         );
         assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
@@ -845,7 +833,7 @@ mod tests {
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[
-                (IsographSemanticToken::Integer, "1"),
+                (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Content, "junk"),
             ],
         );
@@ -853,7 +841,7 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(
             as_list_value(items[0].item.reference()).value.item,
-            NonConstantValue::Integer(IntegerValue("1".intern().to()))
+            NonConstantValue::Number(NumberValue("1".intern().to()))
         );
         assert!(as_parsed(items[0].item.reference()).extra.is_some());
         assert!(errors.iter().any(|error| {
@@ -874,8 +862,8 @@ mod tests {
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Integer, "2"),
+                (IsographSemanticToken::Number, "1"),
+                (IsographSemanticToken::Number, "2"),
             ],
         );
         assert_eq!(comma_errors.len(), 1);
@@ -890,8 +878,8 @@ mod tests {
             text,
             &[
                 (IsographSemanticToken::Bracket, "["),
-                (IsographSemanticToken::Integer, "1"),
-                (IsographSemanticToken::Integer, "2"),
+                (IsographSemanticToken::Number, "1"),
+                (IsographSemanticToken::Number, "2"),
                 (IsographSemanticToken::Bracket, "]"),
             ],
         );
@@ -905,13 +893,13 @@ mod tests {
     }
 
     #[test]
-    fn zero_parses_as_an_integer() {
+    fn zero_parses_as_a_number() {
         let text = "0";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "0")]);
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, "0")]);
         assert_eq!(errors, vec![]);
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("0".intern().to()))
+            NonConstantValue::Number(NumberValue("0".intern().to()))
         );
     }
 
@@ -920,12 +908,12 @@ mod tests {
         let text = "-9223372036854775808";
         let (items, errors) = parsed_values(
             text,
-            &[(IsographSemanticToken::Integer, "-9223372036854775808")],
+            &[(IsographSemanticToken::Number, "-9223372036854775808")],
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("-9223372036854775808".intern().to()))
+            NonConstantValue::Number(NumberValue("-9223372036854775808".intern().to()))
         );
     }
 
@@ -945,18 +933,15 @@ mod tests {
     }
 
     #[test]
-    fn a_float_is_not_a_value() {
-        let text = "1.5";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Content, "1.5")]);
-        assert!(items[0].item.is_err());
-        assert!(errors.iter().any(|error| {
-            error.item
-                == AstError::expected(
-                    Expectation::Value,
-                    Found::Token(NonBracketTokenKind::FloatLiteral),
-                )
-                && error.location == span_of(text, "1.5")
-        }));
+    fn a_number_keeps_its_fraction_and_exponent() {
+        for text in ["1.5", "1e2", "-1.50E+2", "-0.0", "1e309"] {
+            let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, text)]);
+            assert!(errors.is_empty());
+            assert_eq!(
+                as_argument(items[0].item.reference()).0.item,
+                NonConstantValue::Number(NumberValue(text.intern().to()))
+            );
+        }
     }
 
     #[test]
@@ -1044,23 +1029,23 @@ mod tests {
         let text = "9223372036854775807";
         let (items, errors) = parsed_values(
             text,
-            &[(IsographSemanticToken::Integer, "9223372036854775807")],
+            &[(IsographSemanticToken::Number, "9223372036854775807")],
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("9223372036854775807".intern().to()))
+            NonConstantValue::Number(NumberValue("9223372036854775807".intern().to()))
         );
     }
 
     #[test]
     fn negative_zero_keeps_its_sign() {
         let text = "-0";
-        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Integer, "-0")]);
+        let (items, errors) = parsed_values(text, &[(IsographSemanticToken::Number, "-0")]);
         assert_eq!(errors, vec![]);
         assert_eq!(
             as_argument(items[0].item.reference()).0.item,
-            NonConstantValue::Integer(IntegerValue("-0".intern().to()))
+            NonConstantValue::Number(NumberValue("-0".intern().to()))
         );
     }
 
@@ -1122,7 +1107,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_integer_number_is_not_a_value() {
+    fn a_malformed_number_is_not_a_value() {
         for (text, found, pattern, token) in [
             (
                 ".5",
@@ -1135,12 +1120,6 @@ mod tests {
                 Found::Token(NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid),
                 "1.",
                 IsographSemanticToken::Error,
-            ),
-            (
-                "1e2",
-                Found::Token(NonBracketTokenKind::FloatLiteral),
-                "1e2",
-                IsographSemanticToken::Content,
             ),
         ] {
             let (items, errors) = parsed_values(text, &[(token, pattern)]);

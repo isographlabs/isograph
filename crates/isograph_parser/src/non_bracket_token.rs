@@ -13,8 +13,7 @@ pub enum NonBracketTokenKind {
     Colon,
     EndOfFile,
     Identifier,
-    IntegerLiteral,
-    FloatLiteral,
+    NumberLiteral,
     LineBreak,
     ErrorNumberLiteralLeadingZero,
     ErrorNumberLiteralTrailingInvalid,
@@ -111,11 +110,8 @@ impl From<IsographLangTokenKind> for SplitToken {
             IsographLangTokenKind::Identifier => {
                 SplitToken::NonBracket(NonBracketTokenKind::Identifier)
             }
-            IsographLangTokenKind::IntegerLiteral => {
-                SplitToken::NonBracket(NonBracketTokenKind::IntegerLiteral)
-            }
-            IsographLangTokenKind::FloatLiteral => {
-                SplitToken::NonBracket(NonBracketTokenKind::FloatLiteral)
+            IsographLangTokenKind::NumberLiteral => {
+                SplitToken::NonBracket(NonBracketTokenKind::NumberLiteral)
             }
             IsographLangTokenKind::LineBreak => {
                 SplitToken::NonBracket(NonBracketTokenKind::LineBreak)
@@ -158,8 +154,7 @@ impl From<NonBracketTokenKind> for IsographLangTokenKind {
             NonBracketTokenKind::Colon => IsographLangTokenKind::Colon,
             NonBracketTokenKind::EndOfFile => IsographLangTokenKind::EndOfFile,
             NonBracketTokenKind::Identifier => IsographLangTokenKind::Identifier,
-            NonBracketTokenKind::IntegerLiteral => IsographLangTokenKind::IntegerLiteral,
-            NonBracketTokenKind::FloatLiteral => IsographLangTokenKind::FloatLiteral,
+            NonBracketTokenKind::NumberLiteral => IsographLangTokenKind::NumberLiteral,
             NonBracketTokenKind::LineBreak => IsographLangTokenKind::LineBreak,
             NonBracketTokenKind::ErrorNumberLiteralLeadingZero => {
                 IsographLangTokenKind::ErrorNumberLiteralLeadingZero

@@ -19,7 +19,7 @@ pub enum IsographSemanticToken {
     ObjectKey(DeclarationOrReference),
     DirectiveName,
     Variable(DeclarationOrReference),
-    Integer,
+    Number,
     String,
     Boolean,
     Period,
@@ -36,8 +36,8 @@ pub enum IsographSemanticToken {
 
 pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> {
     match kind {
-        SplitToken::NonBracket(NonBracketTokenKind::IntegerLiteral) => {
-            IsographSemanticToken::Integer.wrap_some()
+        SplitToken::NonBracket(NonBracketTokenKind::NumberLiteral) => {
+            IsographSemanticToken::Number.wrap_some()
         }
         SplitToken::NonBracket(
             NonBracketTokenKind::StringLiteral | NonBracketTokenKind::BlockStringLiteral,
@@ -58,7 +58,6 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             NonBracketTokenKind::At
             | NonBracketTokenKind::Colon
             | NonBracketTokenKind::Identifier
-            | NonBracketTokenKind::FloatLiteral
             | NonBracketTokenKind::Period
             | NonBracketTokenKind::Comma,
         ) => IsographSemanticToken::Content.wrap_some(),

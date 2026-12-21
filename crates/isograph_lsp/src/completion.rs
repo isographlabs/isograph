@@ -94,7 +94,7 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariableDeclarationList(_)
         | IsographResolutionNode::VariableDeclaration(_)
         | IsographResolutionNode::StringLiteralValueWrapper(_)
-        | IsographResolutionNode::IntegerValue(_)
+        | IsographResolutionNode::NumberValue(_)
         | IsographResolutionNode::BooleanValue(_)
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::Selection(_)

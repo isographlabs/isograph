@@ -41,20 +41,15 @@ pub enum IsographLangTokenKind {
     #[display("end of file")]
     EndOfFile,
 
-    // IntegerPart:    -?(0|[1-9][0-9]*)
-    // FractionalPart: \\.[0-9]+
-    // ExponentPart:   [eE][+-]?[0-9]+
-    #[regex("-?(0|[1-9][0-9]*)(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)")]
-    #[display("floating point value (e.g. '3.14')")]
-    FloatLiteral,
-
     #[regex("[a-zA-Z_][a-zA-Z0-9_]*")]
     #[display("identifier (e.g. 'x' or 'Foo')")]
     Identifier,
 
     #[regex("-?(0|[1-9][0-9]*)")]
-    #[display("integer value (e.g. '0' or '42')")]
-    IntegerLiteral,
+    #[regex("-?(0|[1-9][0-9]*)(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)")]
+    #[display("number (e.g. '42' or '3.14')")]
+    NumberLiteral,
+
     #[regex("-?0[0-9]+(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)?")]
     #[display("unsupported number (int or float) literal")]
     ErrorNumberLiteralLeadingZero,

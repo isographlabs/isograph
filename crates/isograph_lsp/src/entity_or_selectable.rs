@@ -129,7 +129,7 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::VariableDeclarationList(_)
         | IsographResolutionNode::VariableDeclaration(_)
         | IsographResolutionNode::StringLiteralValueWrapper(_)
-        | IsographResolutionNode::IntegerValue(_)
+        | IsographResolutionNode::NumberValue(_)
         | IsographResolutionNode::BooleanValue(_)
         | IsographResolutionNode::SelectionSlot(_)
         | IsographResolutionNode::SelectionSet(_)

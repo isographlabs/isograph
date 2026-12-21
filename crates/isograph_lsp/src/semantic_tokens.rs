@@ -375,7 +375,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
                 LspTokenModifier::Constant,
             ],
         ),
-        IsographSemanticToken::Integer => (LspTokenType::Number, &[]),
+        IsographSemanticToken::Number => (LspTokenType::Number, &[]),
         IsographSemanticToken::String => (LspTokenType::String, &[]),
         IsographSemanticToken::Description => {
             (LspTokenType::String, &[LspTokenModifier::Documentation])
@@ -1247,7 +1247,7 @@ mod tests {
             IsographSemanticToken::DirectiveName,
             IsographSemanticToken::At,
             IsographSemanticToken::Variable(DeclarationOrReference::Reference),
-            IsographSemanticToken::Integer,
+            IsographSemanticToken::Number,
             IsographSemanticToken::String,
             IsographSemanticToken::Period,
             IsographSemanticToken::Content,
