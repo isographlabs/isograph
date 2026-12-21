@@ -813,15 +813,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_struct_declaration_is_unsupported_at_its_payload() {
-        assert_eq!(
-            errors_in("iso(`struct Cursor(String)`)", &[]),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructWrapper),
-                "(String)".to_owned()
-            )
-                .wrap_vec()
-        );
+    fn a_wrapper_declaration_resolves_its_payload() {
+        assert_eq!(errors_in("iso(`struct Cursor(String)`)", &[]), vec![]);
     }
 
     #[test]

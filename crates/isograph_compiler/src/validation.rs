@@ -6,10 +6,9 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_parser::{
-    Argument, ArgumentList, EntityBody, EntityDeclaration, EntityNameWrapper,
-    EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
-    SelectableDeclaration, Selection, SelectionSet, Slot, UnparsedChunkItems,
-    VariableDeclarationList, every_item, items_that_parsed,
+    Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
+    IsographFieldDirectiveList, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
+    Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -29,6 +28,12 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
+    #[error("The declaration of `{0}` has an error.")]
+    InvalidDeclaration(EntityName),
+    #[error("{0}")]
+    TypeArgumentCount(iso_types::TypeArgumentCountError),
+    #[error("A payload in parentheses holds exactly one type, as in `(String)`.")]
+    WrappedTypeCount,
     #[error("{0}")]
     UnknownEntity(UnknownEntityError),
     #[error("{0}")]
@@ -60,8 +65,6 @@ pub enum ValidationError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a struct declaration")]
-    StructWrapper,
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
     #[strum(to_string = "a record struct declaration")]
@@ -190,8 +193,11 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     let errors: ValidationErrors<'a> = match item {
         IsoLiteralItem::Entity(declaration) => {
             duplicate_entity_error(db, client, site, declaration.name)
+                .map_or_else(
+                    || crate::declaration::declaration_errors(db, client, declaration),
+                    Postfix::wrap_vec,
+                )
                 .into_iter()
-                .chain(entity_body_error(declaration))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -224,17 +230,6 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
 
 fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
     ValidationError::UnsupportedIsoSyntax(syntax).with_span(location)
-}
-
-fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<ValidationError>> {
-    declaration.body.as_ref()?.as_ref().ok().map(|body| {
-        let syntax = match body.item {
-            EntityBody::Wrapper(_) => IsoSyntax::StructWrapper,
-            EntityBody::Record(_) => IsoSyntax::StructRecord,
-            EntityBody::Enum(_) => IsoSyntax::Enum,
-        };
-        unsupported(syntax, body.location)
-    })
 }
 
 pub fn unsupported_entity_reference<TProfile: CompilationProfile>(

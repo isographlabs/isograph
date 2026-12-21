@@ -3380,6 +3380,45 @@ mod tests {
     }
 
     #[test]
+    fn a_redeclared_name_publishes_the_earlier_declaration_as_related_information() {
+        let mut state = with_config();
+        let capabilities = lsp_types::ClientCapabilities {
+            text_document: lsp_types::TextDocumentClientCapabilities {
+                publish_diagnostics: lsp_types::PublishDiagnosticsClientCapabilities {
+                    related_information: true.wrap_some(),
+                    ..Default::default()
+                }
+                .wrap_some(),
+                ..Default::default()
+            }
+            .wrap_some(),
+            ..Default::default()
+        };
+        let (client_1, rx) = start_with_capabilities(&mut state, capabilities);
+        let text = "iso(`struct Cursor(String)`); iso(`struct Cursor(String)`);";
+        let armed = handle(&mut state, did_open(client_1, X_URI, text));
+        let effects = fire(&mut state, armed);
+        let first = text.find("Cursor").expect("the fixture declares Cursor") as u32;
+        let sent = published(effects, rx.reference());
+        let diagnostics = sent.get(X_URI).expect("the open file is published");
+        assert_eq!(
+            diagnostics[0].related_information,
+            lsp_types::DiagnosticRelatedInformation {
+                location: lsp_types::Location {
+                    uri: X_URI.parse().expect("X_URI is a URI"),
+                    range: lsp_types::Range::new(
+                        lsp_types::Position::new(0, first),
+                        lsp_types::Position::new(0, first + "Cursor".len() as u32)
+                    ),
+                },
+                message: "The earlier declaration.".to_owned(),
+            }
+            .wrap_vec()
+            .wrap_some()
+        );
+    }
+
+    #[test]
     fn a_literal_with_only_a_host_language_problem_publishes_that_problem() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);
