@@ -183,8 +183,7 @@ fn show_error(span: Span, err: &IsographTransformError) {
 #[derive(Debug, Clone)]
 struct IsographImport {
     path: Atom,
-    item: Atom,
-    unresolved_ctxt: SyntaxContext,
+    item: Ident,
 }
 
 impl IsographImport {
@@ -193,12 +192,7 @@ impl IsographImport {
             span: Default::default(),
             specifiers: vec![ImportSpecifier::Default(ImportDefaultSpecifier {
                 span: Default::default(),
-                local: Ident {
-                    ctxt: self.unresolved_ctxt,
-                    span: DUMMY_SP,
-                    sym: self.item.clone(),
-                    optional: false,
-                },
+                local: self.item.clone(),
             })],
             src: Box::new(self.path.clone().into()),
             type_only: false,
@@ -231,15 +225,6 @@ impl ArtifactType {
             _ => None,
         }
     }
-}
-
-fn build_ident_expr_for_hoisted_import(ident_name: &str, unresolved_ctxt: SyntaxContext) -> Expr {
-    Expr::Ident(Ident {
-        span: DUMMY_SP,
-        sym: ident_name.into(),
-        optional: false,
-        ctxt: unresolved_ctxt,
-    })
 }
 
 #[derive(Debug, Clone)]
@@ -380,22 +365,22 @@ impl IsoLiteralCompilerVisitor<'_> {
                 )
             }
             ArtifactReference::Import(imports) => {
-                // TODO ensure `ident_name` is unique
-                let ident_name = format!(
-                    "_{}__{}",
-                    iso_template_literal.field_type, iso_template_literal.field_name
-                );
-
-                let path: Atom = file_to_artifact.display().to_string().into();
-                if !imports.iter().any(|import| import.path == path) {
+                let path: Atom = file_to_artifact.display().to_string().to();
+                let item = if let Some(import) = imports.iter().find(|import| import.path == path) {
+                    import.item.clone()
+                } else {
+                    let ident_name = format!(
+                        "_{}__{}",
+                        iso_template_literal.field_type, iso_template_literal.field_name
+                    );
+                    let item = Ident::new_private(ident_name.to(), DUMMY_SP);
                     imports.push(IsographImport {
                         path,
-                        item: ident_name.clone().into(),
-                        unresolved_ctxt: self.unresolved_ctxt,
+                        item: item.clone(),
                     });
-                }
-
-                build_ident_expr_for_hoisted_import(&ident_name, self.unresolved_ctxt)
+                    item
+                };
+                Expr::Ident(item)
             }
         }
         .wrap_ok()
