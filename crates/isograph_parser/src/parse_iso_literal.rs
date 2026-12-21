@@ -123,6 +123,7 @@ pub enum EntityNameWrapperParent<'a> {
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
+    ValueType(crate::ValueTypePath<'a>),
 }
 
 #[derive(Debug)]

@@ -160,6 +160,13 @@ fn check_value(
             literal("Boolean".intern().to())?;
             ArgumentValue::Boolean(boolean.0)
         }
+        NonConstantValue::Entity(_) => {
+            report(
+                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::WrapperValue)
+                    .with_span(value.location),
+            );
+            return None;
+        }
         NonConstantValue::List(list) => {
             let element = literal("Array".intern().to())?.first()?;
             let items = list.0.iter().fold(

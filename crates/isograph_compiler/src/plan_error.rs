@@ -218,7 +218,8 @@ fn value_at_step(
             .map(|slot| slot.item.item.value.reference()),
         (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
-            NonConstantValue::Variable(_)
+            NonConstantValue::Entity(_)
+            | NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
             | NonConstantValue::Integer(_)
             | NonConstantValue::Boolean(_),

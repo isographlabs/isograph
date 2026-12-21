@@ -164,7 +164,7 @@ pub type VariantDeclarationPath<'a> =
 pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 
-fn parse_entity_name(
+pub(crate) fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
     require_interned_identifier(

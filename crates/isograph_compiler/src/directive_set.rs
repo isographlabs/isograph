@@ -179,6 +179,10 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
             NonConstantValue::Variable(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a variable.").wrap_err()
             }
+            NonConstantValue::Entity(_) => {
+                DirectiveSetError::custom("A directive argument cannot be a constructed value.")
+                    .wrap_err()
+            }
             NonConstantValue::List(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a list.").wrap_err()
             }

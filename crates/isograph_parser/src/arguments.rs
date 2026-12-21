@@ -3,7 +3,9 @@ use resolve_position::PositionResolutionPath;
 use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
+use crate::EntityNameWrapper;
 use crate::chunk_stream::ItemCursor;
+use crate::types::parse_entity_name;
 use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
@@ -79,7 +81,64 @@ pub enum NonConstantValue {
     Integer(IntegerValue),
     Boolean(BooleanValue),
     List(ListLiteral),
+    Entity(Box<EntityValue>),
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = ValueTypeParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct ValueType {
+    #[resolve_field]
+    #[parent_variant(ValueType)]
+    pub name: WithSpan<EntityNameWrapper>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct EntityValue {
+    #[resolve_field]
+    #[parent_variant(Entity)]
+    pub entity: WithSpan<ValueType>,
+    #[resolve_field]
+    pub payload: WithSpan<ConstructorPayload>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = EntityValuePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum ConstructorPayload {
+    Wrapped(#[parent_variant(Entity)] WrappedValue),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = WrappedValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct WrappedValue(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<PayloadValue, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = PayloadValueSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct PayloadValue(
+    #[resolve_field]
+    #[parent_variant(Payload)]
+    pub WithSpan<NonConstantValue>,
+);
+
+#[derive(Debug)]
+pub enum ValueTypeParent<'a> {
+    Entity(EntityValuePath<'a>),
+}
+
+#[derive(Debug)]
+pub enum WrappedValueParent<'a> {
+    Entity(EntityValuePath<'a>),
+}
+
+pub type ValueTypePath<'a> = PositionResolutionPath<&'a ValueType, ValueTypeParent<'a>>;
+pub type EntityValuePath<'a> = PositionResolutionPath<&'a EntityValue, NonConstantValueParent<'a>>;
+pub type WrappedValuePath<'a> = PositionResolutionPath<&'a WrappedValue, WrappedValueParent<'a>>;
+pub type PayloadValueSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>>;
+pub type PayloadValuePath<'a> = PositionResolutionPath<&'a PayloadValue, PayloadValueSlotPath<'a>>;
 
 #[derive(Debug)]
 pub enum VariableNameWrapperParent<'a> {
@@ -119,6 +178,7 @@ pub enum NonConstantValueParent<'a> {
     Argument(Box<ArgumentPath<'a>>),
     ObjectEntry(Box<ObjectEntryPath<'a>>),
     List(Box<ListLiteralValuePath<'a>>),
+    Payload(Box<PayloadValuePath<'a>>),
 }
 
 pub type ArgumentListPath<'a> = PositionResolutionPath<&'a ArgumentList, ArgumentListParent<'a>>;
@@ -258,6 +318,31 @@ fn parse_list_literal_value(
     ListLiteralValue { value }.wrap_ok()
 }
 
+fn parse_constructed_value(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<NonConstantValue, WithSpan<AstError>> {
+    let entity =
+        cursor.spanning(|cursor| parse_entity_name(cursor).map(|name| ValueType { name }))?;
+    let payload = consume_wrapped_value(cursor)
+        .ok_or_else(|| cursor.expected(Expectation::Constructor))?
+        .map(ConstructorPayload::Wrapped);
+    NonConstantValue::Entity(EntityValue { entity, payload }.boxed()).wrap_ok()
+}
+
+fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>> {
+    cursor.consume_group_if(
+        BracketKind::Parenthesis,
+        IsographSemanticToken::Parenthesis,
+        |cursor, children| {
+            WrappedValue(children.item.parse_each_chunk(
+                cursor,
+                Expectation::Separator(BracketKind::Parenthesis),
+                |cursor| parse_non_constant_value(cursor).map(PayloadValue),
+            ))
+        },
+    )
+}
+
 fn parse_non_constant_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<NonConstantValue>, WithSpan<AstError>> {
@@ -280,6 +365,11 @@ fn parse_non_constant_value(
             Some(ChunkContentItem::NonBracket(NonBracketToken(
                 NonBracketTokenKind::Identifier,
             ))) => {
+                if let Some(ChunkContentItem::Group(group)) = cursor.peek_kind_after_next()
+                    && group.opening.item.0 == BracketKind::Parenthesis
+                {
+                    return parse_constructed_value(cursor);
+                }
                 return parse_identifier_value(cursor);
             }
             _ => {}
