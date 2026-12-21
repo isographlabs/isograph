@@ -582,3 +582,65 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
         .collect::<Vec<_>>()
         .wrap_some()
 ```
+
+## Field diagnostics with a missing parent declaration
+
+Upstream resolves the parent before it checks a pointer target in `isograph/crates/isograph_schema/src/process_client_field_declaration.rs:91-126`. The i2 compiler collects independent errors for each field. The [selectable key](../../docs-website/docs/design-docs/mental-model.md#selectable) already identifies a field by its written parent and field names. A missing parent declaration leaves both names available. Duplicate parameters and literal parameter names depend only on the field's parameter list. A target has its own name and lookup.
+
+For `field Ghost.item` followed by `field Ghost.item(true: Number, true: String) to Missing { x }`, the first declaration reports the unknown parent. The second reports the unknown parent, duplicate field, duplicate argument definition, both literal argument names and unknown target, in that order. The TypeScript host also reports each use of the reserved word `true` as an argument label. The editor lists the host errors first. The CLI collects the same diagnostics and sorts them by file and start position. Selection validation still requires the parent declaration, so `x` gives no additional error until `Ghost` resolves.
+
+### Before
+
+`item_validation_errors` chains the result of `selectable_declaration_errors` between the syntax checks and the field's directive checks. The missing parent arm returns only one error.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    declaration: &'a SelectableDeclaration,
+) -> ValidationErrors<'a>;
+
+Err(_) => std::iter::once(
+    ValidationError::UnknownEntity(UnknownEntityError(entity))
+        .with_span(declaration.parent_type.location),
+)
+.boxed(),
+```
+
+### After
+
+The lookup result gives the parent error or permits the selection walk. The field key, location, duplicate and target bindings move unchanged from the success arm at `validation.rs:387-414`. One iterator chain covers both cases. Neither case needs its own boxed iterator.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs
+fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    site: LiteralSite,
+    declaration: &'a SelectableDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a;
+
+let parent = entity_named(db, client, entity).as_ref();
+let selections = parent.ok().and(declaration.selection_set.as_ref());
+parent
+    .err()
+    .map(|_| {
+        ValidationError::UnknownEntity(UnknownEntityError(entity))
+            .with_span(declaration.parent_type.location)
+    })
+    .into_iter()
+    .chain(duplicate)
+    .chain(duplicate_argument_definition_errors(
+        key,
+        declaration.variable_definitions.as_ref(),
+    ))
+    .chain(literal_argument_name_errors(
+        declaration.variable_definitions.as_ref(),
+    ))
+    .chain(targets)
+    .chain(selections.into_iter().flat_map(move |selection_set| {
+        validate_selection_set(db, client, entity, selection_set.item.reference())
+    }))
+```
