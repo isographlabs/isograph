@@ -83,6 +83,42 @@ let directives = field_directive_set(db, client, EntityNameAndSelectableName {
 }).clone_err()?;
 ```
 
+## Constrain resolution in an empty scope
+
+In `crates/isograph_compiler/src/declaration.rs:401-480`, `resolve_type` receives an empty parameter set at every call. The declared parameter type remains an `IsoType`, which can be compared with a nested argument. A target needs its outer name. The empty scope gives a stronger result than the resolver used inside a generic declaration.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, before
+pub(crate) fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<IsoType>
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs, after
+pub(crate) fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    annotation: &WithSpan<TypeAnnotation>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<EntityType>
+
+fn resolve_entity_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<EntityType>
+```
+
+The extraction moves the name and argument reads and the block starting at `let head = named_type_head` from `resolve_type_with` into `resolve_entity_type_with`. The scoped resolver handles a parameter locally. For an entity it calls the extracted function and wraps the result in `IsoType::Entity`. The empty-scope wrapper passes `Slice::new()` and the full validity lookup directly to the extracted function. The parameter projection wraps its result in `IsoType::Entity`. The target projection and the diagnostic walk use the narrower result directly.
+
 ## Resolve an application on demand
 
 The declaration reader currently rejects every argument list. The new reader borrows the first field and its errors using `field_literal`, as `field_argument_definitions` does at `crates/isograph_compiler/src/field_declaration.rs:197-220`. The memo owns only the resolved application or a diagnostic. A valid field without a clause returns `Ok(None)`. Unknown fields retain the field lookup diagnostic. A written target cannot resolve to a type parameter. The outer type is an `EntityType`, whose arguments are `IsoType`s.
