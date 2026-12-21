@@ -56,10 +56,8 @@ pub fn config_path(flag: Option<&Path>) -> Result<PathBuf, DiscoverError> {
         None => {
             let start = std::env::current_dir()
                 .map_err(|source| DiscoverError::NoCurrentDir(NoCurrentDir { source }))?;
-            match nearest_config(start.reference()) {
-                Some(found) => found,
-                None => return DiscoverError::NotFound(ConfigNotFound { start }).wrap_err(),
-            }
+            nearest_config(start.reference())
+                .ok_or(DiscoverError::NotFound(ConfigNotFound { start }))?
         }
     };
     named.canonicalize().map_err(|source| {
@@ -373,15 +371,11 @@ pub fn config_json(path: &Path) -> Result<String, LoadError> {
             })
         }),
         Some(ConfigSyntax::JavaScript | ConfigSyntax::TypeScript) => {
-            let executor = match first_executor(path) {
-                Some(executor) => executor,
-                None => {
-                    return LoadError::NoJsRuntime(NoJsRuntime {
-                        path: path.to_owned(),
-                    })
-                    .wrap_err();
-                }
-            };
+            let executor = first_executor(path).ok_or_else(|| {
+                LoadError::NoJsRuntime(NoJsRuntime {
+                    path: path.to_owned(),
+                })
+            })?;
             run_js(executor.reference(), path)
         }
         None => LoadError::UnknownSyntax(UnknownSyntax {
