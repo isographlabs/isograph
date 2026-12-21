@@ -43,8 +43,15 @@ module.exports = function BabelPluginIsograph(context, options) {
 
   /** @type {babel.Visitor<babel.PluginPass>} */
   const visitor = {
-    CallExpression(path) {
-      compileTag(types, path, config);
+    CallExpression: {
+      exit(path) {
+        const callee = path.get('callee');
+        if (callee.isCallExpression()) {
+          compileTag(types, callee, config);
+        } else if (!path.parentPath.isCallExpression({ callee: path.node })) {
+          compileTag(types, path, config);
+        }
+      },
     },
   };
 
