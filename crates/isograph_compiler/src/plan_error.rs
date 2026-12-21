@@ -216,11 +216,6 @@ fn value_at_step(
     step: ValueStep,
 ) -> Option<&WithSpan<NonConstantValue>> {
     match (value.item.reference(), step) {
-        (NonConstantValue::Object(object), ValueStep::Entry(key)) => {
-            items_that_parsed(object.0.reference())
-                .find(|entry| entry.item.name.item.0 == key)
-                .map(|entry| entry.item.value.reference())
-        }
         (NonConstantValue::List(list), ValueStep::Item(index)) => list
             .0
             .get(index)?
@@ -228,8 +223,7 @@ fn value_at_step(
             .as_ref()
             .ok()
             .map(|slot| slot.item.item.value.reference()),
-        (NonConstantValue::Object(_), ValueStep::Item(_) | ValueStep::Payload)
-        | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
+        (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
             NonConstantValue::Variable(_)
             | NonConstantValue::String(_)
@@ -302,16 +296,6 @@ mod tests {
         assert_eq!(
             spans_in(db.reference(), "src/a.ts"),
             span_of(contents, "Second", 2).wrap_vec()
-        );
-    }
-
-    #[test]
-    fn a_variable_inside_a_list_inside_an_object_is_at_the_variable() {
-        let page = "iso(`field Query.Page { user({ ids: [1, missing] }) }`)";
-        let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
-        assert_eq!(
-            spans_in(db.reference(), "src/b.ts"),
-            span_of(page, "missing", 0).wrap_vec()
         );
     }
 

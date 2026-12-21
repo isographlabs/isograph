@@ -9,21 +9,19 @@ use common_lang_types::{
 use indexmap::set::Slice;
 use iso_types::IsoType;
 use isograph_parser::{
-    Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, ParseError, SelectableDeclaration,
-    Selection, SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration,
-    VariableDeclarationList, every_item, items_that_parsed,
+    Boolean, IsoLiteralItem, NonConstantValue, ParseError, SelectableDeclaration, Selection,
+    SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
+    every_item, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
+use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::{
     TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, resolve_type,
 };
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_items};
-use crate::validation::{
-    DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
-};
+use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
 };
@@ -297,45 +295,28 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     }
     reader_selection_set(selection_set.item.reference())
         .map(Some)
-        .map_err(|error| {
-            let field = SelectableKey { entity, selectable };
+        .map_err(|()| {
             Diagnostic::new(
-                match error {
-                    ReaderSelectionSetError::Unparsed => UnparsedSelectionError(field).to_string(),
-                    ReaderSelectionSetError::DuplicateObjectKey(key) => {
-                        DuplicateObjectKeyError { field, key }.to_string()
-                    }
-                },
+                UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
                 None,
             )
         })
 }
 
-enum ReaderSelectionSetError {
-    Unparsed,
-    DuplicateObjectKey(ValueKeyName),
-}
-
 fn reader_selection_set(
     selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet<VariableName>, ReaderSelectionSetError> {
+) -> Result<ReaderSelectionSet<VariableName>, ()> {
     selection_set
         .0
         .iter()
         .try_fold(BTreeMap::new(), |mut selections, slot| {
-            let selection = slot
-                .item
-                .as_ref()
-                .map_err(|_| ReaderSelectionSetError::Unparsed)?
-                .item
-                .item
-                .reference();
+            let selection = slot.item.as_ref().map_err(|_| ())?.item.item.reference();
             if selection
                 .directive_set
                 .as_ref()
                 .is_some_and(|list| list.item.0.iter().any(Result::is_err))
             {
-                return ReaderSelectionSetError::Unparsed.wrap_err();
+                return ().wrap_err();
             }
             let alias = selection
                 .reader_alias
@@ -349,9 +330,7 @@ fn reader_selection_set(
         .map(ReaderSelectionSet)
 }
 
-fn reader_selection(
-    selection: &Selection,
-) -> Result<ReaderSelection<VariableName>, ReaderSelectionSetError> {
+fn reader_selection(selection: &Selection) -> Result<ReaderSelection<VariableName>, ()> {
     ReaderSelection {
         name: selection.name.item.0.unchecked_conversion(),
         arguments: selection
@@ -361,7 +340,7 @@ fn reader_selection(
                 || Vec::new().wrap_ok(),
                 |arguments| every_item(arguments.item.0.reference()),
             )
-            .map_err(|_| ReaderSelectionSetError::Unparsed)?
+            .map_err(|_| ())?
             .into_iter()
             .map(|argument| argument_value(argument.item.0.item.reference()))
             .collect::<Result<Vec<_>, _>>()?,
@@ -374,38 +353,21 @@ fn reader_selection(
     .wrap_ok()
 }
 
-fn argument_value(
-    value: &NonConstantValue,
-) -> Result<ArgumentValue<VariableName>, ReaderSelectionSetError> {
+fn argument_value(value: &NonConstantValue) -> Result<ArgumentValue<VariableName>, ()> {
     match value {
         NonConstantValue::Variable(variable) => ArgumentValue::Variable(variable.0),
         NonConstantValue::String(string) => ArgumentValue::String(string.0),
         NonConstantValue::Integer(integer) => ArgumentValue::Number(integer.0),
         NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
-        NonConstantValue::Object(object) => ArgumentValue::Object(object_entries(object)?),
         NonConstantValue::List(list) => ArgumentValue::List(
             every_item(list.0.reference())
-                .map_err(|_| ReaderSelectionSetError::Unparsed)?
+                .map_err(|_| ())?
                 .into_iter()
                 .map(|item| argument_value(item.item.value.item.reference()))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
     }
     .wrap_ok()
-}
-
-fn object_entries(
-    object: &ObjectLiteral,
-) -> Result<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>, ReaderSelectionSetError> {
-    every_item(object.0.reference())
-        .map_err(|_| ReaderSelectionSetError::Unparsed)?
-        .into_iter()
-        .try_fold(BTreeMap::new(), |mut entries, entry| {
-            vacant_entry_if_unique(&mut entries, entry.item.name.item.0)
-                .map_err(|DuplicateKey(key)| ReaderSelectionSetError::DuplicateObjectKey(key))?
-                .insert(argument_value(entry.item.value.item.reference())?);
-            entries.wrap_ok()
-        })
 }
 
 #[cfg(test)]
@@ -607,54 +569,6 @@ mod tests {
             ]))
             .wrap_some()
             .wrap_ok()
-        );
-    }
-
-    /// Returns the arguments of the one selection of `field Query.A`, whose
-    /// selection set is `selection_set`.
-    fn arguments_of(selection_set: &str) -> DiagnosticResult<Vec<ArgumentValue<VariableName>>> {
-        let sources = format!("iso(`field Query.A {selection_set}`)");
-        let db = db_with(&[("src/a.ts", sources.as_str())]);
-        declaration_selection_set_of(db.reference(), key("Query", "A")).map(|selection_set| {
-            selection_set
-                .expect("the fixture's field has a selection set")
-                .0
-                .into_values()
-                .flat_map(|selection| selection.arguments)
-                .collect::<Vec<_>>()
-        })
-    }
-
-    #[test]
-    fn the_entries_of_an_object_argument_are_sorted_by_key() {
-        assert_eq!(
-            arguments_of("{ user({ b: 2, a: after }) }"),
-            arguments_of("{ user({ a: after, b: 2 }) }")
-        );
-        assert_eq!(
-            arguments_of("{ user({ b: 2, a: after }) }"),
-            ArgumentValue::Object(BTreeMap::from([
-                (
-                    "a".intern().to(),
-                    ArgumentValue::Variable("after".intern().to())
-                ),
-                ("b".intern().to(), ArgumentValue::Number("2".intern().to())),
-            ]))
-            .wrap_vec()
-            .wrap_ok()
-        );
-    }
-
-    #[test]
-    fn two_entries_of_an_object_argument_with_one_key_are_an_error() {
-        assert_eq!(
-            arguments_of("{ user([{ first: 10, first: 20 }]) }"),
-            Diagnostic::new(
-                "A selection in the selection set of `Query.A` passes an object with more than one entry named `first`."
-                    .to_owned(),
-                None
-            )
-            .wrap_err()
         );
     }
 

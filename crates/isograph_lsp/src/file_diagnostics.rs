@@ -651,8 +651,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_string_integer_boolean_or_object_literal_has_no_value_error() {
-        for value in ["5", "\"x\"", "true", "{ a: 1 }", "[1]"] {
+    fn a_string_integer_boolean_or_list_literal_has_no_value_error() {
+        for value in ["5", "\"x\"", "true", "[1]"] {
             assert_eq!(
                 argument_value_errors(format!("limited({value})").as_str()),
                 vec![],
@@ -687,29 +687,6 @@ mod validation_tests {
                 }
             }),
             "field **Owner.limited**".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
-    fn a_repeated_key_of_an_object_is_an_error_on_the_later_key() {
-        let contents = "iso(`field Owner.x { displayName({ first: 10, first: 20 }) }`)";
-        let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", contents)]);
-        let duplicates = iso_literal_validation_errors_in_file(&db, client(), path("src/a.ts"))
-            .clone()
-            .expect("the test inserted src/a.ts")
-            .into_iter()
-            .filter(|error| matches!(error.item, ValidationError::DuplicateObjectKey(_)))
-            .map(|error| (error.item, error.location.0.start as usize))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            duplicates,
-            (
-                ValidationError::DuplicateObjectKey("first".intern().to()),
-                contents
-                    .rfind("first")
-                    .expect("the fixture writes the key first")
-            )
-                .wrap_vec()
         );
     }
 

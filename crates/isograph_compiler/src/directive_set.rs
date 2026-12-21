@@ -179,9 +179,6 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
             NonConstantValue::Variable(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a variable.").wrap_err()
             }
-            NonConstantValue::Object(_) => {
-                DirectiveSetError::custom("A directive argument cannot be an object.").wrap_err()
-            }
             NonConstantValue::List(_) => {
                 DirectiveSetError::custom("A directive argument cannot be a list.").wrap_err()
             }
@@ -258,21 +255,17 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_an_object_or_a_list_argument_is_an_error() {
-        let accepted = [
-            "@disposable(v)",
-            "@disposable({ a: 1 })",
-            "@disposable([1])",
-        ]
-        .into_iter()
-        .filter(|directives| {
-            directive_set::<SelectableDeclarationDirectiveSet>(
-                declaration_directives(directives).reference(),
-            )
-            .is_ok()
-        })
-        .collect::<Vec<&str>>();
-        assert_eq!(accepted, Vec::<&str>::new());
+    fn a_variable_or_a_list_argument_is_an_error() {
+        assert!(
+            ["@disposable(v)", "@disposable([1])"]
+                .into_iter()
+                .all(|directives| {
+                    directive_set::<SelectableDeclarationDirectiveSet>(
+                        declaration_directives(directives).reference(),
+                    )
+                    .is_err()
+                })
+        );
     }
 
     #[test]

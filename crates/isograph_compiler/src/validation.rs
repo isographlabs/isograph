@@ -68,8 +68,6 @@ pub enum ValidationError {
     LiteralArgumentName,
     #[error("{0}")]
     TooManyFieldArguments(TooManyFieldArguments),
-    #[error("This object has more than one entry named `{0}`.")]
-    DuplicateObjectKey(ValueKeyName),
     #[error("{0}")]
     DirectiveSet(DeserializationError),
     #[error("Isograph does not support {0} yet.")]
@@ -142,15 +140,6 @@ pub struct SelectionSetOnFieldWithoutTargetError(pub SelectableKey);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("A selection in the selection set of `{0}` did not parse.")]
 pub struct UnparsedSelectionError(pub SelectableKey);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "A selection in the selection set of `{field}` passes an object with more than one entry named `{key}`."
-)]
-pub struct DuplicateObjectKeyError {
-    pub field: SelectableKey,
-    pub key: ValueKeyName,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
 #[display("{entity}.{selectable}")]
@@ -622,8 +611,6 @@ fn argument_value_errors(
     errors
 }
 
-/// Reports each object in `value` that has two entries of one key, and each
-/// integer that does not fit in an `i64`.
 fn untyped_value_errors(
     value: &WithSpan<NonConstantValue>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
@@ -636,16 +623,6 @@ fn untyped_value_errors(
             if integer.0.lookup().parse::<i64>().is_err() {
                 report(ValidationError::IntegerDoesNotFitI64.with_span(value.location));
             }
-        }
-        NonConstantValue::Object(object) => {
-            let mut seen = BTreeSet::new();
-            items_that_parsed(object.0.reference()).for_each(|entry| {
-                let name = entry.item.name.reference();
-                if let Err(DuplicateKey(key)) = insert_into_set_if_unique(&mut seen, name.item.0) {
-                    report(ValidationError::DuplicateObjectKey(key).with_span(name.location));
-                }
-                untyped_value_errors(entry.item.value.reference(), report);
-            });
         }
         NonConstantValue::List(list) => items_that_parsed(list.0.reference())
             .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
