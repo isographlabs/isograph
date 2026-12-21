@@ -335,22 +335,25 @@ impl EntrypointLiteral {
             .filter(|path| path.is_relative())
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
-        let mut file_to_artifact = PathBuf::from(format!(
+        let file_to_artifact = PathBuf::from(format!(
             "{}/{}/entrypoints/{}/entrypoint.ts",
             file_to_artifact_dir.display(),
             self.field_type,
             self.field_name,
         ));
 
-        if cfg!(target_os = "windows") {
-            file_to_artifact =
-                PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"));
-        }
+        let file_to_artifact = if cfg!(target_os = "windows") {
+            PathBuf::from(format!("{}", file_to_artifact.display()).replace('\\', "/"))
+        } else {
+            file_to_artifact
+        };
 
         // A path that does not start with `../` would be a bare specifier.
-        if !file_to_artifact.starts_with("..") {
-            file_to_artifact = PathBuf::from(format!("./{}", file_to_artifact.display()));
-        }
+        let file_to_artifact = if file_to_artifact.starts_with("..") {
+            file_to_artifact
+        } else {
+            PathBuf::from(format!("./{}", file_to_artifact.display()))
+        };
 
         file_to_artifact.wrap_ok()
     }
