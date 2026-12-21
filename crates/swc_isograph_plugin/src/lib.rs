@@ -495,10 +495,7 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
         }) = iso_call(expr.reference())
         {
             return match self.compile_iso_call_statement(iso_args, outer_call) {
-                Ok(build_expr) => {
-                    // might have `iso` functions inside the build expr
-                    build_expr.fold_children_with(self)
-                }
+                Ok(build_expr) => build_expr.fold_with(self),
                 Err(err) => {
                     show_error(span, err.reference());
                     // On error, we keep the same expression and fail showing the error
