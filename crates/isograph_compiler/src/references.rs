@@ -1,7 +1,7 @@
 use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
     EntityBody, EntityDeclaration, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    SelectableDeclaration, Selection, SelectionSet, WrappedType, items_that_parsed,
+    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, WrappedType, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -60,13 +60,21 @@ fn item_references<'a, TProfile: CompilationProfile>(
 }
 
 fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_> {
+    payload_type_names(declaration)
+        .map(entity_reference)
+        .boxed()
+}
+
+type TypeNameIter<'a> = Box<dyn Iterator<Item = WithSpan<EntityNameWrapper>> + 'a>;
+
+fn payload_type_names(declaration: &EntityDeclaration) -> TypeNameIter<'_> {
     let Some(Ok(body)) = declaration.body.as_ref() else {
         return std::iter::empty().boxed();
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => wrapped_type_references(wrapped).boxed(),
         EntityBody::Record(record) => items_that_parsed(record.0.reference())
-            .map(|member| entity_reference(member.item.type_.item.name))
+            .flat_map(|member| type_references(member.item.type_.item.reference()))
             .boxed(),
         EntityBody::Enum(variants) => items_that_parsed(variants.0.reference())
             .filter_map(|variant| variant.item.payload.as_ref())
@@ -77,8 +85,19 @@ fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIt
 
 fn wrapped_type_references(
     wrapped: &WrappedType,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
-    items_that_parsed(wrapped.0.reference()).map(|item| entity_reference(item.item.0.item.name))
+) -> impl Iterator<Item = WithSpan<EntityNameWrapper>> {
+    items_that_parsed(wrapped.0.reference())
+        .flat_map(|item| type_references(item.item.0.item.reference()))
+}
+
+fn type_references(annotation: &TypeAnnotation) -> TypeNameIter<'_> {
+    let arguments = annotation
+        .arguments
+        .iter()
+        .flatten()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|argument| type_references(argument.item.reference()));
+    std::iter::once(annotation.name).chain(arguments).boxed()
 }
 
 /// In `entrypoint E.x`, returns `E` and then `E.x`.
@@ -112,12 +131,14 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| entity_reference(variable.item.type_.item.name));
+        .flat_map(|variable| type_references(variable.item.type_.item.reference()))
+        .map(entity_reference);
     let target = declaration
         .target_type
         .iter()
         .flatten()
-        .map(|target| entity_reference(target.item.name));
+        .flat_map(|target| type_references(target.item.reference()))
+        .map(entity_reference);
     let selections = declaration
         .selection_set
         .iter()
