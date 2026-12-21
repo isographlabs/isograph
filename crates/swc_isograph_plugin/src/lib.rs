@@ -14,7 +14,7 @@ use swc_core::{
     },
     ecma::{
         ast::*,
-        utils::{ExprFactory, prepend_stmts, quote_ident},
+        utils::{ExprFactory, StmtLike, prepend_stmts, quote_ident},
         visit::{Fold, FoldWith, fold_pass, noop_fold_type},
     },
     plugin::{plugin_transform, proxies::TransformPluginProgramMetadata},
@@ -27,7 +27,7 @@ static OPERATION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static ENTITY_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^entity\s+\S").expect("ENTITY_REGEX is a valid regex"));
+    LazyLock::new(|| Regex::new(r"^(entity|struct)\s+\S").expect("ENTITY_REGEX is a valid regex"));
 
 /// The subset of `isograph.config.json` the transform reads.
 #[derive(Deserialize, Debug)]
@@ -162,8 +162,12 @@ enum ArtifactReference {
 
 #[derive(Error, Clone, Debug, Eq, PartialEq)]
 enum IsographTransformError {
-    #[error("Invalid iso tag usage. Expected 'entity', 'entrypoint' or 'field'.")]
+    #[error("Invalid iso tag usage. Expected 'entity', 'struct', 'entrypoint' or 'field'.")]
     InvalidIsoKeyword,
+    #[error(
+        "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
+    )]
+    DeclarationNotStatement,
 
     #[error(
         "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
@@ -230,6 +234,7 @@ impl IsographImport {
 enum IsoLiteral {
     /// `entity Owner`: its call, `iso(...)<BackingType>()`, is replaced with `undefined`.
     Entity,
+    Declaration,
     /// `field Type.name`: its call is replaced with the call's argument.
     Field,
     /// `entrypoint Type.name`: replaced with a reference to its artifact. A call of it stays.
@@ -238,8 +243,13 @@ enum IsoLiteral {
 
 impl IsoLiteral {
     fn parse(text: &str) -> Option<IsoLiteral> {
-        if ENTITY_REGEX.is_match(text) {
-            return IsoLiteral::Entity.wrap_some();
+        if let Some(captures) = ENTITY_REGEX.captures(text) {
+            return if &captures[1] == "entity" {
+                IsoLiteral::Entity
+            } else {
+                IsoLiteral::Declaration
+            }
+            .wrap_some();
         }
         let capture_group = OPERATION_REGEX.captures(text)?;
         match capture_group.name("entrypoint") {
@@ -390,6 +400,7 @@ impl IsoLiteralCompilerVisitor<'_> {
         };
 
         match parse_iso_template_literal(first)? {
+            IsoLiteral::Declaration => IsographTransformError::DeclarationNotStatement.wrap_err(),
             IsoLiteral::Entity => match outer_call.map(|call| call.args.as_slice()) {
                 // iso(...)()
                 Some([]) => (*Expr::undefined(DUMMY_SP)).wrap_ok(),
@@ -484,8 +495,47 @@ fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
     }
 }
 
+fn declaration_statement(statement: &Stmt) -> Option<()> {
+    let Stmt::Expr(statement) = statement else {
+        return None;
+    };
+    let IsoCall {
+        iso_args: [arg],
+        outer_call: None,
+        ..
+    } = iso_call(statement.expr.unwrap_parens())?
+    else {
+        return None;
+    };
+    matches!(parse_iso_template_literal(arg), Ok(IsoLiteral::Declaration)).to_option()
+}
+
+fn erase_declarations<T: StmtLike>(items: &mut Vec<T>) {
+    let directive = |item: &T| item.as_stmt().is_some_and(Stmt::can_precede_directive);
+    let prologue = items.iter().take_while(|item| directive(item)).count();
+    items.retain(|item| item.as_stmt().and_then(declaration_statement).is_none());
+    if items.get(prologue).is_some_and(directive) {
+        items.insert(prologue, Stmt::Block(BlockStmt::default()).to());
+    }
+}
+
 impl Fold for IsoLiteralCompilerVisitor<'_> {
     noop_fold_type!();
+
+    fn fold_stmts(&mut self, mut statements: Vec<Stmt>) -> Vec<Stmt> {
+        erase_declarations(&mut statements);
+        statements
+            .into_iter()
+            .map(|statement| statement.fold_children_with(self))
+            .collect()
+    }
+
+    fn fold_stmt(&mut self, statement: Stmt) -> Stmt {
+        if declaration_statement(statement.reference()).is_some() {
+            return Stmt::Block(BlockStmt::default());
+        }
+        statement.fold_children_with(self)
+    }
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         if let Some(IsoCall {
@@ -507,7 +557,8 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
         expr.fold_children_with(self)
     }
 
-    fn fold_module_items(&mut self, items: Vec<ModuleItem>) -> Vec<ModuleItem> {
+    fn fold_module_items(&mut self, mut items: Vec<ModuleItem>) -> Vec<ModuleItem> {
+        erase_declarations(&mut items);
         let mut items = items
             .into_iter()
             .map(|item| item.fold_children_with(self))
