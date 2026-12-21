@@ -6,6 +6,7 @@ mod declaration;
 mod directive_set;
 mod execution_plan;
 mod field_declaration;
+mod field_key;
 mod file_span;
 mod host_language;
 mod iso_literals;
@@ -50,6 +51,7 @@ pub use field_declaration::{
     WrapperArgumentValue, field_argument_definitions, field_argument_names, field_declaration,
     field_declaration_diagnostic, field_parent, field_target, selectable_reader_selection_set,
 };
+pub use field_key::{FieldOwner, ParentPattern};
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
 };

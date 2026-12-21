@@ -27,6 +27,8 @@ string_key_newtype!(ArgumentName);
 
 string_key_newtype!(SelectionName);
 
+string_key_newtype!(CanonicalTypeArguments);
+
 string_key_newtype!(CurrentWorkingDirectory);
 
 impl Singleton for CurrentWorkingDirectory {
