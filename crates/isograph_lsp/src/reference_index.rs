@@ -2,8 +2,8 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName}
 use isograph_parser::{
     ArgumentList, ConstructorPayload, EntityBody, EntityDeclaration, EntityNameWrapper,
     EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
-    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, TypeParameterNameWrapper,
-    WrappedType, WrappedValue, items_that_parsed,
+    SelectableDeclaration, Selection, SelectionSet, TypeAnnotation, TypeArgumentList,
+    TypeParameterNameWrapper, WrappedType, WrappedValue, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -144,9 +144,15 @@ fn type_references(annotation: &TypeAnnotation) -> TypeNameIter<'_> {
         .arguments
         .iter()
         .flatten()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .flat_map(|argument| type_references(argument.item.reference()));
+        .flat_map(|list| type_argument_references(list.item.reference()));
     std::iter::once(annotation.name).chain(arguments).boxed()
+}
+
+fn type_argument_references(
+    list: &TypeArgumentList,
+) -> impl Iterator<Item = WithSpan<EntityNameWrapper>> {
+    items_that_parsed(list.0.reference())
+        .flat_map(|argument| type_references(argument.item.reference()))
 }
 
 fn entrypoint_references(
@@ -246,6 +252,14 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     });
     key.into_iter()
         .map(|key| ReferenceTarget::Selectable(key).with_span(selection.name.location))
+        .chain(
+            selection
+                .type_arguments
+                .iter()
+                .flatten()
+                .flat_map(|list| type_argument_references(list.item.reference()))
+                .map(entity_reference),
+        )
         .chain(selection.arguments.iter().flat_map(argument_references))
         .chain(
             selection

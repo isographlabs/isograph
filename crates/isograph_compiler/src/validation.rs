@@ -184,6 +184,10 @@ pub enum IsoSyntax {
     ParentTypeParameters,
     #[strum(to_string = "type arguments of a field's parent")]
     ParentTypeArguments,
+    #[strum(to_string = "the type parameters of a field")]
+    FieldTypeParameters,
+    #[strum(to_string = "the type arguments of a selection")]
+    SelectionTypeArguments,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -337,6 +341,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     unsupported_list(IsoSyntax::ParentTypeParameters, list, parse_errors)
                 })
                 .chain(parent)
+                .chain(declaration.type_parameters.iter().filter_map(|list| {
+                    unsupported_list(IsoSyntax::FieldTypeParameters, list, parse_errors)
+                }))
                 .chain(field_header_check(db, client, declaration, parse_errors))
                 .chain(selectable_declaration_errors(
                     db,
@@ -505,12 +512,9 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .chain(literal_argument_name_errors(
             declaration.variable_definitions.as_ref(),
         ))
-        .chain(
-            declaration
-                .selection_set
-                .iter()
-                .flat_map(|children| selection_syntax_errors(children.item.reference())),
-        )
+        .chain(declaration.selection_set.iter().flat_map(move |children| {
+            selection_syntax_errors(children.item.reference(), parse_errors)
+        }))
         .chain(selections.into_iter().flatten())
 }
 
@@ -572,7 +576,10 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     }
 }
 
-fn selection_syntax_errors(selection_set: &SelectionSet) -> ValidationErrors<'_> {
+fn selection_syntax_errors<'a>(
+    selection_set: &'a SelectionSet,
+    parse_errors: &'a [WithSpan<ParseError>],
+) -> ValidationErrors<'a> {
     let selections = || items_that_parsed(selection_set.0.reference());
     let duplicates = selections()
         .scan(BTreeSet::new(), |seen, selection| {
@@ -591,16 +598,20 @@ fn selection_syntax_errors(selection_set: &SelectionSet) -> ValidationErrors<'_>
         })
         .flatten();
     duplicates
-        .chain(selections().flat_map(|item| {
+        .chain(selections().flat_map(move |item| {
             let selection = item.item.reference();
-            directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
-                .into_iter()
-                .chain(
-                    selection
-                        .selection_set
-                        .iter()
-                        .flat_map(|children| selection_syntax_errors(children.item.reference())),
-                )
+            selection
+                .type_arguments
+                .iter()
+                .filter_map(move |list| {
+                    unsupported_list(IsoSyntax::SelectionTypeArguments, list, parse_errors)
+                })
+                .chain(directive_set_error::<EmptyDirectiveSet>(
+                    selection.directive_set.as_ref(),
+                ))
+                .chain(selection.selection_set.iter().flat_map(move |children| {
+                    selection_syntax_errors(children.item.reference(), parse_errors)
+                }))
         }))
         .boxed()
 }

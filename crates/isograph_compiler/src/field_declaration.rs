@@ -378,6 +378,9 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     if literal.item.parent_type.item.arguments.is_some() {
         return unsupported(IsoSyntax::ParentTypeArguments).wrap_err();
     }
+    if literal.item.type_parameters.is_some() {
+        return unsupported(IsoSyntax::FieldTypeParameters).wrap_err();
+    }
     let Some(selection_set) = literal.item.selection_set.as_ref() else {
         return None.wrap_ok();
     };
@@ -449,6 +452,9 @@ fn reader_selection<TProfile: CompilationProfile>(
     parent: Option<EntityName>,
     selection: &Selection,
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
+    if selection.type_arguments.is_some() {
+        return unsupported(IsoSyntax::SelectionTypeArguments).wrap_err();
+    }
     let name = selection.name.item.0.unchecked_conversion();
     let declared = parent.and_then(|entity| {
         field_argument_definitions(db, client, entity, name)

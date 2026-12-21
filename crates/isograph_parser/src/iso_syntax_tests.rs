@@ -187,11 +187,12 @@ fn type_parameter(literal: &str, name: &str) -> WithSpan<TypeParameterNameWrappe
 }
 
 fn enclosing_type(type_: TypeAnnotationPath<'_>) -> TypeAnnotationPath<'_> {
-    let slot = match type_.parent {
-        TypeAnnotationParent::TypeArgumentSlot(slot) => slot,
-        parent => panic!("expected a type argument parent, got {parent:?}"),
-    };
-    *slot.parent.parent
+    if let TypeAnnotationParent::TypeArgumentSlot(slot) = type_.parent
+        && let crate::TypeArgumentListParent::TypeAnnotation(annotation) = slot.parent.parent
+    {
+        return *annotation;
+    }
+    panic!("expected a type argument inside a type annotation")
 }
 
 fn type_named(name: &str, location: Span) -> WithSpan<TypeAnnotation> {

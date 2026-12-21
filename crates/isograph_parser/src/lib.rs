@@ -69,8 +69,8 @@ pub use semantic_token::{DeclarationOrReference, IsographSemanticToken};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
-    TypeArgumentList, TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterList,
-    TypeParameterListParent, TypeParameterListPath, TypeParameterNameWrapper,
+    TypeArgumentList, TypeArgumentListParent, TypeArgumentListPath, TypeArgumentSlotPath,
+    TypeParameterList, TypeParameterListParent, TypeParameterListPath, TypeParameterNameWrapper,
     TypeParameterNameWrapperPath, TypeParameterSlotPath, VariantDeclaration,
     VariantDeclarationPath, VariantDeclarationSlotPath, VariantList, VariantListPath,
     VariantNameWrapper, VariantNameWrapperParent, VariantNameWrapperPath, WrappedType,

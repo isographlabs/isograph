@@ -91,6 +91,9 @@ pub struct SelectableDeclaration {
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub name: WithSpan<SelectableNameWrapper>,
+    #[resolve_field(ok)]
+    #[parent_variant(SelectableDeclaration)]
+    pub type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     #[resolve_field(ok)]
@@ -432,6 +435,7 @@ fn parse_selectable_declaration(
         DeclarationOrReference::Declaration,
         parse_type_annotation,
     )?;
+    let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
     let directive_set = consume_directives(cursor);
@@ -444,6 +448,7 @@ fn parse_selectable_declaration(
         parent_type_parameters,
         parent_type,
         name: name.map(SelectableNameWrapper),
+        type_parameters,
         variable_definitions,
         target_type,
         directive_set,

@@ -7,7 +7,7 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, TypeParameterListParent, ValueKeyNameWrapperParent,
+    TypeAnnotationPath, TypeArgumentListParent, TypeParameterListParent, ValueKeyNameWrapperParent,
     VariantNameWrapperParent, WrappedTypeParent,
 };
 use prelude::{ErrClone, Postfix};
@@ -200,9 +200,10 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
 
 fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a EntityDeclaration> {
     match annotation.parent.reference() {
-        TypeAnnotationParent::TypeArgumentSlot(slot) => {
-            payload_declaration(slot.parent.parent.as_ref())
-        }
+        TypeAnnotationParent::TypeArgumentSlot(slot) => match slot.parent.parent.reference() {
+            TypeArgumentListParent::TypeAnnotation(annotation) => payload_declaration(annotation),
+            TypeArgumentListParent::Selection(_) => None,
+        },
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
             key.parent.parent.parent.inner.wrap_some()
         }

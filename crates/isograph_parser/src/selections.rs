@@ -4,10 +4,12 @@ use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
+use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, Slot, UnparsedChunkItems, consume_argument_list, consume_directives,
+    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, consume_argument_list,
+    consume_directives,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -24,6 +26,9 @@ pub struct Selection {
     pub reader_alias: Option<WithSpan<SelectionNameWrapper>>,
     #[resolve_field]
     pub name: WithSpan<SelectionNameWrapper>,
+    #[resolve_field(ok)]
+    #[parent_variant(Selection)]
+    pub type_arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
     #[resolve_field]
     #[parent_variant(Selection)]
     pub arguments: Option<WithSpan<ArgumentList>>,
@@ -100,12 +105,14 @@ fn parse_selection(cursor: &mut ItemCursor<'_>) -> Result<Selection, WithSpan<As
             }
             None => (None, first.interned().map(SelectionNameWrapper)),
         };
+    let type_arguments = consume_type_argument_list(cursor);
     let arguments = consume_argument_list(cursor);
     let directive_set = consume_directives(cursor);
     let selection_set = consume_selection_set(cursor);
     Selection {
         reader_alias,
         name,
+        type_arguments,
         arguments,
         directive_set,
         selection_set,

@@ -21,12 +21,12 @@ pub struct TypeAnnotation {
     #[parent_variant(TypeAnnotation)]
     pub name: WithSpan<EntityNameWrapper>,
     #[resolve_field(ok)]
-    #[parent_from]
+    #[parent_variant(TypeAnnotation)]
     pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = Box<TypeAnnotationPath<'a>>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = TypeArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeArgumentList(
     #[resolve_field]
     pub  NonEmpty<WithSpan<Result<Slot<TypeAnnotation, UnparsedChunkItems>, UnparsedChunkItems>>>,
@@ -121,6 +121,12 @@ pub enum TypeAnnotationParent<'a> {
 }
 
 #[derive(Debug)]
+pub enum TypeArgumentListParent<'a> {
+    TypeAnnotation(Box<TypeAnnotationPath<'a>>),
+    Selection(crate::SelectionPath<'a>),
+}
+
+#[derive(Debug)]
 pub enum TypeParameterListParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
@@ -139,7 +145,7 @@ pub enum VariantNameWrapperParent<'a> {
 }
 
 pub type TypeArgumentListPath<'a> =
-    PositionResolutionPath<&'a TypeArgumentList, Box<TypeAnnotationPath<'a>>>;
+    PositionResolutionPath<&'a TypeArgumentList, TypeArgumentListParent<'a>>;
 pub type TypeArgumentSlotPath<'a> =
     PositionResolutionPath<&'a Slot<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>>;
 pub type TypeParameterListPath<'a> =
@@ -192,13 +198,19 @@ pub(crate) fn parse_type_annotation(
 
 fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, WithSpan<AstError>> {
     let name = parse_entity_name(cursor)?;
-    let arguments = consume_type_list(
+    let arguments = consume_type_argument_list(cursor);
+    TypeAnnotation { name, arguments }.wrap_ok()
+}
+
+pub(crate) fn consume_type_argument_list(
+    cursor: &mut ItemCursor<'_>,
+) -> Option<Result<WithSpan<Box<TypeArgumentList>>, ()>> {
+    consume_type_list(
         cursor,
         Expectation::TypeAnnotation,
         type_annotation,
         |slots| TypeArgumentList(slots).boxed(),
-    );
-    TypeAnnotation { name, arguments }.wrap_ok()
+    )
 }
 
 pub(crate) fn consume_type_parameter_list(
