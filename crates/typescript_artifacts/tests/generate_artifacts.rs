@@ -605,12 +605,11 @@ fn the_overload_of_a_field_that_passes_a_literal_checks_it_against_the_parameter
     assert!(iso.contains(expected.as_str()), "{expected}\n{iso}");
 }
 
-fn plan_of_page(page: &str) -> String {
+fn plan_of_page(parameters: &str, page: &str) -> String {
     let source = format!(
         "
             export const Query = iso(`entity Query`)<null>();
-            export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(value: Int)`)(() => null);
+            export const a = iso(`field Query.a({parameters})`)(() => null);
             export const Page = iso(`{page}`)(() => null);
             iso(`entrypoint Query.Page`);
         "
@@ -623,16 +622,17 @@ fn plan_of_page(page: &str) -> String {
 }
 
 #[test]
-fn a_step_prints_each_kind_of_argument_value() {
+fn a_step_prints_literal_list_and_variable_argument_values() {
     let plan = plan_of_page(
-        "field Query.Page(x: Int) { a({ b: true, f: false, i: 1, l: [x], s: \"text\" }) }",
+        "b: Boolean, f: Boolean, i: Number, l: Array<Number>, s: String",
+        "field Query.Page(x: Number) { a(true, false, 1, [x], \"text\") }",
     );
     for expected in [
-        "args:[{kind:'Object',value:[['b',{kind:'Literal',value:true",
-        "['f',{kind:'Literal',value:false",
-        "['i',{kind:'Literal',value:1",
-        "['l',{kind:'List',value:[{kind:'Variable',index:0",
-        "['s',{kind:'Literal',value:'text'",
+        "args:[{kind:'Literal',value:true",
+        "{kind:'Literal',value:false",
+        "{kind:'Literal',value:1",
+        "{kind:'List',value:[{kind:'Variable',index:0",
+        "{kind:'Literal',value:'text'",
     ] {
         assert!(plan.contains(expected), "{expected}\n{plan}");
     }
@@ -640,13 +640,13 @@ fn a_step_prints_each_kind_of_argument_value() {
 
 #[test]
 fn a_negative_integer_argument_is_printed_with_its_sign() {
-    let plan = plan_of_page("field Query.Page { a(-7) }");
+    let plan = plan_of_page("value: Number", "field Query.Page { a(-7) }");
     assert!(plan.contains("args:[{kind:'Literal',value:-7"), "{plan}");
 }
 
 #[test]
 fn negative_zero_is_printed_as_negative_zero() {
-    let plan = plan_of_page("field Query.Page { a(-0) }");
+    let plan = plan_of_page("value: Number", "field Query.Page { a(-0) }");
     assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");
 }
 
