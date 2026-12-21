@@ -1,8 +1,12 @@
 use common_lang_types::{DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan,
+    ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileSpan, IsographDb,
+    LiteralSpan, document_language, keyword_of, selectable_kind_of_declaration, source_file_paths,
 };
-use isograph_parser::{IsographResolutionNode, ParsedIsoLiteral, resolve_offset};
+use isograph_parser::{
+    EntityNameWrapperParent, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
+    resolve_offset,
+};
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{
@@ -21,7 +25,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<lsp_types::Hover> {
     let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let value = hover_markdown(db, client, node)?;
+    let value = hover_markdown(db, literal_id, node)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -36,12 +40,39 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Returns `None` for a schema name whose lookup fails.
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal_id: LiteralId,
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
+    let LiteralId { client, path, .. } = literal_id;
+    let document_only = || {
+        matches!(
+            document_language(db, client, path),
+            DocumentLanguage::HostLanguage
+        ) && !source_file_paths(db, client).contains(path.reference())
+    };
+    if let IsographResolutionNode::EntityNameWrapper(name) = node.reference()
+        && let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference()
+        && document_only()
+    {
+        return entity_hover_markdown(name.inner.0, keyword_of(declaration.inner), None)
+            .wrap_some();
+    }
+    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
+        && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
+            name.parent.reference()
+        && document_only()
+    {
+        let field = declaration.inner;
+        return selectable_hover_markdown(
+            field.parent_type.item.0,
+            name.inner.0,
+            selectable_kind_of_declaration(field).target_entity(),
+            field.description.map(|description| description.item.0),
+        )
+        .wrap_some();
+    }
     match entity_or_selectable_of_node(db, client, node.reference()) {
         Some(NavigationTarget::Schema(lookup)) => lookup
             .ok()
