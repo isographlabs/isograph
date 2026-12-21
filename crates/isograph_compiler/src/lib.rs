@@ -13,7 +13,6 @@ mod iso_literals;
 mod iso_type_tests;
 mod number;
 mod plan_error;
-mod references;
 mod schema;
 mod selectable_for_path;
 mod selectable_kinds;
@@ -62,7 +61,6 @@ pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
-pub use references::{DeclaredTypeParameter, ReferenceTarget, references_in_file};
 pub use schema::{
     CompletionCandidate, DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword,
     LiteralContextOf, Selectable, SelectableKind, declared_entity_names, declared_field_keys,

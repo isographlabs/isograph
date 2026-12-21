@@ -8,6 +8,7 @@ mod hover;
 mod line_index;
 pub mod lsp_runtime_error;
 mod markdown;
+mod reference_index;
 mod references;
 mod semantic_tokens;
 #[cfg(test)]

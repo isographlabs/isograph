@@ -73,7 +73,7 @@ pub struct DefinitionLocation {
 
 impl DefinitionLocation {
     /// The location of the name of a definition in an iso literal.
-    pub(crate) fn of_name(
+    pub fn of_name(
         path: RelativePathToSourceFile,
         literal_start: IsoLiteralStartIndex,
         name: span::Span,

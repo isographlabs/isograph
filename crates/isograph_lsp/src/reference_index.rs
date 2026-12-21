@@ -9,21 +9,20 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::{
+use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, parsed_iso_literals_in_file,
     selectable_kind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReferenceTarget {
+pub(crate) enum ReferenceTarget {
     Entity(EntityName),
     Selectable(SelectableKey),
 }
 
-/// The name in a declaration is not a reference to the declared item.
 #[memo]
-pub fn references_in_file<TProfile: CompilationProfile>(
+pub(crate) fn references_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
@@ -61,13 +60,16 @@ fn item_references<'a, TProfile: CompilationProfile>(
     references.map(|reference| reference.map_location(LiteralSpan))
 }
 
-pub struct DeclaredTypeParameter<'a> {
+pub(crate) struct DeclaredTypeParameter<'a> {
     declaration: &'a EntityDeclaration,
     parameter: &'a WithSpan<TypeParameterNameWrapper>,
 }
 
 impl<'a> DeclaredTypeParameter<'a> {
-    pub fn named(declaration: &'a EntityDeclaration, name: TypeParameterName) -> Option<Self> {
+    pub(crate) fn named(
+        declaration: &'a EntityDeclaration,
+        name: TypeParameterName,
+    ) -> Option<Self> {
         declaration
             .type_parameters
             .iter()
@@ -80,7 +82,7 @@ impl<'a> DeclaredTypeParameter<'a> {
             })
     }
 
-    pub fn definition(
+    pub(crate) fn definition(
         &self,
         path: RelativePathToSourceFile,
         start: IsoLiteralStartIndex,
@@ -88,7 +90,7 @@ impl<'a> DeclaredTypeParameter<'a> {
         DefinitionLocation::of_name(path, start, self.parameter.location)
     }
 
-    pub fn references(&self) -> impl Iterator<Item = LiteralSpan> {
+    pub(crate) fn references(&self) -> impl Iterator<Item = LiteralSpan> {
         let name = self.parameter.item.0.unchecked_conversion::<EntityName>();
         payload_type_names(self.declaration)
             .filter(move |candidate| candidate.item.0 == name)
@@ -323,8 +325,8 @@ mod tests {
     use span::{Span, WithSpanPostfix};
 
     use super::{ReferenceTarget, references_in_file};
-    use crate::test_profile::{CLIENT, TestProfile, db_with};
-    use crate::{FileSpan, IsographDb, SelectableKey};
+    use crate::test_profile::{TestProfile, db_with};
+    use isograph_compiler::{ClientId, FileSpan, IsographDb, SelectableKey};
 
     const PET: &str = "iso(`entity Pet`)";
     const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
@@ -344,13 +346,11 @@ mod tests {
         })
     }
 
-    /// Returns each reference in `src/x.ts`, whose text is `contents`, and the
-    /// text that its span covers.
     fn references_in_x<'a>(
         db: &'a IsographDb<TestProfile>,
         contents: &'a str,
     ) -> impl Iterator<Item = (ReferenceTarget, &'a str)> {
-        references_in_file(db, CLIENT, path("src/x.ts"))
+        references_in_file(db, ClientId(1), path("src/x.ts"))
             .as_ref()
             .expect("the fixture writes src/x.ts")
             .iter()
@@ -407,7 +407,7 @@ mod tests {
                 .expect("the fixture contains the needle")
         };
         assert_eq!(
-            references_in_file(db.reference(), CLIENT, path("src/x.ts")).clone(),
+            references_in_file(db.reference(), ClientId(1), path("src/x.ts")).clone(),
             vec![
                 entity("Pet")
                     .with_span(Span::from_usize(start_of("Pet.x"), start_of("Pet.x") + 3))
@@ -501,7 +501,7 @@ mod tests {
     fn a_file_without_text_has_no_references() {
         let db = db_with(&[]);
         assert_eq!(
-            references_in_file(db.reference(), CLIENT, path("src/x.ts")).clone(),
+            references_in_file(db.reference(), ClientId(1), path("src/x.ts")).clone(),
             None
         );
     }

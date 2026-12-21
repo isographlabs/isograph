@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DeclaredTypeParameter, DefinitionLocation, IsographDb,
-    LiteralSpan, ReferenceTarget, references_in_file, source_file_paths,
+    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
@@ -12,6 +11,7 @@ use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::{LiteralId, document_iso_literal, parsed_iso_literal_by_id};
+use crate::reference_index::{DeclaredTypeParameter, ReferenceTarget, references_in_file};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {

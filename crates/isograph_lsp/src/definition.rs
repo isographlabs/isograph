@@ -42,11 +42,8 @@ mod tests {
 
     use super::definition_at_lsp_position;
     use crate::hover_for_position;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile, db_with};
 
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
     const NEITHER_FILE: FileMembership = FileMembership {
         source_file: IncludeFile::Skip,
     };
@@ -69,14 +66,6 @@ mod tests {
 
     fn selectable(s: &str) -> SelectableName {
         s.intern().to()
-    }
-
-    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        for (file, contents) in files {
-            db.insert_disk_file(path(file), SOURCE_FILE, contents.dereference().to_owned());
-        }
-        db
     }
 
     fn position_of(contents: &str, needle: &str) -> Position {

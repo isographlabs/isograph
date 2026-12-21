@@ -1,8 +1,9 @@
+use crate::reference_index::{DeclaredTypeParameter, ReferenceTarget};
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DeclaredTypeParameter, DefinitionLocation, Entity, IsographDb,
-    ReferenceTarget, Selectable, SelectableKey, entity_definitions, entity_named,
-    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, Selectable,
+    SelectableKey, entity_definitions, entity_named, selectable_definitions,
+    selectable_for_selectable_name_path, selectable_for_selection_path,
 };
 use isograph_parser::{
     EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
