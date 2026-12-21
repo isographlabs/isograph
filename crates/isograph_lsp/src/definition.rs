@@ -45,16 +45,13 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{
-        DescriptionValue, Diagnostic, EntityName, RelativePathToSourceFile, SelectableName,
-    };
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
-        SelectableKey, entity_named, selectable_named,
     };
     use lsp_types::Position;
-    use prelude::{ErrClone, Postfix};
+    use prelude::Postfix;
     use span::Span;
 
     use super::definition_at_lsp_position;
@@ -67,7 +64,6 @@ mod tests {
 
     const PET: &str = "iso(`entity Pet`)";
     const FULL_NAME: &str = "iso(`field Pet.fullName { id }`)";
-    const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
 
     fn client() -> ClientId {
         ClientId(1)
@@ -75,14 +71,6 @@ mod tests {
 
     fn path(s: &str) -> RelativePathToSourceFile {
         s.intern().to()
-    }
-
-    fn entity(s: &str) -> EntityName {
-        s.intern().to()
-    }
-
-    fn selectable(parent: &str, s: &str) -> SelectableKey {
-        SelectableKey::bare(entity(parent), s.intern().to::<SelectableName>())
     }
 
     fn position_of(contents: &str, needle: &str) -> Position {
@@ -119,10 +107,6 @@ mod tests {
         }
     }
 
-    fn error(message: &str) -> Diagnostic {
-        Diagnostic::new(message.to_owned(), None)
-    }
-
     #[test]
     fn a_selection_resolves_to_a_field_declared_in_another_file() {
         let selecting = "iso(`field Pet.x { fullName }`)";
@@ -153,72 +137,30 @@ mod tests {
 
     #[test]
     fn a_nested_selection_selects_on_the_target_of_its_parent() {
-        let selecting = "iso(`field Pet.x { owner { fullName } }`)";
+        let owner = "iso(`field Pet.owner to User \"The owner\"`)";
+        let name = "iso(`field User.name`)";
+        let usage = "iso(`field Pet.x { owner { name } }`)";
         let db = db_with(&[
-            ("src/Pet.ts", PET),
-            ("src/fullName.ts", FULL_NAME),
-            ("src/owner.ts", OWNER),
-            ("src/x.ts", selecting),
+            ("src/owner.ts", owner),
+            ("src/name.ts", name),
+            ("src/x.ts", usage),
         ]);
         assert_eq!(
-            hover_text(&db, "src/x.ts", position_of(selecting, "fullName")),
-            "field **Pet.fullName**".to_owned().wrap_some()
+            definition(db.reference(), "src/x.ts", position_of(usage, "name")),
+            located("src/name.ts", name, "name").wrap_vec()
         );
         assert_eq!(
-            definition(&db, "src/x.ts", position_of(selecting, "fullName")),
-            located("src/fullName.ts", FULL_NAME, "fullName").wrap_vec()
-        );
-        assert_eq!(
-            hover_text(&db, "src/x.ts", position_of(selecting, "owner")),
-            "field **Pet.owner**: **Pet**".to_owned().wrap_some()
-        );
-        assert_eq!(
-            definition(&db, "src/x.ts", position_of(selecting, "owner")),
-            located("src/owner.ts", OWNER, "owner").wrap_vec()
-        );
-    }
-
-    fn owner_target(contents: &str) -> Option<EntityName> {
-        let db = db_with(&[("src/owner.ts", contents)]);
-        selectable_named(&db, client(), selectable("Pet", "owner"))
-            .clone_err()
-            .expect("the fixture declares Pet.owner once")
-            .target_entity()
-    }
-
-    #[test]
-    fn the_target_is_the_entity_after_to_and_a_field_without_to_has_none() {
-        assert_eq!(
-            owner_target("iso(`field Pet.owner to Pet { id }`)"),
-            entity("Pet").wrap_some()
-        );
-        assert_eq!(owner_target("iso(`field Pet.owner { id }`)"), None);
-    }
-
-    #[test]
-    fn the_description_of_a_declaration_is_the_selectables() {
-        let db = db_with(&[(
-            "src/owner.ts",
-            "iso(`field Pet.owner \"The owner\" { id }`)",
-        )]);
-        assert_eq!(
-            selectable_named(&db, client(), selectable("Pet", "owner"))
-                .clone_err()
-                .map(|owner| owner.description),
-            "The owner"
-                .intern()
-                .to::<DescriptionValue>()
-                .wrap_some()
-                .wrap_ok()
+            hover_text(db.reference(), "src/x.ts", position_of(usage, "owner")).as_deref(),
+            "field **Pet.owner**: **User**\n\nThe owner".wrap_some()
         );
     }
 
     #[test]
     fn a_selection_set_under_a_field_without_a_target_resolves_nothing() {
-        let plain = "iso(`field Pet.plain { id }`)";
+        let plain = "iso(`field Pet.plain \"No target\"`)";
         let selecting = "iso(`field Pet.x { plain { id } }`)";
         let db = db_with(&[
-            ("src/Pet.ts", PET),
+            ("src/id.ts", "iso(`field Pet.id`)"),
             ("src/plain.ts", plain),
             ("src/x.ts", selecting),
         ]);
@@ -227,12 +169,12 @@ mod tests {
         assert_eq!(definition(&db, "src/x.ts", id), vec![]);
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(selecting, "plain")),
-            "field **Pet.plain**".to_owned().wrap_some()
+            "field **Pet.plain**\n\nNo target".to_owned().wrap_some()
         );
     }
 
     #[test]
-    fn a_duplicated_entity_resolves_to_its_first_definition() {
+    fn a_duplicated_entity_has_every_definition_in_source_order() {
         let selecting = "iso(`field Pet.x { id }`)";
         let twice = "iso(`entity Pet`) iso(`entity Pet`)";
         let second_in_twice = DefinitionLocation {
@@ -267,36 +209,30 @@ mod tests {
                 "{files:?}"
             );
             assert_eq!(definition(&db, "src/x.ts", pet), definitions, "{files:?}");
-            assert_eq!(
-                entity_named(&db, client(), entity("Pet"))
-                    .clone_err()
-                    .map(|entity| entity.definition),
-                definitions[0].wrap_some().wrap_ok()
-            );
         }
     }
 
     #[test]
-    fn a_duplicated_field_resolves_to_its_first_definition() {
-        let db = db_with(&[("src/b.ts", FULL_NAME), ("src/a.ts", FULL_NAME)]);
+    fn a_duplicated_field_has_every_definition_but_only_the_first_hover() {
+        let first = "iso(`field Pet.name to String`)";
+        let later = "iso(`field Pet.name to Number`)";
+        let usage = "iso(`entrypoint Pet.name`)";
+        let db = db_with(&[
+            ("src/b.ts", later),
+            ("src/a.ts", first),
+            ("src/x.ts", usage),
+        ]);
+        let at = position_of(usage, "name");
         assert_eq!(
-            selectable_named(&db, client(), selectable("Pet", "fullName"))
-                .clone_err()
-                .map(|selectable| selectable.definition),
-            located("src/a.ts", FULL_NAME, "fullName").wrap_ok()
+            definition(db.reference(), "src/x.ts", at),
+            vec![
+                located("src/a.ts", first, "name"),
+                located("src/b.ts", later, "name")
+            ]
         );
-    }
-
-    #[test]
-    fn missing_declarations_are_not_defined_errors() {
-        let db = db_with(&[]);
         assert_eq!(
-            entity_named(&db, client(), entity("Pet")).clone_err(),
-            error("Entity `Pet` is not defined.").wrap_err()
-        );
-        assert_eq!(
-            selectable_named(&db, client(), selectable("Pet", "x")).clone_err(),
-            error("Field `Pet.x` is not defined.").wrap_err()
+            hover_text(db.reference(), "src/x.ts", at).as_deref(),
+            "field **Pet.name**: **String**".wrap_some()
         );
     }
 
@@ -333,39 +269,39 @@ mod tests {
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         let broken = "iso(`field Pet.fullName { ) }`)";
-        let db = db_with(&[("src/fullName.ts", broken)]);
+        let usage = "iso(`entrypoint Pet.fullName`)";
+        let db = db_with(&[("src/fullName.ts", broken), ("src/use.ts", usage)]);
         assert_eq!(
-            selectable_named(&db, client(), selectable("Pet", "fullName"))
-                .clone_err()
-                .map(|full_name| full_name.definition),
-            located("src/fullName.ts", broken, "fullName").wrap_ok()
+            definition(db.reference(), "src/use.ts", position_of(usage, "fullName")),
+            located("src/fullName.ts", broken, "fullName").wrap_vec()
         );
     }
 
     #[test]
     fn a_clients_buffer_counts_for_that_client_only() {
-        let mut db = db_with(&[("src/fullName.ts", "iso(`field Pet.other { id }`)")]);
+        let usage = "iso(`entrypoint Pet.fullName`)";
+        let mut db = db_with(&[("src/use.ts", usage)]);
         db.set_editor_buffer(
             client(),
             path("src/fullName.ts"),
             SOURCE_FILE,
             FULL_NAME.to_owned(),
         );
+        let at = position_of(usage, "fullName");
         assert_eq!(
-            selectable_named(&db, client(), selectable("Pet", "fullName"))
-                .clone_err()
-                .map(|full_name| full_name.definition),
-            located("src/fullName.ts", FULL_NAME, "fullName").wrap_ok()
+            definition(db.reference(), "src/use.ts", at),
+            located("src/fullName.ts", FULL_NAME, "fullName").wrap_vec()
         );
-        assert_eq!(
-            selectable_named(&db, ClientId(2), selectable("Pet", "fullName")).clone_err(),
-            error("Field `Pet.fullName` is not defined.").wrap_err()
+        assert!(
+            definition_at_lsp_position(db.reference(), ClientId(2), path("src/use.ts"), at)
+                .is_empty()
         );
     }
 
     #[test]
     fn a_file_that_is_not_a_source_file_contributes_nothing() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let usage = "iso(`field Pet.name`)";
+        let mut db = db_with(&[("src/use.ts", usage)]);
         db.insert_disk_file(path("other/Pet.ts"), NEITHER_FILE, PET.to_owned());
         db.set_editor_buffer(
             client(),
@@ -373,10 +309,7 @@ mod tests {
             NEITHER_FILE,
             PET.to_owned(),
         );
-        assert_eq!(
-            entity_named(&db, client(), entity("Pet")).clone_err(),
-            error("Entity `Pet` is not defined.").wrap_err()
-        );
+        assert!(definition(db.reference(), "src/use.ts", position_of(usage, "Pet")).is_empty());
     }
 
     #[test]

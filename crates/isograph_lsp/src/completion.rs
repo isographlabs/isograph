@@ -162,20 +162,14 @@ fn completion_item(selectable: &CompletionCandidate) -> lsp_types::CompletionIte
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+    use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientId, FileMembership, IncludeFile, IsographDb, selectables_for_entity,
-    };
+    use isograph_compiler::{ClientId, IsographDb};
     use lsp_types::Position;
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::TestProfile;
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet \"Who owns it.\"`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
@@ -312,37 +306,6 @@ mod tests {
         assert_eq!(
             labels_at("iso(`field Pet.card { plain { | } }`)"),
             labels(&[])
-        );
-    }
-
-    fn entity(name: &str) -> EntityName {
-        name.intern().to()
-    }
-
-    #[test]
-    fn selectables_for_entity_lists_the_first_definition_of_each_name() {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(
-            path("src/Pet.ts"),
-            SOURCE_FILE,
-            "iso(`entity Pet`) iso(`field Pet.b`) iso(`field Pet.a to Pet`) iso(`field Pet.a`) iso(`field Other.c`)".to_owned(),
-        );
-        assert_eq!(
-            selectables_for_entity(&db, client(), entity("Pet"))
-                .iter()
-                .map(|selectable| (selectable.name, selectable.detail.as_deref()))
-                .collect::<Vec<_>>(),
-            vec![
-                ("a".intern().to::<SelectableName>(), "Pet".wrap_some()),
-                ("b".intern().to::<SelectableName>(), None),
-            ]
-        );
-        assert_eq!(
-            selectables_for_entity(db.reference(), client(), entity("Other"))
-                .iter()
-                .map(|field| field.name)
-                .collect::<Vec<_>>(),
-            "c".intern().to::<SelectableName>().wrap_vec()
         );
     }
 

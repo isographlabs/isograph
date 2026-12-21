@@ -37,17 +37,13 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb};
     use prelude::Postfix;
 
     use super::lsp_semantic_tokens_for_file;
-
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
 
     fn client() -> ClientId {
         ClientId(1)

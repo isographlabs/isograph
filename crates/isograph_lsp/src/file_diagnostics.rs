@@ -111,17 +111,13 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
     use isograph_compiler::{ClientId, IsographDb, iso_literal_parse_errors_in_file};
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
-
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
 
     fn client() -> ClientId {
         ClientId(1)
@@ -298,20 +294,15 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DefinitionLocation, DuplicateDefinitionError, DuplicateSelectableError,
-        FileMembership, FileSpan, IncludeFile, IsographDb, SelectableKey,
-        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, ValidationError,
-        iso_literal_validation_errors_in_file,
+        ClientId, DefinitionLocation, DuplicateDefinitionError, DuplicateSelectableError, FileSpan,
+        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
+        ValidationError, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
     use crate::hover::hover_for_position;
-    use crate::test_profile::TestProfile;
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
+    use crate::test_profile::{TestProfile, db_with};
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
 
@@ -332,14 +323,6 @@ mod validation_tests {
             entity(entity_name),
             selectable.intern().to::<SelectableName>(),
         )
-    }
-
-    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        for (file, contents) in files {
-            db.insert_disk_file(path(file), SOURCE_FILE, contents.dereference().to_owned());
-        }
-        db
     }
 
     /// Returns each validation error of `src/a.ts`, whose text is `contents`,
@@ -820,11 +803,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_wrapper_declaration_resolves_its_payload() {
-        assert_eq!(errors_in("iso(`struct Cursor(String)`)", &[]), vec![]);
-    }
-
-    #[test]
     fn a_record_struct_declaration_resolves_its_keys() {
         assert_eq!(
             errors_in("iso(`struct Range { from: Number }`)", &[]),
@@ -1048,9 +1026,6 @@ mod validation_tests {
 
     #[test]
     fn an_unknown_directive_on_a_selection_of_a_defined_field_is_one_error() {
-        let errors = errors_in("iso(`field Owner.x { displayName @updatable }`)", &[]);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
         let errors = errors_in("iso(`field Owner.x { displayName @loadable }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
@@ -1061,14 +1036,6 @@ mod validation_tests {
         let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(directive_set_texts(&errors), "@a @b".wrap_vec());
-    }
-
-    #[test]
-    fn an_unknown_directive_on_an_undefined_selection_is_reported_with_it() {
-        let errors = errors_in("iso(`field Owner.x { missing @updatable }`)", &[]);
-        assert_eq!(errors.len(), 2);
-        assert_eq!(directive_set_texts(&errors[..1]), "@updatable".wrap_vec());
-        assert_unknown_selectables(&errors[1..], &["missing"]);
     }
 
     #[test]

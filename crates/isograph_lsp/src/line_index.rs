@@ -204,19 +204,13 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{
-        ClientId, FileMembership, FileOffset, FileSpan, IncludeFile, IsographDb,
-    };
+    use isograph_compiler::{ClientId, FileOffset, FileSpan, IsographDb};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
     use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
-    use crate::test_profile::TestProfile;
-
-    const SOURCE_FILE: FileMembership = FileMembership {
-        source_file: IncludeFile::Include,
-    };
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }

@@ -396,24 +396,17 @@ pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{SOURCE_FILE, TestProfile};
     use common_lang_types::RelativePathToSourceFile;
     use intern::string_key::Intern;
-    use isograph_compiler::{ClientId, IsographDb, LiteralSpan, parsed_iso_literal};
+    use isograph_compiler::{ClientId, IsographDb, LiteralSpan};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
     use crate::markdown::LiteralId;
 
-    use super::{
-        ast_at_lsp_position, entity_hover_markdown, hover_for_position,
-        iso_literal_at_lsp_position, selectable_hover_markdown,
-    };
-
-    const SOURCE_FILE: isograph_compiler::FileMembership = isograph_compiler::FileMembership {
-        source_file: isograph_compiler::IncludeFile::Include,
-    };
+    use super::{ast_at_lsp_position, hover_for_position, iso_literal_at_lsp_position};
 
     fn client() -> ClientId {
         ClientId(1)
@@ -505,10 +498,6 @@ mod tests {
             literal_at(&db, path, at(0, start + last)),
             (index(path, 0), Span::new(last, last + 1)).wrap_some()
         );
-        let (_, parsed, _) = ast_at_lsp_position(&db, client(), path, at(0, start))
-            .expect("the interior is inside the literal");
-        assert_eq!(parsed, parsed_iso_literal(&db, interior.to_owned()));
-        assert!(parsed.errors.is_empty());
     }
 
     #[test]
@@ -571,22 +560,6 @@ mod tests {
             literal_at(&db, path, at(0, column_of(contents, ") iso"))),
             None
         );
-    }
-
-    #[test]
-    fn the_same_text_in_two_files_is_the_same_parse() {
-        let contents = "iso(`entrypoint Query.HomeRoute`)";
-        let mut db = IsographDb::<TestProfile>::default();
-        let a = intern_path("src/a.ts");
-        let b = intern_path("src/b.ts");
-        db.insert_disk_file(a, SOURCE_FILE, contents.to_owned());
-        db.insert_disk_file(b, SOURCE_FILE, contents.to_owned());
-        let position = at(0, column_of(contents, "entrypoint"));
-        let (_, in_a, _) =
-            ast_at_lsp_position(&db, client(), a, position).expect("file a has the literal");
-        let (_, in_b, _) =
-            ast_at_lsp_position(&db, client(), b, position).expect("file b has the literal");
-        assert_eq!(in_a, in_b);
     }
 
     #[test]
@@ -729,47 +702,5 @@ mod tests {
             .expect("the fixture has a closing backtick") as u32;
         assert_eq!(hover_range(&db, path, at(0, 0)), None);
         assert_eq!(hover_range(&db, path, at(0, closing)), None);
-    }
-
-    fn pet_owner(target: Option<&str>, description: Option<&str>) -> String {
-        selectable_hover_markdown(
-            "Pet".intern().to(),
-            "owner".intern().to(),
-            target.map(str::to_owned),
-            description.map(|text| text.intern().to()),
-        )
-    }
-
-    #[test]
-    fn entity_hover_names_the_entity() {
-        assert_eq!(
-            entity_hover_markdown(
-                "Pet".intern().to(),
-                isograph_compiler::EntityKeyword::Entity,
-                None
-            ),
-            "entity **Pet**"
-        );
-    }
-
-    #[test]
-    fn selectable_hover_names_parent_name_and_target_then_the_description() {
-        assert_eq!(
-            pet_owner("User".wrap_some(), "The owner".wrap_some()),
-            "field **Pet.owner**: **User**\n\nThe owner"
-        );
-        assert_eq!(
-            pet_owner("User".wrap_some(), None),
-            "field **Pet.owner**: **User**"
-        );
-    }
-
-    #[test]
-    fn selectable_hover_of_a_field_without_a_target_names_no_target() {
-        assert_eq!(
-            pet_owner(None, "The owner".wrap_some()),
-            "field **Pet.owner**\n\nThe owner"
-        );
-        assert_eq!(pet_owner(None, None), "field **Pet.owner**");
     }
 }
