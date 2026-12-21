@@ -45,7 +45,7 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>,
     let Some(body) = read_body(reader)? else {
         return None.wrap_ok();
     };
-    parse(body.as_slice()).map(Postfix::wrap_some)
+    parse(body.as_slice()).map(Some)
 }
 
 fn parse(body: &[u8]) -> Result<Message, ReadMessageError> {
@@ -79,9 +79,7 @@ fn read_content_length(reader: &mut impl BufRead) -> Result<Option<u64>, ReadMes
             return ReadMessageError::MalformedHeader(line).wrap_err();
         };
         if header.is_empty() {
-            return size
-                .ok_or(ReadMessageError::NoContentLength)
-                .map(Postfix::wrap_some);
+            return size.ok_or(ReadMessageError::NoContentLength).map(Some);
         }
         let Some((name, value)) = header.split_once(": ") else {
             return ReadMessageError::MalformedHeader(header.to_owned()).wrap_err();

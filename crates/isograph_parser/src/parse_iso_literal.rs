@@ -284,13 +284,13 @@ fn parse_iso_literal_item(
         "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
         "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_struct_body(cursor)
-                .map(Postfix::wrap_some)
+                .map(Some)
                 .map_err(|error| (MissingBody::Struct, error))
         })?)
         .wrap_ok(),
         "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_enum_body(cursor)
-                .map(Postfix::wrap_some)
+                .map(Some)
                 .map_err(|error| (MissingBody::Enum, error))
         })?)
         .wrap_ok(),
@@ -340,7 +340,7 @@ fn parse_entity(
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     let type_parameters = consume_type_parameter_list(cursor);
     let body = match parse_body(cursor) {
-        Ok(body) => body.map(Postfix::wrap_ok),
+        Ok(body) => body.map(Ok),
         Err((missing, error)) => {
             cursor.consume_line_breaks();
             if let Some(next) = cursor.peek()

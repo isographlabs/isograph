@@ -125,7 +125,7 @@ to
     };
     let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
     target_type(db, client, annotation, literal.parsed.errors.as_slice())
-        .map(Postfix::wrap_some)
+        .map(Some)
         .map_err(Diagnostic::from)
 ```
 

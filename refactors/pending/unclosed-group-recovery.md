@@ -283,7 +283,7 @@ let Some(selection_set) = literal.item.selection_set.as_ref() else {
 if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
     return Diagnostic::new(error.item.to_string(), None).wrap_err();
 }
-reader_selection_set(selection_set.item.reference()).map(Postfix::wrap_some)
+reader_selection_set(selection_set.item.reference()).map(Some)
 ```
 
 ```rust

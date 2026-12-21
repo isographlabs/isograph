@@ -53,11 +53,11 @@ Before
     match keyword.text() {
         "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
         "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_struct_body(cursor).map(Postfix::wrap_some)
+            parse_struct_body(cursor).map(Some)
         })?)
         .wrap_ok(),
         "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_enum_body(cursor).map(Postfix::wrap_some)
+            parse_enum_body(cursor).map(Some)
         })?)
         .wrap_ok(),
         "entrypoint" => IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok(),
@@ -71,13 +71,13 @@ After
         "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
         "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_struct_body(cursor)
-                .map(Postfix::wrap_some)
+                .map(Some)
                 .map_err(|error| (MissingBody::Struct, error))
         })?)
         .wrap_ok(),
         "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
             parse_enum_body(cursor)
-                .map(Postfix::wrap_some)
+                .map(Some)
                 .map_err(|error| (MissingBody::Enum, error))
         })?)
         .wrap_ok(),
@@ -132,7 +132,7 @@ After
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
     let body = match parse_body(cursor) {
-        Ok(body) => body.map(Postfix::wrap_ok),
+        Ok(body) => body.map(Ok),
         Err((missing, error)) => {
             cursor.consume_line_breaks();
             if let Some(next) = cursor.peek()
@@ -608,7 +608,7 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     }
     source_entity_definitions(db, client, name)
         .next()
-        .map(Postfix::wrap_some)
+        .map(Some)
         .ok_or(UnknownEntityError(name))
 }
 

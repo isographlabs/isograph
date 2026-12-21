@@ -340,13 +340,14 @@ impl<'ast> Visit<'ast> for Collector<'_> {
     fn visit_expr(&mut self, expr: &'ast Expr) {
         if let CtorCheck::Lint = self.ctor_check {
             match expr {
-                Expr::Path(path) => {
-                    if let Some(name) = ctor_name(path.path.reference()) {
+                Expr::Call(call) => {
+                    if let Expr::Path(path) = call.func.as_ref()
+                        && let Some(name) = ctor_name(path.path.reference())
+                    {
                         self.record(path.path.span(), &format!("{name}( constructor"));
+                    } else if is_box_new(call.func.reference()) {
+                        self.record(call.func.span(), "Box::new");
                     }
-                }
-                Expr::Call(call) if is_box_new(call.func.reference()) => {
-                    self.record(call.func.span(), "Box::new");
                 }
                 Expr::MethodCall(m) if m.method == "into" && m.args.is_empty() => {
                     self.record(m.method.span(), ".into()");

@@ -34,7 +34,7 @@ pub parent_type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>
 fn consume_field_type_parameter_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<Result<WithSpan<Box<TypeParameterList>>, ()>> {
-    consume_type_parameter_list(cursor).map(|list| list.map(|spanned| spanned.map(Postfix::boxed)))
+    consume_type_parameter_list(cursor).map(|list| list.map(|spanned| spanned.map(Box::new)))
 }
 
 // parse_selectable_declaration

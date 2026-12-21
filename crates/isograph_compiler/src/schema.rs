@@ -394,7 +394,7 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     }
     source_entity_definitions(db, client, name)
         .next()
-        .map(Postfix::wrap_some)
+        .map(Some)
         .ok_or(UnknownEntityError(name))
 }
 
