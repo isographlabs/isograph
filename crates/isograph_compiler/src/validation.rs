@@ -227,7 +227,7 @@ fn unsupported(syntax: IsoSyntax, location: Span) -> WithSpan<ValidationError> {
 }
 
 fn entity_body_error(declaration: &EntityDeclaration) -> Option<WithSpan<ValidationError>> {
-    declaration.body.as_ref().map(|body| {
+    declaration.body.as_ref()?.as_ref().ok().map(|body| {
         let syntax = match body.item {
             EntityBody::Wrapper(_) => IsoSyntax::StructWrapper,
             EntityBody::Record(_) => IsoSyntax::StructRecord,

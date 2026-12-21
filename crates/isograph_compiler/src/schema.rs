@@ -4,7 +4,9 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
     RelativePathToSourceFile, SelectableName,
 };
-use isograph_parser::{EntityBody, EntityDeclaration, IsoLiteralItem, SelectableDeclaration};
+use isograph_parser::{
+    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, SelectableDeclaration,
+};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -284,10 +286,14 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
 }
 
 fn keyword_of(declaration: &EntityDeclaration) -> EntityKeyword {
-    match declaration.body.as_ref().map(|body| body.item.reference()) {
+    match declaration.body.as_ref() {
         None => EntityKeyword::Entity,
-        Some(EntityBody::Wrapper(_) | EntityBody::Record(_)) => EntityKeyword::Struct,
-        Some(EntityBody::Enum(_)) => EntityKeyword::Enum,
+        Some(Err(MissingBody::Struct)) => EntityKeyword::Struct,
+        Some(Err(MissingBody::Enum)) => EntityKeyword::Enum,
+        Some(Ok(body)) => match body.item {
+            EntityBody::Wrapper(_) | EntityBody::Record(_) => EntityKeyword::Struct,
+            EntityBody::Enum(_) => EntityKeyword::Enum,
+        },
     }
 }
 

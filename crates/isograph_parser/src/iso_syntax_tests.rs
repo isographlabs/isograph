@@ -49,7 +49,12 @@ fn entity_of(parsed: &ParsedIsoLiteral) -> &EntityDeclaration {
 
 /// The payload of `declaration`, which is a wrapper struct.
 fn wrapper_of(declaration: &EntityDeclaration) -> &WrappedType {
-    match declaration.body.as_ref().map(|body| body.item.reference()) {
+    match declaration
+        .body
+        .as_ref()
+        .and_then(|body| body.as_ref().ok())
+        .map(|body| body.item.reference())
+    {
         Some(EntityBody::Wrapper(wrapped)) => wrapped,
         body => panic!("expected a wrapper declaration, got {body:?}"),
     }
@@ -66,7 +71,12 @@ fn node_of<'a>(
 
 /// The record of `declaration`, which is a record struct.
 fn record_of(declaration: &EntityDeclaration) -> &RecordDeclaration {
-    match declaration.body.as_ref().map(|body| body.item.reference()) {
+    match declaration
+        .body
+        .as_ref()
+        .and_then(|body| body.as_ref().ok())
+        .map(|body| body.item.reference())
+    {
         Some(EntityBody::Record(record)) => record,
         body => panic!("expected a record declaration, got {body:?}"),
     }
@@ -90,7 +100,12 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
 
 /// The variants of `declaration`, which is an enum.
 fn variant_list_of(declaration: &EntityDeclaration) -> &VariantList {
-    match declaration.body.as_ref().map(|body| body.item.reference()) {
+    match declaration
+        .body
+        .as_ref()
+        .and_then(|body| body.as_ref().ok())
+        .map(|body| body.item.reference())
+    {
         Some(EntityBody::Enum(variants)) => variants,
         body => panic!("expected an enum declaration, got {body:?}"),
     }
