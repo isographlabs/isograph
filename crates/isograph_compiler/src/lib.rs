@@ -1,4 +1,5 @@
 mod artifacts;
+mod check_value;
 mod compiler_errors;
 mod database;
 mod declaration;
@@ -37,9 +38,9 @@ pub use directive_set::{
 pub use execution_plan::{
     DeclaredField, DeclaredFieldTarget, ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget,
     GrowingArgumentError, NestedPlan, PlanSelectionSet, RecordPlanKey, SelfSelectionError, ToStep,
-    UndeclaredVariableError, ValueIndex, VariableTypeMismatch, composed_selection_set,
-    declared_field, entrypoint_arguments, entrypoint_execution_plan, growing_argument_check,
-    nested_record_plan, plan_errors, record_plan_keys,
+    ValueIndex, composed_selection_set, declared_field, entrypoint_arguments,
+    entrypoint_execution_plan, growing_argument_check, nested_record_plan, plan_errors,
+    record_plan_keys,
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, ParameterTypeError, PlanVariable,
@@ -74,7 +75,8 @@ pub use selectable_for_path::{
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use validation::{
     DuplicateArgumentDefinition, DuplicateDefinitionError, DuplicateResponseName, IsoSyntax,
-    MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
-    TooManyFieldArguments, UnknownEntityError, UnknownSelectableError, ValidationError,
-    iso_literal_validation_errors_in_file, unsupported_entity_reference,
+    LiteralMismatch, MissingFieldArgument, SelectableKey, SelectionSetOnFieldWithoutTargetError,
+    TooManyFieldArguments, UndeclaredVariableError, UnknownEntityError, UnknownSelectableError,
+    ValidationError, VariableTypeMismatch, iso_literal_validation_errors_in_file,
+    unsupported_entity_reference,
 };

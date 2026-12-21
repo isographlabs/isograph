@@ -1,21 +1,22 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectableName,
-    SelectionName, ValueKeyName, VariableName,
+    DeserializationError, EntityName, RelativePathToSourceFile, SelectableName, SelectionName,
+    ValueKeyName, VariableName,
 };
 use intern::Lookup;
-use iso_types::TypeParameterName;
+use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
-    Argument, ArgumentList, EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem,
-    IsographFieldDirectiveList, NonConstantValue, ParseError, SelectableDeclaration, Selection,
-    SelectionSet, Slot, UnparsedChunkItems, VariableDeclarationList, every_item, items_that_parsed,
+    EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
+    ParseError, SelectableDeclaration, Selection, SelectionSet, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::schema::{
@@ -25,11 +26,17 @@ use crate::schema::{
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
-    field_argument_names, parsed_iso_literals_in_file,
+    field_argument_definitions, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
+    #[error("{0}")]
+    LiteralMismatch(LiteralMismatch),
+    #[error("{0}")]
+    UndeclaredVariable(UndeclaredVariableError),
+    #[error("{0}")]
+    VariableTypeMismatch(VariableTypeMismatch),
     #[error("The declaration of `{0}` has an error.")]
     InvalidDeclaration(EntityName),
     #[error("{0}")]
@@ -72,6 +79,32 @@ pub enum ValidationError {
     DirectiveSet(DeserializationError),
     #[error("Isograph does not support {0} yet.")]
     UnsupportedIsoSyntax(IsoSyntax),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A value of type `{found}` does not fit `{expected}`.")]
+pub struct LiteralMismatch {
+    pub found: EntityName,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
+)]
+pub struct VariableTypeMismatch {
+    pub field: SelectableKey,
+    pub variable: VariableName,
+    pub variable_type: IsoType,
+    pub selected: SelectableKey,
+    pub expected: IsoType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("`{field}` uses the variable `{variable}`, which it does not declare.")]
+pub struct UndeclaredVariableError {
+    pub field: SelectableKey,
+    pub variable: VariableName,
 }
 
 /// The iso syntax that the parser reads and the compiler does not support yet.
@@ -220,7 +253,13 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
             struct_or_enum_reference_error(db, client, declaration.parent_type)
                 .into_iter()
                 .chain(field_header_check(db, client, declaration, parse_errors))
-                .chain(selectable_declaration_errors(db, client, site, declaration))
+                .chain(selectable_declaration_errors(
+                    db,
+                    client,
+                    site,
+                    declaration,
+                    parse_errors,
+                ))
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -315,6 +354,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     client: ClientId,
     site: LiteralSite,
     declaration: &'a SelectableDeclaration,
+    parse_errors: &'a [WithSpan<ParseError>],
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
     let entity = declaration.parent_type.item.0;
     let parent = entity_named(db, client, entity).as_ref();
@@ -338,7 +378,21 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             ))
             .with_span(declaration.name.location)
         });
-    let selections = parent.ok().and(declaration.selection_set.as_ref());
+    let selections = parent
+        .ok()
+        .and(declaration.selection_set.as_ref())
+        .map(|selection_set| {
+            let scope = if duplicate.is_some() {
+                Scope {
+                    field: key,
+                    variables: None,
+                    parse_errors,
+                }
+            } else {
+                field_scope(db, client, key, parse_errors)
+            };
+            validate_selection_set(db, client, scope, entity, selection_set.item.reference())
+        });
     parent
         .err()
         .map(|_| {
@@ -354,9 +408,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .chain(literal_argument_name_errors(
             declaration.variable_definitions.as_ref(),
         ))
-        .chain(selections.into_iter().flat_map(move |selection_set| {
-            validate_selection_set(db, client, entity, selection_set.item.reference())
-        }))
+        .chain(selections.into_iter().flatten())
 }
 
 fn duplicate_argument_definition_errors<'a>(
@@ -420,6 +472,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
 fn validate_selection_set<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    scope: Scope<'a>,
     parent: EntityName,
     selection_set: &'a SelectionSet,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
@@ -441,13 +494,14 @@ fn validate_selection_set<'a, TProfile: CompilationProfile>(
         })
         .flatten();
     duplicates.chain(selections().flat_map(move |selection| {
-        validate_selection(db, client, parent, selection.item.reference())
+        validate_selection(db, client, scope, parent, selection.item.reference())
     }))
 }
 
 fn validate_selection<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    scope: Scope<'a>,
     parent: EntityName,
     selection: &'a Selection,
 ) -> ValidationErrors<'a> {
@@ -463,11 +517,13 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         )
         .boxed(),
         Ok(kind) => {
-            let arguments = field_argument_errors(
-                key,
-                field_argument_names(db, client, key.entity, key.selectable),
-                selection,
-            );
+            let mut arguments = Vec::new();
+            if let Ok(declared) = field_argument_definitions(db, client, key.entity, key.selectable)
+            {
+                check_arguments(scope, key, declared, selection, &mut |error| {
+                    arguments.push(error)
+                });
+            }
             let nested: ValidationErrors<'a> = match (selection.selection_set.as_ref(), kind) {
                 (None, _) => std::iter::empty().boxed(),
                 (Some(nested), SelectableKind::Opaque) => std::iter::once(
@@ -484,6 +540,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                             validate_selection_set(
                                 db,
                                 client,
+                                scope,
                                 target.dereference(),
                                 nested.item.reference(),
                             )
@@ -491,108 +548,11 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                         .boxed()
                 }
             };
-            arguments.chain(nested).boxed()
+            arguments.into_iter().chain(nested).boxed()
         }
     };
     directive_set_error::<EmptyDirectiveSet>(selection.directive_set.as_ref())
         .into_iter()
         .chain(errors)
         .boxed()
-}
-
-fn field_argument_errors<'a>(
-    field: SelectableKey,
-    declared: &'a DiagnosticResult<Vec<VariableName>>,
-    selection: &'a Selection,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    declared
-        .as_ref()
-        .ok()
-        .into_iter()
-        .flat_map(move |declared| argument_count_errors(field, declared, selection))
-        .chain(argument_value_errors(selection.arguments.as_ref()))
-}
-
-fn argument_count_errors<'a>(
-    field: SelectableKey,
-    declared: &'a [VariableName],
-    selection: &'a Selection,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let passed = argument_slots(selection.arguments.as_ref());
-    let too_many = passed.iter().skip(declared.len()).map(move |argument| {
-        ValidationError::TooManyFieldArguments(TooManyFieldArguments {
-            field,
-            declared: declared.len(),
-            passed: passed.len(),
-        })
-        .with_span(argument.location)
-    });
-    missing_field_arguments(field, declared, selection)
-        .map(move |missing| {
-            ValidationError::MissingFieldArgument(missing).with_span(selection.name.location)
-        })
-        .chain(too_many)
-}
-
-type ArgumentSlot = WithSpan<Result<Slot<Argument, UnparsedChunkItems>, UnparsedChunkItems>>;
-
-fn argument_slots(arguments: Option<&WithSpan<ArgumentList>>) -> &[ArgumentSlot] {
-    arguments
-        .map(|list| list.item.0.as_slice())
-        .unwrap_or_default()
-}
-
-fn argument_value_errors(
-    arguments: Option<&WithSpan<ArgumentList>>,
-) -> Vec<WithSpan<ValidationError>> {
-    let mut errors = Vec::new();
-    items_that_parsed(argument_slots(arguments)).for_each(|argument| {
-        untyped_value_errors(argument.item.0.reference(), &mut |error| errors.push(error));
-    });
-    errors
-}
-
-fn untyped_value_errors(
-    value: &WithSpan<NonConstantValue>,
-    report: &mut impl FnMut(WithSpan<ValidationError>),
-) {
-    match value.item.reference() {
-        NonConstantValue::Variable(_)
-        | NonConstantValue::String(_)
-        | NonConstantValue::Boolean(_) => {}
-        NonConstantValue::Integer(integer) => {
-            if integer.0.lookup().parse::<i64>().is_err() {
-                report(ValidationError::IntegerDoesNotFitI64.with_span(value.location));
-            }
-        }
-        NonConstantValue::List(list) => items_that_parsed(list.0.reference())
-            .for_each(|item| untyped_value_errors(item.item.value.reference(), report)),
-    }
-}
-
-/// The variables are in declaration order. The result is empty when an argument
-/// of `selection` did not parse.
-fn missing_field_arguments<'a>(
-    field: SelectableKey,
-    declared: &'a [VariableName],
-    selection: &'a Selection,
-) -> impl Iterator<Item = MissingFieldArgument> + 'a {
-    selection
-        .arguments
-        .as_ref()
-        .map_or_else(
-            || Vec::new().wrap_ok(),
-            |arguments| every_item(arguments.item.0.reference()),
-        )
-        .ok()
-        .into_iter()
-        .flat_map(move |passed| {
-            declared
-                .iter()
-                .skip(passed.len())
-                .map(move |name| MissingFieldArgument {
-                    field,
-                    variable: name.dereference(),
-                })
-        })
 }

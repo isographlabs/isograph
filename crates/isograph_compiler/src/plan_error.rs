@@ -8,10 +8,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithGenericLocation, WithSpan};
 
-use crate::execution_plan::{
-    GrowingArgumentError, SelfSelectionError, UndeclaredVariableError, VariableTypeMismatch,
-    plan_errors,
-};
+use crate::execution_plan::{GrowingArgumentError, SelfSelectionError, plan_errors};
 use crate::validation::{ArgumentCountError, SelectableKey};
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, WithFileSpan, field_declaration,
@@ -34,10 +31,6 @@ pub enum PlanError {
 pub enum AddressedPlanError {
     #[error("{0}")]
     SelfSelection(SelfSelectionError),
-    #[error("{0}")]
-    UndeclaredVariable(UndeclaredVariableError),
-    #[error("{0}")]
-    VariableTypeMismatch(Box<VariableTypeMismatch>),
     #[error("{0}")]
     GrowingArgument(Box<GrowingArgumentError>),
 }
@@ -276,7 +269,9 @@ mod tests {
         let page = "iso(`field Query.Page { user(missing) }`)";
         let db = db_with(&[("src/a.ts", SCHEMA), ("src/b.ts", page)]);
         assert_eq!(
-            plan_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
+            compiler_errors_in_file(db.reference(), CLIENT, path("src/b.ts"))
+                .as_ref()
+                .expect("the fixture writes src/b.ts")
                 .iter()
                 .map(|error| (error.item.to_string(), error.location))
                 .collect::<Vec<_>>(),
@@ -286,7 +281,12 @@ mod tests {
             )
                 .wrap_vec()
         );
-        assert_eq!(spans_in(db.reference(), "src/a.ts"), Vec::new());
+        assert!(
+            compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
+                .as_ref()
+                .expect("the fixture writes src/a.ts")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -300,16 +300,15 @@ mod tests {
     }
 
     #[test]
-    fn an_argument_count_error_is_not_placed() {
+    fn an_argument_count_error_is_reported_once_by_validation() {
         let contents = "iso(`entity Query`) iso(`field Query.name`) iso(`field Query.Page { name(1) }`) iso(`entrypoint Query.Page`)";
         let db = db_with(&[("src/a.ts", contents)]);
         assert!(matches!(
             plan_errors(db.reference(), CLIENT).as_slice(),
             [PlanError::InvalidDeclaration(
-                InvalidDeclarationError::ArgumentCount(_)
+                InvalidDeclarationError::Lookup(_)
             )]
         ));
-        assert_eq!(spans_in(db.reference(), "src/a.ts"), Vec::new());
         assert!(matches!(
             compiler_errors_in_file(db.reference(), CLIENT, path("src/a.ts"))
                 .as_ref()

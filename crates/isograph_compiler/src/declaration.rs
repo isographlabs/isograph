@@ -392,7 +392,7 @@ pub(crate) fn annotation_is_unparsed(
     parse_error_in(annotation.location, parse_errors)
 }
 
-fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
+pub(crate) fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()> {
     let range = span.start..span.end;
     parse_errors
         .iter()

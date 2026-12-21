@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_error_is_published_at_the_selection_in_the_declaring_file() {
+    fn a_variable_error_is_published_at_the_selection_in_the_declaring_file() {
         let mut db = IsographDb::<TestProfile>::default();
         let schema = intern_path("src/a.ts");
         let page = intern_path("src/b.ts");
@@ -655,27 +655,30 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_string_integer_boolean_or_list_literal_has_no_value_error() {
-        for value in ["5", "\"x\"", "true", "[1]"] {
-            assert_eq!(
-                argument_value_errors(format!("limited({value})").as_str()),
-                vec![],
-                "{value}"
-            );
+    fn a_literal_mismatch_is_at_the_literal() {
+        for value in ["\"x\"", "true", "[1]"] {
+            let errors = argument_value_errors(format!("limited({value})").as_str());
+            assert_eq!(errors.len(), 1);
+            assert!(matches!(errors[0].0, ValidationError::LiteralMismatch(_)));
+            assert_eq!(errors[0].1, value);
         }
     }
 
     #[test]
-    fn an_undeclared_variable_has_no_diagnostic_and_its_selection_has_a_hover() {
+    fn an_undeclared_variable_has_a_diagnostic_and_its_selection_has_a_hover() {
         let contents = "export const x = iso(`field Owner.x { limited(missing) }`)(() => 1)";
         let db = db_with(&[
             ("src/Owner.ts", OWNER),
             ARGUMENT_FIELDS,
             ("src/a.ts", contents),
         ]);
+        let diagnostics = lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
+            .as_ref()
+            .expect("the fixture writes src/a.ts");
+        assert_eq!(diagnostics.len(), 1);
         assert_eq!(
-            lsp_diagnostics_for_file(&db, client(), path("src/a.ts")).clone(),
-            Vec::new().wrap_some()
+            diagnostics[0].message,
+            "`Owner.x` uses the variable `missing`, which it does not declare."
         );
         let limited = lsp_types::Position::new(
             0,
@@ -695,22 +698,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_integer_that_does_not_fit_an_i64_is_an_error_on_the_integer() {
-        let errors = errors_in(
-            "iso(`field Owner.x { displayName(99999999999999999999) }`)",
-            &[],
-        )
-        .into_iter()
-        .filter(|(error, _)| matches!(error, ValidationError::IntegerDoesNotFitI64))
-        .collect::<Vec<_>>();
-        assert_eq!(
-            errors,
-            (
-                ValidationError::IntegerDoesNotFitI64,
-                "99999999999999999999".to_owned()
-            )
-                .wrap_vec()
-        );
+    fn an_integer_larger_than_i64_fits_a_number_parameter() {
+        assert!(argument_value_errors("limited(99999999999999999999)").is_empty());
     }
 
     #[test]

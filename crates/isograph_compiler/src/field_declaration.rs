@@ -8,18 +8,22 @@ use common_lang_types::{
 };
 use iso_types::{EntityType, IsoType};
 use isograph_parser::{
-    Boolean, IsoLiteralItem, NonConstantValue, ParseError, SelectableDeclaration, Selection,
-    SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems, VariableDeclaration,
-    VariableDeclarationList, every_item, items_that_parsed,
+    Boolean, IsoLiteralItem, ParseError, SelectableDeclaration, Selection, SelectionSet, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::declaration::{
-    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, resolve_type,
+    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, parse_error_in,
+    resolve_type,
 };
-use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_items};
+use crate::schema::{
+    LiteralContextOf, SourceIsoLiteralItem, selection_set_target, source_iso_literal_items,
+};
 use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
@@ -360,79 +364,115 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
         return Diagnostic::new(error.item.to_string(), None).wrap_err();
     }
-    reader_selection_set(selection_set.item.reference())
-        .map(Some)
-        .map_err(|()| {
-            Diagnostic::new(
-                UnparsedSelectionError(SelectableKey { entity, selectable }).to_string(),
-                None,
-            )
-        })
+    let scope = field_scope(
+        db,
+        client,
+        SelectableKey { entity, selectable },
+        literal.parsed.errors.as_slice(),
+    );
+    reader_selection_set(
+        db,
+        client,
+        scope,
+        entity.wrap_some(),
+        selection_set.item.reference(),
+    )
+    .map(Some)
 }
 
-fn reader_selection_set(
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("A selection in the declaration of `{0}` passes arguments that have an error.")]
+pub(crate) struct UncheckedArgumentsError(pub SelectableKey);
+
+fn reader_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: Option<EntityName>,
     selection_set: &SelectionSet,
-) -> Result<ReaderSelectionSet<VariableName>, ()> {
+) -> DiagnosticResult<ReaderSelectionSet<VariableName>> {
+    let unparsed = || Diagnostic::new(UnparsedSelectionError(scope.field).to_string(), None);
     selection_set
         .0
         .iter()
         .try_fold(BTreeMap::new(), |mut selections, slot| {
-            let selection = slot.item.as_ref().map_err(|_| ())?.item.item.reference();
+            let selection = slot
+                .item
+                .as_ref()
+                .map_err(|_| unparsed())?
+                .item
+                .item
+                .reference();
             if selection
                 .directive_set
                 .as_ref()
                 .is_some_and(|list| list.item.0.iter().any(Result::is_err))
             {
-                return ().wrap_err();
+                return unparsed().wrap_err();
             }
             let alias = selection
                 .reader_alias
                 .as_ref()
                 .map_or(selection.name.item.0, |alias| alias.item.0);
             if let Entry::Vacant(entry) = selections.entry(alias) {
-                entry.insert(reader_selection(selection)?);
+                entry.insert(reader_selection(db, client, scope, parent, selection)?);
             }
             selections.wrap_ok()
         })
         .map(ReaderSelectionSet)
 }
 
-fn reader_selection(selection: &Selection) -> Result<ReaderSelection<VariableName>, ()> {
+fn reader_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: Option<EntityName>,
+    selection: &Selection,
+) -> DiagnosticResult<ReaderSelection<VariableName>> {
+    let name = selection.name.item.0.unchecked_conversion();
+    let declared = parent.and_then(|entity| {
+        field_argument_definitions(db, client, entity, name)
+            .as_deref()
+            .ok()
+            .map(|definitions| {
+                (
+                    SelectableKey {
+                        entity,
+                        selectable: name,
+                    },
+                    definitions,
+                )
+            })
+    });
+    let arguments = match declared {
+        Some((selected, definitions)) => {
+            check_arguments(scope, selected, definitions, selection, &mut |_| {})
+        }
+        None if selection.arguments.as_ref().is_none_or(|list| {
+            list.item.0.is_empty() && parse_error_in(list.location, scope.parse_errors).is_none()
+        }) =>
+        {
+            Vec::new().wrap_some()
+        }
+        None => None,
+    }
+    .ok_or_else(|| Diagnostic::new(UncheckedArgumentsError(scope.field).to_string(), None))?;
     ReaderSelection {
-        name: selection.name.item.0.unchecked_conversion(),
-        arguments: selection
-            .arguments
-            .as_ref()
-            .map_or_else(
-                || Vec::new().wrap_ok(),
-                |arguments| every_item(arguments.item.0.reference()),
-            )
-            .map_err(|_| ())?
-            .into_iter()
-            .map(|argument| argument_value(argument.item.0.item.reference()))
-            .collect::<Result<Vec<_>, _>>()?,
+        name,
+        arguments,
         selection_set: selection
             .selection_set
             .as_ref()
-            .map(|nested| reader_selection_set(nested.item.reference()))
+            .map(|nested| {
+                let target = parent.and_then(|entity| {
+                    selection_set_target(db, client, entity, name)
+                        .as_ref()
+                        .ok()
+                        .copied()
+                });
+                reader_selection_set(db, client, scope, target, nested.item.reference())
+            })
             .transpose()?,
-    }
-    .wrap_ok()
-}
-
-fn argument_value(value: &NonConstantValue) -> Result<ArgumentValue<VariableName>, ()> {
-    match value {
-        NonConstantValue::Variable(variable) => ArgumentValue::Variable(variable.0),
-        NonConstantValue::String(string) => ArgumentValue::String(string.0),
-        NonConstantValue::Integer(integer) => ArgumentValue::Number(integer.0),
-        NonConstantValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.0),
-        NonConstantValue::List(list) => ArgumentValue::List(
-            every_item(list.0.reference())
-                .map_err(|_| ())?
-                .into_iter()
-                .map(|item| argument_value(item.item.value.item.reference()))
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
     }
     .wrap_ok()
 }
@@ -607,7 +647,8 @@ mod tests {
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Query", "A")),
             Diagnostic::new(
-                "A selection in the selection set of `Query.A` did not parse.".to_owned(),
+                "A selection in the declaration of `Query.A` passes arguments that have an error."
+                    .to_owned(),
                 None,
             )
             .wrap_err()
