@@ -7,11 +7,12 @@ use common_lang_types::{
 use indexmap::IndexSet;
 use iso_types::{BUILT_INS, EntityHead, Shape, built_in};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParsedIsoLiteral,
-    SelectableDeclaration,
+    BracketError, EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, ParseError,
+    ParsedIsoLiteral, SelectableDeclaration,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_declaration_diagnostic;
 use crate::validation::{IsoSyntax, SelectableKey, UnknownEntityError, ValidationError};
@@ -232,11 +233,13 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
     source_iso_literal_items(db, client)
         .filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Entrypoint(declaration) => {
-                if declaration
-                    .directive_set
-                    .as_ref()
-                    .is_some_and(|list| list.item.0.iter().any(Result::is_err))
-                {
+                if declaration.directive_set.as_ref().is_some_and(|list| {
+                    list.item.0.iter().any(Result::is_err)
+                        || source_item
+                            .bracket_errors_in(list.location)
+                            .next()
+                            .is_some()
+                }) {
                     return None;
                 }
                 SelectableKey {
@@ -448,6 +451,22 @@ pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLite
     pub extraction: &'db IsoLiteralExtraction<THost>,
     pub parsed: &'db ParsedIsoLiteral,
     pub item: &'db TItem,
+}
+
+impl<THost: HostLanguage, TItem> SourceIsoLiteralItem<'_, THost, TItem> {
+    pub(crate) fn bracket_errors_in(
+        &self,
+        span: Span,
+    ) -> impl Iterator<Item = WithSpan<&BracketError>> {
+        self.parsed.errors.iter().filter_map(move |error| {
+            let ParseError::Bracket(bracket) = error.item.reference() else {
+                return None;
+            };
+            span.contains(error.location)
+                .to_option()
+                .map(|()| bracket.with_span(error.location))
+        })
+    }
 }
 
 /// A literal with parse errors still contributes the item that it parsed.

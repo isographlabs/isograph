@@ -10,7 +10,8 @@ use indexmap::set::Slice;
 use iso_types::IsoType;
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, ParseError, SelectableDeclaration,
-    Selection, SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration, every_item,
+    Selection, SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration,
+    VariableDeclarationList, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
@@ -23,7 +24,9 @@ use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_i
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
-use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, ValidationError};
+use crate::{
+    ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsographDb, ValidationError,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
@@ -47,7 +50,7 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     })
 }
 
-fn field_literal<TProfile: CompilationProfile>(
+pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: EntityNameAndSelectableName,
@@ -204,7 +207,8 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    first_arguments(SelectableKey { entity, selectable }, literal.item)
+    let definitions = argument_list(literal.reference())?;
+    first_arguments(SelectableKey { entity, selectable }, definitions)
         .map(|definition| {
             let definition = definition?;
             ArgumentDefinition {
@@ -229,20 +233,35 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    first_arguments(SelectableKey { entity, selectable }, literal.item)
+    let definitions = argument_list(literal.reference())?;
+    first_arguments(SelectableKey { entity, selectable }, definitions)
         .map(|definition| definition.map(|slot| slot.item.item.name.item.0))
         .collect()
 }
 
+fn argument_list<'a>(
+    literal: &SourceIsoLiteralItem<'a, impl HostLanguage, SelectableDeclaration>,
+) -> DiagnosticResult<Option<&'a VariableDeclarationList>> {
+    let Some(list) = literal.item.variable_definitions.as_ref() else {
+        return None.wrap_ok();
+    };
+    if let Some(error) = literal.bracket_errors_in(list.location).find(|error| {
+        !items_that_parsed(list.item.0.reference())
+            .any(|definition| definition.item.type_.location.contains(error.location))
+    }) {
+        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    }
+    list.item.reference().wrap_some().wrap_ok()
+}
+
 fn first_arguments(
     key: SelectableKey,
-    declaration: &SelectableDeclaration,
+    definitions: Option<&VariableDeclarationList>,
 ) -> impl Iterator<Item = DiagnosticResult<&Slot<VariableDeclaration, UnparsedChunkItems>>> {
     let mut seen = BTreeSet::new();
-    declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| list.item.0.iter())
+    definitions
+        .into_iter()
+        .flat_map(|list| list.0.iter())
         .map(move |slot| {
             slot.item.as_ref().map_err(|_| {
                 Diagnostic::new(
@@ -268,14 +287,16 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
-    field_declaration(db, client, field)
-        .as_ref()
-        .ok_or_else(|| field_declaration_diagnostic(field))?
-        .declaration
-        .selection_set
-        .as_ref()
-        .map(|selection_set| reader_selection_set(selection_set.item.reference()))
-        .transpose()
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let Some(selection_set) = literal.item.selection_set.as_ref() else {
+        return None.wrap_ok();
+    };
+    if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
+        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    }
+    reader_selection_set(selection_set.item.reference())
+        .map(Some)
         .map_err(|error| {
             let field = SelectableKey { entity, selectable };
             Diagnostic::new(
