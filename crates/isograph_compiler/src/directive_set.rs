@@ -16,9 +16,9 @@ use serde::de::value::{MapDeserializer, SeqDeserializer};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::{Span, WithSpan};
 
-use crate::field_declaration::field_declaration_diagnostic;
+use crate::field_declaration::{field_declaration_diagnostic, field_literal};
 use crate::validation::ValidationError;
-use crate::{ClientId, CompilationProfile, IsographDb, field_declaration};
+use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", untagged)]
@@ -77,17 +77,16 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: EntityNameAndSelectableName,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let declaration = field_declaration(db, client, field)
-        .as_ref()
-        .ok_or_else(|| field_declaration_diagnostic(field))?;
-    from_directives(
-        declaration
-            .declaration
-            .directive_set
-            .iter()
-            .flat_map(|list| list.item.0.iter()),
-    )
-    .map_err(|error| Diagnostic::new(error.to_string(), None))
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let directives = literal.item.directive_set.as_ref();
+    if let Some(list) = directives
+        && let Some(error) = literal.bracket_errors_in(list.location).next()
+    {
+        return Diagnostic::new(error.item.to_string(), None).wrap_err();
+    }
+    from_directives(directives.into_iter().flat_map(|list| list.item.0.iter()))
+        .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
 
 fn from_directives<'de, T: Deserialize<'de>>(
