@@ -1003,9 +1003,10 @@ mod tests {
             }),
         );
         assert!(response.error.is_none(), "{response:?}");
-        let tokens: lsp_types::SemanticTokensResult =
-            serde_json::from_value(response.result.expect("tokens result"))
-                .expect("SemanticTokensResult");
+        let tokens = serde_json::from_value::<lsp_types::SemanticTokensResult>(
+            response.result.expect("tokens result"),
+        )
+        .expect("SemanticTokensResult");
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
@@ -1146,8 +1147,9 @@ mod tests {
             formatting_params("file:///tmp/proj/src/x.ts"),
         );
         assert!(response.error.is_none(), "{response:?}");
-        let edits: Vec<lsp_types::TextEdit> =
-            serde_json::from_value(response.result.expect("edits")).expect("Vec<TextEdit>");
+        let edits =
+            serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
+                .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id,\n  }\n");
     }
@@ -1176,8 +1178,9 @@ mod tests {
             formatting_params("file:///tmp/proj/src/x.ts"),
         );
         assert!(response.error.is_none(), "{response:?}");
-        let edits: Vec<lsp_types::TextEdit> =
-            serde_json::from_value(response.result.expect("edits")).expect("Vec<TextEdit>");
+        let edits =
+            serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
+                .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].new_text, "\n  field Query.x {\n    id,\n  }\n");
     }
@@ -1240,9 +1243,10 @@ mod tests {
             }),
         );
         assert!(response.error.is_none(), "{response:?}");
-        let tokens: lsp_types::SemanticTokensResult =
-            serde_json::from_value(response.result.expect("tokens result"))
-                .expect("SemanticTokensResult");
+        let tokens = serde_json::from_value::<lsp_types::SemanticTokensResult>(
+            response.result.expect("tokens result"),
+        )
+        .expect("SemanticTokensResult");
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
@@ -1296,9 +1300,10 @@ mod tests {
             serde_json::json!({ "textDocument": { "uri": uri } }),
         );
         assert!(response.error.is_none(), "{response:?}");
-        let tokens: lsp_types::SemanticTokensResult =
-            serde_json::from_value(response.result.expect("tokens result"))
-                .expect("SemanticTokensResult");
+        let tokens = serde_json::from_value::<lsp_types::SemanticTokensResult>(
+            response.result.expect("tokens result"),
+        )
+        .expect("SemanticTokensResult");
         let lsp_types::SemanticTokensResult::Tokens(tokens) = tokens else {
             panic!("full is Tokens");
         };
@@ -1365,8 +1370,8 @@ mod tests {
                 }
             }
         });
-        let expected: lsp_types::InitializeParams =
-            serde_json::from_value(params.clone()).expect("InitializeParams");
+        let expected = serde_json::from_value::<lsp_types::InitializeParams>(params.clone())
+            .expect("InitializeParams");
         initialize_with(&mut writer, &mut reader, params);
         let started = take_started(&mut event_rx).await;
         assert_eq!(started.session.capabilities, expected.capabilities);

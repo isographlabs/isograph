@@ -42,7 +42,7 @@ macro_rules! string_key_newtype {
                 D: serde::Deserializer<'de>,
             {
                 use $crate::__Postfix;
-                let s: String = serde::Deserialize::deserialize(deserializer)?;
+                let s = <String as serde::Deserialize>::deserialize(deserializer)?;
                 let interned = intern::string_key::Intern::intern(s);
                 $named::from(interned).wrap_ok()
             }

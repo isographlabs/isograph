@@ -48,7 +48,7 @@ macro_rules! u64_newtype {
                 D: serde::Deserializer<'de>,
             {
                 use $crate::__Postfix;
-                let v: u64 = serde::Deserialize::deserialize(deserializer)?;
+                let v = <u64 as serde::Deserialize>::deserialize(deserializer)?;
                 $named::from(v).wrap_ok()
             }
         }

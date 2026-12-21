@@ -36,16 +36,17 @@ mod tests {
 
     #[test]
     fn a_config_with_an_output_directory_has_it() {
-        let config: IsographProjectConfig =
-            serde_json::from_str(r#"{"source_files":[],"output_directory":"src"}"#)
-                .expect("the config is valid");
+        let config = serde_json::from_str::<IsographProjectConfig>(
+            r#"{"source_files":[],"output_directory":"src"}"#,
+        )
+        .expect("the config is valid");
         assert_eq!(config.output_directory, PathBuf::from("src").wrap_some());
     }
 
     #[test]
     fn a_config_without_an_output_directory_has_none() {
-        let config: IsographProjectConfig =
-            serde_json::from_str(r#"{"source_files":[]}"#).expect("the config is valid");
+        let config = serde_json::from_str::<IsographProjectConfig>(r#"{"source_files":[]}"#)
+            .expect("the config is valid");
         assert_eq!(config.output_directory, None);
     }
 
