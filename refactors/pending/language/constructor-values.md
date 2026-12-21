@@ -247,3 +247,55 @@ NonConstantValue::Variant(_) => {
     return None;
 }
 ```
+
+## References in constructor arguments
+
+Upstream visits each object entry in `isograph/crates/isograph_lang_parser/src/parse_iso_literal.rs:640–658`. The i2 reference walk at `d41ddd632` visits every parsed wrapper payload even when the field is missing. The same walk covers nested constructors in records and variants.
+
+```rust
+// from crates/isograph_compiler/src/references.rs, before
+let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference();
+let payloads = items_that_parsed(wrapped.0.reference())
+    .flat_map(|payload| value_references(payload.item.0.item.reference()));
+std::iter::once(entity_reference(entity.entity.item.name))
+    .chain(payloads)
+    .boxed()
+```
+
+In step 29 the entity case of `value_references` matches each payload separately. Each branch returns one iterator over the name and parsed children.
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after
+            let name = std::iter::once(entity_reference(entity.entity.item.name));
+            match entity.payload.item.reference() {
+                ConstructorPayload::Wrapped(wrapped) => name
+                    .chain(items_that_parsed(wrapped.0.reference()).flat_map(|payload| {
+                        value_references(payload.item.0.item.reference())
+                    }))
+                    .boxed(),
+                ConstructorPayload::Record(record) => name
+                    .chain(items_that_parsed(record.0.reference()).flat_map(|entry| {
+                        value_references(entry.item.value.item.reference())
+                    }))
+                    .boxed(),
+            }
+```
+
+In step 31 `wrapped_value_references` extracts the step 27 payload walk. The wrapped arm becomes `name.chain(wrapped_value_references(wrapped)).boxed()`. The new variant arm in the same match over values uses the helper on a present payload.
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after
+fn wrapped_value_references(
+    wrapped: &WrappedValue,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+    items_that_parsed(wrapped.0.reference())
+        .flat_map(|payload| value_references(payload.item.0.item.reference()))
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/references.rs, after
+        NonConstantValue::Variant(variant) => std::iter::once(entity_reference(variant.entity.item.name))
+            .chain(variant.payload.iter().flat_map(|payload| wrapped_value_references(payload.item.reference())))
+            .boxed(),
+```
