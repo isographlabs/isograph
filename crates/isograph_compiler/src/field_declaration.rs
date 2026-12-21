@@ -14,7 +14,7 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 
-use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
+use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_items};
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
@@ -36,25 +36,33 @@ pub fn field_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     field: EntityNameAndSelectableName,
 ) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
-    let EntityNameAndSelectableName {
-        parent_entity_name,
-        selectable_name,
-    } = field;
-    let declarations =
-        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
-                == parent_entity_name
-                && declaration.name.item.0 == selectable_name)
-                .to_option()
-                .map(|()| FieldDeclaration {
-                    path: source_item.path,
-                    literal_start: source_item.extraction.iso_literal_start_index,
-                    context: source_item.extraction.context.clone(),
-                    declaration: declaration.clone(),
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
-        });
-    Definitions::of(declarations).map(|definitions| definitions.first)
+    field_literal(db, client, field).map(|source| FieldDeclaration {
+        path: source.path,
+        literal_start: source.extraction.iso_literal_start_index,
+        context: source.extraction.context.clone(),
+        declaration: source.item.clone(),
+    })
+}
+
+fn field_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: EntityNameAndSelectableName,
+) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
+    source_iso_literal_items(db, client).find_map(|source| {
+        let IsoLiteralItem::Selectable(declaration) = source.item else {
+            return None;
+        };
+        (declaration.parent_type.item.0 == field.parent_entity_name
+            && declaration.name.item.0 == field.selectable_name)
+            .to_option()
+            .map(|()| SourceIsoLiteralItem {
+                item: declaration,
+                path: source.path,
+                extraction: source.extraction,
+                parsed: source.parsed,
+            })
+    })
 }
 
 pub fn field_declaration_diagnostic(field: EntityNameAndSelectableName) -> Diagnostic {
