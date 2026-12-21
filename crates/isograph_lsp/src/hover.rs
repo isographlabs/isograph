@@ -5,22 +5,24 @@ use common_lang_types::{
     ValueKeyName, VariantName,
 };
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntityKeyword, EntityMember, FileSpan, IsographDb, LiteralSpan,
-    MemberType, ParentKeyKind, Selectable, SelectionDetails, entity_named, entrypoint_hover,
-    field_header, field_target, field_type_parameters, member_type,
-    selectable_for_selectable_name_path, selectable_named, selection_hover,
-    target_detail_of_declaration,
+    ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileSpan,
+    IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
+    document_language, entity_named, entrypoint_hover, field_header, field_target,
+    field_type_parameters, member_type, parse_error_in, selectable_for_selectable_name_path,
+    selectable_named, selection_hover, target_detail_of_declaration,
 };
 use isograph_parser::{
-    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent, canonical_header,
-    items_that_parsed, resolve_offset,
+    EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
+    ValueKeyNameWrapperParent, VariantNameWrapperParent, canonical_header, items_that_parsed,
+    resolve_offset,
 };
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{key_member, variant_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
-    LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
+    DocumentIsoLiteral, LiteralId, document_iso_literal, document_iso_literals,
+    parsed_iso_literal_by_id,
 };
 
 /// The range of the hover is the char under `position`.
@@ -30,8 +32,9 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<lsp_types::Hover> {
-    let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let value = hover_markdown(db, literal_id, node)?;
+    let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
+    let node = resolve_offset(parsed, cursor.0)?;
+    let value = hover_markdown(db, literal_id, parsed, node)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -49,9 +52,10 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
+    parsed: &ParsedIsoLiteral,
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
-    let client = literal_id.client;
+    let LiteralId { client, path, .. } = literal_id;
     if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
         && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
             name.parent.reference()
@@ -62,12 +66,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             return field_hover_markdown(db, client, selectable, None).wrap_some();
         }
         let field = declaration.inner;
-        let target = target_detail_of_declaration(
-            db,
-            client,
-            field,
-            parsed_iso_literal_by_id(db, literal_id)?.errors.as_slice(),
-        );
+        let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
         let description = field.description.map(|description| description.item.0);
         if field.parent_type.item.arguments.is_some()
             || field.parent_type_parameters.is_some()
@@ -94,6 +93,65 @@ fn hover_markdown<TProfile: CompilationProfile>(
             description,
         )
         .wrap_some();
+    }
+    let written = |declaration: &EntityDeclaration| {
+        if matches!(
+            document_language(db, client, path),
+            DocumentLanguage::Markdown
+        ) {
+            return None;
+        }
+        if let Some(Ok(parameters)) = declaration.type_parameters.as_ref()
+            && parse_error_in(parameters.location, parsed.errors.as_slice()).is_some()
+        {
+            return None;
+        }
+        let literal = document_iso_literal(db, literal_id).as_ref()?;
+        (literal, written_parent(literal, declaration)?).wrap_some()
+    };
+    if let IsographResolutionNode::ValueKeyNameWrapper(name) = node.reference()
+        && let ValueKeyNameWrapperParent::RecordKeyDeclaration(key) = name.parent.reference()
+    {
+        if let Some(hover) = member_hover(db, client, key_member(name)) {
+            return hover.wrap_some();
+        }
+
+        if parse_error_in(key.inner.type_.location, parsed.errors.as_slice()).is_some() {
+            return None;
+        }
+        let (literal, parent) = written(key.parent.parent.parent.inner)?;
+        let ty = literal
+            .iso_literal_text
+            .get(key.inner.type_.location.as_usize_range())?;
+        return key_hover_markdown(name.inner.0, parent, ty).wrap_some();
+    }
+    if let IsographResolutionNode::VariantNameWrapper(name) = node.reference()
+        && let VariantNameWrapperParent::Declaration(variant) = name.parent.reference()
+    {
+        if let Some(hover) = member_hover(db, client, variant_member(name)) {
+            return hover.wrap_some();
+        }
+        let (literal, parent) = written(variant.parent.parent.parent.inner)?;
+        let payload = match variant.inner.payload.as_ref() {
+            Some(wrapped) => {
+                if parse_error_in(wrapped.location, parsed.errors.as_slice()).is_some() {
+                    return None;
+                }
+                let [only] = wrapped.item.0.as_slice() else {
+                    return None;
+                };
+                let slot = only.item.as_ref().ok()?;
+                if slot.extra.is_some() {
+                    return None;
+                }
+                literal
+                    .iso_literal_text
+                    .get(slot.item.item.0.location.as_usize_range())?
+                    .wrap_some()
+            }
+            None => None,
+        };
+        return variant_hover_markdown(name.inner.0, parent, payload).wrap_some();
     }
     if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
         let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
@@ -138,6 +196,18 @@ fn member_hover<TProfile: CompilationProfile>(
         }
     }
     .wrap_some()
+}
+
+fn written_parent<'a>(
+    literal: &'a DocumentIsoLiteral,
+    declaration: &EntityDeclaration,
+) -> Option<&'a str> {
+    let name = declaration.name.location.as_usize_range();
+    let end = match declaration.type_parameters.as_ref() {
+        Some(parameters) => parameters.as_ref().ok()?.location.as_usize_range().end,
+        None => name.end,
+    };
+    literal.iso_literal_text.get(name.start..end)
 }
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
