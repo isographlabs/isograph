@@ -6,6 +6,10 @@ For example, generating a field’s output type needs its directives and whether
 
 During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
 
+## Vendored Relay crates
+
+Leave `relay-crates/` unchanged on both `i2` and `main`, including during repository-wide cleanups. If you confirm a bug in upstream Relay, you may open a PR in the Relay repository.
+
 ## Return values from branches
 
 Bind the result of a Rust `match`, `if` or `if let` directly to an immutable local. When a branch determines multiple values, return a tuple from each arm and destructure it in one `let`. For example, `let (first, export) = match item { ... };` makes each arm specify both results. Do not initialize a local to a placeholder and reassign it inside a branch.
