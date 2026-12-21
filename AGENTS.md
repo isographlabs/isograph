@@ -41,6 +41,14 @@ The refactor doc is not the authority on design. The reviewer checks each type, 
 
 The review answers "why" for every item the PR adds or changes (a type, field, variant, function, parameter, return type, dependency, special case, test): what reads it, why it has this shape and not the simpler one, and which upstream or i2 pattern it follows. An item whose answer is "the doc says so", "the old code did it", or none is a finding. The owner should never be the first to ask why.
 
+## Choose the narrowest reader
+
+Before calling a function or memo, name the facts the caller needs and the errors that should prevent it from answering. Read only those facts. If the available reader also resolves or validates unrelated data, extract a narrower reader and share the underlying lookup. Keep the full checks where the answer depends on them.
+
+For example, generating a field’s output type needs its directives and whether the declaration has a `to` clause. A misspelled target should still leave that information available. Choosing the type of the target itself requires resolving the annotation and reporting the error.
+
+During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
+
 ## PR descriptions
 
 Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
