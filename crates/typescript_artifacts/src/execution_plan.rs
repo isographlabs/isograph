@@ -12,6 +12,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ModuleImports, RuntimeTypeName};
+use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, Expression, NullishAssign, ObjectProperty,
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
@@ -214,57 +215,61 @@ fn argument_value_expression(
         ])
         .wrap_ok()
     };
-    match value {
+    let literal = |value| tagged("Literal", "value", value);
+    let entry =
+        |key: &str, value| Expression::Array(vec![Expression::String(key.to_owned()), value]);
+    let (kind, payload) = match value {
         ArgumentValue::Variable(variable) => {
-            tagged("Variable", "index", Expression::Number(variable.0))
+            return tagged("Variable", "index", Expression::Number(variable.0));
         }
-        ArgumentValue::String(string) => tagged(
-            "Literal",
-            "value",
-            Expression::String(string.lookup().to_owned()),
-        ),
-        ArgumentValue::Integer(integer) => tagged(
-            "Literal",
-            "value",
-            Expression::NumberLiteral(integer.dereference()),
-        ),
-        ArgumentValue::Boolean(Boolean::True) => tagged(
-            "Literal",
-            "value",
-            Expression::Boolean(BooleanLiteral::True),
-        ),
-        ArgumentValue::Boolean(Boolean::False) => tagged(
-            "Literal",
-            "value",
-            Expression::Boolean(BooleanLiteral::False),
-        ),
-        ArgumentValue::Object(entries) => tagged(
-            "Object",
-            "value",
-            Expression::Array(
-                entries
-                    .iter()
-                    .map(|(key, entry)| {
-                        Expression::Array(vec![
-                            Expression::String(key.lookup().to_owned()),
-                            argument_value_expression(entry)?,
-                        ])
-                        .wrap_ok()
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
+        ArgumentValue::String(string) => {
+            return literal(Expression::String(string.lookup().to_owned()));
+        }
+        ArgumentValue::Number(number) => {
+            return literal(Expression::NumberLiteral(number.dereference()));
+        }
+        ArgumentValue::Boolean(Boolean::True) => {
+            return literal(Expression::Boolean(BooleanLiteral::True));
+        }
+        ArgumentValue::Boolean(Boolean::False) => {
+            return literal(Expression::Boolean(BooleanLiteral::False));
+        }
+        ArgumentValue::Object(entries) => {
+            let values = entries
+                .iter()
+                .map(|(key, value)| {
+                    argument_value_expression(value).map(|value| entry(key.lookup(), value))
+                })
+                .collect::<Result<_, _>>()?;
+            return tagged("Object", "value", Expression::Array(values));
+        }
+        ArgumentValue::List(items) => {
+            let values = items
+                .iter()
+                .map(argument_value_expression)
+                .collect::<Result<_, _>>()?;
+            return tagged("List", "value", Expression::Array(values));
+        }
+        ArgumentValue::Wrapper(wrapper) => match wrapper_form(wrapper.declared_payload.reference())
+        {
+            WrapperForm::BrandedPrimitive => {
+                return argument_value_expression(wrapper.payload.reference());
+            }
+            WrapperForm::KindAndValue => (
+                wrapper.entity.to_string(),
+                wrapper.payload.reference().wrap_some(),
             ),
+        },
+        ArgumentValue::Variant(variant) => (
+            format!("{}.{}", variant.entity, variant.variant),
+            variant.payload.as_ref(),
         ),
-        ArgumentValue::List(items) => tagged(
-            "List",
-            "value",
-            Expression::Array(
-                items
-                    .iter()
-                    .map(argument_value_expression)
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-        ),
+    };
+    let mut entries = entry("kind", literal(Expression::String(kind))?).wrap_vec();
+    if let Some(payload) = payload {
+        entries.push(entry("value", argument_value_expression(payload)?));
     }
+    tagged("Object", "value", Expression::Array(entries))
 }
 
 fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifierNameError> {
@@ -350,4 +355,92 @@ fn nested_expression<TProfile: CompilationProfile>(
         )?,
     ])
     .wrap_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use intern::string_key::Intern;
+    use iso_types::{EntityHead, IsoType};
+    use isograph_compiler::{
+        ArgumentValue, ArtifactPath, PlanVariable, VariantArgumentValue, WrapperArgumentValue,
+    };
+    use prelude::Postfix;
+
+    use super::argument_value_expression;
+    use crate::module::{TypeScriptItem, TypeScriptModule};
+    use crate::swc;
+
+    fn printed(value: &ArgumentValue<PlanVariable>) -> String {
+        let expression = argument_value_expression(value)
+            .expect("the plan property names are valid identifiers");
+        let module = TypeScriptModule {
+            path: ArtifactPath::try_from("plan.ts".to_owned()).expect("plan.ts is a file name"),
+            imports: Vec::new(),
+            items: TypeScriptItem::ExportDefault(expression).wrap_vec(),
+        };
+        swc::print(module.reference())
+            .expect("the expression is a valid default export")
+            .split_whitespace()
+            .collect::<String>()
+    }
+
+    #[test]
+    fn a_primitive_wrapper_prints_its_payload() {
+        let string = EntityHead::resolve("String".intern().to(), || None)
+            .expect("String is a built-in entity");
+        let cursor = WrapperArgumentValue {
+            entity: "Cursor".intern().to(),
+            declared_payload: IsoType::Entity(
+                string.apply(Vec::new()).expect("String has no parameters"),
+            ),
+            payload: ArgumentValue::String("after".intern().to()),
+        };
+        let payload = printed(cursor.payload.reference());
+        assert_eq!(
+            printed(ArgumentValue::Wrapper(cursor.boxed()).reference()),
+            payload
+        );
+    }
+
+    #[test]
+    fn a_wrapper_of_a_parameter_keeps_its_kind_even_with_a_primitive_value() {
+        let wrapper = WrapperArgumentValue {
+            entity: "Box".intern().to(),
+            declared_payload: IsoType::Parameter("T".intern().to()),
+            payload: ArgumentValue::Number("1".intern().to()),
+        };
+        assert!(printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Box"}],["value",{kind:"Literal",value:1}]]}"#));
+    }
+
+    #[test]
+    fn a_unit_variant_only_has_a_kind() {
+        let none = VariantArgumentValue {
+            entity: "Option".intern().to(),
+            variant: "None".intern().to(),
+            payload: None,
+        };
+        assert!(
+            printed(ArgumentValue::Variant(none.boxed()).reference()).contains(
+                r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.None"}]]}"#
+            )
+        );
+    }
+
+    #[test]
+    fn a_variant_prints_its_kind_before_its_payload() {
+        let some = VariantArgumentValue {
+            entity: "Option".intern().to(),
+            variant: "Some".intern().to(),
+            payload: ArgumentValue::Variable(PlanVariable(0)).wrap_some(),
+        };
+        assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.Some"}],["value",{kind:"Variable",index:0}]]}"#));
+    }
+
+    #[test]
+    fn a_float_keeps_the_sign_of_negative_zero() {
+        assert!(
+            printed(ArgumentValue::Number("-0.0".intern().to()).reference())
+                .contains(r#"{kind:"Literal",value:-0.0}"#)
+        );
+    }
 }

@@ -84,6 +84,7 @@ pub enum ValueStep {
     Entry(ValueKeyName),
     /// The item at this position of a list.
     Item(usize),
+    Payload,
 }
 
 impl PlanErrorAddress {
@@ -227,8 +228,8 @@ fn value_at_step(
             .as_ref()
             .ok()
             .map(|slot| slot.item.item.value.reference()),
-        (NonConstantValue::Object(_), ValueStep::Item(_))
-        | (NonConstantValue::List(_), ValueStep::Entry(_))
+        (NonConstantValue::Object(_), ValueStep::Item(_) | ValueStep::Payload)
+        | (NonConstantValue::List(_), ValueStep::Entry(_) | ValueStep::Payload)
         | (
             NonConstantValue::Variable(_)
             | NonConstantValue::String(_)

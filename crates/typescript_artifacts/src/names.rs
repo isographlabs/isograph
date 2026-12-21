@@ -191,7 +191,7 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
             text.extend(string.lookup().escape_debug());
             text.push('"');
         }
-        ArgumentValue::Integer(integer) => text.push_str(integer.lookup()),
+        ArgumentValue::Number(number) => text.push_str(number.lookup()),
         ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
         ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
         ArgumentValue::Object(entries) => {
@@ -207,6 +207,22 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
             text.push('[');
             push_separated(text, items.iter(), push_argument_value_text);
             text.push(']');
+        }
+        ArgumentValue::Wrapper(wrapper) => {
+            text.push_str(wrapper.entity.lookup());
+            text.push('(');
+            push_argument_value_text(text, wrapper.payload.reference());
+            text.push(')');
+        }
+        ArgumentValue::Variant(variant) => {
+            text.push_str(variant.entity.lookup());
+            text.push('.');
+            text.push_str(variant.variant.lookup());
+            if let Some(payload) = variant.payload.as_ref() {
+                text.push('(');
+                push_argument_value_text(text, payload);
+                text.push(')');
+            }
         }
     }
 }
