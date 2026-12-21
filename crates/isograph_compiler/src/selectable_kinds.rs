@@ -69,13 +69,13 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
 ) {
     items_that_parsed(selection_set.0.reference()).for_each(|selection| {
         let selection = selection.item.reference();
-        let key = parent.key(db, client, selection.name.item.0.unchecked_conversion());
-        let Ok(kind) = selectable_kind(db, client, key) else {
+        let lookup = parent.lookup(db, client, selection.name.item.0.unchecked_conversion());
+        let Ok(kind) = selectable_kind(db, client, lookup.key()) else {
             return;
         };
         push(kind.dereference().with_span(selection.name.location));
         if let Some(nested) = selection.selection_set.as_ref()
-            && let Ok(target) = parent.nested(db, client, field, selection, key)
+            && let Ok(target) = lookup.nested(db, client, field, selection)
         {
             selection_set_kinds(db, client, field, target, nested.item.reference(), push);
         }

@@ -263,7 +263,7 @@ fn unmatched<TProfile: CompilationProfile>(
     }
 }
 
-type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
+pub(crate) type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
 
 fn written_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -343,12 +343,10 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
-    record: &IsoType,
     key: SelectableKey,
+    bindings: BTreeMap<TypeParameterName, IsoType>,
     type_arguments: Option<&TypeArguments>,
 ) -> Option<SelectionDetails> {
-    let parent = field_of_key(db, client, key)?;
-    let bindings = match_parent(parent.parent.reference(), record)?;
     let own = match type_arguments {
         None => Vec::new(),
         Some(list) => resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {

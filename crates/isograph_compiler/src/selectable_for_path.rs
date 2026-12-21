@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
 use indexmap::set::Slice;
-use iso_types::IsoType;
+use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     EntrypointDeclaration, SelectableDeclaration, SelectableNameWrapperParent,
     SelectableNameWrapperPath, Selection, SelectionPath, SelectionSetParent, SelectionSetPath,
@@ -9,7 +11,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::field_declaration::{field_parameters, parent_parameters};
 use crate::resolve_selection::{
-    SelectionDetails, field_key, record_type, selected_field, selection_details,
+    SelectionDetails, TypeArguments, field_key, record_type, selected_field, selection_details,
 };
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
@@ -62,47 +64,65 @@ impl SelectionParent {
         client: ClientId,
         name: SelectableName,
     ) -> SelectableKey {
+        self.lookup(db, client, name).key()
+    }
+
+    pub fn lookup<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: SelectableName,
+    ) -> SelectionLookup {
         if let Self::Typed(record) = self
-            && let Some((key, _)) = selected_field(db, client, record, name)
+            && let Some(matched) = selected_field(db, client, record, name)
         {
-            return key;
+            return SelectionLookup::Matched(matched);
         }
-        self.declaration_key(name)
+        SelectionLookup::Written(self.declaration_key(name))
+    }
+}
+
+pub enum SelectionLookup {
+    Matched((SelectableKey, BTreeMap<TypeParameterName, IsoType>)),
+    Written(SelectableKey),
+}
+
+impl SelectionLookup {
+    pub fn key(&self) -> SelectableKey {
+        match self {
+            Self::Matched((key, _)) | Self::Written(key) => key.dereference(),
+        }
     }
 
     fn details<TProfile: CompilationProfile>(
-        &self,
+        self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        field: &SelectableDeclaration,
-        selection: &Selection,
-        key: SelectableKey,
+        scope: &Slice<TypeParameterName>,
+        type_arguments: Option<&TypeArguments>,
     ) -> Option<SelectionDetails> {
-        let Self::Typed(record) = self else {
+        let Self::Matched((key, bindings)) = self else {
             return None;
         };
-        selection_details(
-            db,
-            client,
-            field_parameters(field).as_slice(),
-            record,
-            key,
-            selection.type_arguments.as_ref(),
-        )
+        selection_details(db, client, scope, key, bindings, type_arguments)
     }
 
     pub fn nested<TProfile: CompilationProfile>(
-        &self,
+        self,
         db: &IsographDb<TProfile>,
         client: ClientId,
         field: &SelectableDeclaration,
         selection: &Selection,
-        key: SelectableKey,
-    ) -> DiagnosticResult<Self> {
-        if let Some(details) = self.details(db, client, field, selection, key)
-            && let Some(target) = details.target
+    ) -> DiagnosticResult<SelectionParent> {
+        let key = self.key();
+        if let Some(details) = self.details(
+            db,
+            client,
+            field_parameters(field).as_slice(),
+            selection.type_arguments.as_ref(),
+        ) && let Some(target) = details.target
         {
-            return Self::Typed(target).wrap_ok();
+            return SelectionParent::Typed(target).wrap_ok();
         }
         let target = selectable_target(selectable_named(db, client, key).clone_err()?)?;
         if let Ok(scope) = field_type_parameters(db, client, key)
@@ -114,7 +134,7 @@ impl SelectionParent {
         {
             return TargetTypeError::Invalid.to::<Diagnostic>().wrap_err();
         }
-        Self::Written(target).wrap_ok()
+        SelectionParent::Written(target).wrap_ok()
     }
 }
 
@@ -155,48 +175,43 @@ fn selection_context<'a, TProfile: CompilationProfile>(
         SelectionSetParent::Selection(selection) => {
             let (field, parent) =
                 selection_context(db, client, selection.parent.parent.reference())?;
-            let key = parent.key(
+            let lookup = parent.lookup(
                 db,
                 client,
                 selection.inner.name.item.0.unchecked_conversion(),
             );
-            (
-                field,
-                parent.nested(db, client, field, selection.inner, key)?,
-            )
-                .wrap_ok()
+            (field, lookup.nested(db, client, field, selection.inner)?).wrap_ok()
         }
     }
 }
 
-pub fn selection_hover<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+pub fn selection_hover<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
     client: ClientId,
     path: &SelectionPath<'_>,
-    key: SelectableKey,
-) -> Option<SelectionDetails> {
+) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
     let (field, parent) = selection_context(db, client, path.parent.parent.reference()).ok()?;
-    parent.details(db, client, field, path.inner, key)
-}
-
-pub fn entrypoint_hover<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entrypoint: &EntrypointDeclaration,
-    key: SelectableKey,
-) -> Option<SelectionDetails> {
-    let SelectionParent::Typed(record) = SelectionParent::of_entrypoint(db, client, entrypoint)
-    else {
-        return None;
-    };
-    selection_details(
+    let lookup = parent.lookup(db, client, path.inner.name.item.0.unchecked_conversion());
+    let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
+    let details = lookup.details(
         db,
         client,
-        Slice::new(),
-        record.reference(),
-        key,
-        entrypoint.type_arguments.as_ref(),
-    )
+        field_parameters(field).as_slice(),
+        path.inner.type_arguments.as_ref(),
+    );
+    (selectable, details).wrap_some()
+}
+
+pub fn entrypoint_hover<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: &EntrypointDeclaration,
+) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
+    let parent = SelectionParent::of_entrypoint(db, client, entrypoint);
+    let lookup = parent.lookup(db, client, entrypoint.name.item.0);
+    let selectable = selectable_named(db, client, lookup.key()).as_ref().ok()?;
+    let details = lookup.details(db, client, Slice::new(), entrypoint.type_arguments.as_ref());
+    (selectable, details).wrap_some()
 }
 
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {

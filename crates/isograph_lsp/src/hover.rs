@@ -6,8 +6,8 @@ use common_lang_types::{
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberType,
-    ParentKeyKind, Selectable, entrypoint_hover, field_header, field_target, field_type_parameters,
-    member_type, selection_hover,
+    ParentKeyKind, Selectable, SelectionDetails, entrypoint_hover, field_header, field_target,
+    field_type_parameters, member_type, selection_hover,
 };
 use isograph_parser::{
     IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent, resolve_offset,
@@ -51,10 +51,21 @@ fn hover_markdown<TProfile: CompilationProfile>(
     client: ClientId,
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
+    if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
+        let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
+        return field_hover_markdown(db, client, selectable, details).wrap_some();
+    }
+    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
+        && let SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) =
+            name.parent.reference()
+    {
+        let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
+        return field_hover_markdown(db, client, selectable, details).wrap_some();
+    }
     match entity_or_selectable_of_node(db, client, node.reference()) {
-        Some(NavigationTarget::Schema(lookup)) => lookup.ok().map(|item| {
-            entity_or_selectable_hover_markdown(db, client, node.reference(), item.reference())
-        }),
+        Some(NavigationTarget::Schema(lookup)) => lookup
+            .ok()
+            .map(|item| entity_or_selectable_hover_markdown(db, client, item.reference())),
         Some(NavigationTarget::Member(member)) => {
             let (parent, ty) = member_type(db, client, member).as_ref()?;
             match ty {
@@ -88,7 +99,6 @@ fn variant_hover_markdown(
 fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: &IsographResolutionNode<'_>,
     item: &EntityOrSelectable,
 ) -> String {
     match item {
@@ -96,7 +106,7 @@ fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
             entity_hover_markdown(entity.name, entity.keyword, entity.description)
         }
         EntityOrSelectable::Selectable(selectable) => {
-            field_hover_markdown(db, client, node, selectable)
+            field_hover_markdown(db, client, selectable, None)
         }
     }
 }
@@ -104,22 +114,10 @@ fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
 fn field_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: &IsographResolutionNode<'_>,
     selectable: &Selectable,
+    details: Option<SelectionDetails>,
 ) -> String {
     let key = selectable.key;
-    let details = match node {
-        IsographResolutionNode::SelectionNameWrapper(name) => {
-            selection_hover(db, client, name.parent.reference(), key)
-        }
-        IsographResolutionNode::SelectableNameWrapper(name) => match name.parent.reference() {
-            SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
-                entrypoint_hover(db, client, entrypoint.inner, key)
-            }
-            SelectableNameWrapperParent::SelectableDeclaration(_) => None,
-        },
-        _ => None,
-    };
     let parameters = field_type_parameters(db, client, key).as_ref().ok();
     let target = details
         .as_ref()

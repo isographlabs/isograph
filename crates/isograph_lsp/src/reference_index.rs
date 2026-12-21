@@ -323,12 +323,11 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     parent: Option<&SelectionParent>,
     selection: &'a Selection,
 ) -> ReferenceIter<'a> {
-    let key =
-        parent.map(|parent| parent.key(db, client, selection.name.item.0.unchecked_conversion()));
+    let lookup = parent
+        .map(|parent| parent.lookup(db, client, selection.name.item.0.unchecked_conversion()));
+    let key = lookup.as_ref().map(|matched| matched.key());
     let nested = selection.selection_set.as_ref().map(|set| {
-        let target = parent
-            .zip(key)
-            .and_then(|(parent, key)| parent.nested(db, client, field, selection, key).ok());
+        let target = lookup.and_then(|matched| matched.nested(db, client, field, selection).ok());
         selection_set_references(db, client, field, target, set.item.reference())
     });
     key.into_iter()
