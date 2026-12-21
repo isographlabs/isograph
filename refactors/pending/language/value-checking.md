@@ -363,3 +363,59 @@ impl FieldOverload<'_> {
 ```
 
 `iso_module` drops the mismatches walk. The change removes `push_argument_mismatches`, `argument_type`, `write_selection`, `write_value`, `write_separated`, the runtime types `CheckedArguments` and `ArgumentMismatch` including their exports and imports, the numeric and boolean literal type nodes and their SWC arms. Numeric and boolean expressions remain in execution plans. The regenerated presidents overload no longer imports a parameter tuple just to compare an argument. The existing artifact fixture first uses `String` and `Array<String>` for the parameters that receive `n` and `[n, "x"]`. The Rust check ships first. At this point iso can construct only primitive literals and arrays. The TypeScript check of their data still accepts each valid value. The next PR removes the redundant comparison before step 28 permits branded values whose unbranded runtime data would fail that comparison.
+
+## Step 28
+
+### References to constructor names
+
+Upstream resolves an entity name directly at `../isograph/crates/isograph_lsp/src/goto_definition.rs:229–245`. The constructor's `EntityNameWrapper` already gives hover and go to definition the same entity as a type annotation. Find references includes `Cursor` in `page(Cursor("a"))` and in a nested list, payload or directive argument. A malformed sibling or a missing selection target cannot change which entity the constructor names.
+
+Before, selection references stopped at a field whose target was unknown. The walk read declarations and selection sets without entering argument lists.
+
+```rust
+// from crates/isograph_compiler/src/references.rs
+let nested = selection.selection_set.iter().flat_map(move |set| {
+    selectable_kind(db, client, key.entity, key.selectable)
+        .iter()
+        .filter_map(|kind| kind.target_entity())
+        .flat_map(move |target| {
+            selection_set_references(db, client, target, set.item.reference())
+        })
+});
+std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))
+    .chain(nested)
+    .boxed()
+```
+
+After, `selection_set_references` and `selection_references` change `parent: EntityName` to `parent: Option<EntityName>`. The field supplies its own parent. A nested selection set gets the target if known. Only the selectable key needs that target. The three declaration readers and the selection reader append directive arguments in source order. The list, argument and payload readers use `items_that_parsed` as the type reader does.
+
+```rust
+// from crates/isograph_compiler/src/references.rs
+fn directive_references(
+    directives: &WithSpan<IsographFieldDirectiveList>,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>>;
+fn argument_references(
+    arguments: &WithSpan<ArgumentList>,
+) -> impl Iterator<Item = WithSpan<ReferenceTarget>>;
+fn value_references(value: &NonConstantValue) -> ReferenceIter<'_>;
+
+let key = parent.map(|entity| SelectableKey {
+    entity,
+    selectable: selection.name.item.0.unchecked_conversion(),
+});
+let nested = selection.selection_set.iter().flat_map(move |set| {
+    let target = key.and_then(|key| {
+        selectable_kind(db, client, key.entity, key.selectable)
+            .as_ref()
+            .ok()?
+            .target_entity()
+    });
+    selection_set_references(db, client, target, set.item.reference())
+});
+key.into_iter()
+    .map(|key| ReferenceTarget::Selectable(key).with_span(selection.name.location))
+    .chain(selection.arguments.iter().flat_map(argument_references))
+    .chain(selection.directive_set.iter().flat_map(directive_references))
+    .chain(nested)
+    .boxed()
+```
