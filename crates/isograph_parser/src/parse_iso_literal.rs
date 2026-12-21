@@ -90,7 +90,7 @@ pub struct SelectableDeclaration {
     #[parent_variant(SelectableDeclaration)]
     pub parent_type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     #[resolve_field]
-    #[parent_variant(SelectableDeclaration)]
+    #[parent_variant(FieldParent)]
     pub parent_type: WithSpan<TypeAnnotation>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]

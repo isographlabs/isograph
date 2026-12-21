@@ -111,6 +111,7 @@ pub struct VariantNameWrapper(pub VariantName);
 
 #[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
+    FieldParent(SelectableDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),

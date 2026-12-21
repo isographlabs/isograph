@@ -1,14 +1,13 @@
-use crate::reference_index::{DeclaredTypeParameter, ReferenceTarget};
+use crate::reference_index::ReferenceTarget;
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb, MemberName,
-    Selectable, SelectableKey, entity_definitions, entity_named, selectable_definitions,
-    selectable_for_selectable_name_path, selectable_for_selection_path,
+    ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
+    LiteralSpan, MemberName, Selectable, SelectableKey, entity_definitions, entity_named,
+    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
+    type_parameter_for_path,
 };
 use isograph_parser::{
-    EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
-    TypeAnnotationPath, TypeArgumentListParent, TypeParameterListParent, ValueKeyNameWrapperParent,
-    VariantNameWrapperParent, WrappedTypeParent,
+    IsographResolutionNode, ValueKeyNameWrapperParent, VariantNameWrapperParent,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -60,25 +59,22 @@ impl EntityOrSelectable {
     }
 }
 
-pub(crate) enum NavigationTarget<'a> {
+pub(crate) enum NavigationTarget {
     Schema(DiagnosticResult<EntityOrSelectable>),
-    TypeParameter(DeclaredTypeParameter<'a>),
+    TypeParameter(LiteralSpan),
     Member(EntityMember),
 }
 
-pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
+pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: &IsographResolutionNode<'a>,
-) -> Option<NavigationTarget<'a>> {
+    node: &IsographResolutionNode<'_>,
+) -> Option<NavigationTarget> {
     match node {
         IsographResolutionNode::EntityNameWrapper(path) => {
-            if let EntityNameWrapperParent::TypeAnnotation(annotation) = path.parent.reference()
-                && let Some(declaration) = payload_declaration(annotation)
-                && let Some(parameter) =
-                    DeclaredTypeParameter::named(declaration, path.inner.0.unchecked_conversion())
-            {
-                return NavigationTarget::TypeParameter(parameter).wrap_some();
+            if let Some(parameter) = type_parameter_for_path(path) {
+                return NavigationTarget::TypeParameter(LiteralSpan(parameter.location))
+                    .wrap_some();
             }
             NavigationTarget::Schema(
                 entity_named(db, client, path.inner.0)
@@ -117,13 +113,8 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
             .wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(path) => {
-            match path.parent.parent.parent.reference() {
-                TypeParameterListParent::EntityDeclaration(declaration) => {
-                    DeclaredTypeParameter::named(declaration.inner, path.inner.0)
-                        .map(NavigationTarget::TypeParameter)
-                }
-                TypeParameterListParent::SelectableDeclaration(_) => None,
-            }
+            NavigationTarget::TypeParameter(LiteralSpan(path.parent.inner.item.location))
+                .wrap_some()
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
             NavigationTarget::Schema(
@@ -195,32 +186,6 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantList(_)
         | IsographResolutionNode::VariantDeclarationSlot(_)
         | IsographResolutionNode::VariantDeclaration(_) => None,
-    }
-}
-
-fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a EntityDeclaration> {
-    match annotation.parent.reference() {
-        TypeAnnotationParent::TypeArgumentSlot(slot) => match slot.parent.parent.reference() {
-            TypeArgumentListParent::TypeAnnotation(annotation) => payload_declaration(annotation),
-            TypeArgumentListParent::Selection(_)
-            | TypeArgumentListParent::EntrypointDeclaration(_) => None,
-        },
-        TypeAnnotationParent::RecordKeyDeclaration(key) => {
-            key.parent.parent.parent.inner.wrap_some()
-        }
-        TypeAnnotationParent::WrappedTypeItem(item) => {
-            match item.parent.parent.parent.reference() {
-                WrappedTypeParent::Struct(declaration) => declaration.inner.wrap_some(),
-                WrappedTypeParent::Variant(variant) => {
-                    variant.parent.parent.parent.inner.wrap_some()
-                }
-            }
-        }
-        TypeAnnotationParent::EntrypointDeclaration(_)
-        | TypeAnnotationParent::SelectableDeclaration(_)
-        | TypeAnnotationParent::VariableDeclaration(_)
-        | TypeAnnotationParent::Entity(_)
-        | TypeAnnotationParent::Variant(_) => None,
     }
 }
 

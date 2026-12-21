@@ -12,7 +12,7 @@ use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::markdown::{LiteralId, document_iso_literal, parsed_iso_literal_by_id};
-use crate::reference_index::{DeclaredTypeParameter, ReferenceTarget, references_in_file};
+use crate::reference_index::{ReferenceTarget, parameter_uses, references_in_file};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
@@ -66,7 +66,7 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     client: ClientId,
     literal_id: LiteralId,
     cursor: LiteralSpan,
-) -> Option<NavigationTarget<'_>> {
+) -> Option<NavigationTarget> {
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
     entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())
 }
@@ -74,18 +74,19 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
 fn type_parameter_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
-    parameter: DeclaredTypeParameter<'_>,
+    parameter: LiteralSpan,
 ) -> Option<References> {
     let start = document_iso_literal(db, literal_id)
         .as_ref()?
         .iso_literal_start_index;
     let line_index = iso_literal_line_index(db, literal_id.client, literal_id.path).as_ref()?;
-    let ranges = parameter
-        .references()
+    let parsed = parsed_iso_literal_by_id(db, literal_id)?;
+    let item = parsed.item.as_ref().ok()?.item.item.item.reference();
+    let ranges = parameter_uses(item, parameter)
         .map(|span| line_index.range(span.in_file(start)))
         .collect::<Vec<_>>();
     References {
-        declaration: parameter.definition(literal_id.path, start).wrap_some(),
+        declaration: DefinitionLocation::of_name(literal_id.path, start, parameter.0).wrap_some(),
         references: if ranges.is_empty() {
             BTreeMap::new()
         } else {

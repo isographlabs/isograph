@@ -25,7 +25,9 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
         }
         Some(NavigationTarget::TypeParameter(parameter)) => document_iso_literal(db, literal_id)
             .iter()
-            .map(|literal| parameter.definition(path, literal.iso_literal_start_index))
+            .map(|literal| {
+                DefinitionLocation::of_name(path, literal.iso_literal_start_index, parameter.0)
+            })
             .collect(),
         Some(NavigationTarget::Schema(Err(_))) | None => Vec::new(),
     }

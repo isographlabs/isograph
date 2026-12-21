@@ -18,6 +18,7 @@ mod selectable_for_path;
 mod selectable_kinds;
 #[cfg(test)]
 mod test_profile;
+mod type_parameter_for_path;
 mod validation;
 
 pub use artifacts::{ArtifactPath, InvalidArtifactPathError};
@@ -75,6 +76,9 @@ pub use selectable_for_path::{
     selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
+pub use type_parameter_for_path::{
+    entity_type_parameter, field_type_parameter, parent_type_parameter, type_parameter_for_path,
+};
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
     DuplicateResponseName, IsoSyntax, LiteralMismatch, MissingFieldArgument, NameMismatch,

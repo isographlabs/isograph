@@ -1,4 +1,4 @@
-use common_lang_types::{EntityName, RelativePathToSourceFile, TypeParameterName};
+use common_lang_types::{EntityName, RelativePathToSourceFile};
 use isograph_parser::{
     ArgumentList, ConstructorPayload, EntityBody, EntityDeclaration, EntityNameWrapper,
     EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList, NonConstantValue,
@@ -10,9 +10,9 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, EntityMember, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, MemberName, SelectableKey, WithFileSpan, WithLiteralSpan,
-    parsed_iso_literals_in_file, selectable_kind,
+    ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName, SelectableKey,
+    WithFileSpan, WithLiteralSpan, entity_type_parameter, field_type_parameter,
+    parent_type_parameter, parsed_iso_literals_in_file, selectable_kind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,20 @@ pub(crate) fn references_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-type ReferenceIter<'a> = Box<dyn Iterator<Item = WithSpan<ReferenceTarget>> + 'a>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ParsedReference {
+    Parameter(LiteralSpan),
+    Target(ReferenceTarget),
+}
+
+type ReferenceIter<'a> = Box<dyn Iterator<Item = WithSpan<ParsedReference>> + 'a>;
+
+fn schema_reference(reference: WithSpan<ParsedReference>) -> Option<WithSpan<ReferenceTarget>> {
+    match reference.item {
+        ParsedReference::Parameter(_) => None,
+        ParsedReference::Target(target) => target.with_span(reference.location).wrap_some(),
+    }
+}
 
 fn item_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
@@ -58,58 +71,46 @@ fn item_references<'a, TProfile: CompilationProfile>(
             selectable_declaration_references(db, client, declaration)
         }
     };
-    references.map(|reference| reference.map_location(LiteralSpan))
+    references
+        .filter_map(schema_reference)
+        .map(|reference| reference.map_location(LiteralSpan))
 }
 
-pub(crate) struct DeclaredTypeParameter<'a> {
-    declaration: &'a EntityDeclaration,
-    parameter: &'a WithSpan<TypeParameterNameWrapper>,
+pub(crate) fn parameter_uses(
+    item: &IsoLiteralItem,
+    declaration: LiteralSpan,
+) -> impl Iterator<Item = LiteralSpan> {
+    let references: ReferenceIter<'_> =
+        match item {
+            IsoLiteralItem::Entity(entity) => payload_references(entity).boxed(),
+            IsoLiteralItem::Selectable(field) => field_header_references(field)
+                .chain(field.selection_set.iter().flat_map(move |set| {
+                    selection_set_type_references(field, set.item.reference())
+                }))
+                .boxed(),
+            IsoLiteralItem::Entrypoint(_) => std::iter::empty().boxed(),
+        };
+    references
+        .filter(move |reference| reference.item == ParsedReference::Parameter(declaration))
+        .map(|reference| LiteralSpan(reference.location))
 }
 
-impl<'a> DeclaredTypeParameter<'a> {
-    pub(crate) fn named(
-        declaration: &'a EntityDeclaration,
-        name: TypeParameterName,
-    ) -> Option<Self> {
-        declaration
-            .type_parameters
-            .iter()
-            .flatten()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .find(|parameter| parameter.item.0 == name)
-            .map(|parameter| Self {
-                declaration,
-                parameter,
-            })
-    }
-
-    pub(crate) fn definition(
-        &self,
-        path: RelativePathToSourceFile,
-        start: IsoLiteralStartIndex,
-    ) -> DefinitionLocation {
-        DefinitionLocation::of_name(path, start, self.parameter.location)
-    }
-
-    pub(crate) fn references(&self) -> impl Iterator<Item = LiteralSpan> {
-        let name = self.parameter.item.0.unchecked_conversion::<EntityName>();
-        payload_type_names(self.declaration)
-            .filter(move |candidate| candidate.item.0 == name)
-            .map(|candidate| LiteralSpan(candidate.location))
-    }
+fn payload_references(
+    entity: &EntityDeclaration,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
+    payload_type_names(entity).map(move |name| {
+        let parameter = entity_type_parameter(entity, name.item.0.unchecked_conversion());
+        annotation_reference(name, parameter)
+    })
 }
 
 fn entity_declaration_references(declaration: &EntityDeclaration) -> ReferenceIter<'_> {
-    payload_type_names(declaration)
-        .filter(|name| {
-            DeclaredTypeParameter::named(declaration, name.item.0.unchecked_conversion()).is_none()
-        })
-        .map(entity_reference)
+    payload_references(declaration)
         .chain(
             declaration
                 .directive_set
                 .iter()
-                .flat_map(directive_references),
+                .flat_map(|directives| directive_references(directives, entity_reference)),
         )
         .boxed()
 }
@@ -140,12 +141,27 @@ fn wrapped_type_references(
 }
 
 fn type_references(annotation: &TypeAnnotation) -> TypeNameIter<'_> {
-    let arguments = annotation
+    std::iter::once(annotation.name)
+        .chain(argument_type_names(annotation))
+        .boxed()
+}
+
+fn argument_type_names(
+    annotation: &TypeAnnotation,
+) -> impl Iterator<Item = WithSpan<EntityNameWrapper>> {
+    annotation
         .arguments
         .iter()
         .flatten()
-        .flat_map(|list| type_argument_references(list.item.reference()));
-    std::iter::once(annotation.name).chain(arguments).boxed()
+        .flat_map(|list| type_argument_references(list.item.reference()))
+}
+
+fn constructor_references<'a>(
+    annotation: &'a TypeAnnotation,
+    resolve: impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy + 'a,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> + 'a {
+    std::iter::once(entity_reference(annotation.name))
+        .chain(argument_type_names(annotation).map(resolve))
 }
 
 fn type_argument_references(
@@ -157,11 +173,11 @@ fn type_argument_references(
 
 fn entrypoint_references(
     declaration: &EntrypointDeclaration,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
-    let field = ReferenceTarget::Selectable(SelectableKey {
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
+    let field = ParsedReference::Target(ReferenceTarget::Selectable(SelectableKey {
         entity: declaration.parent_type.item.name.item.0,
         selectable: declaration.name.item.0,
-    });
+    }));
     type_references(declaration.parent_type.item.reference())
         .map(entity_reference)
         .chain(std::iter::once(field.with_span(declaration.name.location)))
@@ -177,12 +193,12 @@ fn entrypoint_references(
             declaration
                 .directive_set
                 .iter()
-                .flat_map(directive_references),
+                .flat_map(|directives| directive_references(directives, entity_reference)),
         )
 }
 
-fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarget> {
-    ReferenceTarget::Entity(name.item.0).with_span(name.location)
+fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> {
+    ParsedReference::Target(ReferenceTarget::Entity(name.item.0)).with_span(name.location)
 }
 
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
@@ -190,49 +206,100 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &'a SelectableDeclaration,
 ) -> ReferenceIter<'a> {
+    let selections = declaration.selection_set.iter().flat_map(move |set| {
+        selection_set_references(
+            db,
+            client,
+            declaration,
+            declaration.parent_name().item.0.wrap_some(),
+            set.item.reference(),
+        )
+    });
+    field_header_references(declaration)
+        .chain(selections)
+        .boxed()
+}
+
+fn annotation_reference(
+    name: WithSpan<EntityNameWrapper>,
+    parameter: Option<&WithSpan<TypeParameterNameWrapper>>,
+) -> WithSpan<ParsedReference> {
+    match parameter {
+        Some(parameter) => {
+            ParsedReference::Parameter(LiteralSpan(parameter.location)).with_span(name.location)
+        }
+        None => entity_reference(name),
+    }
+}
+
+fn field_reference(
+    field: &SelectableDeclaration,
+) -> impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy {
+    move |name| {
+        annotation_reference(
+            name,
+            field_type_parameter(field, name.item.0.unchecked_conversion()),
+        )
+    }
+}
+
+fn field_header_references(
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
+    let parent = type_references(declaration.parent_type.item.reference()).map(move |name| {
+        annotation_reference(
+            name,
+            parent_type_parameter(declaration, name.item.0.unchecked_conversion()),
+        )
+    });
     let variables = declaration
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .flat_map(|variable| type_references(variable.item.type_.item.reference()))
-        .map(entity_reference);
+        .map(field_reference(declaration));
     let target = declaration
         .target_type
         .iter()
         .flatten()
         .flat_map(|target| type_references(target.item.reference()))
-        .map(entity_reference);
-    let selections = declaration.selection_set.iter().flat_map(move |set| {
-        selection_set_references(
-            db,
-            client,
-            declaration.parent_name().item.0.wrap_some(),
-            set.item.reference(),
-        )
-    });
-    type_references(declaration.parent_type.item.reference())
-        .map(entity_reference)
-        .chain(variables)
-        .chain(target)
-        .chain(
-            declaration
-                .directive_set
-                .iter()
-                .flat_map(directive_references),
-        )
-        .chain(selections)
+        .map(field_reference(declaration));
+    parent.chain(variables).chain(target).chain(
+        declaration
+            .directive_set
+            .iter()
+            .flat_map(move |directives| {
+                directive_references(directives, field_reference(declaration))
+            }),
+    )
+}
+
+fn selection_set_type_references<'a>(
+    field: &'a SelectableDeclaration,
+    set: &'a SelectionSet,
+) -> ReferenceIter<'a> {
+    items_that_parsed(set.0.reference())
+        .flat_map(move |selection| {
+            let selection = selection.item.reference();
+            selection_argument_references(field, selection).chain(
+                selection.selection_set.iter().flat_map(move |set| {
+                    selection_set_type_references(field, set.item.reference())
+                }),
+            )
+        })
         .boxed()
 }
 
 fn selection_set_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    field: &'a SelectableDeclaration,
     parent: Option<EntityName>,
     selection_set: &'a SelectionSet,
 ) -> ReferenceIter<'a> {
     items_that_parsed(selection_set.0.reference())
         .flat_map(move |selection| {
-            selection_references(db, client, parent, selection.item.reference())
+            selection_references(db, client, field, parent, selection.item.reference())
         })
         .boxed()
 }
@@ -240,6 +307,7 @@ fn selection_set_references<'a, TProfile: CompilationProfile>(
 fn selection_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
+    field: &'a SelectableDeclaration,
     parent: Option<EntityName>,
     selection: &'a Selection,
 ) -> ReferenceIter<'a> {
@@ -254,93 +322,109 @@ fn selection_references<'a, TProfile: CompilationProfile>(
                 .ok()?
                 .target_entity()
         });
-        selection_set_references(db, client, target, set.item.reference())
+        selection_set_references(db, client, field, target, set.item.reference())
     });
     key.into_iter()
-        .map(|key| ReferenceTarget::Selectable(key).with_span(selection.name.location))
-        .chain(
-            selection
-                .type_arguments
-                .iter()
-                .flatten()
-                .flat_map(|list| type_argument_references(list.item.reference()))
-                .map(entity_reference),
-        )
-        .chain(selection.arguments.iter().flat_map(argument_references))
-        .chain(
-            selection
-                .directive_set
-                .iter()
-                .flat_map(directive_references),
-        )
+        .map(|key| {
+            ParsedReference::Target(ReferenceTarget::Selectable(key))
+                .with_span(selection.name.location)
+        })
+        .chain(selection_argument_references(field, selection))
         .chain(nested)
         .boxed()
 }
 
-fn directive_references(
-    directives: &WithSpan<IsographFieldDirectiveList>,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+fn selection_argument_references<'a>(
+    field: &'a SelectableDeclaration,
+    selection: &'a Selection,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
+    selection
+        .type_arguments
+        .iter()
+        .flatten()
+        .flat_map(|list| type_argument_references(list.item.reference()))
+        .map(field_reference(field))
+        .chain(
+            selection
+                .arguments
+                .iter()
+                .flat_map(move |args| argument_references(args, field_reference(field))),
+        )
+        .chain(
+            selection.directive_set.iter().flat_map(move |directives| {
+                directive_references(directives, field_reference(field))
+            }),
+        )
+}
+
+fn directive_references<'a>(
+    directives: &'a WithSpan<IsographFieldDirectiveList>,
+    resolve: impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy + 'a,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
     directives
         .item
         .0
         .iter()
         .flatten()
         .flat_map(|directive| directive.item.arguments.iter())
-        .flat_map(argument_references)
+        .flat_map(move |args| argument_references(args, resolve))
 }
 
-fn argument_references(
-    arguments: &WithSpan<ArgumentList>,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+fn argument_references<'a>(
+    arguments: &'a WithSpan<ArgumentList>,
+    resolve: impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy + 'a,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
     items_that_parsed(arguments.item.0.reference())
-        .flat_map(|argument| value_references(argument.item.0.item.reference()))
+        .flat_map(move |argument| value_references(argument.item.0.item.reference(), resolve))
 }
 
-fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
+fn value_references<'a>(
+    value: &'a NonConstantValue,
+    resolve: impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy + 'a,
+) -> ReferenceIter<'a> {
     match value {
         NonConstantValue::Entity(entity) => {
-            let names = type_references(entity.entity.item.reference()).map(entity_reference);
+            let names = constructor_references(entity.entity.item.reference(), resolve);
             let Ok(payload) = entity.payload.as_ref() else {
                 return names.boxed();
             };
             match payload.item.reference() {
-                ConstructorPayload::Wrapped(wrapped) => {
-                    names.chain(wrapped_value_references(wrapped)).boxed()
-                }
+                ConstructorPayload::Wrapped(wrapped) => names
+                    .chain(wrapped_value_references(wrapped, resolve))
+                    .boxed(),
                 ConstructorPayload::Record(record) => names
-                    .chain(items_that_parsed(record.0.reference()).flat_map(|entry| {
-                        let key = entry.item.name;
-                        let target = ReferenceTarget::Member(EntityMember {
-                            entity: entity.entity.item.name.item.0,
-                            member: MemberName::Key(key.item.0),
-                        });
-                        std::iter::once(target.with_span(key.location))
-                            .chain(value_references(entry.item.value.item.reference()))
-                    }))
+                    .chain(
+                        items_that_parsed(record.0.reference()).flat_map(move |entry| {
+                            let key = entry.item.name;
+                            let target =
+                                ParsedReference::Target(ReferenceTarget::Member(EntityMember {
+                                    entity: entity.entity.item.name.item.0,
+                                    member: MemberName::Key(key.item.0),
+                                }));
+                            std::iter::once(target.with_span(key.location))
+                                .chain(value_references(entry.item.value.item.reference(), resolve))
+                        }),
+                    )
                     .boxed(),
             }
         }
         NonConstantValue::Variant(variant) => {
             let member = variant.variant.iter().map(|name| {
-                ReferenceTarget::Member(EntityMember {
+                ParsedReference::Target(ReferenceTarget::Member(EntityMember {
                     entity: variant.entity.item.name.item.0,
                     member: MemberName::Variant(name.item.0),
-                })
+                }))
                 .with_span(name.location)
             });
-            type_references(variant.entity.item.reference())
-                .map(entity_reference)
+            constructor_references(variant.entity.item.reference(), resolve)
                 .chain(member)
-                .chain(
-                    variant
-                        .payload
-                        .iter()
-                        .flat_map(|payload| wrapped_value_references(payload.item.reference())),
-                )
+                .chain(variant.payload.iter().flat_map(move |payload| {
+                    wrapped_value_references(payload.item.reference(), resolve)
+                }))
                 .boxed()
         }
         NonConstantValue::List(list) => items_that_parsed(list.0.reference())
-            .flat_map(|element| value_references(element.item.value.item.reference()))
+            .flat_map(move |element| value_references(element.item.value.item.reference(), resolve))
             .boxed(),
         NonConstantValue::Variable(_)
         | NonConstantValue::Number(_)
@@ -349,11 +433,12 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
     }
 }
 
-fn wrapped_value_references(
-    wrapped: &WrappedValue,
-) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
+fn wrapped_value_references<'a>(
+    wrapped: &'a WrappedValue,
+    resolve: impl Fn(WithSpan<EntityNameWrapper>) -> WithSpan<ParsedReference> + Copy + 'a,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> {
     items_that_parsed(wrapped.0.reference())
-        .flat_map(|payload| value_references(payload.item.0.item.reference()))
+        .flat_map(move |payload| value_references(payload.item.0.item.reference(), resolve))
 }
 
 #[cfg(test)]
