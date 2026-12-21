@@ -53,12 +53,12 @@ pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBrac
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};
 pub use parse_error::{AstError, Expectation, ExpectedFound, Found, ParseError, parse_error_in};
 pub use parse_iso_literal::{
-    Description, DescriptionPath, EntityBody, EntityDeclaration, EntityDeclarationPath,
-    EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath, EntrypointDeclaration,
-    EntrypointDeclarationPath, IsoLiteralItem, IsoLiteralParse, IsoLiteralParsePath, MissingBody,
-    ParsedIsoLiteral, SelectableDeclaration, SelectableDeclarationPath, SelectableNameWrapper,
-    SelectableNameWrapperParent, SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal,
-    resolve_offset,
+    Description, DescriptionParent, DescriptionPath, EntityBody, EntityDeclaration,
+    EntityDeclarationPath, EntityNameWrapper, EntityNameWrapperParent, EntityNameWrapperPath,
+    EntrypointDeclaration, EntrypointDeclarationPath, IsoLiteralItem, IsoLiteralParse,
+    IsoLiteralParsePath, MissingBody, ParsedIsoLiteral, SelectableDeclaration,
+    SelectableDeclarationPath, SelectableNameWrapper, SelectableNameWrapperParent,
+    SelectableNameWrapperPath, UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };
 pub use selections::{
     Selection, SelectionNameWrapper, SelectionNameWrapperPath, SelectionPath, SelectionSet,

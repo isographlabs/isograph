@@ -46,6 +46,9 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+    #[resolve_field]
+    #[parent_variant(EntityDeclaration)]
+    pub description: Option<WithSpan<Description>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +110,7 @@ pub struct SelectableDeclaration {
     #[parent_variant(SelectableDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
+    #[parent_variant(SelectableDeclaration)]
     pub description: Option<WithSpan<Description>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
@@ -131,8 +135,14 @@ pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 pub struct SelectableNameWrapper(pub common_lang_types::SelectableName);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+#[resolve_position(parent_type = DescriptionParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Description(pub common_lang_types::DescriptionValue);
+
+#[derive(Debug)]
+pub enum DescriptionParent<'a> {
+    EntityDeclaration(EntityDeclarationPath<'a>),
+    SelectableDeclaration(SelectableDeclarationPath<'a>),
+}
 
 #[derive(Debug)]
 pub enum EntityNameWrapperParent<'a> {
@@ -155,8 +165,7 @@ pub type EntrypointDeclarationPath<'a> =
 pub type SelectableDeclarationPath<'a> =
     PositionResolutionPath<&'a SelectableDeclaration, IsoLiteralParsePath<'a>>;
 
-pub type DescriptionPath<'a> =
-    PositionResolutionPath<&'a Description, SelectableDeclarationPath<'a>>;
+pub type DescriptionPath<'a> = PositionResolutionPath<&'a Description, DescriptionParent<'a>>;
 
 pub type EntityNameWrapperPath<'a> =
     PositionResolutionPath<&'a EntityNameWrapper, EntityNameWrapperParent<'a>>;
@@ -357,7 +366,11 @@ fn parse_entity(
             if let Some(next) = cursor.peek()
                 && !matches!(
                     next.view().item,
-                    ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::At))
+                    ChunkContentItem::NonBracket(NonBracketToken(
+                        NonBracketTokenKind::At
+                            | NonBracketTokenKind::StringLiteral
+                            | NonBracketTokenKind::BlockStringLiteral
+                    ))
                 )
             {
                 return error.wrap_err();
@@ -368,11 +381,14 @@ fn parse_entity(
     };
     let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
+    let description = consume_description(cursor);
+    cursor.consume_line_breaks();
     EntityDeclaration {
         name: name.interned().map(EntityNameWrapper),
         type_parameters,
         body,
         directive_set,
+        description,
     }
     .wrap_ok()
 }
@@ -2992,7 +3008,11 @@ mod tests {
         );
         match parse.resolve((), span_of(text, "home")) {
             IsographResolutionNode::Description(description) => {
-                assert_eq!(description.parent.inner.name.location, span_of(text, "Foo"));
+                assert!(matches!(
+                    description.parent,
+                    crate::DescriptionParent::SelectableDeclaration(field)
+                        if field.inner.name.location == span_of(text, "Foo")
+                ));
             }
             node => panic!("expected the description leaf, got {node:?}"),
         }

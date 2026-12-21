@@ -330,9 +330,9 @@ A type argument list and a type parameter list have at least one item. Every oth
 ```text
 // from crates/isograph_parser/src, the grammar of an iso literal after #1224
 literal         = entity | struct | enum | field | entrypoint ;
-entity          = "entity" , name , [ type-parameters ] , directives ;
-struct          = "struct" , name , [ type-parameters ] , ( wrapped-type | record-keys ) , directives ;
-enum            = "enum" , name , [ type-parameters ] , "{" , list( variant ) , "}" , directives ;
+entity          = "entity" , name , [ type-parameters ] , directives , [ description ] ;
+struct          = "struct" , name , [ type-parameters ] , ( wrapped-type | record-keys ) , directives , [ description ] ;
+enum            = "enum" , name , [ type-parameters ] , "{" , list( variant ) , "}" , directives , [ description ] ;
 field           = "field" , [ type-parameters ] , type , "." , name , [ type-parameters ] ,
                   [ "(" , list( parameter ) , ")" ] , [ "to" , type ] , directives ,
                   [ description ] , [ selection-set ] ;

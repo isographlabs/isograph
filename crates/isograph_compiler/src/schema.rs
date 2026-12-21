@@ -138,7 +138,10 @@ pub fn entity_definitions<TProfile: CompilationProfile>(
             .map(move |literal| Entity {
                 name,
                 keyword: keyword_of(literal.item),
-                description: None,
+                description: literal
+                    .item
+                    .description
+                    .map(|description| description.item.0),
                 definition: DefinitionLocation::of_name(
                     literal.path,
                     literal.extraction.iso_literal_start_index,
