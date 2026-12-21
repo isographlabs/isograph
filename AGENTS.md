@@ -6,6 +6,12 @@ For example, generating a field’s output type needs its directives and whether
 
 During review, identify an unrelated edit that could invalidate the result or suppress an answer. Check that changing a type argument leaves a name-only result unchanged and that a broken annotation leaves independent editor answers available.
 
+## Return values from branches
+
+Bind the result of a Rust `match`, `if` or `if let` directly to an immutable local. When a branch determines multiple values, return a tuple from each arm and destructure it in one `let`. For example, `let (first, export) = match item { ... };` makes each arm specify both results. Do not initialize a local to a placeholder and reassign it inside a branch.
+
+This rule applies to values determined by a branch. A loop can still advance a cursor, and an iterator can still accumulate results.
+
 ## PR descriptions
 
 Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
