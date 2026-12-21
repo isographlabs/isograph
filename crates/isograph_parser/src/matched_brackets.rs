@@ -19,7 +19,7 @@ pub struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 pub enum BracketItem {
     Raw(NonBracketToken),
     Bracketed(Bracketed),
-    UnclosedAngle,
+    UnclosedAngle(Span),
     UnmatchedClose,
 }
 
@@ -115,7 +115,9 @@ fn parse_bracket_items(
                 let opening = OpenBracket(kind).with_span(token.location);
                 let group = parse_bracketed(tokens, enclosing_stack, emit, opening, literal_length);
                 if kind == BracketKind::Angle && group.item.closing.is_none() {
-                    items.push(BracketItem::UnclosedAngle.with_span(opening.location));
+                    items.push(
+                        BracketItem::UnclosedAngle(opening.location).with_span(group.location),
+                    );
                 } else {
                     items.push(group.map(BracketItem::Bracketed));
                 }

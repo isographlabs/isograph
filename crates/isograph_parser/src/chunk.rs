@@ -64,7 +64,7 @@ pub enum ChunkContentItem {
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkContentItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct UnclosedAngle;
+pub struct UnclosedAngle(pub Span);
 pub type UnclosedAnglePath<'a> =
     PositionResolutionPath<&'a UnclosedAngle, ChunkContentItemParent<'a>>;
 
@@ -261,10 +261,10 @@ fn record_leftover_item(
                 item.location,
             );
         }
-        ChunkContentItem::UnclosedAngle(_) => record_leftover_span(
+        ChunkContentItem::UnclosedAngle(opening) => record_leftover_span(
             tokens,
             IsographSemanticToken::AngleBracket.wrap_some(),
-            item.location,
+            opening.0,
         ),
         ChunkContentItem::Group(group) => {
             record_leftover_span(
@@ -502,7 +502,9 @@ fn to_content(
 ) -> Option<ChunkContentItem> {
     match item.item.reference() {
         BracketItem::Raw(token) => ChunkContentItem::NonBracket(token.dereference()),
-        BracketItem::UnclosedAngle => ChunkContentItem::UnclosedAngle(UnclosedAngle),
+        BracketItem::UnclosedAngle(opening) => {
+            ChunkContentItem::UnclosedAngle(UnclosedAngle(opening.dereference()))
+        }
         BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group, errors)),
         BracketItem::UnmatchedClose => return None,
     }
