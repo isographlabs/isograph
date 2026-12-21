@@ -678,7 +678,9 @@ mod validation_tests {
                     contents => panic!("expected markup contents, got {contents:?}"),
                 }
             }),
-            "field **Owner.limited**".to_owned().wrap_some()
+            "`field Owner.limited(limit: Number)`"
+                .to_owned()
+                .wrap_some()
         );
     }
 

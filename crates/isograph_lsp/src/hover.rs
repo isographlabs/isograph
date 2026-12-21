@@ -9,21 +9,21 @@ use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileSpan,
     IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
     document_language, entity_named, entrypoint_hover, field_header, field_target,
-    field_type_parameters, member_type, parse_error_in, selectable_for_selectable_name_path,
-    selectable_named, selection_hover, target_detail_of_declaration, variable_for_path,
+    field_type_parameters, field_value_parameters, member_type, parse_error_in, selection_hover,
+    target_detail_of_declaration, variable_for_path,
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
     SelectableNameWrapperPath, ValueKeyNameWrapperParent, VariantNameWrapperParent,
-    canonical_header, items_that_parsed, resolve_offset,
+    canonical_entity_name, canonical_header, canonical_parameters, canonical_type,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
 use crate::entity_or_selectable::{key_member, variant_member};
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{
-    DocumentIsoLiteral, LiteralId, document_iso_literal, document_iso_literals,
-    parsed_iso_literal_by_id,
+    LiteralId, document_iso_literal, document_iso_literals, parsed_iso_literal_by_id,
 };
 
 /// The range of the hover is the char under `position`.
@@ -64,13 +64,13 @@ fn hover_markdown<TProfile: CompilationProfile>(
         ) {
             return None;
         }
-        if let Some(Ok(parameters)) = declaration.type_parameters.as_ref()
-            && parse_error_in(parameters.location, parsed.errors.as_slice()).is_some()
+        if let Some(parameters) = declaration.type_parameters.as_ref()
+            && parse_error_in(parameters.as_ref().ok()?.location, parsed.errors.as_slice())
+                .is_some()
         {
             return None;
         }
-        let literal = document_iso_literal(db, literal_id).as_ref()?;
-        (literal, written_parent(literal, declaration)?).wrap_some()
+        canonical_entity_name(declaration).wrap_some()
     };
     if let IsographResolutionNode::ValueKeyNameWrapper(name) = node.reference()
         && let ValueKeyNameWrapperParent::RecordKeyDeclaration(key) = name.parent.reference()
@@ -82,10 +82,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
         if parse_error_in(key.inner.type_.location, parsed.errors.as_slice()).is_some() {
             return None;
         }
-        let (literal, parent) = written(key.parent.parent.parent.inner)?;
-        let ty = literal
-            .iso_literal_text
-            .get(key.inner.type_.location.as_usize_range())?;
+        let parent = written(key.parent.parent.parent.inner)?;
+        let ty = canonical_type(key.inner.type_.item.reference());
         return key_hover_markdown(name.inner.0, parent, ty).wrap_some();
     }
     if let IsographResolutionNode::VariantNameWrapper(name) = node.reference()
@@ -94,7 +92,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         if let Some(hover) = member_hover(db, client, variant_member(name)) {
             return hover.wrap_some();
         }
-        let (literal, parent) = written(variant.parent.parent.parent.inner)?;
+        let parent = written(variant.parent.parent.parent.inner)?;
         let payload = match variant.inner.payload.as_ref() {
             Some(wrapped) => {
                 if parse_error_in(wrapped.location, parsed.errors.as_slice()).is_some() {
@@ -107,10 +105,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 if slot.extra.is_some() {
                     return None;
                 }
-                literal
-                    .iso_literal_text
-                    .get(slot.item.item.0.location.as_usize_range())?
-                    .wrap_some()
+                canonical_type(slot.item.item.0.item.reference()).wrap_some()
             }
             None => None,
         };
@@ -139,12 +134,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
             let parameter = variable_for_path(name)?;
-            let span = parameter.type_.location;
-            if parse_error_in(span, parsed.errors.as_slice()).is_some() {
-                return None;
-            }
-            let literal = document_iso_literal(db, literal_id).as_ref()?;
-            let ty = literal.iso_literal_text.get(span.as_usize_range())?;
+            let ty = canonical_type(parameter.type_.item.reference());
             format!("`{}: {ty}`", name.inner.0).wrap_some()
         }
         IsographResolutionNode::TypeParameterNameWrapper(name) => {
@@ -230,16 +220,16 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
             return field_hover_markdown(db, client, selectable, details).wrap_some();
         }
     };
-    if let Ok(key) = selectable_for_selectable_name_path(db, client, name)
-        && let Ok(selectable) = selectable_named(db, client, key)
-    {
-        return field_hover_markdown(db, client, selectable, None).wrap_some();
-    }
     let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
     let description = field.description.map(|description| description.item.0);
+    let arguments = field
+        .variable_definitions
+        .as_ref()
+        .and_then(|list| canonical_parameters(list.item.reference()));
     if field.parent_type.item.arguments.is_some()
         || field.parent_type_parameters.is_some()
         || field.type_parameters.is_some()
+        || arguments.is_some()
     {
         let own = field
             .type_parameters
@@ -250,6 +240,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
         return generic_field_hover_markdown(
             canonical_header(field).as_str(),
             own,
+            arguments.as_deref().unwrap_or_default(),
             target,
             description,
         )
@@ -277,18 +268,6 @@ fn member_hover<TProfile: CompilationProfile>(
         }
     }
     .wrap_some()
-}
-
-fn written_parent<'a>(
-    literal: &'a DocumentIsoLiteral,
-    declaration: &EntityDeclaration,
-) -> Option<&'a str> {
-    let name = declaration.name.location.as_usize_range();
-    let end = match declaration.type_parameters.as_ref() {
-        Some(parameters) => parameters.as_ref().ok()?.location.as_usize_range().end,
-        None => name.end,
-    };
-    literal.iso_literal_text.get(name.start..end)
 }
 
 fn key_hover_markdown(key: ValueKeyName, parent: impl Display, ty: impl Display) -> String {
@@ -319,14 +298,17 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
         .and_then(|details| details.target.as_ref())
         .map(ToString::to_string)
         .or_else(|| target_detail(db, client, selectable));
-    let mut text = if let Some(parameters) = parameters
-        && (matches!(key.parent().kind(), ParentKeyKind::Specific(_))
-            || (details.is_none() && (!parameters.parent.is_empty() || !parameters.own.is_empty())))
+    let arguments = field_value_parameters(db, client, key);
+    let mut text = if (arguments.is_some()
+        || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
+        || (details.is_none()
+            && parameters.is_some_and(|p| !p.parent.is_empty() || !p.own.is_empty())))
         && let Ok(header) = field_header(db, client, key)
     {
         generic_field_hover_markdown(
             header,
-            parameters.own.iter().copied(),
+            parameters.into_iter().flat_map(|p| p.own.iter().copied()),
+            arguments.as_deref().unwrap_or_default(),
             target,
             selectable.description,
         )
@@ -379,6 +361,7 @@ fn entity_hover_markdown(
 fn generic_field_hover_markdown(
     header: &str,
     own: impl Iterator<Item = TypeParameterName>,
+    arguments: &str,
     target: Option<String>,
     description: Option<DescriptionValue>,
 ) -> String {
@@ -397,7 +380,7 @@ fn generic_field_hover_markdown(
     let description = description
         .map(|description| format!("\n\n{description}"))
         .unwrap_or_default();
-    format!("`{header}{own}{target}`{description}")
+    format!("`{header}{own}{arguments}{target}`{description}")
 }
 
 fn selectable_hover_markdown(

@@ -47,7 +47,9 @@ pub use directives::{
     IsographFieldDirectiveList, IsographFieldDirectiveListParent, IsographFieldDirectiveListPath,
     IsographFieldDirectivePath,
 };
-pub use format::{canonical_header, format_recorded};
+pub use format::{
+    canonical_entity_name, canonical_header, canonical_parameters, canonical_type, format_recorded,
+};
 pub use isograph_resolution_node::IsographResolutionNode;
 pub use matched_brackets::{BracketError, CloseBracket, NonBracketToken, OpenBracket};
 pub use non_bracket_token::{BracketKind, NonBracketTokenKind};

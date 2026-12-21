@@ -1,19 +1,17 @@
 use intern::Lookup;
+use prelude::Postfix;
 use span::WithOptionalSpan;
 
-use crate::{IsographSemanticToken, SelectableDeclaration, TypeAnnotation, items_that_parsed};
+use crate::{
+    EntityDeclaration, IsographSemanticToken, SelectableDeclaration, TypeAnnotation,
+    TypeParameterList, VariableDeclarationList, items_that_parsed,
+};
 
 /// The formatted prefix through the field name.
 pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
     let mut text = String::from("field");
     if let Some(Ok(parameters)) = &declaration.parent_type_parameters {
-        push_angle_list(
-            &mut text,
-            items_that_parsed(parameters.item.0.iter()),
-            |text, parameter| {
-                text.push_str(parameter.item.0.lookup());
-            },
-        );
+        push_type_parameters(&mut text, parameters.item.reference());
     }
     text.push(' ');
     push_type(&mut text, &declaration.parent_type.item);
@@ -22,16 +20,67 @@ pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
     text
 }
 
+pub fn canonical_entity_name(declaration: &EntityDeclaration) -> String {
+    let mut text = declaration.name.item.0.to_string();
+    if let Some(Ok(parameters)) = &declaration.type_parameters {
+        push_type_parameters(&mut text, parameters.item.reference());
+    }
+    text
+}
+
+fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
+    push_angle_list(
+        text,
+        items_that_parsed(parameters.0.iter()),
+        |text, parameter| {
+            text.push_str(parameter.item.0.lookup());
+        },
+    );
+}
+
+pub fn canonical_parameters(list: &VariableDeclarationList) -> Option<String> {
+    if list.0.is_empty() {
+        return None;
+    }
+    let mut text = String::from("(");
+    list.0.iter().enumerate().for_each(|(index, parameter)| {
+        if index != 0 {
+            text.push_str(", ");
+        }
+        let Ok(slot) = parameter.item.as_ref() else {
+            text.push('?');
+            return;
+        };
+        let parameter = slot.item.item.reference();
+        text.push_str(parameter.name.item.0.lookup());
+        text.push_str(": ");
+        push_type(&mut text, parameter.type_.item.reference());
+    });
+    text.push(')');
+    text.wrap_some()
+}
+
+pub fn canonical_type(annotation: &TypeAnnotation) -> String {
+    let mut text = String::new();
+    push_type(&mut text, annotation);
+    text
+}
+
 fn push_type(text: &mut String, annotation: &TypeAnnotation) {
     text.push_str(annotation.name.item.0.lookup());
-    if let Some(Ok(arguments)) = &annotation.arguments {
-        push_angle_list(
-            text,
-            items_that_parsed(arguments.item.0.iter()),
-            |text, argument| {
-                push_type(text, &argument.item);
-            },
-        );
+    match annotation.arguments.as_ref() {
+        None => {}
+        Some(Err(())) => text.push_str("<?>"),
+        Some(Ok(arguments)) => {
+            push_angle_list(
+                text,
+                arguments.item.0.iter(),
+                |text, argument| match argument.item.as_ref() {
+                    Ok(slot) => push_type(text, slot.item.item.reference()),
+                    Err(_) => text.push('?'),
+                },
+            )
+        }
     }
 }
 

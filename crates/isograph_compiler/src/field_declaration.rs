@@ -113,6 +113,16 @@ pub fn field_header<TProfile: CompilationProfile>(
     isograph_parser::canonical_header(literal.item).wrap_ok()
 }
 
+pub fn field_value_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<String> {
+    let literal = field_literal(db, client, key)?;
+    let list = literal.item.variable_definitions.as_ref()?;
+    isograph_parser::canonical_parameters(list.item.reference())
+}
+
 #[memo]
 pub fn field_type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

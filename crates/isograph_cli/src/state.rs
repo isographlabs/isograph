@@ -2239,7 +2239,7 @@ mod tests {
         let character = column(DECLARED, "x(");
         assert_eq!(
             hover_on_disk(DECLARED, 0, character),
-            some("field **Pet.x**")
+            some("`field Pet.x(id: ID)`")
         );
         assert_eq!(
             definition_on_disk(DECLARED, 0, character),
