@@ -2,11 +2,11 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
-use iso_types::{EntityType, IsoType};
+use iso_types::{EntityType, IsoType, type_arguments_text};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
-    SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names, declared_field_keys,
-    entrypoint_keys, field_directive_set, field_header, field_target,
+    ArtifactPath, ClientId, CompilationProfile, EntityKeyword, EntrypointKey, HostLanguage,
+    IsographDb, SelectableDeclarationDirectiveSet, SelectableKey, declared_entity_names,
+    declared_field_keys, entrypoint_keys, field_directive_set, field_header, field_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -18,6 +18,7 @@ use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
+use crate::names::entrypoint_file;
 use crate::{TypeScriptLiteralContext, printed};
 
 const ISO_TS: &str = "iso.ts";
@@ -82,12 +83,13 @@ where
                 .map(|overload| overloads.push(overload))
         })
         .map_err(Diagnostic::from)?;
-    overloads.extend(
-        entrypoint_keys(db, client)
-            .iter()
-            .map(|entrypoint| entrypoint_overload(entrypoint.dereference(), &mut imports))
-            .collect::<Result<Vec<_>, IdentifierError>>()?,
-    );
+    entrypoint_keys(db, client)
+        .checked()?
+        .iter()
+        .try_for_each(|entrypoint| {
+            entrypoint_overload(db, client, entrypoint, &mut imports)
+                .map(|overload| overloads.push(overload))
+        })?;
     let path = ArtifactPath::try_from(ISO_TS.to_owned())?;
     overloads.sort_by(|a, b| overload_order(a.literal.as_str(), b.literal.as_str()));
     let items = overloads
@@ -286,13 +288,21 @@ fn entity_overload(
     .wrap_ok()
 }
 
-fn entrypoint_overload(
-    entrypoint: SelectableKey,
+fn entrypoint_overload<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: &EntrypointKey,
     imports: &mut ModuleImports,
-) -> Result<Overload, IdentifierError> {
+) -> DiagnosticResult<Overload> {
+    let (file, own) = entrypoint_file(db, client, entrypoint)?;
     Overload {
-        literal: format!("entrypoint {}.{}", entrypoint.entity, entrypoint.selectable),
-        returns: imports.entrypoint_type(entrypoint)?,
+        literal: format!(
+            "entrypoint {}.{}{}",
+            entrypoint.record,
+            entrypoint.field.selectable,
+            type_arguments_text(own)
+        ),
+        returns: imports.entrypoint_type(file)?,
     }
     .wrap_ok()
 }

@@ -550,8 +550,9 @@ fn walk_plans<TProfile: CompilationProfile>(
         ));
     }
     entrypoint_keys(db, client)
+        .keys
         .iter()
-        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.dereference()))
+        .map(|entrypoint| entrypoint_execution_plan(db, client, entrypoint.field))
         .for_each(|plan| match plan {
             Ok(plan) => walked.keys.extend(plan.nested_keys().cloned()),
             Err(error) => {

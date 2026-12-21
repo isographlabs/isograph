@@ -22,7 +22,7 @@ use crate::declaration::{
     resolved_type_parameters,
 };
 use crate::field_declaration::{
-    field_declaration_diagnostic, field_target, target_detail_of_declaration,
+    field_declaration_diagnostic, field_parent, field_target, target_detail_of_declaration,
 };
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
@@ -366,37 +366,74 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
         })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntrypointKey {
+    pub record: EntityType,
+    pub field: SelectableKey,
+    pub type_arguments: Vec<IsoType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclarationKeys<K> {
+    pub(crate) keys: BTreeSet<K>,
+    error: Option<Diagnostic>,
+}
+
+impl<K: Ord> DeclarationKeys<K> {
+    fn of(results: impl Iterator<Item = DiagnosticResult<K>>) -> Self {
+        let mut error = None;
+        let keys = results
+            .filter_map(|result| match result {
+                Ok(key) => key.wrap_some(),
+                Err(problem) => {
+                    error.get_or_insert(problem);
+                    None
+                }
+            })
+            .collect();
+        Self { keys, error }
+    }
+
+    pub fn checked(&self) -> DiagnosticResult<&BTreeSet<K>> {
+        match self.error.as_ref() {
+            Some(error) => error.clone().wrap_err(),
+            None => self.keys.reference().wrap_ok(),
+        }
+    }
+}
+
 #[memo]
 pub fn entrypoint_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeSet<SelectableKey> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Entrypoint(declaration) => {
-                if declaration.directive_set.as_ref().is_some_and(|list| {
-                    list.item.0.iter().any(Result::is_err)
-                        || source_item
-                            .bracket_errors_in(list.location)
-                            .next()
-                            .is_some()
-                }) {
-                    return None;
-                }
-                if declaration.parent_type.item.arguments.is_some()
-                    || declaration.type_arguments.is_some()
-                {
-                    return None;
-                }
-                SelectableKey {
-                    entity: declaration.parent_type.item.name.item.0,
-                    selectable: declaration.name.item.0,
-                }
-                .wrap_some()
-            }
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
-        })
-        .collect()
+) -> DeclarationKeys<EntrypointKey> {
+    DeclarationKeys::of(source_iso_literal_items(db, client).filter_map(|source| {
+        let IsoLiteralItem::Entrypoint(declaration) = source.item else {
+            return None;
+        };
+        if declaration.parent_type.item.arguments.is_some() || declaration.type_arguments.is_some()
+        {
+            return None;
+        }
+        if declaration.directive_set.as_ref().is_some_and(|list| {
+            list.item.0.iter().any(Result::is_err)
+                || source.bracket_errors_in(list.location).next().is_some()
+        }) {
+            return None;
+        }
+        let field = SelectableKey::bare(
+            declaration.parent_type.item.name.item.0,
+            declaration.name.item.0,
+        );
+        field_parent(db, client, field)
+            .clone_err()
+            .map(|record| EntrypointKey {
+                record: record.clone(),
+                field,
+                type_arguments: Vec::new(),
+            })
+            .wrap_some()
+    }))
 }
 
 #[memo]
@@ -689,7 +726,7 @@ mod tests {
         entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
         selection_set_target,
     };
-    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, key};
+    use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint, key};
 
     const KINDS: &str = "
         iso(`entity Query`) iso(`entity User`)
@@ -861,8 +898,10 @@ mod tests {
             assert!(fields.contains(field.reference()), "{field}");
         }
         assert_eq!(
-            entrypoint_keys(db.reference(), CLIENT),
-            &BTreeSet::from([key("Query", "HomePage")])
+            entrypoint_keys(db.reference(), CLIENT)
+                .checked()
+                .expect("the fixture contains only resolved entrypoints"),
+            BTreeSet::from([entrypoint("Query", "HomePage")]).reference()
         );
     }
 
@@ -874,8 +913,10 @@ mod tests {
             ("src/Other.tsx", DEMO_ENTRYPOINT),
         ]);
         assert_eq!(
-            entrypoint_keys(db.reference(), CLIENT),
-            &BTreeSet::from([key("Query", "HomePage")])
+            entrypoint_keys(db.reference(), CLIENT)
+                .checked()
+                .expect("the fixture contains only resolved entrypoints"),
+            BTreeSet::from([entrypoint("Query", "HomePage")]).reference()
         );
     }
 
@@ -915,6 +956,11 @@ mod tests {
             declared_field_keys(db.reference(), CLIENT),
             &BTreeSet::new()
         );
-        assert_eq!(entrypoint_keys(db.reference(), CLIENT), &BTreeSet::new());
+        assert_eq!(
+            entrypoint_keys(db.reference(), CLIENT)
+                .checked()
+                .expect("the fixture contains only resolved entrypoints"),
+            &BTreeSet::new()
+        );
     }
 }

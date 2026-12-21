@@ -67,12 +67,12 @@ pub use plan_error::{
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
 pub use schema::{
-    CompletionCandidate, DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword,
-    EntityMember, LiteralContextOf, MemberName, MemberType, Selectable, SelectableKind,
-    declared_entity_names, declared_field_keys, entity_definitions, entity_literal_context,
-    entity_named, entity_names, entrypoint_keys, member_definitions, member_type, named_type_head,
-    selectable_definitions, selectable_kind, selectable_named, selectables_for_entity,
-    selection_set_target,
+    CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
+    EntityKeyword, EntityMember, EntrypointKey, LiteralContextOf, MemberName, MemberType,
+    Selectable, SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+    entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
+    member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
+    selectables_for_entity, selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,

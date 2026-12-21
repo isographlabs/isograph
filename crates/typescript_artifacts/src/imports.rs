@@ -15,11 +15,11 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, FieldArtifact,
-    ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module, constructed_field_name,
-    entity_alias, entrypoint_artifact_module, entrypoint_import_name, no_selection_set_name,
-    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
-    record_plan_module_path, resolver_alias,
+    DISPOSABLE_TYPES, EXECUTE_ENTRYPOINT, EXECUTION_PLAN, EntrypointArtifact, EntrypointFile,
+    FieldArtifact, ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME, RecordPlanFile, artifact_module,
+    constructed_field_name, entity_alias, entrypoint_artifact_module, entrypoint_import_name,
+    no_selection_set_name, output_type_name, param_type_name, parameters_type_name, read_name,
+    record_plan_alias, record_plan_module_path, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -67,8 +67,8 @@ pub(crate) enum ImportedName {
     NoSelectionSet(SelectableKey),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
-    ExecutionPlan(SelectableKey),
-    Entrypoint(SelectableKey),
+    ExecutionPlan(EntrypointFile),
+    Entrypoint(EntrypointFile),
     /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
@@ -252,7 +252,7 @@ impl ModuleImports {
     /// `entrypoint`.
     pub(crate) fn execution_plan(
         &mut self,
-        entrypoint: SelectableKey,
+        entrypoint: EntrypointFile,
     ) -> Result<Expression, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::ExecutionPlan(entrypoint)))
             .map(Expression::Identifier)
@@ -297,7 +297,7 @@ impl ModuleImports {
     /// `entrypoint.ts` of `entrypoint`, imported as a type.
     pub(crate) fn entrypoint_type(
         &mut self,
-        entrypoint: SelectableKey,
+        entrypoint: EntrypointFile,
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::Entrypoint(entrypoint)))?;
         TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
@@ -309,6 +309,14 @@ impl ModuleImports {
         target: &IsoType,
     ) -> Result<TypeScriptType, IdentifierError> {
         typescript_type(target, TypeOwner::Field(field), self)
+    }
+
+    pub(crate) fn type_arguments(
+        &mut self,
+        field: SelectableKey,
+        args: &[IsoType],
+    ) -> Result<Vec<TypeScriptType>, IdentifierError> {
+        args.iter().map(|arg| self.iso_type(field, arg)).collect()
     }
 
     pub(crate) fn field_parameters<TProfile: CompilationProfile>(
@@ -375,9 +383,10 @@ impl ModuleImports {
     pub(crate) fn output_type(
         &mut self,
         field: SelectableKey,
+        args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::OutputType(field)))
-            .map(TypeScriptType::reference)
+            .map(|name| TypeScriptType::generic(name, args))
     }
 
     /// `typeof resolver`, where `resolver` is the function of `field`, imported
@@ -514,7 +523,7 @@ where
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, artifact_module(key, artifact).as_str())
     };
-    let entrypoint_artifact = |key: SelectableKey, artifact: EntrypointArtifact| {
+    let entrypoint_artifact = |key: EntrypointFile, artifact: EntrypointArtifact| {
         relative_module(importer, entrypoint_artifact_module(key, artifact).as_str())
     };
     let named_type = |from: ImportedModule, specifier: ImportSpecifier| ImportedBinding {

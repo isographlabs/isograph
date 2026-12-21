@@ -1,9 +1,9 @@
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan, PlanSelectionSet, PlanVariable,
-    RecordPlanKey, SelectableDeclarationDirectiveSet, SelectableKey, ToStep,
+    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, EntrypointKey, ExecutionPlan,
+    ExecutionPlanStep, ExecutionPlanStepTarget, HostLanguage, IsographDb, NestedPlan,
+    PlanSelectionSet, PlanVariable, RecordPlanKey, SelectableDeclarationDirectiveSet, ToStep,
     entrypoint_execution_plan, nested_record_plan,
 };
 use isograph_parser::Boolean;
@@ -18,8 +18,8 @@ use crate::module::{
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
-    EXECUTION_PLAN, EntrypointArtifact, RECORD_PLAN, entrypoint_artifact_path, record_plan_file,
-    record_plan_module_path,
+    EXECUTION_PLAN, EntrypointArtifact, RECORD_PLAN, entrypoint_artifact_path, entrypoint_file,
+    record_plan_file, record_plan_module_path,
 };
 use crate::{TypeScriptLiteralContext, printed};
 
@@ -27,12 +27,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
+    entrypoint: EntrypointKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(execution_plan_module(db, client, field)?)
+    printed(execution_plan_module(db, client, entrypoint)?)
 }
 
 /// The module `<E>/entrypoints/<f>/execution_plan.ts` default-exports a
@@ -41,14 +41,15 @@ where
 pub(crate) fn execution_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entrypoint: SelectableKey,
+    entrypoint: EntrypointKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let plan = entrypoint_execution_plan(db, client, entrypoint).clone_err()?;
+    let (file, _) = entrypoint_file(db, client, entrypoint.reference())?;
+    let plan = entrypoint_execution_plan(db, client, entrypoint.field).clone_err()?;
     let path = ArtifactPath::try_from(entrypoint_artifact_path(
-        entrypoint,
+        file,
         EntrypointArtifact::ExecutionPlan,
     ))?;
     let mut imports = ModuleImports::default();

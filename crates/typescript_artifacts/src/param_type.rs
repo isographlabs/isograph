@@ -142,6 +142,7 @@ fn selected_type<TProfile: CompilationProfile>(
             selectable_kind(db, client, field)
                 .clone_err()?
                 .dereference(),
+            Vec::new(),
             imports,
         )
         .map_err(Diagnostic::from),
@@ -164,15 +165,16 @@ fn selected_type<TProfile: CompilationProfile>(
 pub(crate) fn type_without_selection_set(
     field: SelectableKey,
     kind: SelectableKind,
+    args: Vec<TypeScriptType>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     match kind {
-        SelectableKind::Opaque => imports.output_type(field),
+        SelectableKind::Opaque => imports.output_type(field, args),
         SelectableKind::To(_) => return_type(
             TypeScriptType::typeof_query(
                 imports.identifier(LocalName::Import(ImportedName::NoSelectionSet(field)))?,
                 Vec::new(),
-                Vec::new(),
+                args,
             ),
             imports,
         ),

@@ -2,6 +2,7 @@ use std::path::Path;
 
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use intern::string_key::Intern;
+use iso_types::EntityHead;
 use prelude::Postfix;
 use thiserror::Error;
 
@@ -111,5 +112,19 @@ pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
     SelectableKey {
         entity: entity.intern().to::<EntityName>(),
         selectable: selectable.intern().to::<SelectableName>(),
+    }
+}
+
+pub(crate) fn entrypoint(entity: &str, selectable: &str) -> crate::EntrypointKey {
+    let record = EntityHead::resolve(entity.intern().to(), || {
+        indexmap::set::Slice::new().wrap_some()
+    })
+    .expect("the fixture supplies the parent")
+    .apply(Vec::new())
+    .expect("the fixture uses a bare parent");
+    crate::EntrypointKey {
+        record,
+        field: key(entity, selectable),
+        type_arguments: Vec::new(),
     }
 }

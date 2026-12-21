@@ -1,14 +1,17 @@
 //! Names that artifacts use, defined once so that two files that refer to
 //! the same thing use the same name.
 
-use common_lang_types::EntityName;
+use common_lang_types::{CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
+use intern::string_key::Intern;
+use iso_types::IsoType;
 use isograph_compiler::{
-    ArgumentValue, CompilationProfile, IsographDb, PlanVariable, ReaderSelectionSet, RecordPlanKey,
-    SelectableKey,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, PlanVariable,
+    ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
+    field_type_parameters,
 };
 use isograph_parser::Boolean;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use sha2::{Digest, Sha256};
 
 pub(crate) const RESOLVER: &str = "resolver";
@@ -86,8 +89,59 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     format!("{}__{}__resolver", key.entity, key.selectable)
 }
 
-pub(crate) fn entrypoint_import_name(key: SelectableKey) -> String {
-    format!("entrypoint_{}__{}", key.entity, key.selectable)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct EntrypointFile {
+    entity: EntityName,
+    selectable: SelectableName,
+    arguments: CanonicalTypeArguments,
+}
+
+pub(crate) fn entrypoint_file<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entrypoint: &'a EntrypointKey,
+) -> DiagnosticResult<(EntrypointFile, &'a [IsoType])> {
+    let parameters = field_type_parameters(db, client, entrypoint.field).clone_err()?;
+    let own = entrypoint
+        .type_arguments
+        .get(parameters.parent.len()..)
+        .ok_or_else(|| field_declaration_diagnostic(entrypoint.field))?;
+    let mut arguments = String::new();
+    entrypoint
+        .record
+        .arguments()
+        .iter()
+        .chain(own)
+        .for_each(|argument| {
+            push_type_argument(&mut arguments, argument);
+        });
+    let file = EntrypointFile {
+        entity: entrypoint.record.name(),
+        selectable: entrypoint.field.selectable,
+        arguments: arguments.intern().to(),
+    };
+    (file, own).wrap_ok()
+}
+
+fn push_type_argument(text: &mut String, argument: &IsoType) {
+    text.push('$');
+    match argument {
+        IsoType::Parameter(name) => text.push_str(name.lookup()),
+        IsoType::Entity(entity) => {
+            text.push_str(entity.name().lookup());
+            entity
+                .arguments()
+                .iter()
+                .for_each(|ty| push_type_argument(text, ty));
+        }
+    }
+}
+
+pub(crate) fn entrypoint_import_name(key: EntrypointFile) -> String {
+    format!(
+        "entrypoint_{}__{}{}",
+        key.entity, key.selectable, key.arguments
+    )
 }
 
 pub(crate) fn entity_alias(name: EntityName) -> String {
@@ -240,23 +294,32 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> String {
-    module_in_folder(key, "fields", artifact.stem())
+    format!(
+        "{}/fields/{}/{}",
+        key.entity,
+        key.selectable,
+        artifact.stem()
+    )
 }
 
 /// The path is relative to the artifact folder.
-pub(crate) fn entrypoint_artifact_path(key: SelectableKey, artifact: EntrypointArtifact) -> String {
+pub(crate) fn entrypoint_artifact_path(
+    key: EntrypointFile,
+    artifact: EntrypointArtifact,
+) -> String {
     format!("{}.ts", entrypoint_artifact_module(key, artifact))
 }
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn entrypoint_artifact_module(
-    key: SelectableKey,
+    key: EntrypointFile,
     artifact: EntrypointArtifact,
 ) -> String {
-    module_in_folder(key, "entrypoints", artifact.stem())
-}
-
-/// `{Type}/{folder}/{name}/{stem}`, relative to the artifact folder.
-fn module_in_folder(key: SelectableKey, folder: &str, stem: &str) -> String {
-    format!("{}/{folder}/{}/{stem}", key.entity, key.selectable)
+    format!(
+        "{}/entrypoints/{}{}/{}",
+        key.entity,
+        key.selectable,
+        key.arguments,
+        artifact.stem()
+    )
 }
