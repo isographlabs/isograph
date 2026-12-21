@@ -69,11 +69,11 @@ function fetchPresident(
     mapPromiseWrapper(wrapper, (body) =>
       body == null
         ? null
-        : {
+        : brand<President>({
             ...body,
             name: brand<Name>(body.name),
             term: brand<Term>(body.term),
-          },
+          }),
     ),
     cancel,
   ];

@@ -1,8 +1,5 @@
 import type { nominal } from '@isograph/runtime';
-import type {
-  President as President__entity,
-  Root as Root__entity,
-} from '../data-layer/entities';
+import type { Root as Root__entity } from '../data-layer/entities';
 
 export type Name = string & {
   readonly [nominal]: readonly ['Name'];
@@ -29,7 +26,15 @@ export type Option<T> =
   & {
     readonly [nominal]: readonly ['Option', (value: T) => T];
   };
-export type President = typeof President__entity;
+export type President = {
+  readonly name: Name;
+  readonly number: number;
+  readonly portraitCredit: string;
+  readonly portraitUrl: string;
+  readonly term: Term;
+} & {
+  readonly [nominal]: readonly ['President'];
+};
 export type Result<$T, E> =
   & ({
     readonly kind: 'Result.Err';

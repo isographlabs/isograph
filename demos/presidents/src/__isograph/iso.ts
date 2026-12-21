@@ -31,9 +31,6 @@ import type { String__uppercase__param } from './String/fields/uppercase/param_t
 import type { Name, President, Term } from './types';
 
 export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity President', T>,
-): Entity;
-export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Root', T>,
 ): Entity;
 export function iso<T>(
@@ -97,7 +94,7 @@ export function iso<T>(
 ): <
   F extends (
     input: President__predecessor__param,
-  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+  ) => ItemCleanupPair<ConstructedField<President>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.term', T>,
@@ -121,14 +118,14 @@ export function iso<T>(
 ): <
   F extends (
     input: Root__neighbor__param,
-  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+  ) => ItemCleanupPair<ConstructedField<President>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.president', T>,
 ): <
   F extends (
     input: Root__president__param,
-  ) => ItemCleanupPair<ConstructedField<never extends T ? President : never>>,
+  ) => ItemCleanupPair<ConstructedField<President>>,
 >(field: F) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field String.uppercase', T>,
@@ -137,6 +134,9 @@ export function iso<T>(
 ) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Name', T>,
+): void;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'struct President', T>,
 ): void;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'struct Term', T>,
