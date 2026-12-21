@@ -202,7 +202,8 @@ fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a En
     match annotation.parent.reference() {
         TypeAnnotationParent::TypeArgumentSlot(slot) => match slot.parent.parent.reference() {
             TypeArgumentListParent::TypeAnnotation(annotation) => payload_declaration(annotation),
-            TypeArgumentListParent::Selection(_) => None,
+            TypeArgumentListParent::Selection(_)
+            | TypeArgumentListParent::EntrypointDeclaration(_) => None,
         },
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
             key.parent.parent.parent.inner.wrap_some()
@@ -215,7 +216,8 @@ fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a En
                 }
             }
         }
-        TypeAnnotationParent::SelectableDeclaration(_)
+        TypeAnnotationParent::EntrypointDeclaration(_)
+        | TypeAnnotationParent::SelectableDeclaration(_)
         | TypeAnnotationParent::VariableDeclaration(_)
         | TypeAnnotationParent::Entity(_)
         | TypeAnnotationParent::Variant(_) => None,

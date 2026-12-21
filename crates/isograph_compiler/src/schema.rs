@@ -399,8 +399,13 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
                 }) {
                     return None;
                 }
+                if declaration.parent_type.item.arguments.is_some()
+                    || declaration.type_arguments.is_some()
+                {
+                    return None;
+                }
                 SelectableKey {
-                    entity: declaration.parent_type.item.0,
+                    entity: declaration.parent_type.item.name.item.0,
                     selectable: declaration.name.item.0,
                 }
                 .wrap_some()

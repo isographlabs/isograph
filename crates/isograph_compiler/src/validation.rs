@@ -8,8 +8,8 @@ use intern::Lookup;
 use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     EntityNameWrapper, EntrypointDeclaration, IsoLiteralItem, IsographFieldDirectiveList,
-    ParseError, SelectableDeclaration, Selection, SelectionSet, VariableDeclarationList,
-    items_that_parsed,
+    ParseError, SelectableDeclaration, Selection, SelectionSet, TypeAnnotation,
+    VariableDeclarationList, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -188,6 +188,8 @@ pub enum IsoSyntax {
     FieldTypeParameters,
     #[strum(to_string = "the type arguments of a selection")]
     SelectionTypeArguments,
+    #[strum(to_string = "type arguments of an entrypoint")]
+    EntrypointTypeArguments,
     #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
 }
@@ -328,12 +330,13 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            let parent = match declaration.parent_type.item.arguments.as_ref() {
-                Some(arguments) => {
-                    unsupported_list(IsoSyntax::ParentTypeArguments, arguments, parse_errors)
-                }
-                None => struct_or_enum_reference_error(db, client, declaration.parent_name()),
-            };
+            let parent = parent_type_error(
+                db,
+                client,
+                declaration.parent_type.item.reference(),
+                IsoSyntax::ParentTypeArguments,
+                parse_errors,
+            );
             declaration
                 .parent_type_parameters
                 .iter()
@@ -360,11 +363,16 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
-                .chain(struct_or_enum_reference_error(
+                .chain(parent_type_error(
                     db,
                     client,
-                    declaration.parent_type,
+                    declaration.parent_type.item.reference(),
+                    IsoSyntax::EntrypointTypeArguments,
+                    parse_errors,
                 ))
+                .chain(declaration.type_arguments.iter().filter_map(|list| {
+                    unsupported_list(IsoSyntax::EntrypointTypeArguments, list, parse_errors)
+                }))
                 .chain(directive_set_error::<EmptyDirectiveSet>(
                     declaration.directive_set.as_ref(),
                 ))
@@ -404,6 +412,19 @@ pub fn unsupported_entity_reference<TProfile: CompilationProfile>(
         return None;
     }
     ().wrap_some()
+}
+
+fn parent_type_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &TypeAnnotation,
+    syntax: IsoSyntax,
+    parse_errors: &[WithSpan<ParseError>],
+) -> Option<WithSpan<ValidationError>> {
+    match parent.arguments.as_ref() {
+        Some(arguments) => unsupported_list(syntax, arguments, parse_errors),
+        None => struct_or_enum_reference_error(db, client, parent.name),
+    }
 }
 
 fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
@@ -556,10 +577,10 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &EntrypointDeclaration,
 ) -> Option<WithSpan<ValidationError>> {
-    let entity = declaration.parent_type.item.0;
+    let entity = declaration.parent_type.item.name.item.0;
     match entity_named(db, client, entity) {
         Err(_) => ValidationError::UnknownEntity(UnknownEntityError(entity))
-            .with_span(declaration.parent_type.location)
+            .with_span(declaration.parent_type.item.name.location)
             .wrap_some(),
         Ok(_) => {
             let key = SelectableKey {

@@ -39,7 +39,7 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
             if let Ok(kind) = selectable_kind(
                 db,
                 client,
-                declaration.parent_type.item.0,
+                declaration.parent_type.item.name.item.0,
                 declaration.name.item.0,
             ) {
                 push(kind.dereference().with_span(declaration.name.location));

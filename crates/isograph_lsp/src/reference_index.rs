@@ -158,21 +158,27 @@ fn type_argument_references(
 fn entrypoint_references(
     declaration: &EntrypointDeclaration,
 ) -> impl Iterator<Item = WithSpan<ReferenceTarget>> {
-    [
-        entity_reference(declaration.parent_type),
-        ReferenceTarget::Selectable(SelectableKey {
-            entity: declaration.parent_type.item.0,
-            selectable: declaration.name.item.0,
-        })
-        .with_span(declaration.name.location),
-    ]
-    .into_iter()
-    .chain(
-        declaration
-            .directive_set
-            .iter()
-            .flat_map(directive_references),
-    )
+    let field = ReferenceTarget::Selectable(SelectableKey {
+        entity: declaration.parent_type.item.name.item.0,
+        selectable: declaration.name.item.0,
+    });
+    type_references(declaration.parent_type.item.reference())
+        .map(entity_reference)
+        .chain(std::iter::once(field.with_span(declaration.name.location)))
+        .chain(
+            declaration
+                .type_arguments
+                .iter()
+                .flatten()
+                .flat_map(|list| type_argument_references(list.item.reference()))
+                .map(entity_reference),
+        )
+        .chain(
+            declaration
+                .directive_set
+                .iter()
+                .flat_map(directive_references),
+        )
 }
 
 fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarget> {

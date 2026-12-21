@@ -71,7 +71,7 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Selectable> {
     let parent_type = match selectable_name_path.parent.reference() {
         SelectableNameWrapperParent::EntrypointDeclaration(entrypoint_declaration_path) => {
-            entrypoint_declaration_path.inner.parent_type.item
+            entrypoint_declaration_path.inner.parent_type.item.name.item
         }
         SelectableNameWrapperParent::SelectableDeclaration(selectable_declaration_path) => {
             selectable_declaration_path.inner.parent_name().item

@@ -6,13 +6,14 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithGenericLocation, WithOptionalSpan, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{ChunkStream, ItemCursor};
+use crate::types::consume_type_argument_list;
 use crate::{
     AstError, BracketError, BracketKind, ChunkContentItem, ChunkedRoot, DECLARATION_KEYWORD,
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
-    SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclarationList, VariantList, WrappedType, chunk,
-    consume_directives, consume_selection_set, consume_type_parameter_list,
+    SelectionSet, Slot, TypeAnnotation, TypeAnnotationPath, TypeArgumentList, TypeParameterList,
+    UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclarationList, VariantList,
+    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
     match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
     parse_variant_list, require_interned_identifier, tokenize,
@@ -70,10 +71,13 @@ pub enum EntityBody {
 pub struct EntrypointDeclaration {
     #[resolve_field]
     #[parent_variant(EntrypointDeclaration)]
-    pub parent_type: WithSpan<EntityNameWrapper>,
+    pub parent_type: WithSpan<TypeAnnotation>,
     #[resolve_field]
     #[parent_variant(EntrypointDeclaration)]
     pub name: WithSpan<SelectableNameWrapper>,
+    #[resolve_field(ok)]
+    #[parent_variant(EntrypointDeclaration)]
+    pub type_arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
     #[resolve_field]
     #[parent_variant(EntrypointDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
@@ -133,7 +137,6 @@ pub struct Description(pub common_lang_types::DescriptionValue);
 #[derive(Debug)]
 pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
-    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
 }
 
@@ -317,12 +320,11 @@ fn parse_iso_literal_item(
     }
 }
 
-fn parse_type_dot_name<Parent>(
+fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
     name_role: DeclarationOrReference,
-    parse_parent: impl FnOnce(&mut ItemCursor<'_>) -> Result<WithSpan<Parent>, WithSpan<AstError>>,
-) -> Result<(WithSpan<Parent>, WithSpan<SelectableName>), WithSpan<AstError>> {
-    let parent_type = parse_parent(cursor)?;
+) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), WithSpan<AstError>> {
+    let parent_type = parse_type_annotation(cursor)?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
@@ -407,20 +409,14 @@ fn parse_enum_body(
 fn parse_entrypoint(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<EntrypointDeclaration, WithSpan<AstError>> {
-    let (parent_type, name) =
-        parse_type_dot_name(cursor, DeclarationOrReference::Reference, |cursor| {
-            require_interned_identifier(
-                cursor,
-                IsographSemanticToken::Type(DeclarationOrReference::Reference),
-                Expectation::Token(NonBracketTokenKind::Identifier),
-            )
-            .map(|name| name.map(EntityNameWrapper))
-        })?;
+    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Reference)?;
+    let type_arguments = consume_type_argument_list(cursor);
     let directive_set = consume_directives(cursor);
     cursor.consume_line_breaks();
     EntrypointDeclaration {
         parent_type,
         name: name.map(SelectableNameWrapper),
+        type_arguments,
         directive_set,
     }
     .wrap_ok()
@@ -430,11 +426,7 @@ fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, WithSpan<AstError>> {
     let parent_type_parameters = consume_field_type_parameter_list(cursor);
-    let (parent_type, name) = parse_type_dot_name(
-        cursor,
-        DeclarationOrReference::Declaration,
-        parse_type_annotation,
-    )?;
+    let (parent_type, name) = parse_type_dot_name(cursor, DeclarationOrReference::Declaration)?;
     let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
@@ -710,7 +702,7 @@ mod tests {
         );
         let declaration = as_entrypoint(parse.reference());
         assert_eq!(
-            declaration.parent_type.item,
+            declaration.parent_type.item.name.item,
             EntityNameWrapper("Query".intern().to())
         );
         assert_eq!(
@@ -1041,7 +1033,7 @@ mod tests {
         );
         assert_eq!(
             errors,
-            expected(token(Identifier), Found::Token(LineBreak),)
+            expected(Expectation::TypeAnnotation, Found::Token(LineBreak),)
                 .with_span(Span::new(keyword_end, keyword_end + 1))
                 .wrap_vec(),
         );
@@ -1115,7 +1107,7 @@ mod tests {
         let keyword_end = span_of(bare, "entrypoint").end;
         assert_no_declaration(
             bare,
-            expected(token(Identifier), Found::EndOfChunk),
+            expected(Expectation::TypeAnnotation, Found::EndOfChunk),
             Span::new(keyword_end, keyword_end),
             &[(IsographSemanticToken::Keyword, "entrypoint")],
         );
@@ -1124,7 +1116,7 @@ mod tests {
         assert_no_declaration(
             numeric,
             expected(
-                token(Identifier),
+                Expectation::TypeAnnotation,
                 Found::Token(ErrorNumberLiteralTrailingInvalid),
             ),
             span_of(numeric, "42."),
@@ -1213,7 +1205,11 @@ mod tests {
         );
         assert_eq!(tokens_span(unparsed.reference()), span_of(text, "$ $"));
         assert!(errors.iter().any(|error| {
-            error.item == expected(token(Identifier), Found::Token(NonBracketTokenKind::Error))
+            error.item
+                == expected(
+                    Expectation::TypeAnnotation,
+                    Found::Token(NonBracketTokenKind::Error),
+                )
         }));
     }
 
@@ -1896,15 +1892,15 @@ mod tests {
                 ),
             ],
         );
-        match parse.resolve((), span_of(text, "Query")) {
-            IsographResolutionNode::EntityNameWrapper(name) => {
-                let declaration = match name.parent {
-                    EntityNameWrapperParent::EntrypointDeclaration(declaration) => declaration,
-                    parent => panic!("expected an entrypoint parent, got {parent:?}"),
-                };
-                assert_eq!(declaration.inner.name.location, span_of(text, "foo"));
-            }
-            node => panic!("expected the entity name leaf, got {node:?}"),
+        if let IsographResolutionNode::EntityNameWrapper(name) =
+            parse.resolve((), span_of(text, "Query"))
+            && let EntityNameWrapperParent::TypeAnnotation(annotation) = name.parent
+            && let crate::TypeAnnotationParent::EntrypointDeclaration(declaration) =
+                annotation.parent
+        {
+            assert_eq!(declaration.inner.name.location, span_of(text, "foo"));
+        } else {
+            panic!("expected the entrypoint's parent type");
         }
         match parse.resolve((), span_of(text, "foo")) {
             IsographResolutionNode::SelectableNameWrapper(_) => {}
@@ -5197,7 +5193,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            as_entrypoint(parse.reference()).parent_type.item,
+            as_entrypoint(parse.reference()).parent_type.item.name.item,
             EntityNameWrapper("Query".intern().to())
         );
         assert_eq!(errors, vec![]);

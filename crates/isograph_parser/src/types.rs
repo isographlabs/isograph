@@ -8,9 +8,10 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
-    EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, SelectableDeclarationPath, Slot, UnparsedChunkItems,
-    ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon, require_interned_identifier,
+    EntityDeclarationPath, EntityNameWrapper, EntrypointDeclarationPath, Expectation, Found,
+    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
+    UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon,
+    require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -111,6 +112,7 @@ pub struct VariantNameWrapper(pub VariantName);
 #[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
     SelectableDeclaration(SelectableDeclarationPath<'a>),
+    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
@@ -124,6 +126,7 @@ pub enum TypeAnnotationParent<'a> {
 pub enum TypeArgumentListParent<'a> {
     TypeAnnotation(Box<TypeAnnotationPath<'a>>),
     Selection(crate::SelectionPath<'a>),
+    EntrypointDeclaration(EntrypointDeclarationPath<'a>),
 }
 
 #[derive(Debug)]
