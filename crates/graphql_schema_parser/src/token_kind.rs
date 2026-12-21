@@ -218,16 +218,9 @@ fn fail_with(lexer: &mut Lexer<'_, GraphQLTokenKind>, n: usize, kind: GraphQLTok
 fn lex_block_string(lexer: &mut Lexer<'_, GraphQLTokenKind>) -> bool {
     let remainder = lexer.remainder();
     let mut string_lexer = BlockStringToken::lexer(remainder);
-    while let Some(string_token) = string_lexer.next() {
-        match string_token {
-            BlockStringToken::TripleQuote => {
-                lexer.bump(string_lexer.span().end);
-                return true;
-            }
-            BlockStringToken::EscapedTripleQuote
-            | BlockStringToken::Other
-            | BlockStringToken::Error => {}
-        }
+    if string_lexer.any(|token| token == BlockStringToken::TripleQuote) {
+        lexer.bump(string_lexer.span().end);
+        return true;
     }
     fail_with(
         lexer,
