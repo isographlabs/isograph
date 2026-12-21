@@ -167,7 +167,10 @@ fn update_derived_node<Db: Database>(
             rev.dependency_index = dependency_index;
             rev.time_verified = db.get_storage().internal.current_epoch;
 
-            let did_recalculate = if *prev_value != *value {
+            let did_recalculate = if *prev_value == *value {
+                event!(Level::TRACE, "value up-to-date");
+                DidRecalculate::ReusedMemoizedValue
+            } else {
                 event!(Level::TRACE, "value changed");
                 let node_index = db
                     .get_storage()
@@ -176,9 +179,6 @@ fn update_derived_node<Db: Database>(
                 rev.time_updated = tracked_dependencies.max_time_updated;
                 rev.node_index = node_index;
                 DidRecalculate::Recalculated
-            } else {
-                event!(Level::TRACE, "value up-to-date");
-                DidRecalculate::ReusedMemoizedValue
             };
 
             (did_recalculate, tracked_dependencies.max_time_updated)

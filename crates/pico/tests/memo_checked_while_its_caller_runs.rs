@@ -27,7 +27,7 @@ fn outer(db: &TestDatabase) -> u32 {
 
 #[memo]
 fn middle(db: &TestDatabase) -> u32 {
-    if *inner(db) > 0 { 1 } else { 0 }
+    u32::from(*inner(db) > 0)
 }
 
 #[memo]

@@ -33,11 +33,10 @@ impl RetainedQuery {
 
 impl std::ops::Drop for RetainedQuery {
     fn drop(&mut self) {
-        if !self.cleared {
-            panic!(
-                "RetainedQuery dropped while still retained. Either call Database::clear_retain or RetainedQuery::never_garbage_collect."
-            )
-        }
+        assert!(
+            self.cleared,
+            "RetainedQuery dropped while still retained. Either call Database::clear_retain or RetainedQuery::never_garbage_collect."
+        );
     }
 }
 

@@ -128,9 +128,10 @@ impl DependencyStack {
 
     fn assert_no_cycles(&self, derived_node_id: DerivedNodeId) {
         for frame in self.0.borrow().iter() {
-            if frame.derived_node_id() == derived_node_id {
-                panic!("Cyclic dependency detected. This is not supported in pico.")
-            }
+            assert!(
+                frame.derived_node_id() != derived_node_id,
+                "Cyclic dependency detected. This is not supported in pico."
+            );
         }
     }
 }
