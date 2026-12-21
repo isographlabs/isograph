@@ -159,7 +159,7 @@ Result.Err("missing")                                     // expected Result<Opt
 -0                                                        // fits: negative zero
 -0.0                                                      // fits: negative zero
 9007199254740992                                          // fits: 2^53 is exact
-9007199254740993                                          // error: this integer cannot be represented exactly
+9007199254740993                                          // accepted; JavaScript rounds it to 9007199254740992
 9007199254740993.0                                        // fits as 9007199254740992: a literal with a fraction or an exponent is rounded
 1e308                                                     // fits
 1e309                                                     // error: not finite
