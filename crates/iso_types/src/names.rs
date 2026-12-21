@@ -3,6 +3,8 @@ use string_key_newtype::string_key_newtype;
 // The name of an entity: `User` in `field User.name`.
 string_key_newtype!(EntityName);
 
+string_key_newtype!(DescriptionValue);
+
 // The name of a selectable: `name` in `field User.name`.
 string_key_newtype!(SelectableName);
 

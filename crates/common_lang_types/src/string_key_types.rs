@@ -4,8 +4,8 @@ use string_key_newtype::{string_key_newtype, string_key_one_way_conversion};
 use prelude::Postfix;
 
 pub use iso_types::{
-    EntityName, NumberLiteralText, SelectableName, StringLiteralValue, ValueKeyName, VariableName,
-    VariantName,
+    DescriptionValue, EntityName, NumberLiteralText, SelectableName, StringLiteralValue,
+    ValueKeyName, VariableName, VariantName,
 };
 
 string_key_newtype!(DirectiveName);
@@ -14,7 +14,6 @@ string_key_newtype!(InputValueName);
 string_key_one_way_conversion!(from: InputValueName, to: ArgumentName);
 
 string_key_newtype!(EnumLiteralValue);
-string_key_newtype!(DescriptionValue);
 
 string_key_newtype!(ConstExportName);
 
