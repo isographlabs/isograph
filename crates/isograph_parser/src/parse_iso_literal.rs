@@ -36,11 +36,17 @@ pub struct EntityDeclaration {
     #[parent_variant(EntityDeclaration)]
     pub name: WithSpan<EntityNameWrapper>,
     /// `None` for `entity`, which has no payload.
-    #[resolve_field]
-    pub body: Option<WithSpan<EntityBody>>,
+    #[resolve_field(ok)]
+    pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingBody {
+    Struct,
+    Enum,
 }
 
 /// The payload of a `struct` and the variants of an `enum`.
@@ -244,11 +250,15 @@ fn parse_iso_literal_item(
     match keyword.text() {
         "entity" => IsoLiteralItem::Entity(parse_entity(cursor, |_| None.wrap_ok())?).wrap_ok(),
         "struct" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_struct_body(cursor).map(Postfix::wrap_some)
+            parse_struct_body(cursor)
+                .map(Postfix::wrap_some)
+                .map_err(|error| (MissingBody::Struct, error))
         })?)
         .wrap_ok(),
         "enum" => IsoLiteralItem::Entity(parse_entity(cursor, |cursor| {
-            parse_enum_body(cursor).map(Postfix::wrap_some)
+            parse_enum_body(cursor)
+                .map(Postfix::wrap_some)
+                .map_err(|error| (MissingBody::Enum, error))
         })?)
         .wrap_ok(),
         "entrypoint" => IsoLiteralItem::Entrypoint(parse_entrypoint(cursor)?).wrap_ok(),
@@ -292,7 +302,8 @@ fn parse_entity(
     cursor: &mut ItemCursor<'_>,
     parse_body: impl FnOnce(
         &mut ItemCursor<'_>,
-    ) -> Result<Option<WithSpan<EntityBody>>, WithSpan<AstError>>,
+    )
+        -> Result<Option<WithSpan<EntityBody>>, (MissingBody, WithSpan<AstError>)>,
 ) -> Result<EntityDeclaration, WithSpan<AstError>> {
     let name = cursor
         .require_token(
@@ -300,7 +311,22 @@ fn parse_entity(
             IsographSemanticToken::Type(DeclarationOrReference::Declaration),
         )
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    let body = parse_body(cursor)?;
+    let body = match parse_body(cursor) {
+        Ok(body) => body.map(Postfix::wrap_ok),
+        Err((missing, error)) => {
+            cursor.consume_line_breaks();
+            if let Some(next) = cursor.peek()
+                && !matches!(
+                    next.view().item,
+                    ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::At))
+                )
+            {
+                return error.wrap_err();
+            }
+            cursor.report_error(error);
+            missing.wrap_err().wrap_some()
+        }
+    };
     let directive_set = consume_directives(cursor)?;
     cursor.consume_line_breaks();
     EntityDeclaration {
