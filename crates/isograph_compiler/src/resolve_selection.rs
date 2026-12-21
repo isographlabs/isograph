@@ -319,12 +319,25 @@ fn instantiate<TProfile: CompilationProfile>(
         });
         return None;
     }
+    if types.parent.len() != bindings.len() {
+        return None;
+    }
     let mut type_arguments = types
         .parent
         .iter()
         .map(|name| bindings.get(name).cloned())
         .collect::<Option<Vec<_>>>()?;
-    bindings.extend(types.own.iter().copied().zip(own.iter().cloned()));
+    types
+        .own
+        .iter()
+        .copied()
+        .zip(own.iter())
+        .try_for_each(|(name, ty)| {
+            prelude::vacant_entry_if_unique(&mut bindings, name)
+                .ok()?
+                .insert(ty.clone());
+            ().wrap_some()
+        })?;
     type_arguments.extend(own);
     Instantiation {
         field,
