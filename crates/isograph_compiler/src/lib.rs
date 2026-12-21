@@ -53,8 +53,8 @@ pub use plan_error::{
 };
 pub use references::{ReferenceTarget, references_in_file};
 pub use schema::{
-    DefinitionLocation, DuplicateSelectableError, Entity, LiteralContextOf, Selectable,
-    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+    DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword, LiteralContextOf,
+    Selectable, SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
     entity_literal_context, entity_named, entrypoint_keys, selectable_definitions, selectable_kind,
     selectable_named, selectables_for_entity, selection_set_target,
 };

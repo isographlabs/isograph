@@ -7,7 +7,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, artifact_folder,
-    entity_literal_context, entity_named, field_declaration, field_declaration_diagnostic,
+    entity_literal_context, field_declaration, field_declaration_diagnostic,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -29,19 +29,13 @@ pub(crate) fn entity_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let path = entity_named(db, client, entity)
-        .clone_err()?
-        .definition
-        .path;
-    let name = entity_literal_context(db, client, entity)
-        .clone_err()?
-        .const_export_name
-        .ok_or_else(|| {
-            Diagnostic::new(
-                format!("The `entity {entity}` literal is not assigned to an exported const."),
-                None,
-            )
-        })?;
+    let (path, context) = entity_literal_context(db, client, entity)?;
+    let name = context.const_export_name.ok_or_else(|| {
+        Diagnostic::new(
+            format!("The `entity {entity}` literal is not assigned to an exported const."),
+            None,
+        )
+    })?;
     SourceExport { name, path }.wrap_ok()
 }
 

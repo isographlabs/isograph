@@ -371,4 +371,26 @@ mod tests {
             error("Entity `Pet` is not defined.").wrap_err()
         );
     }
+
+    #[test]
+    fn a_type_in_a_payload_hovers_as_its_struct_and_leads_to_every_declaration() {
+        let structs = "iso(`struct Cursor(String)`) iso(`struct W(Cursor)`)";
+        let later = "iso(`entity Cursor`)";
+        let db = db_with(&[("src/a.ts", structs), ("src/z.ts", later)]);
+        let at = Position::new(
+            0,
+            structs.rfind("Cursor").expect("the fixture names Cursor") as u32,
+        );
+        assert_eq!(
+            hover_text(db.reference(), "src/a.ts", at),
+            "struct **Cursor**".to_owned().wrap_some()
+        );
+        assert_eq!(
+            definition(db.reference(), "src/a.ts", at),
+            vec![
+                located("src/a.ts", structs, "Cursor"),
+                located("src/z.ts", later, "Cursor"),
+            ]
+        );
+    }
 }

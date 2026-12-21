@@ -56,7 +56,7 @@ fn entity_or_selectable_hover_markdown(item: &EntityOrSelectable) -> String {
 }
 
 fn entity_hover_markdown(entity: &Entity) -> String {
-    format!("entity **{}**", entity.name)
+    format!("{} **{}**", entity.keyword, entity.name)
 }
 
 fn selectable_hover_markdown(selectable: &Selectable) -> String {
@@ -496,6 +496,7 @@ mod tests {
     #[test]
     fn entity_hover_names_the_entity() {
         let entity = isograph_compiler::Entity {
+            keyword: isograph_compiler::EntityKeyword::Entity,
             name: "Pet".intern().to(),
             definition: definition(),
         };

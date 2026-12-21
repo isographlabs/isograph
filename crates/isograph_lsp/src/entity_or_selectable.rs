@@ -29,8 +29,7 @@ impl EntityOrSelectable {
     ) -> Vec<DefinitionLocation> {
         match self {
             EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
-                .iter()
-                .flat_map(|definitions| definitions.iter().map(|entity| entity.definition))
+                .map(|entity| entity.definition)
                 .collect(),
             EntityOrSelectable::Selectable(selectable) => {
                 selectable_definitions(db, client, selectable.parent_entity, selectable.name)
@@ -153,6 +152,7 @@ mod tests {
         let selectable_definition = location("src/Pet.ts", 20, 25);
         let entity = EntityOrSelectable::Entity(Entity {
             name: "Pet".intern().to(),
+            keyword: isograph_compiler::EntityKeyword::Entity,
             definition: entity_definition,
         });
         let selectable = EntityOrSelectable::Selectable(Selectable {
