@@ -93,3 +93,23 @@ export type CheckedConstructedField<
   ) => ItemCleanupPair<Parameters<TReaderSelectionSet>[0]>,
   TReaderSelectionSet extends (constructed: never, read: never) => unknown,
 > = TMergedSelectionSet extends unknown ? TConstructedField : never;
+
+export declare const nominal: unique symbol;
+
+type Branded = { readonly [nominal]: ReadonlyArray<unknown> };
+
+/** The underlying value of a branded type. */
+export type Unbranded<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends unknown
+        ? Omit<T, typeof nominal>
+        : never;
+
+/** The brand exists only in the type. */
+export function brand<T extends Branded>(value: Unbranded<T>): T {
+  return value as unknown as T;
+}
