@@ -61,12 +61,13 @@ where
                         None,
                     )
                 })?,
-                type_: imports.entity_type(definition.type_)?,
+                type_: imports.entity_type(definition.type_, Vec::new())?,
             }
             .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        type_params: Vec::new(),
         name: parameters_type_name(field)?,
         aliased: TypeScriptType::Tuple(members),
     })

@@ -53,7 +53,7 @@ where
         .clone_err()?
         .dereference();
     let mut imports = ModuleImports::default();
-    let record_type = imports.entity_type(entrypoint.entity)?;
+    let record_type = imports.entity_type(entrypoint.entity, Vec::new())?;
     let plan = Expression::Call(
         CallExpression {
             callee: imports.execution_plan(entrypoint)?,

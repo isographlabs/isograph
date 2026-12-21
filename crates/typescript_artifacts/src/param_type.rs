@@ -13,7 +13,7 @@ use prelude::{ErrClone, Postfix};
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::ModuleImports;
 use crate::module::{
-    TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    MemberKey, TypeAlias, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
 };
 use crate::names::{FieldArtifact, artifact_path, param_type_name};
 use crate::{TypeScriptLiteralContext, printed};
@@ -61,8 +61,9 @@ where
     } else {
         imports.parameters_type(field)?
     };
-    let self_type = imports.entity_type(field.entity)?;
+    let self_type = imports.entity_type(field.entity, Vec::new())?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
+        type_params: Vec::new(),
         name: param_type_name(field)?,
         aliased: TypeScriptType::Object(BTreeMap::from([
             property("data", data_type)?,
@@ -120,8 +121,8 @@ fn empty_object() -> Result<TypeScriptType, IdentifierError> {
 fn property(
     name: &str,
     type_: TypeScriptType,
-) -> Result<(PropertyName, TypeScriptType), NotIdentifierNameError> {
-    (PropertyName::try_from(name)?, type_).wrap_ok()
+) -> Result<(MemberKey, TypeScriptType), NotIdentifierNameError> {
+    (MemberKey::Named(PropertyName::try_from(name)?), type_).wrap_ok()
 }
 
 fn selected_type<TProfile: CompilationProfile>(

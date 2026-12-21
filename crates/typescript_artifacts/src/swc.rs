@@ -12,12 +12,12 @@ use swc_ecma_ast::{
     ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit, Module, ModuleDecl, ModuleExportName,
     ModuleItem, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
     PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TsAsExpr, TsEntityName,
-    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsPropertySignature, TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl,
-    TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam,
-    TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
-    TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
-    VarDeclarator,
+    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
+    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
+    TsQualifiedName, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
+    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
+    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter};
@@ -25,8 +25,8 @@ use swc_ecma_codegen::{Config, Emitter};
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
     BooleanLiteral, DeclaredConst, Expression, FunctionSignature, Import, ImportClause, ImportKind,
-    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
-    TypeScriptType, TypedName,
+    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
+    TypeScriptModule, TypeScriptType, TypedName,
 };
 
 pub(crate) fn print(module: &TypeScriptModule) -> DiagnosticResult<String> {
@@ -176,7 +176,7 @@ fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
         span: DUMMY_SP,
         declare: false,
         id: ident(alias.name.reference()),
-        type_params: None,
+        type_params: type_param_decl(alias.type_params.as_slice()),
         type_ann: ts_type(alias.aliased.reference()),
     }
     .boxed()
@@ -187,6 +187,8 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::Keyword(keyword) => TsType::TsKeywordType(TsKeywordType {
             span: DUMMY_SP,
             kind: match keyword {
+                TypeScriptKeyword::Number => TsKeywordTypeKind::TsNumberKeyword,
+                TypeScriptKeyword::Boolean => TsKeywordTypeKind::TsBooleanKeyword,
                 TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
                 TypeScriptKeyword::Null => TsKeywordTypeKind::TsNullKeyword,
                 TypeScriptKeyword::Unknown => TsKeywordTypeKind::TsUnknownKeyword,
@@ -214,9 +216,33 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::Intersection(types) => TsType::TsUnionOrIntersectionType(
             TsUnionOrIntersectionType::TsIntersectionType(TsIntersectionType {
                 span: DUMMY_SP,
-                types: types.iter().map(ts_type).collect(),
+                types: types
+                    .iter()
+                    .map(|operand| match operand {
+                        TypeScriptType::Union(_) => {
+                            TsType::TsParenthesizedType(TsParenthesizedType {
+                                span: DUMMY_SP,
+                                type_ann: ts_type(operand),
+                            })
+                            .boxed()
+                        }
+                        _ => ts_type(operand),
+                    })
+                    .collect(),
             }),
         ),
+        TypeScriptType::Function(function) => {
+            TsType::TsFnOrConstructorType(TsFnOrConstructorType::TsFnType(TsFnType {
+                span: DUMMY_SP,
+                params: function
+                    .params
+                    .iter()
+                    .map(|param| TsFnParam::Ident(binding(param)))
+                    .collect(),
+                type_params: None,
+                type_ann: type_annotation(function.return_type.reference()),
+            }))
+        }
         TypeScriptType::Union(types) => {
             TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
                 span: DUMMY_SP,
@@ -231,8 +257,13 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     TsTypeElement::TsPropertySignature(TsPropertySignature {
                         span: DUMMY_SP,
                         readonly: true,
-                        key: Expr::Ident(ident_name(name).to()).boxed(),
-                        computed: false,
+                        key: Expr::Ident(match name {
+                            MemberKey::Named(property) => ident_name(property).to(),
+                            MemberKey::Kind => Ident::new_no_ctxt("kind".to(), DUMMY_SP),
+                            MemberKey::Computed(key) => ident(key),
+                        })
+                        .boxed(),
+                        computed: matches!(name, MemberKey::Computed(_)),
                         optional: false,
                         type_ann: type_annotation(type_).wrap_some(),
                     })

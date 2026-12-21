@@ -178,7 +178,7 @@ fn field_overload(
     let param = imports.param_type(key)?;
     let args = match declared.target {
         DeclaredFieldTarget::Opaque => param.wrap_vec(),
-        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target)?],
+        DeclaredFieldTarget::To(target) => vec![param, imports.entity_type(target, Vec::new())?],
     };
     let identity = imports.generic_runtime_type(identity, args)?;
     let returns = if mismatches.is_empty() {
@@ -280,7 +280,11 @@ fn argument_type(
             return entries
                 .iter()
                 .map(|(key, entry)| {
-                    (PropertyName::try_from(key.lookup())?, argument_type(entry)?).wrap_ok()
+                    (
+                        crate::module::MemberKey::Named(PropertyName::try_from(key.lookup())?),
+                        argument_type(entry)?,
+                    )
+                        .wrap_ok()
                 })
                 .collect::<Result<_, _>>()
                 .map(TypeScriptType::Object);

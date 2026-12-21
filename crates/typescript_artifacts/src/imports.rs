@@ -57,10 +57,18 @@ pub(crate) enum RuntimeTypeName {
     IdentityWithInputTo,
     MatchesWhitespaceAndString,
     NestedPlan,
+    #[strum(serialize = "nominal")]
+    Nominal,
     SelectionName,
 }
 
 impl ModuleImports {
+    pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
+        let name = RuntimeTypeName::Nominal;
+        self.0.insert(ImportedName::RuntimeType(name));
+        Identifier::try_from(name.to::<&str>())
+    }
+
     /// The identifier of the function of `field`.
     pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
         self.0.insert(ImportedName::Resolver(field));
@@ -154,9 +162,10 @@ impl ModuleImports {
     pub(crate) fn entity_type(
         &mut self,
         entity: EntityName,
+        args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         self.0.insert(ImportedName::EntityType(entity));
-        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), Vec::new()).wrap_ok()
+        TypeScriptType::typeof_query(entity_alias(entity)?, Vec::new(), args).wrap_ok()
     }
 
     /// The type that the `output_type.ts` of `field` exports.
