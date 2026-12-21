@@ -13,7 +13,7 @@ use isograph_parser::{
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 
-use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
+use crate::schema::{LiteralContextOf, source_iso_literal_items};
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
@@ -37,21 +37,19 @@ pub fn field_declaration<TProfile: CompilationProfile>(
         parent_entity_name,
         selectable_name,
     } = field;
-    let declarations =
-        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
-                == parent_entity_name
-                && declaration.name.item.0 == selectable_name)
-                .to_option()
-                .map(|()| FieldDeclaration {
-                    path: source_item.path,
-                    literal_start: source_item.literal_start,
-                    context: source_item.context.clone(),
-                    declaration: declaration.clone(),
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
-        });
-    Definitions::of(declarations).map(|definitions| definitions.first)
+    source_iso_literal_items(db, client).find_map(|source_item| match source_item.item {
+        IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+            == parent_entity_name
+            && declaration.name.item.0 == selectable_name)
+            .to_option()
+            .map(|()| FieldDeclaration {
+                path: source_item.path,
+                literal_start: source_item.literal_start,
+                context: source_item.context.clone(),
+                declaration: declaration.clone(),
+            }),
+        IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+    })
 }
 
 pub fn field_declaration_diagnostic(field: EntityNameAndSelectableName) -> Diagnostic {
