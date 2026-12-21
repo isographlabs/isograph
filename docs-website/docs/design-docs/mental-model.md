@@ -188,7 +188,7 @@ struct AnonymousEntity {
 
 The Rust types of the iso types in this document are those of `refactors/pending/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`.
 
-A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean` and `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. What sets `String`, `Number`, `Boolean` and `Array` apart from a declared opaque entity is data of their entries: the literal that has each as its type, and the type of its values in the host language.
+A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, the iso types have built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean` and `Array<T>`, and the enums `Option<T>`, `Result<T, E>` and `Never`. They are the first definitions of their names, so a declaration of one of their names is a later definition. The entries for `String`, `Number`, `Boolean` and `Array` specify which literals have each type. The host determines how to represent their values.
 
 A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
@@ -328,7 +328,7 @@ enum NonConstantValue {
     Integer(IntegerValue),
     Float(FloatValue),
     Boolean(BooleanValue),
-    /// `Array<Number>[1, 2]`
+    /// `[1, 2]`
     List(ListLiteral),
     /// `Cursor("a")` or `Range { from: 1, to: 2 }`
     Entity(Box<EntityValue>),
