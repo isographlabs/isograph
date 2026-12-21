@@ -7,7 +7,7 @@ const almanackTitle = document.title;
 // president's name.
 export const TabTitle = iso(`
   field President.TabTitle @disposable
-  "The tab shows the name until cleanup restores the original title."
+  "Leaving the page restores the original browser tab title."
   {
     name
   }

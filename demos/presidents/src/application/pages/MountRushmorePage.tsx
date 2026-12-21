@@ -6,7 +6,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage
-  "The four portraits load independently. Each appears as soon as it arrives."
+  "Each of the four portraits appears as soon as its request finishes."
   {
     washington: president(1) {
       Card

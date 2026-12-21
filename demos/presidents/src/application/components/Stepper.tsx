@@ -6,7 +6,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
   field Root.Stepper(number: Number)
-  "Readers can move between presidents with buttons or the arrow keys."
+  "The left and right arrow keys do the same thing as Previous and Next."
   {
     previous: neighbor(number, Neighbor.Predecessor) {
       number

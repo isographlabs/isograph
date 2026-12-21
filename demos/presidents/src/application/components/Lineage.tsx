@@ -10,7 +10,7 @@ import { NoPredecessor } from './NoPredecessor';
 // breaks that circle.
 export const Lineage = iso(`
   field President.Lineage
-  "Each request for a predecessor waits for the current record to arrive."
+  "Each card loads its predecessor, one at a time, back to Washington."
   {
     Card,
     predecessor {

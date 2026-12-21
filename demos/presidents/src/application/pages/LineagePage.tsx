@@ -6,7 +6,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
   field Root.LineagePage(number: Number)
-  "The page traces the selected presidency back to George Washington."
+  "The list starts with the selected president and ends with Washington."
   {
     president(number) {
       TabTitle,

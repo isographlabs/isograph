@@ -8,7 +8,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
   field Root.GalleryPage(number: Number)
-  "The selected portrait appears between cards for the adjacent presidents."
+  "The previous and next presidents flank the selected portrait."
   {
     president(number) {
       TabTitle,

@@ -7,7 +7,7 @@ import { Frame } from './Frame';
 
 export const Card = iso(`
   field President.Card
-  "Clicking the framed portrait selects that presidency."
+  "Selecting the portrait opens that president’s gallery."
   {
     Portrait,
     name,

@@ -2,12 +2,12 @@ import { iso } from '../__isograph/iso';
 
 export const Root = iso(`
   entity Root
-  "Each page starts here and can look up presidents by number."
+  "Pages look up presidents here by their number in the order of succession."
 `)<null>();
 
 iso(`
   struct Name(String)
-  "The almanack keeps the original capitalization of each name."
+  "A Name is the full name printed under a portrait."
 `);
 
 iso(`
@@ -15,7 +15,7 @@ iso(`
     start: Number,
     end: Number
   }
-  "The years mark the start and end of one continuous stretch in office."
+  "The first and last years in office can coincide, as they did for Garfield."
 `);
 
 iso(`
@@ -23,7 +23,7 @@ iso(`
     Predecessor,
     Successor
   }
-  "The two directions follow the order in which presidents took office."
+  "Neighbor picks a direction in the order of succession."
 `);
 
 iso(`
@@ -34,5 +34,5 @@ iso(`
     portraitUrl: String,
     portraitCredit: String
   }
-  "Each record pairs one uninterrupted presidency with a portrait."
+  "Each record covers one continuous stretch in office, even across elections."
 `);

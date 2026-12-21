@@ -6,7 +6,7 @@ import { log } from '../../log';
 // portrait renders. The portraits are 4 by 5.
 export const Portrait = iso(`
   field President.Portrait
-  "The height scales with the requested width to preserve the image proportions."
+  "The image stays hidden until it has finished loading."
   {
     name,
     portraitUrl,

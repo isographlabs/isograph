@@ -5,7 +5,7 @@ import { yearsInOffice } from '../yearsInOffice';
 
 export const Nameplate = iso(`
   field President.Nameplate
-  "The caption pairs the years in office with the portrait credit."
+  "The caption shows the name, number, years in office and portrait credit."
   {
     name {
       asString {
