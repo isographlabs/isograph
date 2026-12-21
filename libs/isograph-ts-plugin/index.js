@@ -9,12 +9,18 @@ module.exports = ({ typescript: ts }) => {
       service.getDocumentHighlights = (fileName, position, filesToSearch) => {
         const program = languageService.getProgram();
         const source = program?.getSourceFile(fileName);
-        if (
-          program != null &&
-          source != null &&
-          isIsoLiteral(program, source, position)
-        ) {
-          return [];
+        if (program != null && source != null) {
+          const literal = isoLiteralAt(program, source, position);
+          if (literal != null) {
+            const textSpan = tokenAt(literal, source, position);
+            if (textSpan == null) return [];
+            return [
+              {
+                fileName,
+                highlightSpans: [{ textSpan, kind: ts.HighlightSpanKind.none }],
+              },
+            ];
+          }
         }
         return languageService.getDocumentHighlights(
           fileName,
@@ -31,10 +37,10 @@ module.exports = ({ typescript: ts }) => {
    * @param {import('typescript').SourceFile} source
    * @param {number} position
    */
-  function isIsoLiteral(program, source, position) {
+  function isoLiteralAt(program, source, position) {
     /**
      * @param {import('typescript').Node} node
-     * @returns {true | undefined}
+     * @returns {import('typescript').NoSubstitutionTemplateLiteral | undefined}
      */
     function visit(node) {
       if (position < node.pos || position >= node.end) return;
@@ -70,9 +76,54 @@ module.exports = ({ typescript: ts }) => {
         ts.isStringLiteral(path) &&
         /(?:^|\/)__isograph\/iso(?:\.[jt]s)?$/u.test(path.text)
       ) {
-        return true;
+        return node;
       }
     }
-    return visit(source) != null;
+    return visit(source);
+  }
+
+  /**
+   * @param {import('typescript').NoSubstitutionTemplateLiteral} literal
+   * @param {import('typescript').SourceFile} source
+   * @param {number} position
+   */
+  function tokenAt(literal, source, position) {
+    const first = literal.getStart(source) + 1;
+    const end = literal.end - (literal.isUnterminated === true ? 0 : 1);
+    if (position < first || position >= end) return;
+    const text = source.text.slice(first, end);
+    const offset = position - first;
+    const scanner = ts.createScanner(
+      ts.ScriptTarget.Latest,
+      true,
+      ts.LanguageVariant.Standard,
+      text,
+    );
+    while (scanner.getTokenEnd() <= offset) {
+      const kind = scanner.scan();
+      const start = scanner.getTokenStart();
+      if (start > offset || kind === ts.SyntaxKind.EndOfFileToken) return;
+
+      // Iso includes the sign in a number and allows triple-quoted strings.
+      if (
+        kind === ts.SyntaxKind.MinusToken &&
+        /[0-9]/u.test(text.charAt(start + 1))
+      ) {
+        scanner.scan();
+      } else if (
+        kind === ts.SyntaxKind.StringLiteral &&
+        text.startsWith('"""', start)
+      ) {
+        const quotes = /\\"""|"""/gu;
+        quotes.lastIndex = start + 3;
+        let match = quotes.exec(text);
+        while (match != null && match[0].startsWith('\\'))
+          match = quotes.exec(text);
+        scanner.resetTokenState(match == null ? text.length : quotes.lastIndex);
+      }
+      if (scanner.getTokenEnd() > offset && kind !== ts.SyntaxKind.CommaToken) {
+        return { start: first + start, length: scanner.getTokenEnd() - start };
+      }
+    }
   }
 };

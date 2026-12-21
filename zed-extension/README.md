@@ -126,7 +126,7 @@ In a Markdown file, the server colors the content of each ` ```iso ` code block 
 
 ## TypeScript document highlights
 
-Zed asks the first language server that supports document highlights. When that server is `vtsls`, TypeScript highlights the whole template while the cursor is inside an `iso` literal. The [TypeScript plugin](../libs/isograph-ts-plugin) suppresses that range. Zed does not then ask Isograph for a second highlight. Ordinary TypeScript references still highlight.
+Zed asks the first language server that supports document highlights. When that server is `vtsls`, TypeScript highlights the whole template while the cursor is inside an `iso` literal. The [TypeScript plugin](../libs/isograph-ts-plugin) returns just the token under the cursor. Whitespace and commas receive no highlight. Ordinary TypeScript references still highlight.
 
 After `pnpm install`, the [Presidents demo settings](../demos/presidents/.zed/settings.json) enable the plugin when Zed opens `demos/presidents` as a project root. For another project in this workspace, add `@isograph/ts-plugin` as a `workspace:*` dev dependency, install dependencies and copy the demo’s `lsp.vtsls.settings` into the project’s `.zed/settings.json`. If Zed is already running, use `editor: restart language server`.
 
