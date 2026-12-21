@@ -9,7 +9,7 @@ use common_lang_types::{
 use iso_types::IsoType;
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, SelectableDeclaration, Selection,
-    SelectionSet, every_item,
+    SelectionSet, TypeAnnotation, every_item,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
@@ -18,7 +18,9 @@ use crate::schema::{Definitions, LiteralContextOf, source_iso_literal_items};
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
-use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb};
+use crate::{
+    ClientId, CompilationProfile, IsoLiteralStartIndex, IsoSyntax, IsographDb, ValidationError,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
@@ -119,7 +121,32 @@ pub struct PlanVariable(pub usize);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: EntityName,
+    pub type_: Result<EntityName, ParameterTypeError>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ParameterTypeError {
+    #[error("The parameter type did not parse.")]
+    Unparsed,
+    #[error(
+        "{}",
+        ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments)
+    )]
+    TypeArguments,
+}
+
+impl From<ParameterTypeError> for Diagnostic {
+    fn from(error: ParameterTypeError) -> Self {
+        Diagnostic::new(error.to_string(), None)
+    }
+}
+
+fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeError> {
+    match annotation.arguments.as_ref() {
+        None => annotation.name.item.0.wrap_ok(),
+        Some(Err(())) => ParameterTypeError::Unparsed.wrap_err(),
+        Some(Ok(_)) => ParameterTypeError::TypeArguments.wrap_err(),
+    }
 }
 
 /// Returns the first argument definition of each name of
@@ -143,25 +170,29 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         .ok_or_else(|| field_declaration_diagnostic(field))?
         .declaration
         .variable_definitions
-        .as_ref()
-        .map_or_else(
-            || Vec::new().wrap_ok(),
-            |list| every_item(list.item.0.reference()),
-        )
-        .map_err(|_| {
-            Diagnostic::new(
-                format!("An argument definition of `{key}` did not parse."),
-                None,
-            )
-        })?
-        .into_iter()
-        .map(|definition| ArgumentDefinition {
-            name: definition.item.name.item.0,
-            type_: definition.item.type_.item.0,
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .map(|slot| {
+            let definition = slot.item.as_ref().map_err(|_| {
+                Diagnostic::new(
+                    format!("An argument definition of `{key}` did not parse."),
+                    None,
+                )
+            })?;
+            ArgumentDefinition {
+                name: definition.item.item.name.item.0,
+                type_: match definition.extra {
+                    None => parameter_type(definition.item.item.type_.item.reference()),
+                    Some(_) => ParameterTypeError::Unparsed.wrap_err(),
+                },
+            }
+            .wrap_ok()
         })
-        .filter(|definition| seen.insert(definition.name))
-        .collect::<Vec<_>>()
-        .wrap_ok()
+        .filter(|definition| match definition {
+            Ok(definition) => seen.insert(definition.name),
+            Err(_) => true,
+        })
+        .collect()
 }
 
 #[memo]
@@ -351,11 +382,11 @@ mod tests {
             vec![
                 ArgumentDefinition {
                     name: "size".intern().to(),
-                    type_: "Int".intern().to(),
+                    type_: "Int".intern().to::<EntityName>().wrap_ok(),
                 },
                 ArgumentDefinition {
                     name: "ids".intern().to(),
-                    type_: "ID".intern().to(),
+                    type_: "ID".intern().to::<EntityName>().wrap_ok(),
                 },
             ]
             .wrap_ok()
@@ -369,7 +400,7 @@ mod tests {
             argument_definitions_of("iso(`field Query.a(size: Int, size: ID)`)"),
             ArgumentDefinition {
                 name: "size".intern().to(),
-                type_: "Int".intern().to(),
+                type_: "Int".intern().to::<EntityName>().wrap_ok(),
             }
             .wrap_vec()
             .wrap_ok()

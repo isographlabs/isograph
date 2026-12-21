@@ -9,8 +9,8 @@ use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
     EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, Slot, UnparsedChunkItems, ValueKeyNameWrapper, parse_entity_name,
-    parse_name_colon, require_interned_identifier,
+    IsographSemanticToken, Slot, UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath,
+    parse_entity_name, parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -110,6 +110,7 @@ pub struct VariantNameWrapper(pub VariantName);
 
 #[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
+    VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
@@ -162,7 +163,7 @@ pub type VariantDeclarationPath<'a> =
 pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 
-fn parse_type_annotation(
+pub(crate) fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<TypeAnnotation>, WithSpan<AstError>> {
     cursor.spanning(type_annotation)

@@ -6,8 +6,9 @@ use span::WithSpan;
 use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, DeclarationOrReference, EntityNameWrapper, Expectation,
-    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
-    UnparsedChunkItems, VariableNameWrapper, parse_name_colon, require_interned_identifier,
+    IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot, TypeAnnotation,
+    UnparsedChunkItems, VariableNameWrapper, parse_name_colon, parse_type_annotation,
+    require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -25,7 +26,7 @@ pub struct VariableDeclaration {
     pub name: WithSpan<VariableNameWrapper>,
     #[resolve_field]
     #[parent_variant(VariableDeclaration)]
-    pub type_: WithSpan<EntityNameWrapper>,
+    pub type_: WithSpan<TypeAnnotation>,
 }
 
 pub type VariableDeclarationListPath<'a> =
@@ -67,7 +68,7 @@ fn parse_variable_declaration(
                 Expectation::VariableDeclaration,
             )
         },
-        parse_entity_name,
+        parse_type_annotation,
     )?;
     VariableDeclaration {
         name: name.map(VariableNameWrapper),

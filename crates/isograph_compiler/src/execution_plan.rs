@@ -12,8 +12,8 @@ use prelude::{ErrClone, Postfix};
 
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentDefinition, ArgumentValue, PlanVariable, ReaderSelection, ReaderSelectionSet,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
+    ArgumentDefinition, ArgumentValue, ParameterTypeError, PlanVariable, ReaderSelection,
+    ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
     selectable_reader_selection_set,
 };
 use crate::plan_error::{
@@ -245,7 +245,7 @@ struct Composition<'a, TProfile: CompilationProfile> {
 }
 
 struct Received<'a> {
-    type_: EntityName,
+    type_: Result<EntityName, ParameterTypeError>,
     value: &'a ArgumentValue<PlanVariable>,
 }
 
@@ -404,7 +404,7 @@ impl<'a> Callee<'a> {
 #[derive(Clone, Copy)]
 struct Expected {
     selected: SelectableKey,
-    type_: EntityName,
+    type_: Result<EntityName, ParameterTypeError>,
 }
 
 /// The argument of a selection in the declaration selection set of `field`.
@@ -462,24 +462,30 @@ fn compose_value<TProfile: CompilationProfile>(
                     }),
                 )
             })?;
-            if let Some(expected) = expected
-                && received.type_ != expected.type_
-            {
-                return place
-                    .error(
-                        steps,
-                        AddressedPlanError::VariableTypeMismatch(
-                            VariableTypeMismatch {
-                                field: composition.field,
-                                variable: name.dereference(),
-                                variable_type: received.type_,
-                                selected: expected.selected,
-                                expected: expected.type_,
-                            }
-                            .boxed(),
-                        ),
-                    )
-                    .wrap_err();
+            if let Some(expected) = expected {
+                let variable_type = received
+                    .type_
+                    .map_err(|error| InvalidDeclarationError::Lookup(error.to()))?;
+                let expected_type = expected
+                    .type_
+                    .map_err(|error| InvalidDeclarationError::Lookup(error.to()))?;
+                if variable_type != expected_type {
+                    return place
+                        .error(
+                            steps,
+                            AddressedPlanError::VariableTypeMismatch(
+                                VariableTypeMismatch {
+                                    field: composition.field,
+                                    variable: name.dereference(),
+                                    variable_type,
+                                    selected: expected.selected,
+                                    expected: expected_type,
+                                }
+                                .boxed(),
+                            ),
+                        )
+                        .wrap_err();
+                }
             }
             ArgumentValue::clone(received.value)
         }

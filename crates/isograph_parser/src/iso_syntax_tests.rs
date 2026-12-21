@@ -12,9 +12,10 @@ use crate::{
     EntityBody, EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
     IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
     OpenBracket, ParseError, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration,
-    TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeParameterNameWrapper,
-    ValueKeyNameWrapper, VariantDeclaration, VariantList, VariantNameWrapper,
-    VariantNameWrapperParent, WrappedType, WrappedTypeParent, parse_iso_literal, resolve_offset,
+    SelectableDeclaration, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
+    TypeParameterNameWrapper, ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration,
+    VariantList, VariantNameWrapper, VariantNameWrapperParent, WrappedType, WrappedTypeParent,
+    parse_iso_literal, resolve_offset,
 };
 
 fn expected(expected: Expectation, found: Found) -> ParseError {
@@ -141,8 +142,23 @@ fn type_name(literal: &str, name: &str) -> WithSpan<EntityNameWrapper> {
     EntityNameWrapper(name.intern().to()).with_span(span_of(literal, name))
 }
 
-fn key_type_of(declaration: &EntityDeclaration) -> &WithSpan<TypeAnnotation> {
-    record_keys_of(declaration)[0].type_.reference()
+fn selectable_of(parsed: &ParsedIsoLiteral) -> &SelectableDeclaration {
+    match item_of(parsed) {
+        IsoLiteralItem::Selectable(declaration) => declaration,
+        item => panic!("expected a field, got {item:?}"),
+    }
+}
+
+fn parameter_type_of(declaration: &SelectableDeclaration) -> &WithSpan<TypeAnnotation> {
+    let parameters = declaration
+        .variable_definitions
+        .as_ref()
+        .expect("the fixture's field writes parameters");
+    as_parsed(parameters.item.0[0].item.reference())
+        .item
+        .item
+        .type_
+        .reference()
 }
 
 fn type_arguments_of(type_: &TypeAnnotation) -> Vec<&WithSpan<TypeAnnotation>> {
@@ -780,21 +796,21 @@ fn the_tokens_of_an_enum_declaration() {
 
 #[test]
 fn a_name_parses_as_a_type() {
-    let literal = "struct S { x: Number }";
+    let literal = "field Root.t(x: Number)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     assert_eq!(
-        key_type_of(entity_of(parsed.reference())),
+        parameter_type_of(selectable_of(parsed.reference())),
         type_named("Number", span_of(literal, "Number")).reference()
     );
 }
 
 #[test]
 fn type_arguments_parse_in_order() {
-    let literal = "struct S { x: Result<Number, String> }";
+    let literal = "field Root.t(x: Result<Number, String>)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
-    let type_ = key_type_of(entity_of(parsed.reference()));
+    let type_ = parameter_type_of(selectable_of(parsed.reference()));
     assert_eq!(type_.item.name, type_name(literal, "Result"));
     assert_eq!(
         type_arguments_of(type_.item.reference()),
@@ -807,10 +823,10 @@ fn type_arguments_parse_in_order() {
 
 #[test]
 fn adjacent_closing_angle_brackets_close_nested_type_arguments() {
-    let literal = "struct S { x: Option<Option<Number>> }";
+    let literal = "field Root.t(x: Option<Option<Number>>)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
-    let outer = key_type_of(entity_of(parsed.reference()));
+    let outer = parameter_type_of(selectable_of(parsed.reference()));
     let outer_start = span_of(literal, "Option<Option").start;
     assert_eq!(outer.location, span_of(literal, "Option<Option<Number>>"));
     assert_eq!(
@@ -827,10 +843,10 @@ fn adjacent_closing_angle_brackets_close_nested_type_arguments() {
 
 #[test]
 fn spaces_around_angle_brackets_are_ignored() {
-    let literal = "struct S { x: Option < Number > }";
+    let literal = "field Root.t(x: Option < Number >)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
-    let type_ = key_type_of(entity_of(parsed.reference()));
+    let type_ = parameter_type_of(selectable_of(parsed.reference()));
     assert_eq!(type_.item.name, type_name(literal, "Option"));
     assert_eq!(
         type_arguments_of(type_.item.reference()),
@@ -840,11 +856,15 @@ fn spaces_around_angle_brackets_are_ignored() {
 
 #[test]
 fn a_trailing_comma_in_type_arguments_parses() {
-    let literal = "struct S { x: Result<Number, String,> }";
+    let literal = "field Root.t(x: Result<Number, String,>)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     assert_eq!(
-        type_arguments_of(key_type_of(entity_of(parsed.reference())).item.reference()),
+        type_arguments_of(
+            parameter_type_of(selectable_of(parsed.reference()))
+                .item
+                .reference()
+        ),
         [
             type_named("Number", span_of(literal, "Number")).reference(),
             type_named("String", span_of(literal, "String")).reference(),
@@ -854,18 +874,18 @@ fn a_trailing_comma_in_type_arguments_parses() {
 
 #[test]
 fn true_parses_as_a_type_name() {
-    let literal = "struct S { x: true }";
+    let literal = "field Root.t(x: true)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(parsed.errors, vec![]);
     assert_eq!(
-        key_type_of(entity_of(parsed.reference())),
+        parameter_type_of(selectable_of(parsed.reference())),
         type_named("true", span_of(literal, "true")).reference()
     );
 }
 
 #[test]
 fn empty_type_arguments_are_an_error() {
-    let literal = "struct S { x: Array<> }";
+    let literal = "field Root.t(x: Array<>)";
     let interior = span_of(literal, "<").end;
     assert_eq!(
         parse_iso_literal(literal).errors,
@@ -877,7 +897,7 @@ fn empty_type_arguments_are_an_error() {
 
 #[test]
 fn type_arguments_without_a_separator_are_an_error() {
-    let literal = "struct S { x: Result<Number String> }";
+    let literal = "field Root.t(x: Result<Number String>)";
     let parsed = parse_iso_literal(literal);
     assert_eq!(
         parsed.errors,
@@ -888,7 +908,7 @@ fn type_arguments_without_a_separator_are_an_error() {
         .with_span(span_of(literal, "String"))
         .wrap_vec()
     );
-    let arguments = key_type_of(entity_of(parsed.reference()))
+    let arguments = parameter_type_of(selectable_of(parsed.reference()))
         .item
         .arguments
         .as_ref()
@@ -906,7 +926,7 @@ fn type_arguments_without_a_separator_are_an_error() {
 
 #[test]
 fn unclosed_type_arguments_are_an_error() {
-    let literal = "struct S { x: Option<Number }";
+    let literal = "field Root.t(x: Option<Number)";
     let open = span_of(literal, "<");
     assert_eq!(
         parse_iso_literal(literal).errors,
@@ -920,7 +940,7 @@ fn unclosed_type_arguments_are_an_error() {
 
 #[test]
 fn a_doubled_comma_in_type_arguments_is_an_error() {
-    let literal = "struct S { x: Result<Number,, String> }";
+    let literal = "field Root.t(x: Result<Number,, String>)";
     let second = span_of(literal, ",,").end - 1;
     let comma = Span::new(second, second + 1);
     assert_eq!(
@@ -932,26 +952,39 @@ fn a_doubled_comma_in_type_arguments_is_an_error() {
 }
 
 #[test]
+fn an_empty_type_is_an_error() {
+    let literal = "field Root.t(x: )";
+    let end = span_of(literal, ":").end;
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(Expectation::TypeAnnotation, Found::EndOfChunk)
+            .with_span(Span::new(end, end))
+            .wrap_vec()
+    );
+}
+
+#[test]
 fn a_qualified_variant_is_not_a_type() {
-    let literal = "struct S { x: Size.Compact }";
+    let literal = "field Root.t(x: Size.Compact)";
+    let period = span_of(literal, ".Compact").start;
     assert_eq!(
         parse_iso_literal(literal).errors,
         expected(
-            Expectation::Separator(BracketKind::Brace),
+            Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Period)
         )
-        .with_span(span_of(literal, "."))
+        .with_span(Span::new(period, period + 1))
         .wrap_vec()
     );
 }
 
 #[test]
 fn a_name_after_a_type_is_an_error() {
-    let literal = "struct S { x: Number String }";
+    let literal = "field Root.t(x: Number String)";
     assert_eq!(
         parse_iso_literal(literal).errors,
         expected(
-            Expectation::Separator(BracketKind::Brace),
+            Expectation::Separator(BracketKind::Parenthesis),
             Found::Token(NonBracketTokenKind::Identifier)
         )
         .with_span(span_of(literal, "String"))
@@ -1107,5 +1140,45 @@ fn the_tokens_of_a_generic_record_declaration() {
             ),
             (IsographSemanticToken::Brace, "}"),
         ],
+    );
+}
+
+#[test]
+fn a_malformed_parameter_type_leaves_the_next_parameter_parsed() {
+    let literal = "field Root.t(a: Option<>, b: Cursor)";
+    let parsed = parse_iso_literal(literal);
+    let interior = span_of(literal, "<").end;
+    assert_eq!(
+        parsed.errors,
+        expected(Expectation::TypeAnnotation, Found::EndOfChunk)
+            .with_span(Span::new(interior, interior))
+            .wrap_vec()
+    );
+    let slots = selectable_of(parsed.reference())
+        .variable_definitions
+        .as_ref()
+        .expect("the fixture's field writes parameters")
+        .item
+        .0
+        .reference();
+    assert_eq!(slots.len(), 2);
+    assert!(matches!(
+        as_parsed(slots[0].item.reference())
+            .item
+            .item
+            .type_
+            .item
+            .arguments,
+        Some(Err(()))
+    ));
+    assert_eq!(slots[0].location, span_of(literal, "a: Option<>"));
+    let second = as_parsed(slots[1].item.reference());
+    assert_eq!(
+        second.item.item.name,
+        VariableNameWrapper("b".intern().to()).with_span(span_of(literal, "b"))
+    );
+    assert_eq!(
+        second.item.item.type_,
+        type_named("Cursor", span_of(literal, "Cursor"))
     );
 }

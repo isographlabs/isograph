@@ -112,7 +112,7 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| entity_reference(variable.item.type_));
+        .map(|variable| entity_reference(variable.item.type_.item.name));
     let target = declaration.target_type.map(entity_reference);
     let selections = declaration
         .selection_set
