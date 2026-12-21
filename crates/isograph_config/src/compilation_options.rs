@@ -13,9 +13,10 @@ pub struct IsographProjectConfig {
     pub json_schema: Option<String>,
     /// Glob patterns relative to the config file's directory.
     pub source_files: Vec<String>,
-    /// The directory, relative to the config file's directory, whose `__isograph` folder holds
-    /// the generated artifacts. Absent: the compiler writes no artifacts, and the transforms
-    /// look in the config file's directory.
+    /// The directory, relative to the config file's directory, whose
+    /// `__isograph` folder holds the generated artifacts. Absent: the compiler
+    /// writes no artifacts, and the transforms look in the config file's
+    /// directory.
     #[serde(default)]
     pub output_directory: Option<PathBuf>,
 }
