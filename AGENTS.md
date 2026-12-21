@@ -1,3 +1,14 @@
+## PR descriptions
+
+Every PR description explains what changes and why. Write it for a reviewer who has read neither the chat nor the rest of the stack.
+
+- Under `What`, describe the behavior before and after the change. Use a small example when the difference would be hard to see from the diff. If behavior stays the same, say which responsibility moves and what stays unchanged.
+- Under `Why`, describe the failure, unnecessary dependency or other concrete problem and explain how the change addresses it.
+- When the PR belongs to a larger change, explain how the pieces fit together. Name the relevant prerequisite or follow-up, link the related PR when available and make clear what this PR delivers on its own.
+- Fix a questionable choice or split it into a separate PR before requesting review. If a specific tradeoff or risk still needs the reviewer's judgment, explain the consequence and identify the decision. Most PRs need no special review note.
+
+Read the final diff against its actual base and keep the description accurate when the patch or stack order changes.
+
 ## Reordering stacked PRs
 
 GitHub can [mark a PR as merged and close it](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges) when its current base contains its head. For example, if B targets A and a push puts B below A, GitHub can close B before you change its base. Automatic branch deletion can then change the bases of other PRs. An atomic Git push does not include GitHub base changes.
