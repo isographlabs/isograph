@@ -16,7 +16,7 @@ import type { A__B__C__param as $A__B__C__param } from './A__B/fields/C/param_ty
 
 ## One registration per identity
 
-The existing `ModuleImports` belongs to a single generated file. It records the actual local identifier by identity and keeps the next suffix by occupied identifier. A repeated request returns the same binding. A new identity gets its preferred name when available, then `$name`, `$2$name` and so on, checking each candidate. The counter keeps repeated collisions linear in the number of requests apart from map lookups. The traversal uses the same canonical ordering as the generated contents. Positional parameters retain their declared order.
+The existing `ModuleImports` belongs to a single generated file. It records the actual local identifier by identity and keeps the next suffix by occupied identifier. A repeated request returns the same binding. A new identity gets its preferred name when available, then `$name`, `$2$name` and so on, checking each candidate. The counter keeps repeated collisions linear in the number of requests apart from map lookups. The traversal uses the same canonical ordering as the generated contents. Positional parameters retain their declared order. Each field owns its type parameters. The generator registers references before emitting binders so that an unused parameter can receive an underscore prefix without changing any reference. The allocator reserves the TypeScript globals `ReadonlyArray`, `Record`, `PropertyKey` and `ReturnType` when choosing local type names.
 
 ```rust
 // from crates/typescript_artifacts/src/imports.rs, before
@@ -38,21 +38,24 @@ pub(crate) enum LocalName {
     Generated(&'static str),
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
+    UnusedParameter((SelectableKey, TypeParameterName)),
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
+    Read(SelectableKey),
+    NoSelectionSet(SelectableKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TypeOwner {
     Entity(EntityName),
-    Field,
+    Field(SelectableKey),
 }
 
 impl ModuleImports {
     pub(crate) fn identifier(&mut self, name: LocalName) -> Result<Identifier, IdentifierError>;
-    pub(crate) fn iso_type(&mut self, target: &EntityType) -> Result<TypeScriptType, IdentifierError>;
+    pub(crate) fn iso_type(&mut self, field: SelectableKey, target: &IsoType) -> Result<TypeScriptType, IdentifierError>;
     pub(crate) fn iso_type_alias(&mut self, entity: EntityName) -> Result<Identifier, IdentifierError>;
 }
 ```
@@ -112,7 +115,7 @@ let self_type = imports.iso_type(parent, bindings.reference())?;
 // from crates/typescript_artifacts/src/param_type.rs, after
 let name = imports.identifier(LocalName::ParamType(field))?;
 let parent = field_parent(db, client, field).clone_err()?;
-let self_type = imports.iso_type(parent)?;
+let self_type = imports.iso_type(field, parent)?;
 ```
 
 ## Type conversion
