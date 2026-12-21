@@ -285,7 +285,7 @@ Upstream checks each literal against an entity name in [the upstream argument ch
 
 `LiteralKind::built_in` finds the entry whose list contains the given kind. The lookup uses `expect("every literal kind belongs to a built-in entity")` because the type of a slice cannot express coverage of an enum. The test checks that each kind occurs exactly once and belongs to the expected entity.
 
-The TypeScript form is a field of the entry, so a wrapper of a built-in entity is a branded primitive exactly when the entry's form is `Primitive`: one field answers both the conversion of a type and the form of a wrapper. `typescript_form` of a declared name is `Alias`, because every declared entity converts to the alias that `types.ts` declares for it, and a later declaration of a built-in name is not its first definition.
+The TypeScript backend transforms each canonical built-in through `typescript_form(&BuiltIn)`. Its resulting `TypeScriptForm` determines both type conversion and wrapper representation. Declared entities take the backend alias branch; core built-in entries contain no host-language form. A later declaration of a built-in name is not its first definition.
 
 The resolution of a written type is in the compiler, because it walks the parse:
 
@@ -1733,7 +1733,7 @@ pub(crate) enum TypeScriptKeyword {
 - `swc.rs` prints a `Union` operand of an `Intersection` inside a `TsParenthesizedType`, and `MemberKey::Nominal` as a computed property key, because swc's printer adds neither.
 - The kind of a struct or a variant is the existing `StringLiteral`, `'Range'` or `'Size.Compact'`, and the brand is an `Object` with the one key `Nominal` whose type is an `UnlabelledTuple`.
 
-PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The four readers that hold only an entity name until PRs 19, 21 and 38 (`parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs`) reach `ModuleImports::entity_type`, which converts a name whose `typescript_form` is `Primitive` with `primitive_keyword`, as `typescript_type` does. They need no arm for `ReadonlyArray` or for a built-in `Alias`, because the interim `StructOrEnumReference` reports every name with an arity above 0 and every enum at those readers. Before PR 15 no uniform path exists, because `types.ts` and its aliases do not exist, and a declared opaque entity converts to `typeof X__entity`. From PR 15 each of these readers could build an `IsoType` and call `ModuleImports::iso_type`; each switches in the PR that gives its position a resolved type, so that each reader and its generated output change once. The branch is temporary, and PR 38 removes it with the last of these readers.
+PR 10 reuses the primitive conversion from PR 7. The demo removes `entity String`, so a field that uses `String` has no export to import. The four readers that hold only an entity name until PRs 19, 21 and 38 (`parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs`) reach `ModuleImports::entity_type`, which looks up a built-in and converts its host-owned form when `typescript_form(&BuiltIn)` is `Primitive` with `primitive_keyword`, as `typescript_type` does. They need no arm for `ReadonlyArray` or for a built-in `Alias`, because the interim `StructOrEnumReference` reports every name with an arity above 0 and every enum at those readers. Before PR 15 no uniform path exists, because `types.ts` and its aliases do not exist, and a declared opaque entity converts to `typeof X__entity`. From PR 15 each of these readers could build an `IsoType` and call `ModuleImports::iso_type`; each switches in the PR that gives its position a resolved type, so that each reader and its generated output change once. The branch is temporary, and PR 38 removes it with the last of these readers.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, after PR 7
@@ -1974,10 +1974,10 @@ The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declaratio
 
 The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
-- PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `TypeKind`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `BuiltInShape`, `TypeScriptForm`, `Primitive`, `LiteralKind`, `built_in` and `typescript_form`.
+- PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `TypeKind`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `BuiltInShape`, `LiteralKind` and `built_in`.
 - PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
-- PR 7: `iso_type.rs` of `typescript_artifacts` and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
+- PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Float`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
 - PR 10: `Entity::keyword` in place of the memo `entity_keyword`, and `EntityKeyword::Opaque` in place of `EntityKeyword::Entity`.
 - PR 10: `entity_declaration.rs`, `resolve_type.rs`, the `ValidationError` variants of a wrapper declaration, and the test helpers of "Tests". PRs 12, 14 and 17 extend `entity_declaration_check` with the problems of records, enums and type parameters. PR 17 adds `resolve_type_arguments` and `TypeParameterArguments`.
@@ -2056,7 +2056,9 @@ pub(crate) fn resolve_type(
 // new in crates/iso_types/src/built_in.rs, after
 pub const BUILT_INS: [BuiltIn; 7];
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
-pub fn typescript_form(name: EntityName) -> TypeScriptForm;
+
+// new in crates/typescript_artifacts/src/built_in.rs, after
+pub(crate) fn typescript_form(built_in: &BuiltIn) -> TypeScriptForm;
 ```
 
 ```rust
