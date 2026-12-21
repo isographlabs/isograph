@@ -8,7 +8,7 @@ use crate::{
 };
 use common_lang_types::VariableName;
 use indexmap::set::Slice;
-use iso_types::{IsoType, NamedEntity, Parameter, TypeParameterName};
+use iso_types::{IsoType, NamedEntity, TypeParameterName};
 use iso_value_check::ValueError;
 use isograph_parser::{ParseError, Selection, ValueType};
 use prelude::Postfix;
@@ -44,7 +44,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
-    declared: &[Parameter],
+    declared: &[ArgumentDefinition],
     selection: &Selection,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {

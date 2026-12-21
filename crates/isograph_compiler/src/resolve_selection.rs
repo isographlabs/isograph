@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, Parameter, TypeParameterName, match_parent};
+use iso_types::{IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
     EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
 };
@@ -18,10 +18,10 @@ use crate::declaration::{
 use crate::field_declaration::{parameters_parsed, parent_parameters};
 use crate::schema::source_iso_literal_items;
 use crate::{
-    ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError, FieldValidity,
-    IsographDb, SelectableKey, UnknownSelectableError, ValidationError, entity_validity,
-    field_argument_definitions, field_target, field_type_parameters, field_validity,
-    parse_error_in,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError,
+    FieldValidity, IsographDb, SelectableKey, UnknownSelectableError, ValidationError,
+    entity_validity, field_argument_definitions, field_target, field_type_parameters,
+    field_validity, parse_error_in,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -394,7 +394,6 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     };
     if field_validity(db, client, field).dereference() == FieldValidity::Invalid {
         report(ValidationError::InvalidSelectable(name.item).with_span(name.location));
-        return None;
     }
     instantiate(db, client, field, bindings, own?, &mut |error| {
         report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
@@ -404,8 +403,8 @@ fn resolve_on_record<TProfile: CompilationProfile>(
 pub(crate) struct ResolvedSelection {
     pub field: SelectableKey,
     pub type_arguments: Vec<IsoType>,
-    pub parameters: Vec<Parameter>,
-    pub record: Option<IsoType>,
+    pub parameters: Vec<ArgumentDefinition>,
+    pub record: DiagnosticResult<Option<IsoType>>,
 }
 
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
@@ -431,23 +430,23 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
         .as_ref()
         .ok()?
         .iter()
-        .map(|definition| {
-            Parameter {
-                name: definition.name,
-                type_: definition
-                    .type_
-                    .as_ref()
-                    .ok()?
-                    .substitute(applied.bindings.reference()),
-            }
-            .wrap_some()
+        .map(|definition| ArgumentDefinition {
+            name: definition.name,
+            type_: definition
+                .type_
+                .as_ref()
+                .map(|ty| ty.substitute(applied.bindings.reference()))
+                .map_err(|error| error.dereference()),
         })
-        .collect::<Option<_>>()?;
+        .collect();
     let record = field_target(db, client, applied.field)
         .as_ref()
-        .ok()?
-        .as_ref()
-        .map(|target| target.substitute(applied.bindings.reference()));
+        .map(|target| {
+            target
+                .as_ref()
+                .map(|ty| ty.substitute(applied.bindings.reference()))
+        })
+        .map_err(Clone::clone);
     ResolvedSelection {
         field: applied.field,
         type_arguments: applied.type_arguments,
@@ -488,6 +487,9 @@ pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
         own,
         report,
     )?;
+    if field_validity(db, client, applied.field).dereference() == FieldValidity::Invalid {
+        return None;
+    }
     EntrypointKey {
         record,
         field: applied.field,

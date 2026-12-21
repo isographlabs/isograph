@@ -179,8 +179,7 @@ fn parameter_type<TProfile: CompilationProfile>(
     if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
         return ParameterTypeError::Unparsed.wrap_err();
     }
-    resolve_field_type(db, client, parameters, annotation, &mut |_| {}).map_err(|error| match error
-    {
+    record_type(db, client, parameters, annotation).map_err(|error| match error {
         TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
         TypeResolutionError::Invalid => ParameterTypeError::Invalid,
     })
@@ -577,6 +576,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             problem.get_or_insert(error.item);
         },
     )
+    .filter(|_| problem.is_none())
     .ok_or_else(|| {
         Diagnostic::new(
             problem.map_or_else(
@@ -586,6 +586,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             None,
         )
     })?;
+    let record = resolved.record?;
     let arguments = check_arguments(
         db,
         client,
@@ -604,7 +605,7 @@ fn reader_selection<TProfile: CompilationProfile>(
             .selection_set
             .as_ref()
             .map(|nested| {
-                let Some(target) = resolved.record.as_ref() else {
+                let Some(target) = record.as_ref() else {
                     return crate::SelectionSetOnFieldWithoutTargetError(resolved.field)
                         .wrap_err()
                         .wrap_ok();

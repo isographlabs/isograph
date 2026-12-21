@@ -27,7 +27,7 @@ pub use value_error::{
 pub fn check_arguments<'db, TReport>(
     variables: Option<&[ArgumentDefinition]>,
     parse_errors: &[WithSpan<ParseError>],
-    declared: &[Parameter],
+    declared: &[ArgumentDefinition],
     selection: &Selection,
     report: &mut TReport,
     resolve: &impl Fn(
@@ -75,7 +75,7 @@ pub fn check_arguments<'db, TReport>(
                 variables,
                 parse_errors,
                 slot.item.item.0.reference(),
-                definition.type_.reference(),
+                definition.type_.as_ref().ok()?,
                 resolve,
                 emit,
                 report,

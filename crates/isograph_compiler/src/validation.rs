@@ -475,8 +475,10 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             selection,
             report,
         );
-        if let Some(nested) = selection.selection_set.as_ref() {
-            match resolved.record {
+        if let Some(nested) = selection.selection_set.as_ref()
+            && let Ok(record) = resolved.record
+        {
+            match record {
                 None => report(
                     ValidationError::SelectionSetOnFieldWithoutTarget(
                         SelectionSetOnFieldWithoutTargetError(resolved.field),
