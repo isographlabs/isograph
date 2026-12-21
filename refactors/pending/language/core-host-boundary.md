@@ -344,6 +344,21 @@ mod matching;
 mod names;
 mod parameter;
 mod shape;
+
+pub use built_in::{
+    BUILT_INS, BuiltIn, BuiltInShape, LiteralKind, Primitive, TypeScriptForm, built_in,
+    typescript_form,
+};
+pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, TypeKind};
+pub use matching::{
+    ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent, parent_key,
+};
+pub use names::{
+    EntityName, NumberLiteralText, SelectableName, StringLiteralValue, TypeParameterName,
+    ValueKeyName, VariableName, VariantName,
+};
+pub use parameter::Parameter;
+pub use shape::{NamedEntity, Payload, Shape};
 ```
 
 ```rust
@@ -354,6 +369,20 @@ mod matching;
 mod names;
 mod parameter;
 mod shape;
+
+pub use built_in::{
+    BUILT_INS, BuiltIn, BuiltInShape, LiteralKind, built_in,
+};
+pub use iso_type::{EntityHead, EntityType, IsoType, TypeArgumentCountError, TypeKind};
+pub use matching::{
+    ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent, parent_key,
+};
+pub use names::{
+    EntityName, NumberLiteralText, SelectableName, StringLiteralValue, TypeParameterName,
+    ValueKeyName, VariableName, VariantName,
+};
+pub use parameter::Parameter;
+pub use shape::{NamedEntity, Payload, Shape};
 ```
 
 ### crates/typescript_artifacts/src/iso_type.rs
