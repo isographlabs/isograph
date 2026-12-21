@@ -361,8 +361,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity_name: EntityName,
-) -> DiagnosticResult<Vec<Selectable>> {
-    entity_named(db, client, entity_name).clone_err()?;
+) -> Vec<Selectable> {
     let source =
         source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
             IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
@@ -386,8 +385,7 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
             },
         )
         .into_values()
-        .collect::<Vec<_>>()
-        .wrap_ok()
+        .collect()
 }
 
 type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;

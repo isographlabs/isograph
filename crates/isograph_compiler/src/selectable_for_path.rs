@@ -3,12 +3,11 @@ use isograph_parser::{
     SelectableNameWrapperParent, SelectableNameWrapperPath, SelectionPath, SelectionSetParent,
     SelectionSetPath,
 };
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, entity_named,
-    selectable_named,
+    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, selectable_named,
 };
 
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
@@ -39,17 +38,14 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
 ) -> DiagnosticResult<EntityName> {
-    let entity_name = match selection_set_path.parent.reference() {
-        SelectionSetParent::SelectableDeclaration(selectable_declaration_path) => {
-            selectable_declaration_path.inner.parent_type.item.0
+    match selection_set_path.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(declaration) => {
+            declaration.inner.parent_type.item.0.wrap_ok()
         }
-        SelectionSetParent::Selection(selection_path) => selectable_target(
-            selectable_for_selection_path(db, client, selection_path)?.reference(),
-        )?,
-    };
-    entity_named(db, client, entity_name)
-        .clone_err()
-        .map(|entity| entity.name)
+        SelectionSetParent::Selection(selection) => {
+            selectable_target(selectable_for_selection_path(db, client, selection)?.reference())
+        }
+    }
 }
 
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
@@ -85,7 +81,7 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
+    use common_lang_types::{Diagnostic, DiagnosticResult};
     use intern::string_key::Intern;
     use isograph_parser::{IsographResolutionNode, parse_iso_literal, resolve_offset};
     use prelude::Postfix;
@@ -93,7 +89,7 @@ mod tests {
 
     use super::{selectable_for_selectable_name_path, selectable_for_selection_path};
     use crate::test_profile::{CLIENT, TestProfile};
-    use crate::{IsographDb, Selectable, entity_named, selectable_named};
+    use crate::{IsographDb, Selectable, selectable_named};
 
     fn walk_at(
         db: &IsographDb<TestProfile>,
@@ -157,19 +153,14 @@ mod tests {
         );
     }
 
-    fn entity_named_error(db: &IsographDb<TestProfile>, name: &str) -> Option<Diagnostic> {
-        let name = name.intern().to::<EntityName>();
-        entity_named(db, CLIENT, name).clone().err()
-    }
-
     #[test]
     fn a_top_level_selection_looks_up_the_declarations_parent_type() {
         let db = IsographDb::<TestProfile>::default();
-        let pet = entity_named_error(db.reference(), "Pet");
-        assert!(pet.is_some());
+        let id = selectable_named_error(db.reference(), "Pet", "id");
+        assert!(id.is_some());
         assert_eq!(
             walk_at(db.reference(), "field Pet.fullName { id }", "id", 0).err(),
-            pet
+            id
         );
     }
 
@@ -177,17 +168,17 @@ mod tests {
     fn a_nested_selection_looks_up_its_parent_selection_first() {
         let db = IsographDb::<TestProfile>::default();
         let text = "field Pet.fullName { owner { name } }";
-        let pet = entity_named_error(db.reference(), "Pet");
-        assert_eq!(walk_at(db.reference(), text, "name", 0).err(), pet);
-        assert_eq!(walk_at(db.reference(), text, "owner", 0).err(), pet);
+        let owner = selectable_named_error(db.reference(), "Pet", "owner");
+        assert_eq!(walk_at(db.reference(), text, "name", 0).err(), owner);
+        assert_eq!(walk_at(db.reference(), text, "owner", 0).err(), owner);
     }
 
     #[test]
     fn an_aliased_selection_looks_up_the_declarations_parent_type() {
         let db = IsographDb::<TestProfile>::default();
         let text = "field Pet.fullName { b: bar }";
-        let pet = entity_named_error(db.reference(), "Pet");
-        assert_eq!(walk_at(db.reference(), text, "b:", 0).err(), pet);
-        assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), pet);
+        let bar = selectable_named_error(db.reference(), "Pet", "bar");
+        assert_eq!(walk_at(db.reference(), text, "b:", 0).err(), bar);
+        assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), bar);
     }
 }

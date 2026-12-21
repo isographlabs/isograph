@@ -10,8 +10,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::{
     ClientId, CompilationProfile, DefinitionLocation, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, entity_named,
-    parsed_iso_literals_in_file, selection_set_target,
+    LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, parsed_iso_literals_in_file,
+    selection_set_target,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,9 +158,6 @@ fn entity_reference(name: WithSpan<EntityNameWrapper>) -> WithSpan<ReferenceTarg
     ReferenceTarget::Entity(name.item.0).with_span(name.location)
 }
 
-/// In `field E.x(v: T) to U { .. }`, returns `E`, `T`, `U`, and then the
-/// references in the selections. The selections are walked only when `E`
-/// resolves.
 fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -178,17 +175,14 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .flatten()
         .flat_map(|target| type_references(target.item.reference()))
         .map(entity_reference);
-    let selections = declaration
-        .selection_set
-        .iter()
-        .filter_map(move |selection_set| {
-            let entity = entity_named(db, client, declaration.parent_type.item.0)
-                .as_ref()
-                .ok()?;
-            selection_set_references(db, client, entity.name, selection_set.item.reference())
-                .wrap_some()
-        })
-        .flatten();
+    let selections = declaration.selection_set.iter().flat_map(move |set| {
+        selection_set_references(
+            db,
+            client,
+            declaration.parent_type.item.0,
+            set.item.reference(),
+        )
+    });
     std::iter::once(entity_reference(declaration.parent_type))
         .chain(variables)
         .chain(target)
@@ -209,8 +203,6 @@ fn selection_set_references<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// Returns `P.f` at the name of `selection`, and then the references in its
-/// selection set when the entity of that selection set resolves.
 fn selection_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -221,36 +213,16 @@ fn selection_references<'a, TProfile: CompilationProfile>(
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let nested = selection
-        .selection_set
-        .iter()
-        .filter_map(move |nested| {
-            selection_set_references(
-                db,
-                client,
-                nested_selection_set_entity(db, client, key)?,
-                nested.item.reference(),
-            )
-            .wrap_some()
-        })
-        .flatten();
+    let nested = selection.selection_set.iter().flat_map(move |set| {
+        selection_set_target(db, client, key.entity, key.selectable)
+            .iter()
+            .flat_map(move |target| {
+                selection_set_references(db, client, target.dereference(), set.item.reference())
+            })
+    });
     std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))
         .chain(nested)
         .boxed()
-}
-
-fn nested_selection_set_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> Option<EntityName> {
-    let target = selection_set_target(db, client, key.entity, key.selectable)
-        .as_ref()
-        .ok()?;
-    entity_named(db, client, target.dereference())
-        .as_ref()
-        .ok()
-        .map(|entity| entity.name)
 }
 
 #[cfg(test)]
@@ -387,9 +359,11 @@ mod tests {
                 named(entity("Pet"), "Pet"),
                 named(selectable("Pet", "plain"), "plain"),
                 named(selectable("Pet", "lost"), "lost"),
+                named(selectable("Gone", "b"), "b"),
                 named(selectable("Pet", "missing"), "missing"),
                 named(selectable("Pet", "id"), "id"),
                 named(entity("Gone"), "Gone"),
+                named(selectable("Gone", "z"), "z"),
             ]
         );
     }
