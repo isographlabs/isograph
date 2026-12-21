@@ -1,7 +1,7 @@
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-    field_argument_definitions, selectable_kind,
+    field_argument_names, selectable_kind,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -62,8 +62,7 @@ where
         .boxed(),
     );
     let definitions =
-        field_argument_definitions(db, client, entrypoint.entity, entrypoint.selectable)
-            .clone_err()?;
+        field_argument_names(db, client, entrypoint.entity, entrypoint.selectable).clone_err()?;
     let (rest, arguments) = if definitions.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {

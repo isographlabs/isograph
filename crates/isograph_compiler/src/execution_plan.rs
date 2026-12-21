@@ -14,7 +14,7 @@ use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentDefinition, ArgumentValue, ParameterTypeError, PlanVariable, ReaderSelection,
     ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
-    selectable_reader_selection_set,
+    field_argument_names, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
@@ -137,7 +137,7 @@ pub fn entrypoint_arguments<TProfile: CompilationProfile>(
     entity: EntityName,
     selectable: SelectableName,
 ) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>> {
-    field_argument_definitions(db, client, entity, selectable)
+    field_argument_names(db, client, entity, selectable)
         .clone_err()?
         .iter()
         .enumerate()
@@ -635,7 +635,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
             entity,
             selectable: selection.name,
         };
-        let declared = field_argument_definitions(db, client, key.entity, key.selectable)
+        let declared = field_argument_names(db, client, key.entity, key.selectable)
             .clone_err()
             .map_err(InvalidDeclarationError::Lookup)?
             .len();
