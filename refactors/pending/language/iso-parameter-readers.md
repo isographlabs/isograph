@@ -270,7 +270,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 ) -> Vec<WithSpan<ValidationError>>;
 ```
 
-`item_validation_errors` chains `field_header_check` before `selectable_declaration_errors`, independent of parent resolution. The check walks every parsed parameter slot, including later occurrences. It reports `DuplicateArgumentDefinition` at each repeated name using the existing `insert_into_set_if_unique` check at `validation.rs:440-462` and the same field key. For each slot without surplus tokens the check resolves the intact annotations in the empty scope. The walk keeps going after an error. The validation path visits all written declarations, including later field definitions. The existing independent host and literal-name checks keep their inputs. Remove the separate duplicate walk, `parameter_type_argument_errors`, `IsoSyntax::ParameterTypeArguments` and the parameter branch of `struct_or_enum_reference_errors`. Keep the parent and target restrictions. `HeaderCheck::parse` and a second error hierarchy would have no reader at this step.
+`item_validation_errors` chains `field_header_check` before `selectable_declaration_errors`, independent of parent resolution. The check walks every parsed parameter slot, including later occurrences. The existing `duplicate_argument_definition_errors` already runs independently of parent resolution. It keeps its current input and diagnostic order. For each slot without surplus tokens the check resolves the intact annotations in the empty scope. The walk keeps going after an error. The validation path visits all written declarations, including later field definitions. The existing independent host and literal-name checks keep their inputs. Remove `parameter_type_argument_errors`, `IsoSyntax::ParameterTypeArguments` and the parameter branch of `struct_or_enum_reference_errors`. Keep the parent and target restrictions. `HeaderCheck::parse` and a second error hierarchy would have no reader at this step.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs, before
@@ -319,7 +319,7 @@ pub struct VariableTypeMismatch {
 
 ### The tuple and its imports
 
-The existing `typescript_parameters` in `crates/typescript_artifacts/src/iso_type.rs:208-223` converts each tuple label and calls `typescript_type` recursively. It distinguishes primitives, `ReadonlyArray` and named aliases. The import prefactor supplies `ModuleImports::iso_type_alias`. A label failure needs the original field-specific message from `parameters_type.rs:56-63`. An invalid alias must retain its own error.
+The existing `typescript_parameters` in `crates/typescript_artifacts/src/iso_type.rs:208-223` takes each tuple label and calls `typescript_type` recursively. It distinguishes primitives, `ReadonlyArray` and named aliases. The import prefactor supplies `ModuleImports::iso_type_alias`. A label failure needs the original field-specific message from `parameters_type.rs:56-63`. An invalid alias must retain its own error.
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, before
@@ -331,42 +331,39 @@ pub(crate) fn typescript_parameters(
 
 ```rust
 // from crates/typescript_artifacts/src/iso_type.rs, after
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum ParameterIdentifierError {
-    #[error("{0}")]
-    Label(IdentifierError),
-    #[error("{0}")]
-    Type(IdentifierError),
-}
-
-pub(crate) fn typescript_parameters(
-    parameters: &[Parameter],
+pub(crate) fn typescript_parameters<'a>(
+    parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
-) -> Result<TypeScriptType, ParameterIdentifierError>;
+) -> DiagnosticResult<TypeScriptType>;
 ```
 
-The two conversions use `.map_err(ParameterIdentifierError::Label)?` and `.map_err(ParameterIdentifierError::Type)?` respectively. Remove the dead-code attribute on the first production use. `parameters_type_artifact` still skips an empty parameter list. `parameters_type_module` retains its signature and maps the label error to the existing diagnostic with `field`, and the type error through `Diagnostic::from`.
+The field module already converts each label to an identifier with the field name in its diagnostic. The iterator pairs that identifier with the borrowed type. The converter builds the final tuple in parameter order, propagating the diagnostic from a failed parameter and converting a type identifier error through `Diagnostic::from`. The existing test helper maps its fixture slice to the same pairs. The production reader removes the dead-code attribute. The artifact still skips empty parameter lists.
 
 ```rust
 // from crates/typescript_artifacts/src/parameters_type.rs, before
-type_: imports.entity_type(definition.type_?, Vec::new())?,
+type_: imports.bare_entity_type(db, client, definition.type_?)?,
 ```
 
 ```rust
 // from crates/typescript_artifacts/src/parameters_type.rs, after
 let parameters = definitions.iter().map(|definition| {
-    Parameter {
-        name: definition.name,
-        type_: definition.type_.clone_err()?.clone(),
-    }
-    .wrap_ok()
-}).collect::<DiagnosticResult<Vec<_>>>()?;
-let tuple = typescript_parameters(parameters.as_slice(), &mut |name| {
-    imports.iso_type_alias(name)
+    let label = Identifier::try_from(definition.name.lookup()).map_err(|error| {
+        Diagnostic::new(
+            format!(
+                "`{field}` declares an argument that cannot label an element of the tuple type of the field's arguments. {error}"
+            ),
+            None,
+        )
+    })?;
+    (label, definition.type_.clone_err()?).wrap_ok()
 });
+let name = parameters_type_name(field)?;
+let aliased = typescript_parameters(parameters, &mut |entity| {
+    imports.iso_type_alias(entity, name)
+})?;
 ```
 
-The temporary vector supplies the existing slice API. The first failed type prevents that tuple from being generated. The success replaces `TypeScriptType::Tuple(members)` as the alias's right-hand side. `ModuleImports::statements` must reject an alias missing from `types.ts` even on a direct artifact request. The host validity check covers dependencies. The bare entity export guard for parents and entrypoints remains in force. The existing tuple assertions at `typescript_artifacts/tests/generate_artifacts.rs:564-577` change from opaque value queries to imported aliases. The reserved-label message at `:675-687` stays exact. Existing fixtures that used undeclared type names for successful comparisons must declare the entities they use.
+The first failed type prevents that tuple from being generated. The success replaces `TypeScriptType::Tuple(members)` as the alias's right-hand side. `ModuleImports::statements` must reject an alias missing from `types.ts` even on a direct artifact request. The host validity check covers dependencies. The bare entity export guard for parents and entrypoints remains in force. The existing tuple assertions at `typescript_artifacts/tests/generate_artifacts.rs:564-577` change from opaque value queries to imported aliases. The reserved-label message at `:675-687` stays exact. Existing fixtures that used undeclared type names for successful comparisons must declare the entities they use.
 
 ### Navigation
 

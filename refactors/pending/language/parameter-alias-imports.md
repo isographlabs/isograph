@@ -35,9 +35,9 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>;
 
 let name = parameters_type_name(field)?;
-let aliased = typescript_parameters(parameters.as_slice(), &mut |entity| {
+let aliased = typescript_parameters(parameters, &mut |entity| {
     imports.iso_type_alias(entity, name)
-});
+})?;
 ```
 
 The existing `ImportedName` set records the public entity name and the chosen local binding. The local binding cannot be reconstructed from the entity name alone. The generated tuple can have the same name as an alias in one module and another name in the next. The iso lexer excludes `$` from identifiers.
