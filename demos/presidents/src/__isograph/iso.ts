@@ -9,7 +9,6 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type {
-  Int as Int__entity,
   Name as Name__entity,
   President as President__entity,
 } from '../data-layer/entities';
@@ -38,9 +37,6 @@ import type { Root__president__parameters } from './Root/fields/president/parame
 import type { Root__successor__param } from './Root/fields/successor/param_type';
 import type { String__uppercase__param } from './String/fields/uppercase/param_type';
 
-export function iso<T>(
-  literal: T & MatchesWhitespaceAndString<'entity Int', T>,
-): Entity;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity Name', T>,
 ): Entity;
@@ -84,7 +80,7 @@ export function iso<T>(
 ): IdentityWithInputTo<President__name__param, typeof Name__entity>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.number', T>,
-): IdentityWithInputTo<President__number__param, typeof Int__entity>;
+): IdentityWithInputTo<President__number__param, number>;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field President.portraitCredit', T>,
 ): IdentityWithInputTo<President__portraitCredit__param, string>;

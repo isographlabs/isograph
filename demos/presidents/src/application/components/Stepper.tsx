@@ -5,7 +5,7 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
-  field Root.Stepper(number: Int) {
+  field Root.Stepper(number: Number) {
     previous: predecessor(number) {
       number
     }

@@ -5,7 +5,7 @@ import { fetchDisposable } from './fakeEndpoint';
 import { promisedRecord } from './promisedRecord';
 
 export const number = iso(`
-  field President.number to Int
+  field President.number to Number
 `)(({ self }) => {
   log('constructing', 'President.number');
   return applyDirectly(self.number, self.number);
@@ -55,7 +55,7 @@ export const uppercase = iso(`
 });
 
 export const president = iso(`
-  field Root.president(number: Int) to President @disposable
+  field Root.president(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable(`/presidents/${number}`);
   return [
@@ -68,7 +68,7 @@ export const president = iso(`
 });
 
 export const predecessorOf = iso(`
-  field Root.predecessor(number: Int) to President @disposable
+  field Root.predecessor(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable(
     `/presidents/${number}/predecessor`,
@@ -83,7 +83,7 @@ export const predecessorOf = iso(`
 });
 
 export const successorOf = iso(`
-  field Root.successor(number: Int) to President @disposable
+  field Root.successor(number: Number) to President @disposable
 `)(({ parameters: [number] }) => {
   const [wrapper, cancel] = fetchDisposable(`/presidents/${number}/successor`);
   return [
