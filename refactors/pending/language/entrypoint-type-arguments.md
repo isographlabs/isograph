@@ -279,8 +279,7 @@ The name checks in `entrypoint_declaration_error` use the same projection. An un
 ```rust
 // from crates/isograph_compiler/src/validation.rs, before
             let parent = match declaration.parent_type.item.arguments.as_ref() {
-                Some(Ok(arguments))
-                    if parse_error_in(arguments.location, parse_errors).is_none() =>
+                Some(Ok(arguments)) if parse_error_in(arguments.location, parse_errors).is_none() =>
                 {
                     unsupported(IsoSyntax::ParentTypeArguments, arguments.location).wrap_some()
                 }
