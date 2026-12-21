@@ -6,6 +6,7 @@ use common_lang_types::{
     VariableName,
 };
 use indexmap::{IndexMap, IndexSet};
+use iso_types::IsoType;
 use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -183,7 +184,7 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
                 (
                     definition.name,
                     Received {
-                        type_: definition.type_,
+                        type_: definition.type_.reference(),
                         value,
                     },
                 )
@@ -205,16 +206,16 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
         .transpose()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error(
     "`{field}` passes the variable `{variable}`, of type `{variable_type}`, to `{selected}` at a position of type `{expected}`."
 )]
 pub struct VariableTypeMismatch {
     pub field: SelectableKey,
     pub variable: VariableName,
-    pub variable_type: EntityName,
+    pub variable_type: IsoType,
     pub selected: SelectableKey,
-    pub expected: EntityName,
+    pub expected: IsoType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -254,7 +255,7 @@ struct Composition<'a, TProfile: CompilationProfile> {
 }
 
 struct Received<'a> {
-    type_: Result<EntityName, ParameterTypeError>,
+    type_: &'a Result<IsoType, ParameterTypeError>,
     value: &'a ArgumentValue<PlanVariable>,
 }
 
@@ -399,10 +400,10 @@ struct Callee<'a> {
 
 impl<'a> Callee<'a> {
     /// `None` when the field declares no argument at `position`.
-    fn expected(self, position: usize) -> Option<Expected> {
+    fn expected(self, position: usize) -> Option<Expected<'a>> {
         Expected {
             selected: self.selected,
-            type_: self.definitions.get(position)?.type_,
+            type_: self.definitions.get(position)?.type_.reference(),
         }
         .wrap_some()
     }
@@ -411,9 +412,9 @@ impl<'a> Callee<'a> {
 /// The type of the position that a value fills in the arguments of a
 /// selection of `selected`.
 #[derive(Clone, Copy)]
-struct Expected {
+struct Expected<'a> {
     selected: SelectableKey,
-    type_: Result<EntityName, ParameterTypeError>,
+    type_: &'a Result<IsoType, ParameterTypeError>,
 }
 
 /// The argument of a selection in the declaration selection set of `field`.
@@ -452,7 +453,7 @@ fn compose_value<TProfile: CompilationProfile>(
     place: ArgumentPlace<'_>,
     steps: &mut Vec<ValueStep>,
     value: &ArgumentValue<VariableName>,
-    expected: Option<Expected>,
+    expected: Option<Expected<'_>>,
 ) -> Result<ArgumentValue<PlanVariable>, PlanError> {
     let mut compose = |step, child| {
         steps.push(step);
@@ -474,9 +475,11 @@ fn compose_value<TProfile: CompilationProfile>(
             if let Some(expected) = expected {
                 let variable_type = received
                     .type_
+                    .clone_err()
                     .map_err(|error| InvalidDeclarationError::Lookup(error.to()))?;
                 let expected_type = expected
                     .type_
+                    .clone_err()
                     .map_err(|error| InvalidDeclarationError::Lookup(error.to()))?;
                 if variable_type != expected_type {
                     return place
@@ -486,9 +489,9 @@ fn compose_value<TProfile: CompilationProfile>(
                                 VariableTypeMismatch {
                                     field: composition.field,
                                     variable: name.dereference(),
-                                    variable_type,
+                                    variable_type: variable_type.clone(),
                                     selected: expected.selected,
-                                    expected: expected_type,
+                                    expected: expected_type.clone(),
                                 }
                                 .boxed(),
                             ),
@@ -2008,7 +2011,7 @@ mod tests {
     fn plan_with_outer_argument(type_: &str) -> Result<ExecutionPlan, String> {
         page_plan(
             format!(
-                "iso(`entity Query`) iso(`field Query.leaf(c: Int)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
+                "iso(`entity Query`) iso(`field Query.leaf(c: Option<Number>)`) iso(`field Query.Outer(a: {type_}) {{ leaf(a) }}`) iso(`field Query.Page {{ Outer(7) }}`)"
             )
             .as_str(),
         )
@@ -2017,13 +2020,13 @@ mod tests {
     #[test]
     fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
         assert_eq!(
-            plan_with_outer_argument("String"),
+            plan_with_outer_argument("Option<String>"),
             message(
-                "`Query.Outer` passes the variable `a`, of type `String`, to `Query.leaf` at a position of type `Int`."
+                "`Query.Outer` passes the variable `a`, of type `Option<String>`, to `Query.leaf` at a position of type `Option<Number>`."
             )
             .wrap_err()
         );
-        assert!(plan_with_outer_argument("Int").is_ok());
+        assert!(plan_with_outer_argument("Option<Number>").is_ok());
     }
 
     #[test]

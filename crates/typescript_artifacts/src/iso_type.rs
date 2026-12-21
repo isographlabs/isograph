@@ -232,10 +232,6 @@ fn branded(
     TypeScriptType::Intersection(vec![body, brand]).wrap_ok()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "parameter tuples use resolved types in step 19")
-)]
 pub(crate) fn typescript_parameters<'a>(
     parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
     imports: &mut ModuleImports,

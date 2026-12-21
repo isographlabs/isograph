@@ -420,19 +420,10 @@ mod validation_tests {
     }
 
     #[test]
-    fn type_arguments_in_a_parameter_type_are_unsupported_at_the_list() {
+    fn a_missing_type_in_a_parameter_is_reported_at_its_name() {
         assert_eq!(
             errors_in("iso(`field Owner.pages(after: Option<Cursor>)`)", &[]),
-            vec![
-                (
-                    ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
-                    "Option".to_owned(),
-                ),
-                (
-                    ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments),
-                    "<Cursor>".to_owned(),
-                ),
-            ]
+            (unknown_entity("Cursor"), "Cursor".to_owned()).wrap_vec()
         );
     }
 
@@ -898,23 +889,19 @@ mod validation_tests {
     }
 
     #[test]
-    fn an_enum_named_in_a_field_header_is_unsupported_at_the_name() {
-        assert_eq!(
+    fn an_enum_can_name_a_field_parameter_type() {
+        assert!(
             errors_in(
                 "iso(`field Owner.paint(size: Size)`)",
                 &[("src/Size.ts", "iso(`enum Size { Compact, Full }`)")]
-            ),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
-                "Size".to_owned()
             )
-                .wrap_vec()
+            .is_empty()
         );
     }
 
     #[test]
-    fn a_struct_named_in_a_field_header_or_an_entrypoint_is_unsupported_at_the_name() {
-        let contents = "iso(`field Cursor.x(after: Cursor) to Cursor`) iso(`entrypoint Cursor.x`)";
+    fn a_struct_as_parent_or_target_remains_unsupported() {
+        let contents = "iso(`field Cursor.x to Cursor`) iso(`entrypoint Cursor.x`)";
         let db = db_with(&[
             ("src/Cursor.ts", "iso(`struct Cursor(String)`)"),
             ("src/a.ts", contents),

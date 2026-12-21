@@ -6,21 +6,22 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
     VariableName, VariantName,
 };
+use indexmap::set::Slice;
 use iso_types::IsoType;
 use isograph_parser::{
-    Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, SelectableDeclaration, Selection,
-    SelectionSet, Slot, TypeAnnotation, UnparsedChunkItems, VariableDeclaration, every_item,
+    Boolean, IsoLiteralItem, NonConstantValue, ObjectLiteral, ParseError, SelectableDeclaration,
+    Selection, SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration, every_item,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
+use span::WithSpan;
 
+use crate::declaration::{annotation_is_unparsed, check_parsed_annotations, resolve_type};
 use crate::schema::{LiteralContextOf, SourceIsoLiteralItem, source_iso_literal_items};
 use crate::validation::{
     DuplicateObjectKeyError, SelectableKey, UnknownSelectableError, UnparsedSelectionError,
 };
-use crate::{
-    ClientId, CompilationProfile, IsoLiteralStartIndex, IsoSyntax, IsographDb, ValidationError,
-};
+use crate::{ClientId, CompilationProfile, IsoLiteralStartIndex, IsographDb, ValidationError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDeclaration<TLiteralContext> {
@@ -129,18 +130,15 @@ pub struct PlanVariable(pub usize);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<EntityName, ParameterTypeError>,
+    pub type_: Result<IsoType, ParameterTypeError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ParameterTypeError {
     #[error("The parameter type did not parse.")]
     Unparsed,
-    #[error(
-        "{}",
-        ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments)
-    )]
-    TypeArguments,
+    #[error("The parameter type has an error.")]
+    Invalid,
 }
 
 impl From<ParameterTypeError> for Diagnostic {
@@ -149,12 +147,44 @@ impl From<ParameterTypeError> for Diagnostic {
     }
 }
 
-fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeError> {
-    match annotation.arguments.as_ref() {
-        None => annotation.name.item.0.wrap_ok(),
-        Some(Err(())) => ParameterTypeError::Unparsed.wrap_err(),
-        Some(Ok(_)) => ParameterTypeError::TypeArguments.wrap_err(),
+fn parameter_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    slot: &Slot<VariableDeclaration, UnparsedChunkItems>,
+    errors: &[WithSpan<ParseError>],
+) -> Result<IsoType, ParameterTypeError> {
+    let annotation = slot.item.item.type_.reference();
+    if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
+        return ParameterTypeError::Unparsed.wrap_err();
     }
+    let mut failure = ParameterTypeError::Unparsed;
+    resolve_type(db, client, Slice::new(), annotation, &mut |_| {
+        failure = ParameterTypeError::Invalid;
+    })
+    .ok_or(failure)
+}
+
+pub(crate) fn field_header_check<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> Vec<WithSpan<ValidationError>> {
+    let mut problems = Vec::new();
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| list.item.0.iter())
+        .filter_map(|slot| slot.item.as_ref().ok())
+        .filter(|slot| slot.extra.is_none())
+        .for_each(|slot| {
+            check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
+                resolve_type(db, client, Slice::new(), parsed, &mut |error| {
+                    problems.push(error)
+                });
+            });
+        });
+    problems
 }
 
 /// Returns the first argument definition of each name of
@@ -178,10 +208,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
             let definition = definition?;
             ArgumentDefinition {
                 name: definition.item.item.name.item.0,
-                type_: match definition.extra {
-                    None => parameter_type(definition.item.item.type_.item.reference()),
-                    Some(_) => ParameterTypeError::Unparsed.wrap_err(),
-                },
+                type_: parameter_type(db, client, definition, literal.parsed.errors.as_slice()),
             }
             .wrap_ok()
         })
@@ -368,6 +395,7 @@ mod tests {
     };
     use intern::Lookup;
     use intern::string_key::Intern;
+    use iso_types::{EntityHead, IsoType};
     use prelude::Postfix;
 
     use super::{
@@ -416,18 +444,27 @@ mod tests {
         field_argument_definitions(db.reference(), CLIENT, field.entity, field.selectable).clone()
     }
 
+    fn primitive(name: &str) -> IsoType {
+        IsoType::Entity(
+            EntityHead::resolve(name.intern().to(), || None)
+                .expect("the fixture names a built-in entity")
+                .apply(Vec::new())
+                .expect("the fixture names a primitive without parameters"),
+        )
+    }
+
     #[test]
     fn the_argument_definitions_of_a_field_are_in_the_order_of_its_declaration() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int, ids: ID)`)"),
+            argument_definitions_of("iso(`field Query.a(size: Number, ids: String)`)"),
             vec![
                 ArgumentDefinition {
                     name: "size".intern().to(),
-                    type_: "Int".intern().to::<EntityName>().wrap_ok(),
+                    type_: primitive("Number").wrap_ok(),
                 },
                 ArgumentDefinition {
                     name: "ids".intern().to(),
-                    type_: "ID".intern().to::<EntityName>().wrap_ok(),
+                    type_: primitive("String").wrap_ok(),
                 },
             ]
             .wrap_ok()
@@ -438,10 +475,10 @@ mod tests {
     #[test]
     fn the_first_argument_definition_of_a_name_is_used() {
         assert_eq!(
-            argument_definitions_of("iso(`field Query.a(size: Int, size: ID)`)"),
+            argument_definitions_of("iso(`field Query.a(size: Number, size: String)`)"),
             ArgumentDefinition {
                 name: "size".intern().to(),
-                type_: "Int".intern().to::<EntityName>().wrap_ok(),
+                type_: primitive("Number").wrap_ok(),
             }
             .wrap_vec()
             .wrap_ok()

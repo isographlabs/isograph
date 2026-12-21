@@ -17,6 +17,7 @@ use serde::Deserialize;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
+use crate::field_declaration::field_header_check;
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, EntityKeyword, SelectableKind, entity_named,
     named_type_head, selectable_definitions, selectable_kind_of_declaration,
@@ -80,8 +81,6 @@ pub enum ValidationError {
 pub enum IsoSyntax {
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
-    #[strum(to_string = "type arguments in a parameter type")]
-    ParameterTypeArguments,
     #[strum(to_string = "type arguments after `to`")]
     TargetTypeArguments,
 }
@@ -232,7 +231,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
         IsoLiteralItem::Selectable(declaration) => {
             struct_or_enum_reference_errors(db, client, declaration)
-                .chain(parameter_type_argument_errors(declaration))
+                .chain(field_header_check(db, client, declaration, parse_errors))
                 .chain(
                     declaration
                         .target_type
@@ -302,13 +301,7 @@ fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &'a SelectableDeclaration,
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let parameter_types = declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| variable.item.type_.item.name);
     std::iter::once(declaration.parent_type)
-        .chain(parameter_types)
         .chain(
             declaration
                 .target_type
@@ -317,19 +310,6 @@ fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
                 .map(|target| target.item.name),
         )
         .filter_map(move |name| struct_or_enum_reference_error(db, client, name))
-}
-
-fn parameter_type_argument_errors(
-    declaration: &SelectableDeclaration,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
-    declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(|variable| {
-            let arguments = variable.item.type_.item.arguments.as_ref()?.as_ref().ok()?;
-            unsupported(IsoSyntax::ParameterTypeArguments, arguments.location).wrap_some()
-        })
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(

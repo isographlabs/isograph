@@ -565,9 +565,8 @@ fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
     let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
     let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
     assert!(
-        without_whitespace(parameters).contains(
-            "exporttypeQuery__a__parameters=readonly[id:typeofID__entity,size:typeofInt__entity,]"
-        ),
+        without_whitespace(parameters)
+            .contains("exporttypeQuery__a__parameters=readonly[id:ID,size:Int]"),
         "{parameters}"
     );
     assert!(

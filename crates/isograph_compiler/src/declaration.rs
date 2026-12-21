@@ -362,7 +362,7 @@ fn check_wrapper(
     items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
 }
 
-fn check_parsed_annotations(
+pub(crate) fn check_parsed_annotations(
     annotation: &WithSpan<TypeAnnotation>,
     parse_errors: &[WithSpan<ParseError>],
     check: &mut impl FnMut(&WithSpan<TypeAnnotation>),
@@ -396,6 +396,23 @@ fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<(
         .iter()
         .any(|error| range.contains(error.location.start.reference()))
         .to_option()
+}
+
+pub(crate) fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<IsoType> {
+    resolve_type_with(
+        db,
+        client,
+        type_parameters,
+        annotation,
+        &mut |name| entity_validity(db, client, name).dereference(),
+        report,
+    )
 }
 
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
