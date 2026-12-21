@@ -74,6 +74,12 @@ export declare const nominal: unique symbol;
 
 type Branded = { readonly [nominal]: ReadonlyArray<unknown> };
 
+type ObjectInput<T> = T extends Branded
+  ? keyof T extends typeof nominal
+    ? Readonly<Record<PropertyKey, never>>
+    : Omit<T, typeof nominal>
+  : Omit<T, typeof nominal>;
+
 /** The underlying value of a branded type. */
 export type Unbranded<T> = T extends string
   ? string
@@ -81,9 +87,7 @@ export type Unbranded<T> = T extends string
     ? number
     : T extends boolean
       ? boolean
-      : T extends unknown
-        ? Omit<T, typeof nominal>
-        : never;
+      : ObjectInput<T>;
 
 /** The brand exists only in the type. */
 export function brand<T extends Branded>(value: Unbranded<T>): T {

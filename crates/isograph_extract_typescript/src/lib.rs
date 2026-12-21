@@ -9,8 +9,8 @@ use isograph_compiler::{
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityBody, EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral,
-    SelectableDeclaration, SelectableNameWrapper, items_that_parsed,
+    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableDeclaration,
+    SelectableNameWrapper, items_that_parsed,
 };
 use prelude::Postfix;
 use regex::Regex;
@@ -24,10 +24,6 @@ pub struct TypeScriptHostLanguage;
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum TypeScriptHostError {
-    #[error(
-        "A record key is not named `kind`, because the TypeScript object of a record holds its `kind`."
-    )]
-    KindKey,
     #[error("You must call the iso function with parentheses. \"iso`...`\" is not supported")]
     MissingParentheses,
     #[error(
@@ -143,39 +139,20 @@ impl HostLanguage for TypeScriptHostLanguage {
                     selectable,
                 ));
             }
-            Ok(IsoLiteralItem::Entity(entity)) => match entity.body.as_ref() {
-                None => errors.extend(unless_exported(
-                    TypeScriptHostError::MissingEntityExport {
-                        suggested_name: entity.name.item,
-                    },
-                    entity.name.location,
-                )),
-                Some(Ok(body)) => {
-                    if let EntityBody::Record(record) = body.item.reference() {
-                        errors.extend(kind_key_error(extraction.iso_literal_start_index, record));
-                    }
+            Ok(IsoLiteralItem::Entity(entity)) => {
+                if entity.body.is_none() {
+                    errors.extend(unless_exported(
+                        TypeScriptHostError::MissingEntityExport {
+                            suggested_name: entity.name.item,
+                        },
+                        entity.name.location,
+                    ));
                 }
-                Some(Err(_)) => {}
-            },
+            }
             Ok(IsoLiteralItem::Entrypoint(_)) | Err(_) => {}
         }
         errors
     }
-}
-
-fn kind_key_error(
-    start: IsoLiteralStartIndex,
-    record: &isograph_parser::RecordDeclaration,
-) -> Option<WithFileSpan<TypeScriptHostError>> {
-    items_that_parsed(record.0.reference())
-        .map(|member| member.item.key)
-        .find(|key| key.item.0.lookup() == "kind")
-        .map(|key| {
-            WithFileSpan::new(
-                TypeScriptHostError::KindKey,
-                LiteralSpan(key.location).in_file(start),
-            )
-        })
 }
 
 fn reserved_argument_name_errors(
@@ -717,16 +694,11 @@ iso(`entrypoint Query.HomeRoute`)";
     }
 
     #[test]
-    fn only_the_first_kind_key_conflicts_with_the_typescript_discriminant() {
-        let (_, _, extraction, parsed) =
-            one_literal("iso(`struct User { kind: String, kind: Number }`)");
-        assert_eq!(
-            TypeScriptHostLanguage::literal_errors(extraction.reference(), parsed.reference()),
-            WithFileSpan::new(
-                TypeScriptHostError::KindKey,
-                name_span(extraction.reference(), "kind")
-            )
-            .wrap_vec()
+    fn a_record_can_declare_a_key_named_kind() {
+        let (_, _, extraction, parsed) = one_literal("iso(`struct User { kind: String }`)");
+        assert!(
+            TypeScriptHostLanguage::literal_errors(extraction.reference(), parsed.reference())
+                .is_empty()
         );
     }
 

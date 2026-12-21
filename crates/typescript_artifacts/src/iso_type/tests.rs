@@ -125,7 +125,7 @@ fn a_wrapper_of_a_type_parameter_has_a_kind_and_value() {
 }
 
 #[test]
-fn a_record_puts_kind_first_then_its_keys_by_name() {
+fn a_record_has_its_declared_keys_in_name_order() {
     let keys = BTreeMap::from([
         ("to".intern().to(), primitive("Number")),
         ("from".intern().to(), primitive("Number")),
@@ -135,18 +135,18 @@ fn a_record_puts_kind_first_then_its_keys_by_name() {
             "Range",
             plain(Shape::Struct(Payload::Record(keys))).reference()
         ),
-        r#"export type Range = { readonly kind: "Range"; readonly from: number; readonly to: number; } & { readonly [nominal]: readonly ["Range"]; };"#
+        r#"export type Range = { readonly from: number; readonly to: number; } & { readonly [nominal]: readonly ["Range"]; };"#
     );
 }
 
 #[test]
-fn an_empty_record_keeps_its_kind_and_brand() {
+fn an_empty_record_keeps_its_brand() {
     assert_eq!(
         alias(
             "Empty",
             plain(Shape::Struct(Payload::Record(BTreeMap::new()))).reference()
         ),
-        r#"export type Empty = { readonly kind: "Empty"; } & { readonly [nominal]: readonly ["Empty"]; };"#
+        r#"export type Empty = { } & { readonly [nominal]: readonly ["Empty"]; };"#
     );
 }
 

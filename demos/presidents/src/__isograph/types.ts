@@ -34,7 +34,6 @@ export type Result<$T, E> =
   };
 export type Root = typeof Root__entity;
 export type Term = {
-  readonly kind: 'Term';
   readonly end: number;
   readonly start: number;
 } & {

@@ -114,7 +114,7 @@ pub(crate) fn iso_type_alias(
                         tagged_value(name.to_string(), typescript_type(ty, owner, imports)?)?
                     }
                 },
-                Payload::Record(fields) => record(name, fields, imports)?,
+                Payload::Record(fields) => record(fields, owner, imports)?,
             };
             branded(name, type_params.as_slice(), body, imports)?
         }
@@ -159,18 +159,18 @@ fn tagged_value(
 }
 
 fn record(
-    name: EntityName,
     fields: &BTreeMap<ValueKeyName, IsoType>,
+    owner: TypeOwner,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
-    let owner = TypeOwner::Entity(name);
-    let mut members = BTreeMap::from([kind(name.to_string())]);
-    fields.iter().try_for_each(|(key, ty)| {
-        let key = MemberKey::Named(PropertyName::try_from(key.lookup())?);
-        members.insert(key, typescript_type(ty, owner, imports)?);
-        ().wrap_ok::<IdentifierError>()
-    })?;
-    TypeScriptType::Object(members).wrap_ok()
+    fields
+        .iter()
+        .map(|(key, ty)| {
+            let key = MemberKey::Named(PropertyName::try_from(key.lookup())?);
+            (key, typescript_type(ty, owner, imports)?).wrap_ok()
+        })
+        .collect::<Result<_, _>>()
+        .map(TypeScriptType::Object)
 }
 
 fn enum_type(
