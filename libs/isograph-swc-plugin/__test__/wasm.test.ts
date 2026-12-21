@@ -44,6 +44,17 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
     );
   });
 
+  test('a generic entrypoint imports the record arguments before the field arguments', async () => {
+    const { code } = await transformWithPlugin(
+      'const pair = iso(`entrypoint Array<Option<Number>>.pair<String>`);',
+      { root_dir: rootDir, config: {} },
+    );
+
+    expect(code).toContain(
+      '/Array/entrypoints/pair$Option$Number$String/entrypoint.ts',
+    );
+  });
+
   test('a called field literal becomes its argument', async () => {
     const { code } = await transformWithPlugin(
       'export const HomeRoute = iso(`field Query.HomeRoute { id }`)(f);',

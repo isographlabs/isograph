@@ -113,6 +113,15 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('a generic entrypoint imports the record arguments before the field arguments', () => {
+    const code =
+      'const pair = iso(`entrypoint Array<Option<Number>>.pair<String>`);';
+
+    expect(transformIn(code, project)).toContain(
+      '/Array/entrypoints/pair$Option$Number$String/entrypoint.ts',
+    );
+  });
+
   test('should import an entrypoint once when it appears twice', () => {
     const code =
       'const a = iso(`entrypoint Query.HomeRoute`); const b = iso(`entrypoint Query.HomeRoute`);';

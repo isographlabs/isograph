@@ -653,6 +653,47 @@ fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
 }
 
 #[test]
+fn field_paths_distinguish_repeated_parameters_from_concrete_arguments() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Foo<A, B, C> { a: A, b: B, c: C }`);
+            export const all = iso(`field<T> Foo<T, T, T>.all`)(f);
+            export const outer = iso(`field<U, T> Foo<T, U, T>.outer`)(f);
+            export const first = iso(`field<T> Foo<T, T, String>.first`)(f);
+        ",
+    )]);
+    for path in [
+        "Foo/fields/all$$0$$0$$0/param_type.ts",
+        "Foo/fields/outer$$0$$1$$0/param_type.ts",
+        "Foo/fields/first$$0$$0$String/param_type.ts",
+    ] {
+        assert!(
+            artifacts.iter().any(|(file, _)| file.as_str() == path),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_generic_entrypoint_uses_the_record_arguments_before_the_field_arguments() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const pair = iso(`field<T> Array<T>.pair<U>(value: U)`)(f);
+            iso(`entrypoint Array<Option<Number>>.pair<String>`);
+        ",
+    )]);
+    let entrypoint = text_at(
+        artifacts.as_slice(),
+        "Array/entrypoints/pair$Option$Number$String/entrypoint.ts",
+    );
+    assert!(
+        without_whitespace(entrypoint).contains("Array__pair__parameters<Option<number>,string>")
+    );
+}
+
+#[test]
 fn reserved_argument_names_get_escaped_tuple_labels() {
     let artifacts = generated(&[(
         HOME_PAGE,
