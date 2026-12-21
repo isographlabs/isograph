@@ -15,7 +15,7 @@ use crate::{
     consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
     match_brackets, parse_record_declaration, parse_stream, parse_type_annotation,
-    parse_variant_list, tokenize,
+    parse_variant_list, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -277,26 +277,20 @@ fn parse_type_dot_name(
     cursor: &mut ItemCursor<'_>,
     name_role: DeclarationOrReference,
 ) -> Result<(WithSpan<EntityNameWrapper>, WithSpan<SelectableName>), WithSpan<AstError>> {
-    let parent_type = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::Type(DeclarationOrReference::Reference),
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
+    let parent_type = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+        Expectation::Token(NonBracketTokenKind::Identifier),
+    )?;
     cursor
         .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
         .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
-    let name = cursor
-        .require_token(
-            NonBracketTokenKind::Identifier,
-            IsographSemanticToken::FieldName(name_role),
-        )
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Identifier)))?;
-    (
-        parent_type.interned().map(EntityNameWrapper),
-        name.interned(),
-    )
-        .wrap_ok()
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::FieldName(name_role),
+        Expectation::Token(NonBracketTokenKind::Identifier),
+    )?;
+    (parent_type.map(EntityNameWrapper), name).wrap_ok()
 }
 
 fn parse_entity(
