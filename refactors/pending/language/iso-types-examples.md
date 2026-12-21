@@ -319,7 +319,7 @@ field<T> T.x to T<Number>                                 // error: a type param
 field User.x to Size.Compact                              // error: Size.Compact is a value, not a type
 ```
 
-Two fields of one name are an error when one record type could match both parents. The check unifies the two parents (first-order unification, each field's type parameters renamed apart, repeated type parameters bound to equal types, with the occurs check), and the error names both fields and the common record type, the unifier applied to the parent. Fields of one name on different entities never overlap.
+Two fields of one name are an error when one record type could match both parents. The check unifies the two parents (first-order unification, disjoint parameter indices for each field, repeated type parameters bound to equal types, with the occurs check), and the error names both fields and the common record type, the unifier applied to the parent. Fields of one name on different entities never overlap.
 
 ```text
 field Option<Cursor>.after
@@ -351,13 +351,13 @@ field<T> Option<T>.x                                      // error: overlaps on 
 field Option<Range>.x                                     // fits: the field with an error does not exclude it
 
 field<T> Option<T>.x
-field<T> Option<T>.x                                      // error: overlaps on Option<T>, the earlier parent as written
+field<T> Option<T>.x                                      // error: overlaps on Option<T0>
 
 field<T> Box<T>.x
-field<U> Box<Option<U>>.x                                 // error: overlaps on Box<Option<U>>: U keeps its name, because the record names no earlier U
+field<U> Box<Option<U>>.x                                 // error: overlaps on Box<Option<T0>>
 
 field<T, U> Result<T, U>.x
-field<T, V> Result<V, Option<T>>.x                        // error: overlaps on Result<T, Option<T'>>: the later T keeps its suffix, because the record names the earlier T
+field<T, V> Result<V, Option<T>>.x                        // error: overlaps on Result<T0, Option<T1>>
 
 field Root.x(a: Int)                                      // error: Entity Int is not defined
 field Root.x                                              // error: overlaps on Root: the first declaration wins although it has an error

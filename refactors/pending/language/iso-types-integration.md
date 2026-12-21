@@ -1394,7 +1394,7 @@ The exact-integer restriction and #1237 are removed. Integer text is emitted unc
 
 ### PR 6: parent keys, one-way matching and unification of parents
 
-`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey` with `Entity` and `Position`, `ParentKeyEntity` and `ParentKeyKind`, whose `Specific` borrows a `ParentKeyEntity`. `ParentKey` mirrors `TypeKind`, so it has no variant per built-in entity, and `parent_key` writes each entity's name once, from its `EntityType`. `common_record(earlier, later)` takes only the two parent types. It walks the later parent and appends `'` to each type parameter it encounters. No identifier ends in `'`, so the two fields' type parameters stay distinct. About 350 lines and 350 lines of tests, which are the matching and overlap examples of iso-types-examples.md: the parent key of `Result<B, A>` is positions 0 and 1, `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify, and the record of `field<T, U> Result<T, U>.x` then `field<T, V> Result<V, Option<T>>.x` is `Result<T, Option<T'>>`. No test names a type parameter that contains `'`, because the lexer produces none.
+`iso_types` gains `matching.rs`: `match_parent`, `common_record`, `parent_key`, `ParentKey` with `Entity` and `Position`, `ParentKeyEntity` and `ParentKeyKind`, whose `Specific` borrows a `ParentKeyEntity`. `ParentKey` mirrors `TypeKind`, so it has no variant per built-in entity, and `parent_key` writes each entity's name once, from its `EntityType`. `common_record(earlier, later)` uses [disjoint parameter indices](scoped-parameter-indices.md) for the two parents. The parent key of `Result<B, A>` uses positions 0 and 1. `field<T> Result<T, T>.z` does not match `Result<String, Foo>`, and `Result<T, Option<T>>` and `Result<Option<U>, U>` do not unify. The common record of `field<T, U> Result<T, U>.x` and `field<T, V> Result<V, Option<T>>.x` is `Result<T0, Option<T1>>`.
 
 ### PR 7: the TypeScript conversion of types, declarations and parameters
 
@@ -1818,6 +1818,8 @@ About 150 lines and 100 lines of tests. The user passes `page(Option<Number>.Som
 About 60 lines and 80 lines of tests. `SelectableDeclaration::parent_type` becomes `WithSpan<TypeAnnotation>`, and `parse_type_dot_name` reads a `TypeAnnotation` before the period. `EntityNameWrapperParent` loses `SelectableDeclaration`. Tests: `field Page<Number>.sum` and `field Option<Option<Cursor>>.flat` parse. Interim: `ParentTypeArguments`.
 
 ### PR 38: selections resolve by matching the field's parent against the record type
+
+Before using `common_record` for diagnostics, address [exponential expansion of finite records](scoped-parameter-indices.md#integration-limit-for-step-38). Verify that a large finite overlap produces a diagnostic and that a pair requiring an infinite type does not.
 
 About 1,400 lines and 500 lines of tests. The user sees `ParentMismatch`, `UnknownSelectable` and `InvalidSelectable` at the selection's name, sees `DuplicateDefinition` on the later of two fields of one name whose parents one record type matches, with that record type and the earlier as related information, and hovers a selection to its field.
 

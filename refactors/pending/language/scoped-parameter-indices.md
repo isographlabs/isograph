@@ -1,26 +1,26 @@
 # Parameter indices for overlap unification
 
-## Status and changed properties
+Upstream compares scalar, union and plural types recursively in `../isograph/crates/isograph_schema/src/validate_argument_types.rs:54-114`. In i2, two generic parents can match the same record even when neither matches the other. For example, `Result<T, String>` and `Result<Number, T>` overlap on `Result<Number, String>`. Each declaration binds its own `T`.
 
-This document proposes a replacement for apostrophe-based parameter identity. Implementation is not approved. It changes the private unifier from named parameters to integer parameters in disjoint ranges. It also proposes diagnostic witness names `T0`, `T1`, and so forth instead of preserving source names and generating apostrophes. That observable naming change requires owner agreement before implementation.
+## Scope and output
 
-The public `IsoType` representation, public function names and signatures, entity identity, argument order, one-way matching, parent keys, and the set of overlapping declarations remain unchanged. Returned witnesses remain most-general records up to parameter renaming. The code adds no host-language dependency.
+`common_record` returns the most general finite record that both parents match, or `None` when no such record exists. It assigns free parameters the names `T0`, `T1` and so on in order of first occurrence in the result. The overlap of `Result<T, U>` and `Result<V, Option<T>>` is `Result<T0, Option<T1>>`. Renaming either parent's parameters preserves the reported record.
 
-## Why the indices need scope
+The public signatures, `IsoType`, one-way matching, parent keys, entity identity, argument order and set of overlapping declarations stay the same. Only overlap witnesses change their parameter names.
 
-Each parent receives its own name-to-index map. Both maps allocate from one monotonically increasing counter, so their ranges do not overlap. Repeated names within one parent receive the same index. Identical names in different parents receive different indices. An index therefore identifies a scoped variable without rewriting its name.
+## Algorithm
 
-For `Result<T, String>` and `Result<Number, T>`, the two parameters receive different indices and the witness is `Result<Number, String>`. A parameter-to-parameter binding retains the smaller index, so earlier parameters take precedence without inferring origin from a string suffix. An occurs check rejects infinite types. Binding edges remain acyclic; following bindings terminates.
+`parent_key` and `common_record` share `key_of`. Each parent has its own map from parameter name to position. The public key and the earlier parent start at zero. The later parent starts at the number of distinct parameters in the earlier one. Repeated occurrences in one parent have one position.
 
-The additional private `Term` representation exists because the public `IsoType` stores names. It contains only the entity/parameter distinction already present in `IsoType`; it introduces no new type-system distinction. Conversion traverses both inputs once. This draft owns bound terms and clones them during unification to keep mutation and borrowing explicit. Removing those clones would be a separate ownership optimization, justified by measurement rather than a second identity scheme.
+`unify` follows bindings with `bound` and pairs equal entities' arguments in order. It binds the larger of two distinct free positions to the smaller. For an entity and a free position, it binds the position to the entity. `bind_type_parameter` borrows each replacement from one of the two keys. `occurs_check` rejects a replacement that reaches the position being bound. Its visited set belongs to one proposed binding because the next binding changes the graph. `applied` walks the earlier key under the substitution and assigns names only to the free positions it encounters.
 
-## Naming decision required
+## Integration limit for step 38
 
-The proposed code renders each remaining index as `T{index}`. The diagnostic may therefore show different parameter names from the source. An alternative retains each index’s original source name as presentation metadata, then assigns a unique synthetic name only for collisions. That alternative preserves more diagnostic text but requires an explicit collision policy. Neither policy changes matching. The owner should choose before implementation; the code below specifies the simpler synthetic-name proposal completely.
+Before `fields_named` uses `common_record` for diagnostics, the compiler needs a way to report a large finite witness without fully expanding it. Each pair of bindings `Xi = Result<Yi, Yi>` and `Yi = Result<Xi+1, Xi+1>` quadruples the number of occurrences of the next parameter. The visited set bounds one occurs check. The exact `IsoType` result still owns every occurrence, and comparing bound entities can also repeat work. Step 38 must handle a large finite overlap and distinguish it from an infinite type.
 
-## Complete production before and proposed after
+## Production code
 
-The production portion of `crates/iso_types/src/matching.rs` follows. Unit-test source is excluded. The before block is the exact production portion at `617e24414`. The after block retains every unchanged public operation and helper, and includes every new definition and call site. Existing tests continue to call public operations; witness-name assertions must follow the approved diagnostic policy.
+The before block copies the production code of `crates/iso_types/src/matching.rs` at `622c04abe` verbatim. The after block changes the unifier and witness construction, removes the name rewrite and its `Lookup` import, and adds the offset to `key_of`.
 
 ```rust
 // from crates/iso_types/src/matching.rs (before)
@@ -266,11 +266,10 @@ impl ParentKey {
 ```
 
 ```rust
-// from crates/iso_types/src/matching.rs (proposed after)
+// from crates/iso_types/src/matching.rs (after)
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use intern::Lookup;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
@@ -321,104 +320,143 @@ fn matching_arguments<'a>(
         .wrap_some()
 }
 
-#[derive(Clone)]
-enum Term {
-    Parameter(usize),
-    Entity(EntityName, Vec<Term>),
-}
-
-fn indexed(type_: &IsoType, parameters: &mut BTreeMap<TypeParameterName, usize>, next: &mut usize) -> Term {
-    match type_.kind() {
-        TypeKind::Parameter(name) => {
-            let index = *parameters.entry(*name).or_insert_with(|| {
-                let index = *next;
-                *next += 1;
-                index
-            });
-            Term::Parameter(index)
-        }
-        TypeKind::Entity(entity) => Term::Entity(entity.name, entity.arguments.iter()
-            .map(|argument| indexed(argument, parameters, next)).collect()),
-    }
-}
-
+/// The most general finite record that both parents match. Its free
+/// parameters are T0, T1, … in order of first occurrence.
 pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<IsoType> {
-    let mut next = 0;
-    let earlier = indexed(earlier, &mut BTreeMap::new(), &mut next);
-    let later = indexed(later, &mut BTreeMap::new(), &mut next);
+    let mut positions = BTreeMap::new();
+    let earlier = key_of(earlier, &mut positions, 0);
+    let later = key_of(later, &mut BTreeMap::new(), positions.len());
     let mut unifier = BTreeMap::new();
-    unify(&earlier, &later, &mut unifier)?;
-    applied(&earlier, &unifier).wrap_some()
+    unify(earlier.reference(), later.reference(), &mut unifier)?;
+    applied(
+        earlier.reference(),
+        unifier.reference(),
+        &mut BTreeMap::new(),
+    )
+    .wrap_some()
 }
 
-fn bound<'a>(mut type_: &'a Term, unifier: &'a BTreeMap<usize, Term>) -> &'a Term {
-    while let Term::Parameter(index) = type_ {
-        let Some(binding) = unifier.get(index) else { break; };
-        type_ = binding;
-    }
-    type_
-}
-
-fn occurs_check(index: usize, type_: &Term, unifier: &BTreeMap<usize, Term>) -> Option<()> {
-    match bound(type_, unifier) {
-        Term::Parameter(other) => (index != *other).then_some(()),
-        Term::Entity(_, arguments) => arguments.iter()
-            .try_for_each(|argument| occurs_check(index, argument, unifier)),
-    }
-}
-
-fn bind_type_parameter(index: usize, type_: &Term, unifier: &mut BTreeMap<usize, Term>) -> Option<()> {
-    occurs_check(index, type_, unifier)?;
-    unifier.insert(index, type_.clone());
-    ().wrap_some()
-}
-
-fn unify(earlier: &Term, later: &Term, unifier: &mut BTreeMap<usize, Term>) -> Option<()> {
-    let earlier = bound(earlier, unifier).clone();
-    let later = bound(later, unifier).clone();
-    match (&earlier, &later) {
-        (Term::Parameter(left), Term::Parameter(right)) if left == right => ().wrap_some(),
-        (Term::Parameter(left), Term::Parameter(right)) => {
-            let (index, value) = if left > right { (*left, &later) } else { (*right, &earlier) };
-            bind_type_parameter(index, value, unifier)
+fn unify<'a>(
+    earlier: &'a ParentKey,
+    later: &'a ParentKey,
+    unifier: &mut BTreeMap<usize, &'a ParentKey>,
+) -> Option<()> {
+    let earlier = bound(earlier, unifier);
+    let later = bound(later, unifier);
+    match (earlier, later) {
+        (ParentKey::Position(left), ParentKey::Position(right)) if left == right => ().wrap_some(),
+        (ParentKey::Position(left), ParentKey::Position(right)) if left > right => {
+            bind_type_parameter(left.dereference(), later, unifier)
         }
-        (_, Term::Parameter(index)) => bind_type_parameter(*index, &earlier, unifier),
-        (Term::Parameter(index), _) => bind_type_parameter(*index, &later, unifier),
-        (Term::Entity(left, left_arguments), Term::Entity(right, right_arguments)) => {
-            if left != right || left_arguments.len() != right_arguments.len() { return None; }
-            left_arguments.iter().zip(right_arguments)
+        (_, ParentKey::Position(position)) => {
+            bind_type_parameter(position.dereference(), earlier, unifier)
+        }
+        (ParentKey::Position(position), _) => {
+            bind_type_parameter(position.dereference(), later, unifier)
+        }
+        (ParentKey::Entity(left), ParentKey::Entity(right)) => {
+            if left.name != right.name || left.arguments.len() != right.arguments.len() {
+                return None;
+            }
+            left.arguments
+                .iter()
+                .zip(right.arguments.iter())
                 .try_for_each(|(left, right)| unify(left, right, unifier))
         }
     }
 }
 
-fn applied(type_: &Term, unifier: &BTreeMap<usize, Term>) -> IsoType {
+fn bound<'a>(mut type_: &'a ParentKey, unifier: &BTreeMap<usize, &'a ParentKey>) -> &'a ParentKey {
+    while let ParentKey::Position(position) = type_
+        && let Some(binding) = unifier.get(position)
+    {
+        type_ = binding;
+    }
+    type_
+}
+
+fn bind_type_parameter<'a>(
+    position: usize,
+    type_: &'a ParentKey,
+    unifier: &mut BTreeMap<usize, &'a ParentKey>,
+) -> Option<()> {
+    occurs_check(position, type_, unifier, &mut BTreeSet::new())?;
+    unifier.insert(position, type_);
+    ().wrap_some()
+}
+
+/// A binding that reaches its own position requires an infinite type.
+/// Repeated positions share one subtree for the duration of this check.
+fn occurs_check(
+    position: usize,
+    type_: &ParentKey,
+    unifier: &BTreeMap<usize, &ParentKey>,
+    visited: &mut BTreeSet<usize>,
+) -> Option<()> {
+    match type_ {
+        ParentKey::Position(other) => {
+            if position == other.dereference() {
+                return None;
+            }
+            if let Some(binding) = unifier.get(other)
+                && visited.insert(other.dereference())
+            {
+                return occurs_check(position, binding, unifier, visited);
+            }
+            ().wrap_some()
+        }
+        ParentKey::Entity(entity) => entity
+            .arguments
+            .iter()
+            .try_for_each(|argument| occurs_check(position, argument, unifier, visited)),
+    }
+}
+
+fn applied(
+    type_: &ParentKey,
+    unifier: &BTreeMap<usize, &ParentKey>,
+    names: &mut BTreeMap<usize, TypeParameterName>,
+) -> IsoType {
     match bound(type_, unifier) {
-        Term::Parameter(index) => IsoType::parameter(format!("T{index}").intern().to()),
-        Term::Entity(name, arguments) => IsoType(TypeKind::Entity(EntityType {
-            name: *name,
-            arguments: arguments.iter().map(|argument| applied(argument, unifier)).collect(),
+        ParentKey::Position(position) => {
+            let next = names.len();
+            let name = names
+                .entry(position.dereference())
+                .or_insert_with(|| format!("T{next}").intern().to());
+            IsoType::parameter(name.dereference())
+        }
+        ParentKey::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
+            name: entity.name,
+            arguments: entity
+                .arguments
+                .iter()
+                .map(|argument| applied(argument, unifier, names))
+                .collect(),
         })),
     }
 }
 
 /// The parent with type parameters numbered in order of first occurrence.
 pub fn parent_key(parent: &IsoType) -> ParentKey {
-    key_of(parent, &mut BTreeMap::new())
+    key_of(parent, &mut BTreeMap::new(), 0)
 }
 
-fn key_of(type_: &IsoType, positions: &mut BTreeMap<TypeParameterName, usize>) -> ParentKey {
+fn key_of(
+    type_: &IsoType,
+    positions: &mut BTreeMap<TypeParameterName, usize>,
+    offset: usize,
+) -> ParentKey {
     match type_.kind() {
         TypeKind::Entity(entity) => ParentKey::Entity(ParentKeyEntity {
             name: entity.name,
             arguments: entity
                 .arguments
                 .iter()
-                .map(|argument| key_of(argument, positions))
+                .map(|argument| key_of(argument, positions, offset))
                 .collect(),
         }),
         TypeKind::Parameter(name) => {
-            let next = positions.len();
+            let next = offset + positions.len();
             ParentKey::Position(
                 positions
                     .entry(name.dereference())
@@ -469,19 +507,4 @@ impl ParentKey {
         }
     }
 }
-
 ```
-
-## Test requirements and integration
-
-- Existing matching and parent-key tests retain their behavior and inputs. The public `match_parent` implementation remains unchanged.
-- Same-spelled parameters in separate declarations bind independently. Repeated parameters within one declaration remain equal.
-- Generic/specific parents, complementary constraints, nested applications, equal parents, incompatible entity names, and arity mismatches produce the same overlap outcomes as before.
-- The existing infinite-type example remains nonoverlapping. Binding chains and repeated equations terminate and preserve constraints.
-- Alpha-renaming either input preserves overlap and produces alpha-equivalent witnesses. Tests assert the witness satisfies both original patterns without assuming unrelated names or declaration order.
-- A collision case leaves two distinct free parameters, with distinct rendered names under the approved policy. A separate test asserts diagnostic naming only if that naming is the behavior under test.
-- Pure helpers receive direct small tests for disjoint allocation, bound-variable traversal, occurs checks, and witness reconstruction. No test is added while the design remains under discussion.
-
-The compiler’s planned `fields_named` memo calls `common_record` when a reader requests field declarations or overlap diagnostics. This replacement changes no demand-driven validation boundary. Source lookup and diagnostic location ownership remain in the compiler; matching remains a pure core operation. The existing pending iso-types design documents must adopt the approved naming policy before source implementation starts.
-
-After approval, the implementer updates the corresponding #1238 commit, runs the existing core unit tests and the new behavior cases, formatting, and Clippy, and obtains an independent exact-head review before publication. Dependent PRs are restacked without unrelated changes. No proposed Rust has been compiled or executed during drafting.
