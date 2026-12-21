@@ -288,3 +288,297 @@ pub(crate) fn parse_stream<'a, P>(
     }
 }
 ```
+
+## Field lookup with a missing parent declaration
+
+Upstream resolves the enclosing entity before completion in `../isograph/crates/isograph_lsp/src/completion.rs:50-57` and before navigating a selection in `../isograph/crates/isograph_lsp/src/goto_definition.rs:76-84`. The i2 field key already holds both names. The editor can look up `Ghost.item` while the user edits the declaration of `Ghost`. The compiler still diagnoses the missing entity. The change applies to the current nominal lookup. Generic field matching still needs the actual parent type and target substitution as described in `docs-website/docs/design-docs/mental-model.md:257-259`.
+
+With `field Ghost.item` and `field Ghost.page { item }`, the selection shows the field signature, goes to the field declaration and contributes a reference. Completion offers visible fields of `Ghost` even in the absence of `entity Ghost`. A nested selection set needs a known target. A field with `to Ghost` supplies the name. A missing field, a field without a target or an incomplete target stops the nested lookup. The same client scope, duplicate order, alias handling and selected sibling filtering apply.
+
+The path lookup returns a parent name or the existing target error. The reference walk reads that name directly for a declaration and the target memo for a nested set. The target memo replaces the separate `nested_selection_set_entity` lookup. The completion memo returns the ordered fields for one name. An empty result represents a name with no visible fields.
+
+### Before in `selectable_for_path.rs`
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs
+pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection_set_path: &SelectionSetPath<'_>,
+) -> DiagnosticResult<EntityName> {
+    let entity_name = match selection_set_path.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(selectable_declaration_path) => {
+            selectable_declaration_path.inner.parent_type.item.0
+        }
+        SelectionSetParent::Selection(selection_path) => selectable_target(
+            selectable_for_selection_path(db, client, selection_path)?.reference(),
+        )?,
+    };
+    entity_named(db, client, entity_name)
+        .clone_err()
+        .map(|entity| entity.name)
+}
+```
+
+### After in `selectable_for_path.rs`
+
+```rust
+// from crates/isograph_compiler/src/selectable_for_path.rs
+pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection_set_path: &SelectionSetPath<'_>,
+) -> DiagnosticResult<EntityName> {
+    match selection_set_path.parent.reference() {
+        SelectionSetParent::SelectableDeclaration(declaration) => {
+            declaration.inner.parent_type.item.0.wrap_ok()
+        }
+        SelectionSetParent::Selection(selection) => {
+            selectable_target(selectable_for_selection_path(db, client, selection)?.reference())
+        }
+    }
+}
+```
+
+### Before in `references.rs`
+
+```rust
+// from crates/isograph_compiler/src/references.rs
+fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &'a SelectableDeclaration,
+) -> ReferenceIter<'a> {
+    let variables = declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|variable| type_references(variable.item.type_.item.reference()))
+        .map(entity_reference);
+    let target = declaration
+        .target_type
+        .iter()
+        .flatten()
+        .flat_map(|target| type_references(target.item.reference()))
+        .map(entity_reference);
+    let selections = declaration
+        .selection_set
+        .iter()
+        .filter_map(move |selection_set| {
+            let entity = entity_named(db, client, declaration.parent_type.item.0)
+                .as_ref()
+                .ok()?;
+            selection_set_references(db, client, entity.name, selection_set.item.reference())
+                .wrap_some()
+        })
+        .flatten();
+    std::iter::once(entity_reference(declaration.parent_type))
+        .chain(variables)
+        .chain(target)
+        .chain(selections)
+        .boxed()
+}
+
+fn selection_references<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    parent: EntityName,
+    selection: &'a Selection,
+) -> ReferenceIter<'a> {
+    let key = SelectableKey {
+        entity: parent,
+        selectable: selection.name.item.0.unchecked_conversion(),
+    };
+    let nested = selection
+        .selection_set
+        .iter()
+        .filter_map(move |nested| {
+            selection_set_references(
+                db,
+                client,
+                nested_selection_set_entity(db, client, key)?,
+                nested.item.reference(),
+            )
+            .wrap_some()
+        })
+        .flatten();
+    std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))
+        .chain(nested)
+        .boxed()
+}
+
+fn nested_selection_set_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<EntityName> {
+    let target = selection_set_target(db, client, key.entity, key.selectable)
+        .as_ref()
+        .ok()?;
+    entity_named(db, client, target.dereference())
+        .as_ref()
+        .ok()
+        .map(|entity| entity.name)
+}
+```
+
+### After in `references.rs`
+
+```rust
+// from crates/isograph_compiler/src/references.rs
+fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &'a SelectableDeclaration,
+) -> ReferenceIter<'a> {
+    let variables = declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .flat_map(|variable| type_references(variable.item.type_.item.reference()))
+        .map(entity_reference);
+    let target = declaration
+        .target_type
+        .iter()
+        .flatten()
+        .flat_map(|target| type_references(target.item.reference()))
+        .map(entity_reference);
+    let selections = declaration.selection_set.iter().flat_map(move |set| {
+        selection_set_references(
+            db,
+            client,
+            declaration.parent_type.item.0,
+            set.item.reference(),
+        )
+    });
+    std::iter::once(entity_reference(declaration.parent_type))
+        .chain(variables)
+        .chain(target)
+        .chain(selections)
+        .boxed()
+}
+
+fn selection_references<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    parent: EntityName,
+    selection: &'a Selection,
+) -> ReferenceIter<'a> {
+    let key = SelectableKey {
+        entity: parent,
+        selectable: selection.name.item.0.unchecked_conversion(),
+    };
+    let nested = selection.selection_set.iter().flat_map(move |set| {
+        selection_set_target(db, client, key.entity, key.selectable)
+            .iter()
+            .flat_map(move |target| {
+                selection_set_references(db, client, target.dereference(), set.item.reference())
+            })
+    });
+    std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))
+        .chain(nested)
+        .boxed()
+}
+```
+
+### Before in `schema.rs`
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+#[memo]
+pub fn selectables_for_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> DiagnosticResult<Vec<Selectable>> {
+    entity_named(db, client, entity_name).clone_err()?;
+    let source =
+        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+                == entity_name)
+                .to_option()
+                .map(|()| {
+                    selectable_of_declaration(
+                        source_item.path,
+                        source_item.extraction.iso_literal_start_index,
+                        declaration,
+                    )
+                }),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+        });
+    source
+        .fold(
+            BTreeMap::<SelectableName, Selectable>::new(),
+            |mut by_name, selectable| {
+                by_name.entry(selectable.name).or_insert(selectable);
+                by_name
+            },
+        )
+        .into_values()
+        .collect::<Vec<_>>()
+        .wrap_ok()
+}
+```
+
+### After in `schema.rs`
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+#[memo]
+pub fn selectables_for_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity_name: EntityName,
+) -> Vec<Selectable> {
+    let source =
+        source_iso_literal_items(db, client).filter_map(|source_item| match source_item.item {
+            IsoLiteralItem::Selectable(declaration) => (declaration.parent_type.item.0
+                == entity_name)
+                .to_option()
+                .map(|()| {
+                    selectable_of_declaration(
+                        source_item.path,
+                        source_item.extraction.iso_literal_start_index,
+                        declaration,
+                    )
+                }),
+            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+        });
+    source
+        .fold(
+            BTreeMap::<SelectableName, Selectable>::new(),
+            |mut by_name, selectable| {
+                by_name.entry(selectable.name).or_insert(selectable);
+                by_name
+            },
+        )
+        .into_values()
+        .collect()
+}
+```
+
+### Before in `completion.rs`
+
+```rust
+// from crates/isograph_lsp/src/completion.rs
+    selectables_for_entity(db, client, entity)
+        .as_ref()
+        .ok()?
+        .iter()
+        .filter(|selectable| !selected.contains(&selectable.name))
+        .map(completion_item)
+        .collect::<Vec<_>>()
+        .wrap_some()
+```
+
+### After in `completion.rs`
+
+```rust
+// from crates/isograph_lsp/src/completion.rs
+    selectables_for_entity(db, client, entity)
+        .iter()
+        .filter(|selectable| !selected.contains(&selectable.name))
+        .map(completion_item)
+        .collect::<Vec<_>>()
+        .wrap_some()
+```
