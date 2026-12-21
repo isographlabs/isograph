@@ -11,7 +11,7 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::{
     ClientId, CompilationProfile, DefinitionLocation, IsoLiteralStartIndex, IsographDb,
     LiteralSpan, SelectableKey, WithFileSpan, WithLiteralSpan, parsed_iso_literals_in_file,
-    selection_set_target,
+    selectable_kind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,10 +214,11 @@ fn selection_references<'a, TProfile: CompilationProfile>(
         selectable: selection.name.item.0.unchecked_conversion(),
     };
     let nested = selection.selection_set.iter().flat_map(move |set| {
-        selection_set_target(db, client, key.entity, key.selectable)
+        selectable_kind(db, client, key.entity, key.selectable)
             .iter()
+            .filter_map(|kind| kind.target_entity())
             .flat_map(move |target| {
-                selection_set_references(db, client, target.dereference(), set.item.reference())
+                selection_set_references(db, client, target, set.item.reference())
             })
     });
     std::iter::once(ReferenceTarget::Selectable(key).with_span(selection.name.location))

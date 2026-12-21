@@ -408,14 +408,10 @@ mod validation_tests {
     }
 
     #[test]
-    fn type_arguments_after_to_are_unsupported_at_the_list() {
+    fn an_unknown_type_argument_after_to_is_reported_at_its_name() {
         assert_eq!(
-            errors_in("iso(`field Owner.first to Owner<Owner>`)", &[]),
-            (
-                ValidationError::UnsupportedIsoSyntax(IsoSyntax::TargetTypeArguments),
-                "<Owner>".to_owned()
-            )
-                .wrap_vec()
+            errors_in("iso(`field Owner.first to Option<Missing>`)", &[]),
+            (unknown_entity("Missing"), "Missing".to_owned()).wrap_vec()
         );
     }
 
@@ -885,7 +881,7 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_struct_as_parent_or_target_remains_unsupported() {
+    fn a_struct_is_a_valid_target_but_an_unsupported_parent() {
         let contents = "iso(`field Cursor.x to Cursor`) iso(`entrypoint Cursor.x`)";
         let db = db_with(&[
             ("src/Cursor.ts", "iso(`struct Cursor(String)`)"),
@@ -894,7 +890,7 @@ mod validation_tests {
         assert_eq!(
             error_starts(&db, "src/a.ts"),
             contents
-                .match_indices("Cursor")
+                .match_indices("Cursor.x")
                 .map(|(start, _)| {
                     (
                         ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),

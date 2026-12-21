@@ -7,7 +7,8 @@ use prelude::Postfix;
 
 use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, selectable_named,
+    ClientId, CompilationProfile, IsographDb, Selectable, SelectableKind, TargetTypeError,
+    selectable_named,
 };
 
 pub fn selectable_for_selection_path<TProfile: CompilationProfile>(
@@ -50,7 +51,7 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
 
 pub fn selectable_target(selectable: &Selectable) -> DiagnosticResult<EntityName> {
     match selectable.kind {
-        SelectableKind::To(target) => target.map_err(Diagnostic::from),
+        SelectableKind::To(target) => target.ok_or_else(|| TargetTypeError::Unparsed.to()),
         SelectableKind::Opaque => Diagnostic::new(
             SelectionSetOnFieldWithoutTargetError(SelectableKey {
                 entity: selectable.parent_entity,

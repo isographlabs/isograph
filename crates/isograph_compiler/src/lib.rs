@@ -43,9 +43,9 @@ pub use execution_plan::{
 };
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, FieldDeclaration, ParameterTypeError, PlanVariable,
-    ReaderSelection, ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_definitions, field_argument_names, field_declaration,
-    field_declaration_diagnostic, selectable_reader_selection_set,
+    ReaderSelection, ReaderSelectionSet, TargetTypeError, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_definitions, field_argument_names, field_declaration,
+    field_declaration_diagnostic, field_target, selectable_reader_selection_set,
 };
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
@@ -62,10 +62,10 @@ pub use plan_error::{
 pub use references::{DeclaredTypeParameter, ReferenceTarget, references_in_file};
 pub use schema::{
     DefinitionLocation, DuplicateSelectableError, Entity, EntityKeyword, LiteralContextOf,
-    Selectable, SelectableKind, TargetTypeError, declared_entity_names, declared_field_keys,
-    entity_definitions, entity_literal_context, entity_named, entity_names, entrypoint_keys,
-    named_type_head, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selection_set_target,
+    Selectable, SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+    entity_literal_context, entity_named, entity_names, entrypoint_keys, named_type_head,
+    selectable_definitions, selectable_kind, selectable_named, selectables_for_entity,
+    selection_set_target,
 };
 pub use selectable_for_path::{
     entity_for_selection_set_path, selectable_for_selectable_name_path,

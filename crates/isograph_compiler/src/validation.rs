@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DeserializationError, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName, SelectionName, ValueKeyName, VariableName,
+    DeserializationError, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectableName,
+    SelectionName, ValueKeyName, VariableName,
 };
 use intern::Lookup;
 use iso_types::TypeParameterName;
@@ -20,12 +20,12 @@ use crate::directive_set::DirectiveSetError;
 use crate::field_declaration::field_header_check;
 use crate::schema::{
     DefinitionLocation, DuplicateSelectableError, EntityKeyword, SelectableKind, entity_named,
-    named_type_head, selectable_definitions, selectable_kind_of_declaration,
+    named_type_head, selectable_definitions, selectable_kind, selection_set_target,
 };
 use crate::{
     ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex, IsographDb, LiteralSpan,
     SelectableDeclarationDirectiveSet, WithFileSpan, WithLiteralSpan, directive_set,
-    field_argument_names, field_declaration, parsed_iso_literals_in_file,
+    field_argument_names, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -77,10 +77,8 @@ pub enum ValidationError {
 /// The iso syntax that the parser reads and the compiler does not support yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum IsoSyntax {
-    #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
+    #[strum(to_string = "a struct, enum or generic type as the parent of a field or an entrypoint")]
     StructOrEnumReference,
-    #[strum(to_string = "type arguments after `to`")]
-    TargetTypeArguments,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -219,19 +217,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            struct_or_enum_reference_errors(db, client, declaration)
+            struct_or_enum_reference_error(db, client, declaration.parent_type)
+                .into_iter()
                 .chain(field_header_check(db, client, declaration, parse_errors))
-                .chain(
-                    declaration
-                        .target_type
-                        .iter()
-                        .flatten()
-                        .filter_map(|target| {
-                            let arguments = target.item.arguments.as_ref()?.as_ref().ok()?;
-                            unsupported(IsoSyntax::TargetTypeArguments, arguments.location)
-                                .wrap_some()
-                        }),
-                )
                 .chain(selectable_declaration_errors(db, client, site, declaration))
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
@@ -282,23 +270,6 @@ fn struct_or_enum_reference_error<TProfile: CompilationProfile>(
 ) -> Option<WithSpan<ValidationError>> {
     unsupported_entity_reference(db, client, name.item.0)
         .map(|()| unsupported(IsoSyntax::StructOrEnumReference, name.location))
-}
-
-/// The `StructOrEnumReference` errors of the header of `declaration`.
-fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &'a SelectableDeclaration,
-) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    std::iter::once(declaration.parent_type)
-        .chain(
-            declaration
-                .target_type
-                .iter()
-                .flatten()
-                .map(|target| target.item.name),
-        )
-        .filter_map(move |name| struct_or_enum_reference_error(db, client, name))
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(
@@ -367,11 +338,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             ))
             .with_span(declaration.name.location)
         });
-    let targets = declaration
-        .target_type
-        .as_ref()
-        .and_then(|target| target.as_ref().ok())
-        .and_then(|target| pointer_target_error(db, client, target.item.name));
     let selections = parent.ok().and(declaration.selection_set.as_ref());
     parent
         .err()
@@ -388,7 +354,6 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
         .chain(literal_argument_name_errors(
             declaration.variable_definitions.as_ref(),
         ))
-        .chain(targets)
         .chain(selections.into_iter().flat_map(move |selection_set| {
             validate_selection_set(db, client, entity, selection_set.item.reference())
         }))
@@ -425,19 +390,6 @@ fn literal_argument_name_errors<'a>(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .filter(|variable| matches!(variable.item.name.item.0.lookup(), "true" | "false"))
         .map(|variable| ValidationError::LiteralArgumentName.with_span(variable.item.name.location))
-}
-
-fn pointer_target_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: WithSpan<EntityNameWrapper>,
-) -> Option<WithSpan<ValidationError>> {
-    match entity_named(db, client, name.item.0) {
-        Err(_) => ValidationError::UnknownEntity(UnknownEntityError(name.item.0))
-            .with_span(name.location)
-            .wrap_some(),
-        Ok(_) => None,
-    }
 }
 
 fn entrypoint_declaration_error<TProfile: CompilationProfile>(
@@ -503,28 +455,21 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: key.entity,
-        selectable_name: key.selectable,
-    };
-    let errors: ValidationErrors<'a> = match field_declaration(db, client, field) {
-        None => std::iter::once(
+    let errors: ValidationErrors<'a> = match selectable_kind(db, client, key.entity, key.selectable)
+    {
+        Err(_) => std::iter::once(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(selection.name.location),
         )
         .boxed(),
-        Some(declaration) => {
-            let declaration = declaration.declaration.reference();
+        Ok(kind) => {
             let arguments = field_argument_errors(
                 key,
                 field_argument_names(db, client, key.entity, key.selectable),
                 selection,
             );
-            let nested: ValidationErrors<'a> = match (
-                selection.selection_set.as_ref(),
-                selectable_kind_of_declaration(declaration),
-            ) {
-                (None, _) | (Some(_), SelectableKind::To(Err(_))) => std::iter::empty().boxed(),
+            let nested: ValidationErrors<'a> = match (selection.selection_set.as_ref(), kind) {
+                (None, _) => std::iter::empty().boxed(),
                 (Some(nested), SelectableKind::Opaque) => std::iter::once(
                     ValidationError::SelectionSetOnFieldWithoutTarget(
                         SelectionSetOnFieldWithoutTargetError(key),
@@ -532,8 +477,18 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                     .with_span(nested.location),
                 )
                 .boxed(),
-                (Some(nested), SelectableKind::To(Ok(target))) => {
-                    selection_set_errors(db, client, nested, target)
+                (Some(nested), SelectableKind::To(_)) => {
+                    selection_set_target(db, client, key.entity, key.selectable)
+                        .iter()
+                        .flat_map(move |target| {
+                            validate_selection_set(
+                                db,
+                                client,
+                                target.dereference(),
+                                nested.item.reference(),
+                            )
+                        })
+                        .boxed()
                 }
             };
             arguments.chain(nested).boxed()
@@ -543,20 +498,6 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .into_iter()
         .chain(errors)
         .boxed()
-}
-
-/// The result is empty when `target` is not defined, because the declaration
-/// that names `target` reports that error.
-fn selection_set_errors<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
-    client: ClientId,
-    nested: &'a WithSpan<SelectionSet>,
-    target: EntityName,
-) -> ValidationErrors<'a> {
-    match entity_named(db, client, target) {
-        Ok(_) => validate_selection_set(db, client, target, nested.item.reference()).boxed(),
-        Err(_) => std::iter::empty().boxed(),
-    }
 }
 
 fn field_argument_errors<'a>(

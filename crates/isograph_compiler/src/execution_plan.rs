@@ -15,17 +15,15 @@ use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentDefinition, ArgumentValue, ParameterTypeError, PlanVariable, ReaderSelection,
     ReaderSelectionSet, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
-    field_argument_names, selectable_reader_selection_set,
+    field_argument_names, field_target, selectable_reader_selection_set,
 };
 use crate::plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress,
 };
-use crate::schema::{declared_field_keys, entrypoint_keys, selectable_kind, selection_set_target};
+use crate::schema::{declared_field_keys, entrypoint_keys, selection_set_target};
 use crate::validation::{ArgumentCountError, SelectableKey};
-use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet, SelectableKind,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeclaredField {
@@ -601,7 +599,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
 }
 
 /// Returns the target and directive set of `field entity.selectable`. `Err`
-/// when the field is not defined, when the type after `to` did not parse, or
+/// when the field is not defined, when the type after `to` is invalid, or
 /// when the directive list is not a directive set.
 #[memo]
 pub fn declared_field<TProfile: CompilationProfile>(
@@ -614,12 +612,9 @@ pub fn declared_field<TProfile: CompilationProfile>(
         parent_entity_name: entity,
         selectable_name: selectable,
     };
-    let target = match selectable_kind(db, client, entity, selectable)
-        .clone_err()?
-        .dereference()
-    {
-        SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(target?),
+    let target = match field_target(db, client, entity, selectable).clone_err()? {
+        None => DeclaredFieldTarget::Opaque,
+        Some(target) => DeclaredFieldTarget::To(target.name()),
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?

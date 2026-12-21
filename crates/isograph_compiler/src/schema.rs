@@ -14,8 +14,8 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::field_declaration::field_declaration_diagnostic;
-use crate::validation::{IsoSyntax, SelectableKey, UnknownEntityError, ValidationError};
+use crate::field_declaration::{field_declaration_diagnostic, field_target};
+use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
 use crate::{
     ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
     IsoLiteralStartIndex, IsographDb, LiteralSpan, NameProblem, parsed_iso_literals_in_file,
@@ -42,31 +42,14 @@ pub struct Selectable {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
     Opaque,
-    To(Result<EntityName, TargetTypeError>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TargetTypeError {
-    #[error("The type after `to` did not parse.")]
-    Unparsed,
-    #[error(
-        "{}",
-        ValidationError::UnsupportedIsoSyntax(IsoSyntax::TargetTypeArguments)
-    )]
-    TypeArguments,
-}
-
-impl From<TargetTypeError> for Diagnostic {
-    fn from(error: TargetTypeError) -> Self {
-        Diagnostic::new(error.to_string(), None)
-    }
+    To(Option<EntityName>),
 }
 
 impl SelectableKind {
     pub fn target_entity(self) -> Option<EntityName> {
         match self {
             SelectableKind::Opaque => None,
-            SelectableKind::To(target) => target.ok(),
+            SelectableKind::To(target) => target,
         }
     }
 }
@@ -220,9 +203,20 @@ pub fn selection_set_target<TProfile: CompilationProfile>(
     entity_name: EntityName,
     selectable_name: SelectableName,
 ) -> DiagnosticResult<EntityName> {
-    crate::selectable_target(
-        selectable_named(db, client, entity_name, selectable_name).clone_err()?,
-    )
+    field_target(db, client, entity_name, selectable_name)
+        .clone_err()?
+        .as_ref()
+        .map(|target| target.name())
+        .ok_or_else(|| {
+            Diagnostic::new(
+                SelectionSetOnFieldWithoutTargetError(SelectableKey {
+                    entity: entity_name,
+                    selectable: selectable_name,
+                })
+                .to_string(),
+                None,
+            )
+        })
 }
 
 #[memo]
@@ -514,12 +508,12 @@ pub(crate) fn selectable_kind_of_declaration(
 ) -> SelectableKind {
     match declaration.target_type.as_ref() {
         None => SelectableKind::Opaque,
-        Some(Err(())) => SelectableKind::To(TargetTypeError::Unparsed.wrap_err()),
-        Some(Ok(target)) => SelectableKind::To(match target.item.arguments {
-            None => target.item.name.item.0.wrap_ok(),
-            Some(Ok(_)) => TargetTypeError::TypeArguments.wrap_err(),
-            Some(Err(())) => TargetTypeError::Unparsed.wrap_err(),
-        }),
+        Some(target) => SelectableKind::To(
+            target
+                .as_ref()
+                .ok()
+                .map(|annotation| annotation.item.name.item.0),
+        ),
     }
 }
 
@@ -565,7 +559,7 @@ mod tests {
         assert_eq!(kind_of("plain"), SelectableKind::Opaque.wrap_ok());
         assert_eq!(
             kind_of("user"),
-            SelectableKind::To("User".intern().to::<EntityName>().wrap_ok()).wrap_ok()
+            SelectableKind::To("User".intern().to::<EntityName>().wrap_some()).wrap_ok()
         );
         assert_eq!(
             kind_of("missing"),
@@ -668,9 +662,7 @@ mod tests {
         let key = key("Query", "a");
         assert_eq!(
             selectable_kind(db.reference(), CLIENT, key.entity, key.selectable),
-            SelectableKind::To(super::TargetTypeError::Unparsed.wrap_err())
-                .wrap_ok()
-                .reference()
+            SelectableKind::To(None).wrap_ok().reference()
         );
     }
 
@@ -692,7 +684,7 @@ mod tests {
                 .iter()
                 .map(|selectable| selectable.kind)
                 .collect::<Vec<_>>(),
-            SelectableKind::To("Query".intern().to::<EntityName>().wrap_ok()).wrap_vec()
+            SelectableKind::To("Query".intern().to::<EntityName>().wrap_some()).wrap_vec()
         );
     }
 

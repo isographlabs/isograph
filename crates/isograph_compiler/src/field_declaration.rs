@@ -6,7 +6,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
     VariableName, VariantName,
 };
-use iso_types::IsoType;
+use iso_types::{EntityType, IsoType};
 use isograph_parser::{
     Boolean, IsoLiteralItem, NonConstantValue, ParseError, SelectableDeclaration, Selection,
     SelectionSet, Slot, UnparsedChunkItems, VariableDeclaration, VariableDeclarationList,
@@ -167,6 +167,58 @@ fn parameter_type<TProfile: CompilationProfile>(
         })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum TargetTypeError {
+    #[error("The type after `to` did not parse.")]
+    Unparsed,
+    #[error("The type after `to` has an error.")]
+    Invalid,
+}
+
+impl From<TargetTypeError> for Diagnostic {
+    fn from(error: TargetTypeError) -> Self {
+        Diagnostic::new(error.to_string(), None)
+    }
+}
+
+fn target_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+    errors: &[WithSpan<ParseError>],
+) -> Result<Option<EntityType>, TargetTypeError> {
+    let Some(target) = declaration.target_type.as_ref() else {
+        return None.wrap_ok();
+    };
+    let annotation = target.as_ref().map_err(|()| TargetTypeError::Unparsed)?;
+    if annotation_is_unparsed(annotation, errors).is_some() {
+        return TargetTypeError::Unparsed.wrap_err();
+    }
+    resolve_type(db, client, annotation, &mut |_| {})
+        .map(Some)
+        .map_err(|error| match error {
+            TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
+            TypeResolutionError::Invalid => TargetTypeError::Invalid,
+        })
+}
+
+#[memo]
+pub fn field_target<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    selectable: SelectableName,
+) -> DiagnosticResult<Option<EntityType>> {
+    let field = EntityNameAndSelectableName {
+        parent_entity_name: entity,
+        selectable_name: selectable,
+    };
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    target_type(db, client, literal.item, literal.parsed.errors.as_slice())
+        .map_err(Diagnostic::from)
+}
+
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -180,8 +232,10 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .flat_map(|list| list.item.0.iter())
         .filter_map(|slot| slot.item.as_ref().ok())
         .filter(|slot| slot.extra.is_none())
-        .for_each(|slot| {
-            check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
+        .map(|slot| slot.item.item.type_.reference())
+        .chain(declaration.target_type.iter().flatten())
+        .for_each(|annotation| {
+            check_parsed_annotations(annotation, errors, &mut |parsed| {
                 let _ = resolve_type(db, client, parsed, &mut |error| problems.push(error));
             });
         });
