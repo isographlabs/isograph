@@ -1,0 +1,476 @@
+use std::collections::BTreeMap;
+
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName};
+use indexmap::set::Slice;
+use iso_types::{IsoType, Parameter, TypeParameterName, match_parent};
+use isograph_parser::{
+    EntrypointDeclaration, IsoLiteralItem, ParseError, Selection, TypeAnnotation, TypeArgumentList,
+};
+use nonempty::NonEmpty;
+use pico_macros::memo;
+use prelude::Postfix;
+use span::{WithSpan, WithSpanPostfix};
+
+use crate::declaration::{
+    TypeResolutionError, annotation_is_unparsed, check_parsed_annotations, resolve_type_arguments,
+    resolve_type_with,
+};
+use crate::field_declaration::{parameters_parsed, parent_parameters};
+use crate::schema::source_iso_literal_items;
+use crate::{
+    ClientId, CompilationProfile, DefinitionLocation, DuplicateSelectableError, FieldValidity,
+    IsographDb, SelectableKey, UnknownSelectableError, ValidationError, entity_validity,
+    field_argument_definitions, field_target, field_type_parameters, field_validity,
+    parse_error_in,
+};
+
+pub(crate) use crate::field_key::field_key;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FieldOfName {
+    pub definition: DefinitionLocation,
+    pub parent: DiagnosticResult<KeyedField>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KeyedField {
+    pub key: SelectableKey,
+    pub parent: IsoType,
+    pub overlaps: Vec<DuplicateSelectableError>,
+}
+
+#[memo]
+pub(crate) fn fields_named<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+) -> Vec<FieldOfName> {
+    let mut fields = Vec::new();
+    source_iso_literal_items(db, client).for_each(|source| {
+        let IsoLiteralItem::Selectable(declaration) = source.item else {
+            return;
+        };
+        if declaration.name.item.0 != name {
+            return;
+        }
+        let definition = DefinitionLocation::of_name(
+            source.path,
+            source.extraction.iso_literal_start_index,
+            declaration.name.location,
+        );
+        let errors = source.parsed.errors.as_slice();
+        let unparsed =
+            || Diagnostic::new(format!("The parent of field `{name}` did not parse."), None);
+        let parent = if parameters_parsed(declaration.parent_type_parameters.as_ref(), errors)
+            .is_some()
+            && annotation_is_unparsed(declaration.parent_type.reference(), errors).is_none()
+        {
+            let parameters = parent_parameters(declaration);
+            let mut problem = None;
+            resolve_type_with(
+                db,
+                client,
+                parameters.as_slice(),
+                declaration.parent_type.reference(),
+                &mut |_| ().wrap_ok(),
+                &mut |error| {
+                    problem.get_or_insert(error.item);
+                },
+            )
+            .map(|parent| keyed_field(name, parent, fields.as_slice()))
+            .map_err(|_| {
+                problem.map_or_else(unparsed, |error| Diagnostic::new(error.to_string(), None))
+            })
+        } else {
+            unparsed().wrap_err()
+        };
+        fields.push(FieldOfName { definition, parent });
+    });
+    fields
+}
+
+fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldOfName]) -> KeyedField {
+    let key = field_key(name, parent.reference());
+    let overlaps = earlier
+        .iter()
+        .filter_map(|field| {
+            let first = field.parent.as_ref().ok()?;
+            if !first.overlaps.is_empty() {
+                return None;
+            }
+            let record = if first.parent == parent {
+                None
+            } else {
+                iso_types::common_record(first.parent.reference(), parent.reference())?.wrap_some()
+            };
+            DuplicateSelectableError {
+                key,
+                earlier: field.definition,
+                record,
+            }
+            .wrap_some()
+        })
+        .collect();
+    KeyedField {
+        key,
+        parent,
+        overlaps,
+    }
+}
+
+pub(crate) fn field_of_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<&KeyedField> {
+    fields_named(db, client, key.selectable)
+        .iter()
+        .filter_map(|field| field.parent.as_ref().ok())
+        .find(|candidate| candidate.key == key)
+}
+
+pub(crate) fn selected_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &IsoType,
+    name: SelectableName,
+) -> Option<(SelectableKey, BTreeMap<TypeParameterName, IsoType>)> {
+    fields_named(db, client, name)
+        .iter()
+        .filter_map(|field| field.parent.as_ref().ok())
+        .filter(|candidate| candidate.overlaps.is_empty())
+        .find_map(|candidate| {
+            match_parent(candidate.parent.reference(), record)
+                .map(|bindings| (candidate.key, bindings))
+        })
+}
+
+pub(crate) fn record_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Result<IsoType, TypeResolutionError> {
+    resolve_type_with(
+        db,
+        client,
+        type_parameters,
+        annotation,
+        &mut |_| ().wrap_ok(),
+        &mut |_| {},
+    )
+}
+
+pub(crate) fn resolve_field_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    report: &mut impl FnMut(WithSpan<crate::ValidationError>),
+) -> Result<IsoType, TypeResolutionError> {
+    resolve_type_with(
+        db,
+        client,
+        type_parameters,
+        annotation,
+        &mut |name| entity_validity(db, client, name).dereference(),
+        report,
+    )
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntrypointKey {
+    pub record: iso_types::EntityType,
+    pub field: SelectableKey,
+    pub type_arguments: Vec<IsoType>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{field}` is on {}, and this record's type is `{record}`.",
+    parents_text(parents)
+)]
+pub struct ParentMismatch {
+    pub field: SelectableName,
+    pub parents: NonEmpty<IsoType>,
+    pub record: IsoType,
+}
+
+fn parents_text(parents: &NonEmpty<IsoType>) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| {
+        write!(f, "`{}`", parents.head)?;
+        parents
+            .tail
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, parent)| {
+                let separator = if index + 1 == parents.tail.len() {
+                    " and "
+                } else {
+                    ", "
+                };
+                write!(f, "{separator}`{parent}`")
+            })
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "Wrong number of type arguments: `{field}` takes {declared}, and this selection passes {passed}."
+)]
+pub struct SelectionTypeArgumentCountError {
+    pub field: SelectableName,
+    pub declared: usize,
+    pub passed: usize,
+}
+
+fn unmatched<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &IsoType,
+    field: SelectableName,
+) -> ValidationError {
+    let candidates = fields_named(db, client, field);
+    if candidates.is_empty() {
+        return ValidationError::UnknownSelectable(UnknownSelectableError {
+            record: record.clone(),
+            field,
+        });
+    }
+    let parents = candidates
+        .iter()
+        .map(|candidate| {
+            let keyed = candidate.parent.as_ref().ok()?;
+            if field_validity(db, client, keyed.key).dereference() == FieldValidity::Invalid
+                || !keyed.overlaps.is_empty()
+            {
+                return None;
+            }
+            keyed.parent.clone().wrap_some()
+        })
+        .collect::<Option<Vec<_>>>()
+        .and_then(NonEmpty::from_vec);
+    match parents {
+        None => ValidationError::InvalidSelectable(field),
+        Some(parents) => ValidationError::ParentMismatch(
+            ParentMismatch {
+                field,
+                parents,
+                record: record.clone(),
+            }
+            .boxed(),
+        ),
+    }
+}
+
+type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
+
+fn written_arguments<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: &Slice<TypeParameterName>,
+    written: Option<&TypeArguments>,
+    errors: &[WithSpan<ParseError>],
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<Vec<IsoType>> {
+    let Some(list) = written else {
+        return Vec::new().wrap_some();
+    };
+    let list = list.as_ref().ok()?;
+    if parse_error_in(list.location, errors).is_some() {
+        list.item
+            .0
+            .iter()
+            .filter_map(|slot| slot.item.as_ref().ok())
+            .filter(|slot| slot.extra.is_none())
+            .for_each(|slot| {
+                check_parsed_annotations(slot.item.reference(), errors, &mut |annotation| {
+                    let _ = resolve_field_type(db, client, scope, annotation, report);
+                });
+            });
+        return None;
+    }
+    resolve_type_arguments(list.item.as_ref(), |annotation| {
+        resolve_field_type(db, client, scope, annotation, report)
+    })
+    .ok()
+}
+
+struct Instantiation {
+    field: SelectableKey,
+    type_arguments: Vec<IsoType>,
+    bindings: BTreeMap<TypeParameterName, IsoType>,
+}
+
+fn instantiate<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    mut bindings: BTreeMap<TypeParameterName, IsoType>,
+    own: Vec<IsoType>,
+    report: &mut impl FnMut(SelectionTypeArgumentCountError),
+) -> Option<Instantiation> {
+    let types = field_type_parameters(db, client, field).as_ref().ok()?;
+    if types.own.len() != own.len() {
+        report(SelectionTypeArgumentCountError {
+            field: field.selectable,
+            declared: types.own.len(),
+            passed: own.len(),
+        });
+        return None;
+    }
+    let mut type_arguments = types
+        .parent
+        .iter()
+        .map(|name| bindings.get(name).cloned())
+        .collect::<Option<Vec<_>>>()?;
+    bindings.extend(types.own.iter().copied().zip(own.iter().cloned()));
+    type_arguments.extend(own);
+    Instantiation {
+        field,
+        type_arguments,
+        bindings,
+    }
+    .wrap_some()
+}
+
+pub(crate) fn selection_details<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: &Slice<TypeParameterName>,
+    record: &IsoType,
+    key: SelectableKey,
+    type_arguments: Option<&TypeArguments>,
+) -> Option<IsoType> {
+    let parent = field_of_key(db, client, key)?;
+    let bindings = match_parent(parent.parent.reference(), record)?;
+    let own = match type_arguments {
+        None => Vec::new(),
+        Some(list) => resolve_type_arguments(list.as_ref().ok()?.item.as_ref(), |annotation| {
+            record_type(db, client, scope, annotation)
+        })
+        .ok()?,
+    };
+    let applied = instantiate(db, client, key, bindings, own, &mut |_| {})?;
+    field_target(db, client, key)
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map(|target| target.substitute(applied.bindings.reference()))
+}
+
+fn resolve_on_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &IsoType,
+    name: WithSpan<SelectableName>,
+    own: Option<Vec<IsoType>>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<Instantiation> {
+    let Some((field, bindings)) = selected_field(db, client, record, name.item) else {
+        report(unmatched(db, client, record, name.item).with_span(name.location));
+        return None;
+    };
+    if field_validity(db, client, field).dereference() == FieldValidity::Invalid {
+        report(ValidationError::InvalidSelectable(name.item).with_span(name.location));
+        return None;
+    }
+    instantiate(db, client, field, bindings, own?, &mut |error| {
+        report(ValidationError::SelectionTypeArgumentCount(error).with_span(name.location));
+    })
+}
+
+pub(crate) struct ResolvedSelection {
+    pub field: SelectableKey,
+    pub type_arguments: Vec<IsoType>,
+    pub parameters: Vec<Parameter>,
+    pub record: Option<IsoType>,
+}
+
+pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: &Slice<TypeParameterName>,
+    record: &IsoType,
+    selection: &Selection,
+    errors: &[WithSpan<ParseError>],
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<ResolvedSelection> {
+    let own = written_arguments(
+        db,
+        client,
+        scope,
+        selection.type_arguments.as_ref(),
+        errors,
+        report,
+    );
+    let name = selection.name.map(|name| name.0.unchecked_conversion());
+    let applied = resolve_on_record(db, client, record, name, own, report)?;
+    let parameters = field_argument_definitions(db, client, applied.field)
+        .as_ref()
+        .ok()?
+        .iter()
+        .map(|definition| {
+            Parameter {
+                name: definition.name,
+                type_: definition
+                    .type_
+                    .as_ref()
+                    .ok()?
+                    .substitute(applied.bindings.reference()),
+            }
+            .wrap_some()
+        })
+        .collect::<Option<_>>()?;
+    let record = field_target(db, client, applied.field)
+        .as_ref()
+        .ok()?
+        .as_ref()
+        .map(|target| target.substitute(applied.bindings.reference()));
+    ResolvedSelection {
+        field: applied.field,
+        type_arguments: applied.type_arguments,
+        parameters,
+        record,
+    }
+    .wrap_some()
+}
+
+pub(crate) fn entrypoint_resolution<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntrypointDeclaration,
+    errors: &[WithSpan<ParseError>],
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<EntrypointKey> {
+    let own = written_arguments(
+        db,
+        client,
+        Slice::new(),
+        declaration.type_arguments.as_ref(),
+        errors,
+        report,
+    );
+    let parent = declaration.parent_type.reference();
+    if annotation_is_unparsed(parent, errors).is_some() {
+        check_parsed_annotations(parent, errors, &mut |annotation| {
+            let _ = crate::declaration::resolve_type(db, client, annotation, report);
+        });
+        return None;
+    }
+    let record = crate::declaration::resolve_type(db, client, parent, report).ok()?;
+    let applied = resolve_on_record(
+        db,
+        client,
+        IsoType::Entity(record.clone()).reference(),
+        declaration.name.map(|name| name.0),
+        own,
+        report,
+    )?;
+    EntrypointKey {
+        record,
+        field: applied.field,
+        type_arguments: applied.type_arguments,
+    }
+    .wrap_some()
+}

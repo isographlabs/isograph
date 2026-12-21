@@ -22,13 +22,14 @@ use crate::declaration::{
     resolved_type_parameters,
 };
 use crate::field_declaration::{
-    field_declaration_diagnostic, field_parent, field_target, target_detail_of_declaration,
+    field_declaration_diagnostic, field_target, target_detail_of_declaration,
 };
-use crate::validation::{SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError};
+use crate::resolve_selection::{entrypoint_resolution, selected_field};
+use crate::validation::{SelectableKey, UnknownEntityError};
 use crate::{
-    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteralExtraction,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, NameProblem, parsed_iso_literals_in_file,
-    source_file_paths,
+    ClientId, CompilationProfile, EntrypointKey, FileSpan, HostLanguage, IsoLiteralExtraction,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, NameProblem, fields_named,
+    parsed_iso_literals_in_file, source_file_paths,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,8 +42,8 @@ pub struct Entity {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selectable {
-    pub name: SelectableName,
     pub parent_entity: EntityName,
+    pub key: SelectableKey,
     pub description: Option<DescriptionValue>,
     pub definition: DefinitionLocation,
     pub kind: SelectableKind,
@@ -309,8 +310,7 @@ pub fn selectable_definitions<TProfile: CompilationProfile>(
 ) -> Option<Definitions<Selectable>> {
     Definitions::of(
         source_selectable_definitions(db, client, key)
-            .iter()
-            .cloned(),
+            .map(|source| selectable_of_declaration(key, source)),
     )
 }
 
@@ -335,8 +335,9 @@ pub fn selectable_named<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<Selectable> {
-    selectable_definitions(db, client, key)
-        .map(|definitions| definitions.first)
+    source_selectable_definitions(db, client, key)
+        .next()
+        .map(|source| selectable_of_declaration(key, source))
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 
@@ -349,28 +350,6 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
     selectable_named(db, client, key)
         .clone_err()
         .map(|selectable| selectable.kind)
-}
-
-#[memo]
-pub fn selection_set_target<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<EntityName> {
-    field_target(db, client, key)
-        .clone_err()?
-        .as_ref()
-        .map(|target| target.name())
-        .ok_or_else(|| {
-            Diagnostic::new(SelectionSetOnFieldWithoutTargetError(key).to_string(), None)
-        })
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct EntrypointKey {
-    pub record: EntityType,
-    pub field: SelectableKey,
-    pub type_arguments: Vec<IsoType>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -411,28 +390,35 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
         let IsoLiteralItem::Entrypoint(declaration) = source.item else {
             return None;
         };
-        if declaration.parent_type.item.arguments.is_some() || declaration.type_arguments.is_some()
-        {
-            return None;
-        }
+        let unparsed = || {
+            Diagnostic::new(
+                format!(
+                    "The entrypoint for field `{}` did not parse.",
+                    declaration.name.item.0
+                ),
+                None,
+            )
+        };
         if declaration.directive_set.as_ref().is_some_and(|list| {
             list.item.0.iter().any(Result::is_err)
                 || source.bracket_errors_in(list.location).next().is_some()
         }) {
-            return None;
+            return unparsed().wrap_err().wrap_some();
         }
-        let field = SelectableKey::bare(
-            declaration.parent_type.item.name.item.0,
-            declaration.name.item.0,
-        );
-        field_parent(db, client, field)
-            .clone_err()
-            .map(|record| EntrypointKey {
-                record: record.clone(),
-                field,
-                type_arguments: Vec::new(),
-            })
-            .wrap_some()
+        let mut problem = None;
+        entrypoint_resolution(
+            db,
+            client,
+            declaration,
+            source.parsed.errors.as_slice(),
+            &mut |error| {
+                problem.get_or_insert(error.item);
+            },
+        )
+        .ok_or_else(|| {
+            problem.map_or_else(unparsed, |error| Diagnostic::new(error.to_string(), None))
+        })
+        .wrap_some()
     }))
 }
 
@@ -440,15 +426,33 @@ pub fn entrypoint_keys<TProfile: CompilationProfile>(
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeSet<SelectableKey> {
+) -> DeclarationKeys<SelectableKey> {
+    DeclarationKeys::of(
+        field_names(db, client)
+            .iter()
+            .flat_map(|name| fields_named(db, client, name.dereference()))
+            .filter_map(|field| match field.parent.as_ref() {
+                Ok(candidate) => candidate
+                    .overlaps
+                    .is_empty()
+                    .to_option()
+                    .map(|()| candidate.key.wrap_ok()),
+                Err(error) => error.clone().wrap_err().wrap_some(),
+            }),
+    )
+}
+
+#[memo]
+fn field_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<SelectableName> {
     source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => SelectableKey {
-                entity: declaration.parent_name().item.0,
-                selectable: declaration.name.item.0,
-            }
-            .wrap_some(),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+        .filter_map(|source| {
+            let IsoLiteralItem::Selectable(declaration) = source.item else {
+                return None;
+            };
+            declaration.name.item.0.wrap_some()
         })
         .collect()
 }
@@ -531,9 +535,29 @@ pub fn named_type_head<TProfile: CompilationProfile>(
         .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("Field `{0}` is defined more than once.")]
-pub struct DuplicateSelectableError(pub SelectableKey);
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "Field `{key}` is defined more than once{}.",
+    common_record_text(record)
+)]
+pub struct DuplicateSelectableError {
+    pub key: SelectableKey,
+    pub earlier: DefinitionLocation,
+    pub record: Option<iso_types::CommonRecord>,
+}
+
+fn common_record_text(record: &Option<iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| match record {
+        None => ().wrap_ok(),
+        Some(iso_types::CommonRecord::Exact(record)) => write!(
+            f,
+            ", and a record of type `{record}` matches this declaration and the earlier one"
+        ),
+        Some(iso_types::CommonRecord::Large) => {
+            f.write_str(", and the same record can match this declaration and the earlier one")
+        }
+    })
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompletionCandidate {
@@ -576,6 +600,34 @@ pub fn selectables_for_entity<TProfile: CompilationProfile>(
     candidates.into_values().collect()
 }
 
+#[memo]
+pub fn selectables_for_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: IsoType,
+) -> Vec<CompletionCandidate> {
+    field_names(db, client)
+        .iter()
+        .filter_map(|name| {
+            let (key, bindings) =
+                selected_field(db, client, record.reference(), name.dereference())?;
+            let selectable = selectable_named(db, client, key).as_ref().ok()?;
+            let detail = field_target(db, client, key)
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .map(|target| target.substitute(bindings.reference()).to_string())
+                .or_else(|| selectable.target_entity().map(|name| name.to_string()));
+            CompletionCandidate {
+                name: key.selectable,
+                description: selectable.description,
+                detail,
+            }
+            .wrap_some()
+        })
+        .collect()
+}
+
 type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, EntityDeclaration>;
 
 pub(crate) fn entity_literal<TProfile: CompilationProfile>(
@@ -612,28 +664,60 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     })
 }
 
-#[memo]
 pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Vec<Selectable> {
-    source_iso_literal_items(db, client)
-        .filter_map(|source_item| match source_item.item {
-            IsoLiteralItem::Selectable(declaration) => (declaration.parent_name().item.0
-                == key.entity
-                && declaration.name.item.0 == key.selectable)
-                .to_option()
-                .map(|()| {
-                    selectable_of_declaration(
-                        source_item.path,
-                        source_item.extraction.iso_literal_start_index,
-                        declaration,
-                    )
-                }),
-            IsoLiteralItem::Entity(_) | IsoLiteralItem::Entrypoint(_) => None,
+) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
+    let fields = fields_named(db, client, key.selectable);
+    let first = fields.iter().find(|field| {
+        field
+            .parent
+            .as_ref()
+            .is_ok_and(|candidate| candidate.key == key)
+    });
+    fields.iter().filter_map(move |field| {
+        match first {
+            Some(first) if field.definition != first.definition => {
+                field
+                    .parent
+                    .as_ref()
+                    .ok()?
+                    .overlaps
+                    .iter()
+                    .find(|overlap| overlap.earlier == first.definition)?;
+            }
+            None if field.parent.is_ok() => return None,
+            _ => {}
+        }
+        source_iso_literal_items_in_file(db, client, field.definition.path).find_map(|source| {
+            let IsoLiteralItem::Selectable(declaration) = source.item else {
+                return None;
+            };
+            if DefinitionLocation::of_name(
+                source.path,
+                source.extraction.iso_literal_start_index,
+                declaration.name.location,
+            ) != field.definition
+            {
+                return None;
+            }
+            if first.is_none()
+                && (declaration.parent_type.item.arguments.is_some()
+                    || declaration.parent_type_parameters.is_some()
+                    || key != SelectableKey::bare(declaration.parent_name().item.0, key.selectable))
+            {
+                return None;
+            }
+            SourceIsoLiteralItem {
+                item: declaration,
+                path: source.path,
+                extraction: source.extraction,
+                parsed: source.parsed,
+            }
+            .wrap_some()
         })
-        .collect()
+    })
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = IsoLiteralItem> {
@@ -664,38 +748,48 @@ pub(crate) fn source_iso_literal_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
-    source_file_paths(db, client).iter().flat_map(move |path| {
-        parsed_iso_literals_in_file(db, client, path.dereference())
-            .iter()
-            .flatten()
-            .filter_map(move |(extraction, parsed)| match parsed.item.reference() {
-                Ok(parse) => SourceIsoLiteralItem {
-                    path: path.dereference(),
-                    extraction,
-                    parsed,
-                    item: parse.item.item.item.reference(),
-                }
-                .wrap_some(),
-                Err(_) => None,
-            })
-    })
+    source_file_paths(db, client)
+        .iter()
+        .flat_map(move |path| source_iso_literal_items_in_file(db, client, path.dereference()))
 }
 
-pub(crate) fn selectable_of_declaration(
+fn source_iso_literal_items_in_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
     path: RelativePathToSourceFile,
-    literal_start: IsoLiteralStartIndex,
-    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
+    parsed_iso_literals_in_file(db, client, path)
+        .iter()
+        .flatten()
+        .filter_map(move |(extraction, parsed)| {
+            SourceIsoLiteralItem {
+                path,
+                extraction,
+                parsed,
+                item: parsed.item.as_ref().ok()?.item.item.item.reference(),
+            }
+            .wrap_some()
+        })
+}
+
+fn selectable_of_declaration(
+    key: SelectableKey,
+    source: SourceIsoLiteralItem<'_, impl HostLanguage, SelectableDeclaration>,
 ) -> Selectable {
-    let name = declaration.name.item.0;
+    let declaration = source.item;
     let parent_entity = declaration.parent_name().item.0;
     Selectable {
-        name,
+        key,
         parent_entity,
         description: declaration
             .description
             .map(|description| description.item.0),
         kind: selectable_kind_of_declaration(declaration),
-        definition: DefinitionLocation::of_name(path, literal_start, declaration.name.location),
+        definition: DefinitionLocation::of_name(
+            source.path,
+            source.extraction.iso_literal_start_index,
+            declaration.name.location,
+        ),
     }
 }
 
@@ -724,7 +818,7 @@ mod tests {
     use super::{
         EntityKeyword, SelectableKind, declared_entity_names, declared_field_keys,
         entity_definitions, entrypoint_keys, selectable_definitions, selectable_kind,
-        selection_set_target,
+        selectable_named,
     };
     use crate::test_profile::{CLIENT, DEMO, DEMO_ENTRYPOINT, db_with, entrypoint, key};
 
@@ -743,7 +837,11 @@ mod tests {
     fn selection_set_target_of(selectable: &str) -> DiagnosticResult<EntityName> {
         let db = db_with(&[("src/a.ts", KINDS)]);
         let key = key("Query", selectable);
-        selection_set_target(db.reference(), CLIENT, key).clone()
+        crate::selectable_target(
+            selectable_named(db.reference(), CLIENT, key)
+                .as_ref()
+                .map_err(Clone::clone)?,
+        )
     }
 
     fn error(message: &str) -> Diagnostic {
@@ -893,7 +991,9 @@ mod tests {
                 "{entity}"
             );
         }
-        let fields = declared_field_keys(db.reference(), CLIENT);
+        let fields = declared_field_keys(db.reference(), CLIENT)
+            .checked()
+            .expect("the fixture contains only resolved field parents");
         for field in [key("Query", "HomePage"), key("String", "uppercase")] {
             assert!(fields.contains(field.reference()), "{field}");
         }
@@ -940,7 +1040,9 @@ mod tests {
             ])
         );
         assert_eq!(
-            declared_field_keys(db.reference(), CLIENT),
+            declared_field_keys(db.reference(), CLIENT)
+                .checked()
+                .expect("the fixture contains only resolved field parents"),
             &BTreeSet::from([key("Query", "user"), key("User", "name")])
         );
     }
@@ -953,7 +1055,9 @@ mod tests {
             &BTreeMap::new()
         );
         assert_eq!(
-            declared_field_keys(db.reference(), CLIENT),
+            declared_field_keys(db.reference(), CLIENT)
+                .checked()
+                .expect("the fixture contains only resolved field parents"),
             &BTreeSet::new()
         );
         assert_eq!(

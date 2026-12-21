@@ -11,8 +11,8 @@ use span::{WithSpan, WithSpanPostfix};
 
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityMember, IsographDb, LiteralSpan, MemberName, SelectableKey,
-    WithFileSpan, WithLiteralSpan, entity_type_parameter, field_type_parameter,
-    parent_type_parameter, parsed_iso_literals_in_file, selectable_kind,
+    SelectionParent, WithFileSpan, WithLiteralSpan, entity_type_parameter, field_type_parameter,
+    parent_type_parameter, parsed_iso_literals_in_file,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +66,9 @@ fn item_references<'a, TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = WithLiteralSpan<ReferenceTarget>> + 'a {
     let references: ReferenceIter<'a> = match item {
         IsoLiteralItem::Entity(declaration) => entity_declaration_references(declaration),
-        IsoLiteralItem::Entrypoint(declaration) => entrypoint_references(declaration).boxed(),
+        IsoLiteralItem::Entrypoint(declaration) => {
+            entrypoint_references(db, client, declaration).boxed()
+        }
         IsoLiteralItem::Selectable(declaration) => {
             selectable_declaration_references(db, client, declaration)
         }
@@ -171,13 +173,17 @@ fn type_argument_references(
         .flat_map(|argument| type_references(argument.item.reference()))
 }
 
-fn entrypoint_references(
-    declaration: &EntrypointDeclaration,
-) -> impl Iterator<Item = WithSpan<ParsedReference>> {
-    let field = ParsedReference::Target(ReferenceTarget::Selectable(SelectableKey {
-        entity: declaration.parent_type.item.name.item.0,
-        selectable: declaration.name.item.0,
-    }));
+fn entrypoint_references<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &'a EntrypointDeclaration,
+) -> impl Iterator<Item = WithSpan<ParsedReference>> + use<'a, TProfile> {
+    let parent = SelectionParent::of_entrypoint(db, client, declaration);
+    let field = ParsedReference::Target(ReferenceTarget::Selectable(parent.key(
+        db,
+        client,
+        declaration.name.item.0,
+    )));
     type_references(declaration.parent_type.item.reference())
         .map(entity_reference)
         .chain(std::iter::once(field.with_span(declaration.name.location)))
@@ -211,7 +217,7 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
             db,
             client,
             declaration,
-            declaration.parent_name().item.0.wrap_some(),
+            SelectionParent::of_declaration(db, client, declaration).wrap_some(),
             set.item.reference(),
         )
     });
@@ -294,12 +300,18 @@ fn selection_set_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     field: &'a SelectableDeclaration,
-    parent: Option<EntityName>,
+    parent: Option<SelectionParent>,
     selection_set: &'a SelectionSet,
 ) -> ReferenceIter<'a> {
     items_that_parsed(selection_set.0.reference())
         .flat_map(move |selection| {
-            selection_references(db, client, field, parent, selection.item.reference())
+            selection_references(
+                db,
+                client,
+                field,
+                parent.as_ref(),
+                selection.item.reference(),
+            )
         })
         .boxed()
 }
@@ -308,20 +320,15 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     field: &'a SelectableDeclaration,
-    parent: Option<EntityName>,
+    parent: Option<&SelectionParent>,
     selection: &'a Selection,
 ) -> ReferenceIter<'a> {
-    let key = parent.map(|entity| SelectableKey {
-        entity,
-        selectable: selection.name.item.0.unchecked_conversion(),
-    });
-    let nested = selection.selection_set.iter().flat_map(move |set| {
-        let target = key.and_then(|key| {
-            selectable_kind(db, client, key)
-                .as_ref()
-                .ok()?
-                .target_entity()
-        });
+    let key =
+        parent.map(|parent| parent.key(db, client, selection.name.item.0.unchecked_conversion()));
+    let nested = selection.selection_set.as_ref().map(|set| {
+        let target = parent
+            .zip(key)
+            .and_then(|(parent, key)| parent.nested(db, client, field, selection, key).ok());
         selection_set_references(db, client, field, target, set.item.reference())
     });
     key.into_iter()
@@ -330,7 +337,7 @@ fn selection_references<'a, TProfile: CompilationProfile>(
                 .with_span(selection.name.location)
         })
         .chain(selection_argument_references(field, selection))
-        .chain(nested)
+        .chain(nested.into_iter().flatten())
         .boxed()
 }
 
@@ -464,10 +471,10 @@ mod tests {
     }
 
     fn selectable(entity: &str, name: &str) -> ReferenceTarget {
-        ReferenceTarget::Selectable(SelectableKey {
-            entity: entity.intern().to(),
-            selectable: name.intern().to(),
-        })
+        ReferenceTarget::Selectable(SelectableKey::bare(
+            entity.intern().to(),
+            name.intern().to(),
+        ))
     }
 
     fn references_in_x<'a>(

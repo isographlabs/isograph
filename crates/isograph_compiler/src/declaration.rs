@@ -521,7 +521,7 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
         })
 }
 
-fn resolve_type_arguments(
+pub(crate) fn resolve_type_arguments(
     arguments: &TypeArgumentList,
     mut resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Result<IsoType, TypeResolutionError>,
 ) -> Result<Vec<IsoType>, TypeResolutionError> {

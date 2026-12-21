@@ -2,9 +2,8 @@ use crate::reference_index::ReferenceTarget;
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, Entity, EntityMember, IsographDb,
-    LiteralSpan, MemberName, Selectable, SelectableKey, entity_definitions, entity_named,
-    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
-    type_parameter_for_path,
+    LiteralSpan, MemberName, Selectable, entity_definitions, entity_named, selectable_definitions,
+    selectable_for_selectable_name_path, selectable_for_selection_path, type_parameter_for_path,
 };
 use isograph_parser::{
     IsographResolutionNode, ValueKeyNameWrapperParent, VariantNameWrapperParent,
@@ -35,14 +34,14 @@ impl EntityOrSelectable {
             EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
                 .filter_map(|entity| entity.definition)
                 .collect(),
-            EntityOrSelectable::Selectable(selectable) => selectable_definitions(
-                db,
-                client,
-                SelectableKey::bare(selectable.parent_entity, selectable.name),
-            )
-            .iter()
-            .flat_map(|definitions| definitions.iter().map(|selectable| selectable.definition))
-            .collect(),
+            EntityOrSelectable::Selectable(selectable) => {
+                selectable_definitions(db, client, selectable.key)
+                    .iter()
+                    .flat_map(|definitions| {
+                        definitions.iter().map(|selectable| selectable.definition)
+                    })
+                    .collect()
+            }
         }
     }
 
@@ -50,10 +49,7 @@ impl EntityOrSelectable {
         match self {
             EntityOrSelectable::Entity(entity) => ReferenceTarget::Entity(entity.name),
             EntityOrSelectable::Selectable(selectable) => {
-                ReferenceTarget::Selectable(SelectableKey {
-                    entity: selectable.parent_entity,
-                    selectable: selectable.name,
-                })
+                ReferenceTarget::Selectable(selectable.key)
             }
         }
     }
@@ -193,7 +189,9 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
 mod tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile};
     use intern::string_key::Intern;
-    use isograph_compiler::{DefinitionLocation, Entity, FileSpan, Selectable, SelectableKind};
+    use isograph_compiler::{
+        DefinitionLocation, Entity, FileSpan, Selectable, SelectableKey, SelectableKind,
+    };
     use prelude::Postfix;
     use span::Span;
 
@@ -217,8 +215,8 @@ mod tests {
             definition: entity_definition.wrap_some(),
         });
         let selectable = EntityOrSelectable::Selectable(Selectable {
-            name: "owner".intern().to(),
             parent_entity: "Pet".intern().to(),
+            key: SelectableKey::bare("Pet".intern().to(), "owner".intern().to()),
             description: None,
             definition: selectable_definition,
             kind: SelectableKind::To("User".intern().to::<EntityName>().wrap_some()),

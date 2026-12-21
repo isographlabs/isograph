@@ -1,12 +1,12 @@
-use common_lang_types::EntityName;
-use isograph_parser::{IsoLiteralItem, SelectionSet, items_that_parsed};
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration, SelectionSet, items_that_parsed};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, SelectableKind, parsed_iso_literal, selectable_kind,
+    ClientId, CompilationProfile, IsographDb, SelectableKind, SelectionParent, parsed_iso_literal,
+    selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -36,14 +36,10 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
     match item {
         IsoLiteralItem::Entity(_) => {}
         IsoLiteralItem::Entrypoint(declaration) => {
-            if let Ok(kind) = selectable_kind(
-                db,
-                client,
-                crate::SelectableKey::bare(
-                    declaration.parent_type.item.name.item.0,
-                    declaration.name.item.0,
-                ),
-            ) {
+            let parent = SelectionParent::of_entrypoint(db, client, declaration);
+            if let Ok(kind) =
+                selectable_kind(db, client, parent.key(db, client, declaration.name.item.0))
+            {
                 push(kind.dereference().with_span(declaration.name.location));
             }
         }
@@ -53,7 +49,8 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
                 selection_set_kinds(
                     db,
                     client,
-                    declaration.parent_name().item.0,
+                    declaration,
+                    SelectionParent::of_declaration(db, client, declaration),
                     selection_set.item.reference(),
                     push,
                 );
@@ -65,24 +62,22 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
 fn selection_set_kinds<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: EntityName,
+    field: &SelectableDeclaration,
+    parent: SelectionParent,
     selection_set: &SelectionSet,
     push: &mut impl FnMut(WithSpan<SelectableKind>),
 ) {
     items_that_parsed(selection_set.0.reference()).for_each(|selection| {
         let selection = selection.item.reference();
-        let Ok(kind) = selectable_kind(
-            db,
-            client,
-            crate::SelectableKey::bare(parent, selection.name.item.0.unchecked_conversion()),
-        ) else {
+        let key = parent.key(db, client, selection.name.item.0.unchecked_conversion());
+        let Ok(kind) = selectable_kind(db, client, key) else {
             return;
         };
         push(kind.dereference().with_span(selection.name.location));
-        if let (SelectableKind::To(Some(target)), Some(nested)) =
-            (kind.dereference(), selection.selection_set.as_ref())
+        if let Some(nested) = selection.selection_set.as_ref()
+            && let Ok(target) = parent.nested(db, client, field, selection, key)
         {
-            selection_set_kinds(db, client, target, nested.item.reference(), push);
+            selection_set_kinds(db, client, field, target, nested.item.reference(), push);
         }
     });
 }

@@ -93,7 +93,7 @@ fn entity_or_selectable_hover_markdown<TProfile: CompilationProfile>(
         }
         EntityOrSelectable::Selectable(selectable) => selectable_hover_markdown(
             selectable.parent_entity,
-            selectable.name,
+            selectable.key.selectable,
             target_detail(db, client, selectable),
             selectable.description,
         ),
@@ -106,16 +106,12 @@ fn target_detail<TProfile: CompilationProfile>(
     selectable: &Selectable,
 ) -> Option<String> {
     let name = selectable.target_entity()?;
-    field_target(
-        db,
-        client,
-        isograph_compiler::SelectableKey::bare(selectable.parent_entity, selectable.name),
-    )
-    .as_ref()
-    .ok()
-    .and_then(Option::as_ref)
-    .map_or_else(|| name.to_string(), ToString::to_string)
-    .wrap_some()
+    field_target(db, client, selectable.key)
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .map_or_else(|| name.to_string(), ToString::to_string)
+        .wrap_some()
 }
 
 fn entity_hover_markdown(

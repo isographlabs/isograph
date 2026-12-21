@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::resolve_selection::resolve_field_type;
 use common_lang_types::{EntityName, ValueKeyName, VariableName};
+use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{IsoType, NamedEntity, Payload, Shape};
+use iso_types::{IsoType, NamedEntity, Parameter, Payload, Shape, TypeParameterName};
 use isograph_parser::{
     ConstructorPayload, NonConstantValue, ObjectLiteral, ParseError, Selection, ValueType,
     VariantValue, WrappedValue, items_that_parsed,
@@ -10,9 +12,7 @@ use isograph_parser::{
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::declaration::{
-    annotation_is_unparsed, check_parsed_annotations, parse_error_in, resolve_type,
-};
+use crate::declaration::{annotation_is_unparsed, check_parsed_annotations, parse_error_in};
 use crate::number::finite_number;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, Constructor,
@@ -26,6 +26,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub(crate) field: SelectableKey,
+    pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: Option<&'a [ArgumentDefinition]>,
     pub(crate) parse_errors: &'a [WithSpan<ParseError>],
 }
@@ -34,10 +35,12 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
+    type_parameters: &'a Slice<TypeParameterName>,
     parse_errors: &'a [WithSpan<ParseError>],
 ) -> Scope<'a> {
     Scope {
         field,
+        type_parameters,
         variables: field_argument_definitions(db, client, field)
             .as_deref()
             .ok(),
@@ -50,7 +53,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     client: ClientId,
     scope: Scope<'_>,
     selected: SelectableKey,
-    declared: &[ArgumentDefinition],
+    declared: &[Parameter],
     selection: &Selection,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
@@ -100,7 +103,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
                 scope,
                 selected,
                 slot.item.item.0.reference(),
-                definition.type_.as_ref().ok()?,
+                definition.type_.reference(),
                 report,
             )?;
             let mut values = values?;
@@ -187,7 +190,7 @@ fn check_value<TProfile: CompilationProfile>(
                 db,
                 client,
                 entity.entity.reference(),
-                scope.parse_errors,
+                scope,
                 value.location,
                 expected,
                 report,
@@ -272,7 +275,7 @@ fn check_value<TProfile: CompilationProfile>(
                 db,
                 client,
                 variant.entity.reference(),
-                scope.parse_errors,
+                scope,
                 value.location,
                 expected,
                 report,
@@ -318,7 +321,7 @@ fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     written: &WithSpan<ValueType>,
-    parse_errors: &[WithSpan<ParseError>],
+    scope: Scope<'_>,
     location: Span,
     expected: &'ty IsoType,
     report: &mut impl FnMut(WithSpan<ValidationError>),
@@ -327,13 +330,18 @@ fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
     let found = if written.item.arguments.is_none() {
         WrittenValueType::Name(name.item.0)
     } else {
-        if annotation_is_unparsed(written, parse_errors).is_some() {
-            check_parsed_annotations(written, parse_errors, &mut |parsed| {
-                let _ = resolve_type(db, client, parsed, report);
+        if annotation_is_unparsed(written, scope.parse_errors).is_some() {
+            check_parsed_annotations(written, scope.parse_errors, &mut |parsed| {
+                let _ = resolve_field_type(db, client, scope.type_parameters, parsed, report);
             });
             return None;
         }
-        WrittenValueType::Applied(resolve_type(db, client, written, report).ok()?)
+        let IsoType::Entity(applied) =
+            resolve_field_type(db, client, scope.type_parameters, written, report).ok()?
+        else {
+            return None;
+        };
+        WrittenValueType::Applied(applied)
     };
     let named = entity_shape(db, client, name.item.0)
         .inspect_err(|problem| report(problem.validation_error().with_span(name.location)))

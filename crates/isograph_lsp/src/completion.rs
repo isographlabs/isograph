@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectableName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan,
-    entity_for_selection_set_path, selectables_for_entity,
+    ClientId, CompilationProfile, CompletionCandidate, IsographDb, LiteralSpan, SelectionParent,
+    entity_for_selection_set_path, selectables_for_entity, selectables_for_record,
 };
 use isograph_parser::{IsographResolutionNode, items_that_parsed, resolve_offset};
 use prelude::Postfix;
@@ -127,7 +127,7 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantDeclaration(_)
         | IsographResolutionNode::VariantNameWrapper(_) => return None,
     };
-    let entity = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
+    let parent = entity_for_selection_set_path(db, client, selection_set_path).ok()?;
     let selected = items_that_parsed(selection_set_path.inner.0.reference())
         .filter(|selection| {
             under_caret
@@ -135,12 +135,15 @@ fn completion_items<TProfile: CompilationProfile>(
         })
         .map(|selection| selection.item.name.item.0.unchecked_conversion())
         .collect::<BTreeSet<SelectableName>>();
-    selectables_for_entity(db, client, entity)
-        .iter()
-        .filter(|selectable| !selected.contains(&selectable.name))
-        .map(completion_item)
-        .collect::<Vec<_>>()
-        .wrap_some()
+    match parent {
+        SelectionParent::Typed(record) => selectables_for_record(db, client, record),
+        SelectionParent::Written(name) => selectables_for_entity(db, client, name),
+    }
+    .iter()
+    .filter(|selectable| !selected.contains(&selectable.name))
+    .map(completion_item)
+    .collect::<Vec<_>>()
+    .wrap_some()
 }
 
 fn completion_item(selectable: &CompletionCandidate) -> lsp_types::CompletionItem {

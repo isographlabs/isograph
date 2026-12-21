@@ -10,6 +10,7 @@ derive_more = { workspace = true }
 indexmap = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
 iso_types = { path = "../iso_types" }
+nonempty = { workspace = true }
 isograph_parser = { path = "../isograph_parser" }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }

@@ -12,8 +12,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::IdentifierError;
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
-use crate::iso_type::typescript_entity_type;
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
@@ -56,6 +55,7 @@ where
     let error = imports.identifier(LocalName::Generated("Error"))?;
     let entities = declared_entity_names(db, client);
     let mut overloads = declared_field_keys(db, client)
+        .checked()?
         .iter()
         .map(|key| {
             let key = key.dereference();
@@ -163,7 +163,7 @@ fn field_overload(
     param: TypeScriptType,
     type_params: Vec<TypeParam>,
     directive_set: SelectableDeclarationDirectiveSet,
-    target: Option<&EntityType>,
+    target: Option<&IsoType>,
     entities: &BTreeMap<EntityName, EntityKeyword>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
@@ -185,8 +185,9 @@ fn field_overload(
             imports,
         ),
         Some(target) => {
-            let ty = typescript_entity_type(target, TypeOwner::Field(key), imports)?;
-            let record = if opaque_application(target, entities).is_some() {
+            let ty = imports.iso_type(key, target)?;
+            let record = if matches!(target, IsoType::Entity(entity) if opaque_application(entity, entities).is_some())
+            {
                 // Inferring the entity export requires these overloads.
                 TypeScriptType::Conditional(
                     ConditionalType {

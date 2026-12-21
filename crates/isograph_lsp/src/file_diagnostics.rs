@@ -2,7 +2,7 @@ use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, CompilerError, DefinitionLocation, DuplicateDefinitionError,
     IsographDb, LiteralSpan, ValidationError, compiler_errors_in_file, entity_named,
-    parsed_iso_literal, selectable_named,
+    parsed_iso_literal,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -78,10 +78,7 @@ fn earlier_definition<TProfile: CompilationProfile>(
             .as_ref()
             .ok()
             .and_then(|entity| entity.definition),
-        DuplicateDefinitionError::Selectable(field) => selectable_named(db, client, field.0)
-            .as_ref()
-            .ok()
-            .map(|field| field.definition),
+        DuplicateDefinitionError::Selectable(field) => field.earlier.wrap_some(),
     }
 }
 
@@ -301,9 +298,10 @@ mod validation_tests {
     use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
     use intern::string_key::Intern;
     use isograph_compiler::{
-        ClientId, DuplicateDefinitionError, DuplicateSelectableError, FileMembership, IncludeFile,
-        IsographDb, SelectableKey, SelectionSetOnFieldWithoutTargetError, UnknownEntityError,
-        ValidationError, iso_literal_validation_errors_in_file,
+        ClientId, DefinitionLocation, DuplicateDefinitionError, DuplicateSelectableError,
+        FileMembership, FileSpan, IncludeFile, IsographDb, SelectableKey,
+        SelectionSetOnFieldWithoutTargetError, UnknownEntityError, ValidationError,
+        iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -330,10 +328,10 @@ mod validation_tests {
     }
 
     fn key(entity_name: &str, selectable: &str) -> SelectableKey {
-        SelectableKey {
-            entity: entity(entity_name),
-            selectable: selectable.intern().to::<SelectableName>(),
-        }
+        SelectableKey::bare(
+            entity(entity_name),
+            selectable.intern().to::<SelectableName>(),
+        )
     }
 
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -392,13 +390,20 @@ mod validation_tests {
         ValidationError::UnknownEntity(UnknownEntityError(entity(name)))
     }
 
+    fn invalid_selectable(name: &str) -> (ValidationError, String) {
+        (
+            ValidationError::InvalidSelectable(name.intern().to()),
+            name.to_owned(),
+        )
+    }
+
     fn assert_unknown_selectables(errors: &[(ValidationError, String)], names: &[&str]) {
         assert_eq!(errors.len(), names.len());
         errors.iter().zip(names).for_each(|((error, text), name)| {
             assert!(
                 matches!(
                     error,
-                    ValidationError::UnknownSelectable(missing) if missing.0 == key("Owner", name)
+                    ValidationError::UnknownSelectable(missing) if missing.record.to_string() == "Owner" && missing.field == name.intern().to::<SelectableName>()
                 ),
                 "{error:?}"
             );
@@ -527,11 +532,11 @@ mod validation_tests {
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { partial(1, 2, 3) }`)", &[fields]),
-            vec![]
+            invalid_selectable("partial").wrap_vec()
         );
         assert_eq!(
             errors_in("iso(`field Owner.a { failed(2, 3) }`)", &[fields]),
-            vec![]
+            invalid_selectable("failed").wrap_vec()
         );
     }
 
@@ -746,7 +751,7 @@ mod validation_tests {
                 "iso(`field Pet.card { owner { nope }, id }`)",
                 &[("src/Pet.ts", pet)]
             ),
-            vec![]
+            invalid_selectable("owner").wrap_vec()
         );
     }
 
@@ -777,9 +782,20 @@ mod validation_tests {
 
     #[test]
     fn a_duplicated_field_is_an_error_on_each_later_definition() {
-        let duplicate = ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
-            DuplicateSelectableError(key("Owner", "d")),
-        ));
+        let once = "iso(`field Owner.d`)";
+        let start = once.find(".d").expect("the fixture writes Owner.d") + 1;
+        let duplicate = |file| {
+            ValidationError::DuplicateDefinition(DuplicateDefinitionError::Selectable(
+                DuplicateSelectableError {
+                    key: key("Owner", "d"),
+                    earlier: DefinitionLocation {
+                        path: path(file),
+                        span: FileSpan(span::Span::from_usize(start, start + 1)),
+                    },
+                    record: None,
+                },
+            ))
+        };
         let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
         assert_eq!(
             error_starts(
@@ -787,12 +803,11 @@ mod validation_tests {
                 "src/a.ts"
             ),
             (
-                duplicate.clone(),
+                duplicate("src/a.ts"),
                 twice.rfind(".d").expect("the fixture writes Owner.d") + 1
             )
                 .wrap_vec()
         );
-        let once = "iso(`field Owner.d`)";
         let db = db_with(&[
             ("src/z.ts", once),
             ("src/b.ts", once),
@@ -801,7 +816,7 @@ mod validation_tests {
         assert_eq!(errors_of(&db, "src/b.ts", once), vec![]);
         assert_eq!(
             errors_of(&db, "src/z.ts", once),
-            (duplicate, "d".to_owned()).wrap_vec()
+            (duplicate("src/b.ts"), "d".to_owned()).wrap_vec()
         );
     }
 

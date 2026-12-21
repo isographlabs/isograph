@@ -2,6 +2,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::IndexSet;
+use intern::intern_struct;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
@@ -199,14 +200,18 @@ impl<'a> Unifier<'a> {
     }
 }
 
+intern_struct! {
+    pub struct ParentKeyId = Intern<ParentKey> {}
+}
+
 /// A field parent modulo renaming of its parameters.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ParentKey {
     Entity(ParentKeyEntity),
     Position(usize),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ParentKeyEntity {
     name: EntityName,
     arguments: Vec<ParentKey>,
@@ -230,6 +235,13 @@ pub enum ParentKeyKind<'a> {
 }
 
 impl ParentKey {
+    pub fn bare(name: EntityName) -> Self {
+        Self::Entity(ParentKeyEntity {
+            name,
+            arguments: Vec::new(),
+        })
+    }
+
     pub fn kind(&self) -> ParentKeyKind<'_> {
         let Self::Entity(entity) = self else {
             return ParentKeyKind::EveryType;

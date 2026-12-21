@@ -1,13 +1,15 @@
 //! Names that artifacts use, defined once so that two files that refer to
 //! the same thing use the same name.
 
+use std::fmt;
+
 use common_lang_types::{CanonicalTypeArguments, DiagnosticResult, EntityName, SelectableName};
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::IsoType;
+use iso_types::{IsoType, ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, IsographDb, PlanVariable,
-    ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
+    ArgumentValue, ClientId, CompilationProfile, EntrypointKey, FieldOwner, IsographDb,
+    PlanVariable, ReaderSelectionSet, RecordPlanKey, SelectableKey, field_declaration_diagnostic,
     field_type_parameters,
 };
 use isograph_parser::Boolean;
@@ -61,32 +63,64 @@ impl EntrypointArtifact {
     }
 }
 
+fn parent_suffix(key: SelectableKey) -> impl fmt::Display {
+    fmt::from_fn(move |out| match key.parent().kind() {
+        ParentKeyKind::General(_) | ParentKeyKind::EveryType => ().wrap_ok(),
+        ParentKeyKind::Specific(entity) => entity
+            .arguments()
+            .iter()
+            .try_for_each(|arg| encode(arg, out)),
+    })
+}
+
+fn encode(parent: &ParentKey, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match parent {
+        ParentKey::Position(index) => write!(out, "$${index}"),
+        ParentKey::Entity(entity) => {
+            write!(out, "${}", entity.name())?;
+            entity
+                .arguments()
+                .iter()
+                .try_for_each(|arg| encode(arg, out))
+        }
+    }
+}
+
+fn field_name(key: SelectableKey, suffix: &str) -> String {
+    format!(
+        "{}__{}{}__{suffix}",
+        key.entity(),
+        key.selectable,
+        parent_suffix(key)
+    )
+}
+
 pub(crate) fn param_type_name(key: SelectableKey) -> String {
-    format!("{}__{}__param", key.entity, key.selectable)
+    field_name(key, "param")
 }
 
 pub(crate) fn parameters_type_name(key: SelectableKey) -> String {
-    format!("{}__{}__parameters", key.entity, key.selectable)
+    field_name(key, "parameters")
 }
 
 pub(crate) fn output_type_name(key: SelectableKey) -> String {
-    format!("{}__{}__output_type", key.entity, key.selectable)
+    field_name(key, "output_type")
 }
 
 pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
-    format!("{}__{}__constructed_field", key.entity, key.selectable)
+    field_name(key, "constructed_field")
 }
 
 pub(crate) fn read_name(key: SelectableKey) -> String {
-    format!("{}__{}__read", key.entity, key.selectable)
+    field_name(key, "read")
 }
 
 pub(crate) fn no_selection_set_name(key: SelectableKey) -> String {
-    format!("{}__{}__no_selection_set", key.entity, key.selectable)
+    field_name(key, "no_selection_set")
 }
 
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {
-    format!("{}__{}__resolver", key.entity, key.selectable)
+    field_name(key, "resolver")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -156,7 +190,7 @@ pub(crate) fn artifact_path(key: SelectableKey, artifact: FieldArtifact) -> Stri
 /// The file of one record plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanFile {
-    pub entity: EntityName,
+    pub entity: FieldOwner,
     /// The first 8 bytes of the SHA-256 of the text of the key, most
     /// significant byte first.
     pub hash: u64,
@@ -191,7 +225,10 @@ fn text_for_hash<TProfile: CompilationProfile>(
     text
 }
 
-fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet<PlanVariable>) {
+fn push_selection_set_text(
+    text: &mut String,
+    selection_set: &ReaderSelectionSet<PlanVariable, ()>,
+) {
     text.push('{');
     selection_set
         .0
@@ -206,6 +243,7 @@ fn push_selection_set_text(text: &mut String, selection_set: &ReaderSelectionSet
                 text.push(':');
             }
             text.push_str(selection.name.to_string().as_str());
+            text.push_str(parent_suffix(selection.name).to_string().as_str());
             if !selection.arguments.is_empty() {
                 text.push('(');
                 push_separated(text, selection.arguments.iter(), push_argument_value_text);
@@ -295,9 +333,10 @@ pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn artifact_module(key: SelectableKey, artifact: FieldArtifact) -> String {
     format!(
-        "{}/fields/{}/{}",
-        key.entity,
+        "{}/fields/{}{}/{}",
+        key.entity(),
         key.selectable,
+        parent_suffix(key),
         artifact.stem()
     )
 }

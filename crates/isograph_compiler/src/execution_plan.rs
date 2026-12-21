@@ -1,7 +1,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectionName, VariableName};
+use common_lang_types::{DiagnosticResult, SelectionName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use pico::MemoRef;
 use pico_macros::memo;
@@ -19,7 +19,9 @@ use crate::plan_error::{
 };
 use crate::schema::{declared_field_keys, entrypoint_keys};
 use crate::validation::{ArgumentCountError, SelectableKey};
-use crate::{ClientId, CompilationProfile, IsographDb, SelectableDeclarationDirectiveSet};
+use crate::{
+    ClientId, CompilationProfile, FieldOwner, IsographDb, SelectableDeclarationDirectiveSet,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeclaredField {
@@ -32,8 +34,7 @@ pub struct DeclaredField {
 pub enum DeclaredFieldTarget {
     /// The field is declared without `to`.
     Opaque,
-    /// The first entity that the type after `to` names.
-    To(EntityName),
+    To(FieldOwner),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,13 +74,12 @@ pub struct ToStep {
     pub nested: Option<RecordPlanKey>,
 }
 
-/// The entity of a record and each distinct selection set that is read on the
-/// record. Two steps with equal keys have the same record plan.
+/// Steps with the same target owner and nested selections share one plan.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecordPlanKey {
-    pub entity: EntityName,
+    pub entity: FieldOwner,
     /// Each once, in the order of `ReaderSelectionSet`'s `Ord`.
-    pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable>>>,
+    pub nested_selection_sets: Vec<MemoRef<ReaderSelectionSet<PlanVariable, ()>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,7 +146,7 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     arguments: Vec<ArgumentValue<PlanVariable>>,
-) -> Result<Option<ReaderSelectionSet<PlanVariable>>, PlanError> {
+) -> Result<Option<ReaderSelectionSet<PlanVariable, ()>>, PlanError> {
     let names = field_argument_names(db, client, field)
         .clone_err()
         .map_err(InvalidDeclarationError::Lookup)?;
@@ -197,7 +197,7 @@ fn self_selection_route_text(route: &[SelectableKey]) -> String {
 fn compose_selection_set(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     selection_set: &ReaderSelectionSet<VariableName>,
-) -> ReaderSelectionSet<PlanVariable> {
+) -> ReaderSelectionSet<PlanVariable, ()> {
     ReaderSelectionSet(
         selection_set
             .0
@@ -207,8 +207,8 @@ fn compose_selection_set(
     )
 }
 
-impl<TVariable> ReaderSelection<TVariable> {
-    fn nested_for_plan(&self) -> Option<&ReaderSelectionSet<TVariable>> {
+impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
+    fn nested_for_plan(&self) -> Option<&ReaderSelectionSet<TVariable, TTypeArguments>> {
         self.selection_set
             .as_ref()
             .and_then(|nested| nested.as_ref().ok())
@@ -218,9 +218,10 @@ impl<TVariable> ReaderSelection<TVariable> {
 fn compose_selection(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     selection: &ReaderSelection<VariableName>,
-) -> ReaderSelection<PlanVariable> {
+) -> ReaderSelection<PlanVariable, ()> {
     ReaderSelection {
         name: selection.name,
+        type_arguments: (),
         arguments: selection
             .arguments
             .iter()
@@ -290,7 +291,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
     key: StepKey<'db>,
-    nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+    nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
 ) -> Result<(), PlanError> {
     if let Some(field) = step_order.get_mut(key.reference()) {
         field.selected.add_selection(nested_selection_set);
@@ -332,7 +333,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<DeclaredField> {
     let target = match field_target(db, client, field).clone_err()? {
         None => DeclaredFieldTarget::Opaque,
-        Some(target) => DeclaredFieldTarget::To(target.name()),
+        Some(target) => DeclaredFieldTarget::To(FieldOwner::of(target)),
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?
@@ -350,7 +351,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     client: ClientId,
     step_order: &mut IndexMap<StepKey<'db>, StepField<'db>>,
     entered: &mut Vec<SelectableKey>,
-    selection_set: &'db ReaderSelectionSet<PlanVariable>,
+    selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
 ) -> Result<(), PlanError> {
     selection_set.0.iter().try_for_each(|(alias, selection)| {
         let step_key = StepKey {
@@ -543,7 +544,7 @@ fn walk_plans<TProfile: CompilationProfile>(
     if let Err(error) = growing {
         walked.errors.insert(PlanError::Addressed(
             WithAddress::new(
-                AddressedPlanError::GrowingArgument(error.item.clone().boxed()),
+                AddressedPlanError::GrowingArgument(error.item.clone()),
                 error.location.clone(),
             )
             .boxed(),
@@ -613,8 +614,9 @@ struct WrappedVariable {
 pub fn growing_argument_check<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> Result<(), WithAddress<GrowingArgumentError>> {
+) -> Result<(), WithAddress<Box<GrowingArgumentError>>> {
     let selections = declared_field_keys(db, client)
+        .keys
         .iter()
         .map(|field| {
             let mut selections = Vec::new();
@@ -650,7 +652,8 @@ pub fn growing_argument_check<TProfile: CompilationProfile>(
                         selection.selected,
                         field.dereference(),
                     )?,
-                },
+                }
+                .boxed(),
                 PlanErrorAddress::Argument(wrapped.address.clone()),
             )
             .wrap_some()
@@ -792,7 +795,7 @@ impl ExecutionPlan {
 
 struct StepField<'db> {
     directive_set: SelectableDeclarationDirectiveSet,
-    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     selected: Selected<'db>,
 }
 
@@ -802,9 +805,9 @@ enum Selected<'db> {
 }
 
 struct ToSelected<'db> {
-    target: EntityName,
+    target: FieldOwner,
     selected_without_selection_set: bool,
-    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable>>,
+    nested_selection_sets: BTreeSet<&'db ReaderSelectionSet<PlanVariable, ()>>,
 }
 
 impl<'db> Selected<'db> {
@@ -812,7 +815,7 @@ impl<'db> Selected<'db> {
     /// Such a selection reads the one value of the field.
     fn first_selection(
         target: DeclaredFieldTarget,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     ) -> Self {
         match target {
             DeclaredFieldTarget::Opaque => Selected::Opaque,
@@ -826,7 +829,7 @@ impl<'db> Selected<'db> {
 
     fn add_selection(
         &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     ) {
         match self {
             Selected::Opaque => {}
@@ -838,7 +841,7 @@ impl<'db> Selected<'db> {
 impl<'db> ToSelected<'db> {
     fn add_selection(
         &mut self,
-        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable>>,
+        nested_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
     ) {
         match nested_selection_set {
             None => self.selected_without_selection_set = true,
@@ -852,7 +855,9 @@ impl<'db> ToSelected<'db> {
     /// in order. `None` stands for the value of the field without a selection
     /// set, and `Some` stands for the value read through that nested selection
     /// set.
-    fn values(&self) -> impl Iterator<Item = Option<&'db ReaderSelectionSet<PlanVariable>>> + '_ {
+    fn values(
+        &self,
+    ) -> impl Iterator<Item = Option<&'db ReaderSelectionSet<PlanVariable, ()>>> + '_ {
         let without_selection_set = if self.selected_without_selection_set {
             None.wrap_some()
         } else {
@@ -870,7 +875,7 @@ impl<'db> ToSelected<'db> {
 enum FieldPositions<'db> {
     Opaque(ValueIndex),
     /// `None` is the key of the value of the field without a selection set.
-    To(BTreeMap<Option<&'db ReaderSelectionSet<PlanVariable>>, ValueIndex>),
+    To(BTreeMap<Option<&'db ReaderSelectionSet<PlanVariable, ()>>, ValueIndex>),
 }
 
 struct ValuePositions<'db>(BTreeMap<StepKey<'db>, FieldPositions<'db>>);
@@ -908,7 +913,7 @@ impl<'db> ValuePositions<'db> {
     /// The plan must include every selection in `selection_set`.
     fn plan_selection_set(
         &self,
-        selection_set: &'db ReaderSelectionSet<PlanVariable>,
+        selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
     ) -> PlanSelectionSet {
         PlanSelectionSet(
             selection_set
@@ -934,7 +939,7 @@ impl<'db> ValuePositions<'db> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{EntityName, SelectableName, SelectionName};
+    use common_lang_types::SelectionName;
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -949,11 +954,11 @@ mod tests {
         ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress, SelectionAddress,
         ValueStep,
     };
-    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile};
+    use crate::test_profile::{DEMO, DEMO_ENTRYPOINT, TestProfile, key};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
+        FieldOwner, FileMembership, IncludeFile, IsographDb, SelectableDeclarationDirectiveSet,
     };
 
     const CLIENT: ClientId = ClientId(1);
@@ -980,13 +985,6 @@ mod tests {
             );
         }
         db
-    }
-
-    fn key(entity: &str, selectable: &str) -> SelectableKey {
-        SelectableKey {
-            entity: entity.intern().to::<EntityName>(),
-            selectable: selectable.intern().to::<SelectableName>(),
-        }
     }
 
     fn plan_of(
@@ -1130,10 +1128,10 @@ mod tests {
     fn record_plan_key(
         db: &IsographDb<TestProfile>,
         entity: &str,
-        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable>],
+        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, ()>],
     ) -> RecordPlanKey {
         RecordPlanKey {
-            entity: entity.intern().to(),
+            entity: FieldOwner::Entity(entity.intern().to()),
             nested_selection_sets: nested_selection_sets
                 .iter()
                 .map(|nested_selection_set| {
@@ -1386,7 +1384,7 @@ mod tests {
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
-    ) -> &ReaderSelectionSet<PlanVariable> {
+    ) -> &ReaderSelectionSet<PlanVariable, ()> {
         composed_selection_set(db, CLIENT, field, Vec::new())
             .clone_err()
             .expect("the fixture defines the field once")
@@ -1666,7 +1664,7 @@ mod tests {
             page_plan(
                 "iso(`entity Query`) iso(`entity User`) iso(`field Query.user(42: Number) to User`) iso(`field Query.Page { user(1) }`)",
             ),
-            message("A selection in the declaration of `Query.Page` passes arguments that have an error.").wrap_err()
+            message("A field named `user` has an error in its declaration.").wrap_err()
         );
         assert!(matches!(
             page_plan_error(

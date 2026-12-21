@@ -14,6 +14,7 @@ mod iso_literals;
 mod iso_type_tests;
 mod number;
 mod plan_error;
+mod resolve_selection;
 mod schema;
 mod selectable_for_path;
 mod selectable_kinds;
@@ -52,7 +53,8 @@ pub use field_declaration::{
     field_declaration, field_declaration_diagnostic, field_header, field_parent, field_target,
     field_type_parameters, selectable_reader_selection_set,
 };
-pub use field_key::{FieldOwner, ParentPattern};
+use field_declaration::{FieldValidity, field_validity};
+pub use field_key::FieldOwner;
 pub use file_span::{
     FileOffset, FileSpan, LiteralOffset, LiteralSpan, WithFileSpan, WithLiteralSpan,
 };
@@ -66,17 +68,19 @@ pub use plan_error::{
     AddressedPlanError, ArgumentAddress, InvalidDeclarationError, PlanError, PlanErrorAddress,
     SelectionAddress, ValueStep, WithAddress, plan_errors_in_file,
 };
+use resolve_selection::fields_named;
+pub use resolve_selection::{EntrypointKey, ParentMismatch, SelectionTypeArgumentCountError};
 pub use schema::{
     CompletionCandidate, DeclarationKeys, DefinitionLocation, DuplicateSelectableError, Entity,
-    EntityKeyword, EntityMember, EntrypointKey, LiteralContextOf, MemberName, MemberType,
-    Selectable, SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
+    EntityKeyword, EntityMember, LiteralContextOf, MemberName, MemberType, Selectable,
+    SelectableKind, declared_entity_names, declared_field_keys, entity_definitions,
     entity_literal_context, entity_named, entity_names, entrypoint_keys, member_definitions,
     member_type, named_type_head, selectable_definitions, selectable_kind, selectable_named,
-    selectables_for_entity, selection_set_target,
+    selectables_for_entity, selectables_for_record,
 };
 pub use selectable_for_path::{
-    entity_for_selection_set_path, selectable_for_selectable_name_path,
-    selectable_for_selection_parent, selectable_for_selection_path, selectable_target,
+    SelectionParent, entity_for_selection_set_path, selectable_for_selectable_name_path,
+    selectable_for_selection_path, selectable_target,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
@@ -84,8 +88,8 @@ pub use type_parameter_for_path::{
 };
 pub use validation::{
     Constructor, ConstructorShapeMismatch, DuplicateArgumentDefinition, DuplicateDefinitionError,
-    DuplicateResponseName, IsoSyntax, LiteralMismatch, MissingFieldArgument, NameMismatch,
-    QualifiedVariant, SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
+    DuplicateResponseName, LiteralMismatch, MissingFieldArgument, NameMismatch, QualifiedVariant,
+    SelectableKey, SelectionSetOnFieldWithoutTargetError, TooManyFieldArguments,
     UndeclaredVariableError, UnknownEntityError, UnknownSelectableError, ValidationError,
     VariableTypeMismatch, WrittenTypeMismatch, WrittenValueType,
     iso_literal_validation_errors_in_file,

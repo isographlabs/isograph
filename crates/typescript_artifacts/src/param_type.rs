@@ -11,8 +11,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
-use crate::iso_type::typescript_entity_type;
+use crate::imports::{ImportedName, LocalName, ModuleImports};
 use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
@@ -49,11 +48,11 @@ where
     let name = imports.identifier(LocalName::ParamType(field))?;
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, data, &mut imports)?,
+        Some(data) => object_type(db, client, field, data, &mut imports)?,
     };
     let path = ArtifactPath::try_from(artifact_path(field, FieldArtifact::ParamType))?;
     let parent = field_parent(db, client, field).clone_err()?;
-    let self_type = typescript_entity_type(parent, TypeOwner::Field(field), &mut imports)?;
+    let self_type = imports.iso_type(field, parent)?;
     let (type_params, parameters_type) = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()
@@ -89,6 +88,7 @@ where
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    owner: SelectableKey,
     selection_set: &ReaderSelectionSet<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
@@ -102,7 +102,7 @@ fn object_type<TProfile: CompilationProfile>(
             .map(|(alias, selection)| {
                 property(
                     alias.lookup(),
-                    selected_type(db, client, selection, imports)?,
+                    selected_type(db, client, owner, selection, imports)?,
                 )
                 .map_err(Diagnostic::from)
             })
@@ -132,28 +132,32 @@ fn property(
 fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    owner: SelectableKey,
     selection: &ReaderSelection<VariableName>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     let field = selection.name;
+    let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
             selectable_kind(db, client, field)
                 .clone_err()?
                 .dereference(),
-            Vec::new(),
+            args,
             imports,
         )
         .map_err(Diagnostic::from),
         Some(Err(error)) => Diagnostic::new(error.to_string(), None).wrap_err(),
         Some(Ok(nested)) => {
-            let nested_type = object_type(db, client, nested, imports)?;
+            let nested_type = object_type(db, client, owner, nested, imports)?;
+            let mut args = args;
+            args.push(nested_type);
             return_type(
                 TypeScriptType::typeof_query(
                     imports.identifier(LocalName::Import(ImportedName::Read(field)))?,
                     Vec::new(),
-                    nested_type.wrap_vec(),
+                    args,
                 ),
                 imports,
             )

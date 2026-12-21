@@ -88,7 +88,7 @@ Upstream keys a selectable by `(EntityName, SelectableName)` (`../isograph/crate
 Decided: the key adds the parent as written, made canonical, and the folder and the TypeScript names spell the canonical parent arguments in a readable encoding.
 
 - Each parent type parameter is replaced by its position, `$0`, `$1`. The encoding reads `iso_types::parent_key` of the parent that `fields_named` resolved, a `ParentKey` whose `Position` variant is a parent type parameter, and writes `$` followed by the position; it reads no text of a type parameter. The overlap check guarantees that two fields of one name on one entity have different canonical parents, so the key is unique.
-- A parent that is the entity applied to distinct parent type parameters (`User`, `Page<$0>`, `Array<$0>`) is general. It overlaps every other parent of that entity, so its field is the only field of that name on the entity, and its key, folder and names are unchanged.
+- A parent that is the entity applied to distinct parent type parameters (`User`, `Page<$0>`, `Array<$0>`) is general. It overlaps every other parent of that entity, so its field is the only field of that name on the entity, and its folder and names are unchanged.
 - Every other parent is specific. Its arguments are encoded in prefix notation: each type is `$` followed by its name, then its arguments, each encoded the same way. A parent type parameter is the type `$0`, `$1`, ..., so it is encoded as `$` followed by `$` and its position: `$$0`, as in `either$$0$$0`. No brackets or commas are needed, because every type name has a known arity. Iso names cannot contain `$`, so the encoding is injective within one compile.
 - A field on every type (`field<T> T.describe`) has the owner `$any`, which no entity name can be.
 
@@ -122,22 +122,29 @@ pub struct SelectableKey {
 ```
 
 ```rust
-// from crates/isograph_compiler/src/validation.rs, after PR 39
-/// Names one field declaration. Two declarations with one name on one
-/// entity have parents that cannot match one record type, so their
-/// canonical parents differ.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-#[display("{entity}.{selectable}")]
+// from crates/iso_types/src/matching.rs
+intern_struct! {
+    pub struct ParentKeyId = Intern<ParentKey> {}
+}
+
+impl ParentKey {
+    pub fn bare(name: EntityName) -> Self;
+}
+```
+
+```rust
+// from crates/isograph_compiler/src/field_key.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, derive_more::Display)]
+#[display("{}.{}", self.entity(), selectable)]
 pub struct SelectableKey {
-    entity: FieldOwner,
+    parent: ParentKeyId,
     pub selectable: SelectableName,
-    parent: ParentPattern,
 }
 
 impl SelectableKey {
     pub fn bare(entity: EntityName, selectable: SelectableName) -> Self;
     pub fn entity(self) -> FieldOwner;
-    pub fn parent(self) -> ParentPattern;
+    pub fn parent(self) -> &'static ParentKey;
 }
 
 pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey;
@@ -146,27 +153,14 @@ pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> Selecta
 pub enum FieldOwner {
     #[display("{_0}")]
     Entity(EntityName),
-    /// `field<T> T.describe`
     #[display("$any")]
     EveryType,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-pub enum ParentPattern {
-    /// `User`, `Page<T>`, `T`: the entity applied to distinct parent type
-    /// parameters, or a parent type parameter alone.
-    #[display("")]
-    General,
-    /// `Option<Cursor>`, `Result<T, T>`: the encoded arguments, `$Cursor`
-    /// and `$$0$$0`.
-    #[display("{_0}")]
-    Specific(CanonicalTypeArguments),
-}
 ```
 
-The two constructors keep `EveryType` paired with `General`. Only an entity can have a specific argument pattern. `field_key` derives the owner and pattern from the same parent. `bare` accepts an entity name for a general field. Diagnostics display the owner and field name. File names and record plan hashes include the pattern.
+The field key stores the interned structural parent and the field name. Interning keeps the key `Copy`. Equality includes every argument and every repeated parameter position. Ordering compares the owner, field name and structural parent, so the order in which the compiler encounters declarations cannot affect the output. `bare` constructs an entity with no type arguments. The owner follows from the root of the parent. Diagnostics display the owner and field name.
 
-`CanonicalTypeArguments` is a `string_key_newtype!` in `common_lang_types` that holds the encoded text, so `SelectableKey` stays `Copy`. The folder is `{entity}/fields/{selectable}{parent}` and each name is `{entity}__{selectable}{parent}__{suffix}`. The field `entity` keeps its name and holds `FieldOwner`, because a field on every type has no entity. A different field name is a rename, which needs the user's approval.
+Only TypeScript artifact generation encodes the parent arguments. File names, identifiers and the record plan hash use the same suffix. The folder is `{entity}/fields/{selectable}{parent}` and each name is `{entity}__{selectable}{parent}__{suffix}`.
 
 ### 7. The `iso()` overload key of a header that has `<`
 
@@ -2035,9 +2029,9 @@ pub(crate) struct InvalidFieldError(pub SelectableKey);
 
 About 900 lines and 250 lines of tests. The user declares `field Option<Cursor>.after` and `field Option<Range>.after`, selects `after` on an `Option<Range>` record, and go to definition leads to `field Option<Range>.after`.
 
-- `SelectableKey` is the key of question 6, with `FieldOwner::Entity` and `ParentPattern`, and `CanonicalTypeArguments`, a `string_key_newtype!` in `common_lang_types`. `FieldOwner::EveryType` is PR 42. `field_key` derives the owner and parent pattern from the same resolved type.
+- `SelectableKey` pairs the name with the structural parent from question 6. `field_key` interns the canonical parent returned by `parent_key`.
 - Each resolved `Selectable` stores the selected key. Its name comes from `key.selectable`. The written parent name remains available for a declaration such as `field<T> T.describe`, whose owner is `EveryType`. The separate `field_header` memo formats the header on demand. `selectable_definitions` and `selectable_named` take a key; the definitions of a key are its declaration, then each later declaration of `fields_named` whose overlaps name it, so go to definition lists both. `ReaderSelection.name` holds the `SelectableKey` that the selection resolves to, in place of the selection's name, and a selection that does not resolve fails its reader selection set with `UnresolvedSelectionError(SelectableKey)`. `selection_set_target` is removed, because nothing reads it once the planner reads resolved keys. `field_declaration`, `field_argument_definitions`, `field_validity`, `field_scope`, `field_selection_checks`, `selectable_reader_selection_set`, `field_directive_set` and `selectable_kind` take the new key, and `source_selectable_definitions` matches by key.
-- Output: `artifact_path` and the name functions of `crates/typescript_artifacts/src/names.rs` read the key: `{E}/fields/{name}` and `{E}__{name}` for `ParentPattern::General`, and `{E}/fields/{name}{arguments}` and `{E}__{name}{arguments}` with the encoded arguments for `Specific` (question 6). The overload key is the canonical header (question 7, below). `overload_order` keeps a longer key ahead of any key that is its prefix. The record-plan hash text holds the encoded parent of each selection.
+- Output: `artifact_path` and the name functions of `crates/typescript_artifacts/src/names.rs` read the key: `{E}/fields/{name}` and `{E}__{name}` for `ParentKeyKind::General` and `ParentKeyKind::EveryType`, and `{E}/fields/{name}{arguments}` and `{E}__{name}{arguments}` with the encoded arguments for `Specific` (question 6). The overload key is the canonical header (question 7, below). `overload_order` keeps a longer key ahead of any key that is its prefix. The record-plan hash text holds the encoded parent of each selection.
 - LSP: hover on a field is a code span of its header and the type after `to`, followed by its description. Go to definition and hover on a selection read `SelectionResolution::field`.
 - Tests: the specific-parent examples, the artifact folders and names of question 6 without `$0`, and the overload key of a specific parent.
 - PR 39 removes `ParentTypeArguments`.

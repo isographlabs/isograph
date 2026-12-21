@@ -109,10 +109,10 @@ pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 }
 
 pub(crate) fn key(entity: &str, selectable: &str) -> SelectableKey {
-    SelectableKey {
-        entity: entity.intern().to::<EntityName>(),
-        selectable: selectable.intern().to::<SelectableName>(),
-    }
+    SelectableKey::bare(
+        entity.intern().to::<EntityName>(),
+        selectable.intern().to::<SelectableName>(),
+    )
 }
 
 pub(crate) fn entrypoint(entity: &str, selectable: &str) -> crate::EntrypointKey {
