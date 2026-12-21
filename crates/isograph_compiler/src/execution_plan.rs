@@ -607,7 +607,7 @@ pub fn declared_field<TProfile: CompilationProfile>(
         .dereference()
     {
         SelectableKind::Opaque => DeclaredFieldTarget::Opaque,
-        SelectableKind::To(target) => DeclaredFieldTarget::To(target),
+        SelectableKind::To(target) => DeclaredFieldTarget::To(target?),
     };
     let directive_set = field_directive_set(db, client, field)
         .clone_err()?

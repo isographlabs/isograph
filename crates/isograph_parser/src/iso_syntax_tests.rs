@@ -1182,3 +1182,36 @@ fn a_malformed_parameter_type_leaves_the_next_parameter_parsed() {
         type_named("Cursor", span_of(literal, "Cursor"))
     );
 }
+
+#[test]
+fn type_arguments_after_to_parse() {
+    let literal = "field Root.first to Page<Number>";
+    let parsed = parse_iso_literal(literal);
+    assert_eq!(parsed.errors, vec![]);
+    let target = selectable_of(parsed.reference())
+        .target_type
+        .as_ref()
+        .and_then(|target| target.as_ref().ok())
+        .expect("the fixture's field writes `to`");
+    assert_eq!(target.location, span_of(literal, "Page<Number>"));
+    assert_eq!(target.item.name, type_name(literal, "Page"));
+    assert_eq!(
+        type_arguments_of(target.item.reference()),
+        [type_named("Number", span_of(literal, "Number")).reference()]
+    );
+}
+
+#[test]
+fn a_qualified_variant_after_to_is_not_a_type() {
+    let literal = "field User.x to Size.Compact";
+    let period = span_of(literal, ".Compact").start;
+    assert_eq!(
+        parse_iso_literal(literal).errors,
+        expected(
+            Expectation::EndOfDeclaration,
+            Found::Token(NonBracketTokenKind::Period)
+        )
+        .with_span(Span::new(period, period + 1))
+        .wrap_vec()
+    );
+}

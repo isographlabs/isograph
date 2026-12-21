@@ -78,7 +78,7 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
             return;
         };
         push(kind.dereference().with_span(selection.name.location));
-        if let (SelectableKind::To(target), Some(nested)) =
+        if let (SelectableKind::To(Ok(target)), Some(nested)) =
             (kind.dereference(), selection.selection_set.as_ref())
         {
             selection_set_kinds(db, client, target, nested.item.reference(), push);
@@ -104,7 +104,12 @@ mod tests {
     }
 
     fn to(entity: &str) -> SelectableKind {
-        SelectableKind::To(entity.intern().to())
+        SelectableKind::To(
+            entity
+                .intern()
+                .to::<common_lang_types::EntityName>()
+                .wrap_ok(),
+        )
     }
 
     #[test]

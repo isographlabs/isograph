@@ -9,8 +9,8 @@ use crate::chunk_stream::ItemCursor;
 use crate::{
     AstError, BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference,
     EntityDeclarationPath, EntityNameWrapper, Expectation, Found, IsographResolutionNode,
-    IsographSemanticToken, Slot, UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath,
-    parse_entity_name, parse_name_colon, require_interned_identifier,
+    IsographSemanticToken, SelectableDeclarationPath, Slot, UnparsedChunkItems,
+    ValueKeyNameWrapper, VariableDeclarationPath, parse_name_colon, require_interned_identifier,
 };
 
 /// `Page<Number>`
@@ -110,6 +110,7 @@ pub struct VariantNameWrapper(pub VariantName);
 
 #[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
+    SelectableDeclaration(SelectableDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
@@ -162,6 +163,17 @@ pub type VariantDeclarationPath<'a> =
     PositionResolutionPath<&'a VariantDeclaration, VariantDeclarationSlotPath<'a>>;
 pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
+
+fn parse_entity_name(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
+    require_interned_identifier(
+        cursor,
+        IsographSemanticToken::Type(DeclarationOrReference::Reference),
+        Expectation::TypeAnnotation,
+    )
+    .map(|name| name.map(EntityNameWrapper))
+}
 
 pub(crate) fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,

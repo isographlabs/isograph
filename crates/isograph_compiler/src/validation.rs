@@ -17,8 +17,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::DirectiveSetError;
 use crate::schema::{
-    DefinitionLocation, DuplicateSelectableError, EntityKeyword, entity_named, named_type_head,
-    selectable_definitions, selectable_kind_of_declaration,
+    DefinitionLocation, DuplicateSelectableError, EntityKeyword, SelectableKind, entity_named,
+    named_type_head, selectable_definitions, selectable_kind_of_declaration,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, EmptyDirectiveSet, IsoLiteralStartIndex,
@@ -77,6 +77,8 @@ pub enum IsoSyntax {
     StructOrEnumReference,
     #[strum(to_string = "type arguments in a parameter type")]
     ParameterTypeArguments,
+    #[strum(to_string = "type arguments after `to`")]
+    TargetTypeArguments,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -212,6 +214,17 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Selectable(declaration) => {
             struct_or_enum_reference_errors(db, client, declaration)
                 .chain(parameter_type_argument_errors(declaration))
+                .chain(
+                    declaration
+                        .target_type
+                        .iter()
+                        .flatten()
+                        .filter_map(|target| {
+                            let arguments = target.item.arguments.as_ref()?.as_ref().ok()?;
+                            unsupported(IsoSyntax::TargetTypeArguments, arguments.location)
+                                .wrap_some()
+                        }),
+                )
                 .chain(selectable_declaration_errors(db, client, site, declaration))
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
@@ -277,7 +290,13 @@ fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
         .map(|variable| variable.item.type_.item.name);
     std::iter::once(declaration.parent_type)
         .chain(parameter_types)
-        .chain(declaration.target_type)
+        .chain(
+            declaration
+                .target_type
+                .iter()
+                .flatten()
+                .map(|target| target.item.name),
+        )
         .filter_map(move |name| struct_or_enum_reference_error(db, client, name))
 }
 
@@ -368,7 +387,9 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
                 });
             let targets = declaration
                 .target_type
-                .and_then(|target_type| pointer_target_error(db, client, target_type));
+                .as_ref()
+                .and_then(|target| target.as_ref().ok())
+                .and_then(|target| pointer_target_error(db, client, target.item.name));
             duplicate
                 .into_iter()
                 .chain(duplicate_argument_definition_errors(
@@ -525,17 +546,19 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
             );
             let nested: ValidationErrors<'a> = match (
                 selection.selection_set.as_ref(),
-                selectable_kind_of_declaration(declaration).target_entity(),
+                selectable_kind_of_declaration(declaration),
             ) {
-                (None, _) => std::iter::empty().boxed(),
-                (Some(nested), None) => std::iter::once(
+                (None, _) | (Some(_), SelectableKind::To(Err(_))) => std::iter::empty().boxed(),
+                (Some(nested), SelectableKind::Opaque) => std::iter::once(
                     ValidationError::SelectionSetOnFieldWithoutTarget(
                         SelectionSetOnFieldWithoutTargetError(key),
                     )
                     .with_span(nested.location),
                 )
                 .boxed(),
-                (Some(nested), Some(target)) => selection_set_errors(db, client, nested, target),
+                (Some(nested), SelectableKind::To(Ok(target))) => {
+                    selection_set_errors(db, client, nested, target)
+                }
             };
             arguments.chain(nested).boxed()
         }

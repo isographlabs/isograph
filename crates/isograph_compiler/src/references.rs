@@ -113,7 +113,11 @@ fn selectable_declaration_references<'a, TProfile: CompilationProfile>(
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .map(|variable| entity_reference(variable.item.type_.item.name));
-    let target = declaration.target_type.map(entity_reference);
+    let target = declaration
+        .target_type
+        .iter()
+        .flatten()
+        .map(|target| entity_reference(target.item.name));
     let selections = declaration
         .selection_set
         .iter()
@@ -345,6 +349,10 @@ mod tests {
 
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
+        assert_eq!(
+            references_beside(&[("src/Pet.ts", PET)], "iso(`field Pet.x to`)"),
+            named(entity("Pet"), "Pet").wrap_vec()
+        );
         let contents = "iso(`field Pet.x { a, ) }`)";
         assert_eq!(
             references_beside(&[("src/Pet.ts", PET)], contents),
@@ -357,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_declaration_that_does_not_parse_has_no_references() {
-        for contents in ["iso(`fieldd Pet.x { id }`)", "iso(`field Pet.x to`)"] {
+        for contents in ["iso(`fieldd Pet.x { id }`)", "iso(`field Pet.`)"] {
             assert_eq!(
                 references_beside(&[("src/Pet.ts", PET)], contents),
                 Vec::new(),
