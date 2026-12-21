@@ -686,7 +686,7 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - The payload, items and keys are checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
 - The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the items of a list are the one type argument of an `Array`.
 - A variable fits only its exact type. A `Never` variable fits only `Never`.
-- A number literal holds its text as written, `NumberLiteralText`. Where `Number` is expected, the check parses the text into the nearest `f64` with `expect`, because the lexer reads a number only as text that `f64::from_str` accepts. `-0` is negative zero. A float must be finite (`1e309` does not fit). An integer must equal its `Number` exactly (`9007199254740993` does not fit, `9007199254740993.0` fits as `9007199254740992`).
+- A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. The existing finite-float policy remains: a float must be finite (`1e309` does not fit).
 - A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
 - A block string is not a value.
 - A record value may write a key twice. It parses, and the check reports each later entry of the key.
@@ -715,26 +715,19 @@ pub struct ValueType {
 }
 ```
 
-The number checks take the parser's integer and float nodes, which hold the text, so a float never reaches the check of an integer:
+The finite-float check takes the parser's float node, which holds the text:
 
 ```rust
 // new in crates/isograph_compiler/src/number.rs
-/// `Err` when the `Number` nearest to `integer` differs from it.
-pub(crate) fn exact_number(integer: IntegerValue) -> Result<(), InexactInteger>;
-
 /// `Err` when the `Number` nearest to `float` is not finite.
 pub(crate) fn finite_number(float: FloatValue) -> Result<(), NotFinite>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("This integer has no exact value as a `Number`.")]
-pub struct InexactInteger;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("This number has no finite value as a `Number`.")]
 pub struct NotFinite;
 ```
 
-Each parses the text with `expect("the lexer reads a number as text that f64::from_str accepts")`, the message of the artifact printer (#1226). `exact_number` compares the integer that the nearest `f64` writes with the text, so it needs no integer type that holds every integer. Each returns a verdict and no `f64`, because nothing reads the number: the plan prints the literal's text. The checks are in the compiler, next to `check_value`, because they take `IntegerValue` and `FloatValue` of `isograph_parser`, which `iso_types` does not depend on; the two parser nodes are the two types that keep an integer and a float apart, so no new text type is needed. The directive deserializer reads an integer with `exact_number` too (question 14 of iso-types-integration.md).
+`finite_number` parses float text with `expect("the lexer reads a number as text that f64::from_str accepts")` and reports a nonfinite result. It remains in the compiler because it takes the parser's `FloatValue`. Integer literals have no exact-representability check. Directive integers are converted only as required by the directive's Rust consumer; they receive no JavaScript precision restriction.
 
 The value check walks the parse, and a value that it checks without a problem is lowered to the plan's `ArgumentValue` in the same walk:
 
@@ -785,7 +778,6 @@ pub(crate) enum ValueProblem {
     /// The type that a list or a constructed value writes does not resolve.
     Type(TypeProblem),
     ListWithoutType,
-    InexactInteger(InexactInteger),
     NotFinite(NotFinite),
 }
 
@@ -895,7 +887,7 @@ How each error arises, and where it is:
 - `NameMismatch` for a list or a constructed value that leaves its type arguments out and whose type name is a type other than the expected type's name (`Density.Compact` or `Option.None` where `Size` is expected), at the value's type name.
 - `Type` for a list or a constructed value whose written type does not resolve: an unknown name (`Some(5)`), a declaration with an error (`A(1)` where `struct A(Int)` is declared), or some but not all of the type arguments (`Result<Option<Number>>.Ok(...)`), at the span that `resolve_type` gives. The name of a value that leaves its type arguments out resolves through `type_lookup` as the name of a written type does.
 - `ListWithoutType` for a list without its type's name (`[1, 2]`), at the list.
-- `InexactInteger` for an integer and `NotFinite` for a float where `Number` is expected, at the number.
+- `NotFinite` for a nonfinite float where `Number` is expected, at the number.
 - `UnknownVariant` for a variant that the enum does not declare, or a variant value of a struct (`Cursor.Foo`) or of a type parameter (`T.Foo`), at the variant's name.
 - `ConstructorShapeMismatch::Wrapper` for a payload in parentheses that does not hold exactly one value, at its second value, or at its parentheses when it holds none. Each value of the payload is checked against the payload type.
 - `ConstructorShape` for a payload that does not have the form of the resolved type, at the value: a unit variant with a payload, a payload variant or a wrapper without one, a wrapper written as a record and the reverse, an enum written as a wrapper or a record, a list of an entity other than the list entity of `LiteralKind::List`, which reports the form of that entity, a value of the list entity written as a wrapper, a record or a variant (`List`, `Array(1)`, `Array.Foo`), and any constructed value of another opaque entity, built-in or declared (`Opaque`, `Clock(1)`, `String("a")`, `String.Foo`).
@@ -1538,8 +1530,6 @@ pub enum ValidationError {
     #[from(skip)]
     ListWithoutType,
     #[error("{0}")]
-    InexactInteger(InexactInteger),
-    #[error("{0}")]
     NotFinite(NotFinite),
 }
 
@@ -1550,7 +1540,7 @@ impl ValidationError {
 }
 ```
 
-`IntegerDoesNotFitI64` (E5) is removed in PR 24, because `InexactInteger` answers whether an integer fits `Number`. `ValidationError` follows `PlanError` in `crates/isograph_compiler/src/plan_error.rs:21-25`. The enum derives `derive_more::From` alongside `thiserror::Error`. Each variant with a dedicated error payload gets a conversion by default. Unit variants and variants that carry a name use `#[from(skip)]`.
+`IntegerDoesNotFitI64` (E5) is removed from ordinary argument validation in PR 24 because integer text is emitted without an integer-range or exactness restriction. `ValidationError` follows `PlanError` in `crates/isograph_compiler/src/plan_error.rs:21-25`. The enum derives `derive_more::From` alongside `thiserror::Error`. Each variant with a dedicated error payload gets a conversion by default. Unit variants and variants that carry a name use `#[from(skip)]`.
 
 The narrow problem types (`NameProblem`, `TypeProblem`, `DeclarationProblem`, `FieldProblem`, `SelectionError`, `ArgumentListError` and `ValueProblem`) are what each check can return, so no check returns a variant it cannot produce. They have no message of their own: each converts into `ValidationError` with a `From` impl that maps each of its variants onto the variant of the same condition, and a nested problem through the `From` of its own type:
 
@@ -1978,14 +1968,14 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)
 fn resolved(db: &IsographDb<TestProfile>, type_: &str) -> IsoType;
 ```
 
-The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declarations.rs`, `values.rs`, `fields.rs`, `selections.rs` and `print.rs`, behind `#[cfg(test)]`. The tests of the TypeScript conversion are in `typescript_artifacts` and assert the swc output of the `module.rs` nodes, as its other tests do. They build each `IsoType` with `IsoType::apply`, `IsoType::parameter` and `built_in(..).head()`, and each `NamedEntity` with its `pub` fields, through the public API of `iso_types`, so no test helper is copied from `iso_types`. The tests of `match_parent`, `common_record` and `parent_key` are unit tests of `iso_types`, and the tests of `exact_number` and `finite_number` are unit tests of the compiler's `number.rs`, because those functions read nothing but their arguments. No test asserts only what a `#[display]` attribute or a derive gives. Each unit test is in the core PR that adds its function, and it is the only reader of that function until the integration PR that calls it. The parser tests are in the parser PRs, and they assert the parsed tree. A test asserts `Eq` of the values that the memos return (AGENTS.md, "Tests"). Every test is an example of iso-types-examples.md.
+The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declarations.rs`, `values.rs`, `fields.rs`, `selections.rs` and `print.rs`, behind `#[cfg(test)]`. The tests of the TypeScript conversion are in `typescript_artifacts` and assert the swc output of the `module.rs` nodes, as its other tests do. They build each `IsoType` with `IsoType::apply`, `IsoType::parameter` and `built_in(..).head()`, and each `NamedEntity` with its `pub` fields, through the public API of `iso_types`, so no test helper is copied from `iso_types`. The tests of `match_parent`, `common_record` and `parent_key` are unit tests of `iso_types`, and the tests of `finite_number` are unit tests of the compiler's `number.rs`, because those functions read nothing but their arguments. No test asserts only what a `#[display]` attribute or a derive gives. Each unit test is in the core PR that adds its function, and it is the only reader of that function until the integration PR that calls it. The parser tests are in the parser PRs, and they assert the parsed tree. A test asserts `Eq` of the values that the memos return (AGENTS.md, "Tests"). Every test is an example of iso-types-examples.md.
 
 ## The PRs
 
 The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
 - PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `TypeKind`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `BuiltInShape`, `TypeScriptForm`, `Primitive`, `LiteralKind`, `built_in` and `typescript_form`.
-- PR 5: `number.rs` of the compiler with `exact_number` and `InexactInteger`. PR 34 adds `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
+- PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` of `typescript_artifacts` and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
 - PR 8: the variants `Float`, `Wrapper` and `Variant` of `ArgumentValue`, and their arms in `argument_value_expression` and `push_argument_value_text`. PR 30 gives `Object` its `ObjectArgumentValue`.
@@ -2256,11 +2246,10 @@ pub(crate) enum ValueProblem {
 }
 
 // new in crates/isograph_compiler/src/number.rs, after
-pub(crate) fn exact_number(integer: IntegerValue) -> Result<(), InexactInteger>;
 pub(crate) fn finite_number(float: FloatValue) -> Result<(), NotFinite>;
 ```
 
-`Scope` moves to the compiler and gains `field`, which the message of `UndeclaredVariableError` names. `ValueError` and `ValueStep` are removed. `LiteralMismatch`, `NameMismatch`, `QualifiedVariant`, `Constructor` and `ConstructorShapeMismatch` move to the compiler; `QualifiedVariant`, `Constructor` and the shape errors hold the compiler's `WrittenValueType`, whose arguments are resolved `IsoType`s in place of `WrittenType`s. A literal's mismatch holds the entity of its kind, and a written type's mismatch is `WrittenTypeMismatch`. `VariableMismatch` and `UnknownVariable` are i2's `VariableTypeMismatch` and `UndeclaredVariableError`, `DuplicateKey` is i2's `DuplicateObjectKey`, and `ConstructorShapeMismatch::Unconstructed` is removed, because a constructed value of `String` is one of an opaque entity. `check_value` returns the plan's value, so the lowering of the earlier stack is the same walk. The number checks move to the compiler, take the parser's `IntegerValue` and `FloatValue`, and return a verdict. The other variants of `ValueProblem` are unchanged.
+`Scope` moves to the compiler and gains `field`, which the message of `UndeclaredVariableError` names. `ValueError` and `ValueStep` are removed. `LiteralMismatch`, `NameMismatch`, `QualifiedVariant`, `Constructor` and `ConstructorShapeMismatch` move to the compiler; `QualifiedVariant`, `Constructor` and the shape errors hold the compiler's `WrittenValueType`, whose arguments are resolved `IsoType`s in place of `WrittenType`s. A literal's mismatch holds the entity of its kind, and a written type's mismatch is `WrittenTypeMismatch`. `VariableMismatch` and `UnknownVariable` are i2's `VariableTypeMismatch` and `UndeclaredVariableError`, `DuplicateKey` is i2's `DuplicateObjectKey`, and `ConstructorShapeMismatch::Unconstructed` is removed, because a constructed value of `String` is one of an opaque entity. `check_value` returns the plan's value, so the lowering of the earlier stack is the same walk. The finite-float check lives in the compiler and takes the parser's `FloatValue`; integer text passes through unchanged. The other variants of `ValueProblem` are unchanged.
 
 `iso_types`, fields and selections, which PRs 6 and 38 replace:
 
