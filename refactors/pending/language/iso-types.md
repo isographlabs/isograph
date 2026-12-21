@@ -428,6 +428,161 @@ pub enum Payload {
 
 A shape holds its keys and its variants by name, because nothing that reads a shape depends on the order in which the source writes them, and no generated file follows declaration order (AGENTS.md, "Coding standards"). Reordering the keys of a struct or the variants of an enum in its literal gives an `==` shape, so no reader of `entity_shape` re-invokes. The order of a declaration's type parameters, of a field's parameters and of the items of a list is positional: a type argument binds the type parameter at its position, an argument fills the parameter at its position, and a list's items keep their order at run time, so these orders stay as written.
 
+### Substitution borrows type arguments
+
+Upstream builds a name index with references to entities (`../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:31-48`). Upstream has no equivalent for applying type arguments. Here the index lives only during `applied_shape`, so it can borrow from the argument slice.
+
+`NamedEntity::applied_shape` checks arity even for an opaque shape. An opaque shape needs no entries and allocates no index. A struct or enum indexes borrowed arguments by parameter name once per application. Both the public `IsoType::substitute` and `applied_shape` call the crate-private `IsoType::substitute_with`. The standard `std::borrow::Borrow` trait lets the same lookup read an owned or borrowed argument. Each parameter occurrence clones its replacement once for the owned output. A replacement keeps its own type parameters. An unused parameter contributes no clone.
+
+Before
+
+```rust
+// from crates/iso_types/src/shape.rs
+impl NamedEntity {
+    /// The shape of `self` with its type parameters replaced by
+    /// `arguments`.
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
+        assert_eq!(
+            arguments.len(),
+            self.type_parameters.len(),
+            "the type and shape must come from the same entity definition"
+        );
+        let substitution = self
+            .type_parameters
+            .iter()
+            .copied()
+            .zip(arguments.iter().cloned())
+            .collect::<BTreeMap<_, _>>();
+        let substitute = |type_: &IsoType| type_.substitute(substitution.reference());
+        match self.shape.reference() {
+            Shape::Opaque => Shape::Opaque,
+            Shape::Struct(Payload::Wrapper(payload)) => {
+                Shape::Struct(Payload::Wrapper(substitute(payload)))
+            }
+            Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
+                keys.iter()
+                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
+                    .collect(),
+            )),
+            Shape::Enum(variants) => Shape::Enum(
+                variants
+                    .iter()
+                    .map(|(variant, payload)| {
+                        (variant.dereference(), payload.as_ref().map(substitute))
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+```
+
+After
+
+```rust
+// from crates/iso_types/src/shape.rs
+impl NamedEntity {
+    /// The shape of `self` with its type parameters replaced by
+    /// `arguments`.
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
+        assert_eq!(
+            arguments.len(),
+            self.type_parameters.len(),
+            "the type and shape must come from the same entity definition"
+        );
+        let substitution = match self.shape {
+            Shape::Opaque => BTreeMap::new(),
+            Shape::Struct(_) | Shape::Enum(_) => self
+                .type_parameters
+                .iter()
+                .copied()
+                .zip(arguments)
+                .collect(),
+        };
+        let substitute = |type_: &IsoType| type_.substitute_with(substitution.reference());
+        match self.shape.reference() {
+            Shape::Opaque => Shape::Opaque,
+            Shape::Struct(Payload::Wrapper(payload)) => {
+                Shape::Struct(Payload::Wrapper(substitute(payload)))
+            }
+            Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
+                keys.iter()
+                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
+                    .collect(),
+            )),
+            Shape::Enum(variants) => Shape::Enum(
+                variants
+                    .iter()
+                    .map(|(variant, payload)| {
+                        (variant.dereference(), payload.as_ref().map(substitute))
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+```
+
+Before
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+impl IsoType {
+    /// Each replacement keeps its own type parameters.
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+        match self.kind() {
+            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute(substitution))
+                    .collect(),
+            })),
+            TypeKind::Parameter(name) => substitution
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| self.clone()),
+        }
+    }
+}
+```
+
+After
+
+```rust
+// from crates/iso_types/src/iso_type.rs
+use std::borrow::Borrow;
+
+impl IsoType {
+    /// Each replacement keeps its own type parameters.
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
+        self.substitute_with(substitution)
+    }
+
+    pub(crate) fn substitute_with(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, impl Borrow<IsoType>>,
+    ) -> IsoType {
+        match self.kind() {
+            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_with(substitution))
+                    .collect(),
+            })),
+            TypeKind::Parameter(name) => substitution
+                .get(name)
+                .map(Borrow::borrow)
+                .unwrap_or(self)
+                .clone(),
+        }
+    }
+}
+```
+
 ### The definitions of an entity name
 
 Upstream inserts the built-in scalars before the parsed items. It represents both as schema entities. A built-in scalar has a missing location and carries its JavaScript type as data (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-66`). The occupied entry keeps its first definition and insertion emits a nonfatal diagnostic with that definition's location when present (`../isograph/crates/isograph_schema/src/new_data_model/insertion_methods.rs:14-35`, `:63-71`).
