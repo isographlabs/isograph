@@ -7,7 +7,9 @@ struct TestDatabase {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(
+    expected = "Source node not found in database. SourceId should not be used after the corresponding source node is removed."
+)]
 fn removing_direct_param_causes_panic() {
     let mut db = TestDatabase::default();
 
@@ -22,7 +24,9 @@ fn removing_direct_param_causes_panic() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(
+    expected = "Source node not found in database. SourceId should not be used after the corresponding source node is removed."
+)]
 fn removing_indirect_param_causes_panic() {
     let mut db = TestDatabase::default();
 

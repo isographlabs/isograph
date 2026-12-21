@@ -7,7 +7,7 @@ struct TestDatabase {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected = "Cyclic dependency detected. This is not supported in pico.")]
 fn test_calls_itself() {
     let db = TestDatabase::default();
 
@@ -16,7 +16,7 @@ fn test_calls_itself() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected = "Cyclic dependency detected. This is not supported in pico.")]
 fn test_calls_calls_itself() {
     let db = TestDatabase::default();
 
@@ -25,7 +25,7 @@ fn test_calls_calls_itself() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected = "Cyclic dependency detected. This is not supported in pico.")]
 fn test_a() {
     let db = TestDatabase::default();
 
@@ -34,7 +34,7 @@ fn test_a() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected = "Cyclic dependency detected. This is not supported in pico.")]
 fn test_calls_a() {
     let db = TestDatabase::default();
 
