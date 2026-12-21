@@ -218,7 +218,7 @@ fn argument_value_expression(
     let literal = |value| tagged("Literal", "value", value);
     let entry =
         |key: &str, value| Expression::Array(vec![Expression::String(key.to_owned()), value]);
-    let (kind, payload) = match value {
+    let entries = match value {
         ArgumentValue::Variable(variable) => {
             return tagged("Variable", "index", Expression::Number(variable.0));
         }
@@ -255,20 +255,21 @@ fn argument_value_expression(
             WrapperForm::BrandedPrimitive => {
                 return argument_value_expression(wrapper.payload.reference());
             }
-            WrapperForm::KindAndValue => (
-                wrapper.entity.to_string(),
-                wrapper.payload.reference().wrap_some(),
-            ),
+            WrapperForm::Object => entry(
+                "value",
+                argument_value_expression(wrapper.payload.reference())?,
+            )
+            .wrap_vec(),
         },
-        ArgumentValue::Variant(variant) => (
-            format!("{}.{}", variant.entity, variant.variant),
-            variant.payload.as_ref(),
-        ),
+        ArgumentValue::Variant(variant) => {
+            let kind = format!("{}.{}", variant.entity, variant.variant);
+            let mut entries = entry("kind", literal(Expression::String(kind))?).wrap_vec();
+            if let Some(payload) = variant.payload.as_ref() {
+                entries.push(entry("value", argument_value_expression(payload)?));
+            }
+            entries
+        }
     };
-    let mut entries = entry("kind", literal(Expression::String(kind))?).wrap_vec();
-    if let Some(payload) = payload {
-        entries.push(entry("value", argument_value_expression(payload)?));
-    }
     tagged("Object", "value", Expression::Array(entries))
 }
 
@@ -403,13 +404,16 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_of_a_parameter_keeps_its_kind_even_with_a_primitive_value() {
+    fn a_wrapper_of_a_parameter_is_an_object_even_with_a_primitive_value() {
         let wrapper = WrapperArgumentValue {
             entity: "Box".intern().to(),
             declared_payload: IsoType::Parameter("T".intern().to()),
             payload: ArgumentValue::Number("1".intern().to()),
         };
-        assert!(printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Box"}],["value",{kind:"Literal",value:1}]]}"#));
+        assert!(
+            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
+                .contains(r#"{kind:"Object",value:[["value",{kind:"Literal",value:1}]]}"#)
+        );
     }
 
     #[test]

@@ -113,14 +113,14 @@ fn a_generic_primitive_wrapper_brands_the_unused_parameter() {
 }
 
 #[test]
-fn a_wrapper_of_a_type_parameter_has_a_kind_and_value() {
+fn a_wrapper_of_a_type_parameter_has_a_value() {
     let payload = IsoType::Parameter("T".intern().to());
     assert_eq!(
         alias(
             "Box",
             generic(Shape::Struct(Payload::Wrapper(payload))).reference()
         ),
-        r#"export type Box<T> = { readonly kind: "Box"; readonly value: T; } & { readonly [nominal]: readonly ["Box", (value: T) => T]; };"#
+        r#"export type Box<T> = { readonly value: T; } & { readonly [nominal]: readonly ["Box", (value: T) => T]; };"#
     );
 }
 

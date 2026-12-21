@@ -61,16 +61,16 @@ pub(crate) fn typescript_entity_type(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WrapperForm {
     BrandedPrimitive,
-    KindAndValue,
+    Object,
 }
 
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
     match payload {
         IsoType::Entity(entity) => match form(entity.name()) {
             TypeScriptForm::Primitive(_) => WrapperForm::BrandedPrimitive,
-            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::KindAndValue,
+            TypeScriptForm::Alias | TypeScriptForm::ReadonlyArray => WrapperForm::Object,
         },
-        IsoType::Parameter(_) => WrapperForm::KindAndValue,
+        IsoType::Parameter(_) => WrapperForm::Object,
     }
 }
 
@@ -110,9 +110,10 @@ pub(crate) fn iso_type_alias(
             let body = match payload {
                 Payload::Wrapper(ty) => match wrapper_form(ty) {
                     WrapperForm::BrandedPrimitive => typescript_type(ty, owner, imports)?,
-                    WrapperForm::KindAndValue => {
-                        tagged_value(name.to_string(), typescript_type(ty, owner, imports)?)?
-                    }
+                    WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
+                        MemberKey::Named(PropertyName::try_from("value")?),
+                        typescript_type(ty, owner, imports)?,
+                    )])),
                 },
                 Payload::Record(fields) => record(fields, owner, imports)?,
             };
