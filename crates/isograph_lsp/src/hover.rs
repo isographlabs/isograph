@@ -1,16 +1,18 @@
 use std::fmt::Display;
 
 use common_lang_types::{
-    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, ValueKeyName,
-    VariantName,
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
+    ValueKeyName, VariantName,
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, EntityKeyword, FileSpan, IsographDb, LiteralSpan, MemberType,
     ParentKeyKind, Selectable, SelectionDetails, entrypoint_hover, field_header, field_target,
-    field_type_parameters, member_type, selection_hover,
+    field_type_parameters, member_type, selectable_for_selectable_name_path, selection_hover,
+    target_detail_of_declaration,
 };
 use isograph_parser::{
-    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent, resolve_offset,
+    IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent, canonical_header,
+    items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -30,7 +32,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<lsp_types::Hover> {
     let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let value = hover_markdown(db, client, node)?;
+    let value = hover_markdown(db, literal_id, node)?;
     let span = file_span_of_literal_span(db, literal_id, cursor)?;
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -45,12 +47,53 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Returns `None` for a schema name whose lookup fails.
 fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal_id: LiteralId,
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
+    let client = literal_id.client;
+    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
+        && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
+            name.parent.reference()
+    {
+        if let Ok(selectable) = selectable_for_selectable_name_path(db, client, name) {
+            return field_hover_markdown(db, client, selectable.reference(), None).wrap_some();
+        }
+        let field = declaration.inner;
+        let target = target_detail_of_declaration(
+            db,
+            client,
+            field,
+            parsed_iso_literal_by_id(db, literal_id)?.errors.as_slice(),
+        );
+        let description = field.description.map(|description| description.item.0);
+        if field.parent_type.item.arguments.is_some()
+            || field.parent_type_parameters.is_some()
+            || field.type_parameters.is_some()
+        {
+            let own = field
+                .type_parameters
+                .iter()
+                .flatten()
+                .flat_map(|list| items_that_parsed(list.item.0.reference()))
+                .map(|parameter| parameter.item.0);
+            return generic_field_hover_markdown(
+                canonical_header(field).as_str(),
+                own,
+                target,
+                description,
+            )
+            .wrap_some();
+        }
+        return selectable_hover_markdown(
+            field.parent_name().item.0,
+            name.inner.0,
+            target,
+            description,
+        )
+        .wrap_some();
+    }
     if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
         let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
         return field_hover_markdown(db, client, selectable, details).wrap_some();
@@ -129,25 +172,12 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
             || (details.is_none() && (!parameters.parent.is_empty() || !parameters.own.is_empty())))
         && let Ok(header) = field_header(db, client, key)
     {
-        let own = if parameters.own.is_empty() {
-            String::new()
-        } else {
-            let names = parameters
-                .own
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("<{names}>")
-        };
-        let target = target
-            .map(|target| format!(" to {target}"))
-            .unwrap_or_default();
-        let description = selectable
-            .description
-            .map(|description| format!("\n\n{description}"))
-            .unwrap_or_default();
-        format!("`{header}{own}{target}`{description}")
+        generic_field_hover_markdown(
+            header,
+            parameters.own.iter().copied(),
+            target,
+            selectable.description,
+        )
     } else {
         selectable_hover_markdown(
             selectable.parent_entity,
@@ -192,6 +222,30 @@ fn entity_hover_markdown(
         .map(|description| format!("\n\n{description}"))
         .unwrap_or_default();
     format!("{keyword} **{name}**{description}")
+}
+
+fn generic_field_hover_markdown(
+    header: &str,
+    own: impl Iterator<Item = TypeParameterName>,
+    target: Option<String>,
+    description: Option<DescriptionValue>,
+) -> String {
+    let names = own
+        .map(|name| name.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let own = if names.is_empty() {
+        String::new()
+    } else {
+        format!("<{names}>")
+    };
+    let target = target
+        .map(|target| format!(" to {target}"))
+        .unwrap_or_default();
+    let description = description
+        .map(|description| format!("\n\n{description}"))
+        .unwrap_or_default();
+    format!("`{header}{own}{target}`{description}")
 }
 
 fn selectable_hover_markdown(

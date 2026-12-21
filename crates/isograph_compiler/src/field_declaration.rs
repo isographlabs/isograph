@@ -253,7 +253,7 @@ impl From<TargetTypeError> for Diagnostic {
     }
 }
 
-pub(crate) fn target_detail_of_declaration<TProfile: CompilationProfile>(
+pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &SelectableDeclaration,
