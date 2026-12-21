@@ -1,5 +1,5 @@
 use intern::Lookup;
-use isograph_parser::{NumberValue, fraction_or_exponent};
+use isograph_parser::NumberValue;
 use prelude::Postfix;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -7,8 +7,7 @@ use prelude::Postfix;
 pub struct NotFinite;
 
 pub(crate) fn finite_number(number: NumberValue) -> Result<(), NotFinite> {
-    let text = number.0.lookup();
-    if fraction_or_exponent(text).is_none() || text.parse::<f64>().is_ok_and(f64::is_finite) {
+    if number.0.lookup().parse::<f64>().is_ok_and(f64::is_finite) {
         ().wrap_ok()
     } else {
         NotFinite.wrap_err()
