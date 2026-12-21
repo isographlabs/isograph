@@ -192,7 +192,7 @@ fn check_value(
 ) -> Option<ArgumentValue<VariableName>>;
 ```
 
-`field_scope` borrows `field_argument_definitions(db, client, field.entity, field.selectable)` and the literal's parse errors. The memo already owns these types, so the borrow requires neither a second memo nor copies of the types. `selectable_declaration_errors` takes the literal's `parse_errors: &'a [WithSpan<ParseError>]`. It passes the same `scope: Scope<'a>` through `validate_selection_set`, `validate_selection` and `selection_set_errors`. Each function keeps its existing remaining arguments and iterator result. The former `field_argument_errors`, `argument_count_errors`, `argument_slots`, `missing_field_arguments`, `argument_value_errors` and `untyped_value_errors` become the two checks above.
+`field_scope` borrows `field_argument_definitions(db, client, field.entity, field.selectable)` and the literal's parse errors. The memo already owns these types, so the borrow requires neither a second memo nor copies of the types. `selectable_declaration_errors` takes the literal's `parse_errors: &'a [WithSpan<ParseError>]`. It passes the same `scope: Scope<'a>` through `validate_selection_set` and `validate_selection`. Each function keeps its existing remaining arguments and iterator result. The former `field_argument_errors`, `argument_count_errors`, `argument_slots`, `missing_field_arguments`, `argument_value_errors` and `untyped_value_errors` become the two checks above.
 
 The two checks use the same result convention as `resolve_type` and `resolve_type_arguments` in `crates/isograph_compiler/src/declaration.rs:401-417,483-500`. Both report spanned validation errors immediately and return `None` on an unresolved position, parse error or value problem. A reader needing only the checked values passes an empty callback. Neither reader stores an intermediate list of problems, so the separate `ValueProblem`, `ArgumentListError` and `CheckFailure` conversions in the integration outline are unnecessary.
 
@@ -274,7 +274,7 @@ The old substitution required the variable type, selected parameter type and add
 compose_value(composition, place, &mut Vec::new(), argument, expected)
 ```
 
-The public `composed_selection_set` accepts an arbitrary vector, so it checks the vector length against `field_argument_names` before zipping the names and values. The existing `InvalidDeclarationError::ArgumentCount` guard moves here from `insert_selection_set`. Every checked variable has a position in this map. Composition now substitutes recursively without a second lookup of the selected parameter types. This removes `Composition`, `Received`, `VariableCheck`, `Callee`, `Expected`, `ArgumentPlace`, `selection_set_first_variable` and `first_variable`. The separate growing argument check retains its walk and addresses.
+The public `composed_selection_set` accepts an arbitrary vector, so it checks the vector length against `field_argument_names` before zipping the names and values. An independent prefactor moves the existing `InvalidDeclarationError::ArgumentCount` guard from `insert_selection_set` to the vector consumer. This protects direct calls even when no selection precedes composition. Every checked variable has a position in this map. Composition now substitutes recursively without a second lookup of the selected parameter types. This removes `Composition`, `Received`, `VariableCheck`, `Callee`, `Expected`, `ArgumentPlace`, `selection_set_first_variable` and `first_variable`. The separate growing argument check retains its walk and addresses. As specified in [plan arguments](../../past/positional-arguments/06-plan-arguments.md#A-field-that-reaches-itself), even a finite recursive selection such as `Tree([path], path)` in `Tree(paths: Array<Number>, path: Number)` is rejected because the selection wraps a variable in a list.
 
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
@@ -307,36 +307,59 @@ ArgumentValue::Variable(name) => received
 
 ### TypeScript
 
-The previous overload computed an identity type and then applied a conditional type if any literal appeared.
+The overload from [target-readers.md](target-readers.md) previously held the identifier of the runtime check and a list of type mismatches.
 
 ```rust
 // from crates/typescript_artifacts/src/iso.rs
-let returns = if mismatches.is_empty() {
-    identity
-} else {
-    imports.generic_runtime_type(
-        RuntimeTypeName::CheckedArguments,
-        vec![identity, TypeScriptType::Union(mismatches)],
-    )?
+struct FieldOverload<'a> {
+    key: SelectableKey,
+    identity: Identifier,
+    param: TypeScriptType,
+    target: Option<&'a EntityType>,
+    checked: Option<(Identifier, Vec<TypeScriptType>)>,
+}
+
+let returns = match self.checked {
+    None => identity,
+    Some((check, mismatches)) => {
+        TypeScriptType::generic(check, vec![identity, TypeScriptType::Union(mismatches)])
+    }
 };
 ```
 
-The field overload returns the identity selected by the target and directive set.
+The field overload now returns the identity selected by the target and directive set. The two passes still protect the local module bindings when a target names an alias.
 
 ```rust
 // from crates/typescript_artifacts/src/iso.rs
-fn field_overload(
+struct FieldOverload<'a> {
+    key: SelectableKey,
+    identity: Identifier,
+    param: TypeScriptType,
+    target: Option<&'a EntityType>,
+}
+
+fn field_overload<'a>(
     key: SelectableKey,
     directive_set: SelectableDeclarationDirectiveSet,
-    target: Option<TypeScriptType>,
+    target: Option<&'a EntityType>,
     imports: &mut ModuleImports,
-) -> Result<Overload, IdentifierError>;
+) -> Result<FieldOverload<'a>, IdentifierError>;
 
-Overload {
-    literal: format!("field {}.{}", key.entity, key.selectable),
-    returns: imports.generic_runtime_type(identity, args)?,
+impl FieldOverload<'_> {
+    fn finish(
+        self,
+        imports: &mut ModuleImports,
+        bindings: &BTreeSet<Identifier>,
+    ) -> Result<Overload, IdentifierError> {
+        let target = self.target.map(|target| imports.iso_type(target, bindings)).transpose()?;
+        let args = std::iter::once(self.param).chain(target).collect();
+        Overload {
+            literal: format!("field {}.{}", self.key.entity, self.key.selectable),
+            returns: TypeScriptType::generic(self.identity, args),
+        }
+        .wrap_ok()
+    }
 }
-.wrap_ok()
 ```
 
 `iso_module` drops the mismatches walk. The change removes `push_argument_mismatches`, `argument_type`, `write_selection`, `write_value`, `write_separated`, the runtime types `CheckedArguments` and `ArgumentMismatch` including their exports and imports, the numeric and boolean literal type nodes and their SWC arms. Numeric and boolean expressions remain in execution plans. The regenerated presidents overload no longer imports a parameter tuple just to compare an argument. The Rust check and the TypeScript removal ship together.
