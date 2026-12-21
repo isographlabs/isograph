@@ -1,10 +1,13 @@
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Entity, IsographDb, ReferenceTarget,
-    Selectable, SelectableKey, entity_definitions, entity_named, selectable_definitions,
-    selectable_for_selectable_name_path, selectable_for_selection_path,
+    ClientId, CompilationProfile, DeclaredTypeParameter, DefinitionLocation, Entity, IsographDb,
+    ReferenceTarget, Selectable, SelectableKey, entity_definitions, entity_named,
+    selectable_definitions, selectable_for_selectable_name_path, selectable_for_selection_path,
 };
-use isograph_parser::IsographResolutionNode;
+use isograph_parser::{
+    EntityDeclaration, EntityNameWrapperParent, IsographResolutionNode, TypeAnnotationParent,
+    TypeAnnotationPath, WrappedTypeParent,
+};
 use prelude::{ErrClone, Postfix};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,28 +58,50 @@ impl EntityOrSelectable {
     }
 }
 
-pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
+pub(crate) enum NavigationTarget<'a> {
+    Schema(DiagnosticResult<EntityOrSelectable>),
+    TypeParameter(DeclaredTypeParameter<'a>),
+}
+
+pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    node: &IsographResolutionNode<'_>,
-) -> Option<DiagnosticResult<EntityOrSelectable>> {
+    node: &IsographResolutionNode<'a>,
+) -> Option<NavigationTarget<'a>> {
     match node {
-        IsographResolutionNode::EntityNameWrapper(entity_name_path) => {
-            entity_named(db, client, entity_name_path.inner.0)
-                .clone_err()
-                .copied()
-                .map(EntityOrSelectable::Entity)
-                .wrap_some()
+        IsographResolutionNode::EntityNameWrapper(path) => {
+            if let EntityNameWrapperParent::TypeAnnotation(annotation) = path.parent.reference()
+                && let Some(declaration) = payload_declaration(annotation)
+                && let Some(parameter) =
+                    DeclaredTypeParameter::named(declaration, path.inner.0.unchecked_conversion())
+            {
+                return NavigationTarget::TypeParameter(parameter).wrap_some();
+            }
+            NavigationTarget::Schema(
+                entity_named(db, client, path.inner.0)
+                    .clone_err()
+                    .copied()
+                    .map(EntityOrSelectable::Entity),
+            )
+            .wrap_some()
+        }
+        IsographResolutionNode::TypeParameterNameWrapper(path) => {
+            DeclaredTypeParameter::named(path.parent.parent.parent.inner, path.inner.0)
+                .map(NavigationTarget::TypeParameter)
         }
         IsographResolutionNode::SelectableNameWrapper(selectable_name_path) => {
-            selectable_for_selectable_name_path(db, client, selectable_name_path)
-                .map(EntityOrSelectable::Selectable)
-                .wrap_some()
+            NavigationTarget::Schema(
+                selectable_for_selectable_name_path(db, client, selectable_name_path)
+                    .map(EntityOrSelectable::Selectable),
+            )
+            .wrap_some()
         }
         IsographResolutionNode::SelectionNameWrapper(selection_name_path) => {
-            selectable_for_selection_path(db, client, selection_name_path.parent.reference())
-                .map(EntityOrSelectable::Selectable)
-                .wrap_some()
+            NavigationTarget::Schema(
+                selectable_for_selection_path(db, client, selection_name_path.parent.reference())
+                    .map(EntityOrSelectable::Selectable),
+            )
+            .wrap_some()
         }
         IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::ChunkedRoot(_)
@@ -118,7 +143,6 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::UnclosedAngle(_)
         | IsographResolutionNode::TypeParameterList(_)
         | IsographResolutionNode::TypeParameterSlot(_)
-        | IsographResolutionNode::TypeParameterNameWrapper(_)
         | IsographResolutionNode::TypeArgumentList(_)
         | IsographResolutionNode::TypeArgumentSlot(_)
         | IsographResolutionNode::TypeAnnotation(_)
@@ -132,6 +156,27 @@ pub(crate) fn entity_or_selectable_of_node<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantDeclarationSlot(_)
         | IsographResolutionNode::VariantDeclaration(_)
         | IsographResolutionNode::VariantNameWrapper(_) => None,
+    }
+}
+
+fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a EntityDeclaration> {
+    match annotation.parent.reference() {
+        TypeAnnotationParent::TypeArgumentSlot(slot) => {
+            payload_declaration(slot.parent.parent.as_ref())
+        }
+        TypeAnnotationParent::RecordKeyDeclaration(key) => {
+            key.parent.parent.parent.inner.wrap_some()
+        }
+        TypeAnnotationParent::WrappedTypeItem(item) => {
+            match item.parent.parent.parent.reference() {
+                WrappedTypeParent::Struct(declaration) => declaration.inner.wrap_some(),
+                WrappedTypeParent::Variant(variant) => {
+                    variant.parent.parent.parent.inner.wrap_some()
+                }
+            }
+        }
+        TypeAnnotationParent::SelectableDeclaration(_)
+        | TypeAnnotationParent::VariableDeclaration(_) => None,
     }
 }
 

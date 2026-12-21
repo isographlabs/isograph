@@ -2,16 +2,16 @@ use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralSpan, ReferenceTarget,
-    references_in_file, source_file_paths,
+    ClientId, CompilationProfile, DeclaredTypeParameter, DefinitionLocation, IsographDb,
+    LiteralSpan, ReferenceTarget, references_in_file, source_file_paths,
 };
 use isograph_parser::resolve_offset;
 use prelude::Postfix;
 
-use crate::entity_or_selectable::{EntityOrSelectable, entity_or_selectable_of_node};
+use crate::entity_or_selectable::{NavigationTarget, entity_or_selectable_of_node};
 use crate::hover::iso_literal_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
-use crate::markdown::{LiteralId, parsed_iso_literal_by_id};
+use crate::markdown::{LiteralId, document_iso_literal, parsed_iso_literal_by_id};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReferencesUnderCursor {
@@ -34,16 +34,19 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<ReferencesUnderCursor> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
-    entity_or_selectable_at(db, client, literal_id, cursor)
-        .map_or(ReferencesUnderCursor::NoTarget, |item| {
-            ReferencesUnderCursor::Target(references_to(
-                db,
-                client,
-                item.reference_target(),
-                item.definition(),
-            ))
-        })
-        .wrap_some()
+    match entity_or_selectable_at(db, client, literal_id, cursor) {
+        Some(NavigationTarget::Schema(Ok(item))) => ReferencesUnderCursor::Target(references_to(
+            db,
+            client,
+            item.reference_target(),
+            item.definition(),
+        )),
+        Some(NavigationTarget::TypeParameter(parameter)) => {
+            ReferencesUnderCursor::Target(type_parameter_references(db, literal_id, parameter)?)
+        }
+        Some(NavigationTarget::Schema(Err(_))) | None => ReferencesUnderCursor::NoTarget,
+    }
+    .wrap_some()
 }
 
 fn entity_or_selectable_at<TProfile: CompilationProfile>(
@@ -51,9 +54,33 @@ fn entity_or_selectable_at<TProfile: CompilationProfile>(
     client: ClientId,
     literal_id: LiteralId,
     cursor: LiteralSpan,
-) -> Option<EntityOrSelectable> {
+) -> Option<NavigationTarget<'_>> {
     let parsed = parsed_iso_literal_by_id(db, literal_id)?;
-    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())?.ok()
+    entity_or_selectable_of_node(db, client, resolve_offset(parsed, cursor.0)?.reference())
+}
+
+fn type_parameter_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal_id: LiteralId,
+    parameter: DeclaredTypeParameter<'_>,
+) -> Option<References> {
+    let start = document_iso_literal(db, literal_id)
+        .as_ref()?
+        .iso_literal_start_index;
+    let line_index = iso_literal_line_index(db, literal_id.client, literal_id.path).as_ref()?;
+    let ranges = parameter
+        .references()
+        .map(|span| line_index.range(span.in_file(start)))
+        .collect::<Vec<_>>();
+    References {
+        declaration: parameter.definition(literal_id.path, start).wrap_some(),
+        references: if ranges.is_empty() {
+            BTreeMap::new()
+        } else {
+            BTreeMap::from([(literal_id.path, ranges)])
+        },
+    }
+    .wrap_some()
 }
 
 fn references_to<TProfile: CompilationProfile>(
