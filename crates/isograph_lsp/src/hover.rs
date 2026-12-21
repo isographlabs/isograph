@@ -4,6 +4,7 @@ use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
 };
+use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, EntityMember, FileSpan,
     IsographDb, LiteralSpan, MemberType, ParentKeyKind, Selectable, SelectionDetails,
@@ -13,8 +14,8 @@ use isograph_compiler::{
 };
 use isograph_parser::{
     EntityDeclaration, IsographResolutionNode, ParsedIsoLiteral, SelectableNameWrapperParent,
-    ValueKeyNameWrapperParent, VariantNameWrapperParent, canonical_header, items_that_parsed,
-    resolve_offset,
+    SelectableNameWrapperPath, ValueKeyNameWrapperParent, VariantNameWrapperParent,
+    canonical_header, items_that_parsed, resolve_offset,
 };
 use prelude::Postfix;
 
@@ -56,44 +57,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
     node: IsographResolutionNode<'_>,
 ) -> Option<String> {
     let LiteralId { client, path, .. } = literal_id;
-    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
-        && let SelectableNameWrapperParent::SelectableDeclaration(declaration) =
-            name.parent.reference()
-    {
-        if let Ok(key) = selectable_for_selectable_name_path(db, client, name)
-            && let Ok(selectable) = selectable_named(db, client, key)
-        {
-            return field_hover_markdown(db, client, selectable, None).wrap_some();
-        }
-        let field = declaration.inner;
-        let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
-        let description = field.description.map(|description| description.item.0);
-        if field.parent_type.item.arguments.is_some()
-            || field.parent_type_parameters.is_some()
-            || field.type_parameters.is_some()
-        {
-            let own = field
-                .type_parameters
-                .iter()
-                .flatten()
-                .flat_map(|list| items_that_parsed(list.item.0.reference()))
-                .map(|parameter| parameter.item.0);
-            return generic_field_hover_markdown(
-                canonical_header(field).as_str(),
-                own,
-                target,
-                description,
-            )
-            .wrap_some();
-        }
-        return selectable_hover_markdown(
-            field.parent_name().item.0,
-            name.inner.0,
-            target,
-            description,
-        )
-        .wrap_some();
-    }
     let written = |declaration: &EntityDeclaration| {
         if matches!(
             document_language(db, client, path),
@@ -153,21 +116,17 @@ fn hover_markdown<TProfile: CompilationProfile>(
         };
         return variant_hover_markdown(name.inner.0, parent, payload).wrap_some();
     }
-    if let IsographResolutionNode::SelectionNameWrapper(name) = node.reference() {
-        let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
-        return field_hover_markdown(db, client, selectable, details).wrap_some();
-    }
-    if let IsographResolutionNode::SelectableNameWrapper(name) = node.reference()
-        && let SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) =
-            name.parent.reference()
-    {
-        let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
-        return field_hover_markdown(db, client, selectable, details).wrap_some();
-    }
     match node.reference() {
+        IsographResolutionNode::SelectableNameWrapper(name) => {
+            selectable_name_hover(db, client, parsed, name)
+        }
+        IsographResolutionNode::SelectionNameWrapper(name) => {
+            let (selectable, details) = selection_hover(db, client, name.parent.reference())?;
+            field_hover_markdown(db, client, selectable, details).wrap_some()
+        }
         IsographResolutionNode::EntityNameWrapper(name) => {
-            if isograph_compiler::type_parameter_for_path(name).is_some() {
-                return None;
+            if let Some(parameter) = isograph_compiler::type_parameter_for_path(name) {
+                return type_parameter_hover_markdown(parameter.item.0).wrap_some();
             }
             let entity = entity_named(db, client, name.inner.0).as_ref().ok()?;
             entity_hover_markdown(entity.name, entity.keyword, entity.description).wrap_some()
@@ -188,9 +147,121 @@ fn hover_markdown<TProfile: CompilationProfile>(
             let ty = literal.iso_literal_text.get(span.as_usize_range())?;
             format!("`{}: {ty}`", name.inner.0).wrap_some()
         }
-        IsographResolutionNode::TypeParameterNameWrapper(_) => None,
-        _ => node.to_string().wrap_some(),
+        IsographResolutionNode::TypeParameterNameWrapper(name) => {
+            type_parameter_hover_markdown(name.inner.0).wrap_some()
+        }
+        IsographResolutionNode::StringLiteralValueWrapper(_) => "`String`".to_owned().wrap_some(),
+        IsographResolutionNode::NumberValue(_) => "`Number`".to_owned().wrap_some(),
+        IsographResolutionNode::BooleanValue(_) => "`Boolean`".to_owned().wrap_some(),
+        IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
+            "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
+                .to_owned()
+                .wrap_some(),
+            _ => None,
+        },
+        IsographResolutionNode::IsoLiteralSlot(_)
+        | IsographResolutionNode::ChunkedRoot(_)
+        | IsographResolutionNode::EntityDeclaration(_)
+        | IsographResolutionNode::EntrypointDeclaration(_)
+        | IsographResolutionNode::SelectableDeclaration(_)
+        | IsographResolutionNode::Description(_)
+        | IsographResolutionNode::UnparsedChunkItems(_)
+        | IsographResolutionNode::ChunkedLevel(_)
+        | IsographResolutionNode::ChunkedGroup(_)
+        | IsographResolutionNode::Chunk(_)
+        | IsographResolutionNode::ChunkSeparator(_)
+        | IsographResolutionNode::NonBracketToken(_)
+        | IsographResolutionNode::OpenBracket(_)
+        | IsographResolutionNode::CloseBracket(_)
+        | IsographResolutionNode::ArgumentSlot(_)
+        | IsographResolutionNode::ObjectEntrySlot(_)
+        | IsographResolutionNode::ArgumentList(_)
+        | IsographResolutionNode::ObjectLiteral(_)
+        | IsographResolutionNode::Argument(_)
+        | IsographResolutionNode::ObjectEntry(_)
+        | IsographResolutionNode::VariableDeclarationSlot(_)
+        | IsographResolutionNode::VariableDeclarationList(_)
+        | IsographResolutionNode::VariableDeclaration(_)
+        | IsographResolutionNode::SelectionSlot(_)
+        | IsographResolutionNode::SelectionSet(_)
+        | IsographResolutionNode::Selection(_)
+        | IsographResolutionNode::IsographFieldDirectiveList(_)
+        | IsographResolutionNode::IsographFieldDirective(_)
+        | IsographResolutionNode::EntityValue(_)
+        | IsographResolutionNode::VariantValue(_)
+        | IsographResolutionNode::WrappedValue(_)
+        | IsographResolutionNode::PayloadValue(_)
+        | IsographResolutionNode::PayloadValueSlot(_)
+        | IsographResolutionNode::ListLiteral(_)
+        | IsographResolutionNode::ListLiteralValue(_)
+        | IsographResolutionNode::ListLiteralValueSlot(_)
+        | IsographResolutionNode::UnclosedAngle(_)
+        | IsographResolutionNode::TypeParameterList(_)
+        | IsographResolutionNode::TypeParameterSlot(_)
+        | IsographResolutionNode::TypeArgumentList(_)
+        | IsographResolutionNode::TypeArgumentSlot(_)
+        | IsographResolutionNode::TypeAnnotation(_)
+        | IsographResolutionNode::WrappedType(_)
+        | IsographResolutionNode::WrappedTypeItemSlot(_)
+        | IsographResolutionNode::WrappedTypeItem(_)
+        | IsographResolutionNode::RecordDeclaration(_)
+        | IsographResolutionNode::RecordKeyDeclarationSlot(_)
+        | IsographResolutionNode::RecordKeyDeclaration(_)
+        | IsographResolutionNode::VariantList(_)
+        | IsographResolutionNode::VariantDeclarationSlot(_)
+        | IsographResolutionNode::VariantDeclaration(_) => None,
     }
+}
+
+fn type_parameter_hover_markdown(name: TypeParameterName) -> String {
+    format!("type parameter **{name}**")
+}
+
+fn selectable_name_hover<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+    name: &SelectableNameWrapperPath<'_>,
+) -> Option<String> {
+    let field = match name.parent.reference() {
+        SelectableNameWrapperParent::SelectableDeclaration(declaration) => declaration.inner,
+        SelectableNameWrapperParent::EntrypointDeclaration(entrypoint) => {
+            let (selectable, details) = entrypoint_hover(db, client, entrypoint.inner)?;
+            return field_hover_markdown(db, client, selectable, details).wrap_some();
+        }
+    };
+    if let Ok(key) = selectable_for_selectable_name_path(db, client, name)
+        && let Ok(selectable) = selectable_named(db, client, key)
+    {
+        return field_hover_markdown(db, client, selectable, None).wrap_some();
+    }
+    let target = target_detail_of_declaration(db, client, field, parsed.errors.as_slice());
+    let description = field.description.map(|description| description.item.0);
+    if field.parent_type.item.arguments.is_some()
+        || field.parent_type_parameters.is_some()
+        || field.type_parameters.is_some()
+    {
+        let own = field
+            .type_parameters
+            .iter()
+            .flatten()
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .map(|parameter| parameter.item.0);
+        return generic_field_hover_markdown(
+            canonical_header(field).as_str(),
+            own,
+            target,
+            description,
+        )
+        .wrap_some();
+    }
+    selectable_hover_markdown(
+        field.parent_name().item.0,
+        name.inner.0,
+        target,
+        description,
+    )
+    .wrap_some()
 }
 
 fn member_hover<TProfile: CompilationProfile>(
@@ -641,17 +712,17 @@ mod tests {
     }
 
     #[test]
-    fn hover_range_is_the_first_and_the_last_interior_char() {
-        let contents = "iso(`field Query.x{id}`)";
+    fn hover_range_on_the_first_and_last_characters_of_a_field_name() {
+        let contents = "iso(`field Query.fullName`)";
         let (db, path) = db_with(contents);
-        let start = column_of(contents, "field");
+        let start = column_of(contents, "fullName");
         let last = column_of(contents, "`)") - 1;
         assert_eq!(
-            hover_range(&db, path, at(0, start)),
+            hover_range(db.reference(), path, at(0, start)),
             char_range(0, start, start + 1)
         );
         assert_eq!(
-            hover_range(&db, path, at(0, last)),
+            hover_range(db.reference(), path, at(0, last)),
             char_range(0, last, last + 1)
         );
     }
@@ -659,24 +730,24 @@ mod tests {
     #[test]
     fn hover_range_after_a_wide_char_on_the_line_is_in_utf16_columns() {
         for prefix in ["const s = \"😀\"; ", "const s = \"é\"; "] {
-            let contents = format!("{prefix}iso(`entrypoint Query.A`)");
-            let (db, path) = db_with(&contents);
-            let dot = utf16_column_of(&contents, ".", 0);
+            let contents = format!("{prefix}iso(`field Query.x`)");
+            let (db, path) = db_with(contents.reference());
+            let x = utf16_column_of(contents.reference(), "x", 0);
             assert_eq!(
-                hover_range(&db, path, at(0, dot)),
-                char_range(0, dot, dot + 1),
+                hover_range(db.reference(), path, at(0, x)),
+                char_range(0, x, x + 1),
                 "after {prefix:?}"
             );
         }
     }
 
     #[test]
-    fn hover_range_on_an_argument_comma_is_that_char() {
+    fn hover_range_on_a_numeric_argument_is_the_character_under_the_cursor() {
         let contents = "iso(`field Pet.fullName @foo(123, qux) { id }`)";
         let (db, path) = db_with(contents);
-        let character = utf16_column_of(contents, ",", 0);
+        let character = utf16_column_of(contents, "2", 0);
         assert_eq!(
-            hover_range(&db, path, at(0, character)),
+            hover_range(db.reference(), path, at(0, character)),
             char_range(0, character, character + 1)
         );
     }
@@ -699,8 +770,11 @@ mod tests {
 
     #[test]
     fn hover_range_in_a_multiline_literal_is_on_the_cursor_line() {
-        let (db, path) = db_with("iso(`\nentrypoint Query.HomeRoute\n`)");
-        assert_eq!(hover_range(&db, path, at(1, 16)), char_range(1, 16, 17));
+        let (db, path) = db_with("iso(`\nfield Query.fullName\n`)");
+        assert_eq!(
+            hover_range(db.reference(), path, at(1, 16)),
+            char_range(1, 16, 17)
+        );
     }
 
     #[test]

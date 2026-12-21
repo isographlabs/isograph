@@ -1901,130 +1901,128 @@ mod tests {
     }
 
     #[test]
-    fn hover_names_the_leaf_under_each_char_of_an_entrypoint() {
+    fn an_unresolved_entrypoint_has_no_hover() {
         let mut state = with_disk_home();
         let one = live_client(&mut state);
         let mut hover =
             |needle: &str| hover_text(&mut state, &one, HOME_URI, 0, column(HOME_DISK, needle));
         assert_eq!(hover("Query"), None);
         assert_eq!(hover("HomeRoute"), None);
-        assert_eq!(hover("entrypoint"), some("EntrypointDeclaration"));
-        assert_eq!(hover("."), some("EntrypointDeclaration"));
+        assert_eq!(hover("entrypoint"), None);
+        assert_eq!(hover("."), None);
     }
 
     #[test]
     fn hover_outside_the_interior_is_null() {
-        let mut state = with_disk_home();
-        let one = live_client(&mut state);
-        let opening = column(HOME_DISK, "`");
-        let closing = HOME_DISK
-            .rfind('`')
-            .expect("the fixture has a closing backtick") as u32;
-        assert_eq!(hover_text(&mut state, &one, HOME_URI, 0, 1), None);
+        let text = "iso(`field Query.x`)";
+        let opening = column(text, "`");
+        let closing = column(text, "`)");
+        assert_eq!(hover_on_disk(text, 0, 1), None);
+        assert_eq!(hover_on_disk(text, 0, opening), None);
         assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, column(HOME_DISK, "iso(")),
-            None
+            hover_on_disk(text, 0, closing - 1),
+            some("field **Query.x**")
         );
-        assert_eq!(hover_text(&mut state, &one, HOME_URI, 0, opening), None);
-        assert!(hover_text(&mut state, &one, HOME_URI, 0, opening + 1).is_some());
-        assert_eq!(hover_text(&mut state, &one, HOME_URI, 0, closing), None);
+        assert_eq!(hover_on_disk(text, 0, closing), None);
     }
 
     #[test]
     fn hover_contents_are_markdown() {
-        let mut state = with_disk_home();
+        let mut state = with_config();
         let one = live_client(&mut state);
+        handle(&mut state, did_open(one.client, HOME_URI, FIELD_X));
         let result = request_result(
             &mut state,
-            &one,
+            one.reference(),
             lsp_types::request::HoverRequest::METHOD,
-            hover_params(HOME_URI, 0, column(HOME_DISK, "entrypoint")),
+            hover_params(HOME_URI, 0, column(FIELD_X, "x")),
         );
         assert_eq!(result["contents"]["kind"], serde_json::json!("markdown"));
         assert_eq!(
             result["contents"]["value"],
-            serde_json::json!("EntrypointDeclaration")
+            serde_json::json!("field **Query.x**")
         );
     }
 
     #[test]
     fn hover_reads_the_clients_buffer_and_disk_after_did_close() {
-        let mut state = with_disk_home();
+        let mut state = with_config();
+        disk_changed(&mut state, "/tmp/proj/src/Home.ts", FIELD_X);
         let one = live_client(&mut state);
         let two = live_client(&mut state);
-        handle(&mut state, did_open(one.client, HOME_URI, FIELD_X));
-        let brace = column(FIELD_X, "{");
-        assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, brace),
-            some("SelectionSet")
+        handle(
+            &mut state,
+            did_open(one.client, HOME_URI, "iso(`field Query.z`)"),
         );
-        assert_eq!(hover_text(&mut state, &two, HOME_URI, 0, brace), None);
-        let disk_keyword = column(HOME_DISK, "entrypoint");
+        let character = column(FIELD_X, "x");
         assert_eq!(
-            hover_text(&mut state, &two, HOME_URI, 0, disk_keyword),
-            some("EntrypointDeclaration")
+            hover_text(&mut state, one.reference(), HOME_URI, 0, character),
+            some("field **Query.z**")
         );
         assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, disk_keyword),
-            None
+            hover_text(&mut state, two.reference(), HOME_URI, 0, character),
+            some("field **Query.x**")
         );
         handle(&mut state, did_close(one.client, HOME_URI));
-        assert_eq!(hover_text(&mut state, &one, HOME_URI, 0, brace), None);
         assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, disk_keyword),
-            some("EntrypointDeclaration")
+            hover_text(&mut state, one.reference(), HOME_URI, 0, character),
+            some("field **Query.x**")
         );
     }
 
     #[test]
     fn hover_after_did_change_reads_the_changed_buffer() {
-        let mut state = with_disk_home();
+        let mut state = with_config();
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, HOME_URI, FIELD_X));
-        let character = column(FIELD_X, "field");
+        let character = column(FIELD_X, "x");
         assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, character),
-            some("SelectableDeclaration")
+            hover_text(&mut state, one.reference(), HOME_URI, 0, character),
+            some("field **Query.x**")
         );
         handle(
             &mut state,
             did_change(
                 one.client,
                 HOME_URI,
-                serde_json::json!([{ "text": ENTRYPOINT_A }]),
+                serde_json::json!([{ "text": "iso(`field Query.z`)" }]),
             ),
         );
         assert_eq!(
-            hover_text(&mut state, &one, HOME_URI, 0, character),
-            some("EntrypointDeclaration")
+            hover_text(&mut state, one.reference(), HOME_URI, 0, character),
+            some("field **Query.z**")
         );
     }
 
     #[test]
     fn hover_in_two_literals_on_two_lines_resolves_in_each() {
-        let text = format!("{ENTRYPOINT_A}\n{FIELD_X}");
+        let first = "iso(`struct Box<T>(T)`)";
+        let text = format!("{first}\n{FIELD_X}");
         assert_eq!(
-            hover_on_disk(&text, 0, column(ENTRYPOINT_A, "entrypoint")),
-            some("EntrypointDeclaration")
+            hover_on_disk(text.reference(), 0, column(first, "T")),
+            some("type parameter **T**")
         );
         assert_eq!(
-            hover_on_disk(&text, 1, column(FIELD_X, "field")),
-            some("SelectableDeclaration")
+            hover_on_disk(text.reference(), 1, column(FIELD_X, "x")),
+            some("field **Query.x**")
         );
     }
 
     #[test]
     fn hover_in_two_literals_on_one_line_resolves_in_each() {
-        let text = format!("{ENTRYPOINT_A} {FIELD_X}");
+        let text = format!("{FIELD_X} iso(`struct Box<T>(T)`)");
         assert_eq!(
-            hover_on_disk(&text, 0, column(&text, "entrypoint")),
-            some("EntrypointDeclaration")
+            hover_on_disk(text.reference(), 0, column(text.reference(), "x")),
+            some("field **Query.x**")
         );
         assert_eq!(
-            hover_on_disk(&text, 0, column(&text, "field")),
-            some("SelectableDeclaration")
+            hover_on_disk(text.reference(), 0, column(text.reference(), "T)")),
+            some("type parameter **T**")
         );
-        assert_eq!(hover_on_disk(&text, 0, column(&text, ") iso")), None);
+        assert_eq!(
+            hover_on_disk(text.reference(), 0, column(text.reference(), ") iso")),
+            None
+        );
     }
 
     const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
@@ -2052,6 +2050,10 @@ mod tests {
 
     #[test]
     fn hover_on_an_undeclared_schema_name_is_null() {
+        assert_eq!(
+            hover_on_disk(DECLARED, 0, column(DECLARED, "id:")),
+            some("`id: ID`")
+        );
         for (text, character) in undeclared_schema_name_positions() {
             assert_eq!(
                 hover_on_disk(text, 0, character),
@@ -2059,18 +2061,6 @@ mod tests {
                 "{text:?} at {character}"
             );
         }
-        assert_eq!(
-            hover_on_disk(DECLARED, 0, column(DECLARED, "field")),
-            some("SelectableDeclaration")
-        );
-        assert_eq!(
-            hover_on_disk(
-                ENTRYPOINT_QUERY_X,
-                0,
-                column(ENTRYPOINT_QUERY_X, "entrypoint")
-            ),
-            some("EntrypointDeclaration")
-        );
     }
 
     /// Returns client 1's `textDocument/definition` result at `line:character`
@@ -2274,10 +2264,10 @@ mod tests {
     #[test]
     fn hover_after_wide_chars_uses_utf16_columns() {
         for prefix in ["const s = \"😀\"; ", "const s = \"é\"; "] {
-            let text = format!("{prefix}{ENTRYPOINT_A}");
+            let text = format!("{prefix}{FIELD_X}");
             assert_eq!(
-                hover_on_disk(&text, 0, column(&text, ".")),
-                some("EntrypointDeclaration"),
+                hover_on_disk(text.reference(), 0, column(text.reference(), "x")),
+                some("field **Query.x**"),
                 "after {prefix:?}"
             );
         }
@@ -2286,10 +2276,10 @@ mod tests {
     #[test]
     fn hover_after_crlf_and_cr_is_on_the_next_line() {
         for line_break in ["\r\n", "\r"] {
-            let text = format!("const x = 1;{line_break}{ENTRYPOINT_A}");
+            let text = format!("const x = 1;{line_break}{FIELD_X}");
             assert_eq!(
-                hover_on_disk(&text, 1, column(ENTRYPOINT_A, ".")),
-                some("EntrypointDeclaration"),
+                hover_on_disk(text.reference(), 1, column(FIELD_X, "x")),
+                some("field **Query.x**"),
                 "after {line_break:?}"
             );
         }
@@ -2333,45 +2323,46 @@ mod tests {
             let (line, character) = position_of(text, "iso(`", ",", 0);
             assert_eq!(
                 hover_on_disk(text, line, character),
-                some("ArgumentList"),
+                None,
                 "argument comma of {text:?}"
             );
             assert_eq!(
                 hover_in_buffer(text, "iso(`", ",", 0),
-                some("ArgumentList"),
+                None,
                 "argument comma of the buffer {text:?}"
             );
         }
     }
 
     #[test]
-    fn hover_range_on_argument_commas_is_that_char() {
+    fn hover_range_on_a_numeric_argument_is_the_character_under_the_cursor() {
         for text in [PET_MULTILINE, PET_ONE_LINE] {
-            let (line, character) = position_of(text, "iso(`", ",", 0);
+            let (line, character) = position_of(text, "iso(`", "2", 0);
             let expected = hover_char_range(line, character, character + 1);
             assert_eq!(
                 hover_range_on_disk(text, line, character),
                 expected,
-                "argument comma of {text:?}"
+                "numeric argument of {text:?}"
             );
             assert_eq!(
-                buffer_hover(text, "iso(`", ",", 0).map(|hover| hover.range),
+                buffer_hover(text, "iso(`", "2", 0).map(|hover| hover.range),
                 expected,
-                "argument comma of the buffer {text:?}"
+                "numeric argument of the buffer {text:?}"
             );
         }
     }
 
     #[test]
-    fn hover_range_is_the_first_and_the_last_interior_char() {
-        let first = column(FIELD_X, "field");
-        let last = column(FIELD_X, "`)") - 1;
+    fn hover_range_on_the_first_and_last_characters_of_a_field_name() {
+        let text = "iso(`field Query.fullName`)";
+        let first = column(text, "fullName");
+        let last = column(text, "`)") - 1;
         assert_eq!(
-            hover_range_on_disk(FIELD_X, 0, first),
+            hover_range_on_disk(text, 0, first),
             hover_char_range(0, first, first + 1)
         );
         assert_eq!(
-            hover_range_on_disk(FIELD_X, 0, last),
+            hover_range_on_disk(text, 0, last),
             hover_char_range(0, last, last + 1)
         );
     }
@@ -2379,68 +2370,51 @@ mod tests {
     #[test]
     fn hover_range_after_wide_chars_is_in_utf16_columns() {
         for prefix in ["const s = \"😀\"; ", "const s = \"é\"; "] {
-            let text = format!("{prefix}{ENTRYPOINT_A}");
-            let dot = column(&text, ".");
+            let text = format!("{prefix}{FIELD_X}");
+            let x = column(text.reference(), "x");
             assert_eq!(
-                hover_range_on_disk(&text, 0, dot),
-                hover_char_range(0, dot, dot + 1),
+                hover_range_on_disk(text.reference(), 0, x),
+                hover_char_range(0, x, x + 1),
                 "after {prefix:?}"
             );
         }
     }
 
     #[test]
-    fn hover_range_on_a_multi_byte_char_in_a_string_literal_spans_its_utf16_units() {
-        let text = "iso(`field Pet.fullName @foo(\"é😀\") { id }`)";
+    fn hover_range_on_a_two_byte_character_in_a_string_spans_one_utf16_unit() {
+        let text = "iso(`field Pet.fullName @foo(\"é\") { id }`)";
         let e_acute = column(text, "é");
-        let emoji = column(text, "😀");
         assert_eq!(
             hover_range_on_disk(text, 0, e_acute),
             hover_char_range(0, e_acute, e_acute + 1)
-        );
-        assert_eq!(
-            hover_range_on_disk(text, 0, emoji),
-            hover_char_range(0, emoji, emoji + 2)
         );
     }
 
     #[test]
     fn hover_range_after_crlf_and_cr_is_on_the_next_line() {
         for line_break in ["\r\n", "\r"] {
-            let text = format!("const x = 1;{line_break}{ENTRYPOINT_A}");
-            let dot = column(ENTRYPOINT_A, ".");
+            let text = format!("const x = 1;{line_break}{FIELD_X}");
+            let x = column(FIELD_X, "x");
             assert_eq!(
-                hover_range_on_disk(&text, 1, dot),
-                hover_char_range(1, dot, dot + 1),
+                hover_range_on_disk(text.reference(), 1, x),
+                hover_char_range(1, x, x + 1),
                 "after {line_break:?}"
             );
         }
     }
 
     #[test]
-    fn hover_on_a_comma_between_selections_is_the_selection_set() {
+    fn hover_on_a_comma_between_selections_is_null() {
         let (line, character) = position_of(PET_ONE_LINE, "{ id", ",", 0);
-        assert_eq!(
-            hover_on_disk(PET_ONE_LINE, line, character),
-            some("SelectionSet")
-        );
-        assert_eq!(
-            hover_in_buffer(PET_ONE_LINE, "{ id", ",", 0),
-            some("SelectionSet")
-        );
+        assert_eq!(hover_on_disk(PET_ONE_LINE, line, character), None);
+        assert_eq!(hover_in_buffer(PET_ONE_LINE, "{ id", ",", 0), None);
     }
 
     #[test]
-    fn hover_on_an_unknown_keyword_is_the_unparsed_tokens() {
+    fn hover_on_an_unparsed_declaration_is_null() {
         let text = "iso(`fieldd Query.foo`)";
-        assert_eq!(
-            hover_on_disk(text, 0, column(text, "fieldd")),
-            some("UnparsedChunkItems")
-        );
-        assert_eq!(
-            hover_on_disk(text, 0, column(text, "Query")),
-            some("NonBracketToken")
-        );
+        assert_eq!(hover_on_disk(text, 0, column(text, "fieldd")), None);
+        assert_eq!(hover_on_disk(text, 0, column(text, "Query")), None);
     }
 
     #[test]

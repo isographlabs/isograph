@@ -324,7 +324,13 @@ mod tests {
     #[test]
     fn position_counts_utf16_units_of_wide_chars_before_it() {
         assert_eq!(LineIndex::new("é.").position(FileOffset(2)), at(0, 1));
-        assert_eq!(LineIndex::new("😀.").position(FileOffset(4)), at(0, 2));
+        assert_eq!(
+            LineIndex::new("😀.").range(FileSpan(Span::new(0, 4))),
+            lsp_types::Range {
+                start: at(0, 0),
+                end: at(0, 2),
+            }
+        );
     }
 
     #[test]
