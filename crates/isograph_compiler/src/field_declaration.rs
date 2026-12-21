@@ -14,7 +14,7 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::Postfix;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::check_value::{Scope, check_arguments, field_scope};
 use crate::declaration::{
@@ -27,7 +27,7 @@ use crate::schema::{
 use crate::validation::{SelectableKey, UnknownSelectableError, UnparsedSelectionError};
 use crate::{
     ClientId, CompilationProfile, HostLanguage, IsoLiteralStartIndex, IsoSyntax, IsographDb,
-    ValidationError,
+    ValidationError, entity_validity,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,8 +249,30 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &SelectableDeclaration,
     errors: &[WithSpan<ParseError>],
-) -> Vec<WithSpan<ValidationError>> {
-    let mut problems = Vec::new();
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Option<EntityType> {
+    let annotation = declaration.parent_type.reference();
+    let parent = if annotation_is_unparsed(annotation, errors).is_some() {
+        let name = declaration.parent_name();
+        if let Err(problem) = entity_validity(db, client, name.item.0) {
+            report(problem.validation_error().with_span(name.location));
+        }
+        check_parsed_annotations(annotation, errors, &mut |parsed| {
+            let _ = resolve_type(db, client, parsed, report);
+        });
+        None
+    } else {
+        let resolved = resolve_type(db, client, annotation, report).ok();
+        if let Some(Ok(arguments)) = annotation.item.arguments.as_ref() {
+            report(
+                ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments)
+                    .with_span(arguments.location),
+            );
+            None
+        } else {
+            resolved
+        }
+    };
     declaration
         .variable_definitions
         .iter()
@@ -261,10 +283,10 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .chain(declaration.target_type.iter().flatten())
         .for_each(|annotation| {
             check_parsed_annotations(annotation, errors, &mut |parsed| {
-                let _ = resolve_type(db, client, parsed, &mut |error| problems.push(error));
+                let _ = resolve_type(db, client, parsed, report);
             });
         });
-    problems
+    parent
 }
 
 /// Returns the first argument definition of each name of

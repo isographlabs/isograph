@@ -165,7 +165,11 @@ fn an_error_in_a_cycle_is_not_reported_back_to_its_source() {
 #[test]
 fn a_field_can_target_an_enum_but_cannot_have_a_generic_parent() {
     let db = db_with_fixture("iso(`field String.empty to Never`) iso(`field Array.size`)");
-    let error = ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::StructOrEnumReference);
+    let error = ValidationError::TypeArgumentCount(TypeArgumentCountError {
+        entity: name("Array"),
+        declared: 1,
+        passed: 0,
+    });
     assert_eq!(
         fixture_errors(db.reference()),
         ("Array".to_owned(), error).wrap_vec()

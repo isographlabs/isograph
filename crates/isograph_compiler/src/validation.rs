@@ -329,37 +329,26 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 ))
                 .boxed()
         }
-        IsoLiteralItem::Selectable(declaration) => {
-            let parent = parent_type_error(
+        IsoLiteralItem::Selectable(declaration) => declaration
+            .parent_type_parameters
+            .iter()
+            .filter_map(|list| {
+                unsupported_list(IsoSyntax::ParentTypeParameters, list, parse_errors)
+            })
+            .chain(declaration.type_parameters.iter().filter_map(|list| {
+                unsupported_list(IsoSyntax::FieldTypeParameters, list, parse_errors)
+            }))
+            .chain(selectable_declaration_errors(
                 db,
                 client,
-                declaration.parent_type.item.reference(),
-                IsoSyntax::ParentTypeArguments,
+                site,
+                declaration,
                 parse_errors,
-            );
-            declaration
-                .parent_type_parameters
-                .iter()
-                .filter_map(|list| {
-                    unsupported_list(IsoSyntax::ParentTypeParameters, list, parse_errors)
-                })
-                .chain(parent)
-                .chain(declaration.type_parameters.iter().filter_map(|list| {
-                    unsupported_list(IsoSyntax::FieldTypeParameters, list, parse_errors)
-                }))
-                .chain(field_header_check(db, client, declaration, parse_errors))
-                .chain(selectable_declaration_errors(
-                    db,
-                    client,
-                    site,
-                    declaration,
-                    parse_errors,
-                ))
-                .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
-                    declaration.directive_set.as_ref(),
-                ))
-                .boxed()
-        }
+            ))
+            .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
+                declaration.directive_set.as_ref(),
+            ))
+            .boxed(),
         IsoLiteralItem::Entrypoint(declaration) => {
             entrypoint_declaration_error(db, client, declaration)
                 .into_iter()
@@ -367,7 +356,6 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     db,
                     client,
                     declaration.parent_type.item.reference(),
-                    IsoSyntax::EntrypointTypeArguments,
                     parse_errors,
                 ))
                 .chain(declaration.type_arguments.iter().filter_map(|list| {
@@ -418,11 +406,12 @@ fn parent_type_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &TypeAnnotation,
-    syntax: IsoSyntax,
     parse_errors: &[WithSpan<ParseError>],
 ) -> Option<WithSpan<ValidationError>> {
     match parent.arguments.as_ref() {
-        Some(arguments) => unsupported_list(syntax, arguments, parse_errors),
+        Some(arguments) => {
+            unsupported_list(IsoSyntax::EntrypointTypeArguments, arguments, parse_errors)
+        }
         None => struct_or_enum_reference_error(db, client, parent.name),
     }
 }
@@ -481,10 +470,19 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     declaration: &'a SelectableDeclaration,
     parse_errors: &'a [WithSpan<ParseError>],
 ) -> impl Iterator<Item = WithSpan<ValidationError>> + 'a {
-    let entity = declaration.parent_name().item.0;
-    let parent = entity_named(db, client, entity).as_ref();
+    let mut problems = Vec::new();
+    let parent = field_header_check(db, client, declaration, parse_errors, &mut |error| {
+        problems.push(error)
+    });
+    if parent.is_some() {
+        problems.extend(struct_or_enum_reference_error(
+            db,
+            client,
+            declaration.parent_name(),
+        ));
+    }
     let key = SelectableKey {
-        entity,
+        entity: declaration.parent_name().item.0,
         selectable: declaration.name.item.0,
     };
     let location =
@@ -503,27 +501,28 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
             ))
             .with_span(declaration.name.location)
         });
-    let selections = parent
-        .ok()
-        .and(declaration.selection_set.as_ref())
-        .map(|selection_set| {
-            let scope = if duplicate.is_some() {
-                Scope {
-                    field: key,
-                    variables: None,
-                    parse_errors,
-                }
-            } else {
-                field_scope(db, client, key, parse_errors)
-            };
-            validate_selection_set(db, client, scope, entity, selection_set.item.reference())
-        });
-    parent
-        .err()
-        .map(|_| {
-            ValidationError::UnknownEntity(UnknownEntityError(entity))
-                .with_span(declaration.parent_name().location)
-        })
+    let selections =
+        parent
+            .zip(declaration.selection_set.as_ref())
+            .map(|(parent, selection_set)| {
+                let scope = if duplicate.is_some() {
+                    Scope {
+                        field: key,
+                        variables: None,
+                        parse_errors,
+                    }
+                } else {
+                    field_scope(db, client, key, parse_errors)
+                };
+                validate_selection_set(
+                    db,
+                    client,
+                    scope,
+                    parent.name(),
+                    selection_set.item.reference(),
+                )
+            });
+    problems
         .into_iter()
         .chain(duplicate)
         .chain(duplicate_argument_definition_errors(
