@@ -423,3 +423,78 @@ The text used for plan names includes the entity before the brace, as in `Range{
             text.push('}');
         }
 ```
+
+### Checking a record
+
+Before, `check_value` reports unsupported syntax for a record before checking the name. `value_at_step` cannot enter a record.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, before
+let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+    report(
+        ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::RecordValue)
+            .with_span(value.location),
+    );
+    return None;
+};
+```
+
+After, `check_value` checks the name first and matches the declared shape with the written payload. The wrapper case still uses the declared type for the plan and the applied type for the child. Each record key's type is substituted only when checking a supplied value of that key. The reverse pairing of a wrapper and braces reports `ConstructorShapeMismatch::Wrapper` and a record with parentheses reports `Record`. Enum, list and other opaque mismatches keep their step 28 errors at the entire value.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+(Shape::Struct(Payload::Record(keys)), ConstructorPayload::Record(record)) => {
+    let entries = check_record(
+        record, keys, value.location, scope.parse_errors, report,
+        |child, declared, report| {
+            let applied = named.applied_type(declared, arguments)?;
+            check_value(db, client, scope, selected, child, applied.reference(), report)
+        },
+    )?;
+    return ArgumentValue::Object(ObjectArgumentValue { entity: name, entries }).wrap_some();
+}
+```
+
+`check_record` walks the parsed entries in source order with `items_that_parsed` and the same `insert_into_set_if_unique` as the record declaration. The set includes unknown names and keys whose values failed. The first entry wins. Each later entry reports its duplicate at the key. An unknown first key reports its own error at the key. Neither case checks the entry's value. A previous error suppresses the returned map but leaves the checks on subsequent entries in place, as in `check_arguments`. The same `parse_error_in` check as the argument list suppresses missing-key errors when the record has a parse error. Otherwise each absent key gets one diagnostic on the whole constructor. Only a complete, valid record returns a map.
+
+```rust
+// from crates/isograph_compiler/src/check_value.rs, after
+fn check_record<TReport: FnMut(WithSpan<ValidationError>)>(
+    record: &ObjectLiteral,
+    keys: &BTreeMap<ValueKeyName, IsoType>,
+    location: Span,
+    parse_errors: &[WithSpan<ParseError>],
+    report: &mut TReport,
+    check: impl FnMut(
+        &WithSpan<NonConstantValue>,
+        &IsoType,
+        &mut TReport,
+    ) -> Option<ArgumentValue<VariableName>>,
+) -> Option<BTreeMap<ValueKeyName, ArgumentValue<VariableName>>>;
+```
+
+`IsoSyntax::RecordValue` disappears. `ValidationError` gains the three key errors. The duplicate message matches the one before step 23.
+
+```rust
+// from crates/isograph_compiler/src/validation.rs, after
+    #[error("This record does not write the key `{0}`.")]
+    MissingKey(ValueKeyName),
+    #[error("The constructor of this record declares no key `{0}`.")]
+    UnknownKey(ValueKeyName),
+    #[error("This object has more than one entry named `{0}`.")]
+    DuplicateObjectKey(ValueKeyName),
+```
+
+The address lookup uses the key rather than the source order. The existing `ValueStep::Payload` and `ValueStep::Item` paths stay separate.
+
+```rust
+// from crates/isograph_compiler/src/plan_error.rs, after
+        (NonConstantValue::Entity(entity), ValueStep::Entry(key)) => {
+            let ConstructorPayload::Record(record) = entity.payload.item.reference() else {
+                return None;
+            };
+            items_that_parsed(record.0.reference())
+                .find(|entry| entry.item.name.item.0 == key)
+                .map(|entry| entry.item.value.reference())
+        }
+```
