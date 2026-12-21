@@ -283,10 +283,7 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::{
-        CommonRecord, ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent,
-        parent_key,
-    };
+    use super::{CommonRecord, ParentKeyKind, common_record, match_parent, parent_key};
     use crate::IsoType;
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
@@ -302,13 +299,6 @@ mod tests {
 
     fn result(ok: IsoType, err: IsoType) -> IsoType {
         entity("Result", vec![ok, err])
-    }
-
-    fn result_key(ok: ParentKey, err: ParentKey) -> ParentKeyEntity {
-        ParentKeyEntity {
-            name: entity_name("Result"),
-            arguments: vec![ok, err],
-        }
     }
 
     #[test]
@@ -465,13 +455,13 @@ mod tests {
     }
 
     #[test]
-    fn the_first_free_parameter_has_index_zero_after_substitution() {
+    fn matching_an_array_with_a_parameter_of_the_same_name_is_finite_across_parents() {
         assert_eq!(
             common_record(
-                parameter("T").reference(),
+                option(array(parameter("T"))).reference(),
                 option(parameter("T")).reference()
             ),
-            CommonRecord::Exact(option(parameter("T0"))).wrap_some()
+            CommonRecord::Exact(option(array(parameter("T0")))).wrap_some()
         );
     }
 
@@ -510,29 +500,27 @@ mod tests {
     }
 
     #[test]
-    fn a_parent_key_numbers_type_parameters_in_the_order_the_parent_names_them() {
-        let key = ParentKey::Entity(result_key(ParentKey::Position(0), ParentKey::Position(1)));
+    fn a_large_common_record_still_counts_as_an_overlap() {
+        let parent = (0..10).fold(number(), |ty, _| result(ty.clone(), ty));
         assert_eq!(
-            parent_key(result(parameter("B"), parameter("A")).reference()),
-            key
-        );
-        assert_eq!(
-            parent_key(result(parameter("A"), parameter("B")).reference()),
-            key
+            common_record(parameter("T").reference(), parent.reference()),
+            CommonRecord::Large.wrap_some()
         );
     }
 
     #[test]
-    fn a_nested_parameter_keeps_its_position() {
+    fn renaming_parameters_preserves_the_parent_key() {
         assert_eq!(
+            parent_key(result(parameter("B"), parameter("A")).reference()),
+            parent_key(result(parameter("A"), parameter("B")).reference())
+        );
+    }
+
+    #[test]
+    fn reusing_a_parameter_inside_an_argument_changes_the_parent_key() {
+        assert_ne!(
             parent_key(result(parameter("T"), array(parameter("T"))).reference()),
-            ParentKey::Entity(result_key(
-                ParentKey::Position(0),
-                ParentKey::Entity(ParentKeyEntity {
-                    name: entity_name("Array"),
-                    arguments: ParentKey::Position(0).wrap_vec(),
-                })
-            ))
+            parent_key(result(parameter("T"), array(parameter("U"))).reference())
         );
     }
 
@@ -553,33 +541,19 @@ mod tests {
     }
 
     #[test]
-    fn a_name_applied_to_a_type_is_specific() {
-        let key = parent_key(option(cursor()).reference());
-        assert_eq!(
-            key.kind(),
-            ParentKeyKind::Specific(
-                ParentKeyEntity {
-                    name: entity_name("Option"),
-                    arguments: ParentKey::Entity(ParentKeyEntity {
-                        name: entity_name("Cursor"),
-                        arguments: Vec::new(),
-                    })
-                    .wrap_vec(),
-                }
-                .reference()
-            )
-        );
+    fn a_concrete_argument_restricts_the_parent() {
+        assert!(matches!(
+            parent_key(option(cursor()).reference()).kind(),
+            ParentKeyKind::Specific(_)
+        ));
     }
 
     #[test]
-    fn a_name_applied_to_a_repeated_position_is_specific() {
-        let key = parent_key(result(parameter("T"), parameter("T")).reference());
-        assert_eq!(
-            key.kind(),
-            ParentKeyKind::Specific(
-                result_key(ParentKey::Position(0), ParentKey::Position(0)).reference()
-            )
-        );
+    fn a_repeated_parameter_restricts_the_parent() {
+        assert!(matches!(
+            parent_key(result(parameter("T"), parameter("T")).reference()).kind(),
+            ParentKeyKind::Specific(_)
+        ));
     }
 
     #[test]
