@@ -4,28 +4,97 @@ This amendment to steps 16, 18 and 20 of [iso types integration](iso-types-integ
 
 ## Step 16
 
-`named_type_head` supplies arity to declaration lookup and the interim header diagnostic. It counts parameter slots, including malformed ones. Resolving the parameters still belongs to step 17. The first production traversal of a nonempty list of slots introduces the generalization of `items_that_parsed` in E8. Until then it keeps the slice signature.
+Upstream has no angle brackets in `isograph/crates/isograph_lang_parser/src/token_kind.rs:7-89`. i2 matches them before parsing. A cut after an unmatched opening angle would make `to X<Y` indistinguishable from `to X` in the syntax tree. The matcher retains the unmatched opening angle at its source location. The bracket diagnostic still belongs to the matcher. The chunker passes this marker through like a token. All subsequent items at the cut level remain discarded.
 
-Before the declaration parser change, every source entity has a fixed arity.
+Before the change the matcher emits only raw tokens or closed groups. The declaration has no parameter list, and an annotation contains only its name. The success cases and slot types follow the integration plan. The following changes supersede the angle-bracket recovery and field signatures there.
 
 ```rust
-// from crates/isograph_compiler/src/entity_declaration.rs
-EntityContent::Declaration(_) => EntityHead { name, arity: 0 },
+// from crates/isograph_parser/src/matched_brackets.rs
+pub enum BracketItem {
+    Raw(NonBracketToken),
+    Bracketed(Bracketed),
+    UnclosedAngle,
+}
 ```
 
-The declaration parser makes the arity available independently of the body.
+```rust
+// from crates/isograph_parser/src/chunk.rs
+pub enum ChunkContentItem {
+    NonBracket(NonBracketToken),
+    Group(ChunkedGroup),
+    UnclosedAngle(UnclosedAngle),
+}
+
+pub struct UnclosedAngle;
+pub type UnclosedAnglePath<'a> =
+    PositionResolutionPath<&'a UnclosedAngle, ChunkContentItemParent<'a>>;
+```
 
 ```rust
-// from crates/isograph_compiler/src/entity_declaration.rs
-EntityContent::Declaration(literal) => EntityHead {
-    name,
-    arity: literal.declaration.type_parameters.as_ref().map_or(0, |list| list.item.0.len()),
-},
+// from crates/isograph_parser/src/parse_iso_literal.rs
+pub type_parameters: Option<Result<WithSpan<TypeParameterList>, ()>>,
+```
+
+```rust
+// from crates/isograph_parser/src/types.rs
+pub struct TypeAnnotation {
+    pub name: WithSpan<EntityNameWrapper>,
+    pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
+}
+
+fn consume_type_list<T, L>(
+    cursor: &mut ItemCursor<'_>,
+    expected: Expectation,
+    parse: impl Fn(&mut ItemCursor<'_>) -> Result<T, WithSpan<AstError>>,
+    list: impl FnOnce(NonEmpty<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
+) -> Option<Result<WithSpan<L>, ()>>;
+
+pub(crate) fn consume_type_parameter_list(
+    cursor: &mut ItemCursor<'_>,
+) -> Option<Result<WithSpan<TypeParameterList>, ()>>;
+```
+
+`parse_entity` calls `consume_type_parameter_list`. Both that function and `type_annotation` use `consume_type_list`. Only a missing list gives `None`. An unclosed list or an empty group gives `Some(Err(()))` with a diagnostic in the parse. This keeps the name, the written list and the independent parts of the declaration distinguishable. In `field Root.t(a: Option<>, b: Cursor)` the list of `Option` fails and both parameter names keep their positions. A nonempty group keeps every chunk in source order, including failed slots and surplus text. The derive traverses the located success and skips the spanless failure. The declaration remains available for navigation even when its list failed.
+
+A written parameter list has no scope until step 17. The compiler reports `DeclarationTypeParameters` at a parsed list and skips the scoped body. For an unparameterized declaration it reports `DeclarationTypeArguments` at each parsed argument list, without attempting to apply that name with zero arguments. An unparsed list already has a diagnostic. The compiler continues to check independent annotations. Each occurrence of a generic name in a field or entrypoint header remains unsupported.
+
+Before step 16 every source entity has a fixed arity. The compiler distinguishes a missing name from a present name.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+pub fn named_type_head<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityHead>;
+```
+
+Step 16 introduces source declarations whose names exist but whose headers are invalid. `EntityHead::resolve` receives the first declaration's ordered, unique names only when each parameter parsed without surplus text and no parameter duplicates another or shadows an entity. A body error has no effect on this lookup. An invalid list gives `NameProblem::InvalidDeclaration`. A bare use in another declaration receives `InvalidDeclaration`, and a field or entrypoint header still receives `StructOrEnumReference`. Step 17 computes diagnostic counts from the written slots, including failed and duplicated slots. A diagnostic count cannot form a resolved head.
+
+```rust
+// from crates/isograph_compiler/src/schema.rs
+pub fn named_type_head<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<EntityHead, NameProblem>;
+```
+
+The callback in `entity_declaration_check` returns no item for an unparsed list. The wrapper, record and enum checks visit each returned item. A body error in a dependency is still checked by `entity_validity_without`.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+check_type: &impl Fn(&WithSpan<TypeAnnotation>) -> DeclarationItem,
+```
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+check_type: &impl Fn(&WithSpan<TypeAnnotation>) -> Option<DeclarationItem>,
 ```
 
 ## Step 18
 
-`field Root.f(x: String<Number>, y: String)` has two parameters. Validation can report missing arguments, and planning can assign variable positions. A request for the tuple type or a comparison involving the type of `x` fails with `ParameterTypeArguments`. Comparisons involving only `y` work.
+`field Root.f(x: String<Number>, y: String)` has two parameters. Validation can report missing arguments, and planning can assign variable positions. A request for the tuple type or a comparison involving the type of `x` fails with `ParameterTypeError`. Comparisons involving only `y` work.
 
 Before step 18 the parameter and both operands of a planner comparison hold bare names.
 
@@ -56,22 +125,27 @@ After step 18 `field_argument_definitions` and `parameter_type_argument_errors` 
 // from crates/isograph_compiler/src/field_declaration.rs
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<EntityName, ParameterTypeArguments>,
+    pub type_: Result<EntityName, ParameterTypeError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{}", ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments))]
-pub struct ParameterTypeArguments(pub LiteralSpan);
+pub enum ParameterTypeError {
+    #[error("The parameter type did not parse.")]
+    Unparsed,
+    #[error("{}", ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments))]
+    TypeArguments(LiteralSpan),
+}
 
-pub(crate) fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeArguments> {
+pub(crate) fn parameter_type(annotation: &TypeAnnotation) -> Result<EntityName, ParameterTypeError> {
     match annotation.arguments.as_ref() {
-        Some(arguments) => ParameterTypeArguments(LiteralSpan(arguments.location)).wrap_err(),
+        Some(Ok(arguments)) => ParameterTypeError::TypeArguments(LiteralSpan(arguments.location)).wrap_err(),
+        Some(Err(())) => ParameterTypeError::Unparsed.wrap_err(),
         None => annotation.name.item.0.wrap_ok(),
     }
 }
 
-impl From<ParameterTypeArguments> for Diagnostic {
-    fn from(error: ParameterTypeArguments) -> Self {
+impl From<ParameterTypeError> for Diagnostic {
+    fn from(error: ParameterTypeError) -> Self {
         Diagnostic::new(error.to_string(), None)
     }
 }
@@ -82,13 +156,13 @@ impl From<ParameterTypeArguments> for Diagnostic {
 ```rust
 // from crates/isograph_compiler/src/execution_plan.rs
 struct Received<'a> {
-    type_: Result<EntityName, ParameterTypeArguments>,
+    type_: Result<EntityName, ParameterTypeError>,
     value: &'a ArgumentValue<PlanVariable>,
 }
 
 struct Expected {
     selected: SelectableKey,
-    type_: Result<EntityName, ParameterTypeArguments>,
+    type_: Result<EntityName, ParameterTypeError>,
 }
 ```
 
@@ -115,33 +189,22 @@ pub enum SelectableKind {
 }
 ```
 
-After step 20 `parse_selectable_declaration` calls `consume_to_target`. The outer span covers the clause beginning at `to`. The optional child exists only for a parsed type. The parser reports a failed annotation through the cursor and continues. A position on the keyword resolves to the clause, and a position on the type follows `TypeAnnotationParent::ToClause` through the clause to the field. The compiler's reference walk and header checks enter only parsed annotations.
+After step 20 `parse_selectable_declaration` calls `consume_to_target` without propagating its failure to the field. The parser reports the failure through the cursor and continues with directives, a description and the field's own selections. The keyword belongs to the field. Only a successfully parsed target has a type span. The compiler's reference walk and header checks enter only parsed annotations.
 
 ```rust
 // from crates/isograph_parser/src/parse_iso_literal.rs
-pub target_type: Option<WithSpan<ToClause>>,
+pub target_type: Option<Result<WithSpan<TypeAnnotation>, ()>>,
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ToClause(
-    #[resolve_field]
-    #[parent_variant(ToClause)]
-    pub Option<WithSpan<TypeAnnotation>>,
-);
-
-pub type ToClausePath<'a> = PositionResolutionPath<&'a ToClause, SelectableDeclarationPath<'a>>;
-
-fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ToClause>>
+fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TypeAnnotation>, ()>>;
 ```
 
-`selectable_kind_of_declaration` returns `UnresolvedTo` for an absent annotation in a written clause or an annotation with arguments. `target_entity` returns a name only for `To`. Hover and completion omit the target of `UnresolvedTo`, and semantic highlighting treats it as a field with `to`. Nested validation stops at the unresolved target. `selection_set_target` delegates to `selectable_target`, which reports the reason for failure. `declared_field` propagates the same failure before constructing a plan or a TypeScript overload. Step 21 replaces the unsupported-list case with full type resolution.
+`selectable_kind_of_declaration` preserves the distinction between an absent clause, a failed target and a target whose name can be used. Hover and completion omit failed targets. Semantic highlighting treats a written `to` as a field with a target even on failure. Nested validation stops at a failed target. `selection_set_target` delegates to `selectable_target`. Planning and TypeScript generation propagate the same failure. Step 21 replaces the unsupported-list case with full type resolution.
 
 ```rust
 // from crates/isograph_compiler/src/schema.rs
 pub enum SelectableKind {
     Opaque,
-    To(EntityName),
-    UnresolvedTo(TargetTypeError),
+    To(Result<EntityName, TargetTypeError>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
