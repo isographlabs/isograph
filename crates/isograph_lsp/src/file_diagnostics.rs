@@ -408,6 +408,23 @@ mod validation_tests {
     }
 
     #[test]
+    fn type_arguments_in_a_parameter_type_are_unsupported_at_the_list() {
+        assert_eq!(
+            errors_in("iso(`field Owner.pages(after: Option<Cursor>)`)", &[]),
+            vec![
+                (
+                    ValidationError::UnsupportedIsoSyntax(IsoSyntax::StructOrEnumReference),
+                    "Option".to_owned(),
+                ),
+                (
+                    ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParameterTypeArguments),
+                    "<Cursor>".to_owned(),
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn type_arguments_in_a_declaration_are_unsupported_at_each_list() {
         let unsupported = |text: &str| {
             (

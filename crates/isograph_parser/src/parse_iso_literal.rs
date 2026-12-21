@@ -11,8 +11,8 @@ use crate::{
     DeclarationOrReference, Expectation, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketToken, NonBracketTokenKind, ParseError, RecordDeclaration,
     SelectionSet, Slot, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath, VariantList,
-    WrappedType, chunk, consume_directives, consume_selection_set, consume_type_parameter_list,
+    UnparsedChunkItemsParent, VariableDeclarationList, VariantList, WrappedType, chunk,
+    consume_directives, consume_selection_set, consume_type_parameter_list,
     consume_variable_declaration_list, consume_wrapped_type, intern_block_string_value,
     match_brackets, parse_entity_name, parse_record_declaration, parse_stream, parse_variant_list,
     tokenize,
@@ -122,7 +122,6 @@ pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     EntrypointDeclaration(EntrypointDeclarationPath<'a>),
     SelectableDeclaration(SelectableDeclarationPath<'a>),
-    VariableDeclaration(VariableDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
 }
 
@@ -3455,7 +3454,10 @@ mod tests {
         let declared = as_declared(variables.item.0[0].item.reference());
         assert_eq!(declared.name.item, VariableNameWrapper("id".intern().to()));
         assert_eq!(declared.name.location, span_of(text, "id"));
-        assert_eq!(declared.type_.item, EntityNameWrapper("ID".intern().to()));
+        assert_eq!(
+            declared.type_.item.name.item,
+            EntityNameWrapper("ID".intern().to())
+        );
         assert_eq!(declared.type_.location, span_of(text, "ID"));
     }
 
@@ -3556,7 +3558,12 @@ mod tests {
         );
         match parse.resolve((), span_of(text, "Pet")) {
             IsographResolutionNode::EntityNameWrapper(name) => match name.parent {
-                EntityNameWrapperParent::VariableDeclaration(variable) => {
+                EntityNameWrapperParent::TypeAnnotation(annotation) => {
+                    let crate::TypeAnnotationParent::VariableDeclaration(variable) =
+                        annotation.parent
+                    else {
+                        panic!("the fixture declares the type of a variable");
+                    };
                     assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                 }
                 parent => panic!("expected the declared variable, got {parent:?}"),

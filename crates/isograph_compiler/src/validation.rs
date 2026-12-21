@@ -75,6 +75,8 @@ pub enum IsoSyntax {
     DeclarationTypeArguments,
     #[strum(to_string = "a struct, enum or generic type named in a field or an entrypoint")]
     StructOrEnumReference,
+    #[strum(to_string = "type arguments in a parameter type")]
+    ParameterTypeArguments,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -209,6 +211,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         }
         IsoLiteralItem::Selectable(declaration) => {
             struct_or_enum_reference_errors(db, client, declaration)
+                .chain(parameter_type_argument_errors(declaration))
                 .chain(selectable_declaration_errors(db, client, site, declaration))
                 .chain(directive_set_error::<SelectableDeclarationDirectiveSet>(
                     declaration.directive_set.as_ref(),
@@ -271,11 +274,24 @@ fn struct_or_enum_reference_errors<'a, TProfile: CompilationProfile>(
         .variable_definitions
         .iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .map(|variable| variable.item.type_);
+        .map(|variable| variable.item.type_.item.name);
     std::iter::once(declaration.parent_type)
         .chain(parameter_types)
         .chain(declaration.target_type)
         .filter_map(move |name| struct_or_enum_reference_error(db, client, name))
+}
+
+fn parameter_type_argument_errors(
+    declaration: &SelectableDeclaration,
+) -> impl Iterator<Item = WithSpan<ValidationError>> + '_ {
+    declaration
+        .variable_definitions
+        .iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter_map(|variable| {
+            let arguments = variable.item.type_.item.arguments.as_ref()?.as_ref().ok()?;
+            unsupported(IsoSyntax::ParameterTypeArguments, arguments.location).wrap_some()
+        })
 }
 
 fn directive_set_error<'a, T: Deserialize<'a>>(

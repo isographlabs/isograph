@@ -61,7 +61,7 @@ where
                         None,
                     )
                 })?,
-                type_: imports.entity_type(definition.type_, Vec::new())?,
+                type_: imports.entity_type(definition.type_?, Vec::new())?,
             }
             .wrap_ok()
         })
