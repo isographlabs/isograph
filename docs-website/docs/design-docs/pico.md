@@ -29,8 +29,6 @@ struct IsographDb<TProfile: CompilationProfile> {
     editor_buffer_map: EditorBufferMap,
     #[tracked]
     source_path_map: SourcePathMap,
-    #[tracked]
-    schema_path_map: SchemaPathMap,
     phantom_data: PhantomData<TProfile>,
 }
 ```
@@ -411,7 +409,7 @@ pub fn file_contents<TProfile: CompilationProfile>(
 ) -> Option<String>
 ```
 
-Nothing else reads `DiskFile.contents` or `EditorBuffer.contents`. `file_contents` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map`, `editor_buffer_map`, `source_path_map`, and `schema_path_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`editor_buffer_paths_of_client`). `source_path_map` and `schema_path_map` hold paths and `EditorBufferKey`s, not `SourceId`s: a reader of a listed file's text calls `file_contents` for each listed path. `insert_disk_file` and `set_editor_buffer` take the path's `FileMembership` (source file, schema file, both, or neither), which `handle` computes from the config's globs. The writers touch the two path maps only when membership changes, because `MutView::tracked` bumps the counter on every call. A function that lists paths and needs each file's text calls `file_contents` for each path.
+Nothing else reads `DiskFile.contents` or `EditorBuffer.contents`. `file_contents` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map`, `editor_buffer_map`, and `source_path_map` are the writers (`insert_disk_file`, `remove_disk_file`, `remove_disk_files_from_path`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`editor_buffer_paths_of_client`). `source_path_map` holds paths and `EditorBufferKey`s, not `SourceId`s: a reader of a listed file's text calls `file_contents` for each listed path. `insert_disk_file` and `set_editor_buffer` take the path's `FileMembership` (whether the path is a source file), which `handle` computes from the config's globs. The writers touch `source_path_map` only when membership changes, because `MutView::tracked` bumps the counter on every call. A function that lists paths and needs each file's text calls `file_contents` for each path.
 
 ### The client is an input
 
