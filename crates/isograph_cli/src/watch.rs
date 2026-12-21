@@ -43,7 +43,6 @@ pub struct InvalidGlob {
 #[derive(Debug, Clone)]
 pub enum SourceEventKind {
     CreateOrModify(PathBuf),
-    Rename((PathBuf, PathBuf)),
     Remove(PathBuf),
 }
 
@@ -157,10 +156,6 @@ pub fn apply<TProfile: CompilationProfile>(
                 SourceEventKind::CreateOrModify(path) => {
                     post_file::<TProfile>(event_tx, config_directory, globs, path.reference());
                 }
-                SourceEventKind::Rename((from, to)) => {
-                    post_file_absent(event_tx, from.reference());
-                    post_file::<TProfile>(event_tx, config_directory, globs, to.reference());
-                }
                 SourceEventKind::Remove(path) => {
                     post_file_absent(event_tx, path.reference());
                 }
@@ -168,10 +163,6 @@ pub fn apply<TProfile: CompilationProfile>(
             ChangedFileKind::Folder => match kind {
                 SourceEventKind::CreateOrModify(folder) => {
                     scan_folder::<TProfile>(event_tx, config_directory, globs, folder.reference());
-                }
-                SourceEventKind::Rename((from, to)) => {
-                    post_folder_removed(event_tx, from.reference());
-                    scan_folder::<TProfile>(event_tx, config_directory, globs, to.reference());
                 }
                 SourceEventKind::Remove(path) => {
                     post_folder_removed(event_tx, path.reference());
@@ -304,25 +295,35 @@ fn categorize_and_filter_events(
     }
     let source_file_events = events
         .iter()
-        .filter_map(|event| match event.kind {
-            EventKind::Create(create_kind) => {
-                process_create_event(globs, config_path, create_kind, event.paths.as_slice())
-            }
-            EventKind::Modify(modify_kind) => {
-                process_modify_event(globs, config_path, modify_kind, event.paths.as_slice())
-            }
-            EventKind::Remove(remove_kind) => {
-                process_remove_event(globs, config_path, remove_kind, event.paths.as_slice())
-            }
-            EventKind::Any => event.paths.first().and_then(|path| {
-                if path.exists() {
-                    process_create_or_modify(globs, config_path, path)
-                } else {
-                    process_remove_path(globs, config_path, path)
+        .flat_map(|event| {
+            let paths = event.paths.as_slice();
+            let change = match event.kind {
+                EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
+                    let [from, to] = paths else {
+                        return [None, None];
+                    };
+                    // The original path may no longer exist after a rename.
+                    let categorize = if to.is_file() {
+                        categorize_file
+                    } else {
+                        categorize_folder
+                    };
+                    return [
+                        categorize(from, globs, config_path)
+                            .map(|kind| (SourceEventKind::Remove(from.clone()), kind)),
+                        categorize(to, globs, config_path)
+                            .map(|kind| (SourceEventKind::CreateOrModify(to.clone()), kind)),
+                    ];
                 }
-            }),
-            _ => None,
+                EventKind::Create(kind) => process_create_event(globs, config_path, kind, paths),
+                EventKind::Modify(kind) => process_modify_event(globs, config_path, kind, paths),
+                EventKind::Remove(kind) => process_remove_event(globs, config_path, kind, paths),
+                EventKind::Any => process_modify_event(globs, config_path, ModifyKind::Any, paths),
+                _ => None,
+            };
+            [change, None]
         })
+        .flatten()
         .collect::<Vec<_>>();
     if source_file_events.is_empty() {
         None
@@ -379,12 +380,6 @@ fn process_modify_event(
             } else {
                 process_remove_path(globs, config_path, path)
             }
-        }
-        ModifyKind::Name(RenameMode::Both) => {
-            let from = paths.first()?;
-            let to = paths.get(1)?;
-            categorize_path(to, globs, config_path)
-                .map(|kind| (SourceEventKind::Rename((from.clone(), to.clone())), kind))
         }
         ModifyKind::Name(RenameMode::From) => paths
             .first()
@@ -454,8 +449,8 @@ fn categorize_file(
     if globs.is_in_artifact_folder(path, config_directory) {
         return None;
     }
-    let relative = pathdiff::diff_paths(path, config_directory)?;
-    if globs.source_files.contains(relative.reference()) {
+    let relative = path.strip_prefix(config_directory).ok()?;
+    if globs.source_files.contains(relative) {
         ChangedFileKind::File.wrap_some()
     } else {
         None
@@ -670,6 +665,11 @@ mod tests {
     use intern::string_key::Intern;
     use isograph_compiler::{CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction};
     use isograph_config::ISOGRAPH_FOLDER;
+    use notify::{
+        Event, EventKind,
+        event::{ModifyKind, RenameMode},
+    };
+    use notify_debouncer_full::DebouncedEvent;
     use prelude::Postfix;
     use thiserror::Error;
     use tokio::sync::mpsc::unbounded_channel;
@@ -791,6 +791,21 @@ mod tests {
                 std::fs::create_dir_all(parent).expect("a test can create directories");
             }
             std::fs::write(path.reference(), contents).expect("a test can write a file");
+        }
+
+        fn rename(&mut self, from: PathBuf, to: PathBuf) {
+            std::fs::rename(from.reference(), to.reference())
+                .expect("the source exists and both paths are in the temporary directory");
+            let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+                .add_path(from)
+                .add_path(to);
+            let debounced = DebouncedEvent::new(event, Instant::now());
+            let changes = categorize_and_filter_events(
+                &[debounced],
+                self.globs.reference(),
+                self.config_path.reference(),
+            );
+            self.ingest(changes.unwrap_or_default());
         }
 
         fn ingest(&mut self, events: Vec<super::SourceFileEvent>) {
@@ -938,7 +953,6 @@ mod tests {
     fn rename_file_is_absent_of_from_then_present_of_to() {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
-        h.write("src/b.in", "b");
         let from = h.abs("src/a.in");
         let to = h.abs("src/b.in");
         h.ingest(
@@ -948,11 +962,11 @@ mod tests {
             )
                 .wrap_vec(),
         );
-        h.ingest((SourceEventKind::Rename((from, to)), ChangedFileKind::File).wrap_vec());
+        h.rename(from, to);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert_eq!(
             contents(h.state.reference(), "src/b.in").as_deref(),
-            "b".wrap_some()
+            "a".wrap_some()
         );
     }
 
@@ -960,7 +974,6 @@ mod tests {
     fn rename_folder_is_folder_removed_then_present_of_files_under_to() {
         let mut h = Harness::new(&["**/*.in"]);
         h.write("src/a.in", "a");
-        h.write("dst/a.in", "a");
         let from = h.abs("src");
         let to = h.abs("dst");
         h.ingest(
@@ -970,7 +983,7 @@ mod tests {
             )
                 .wrap_vec(),
         );
-        h.ingest((SourceEventKind::Rename((from, to)), ChangedFileKind::Folder).wrap_vec());
+        h.rename(from, to);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert_eq!(
             contents(h.state.reference(), "dst/a.in").as_deref(),
