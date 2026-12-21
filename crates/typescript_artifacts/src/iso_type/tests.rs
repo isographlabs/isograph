@@ -248,7 +248,7 @@ fn no_parameters_give_an_empty_tuple() {
 fn parameter_alias(parameters: &[Parameter]) -> String {
     let parameters = parameters.iter().map(|parameter| {
         (
-            Identifier::try_from(parameter.name.lookup())?,
+            Identifier::escape_reserved(parameter.name.lookup())?,
             parameter.type_.reference(),
         )
             .wrap_ok()

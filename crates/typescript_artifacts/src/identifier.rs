@@ -85,6 +85,14 @@ impl TryFrom<&str> for PropertyName {
 }
 
 impl Identifier {
+    pub(crate) fn escape_reserved(name: &str) -> Result<Self, NotIdentifierNameError> {
+        match Self::try_from(name) {
+            Ok(identifier) => identifier.wrap_ok(),
+            Err(IdentifierError::ReservedWord(_)) => Self(format!("${name}").intern()).wrap_ok(),
+            Err(IdentifierError::NotIdentifierName(error)) => error.wrap_err(),
+        }
+    }
+
     pub(crate) fn as_str(&self) -> &'static str {
         self.0.lookup()
     }

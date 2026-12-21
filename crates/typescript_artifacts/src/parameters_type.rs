@@ -4,7 +4,7 @@ use crate::iso_type::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::names::{FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
-use common_lang_types::{Diagnostic, DiagnosticResult};
+use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
@@ -50,14 +50,7 @@ where
 {
     let mut imports = ModuleImports::default();
     let parameters = definitions.iter().map(|definition| {
-        let label = Identifier::try_from(definition.name.lookup()).map_err(|error| {
-            Diagnostic::new(
-                format!(
-                    "`{field}` declares an argument that cannot label an element of the tuple type of the field's arguments. {error}"
-                ),
-                None,
-            )
-        })?;
+        let label = Identifier::escape_reserved(definition.name.lookup())?;
         (label, definition.type_.clone_err()?).wrap_ok()
     });
     let name = imports.identifier(LocalName::ParametersType(field))?;

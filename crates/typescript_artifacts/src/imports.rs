@@ -139,34 +139,11 @@ impl LocalName {
 }
 
 fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
-    match Identifier::try_from(name) {
-        Ok(identifier)
-            if !matches!(
-                name,
-                "any"
-                    | "unknown"
-                    | "never"
-                    | "number"
-                    | "bigint"
-                    | "boolean"
-                    | "string"
-                    | "symbol"
-                    | "object"
-                    | "undefined"
-                    | "infer"
-                    | "keyof"
-                    | "readonly"
-                    | "unique"
-                    | "ReadonlyArray"
-                    | "Record"
-                    | "PropertyKey"
-                    | "ReturnType"
-            ) =>
-        {
-            identifier.wrap_ok()
-        }
-        Ok(_) | Err(IdentifierError::ReservedWord(_)) => Identifier::try_from(format!("${name}")),
-        Err(IdentifierError::NotIdentifierName(error)) => error.to::<IdentifierError>().wrap_err(),
+    match name {
+        "any" | "unknown" | "never" | "number" | "bigint" | "boolean" | "string" | "symbol"
+        | "object" | "undefined" | "infer" | "keyof" | "readonly" | "unique" | "ReadonlyArray"
+        | "Record" | "PropertyKey" | "ReturnType" => Identifier::try_from(format!("${name}")),
+        _ => Identifier::escape_reserved(name).map_err(IdentifierError::from),
     }
 }
 

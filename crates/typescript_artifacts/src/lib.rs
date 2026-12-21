@@ -25,8 +25,6 @@ use prelude::{ErrClone, Postfix};
 
 use crate::module::TypeScriptModule;
 
-pub use identifier::{Identifier, IdentifierError, ReservedWordError};
-
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n";
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

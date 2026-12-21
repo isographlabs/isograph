@@ -2,22 +2,19 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use common_lang_types::DiagnosticResult;
-use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IncludeFile, IsoLiteralExtraction,
     IsoLiteralStartIndex, IsographDb, LiteralSpan, WithFileSpan,
 };
 use isograph_parser::{
-    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableDeclaration,
-    SelectableNameWrapper, items_that_parsed,
+    EntityNameWrapper, IsoLiteralItem, IsoLiteralParse, ParsedIsoLiteral, SelectableNameWrapper,
 };
 use prelude::Postfix;
 use regex::Regex;
 use span::Span;
 use thiserror::Error;
 pub use typescript_artifacts::{AssociatedJsFunction, IsoCall, TypeScriptLiteralContext};
-use typescript_artifacts::{Identifier, IdentifierError};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -38,10 +35,6 @@ pub enum TypeScriptHostError {
     MissingEntityExport { suggested_name: EntityNameWrapper },
     #[error("Isograph literals must be immediately called, and passed a function")]
     MissingAssociatedFunction,
-    #[error(
-        "{0} It cannot name an argument, because an argument name labels an element of the tuple type of the field's arguments."
-    )]
-    ReservedArgumentName(IdentifierError),
 }
 
 const EXTRACT_ISO_LITERAL_PATTERN: &str = r"(?<comment>// )?(export const (?<export_name>[^ ]+) =\s+)?iso(?<open_paren>\()?\s*`(?<literal>[^`]+)`,?\s*(?<close_paren>\))?(?<associated>\()?";
@@ -134,10 +127,6 @@ impl HostLanguage for TypeScriptHostLanguage {
                         span,
                     ));
                 }
-                errors.extend(reserved_argument_name_errors(
-                    extraction.iso_literal_start_index,
-                    selectable,
-                ));
             }
             Ok(IsoLiteralItem::Entity(entity)) => {
                 if entity.body.is_none() {
@@ -153,27 +142,6 @@ impl HostLanguage for TypeScriptHostLanguage {
         }
         errors
     }
-}
-
-fn reserved_argument_name_errors(
-    start: IsoLiteralStartIndex,
-    declaration: &SelectableDeclaration,
-) -> impl Iterator<Item = WithFileSpan<TypeScriptHostError>> + '_ {
-    declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(move |definition| {
-            let name = definition.item.name.reference();
-            Identifier::try_from(name.item.0.lookup())
-                .err()
-                .map(|error| {
-                    WithFileSpan::new(
-                        TypeScriptHostError::ReservedArgumentName(error),
-                        LiteralSpan(name.location).in_file(start),
-                    )
-                })
-        })
 }
 
 fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
@@ -450,7 +418,6 @@ mod memo_tests {
     };
     use prelude::Postfix;
     use span::Span;
-    use typescript_artifacts::{IdentifierError, ReservedWordError};
 
     use super::{
         AssociatedJsFunction, IsoCall, TypeScriptHostError, TypeScriptHostLanguage,
@@ -745,19 +712,10 @@ iso(`entrypoint Query.HomeRoute`)";
     }
 
     #[test]
-    fn a_reserved_argument_name_is_an_error_at_the_name() {
+    fn a_reserved_word_can_name_an_argument() {
         let (_db, _path, extraction, parsed) =
-            one_literal("export const a = iso(`field Root.a(class: Int, size: Int)`)(() => null)");
-        assert_eq!(
-            TypeScriptHostLanguage::literal_errors(&extraction, &parsed),
-            WithFileSpan::new(
-                TypeScriptHostError::ReservedArgumentName(IdentifierError::ReservedWord(
-                    ReservedWordError::Reserved("class".to_owned())
-                )),
-                name_span(&extraction, "class")
-            )
-            .wrap_vec()
-        );
+            one_literal("export const a = iso(`field Root.a(class: Number)`)(() => null)");
+        assert!(TypeScriptHostLanguage::literal_errors(&extraction, &parsed).is_empty());
     }
 
     #[test]

@@ -653,18 +653,18 @@ fn an_entrypoint_of_a_field_with_arguments_takes_them_after_the_record() {
 }
 
 #[test]
-fn an_argument_named_as_a_reserved_word_is_an_error() {
-    let db = project(&[(
+fn reserved_argument_names_get_escaped_tuple_labels() {
+    let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Query = iso(`entity Query`)<null>();
-            export const Int = iso(`entity Int`)<number>();
-            export const a = iso(`field Query.a(class: Int)`)(() => null);
+            export const a = iso(`field Query.a(class: Number, string: String)`)(() => null);
         ",
     )]);
-    assert_eq!(
-        error_message(db.reference()),
-        "`Query.a` declares an argument that cannot label an element of the tuple type of the field's arguments. `class` is a reserved word."
+    let parameters = text_at(artifacts.as_slice(), "Query/fields/a/parameters_type.ts");
+    assert!(
+        without_whitespace(parameters).contains("readonly[$class:number,string:string]"),
+        "{parameters}"
     );
 }
 
