@@ -400,9 +400,8 @@ impl IsoLiteralCompilerVisitor<'_> {
 
     fn compile_iso_call_statement(
         &mut self,
-        // iso(iso_args)(fn_args);
         iso_args: &[ExprOrSpread],
-        fn_args: Option<&[ExprOrSpread]>,
+        outer_call: Option<&CallExpr>,
     ) -> Result<Expr, IsographTransformError> {
         let first = if let Some((first, [])) = iso_args.split_first() {
             first
@@ -416,61 +415,61 @@ impl IsoLiteralCompilerVisitor<'_> {
 
         match iso_template_literal.artifact_type {
             ArtifactType::Entrypoint => {
-                self.handle_valid_isograph_entrypoint_literal(iso_template_literal)
-            }
-            ArtifactType::Field => {
-                match fn_args {
-                    Some(fn_args) => {
-                        if let Some((first, [])) = fn_args.split_first() {
-                            return first.expr.as_ref().clone().wrap_ok();
-                        }
-                        // iso(...)(>args empty<) or iso(...)(first_arg, second_arg)
-                        return IsographTransformError::IsoFnCallRequiresOneArg.wrap_err();
-                    }
-                    // iso(...)>empty<
-                    None => build_arrow_identity_expr().wrap_ok(),
+                let reference =
+                    self.handle_valid_isograph_entrypoint_literal(iso_template_literal)?;
+                match outer_call {
+                    Some(call) => Expr::Call(CallExpr {
+                        callee: reference.as_callee(),
+                        ..call.clone()
+                    }),
+                    None => reference,
                 }
+                .wrap_ok()
             }
+            ArtifactType::Field => match outer_call.map(|call| call.args.as_slice()) {
+                Some([first]) => first.expr.as_ref().clone().wrap_ok(),
+                Some([] | [_, _, ..]) => IsographTransformError::IsoFnCallRequiresOneArg.wrap_err(),
+                None => build_arrow_identity_expr().wrap_ok(),
+            },
         }
     }
 }
 
 /// An `iso` invocation as it appears in the tree: `iso(iso_args)` bare, or
-/// `iso(iso_args)(fn_args)` immediately called.
+/// `iso(iso_args)(...)` immediately called.
 struct IsoCall<'a> {
     iso_args: &'a [ExprOrSpread],
-    fn_args: Option<&'a [ExprOrSpread]>,
+    outer_call: Option<&'a CallExpr>,
     /// The span of the `iso(...)` call itself, where errors are reported.
     span: Span,
 }
 
 fn iso_call(expr: &Expr) -> Option<IsoCall<'_>> {
-    let Expr::Call(CallExpr {
-        callee: Callee::Expr(callee),
-        args,
-        span,
-        ..
-    }) = expr
-    else {
+    let Expr::Call(call) = expr else {
         return None;
     };
-    match &**callee {
-        Expr::Ident(ident) if ident.sym == "iso" => Some(IsoCall {
-            iso_args: args,
-            fn_args: None,
-            span: *span,
-        }),
+    let Callee::Expr(callee) = call.callee.reference() else {
+        return None;
+    };
+    match (**callee).reference() {
+        Expr::Ident(ident) if ident.sym == "iso" => IsoCall {
+            iso_args: call.args.as_slice(),
+            outer_call: None,
+            span: call.span,
+        }
+        .wrap_some(),
         Expr::Call(CallExpr {
             callee: Callee::Expr(inner_callee),
             args: iso_args,
             span: iso_span,
             ..
-        }) => match &**inner_callee {
-            Expr::Ident(ident) if ident.sym == "iso" => Some(IsoCall {
+        }) => match (**inner_callee).reference() {
+            Expr::Ident(ident) if ident.sym == "iso" => IsoCall {
                 iso_args,
-                fn_args: Some(args),
-                span: *iso_span,
-            }),
+                outer_call: call.wrap_some(),
+                span: iso_span.dereference(),
+            }
+            .wrap_some(),
             _ => None,
         },
         _ => None,
@@ -483,15 +482,12 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         if let Some(IsoCall {
             iso_args,
-            fn_args,
+            outer_call,
             span,
         }) = iso_call(&expr)
         {
-            return match self.compile_iso_call_statement(iso_args, fn_args) {
-                Ok(build_expr) => {
-                    // might have `iso` functions inside the build expr
-                    build_expr.fold_children_with(self)
-                }
+            return match self.compile_iso_call_statement(iso_args, outer_call) {
+                Ok(build_expr) => build_expr.fold_with(self),
                 Err(err) => {
                     show_error(span, &err);
                     expr
