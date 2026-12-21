@@ -35,14 +35,14 @@ impl EntityOrSelectable {
             EntityOrSelectable::Entity(entity) => entity_definitions(db, client, entity.name)
                 .filter_map(|entity| entity.definition)
                 .collect(),
-            EntityOrSelectable::Selectable(selectable) => {
-                selectable_definitions(db, client, selectable.parent_entity, selectable.name)
-                    .iter()
-                    .flat_map(|definitions| {
-                        definitions.iter().map(|selectable| selectable.definition)
-                    })
-                    .collect()
-            }
+            EntityOrSelectable::Selectable(selectable) => selectable_definitions(
+                db,
+                client,
+                SelectableKey::bare(selectable.parent_entity, selectable.name),
+            )
+            .iter()
+            .flat_map(|definitions| definitions.iter().map(|selectable| selectable.definition))
+            .collect(),
         }
     }
 

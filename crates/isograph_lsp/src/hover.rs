@@ -106,12 +106,16 @@ fn target_detail<TProfile: CompilationProfile>(
     selectable: &Selectable,
 ) -> Option<String> {
     let name = selectable.target_entity()?;
-    field_target(db, client, selectable.parent_entity, selectable.name)
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .map_or_else(|| name.to_string(), ToString::to_string)
-        .wrap_some()
+    field_target(
+        db,
+        client,
+        isograph_compiler::SelectableKey::bare(selectable.parent_entity, selectable.name),
+    )
+    .as_ref()
+    .ok()
+    .and_then(Option::as_ref)
+    .map_or_else(|| name.to_string(), ToString::to_string)
+    .wrap_some()
 }
 
 fn entity_hover_markdown(

@@ -1,8 +1,7 @@
 use std::fmt;
 
 use common_lang_types::{
-    DeserializationError, Diagnostic, DiagnosticResult, EntityNameAndSelectableName,
-    IsographDirectiveName,
+    DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
 };
 use intern::Lookup;
 use isograph_parser::{
@@ -76,7 +75,7 @@ pub fn directive_set<'de, T: Deserialize<'de>>(
 pub fn field_directive_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: EntityNameAndSelectableName,
+    field: crate::SelectableKey,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
@@ -212,7 +211,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Diagnostic, EntityNameAndSelectableName};
+    use common_lang_types::Diagnostic;
     use intern::string_key::Intern;
     use isograph_parser::{
         IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, parse_iso_literal,
@@ -340,10 +339,7 @@ mod tests {
             field_directive_set(
                 db.reference(),
                 ClientId(1),
-                EntityNameAndSelectableName {
-                    parent_entity_name: "Query".intern().to(),
-                    selectable_name: selectable.intern().to(),
-                },
+                crate::test_profile::key("Query", selectable),
             )
             .clone()
         };
@@ -384,10 +380,7 @@ mod tests {
             field_directive_set(
                 db.reference(),
                 ClientId(1),
-                EntityNameAndSelectableName {
-                    parent_entity_name: "Query".intern().to(),
-                    selectable_name: selectable.intern().to(),
-                },
+                crate::test_profile::key("Query", selectable),
             )
             .clone()
         };

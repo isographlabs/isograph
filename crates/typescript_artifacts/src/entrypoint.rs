@@ -1,4 +1,4 @@
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
     field_argument_names, field_parent, selectable_kind,
@@ -22,17 +22,12 @@ const PARAMETERS: &str = "parameters";
 pub(crate) fn entrypoint_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(entrypoint_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(entrypoint_module(db, client, field)?)
 }
 
 /// The module `<E>/entrypoints/<f>/entrypoint.ts` default-exports a function
@@ -48,7 +43,7 @@ pub(crate) fn entrypoint_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let kind = selectable_kind(db, client, entrypoint.entity, entrypoint.selectable)
+    let kind = selectable_kind(db, client, entrypoint)
         .clone_err()?
         .dereference();
     let mut imports = ModuleImports::default();
@@ -60,8 +55,7 @@ where
         }
         .boxed(),
     );
-    let definitions =
-        field_argument_names(db, client, entrypoint.entity, entrypoint.selectable).clone_err()?;
+    let definitions = field_argument_names(db, client, entrypoint).clone_err()?;
     let (rest, arguments) = if definitions.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {

@@ -41,7 +41,7 @@ mod tests {
     use intern::string_key::Intern;
     use isograph_compiler::{
         ClientId, DefinitionLocation, FileMembership, FileSpan, IncludeFile, IsographDb,
-        entity_named, selectable_named, selectable_target,
+        SelectableKey, entity_named, selectable_named, selectable_target,
     };
     use lsp_types::Position;
     use prelude::{ErrClone, Postfix};
@@ -71,8 +71,8 @@ mod tests {
         s.intern().to()
     }
 
-    fn selectable(s: &str) -> SelectableName {
-        s.intern().to()
+    fn selectable(parent: &str, s: &str) -> SelectableKey {
+        SelectableKey::bare(entity(parent), s.intern().to::<SelectableName>())
     }
 
     fn position_of(contents: &str, needle: &str) -> Position {
@@ -170,7 +170,7 @@ mod tests {
 
     fn owner_target(contents: &str) -> Option<EntityName> {
         let db = db_with(&[("src/owner.ts", contents)]);
-        selectable_named(&db, client(), entity("Pet"), selectable("owner"))
+        selectable_named(&db, client(), selectable("Pet", "owner"))
             .clone_err()
             .expect("the fixture declares Pet.owner once")
             .target_entity()
@@ -192,7 +192,7 @@ mod tests {
             "iso(`field Pet.owner \"The owner\" { id }`)",
         )]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("owner"))
+            selectable_named(&db, client(), selectable("Pet", "owner"))
                 .clone_err()
                 .map(|owner| owner.description),
             "The owner"
@@ -219,7 +219,7 @@ mod tests {
             hover_text(&db, "src/x.ts", position_of(selecting, "plain")),
             "field **Pet.plain**".to_owned().wrap_some()
         );
-        let plain_selectable = selectable_named(&db, client(), entity("Pet"), selectable("plain"))
+        let plain_selectable = selectable_named(&db, client(), selectable("Pet", "plain"))
             .clone_err()
             .expect("the fixture declares Pet.plain once");
         assert_eq!(
@@ -277,7 +277,7 @@ mod tests {
     fn a_duplicated_field_resolves_to_its_first_definition() {
         let db = db_with(&[("src/b.ts", FULL_NAME), ("src/a.ts", FULL_NAME)]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), selectable("Pet", "fullName"))
                 .clone_err()
                 .map(|selectable| selectable.definition),
             located("src/a.ts", FULL_NAME, "fullName").wrap_ok()
@@ -292,7 +292,7 @@ mod tests {
             error("Entity `Pet` is not defined.").wrap_err()
         );
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("x")).clone_err(),
+            selectable_named(&db, client(), selectable("Pet", "x")).clone_err(),
             error("Field `Pet.x` is not defined.").wrap_err()
         );
     }
@@ -332,7 +332,7 @@ mod tests {
         let broken = "iso(`field Pet.fullName { ) }`)";
         let db = db_with(&[("src/fullName.ts", broken)]);
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), selectable("Pet", "fullName"))
                 .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", broken, "fullName").wrap_ok()
@@ -349,13 +349,13 @@ mod tests {
             FULL_NAME.to_owned(),
         );
         assert_eq!(
-            selectable_named(&db, client(), entity("Pet"), selectable("fullName"))
+            selectable_named(&db, client(), selectable("Pet", "fullName"))
                 .clone_err()
                 .map(|full_name| full_name.definition),
             located("src/fullName.ts", FULL_NAME, "fullName").wrap_ok()
         );
         assert_eq!(
-            selectable_named(&db, ClientId(2), entity("Pet"), selectable("fullName")).clone_err(),
+            selectable_named(&db, ClientId(2), selectable("Pet", "fullName")).clone_err(),
             error("Field `Pet.fullName` is not defined.").wrap_err()
         );
     }

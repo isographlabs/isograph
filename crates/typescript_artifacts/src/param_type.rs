@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderSelection,
@@ -22,17 +22,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(param_type_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(param_type_module(db, client, field)?)
 }
 
 /// The module `<E>/fields/<f>/param_type.ts` exports the type of the input that
@@ -45,7 +40,7 @@ pub(crate) fn param_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let data = selectable_reader_selection_set(db, client, field.entity, field.selectable)
+    let data = selectable_reader_selection_set(db, client, field)
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
@@ -53,7 +48,7 @@ where
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => object_type(db, client, field.entity, data, &mut imports)?,
     };
-    let parameters_type = if field_argument_names(db, client, field.entity, field.selectable)
+    let parameters_type = if field_argument_names(db, client, field)
         .clone_err()?
         .is_empty()
     {
@@ -141,7 +136,7 @@ fn selected_type<TProfile: CompilationProfile>(
     match selection.selection_set.as_ref() {
         None => type_without_selection_set(
             field,
-            selectable_kind(db, client, parent, selection.name)
+            selectable_kind(db, client, field)
                 .clone_err()?
                 .dereference(),
             imports,
@@ -151,7 +146,7 @@ fn selected_type<TProfile: CompilationProfile>(
             let nested_type = object_type(
                 db,
                 client,
-                selection_set_target(db, client, parent, selection.name)
+                selection_set_target(db, client, field)
                     .clone_err()?
                     .dereference(),
                 nested,

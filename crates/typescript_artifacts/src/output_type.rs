@@ -1,6 +1,4 @@
-use common_lang_types::{
-    DiagnosticResult, EntityName, EntityNameAndSelectableName, SelectableName,
-};
+use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, SelectableKind, field_directive_set,
@@ -22,17 +20,12 @@ use crate::{TypeScriptLiteralContext, printed};
 pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    printed(output_type_module(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-    )?)
+    printed(output_type_module(db, client, field)?)
 }
 
 pub(crate) fn output_type_module<TProfile: CompilationProfile>(
@@ -43,16 +36,8 @@ pub(crate) fn output_type_module<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let kind = selectable_kind(db, client, field.entity, field.selectable).clone_err()?;
-    let directives = field_directive_set(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    )
-    .clone_err()?;
+    let kind = selectable_kind(db, client, field).clone_err()?;
+    let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
     let returned = resolver_return_type(field, directives.dereference(), &mut imports)?;
     let items = match kind {

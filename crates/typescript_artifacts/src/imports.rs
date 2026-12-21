@@ -477,7 +477,7 @@ where
             ImportSpecifier::renamed(ITEM_CLEANUP_PAIR, local),
         ),
         ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
+            let export = field_export(db, client, key).clone_err()?;
             ImportedBinding {
                 from: source_module(db, importer, export.path)?,
                 kind: ImportKind::Value,
@@ -485,7 +485,7 @@ where
             }
         }
         ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key.entity, key.selectable).clone_err()?;
+            let export = field_export(db, client, key).clone_err()?;
             named_type(
                 source_module(db, importer, export.path)?,
                 ImportSpecifier::renamed(export.name.lookup(), local),

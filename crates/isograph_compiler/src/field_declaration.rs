@@ -2,9 +2,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName, NumberLiteralText,
-    RelativePathToSourceFile, SelectableName, SelectionName, StringLiteralValue, ValueKeyName,
-    VariableName, VariantName,
+    Diagnostic, DiagnosticResult, EntityName, NumberLiteralText, RelativePathToSourceFile,
+    SelectableName, SelectionName, StringLiteralValue, ValueKeyName, VariableName, VariantName,
 };
 use iso_types::{EntityType, IsoType};
 use isograph_parser::{
@@ -43,7 +42,7 @@ pub struct FieldDeclaration<TLiteralContext> {
 pub fn field_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: EntityNameAndSelectableName,
+    field: SelectableKey,
 ) -> Option<FieldDeclaration<LiteralContextOf<TProfile>>> {
     field_literal(db, client, field).map(|source| FieldDeclaration {
         path: source.path,
@@ -56,14 +55,14 @@ pub fn field_declaration<TProfile: CompilationProfile>(
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: EntityNameAndSelectableName,
+    field: SelectableKey,
 ) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage, SelectableDeclaration>> {
     source_iso_literal_items(db, client).find_map(|source| {
         let IsoLiteralItem::Selectable(declaration) = source.item else {
             return None;
         };
-        (declaration.parent_name().item.0 == field.parent_entity_name
-            && declaration.name.item.0 == field.selectable_name)
+        (declaration.parent_name().item.0 == field.entity
+            && declaration.name.item.0 == field.selectable)
             .to_option()
             .map(|()| SourceIsoLiteralItem {
                 item: declaration,
@@ -74,12 +73,8 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     })
 }
 
-pub fn field_declaration_diagnostic(field: EntityNameAndSelectableName) -> Diagnostic {
-    let key = SelectableKey {
-        entity: field.parent_entity_name,
-        selectable: field.selectable_name,
-    };
-    Diagnostic::new(UnknownSelectableError(key).to_string(), None)
+pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
+    Diagnostic::new(UnknownSelectableError(field).to_string(), None)
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
@@ -227,13 +222,8 @@ fn target_type<TProfile: CompilationProfile>(
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Option<EntityType>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let Some(target) = literal.item.target_type.as_ref() else {
@@ -297,17 +287,12 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let definitions = argument_list(literal.reference())?;
-    first_arguments(SelectableKey { entity, selectable }, definitions)
+    first_arguments(field, definitions)
         .map(|definition| {
             let definition = definition?;
             ArgumentDefinition {
@@ -323,17 +308,12 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
 pub fn field_argument_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Vec<VariableName>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let definitions = argument_list(literal.reference())?;
-    first_arguments(SelectableKey { entity, selectable }, definitions)
+    first_arguments(field, definitions)
         .map(|definition| definition.map(|slot| slot.item.item.name.item.0))
         .collect()
 }
@@ -388,12 +368,8 @@ pub fn field_parent<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<EntityType> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: key.entity,
-        selectable_name: key.selectable,
-    };
     let literal =
-        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+        field_literal(db, client, key).ok_or_else(|| field_declaration_diagnostic(key))?;
     let name = bare_parent(literal.item)?;
     let head = named_type_head(db, client, name)
         .dereference()
@@ -420,13 +396,8 @@ fn bare_parent(declaration: &SelectableDeclaration) -> DiagnosticResult<EntityNa
 pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let literal =
         field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
     let entity = bare_parent(literal.item)?;
@@ -436,12 +407,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     if let Some(error) = literal.bracket_errors_in(selection_set.location).next() {
         return Diagnostic::new(error.item.to_string(), None).wrap_err();
     }
-    let scope = field_scope(
-        db,
-        client,
-        SelectableKey { entity, selectable },
-        literal.parsed.errors.as_slice(),
-    );
+    let scope = field_scope(db, client, field, literal.parsed.errors.as_slice());
     reader_selection_set(
         db,
         client,
@@ -505,19 +471,12 @@ fn reader_selection<TProfile: CompilationProfile>(
         return unsupported(IsoSyntax::SelectionTypeArguments).wrap_err();
     }
     let name = selection.name.item.0.unchecked_conversion();
-    let declared = parent.and_then(|entity| {
-        field_argument_definitions(db, client, entity, name)
+    let selected = parent.map(|entity| SelectableKey::bare(entity, name));
+    let declared = selected.and_then(|selected| {
+        field_argument_definitions(db, client, selected)
             .as_deref()
             .ok()
-            .map(|definitions| {
-                (
-                    SelectableKey {
-                        entity,
-                        selectable: name,
-                    },
-                    definitions,
-                )
-            })
+            .map(|definitions| (selected, definitions))
     });
     let arguments = match declared {
         Some((selected, definitions)) => check_arguments(
@@ -545,8 +504,8 @@ fn reader_selection<TProfile: CompilationProfile>(
             .selection_set
             .as_ref()
             .map(|nested| {
-                let target = parent.and_then(|entity| {
-                    selection_set_target(db, client, entity, name)
+                let target = selected.and_then(|selected| {
+                    selection_set_target(db, client, selected)
                         .as_ref()
                         .ok()
                         .copied()
@@ -607,13 +566,13 @@ mod tests {
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
     ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-        selectable_reader_selection_set(db, CLIENT, field.entity, field.selectable).clone()
+        selectable_reader_selection_set(db, CLIENT, field).clone()
     }
 
     fn argument_definitions_of(sources: &str) -> DiagnosticResult<Vec<ArgumentDefinition>> {
         let db = db_with(&[("src/a.ts", sources)]);
         let field = key("Query", "a");
-        field_argument_definitions(db.reference(), CLIENT, field.entity, field.selectable).clone()
+        field_argument_definitions(db.reference(), CLIENT, field).clone()
     }
 
     fn primitive(name: &str) -> IsoType {

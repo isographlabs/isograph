@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
@@ -56,16 +56,8 @@ where
     let mut overloads = declared_field_keys(db, client)
         .iter()
         .map(|key| {
-            let target = field_target(db, client, key.entity, key.selectable).clone_err()?;
-            let directives = field_directive_set(
-                db,
-                client,
-                EntityNameAndSelectableName {
-                    parent_entity_name: key.entity,
-                    selectable_name: key.selectable,
-                },
-            )
-            .clone_err()?;
+            let target = field_target(db, client, key.dereference()).clone_err()?;
+            let directives = field_directive_set(db, client, key.dereference()).clone_err()?;
             field_overload(
                 key.dereference(),
                 directives.dereference(),

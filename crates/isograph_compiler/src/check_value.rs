@@ -38,7 +38,7 @@ pub(crate) fn field_scope<'a, TProfile: CompilationProfile>(
 ) -> Scope<'a> {
     Scope {
         field,
-        variables: field_argument_definitions(db, client, field.entity, field.selectable)
+        variables: field_argument_definitions(db, client, field)
             .as_deref()
             .ok(),
         parse_errors,

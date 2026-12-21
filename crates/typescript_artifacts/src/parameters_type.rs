@@ -4,7 +4,7 @@ use crate::iso_type::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::names::{FieldArtifact, artifact_path};
 use crate::{TypeScriptLiteralContext, printed};
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
@@ -18,20 +18,19 @@ use prelude::{ErrClone, Postfix};
 pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let definitions = field_argument_definitions(db, client, entity, selectable).clone_err()?;
+    let definitions = field_argument_definitions(db, client, field).clone_err()?;
     if definitions.is_empty() {
         return None.wrap_ok();
     }
     printed(parameters_type_module(
         db,
         client,
-        SelectableKey { entity, selectable },
+        field,
         definitions.as_slice(),
     )?)?
     .wrap_some()

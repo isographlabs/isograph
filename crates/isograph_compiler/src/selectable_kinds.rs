@@ -39,8 +39,10 @@ fn item_selectable_kinds<TProfile: CompilationProfile>(
             if let Ok(kind) = selectable_kind(
                 db,
                 client,
-                declaration.parent_type.item.name.item.0,
-                declaration.name.item.0,
+                crate::SelectableKey::bare(
+                    declaration.parent_type.item.name.item.0,
+                    declaration.name.item.0,
+                ),
             ) {
                 push(kind.dereference().with_span(declaration.name.location));
             }
@@ -72,8 +74,7 @@ fn selection_set_kinds<TProfile: CompilationProfile>(
         let Ok(kind) = selectable_kind(
             db,
             client,
-            parent,
-            selection.name.item.0.unchecked_conversion(),
+            crate::SelectableKey::bare(parent, selection.name.item.0.unchecked_conversion()),
         ) else {
             return;
         };

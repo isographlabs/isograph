@@ -78,12 +78,10 @@ fn earlier_definition<TProfile: CompilationProfile>(
             .as_ref()
             .ok()
             .and_then(|entity| entity.definition),
-        DuplicateDefinitionError::Selectable(field) => {
-            selectable_named(db, client, field.0.entity, field.0.selectable)
-                .as_ref()
-                .ok()
-                .map(|field| field.definition)
-        }
+        DuplicateDefinitionError::Selectable(field) => selectable_named(db, client, field.0)
+            .as_ref()
+            .ok()
+            .map(|field| field.definition),
     }
 }
 

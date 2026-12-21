@@ -317,7 +317,7 @@ fn selection_references<'a, TProfile: CompilationProfile>(
     });
     let nested = selection.selection_set.iter().flat_map(move |set| {
         let target = key.and_then(|key| {
-            selectable_kind(db, client, key.entity, key.selectable)
+            selectable_kind(db, client, key)
                 .as_ref()
                 .ok()?
                 .target_entity()

@@ -257,6 +257,12 @@ pub struct SelectableKey {
     pub selectable: SelectableName,
 }
 
+impl SelectableKey {
+    pub fn bare(entity: EntityName, selectable: SelectableName) -> Self {
+        Self { entity, selectable }
+    }
+}
+
 #[memo]
 pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -429,7 +435,7 @@ fn selectable_declaration_errors<'a, TProfile: CompilationProfile>(
     };
     let location =
         DefinitionLocation::of_name(site.path, site.literal_start, declaration.name.location);
-    let duplicate = selectable_definitions(db, client, key.entity, key.selectable)
+    let duplicate = selectable_definitions(db, client, key)
         .is_some_and(|definitions| {
             definitions
                 .later
@@ -542,7 +548,7 @@ fn entrypoint_declaration_error<TProfile: CompilationProfile>(
         entity: name.item.0,
         selectable: declaration.name.item.0,
     };
-    if selectable_definitions(db, client, key.entity, key.selectable).is_none() {
+    if selectable_definitions(db, client, key).is_none() {
         errors.push(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(declaration.name.location),
@@ -614,7 +620,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         entity: parent,
         selectable: selection.name.item.0.unchecked_conversion(),
     };
-    match selectable_kind(db, client, key.entity, key.selectable) {
+    match selectable_kind(db, client, key) {
         Err(_) => std::iter::once(
             ValidationError::UnknownSelectable(UnknownSelectableError(key))
                 .with_span(selection.name.location),
@@ -622,8 +628,7 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
         .boxed(),
         Ok(kind) => {
             let mut arguments = Vec::new();
-            if let Ok(declared) = field_argument_definitions(db, client, key.entity, key.selectable)
-            {
+            if let Ok(declared) = field_argument_definitions(db, client, key) {
                 check_arguments(db, client, scope, key, declared, selection, &mut |error| {
                     arguments.push(error)
                 });
@@ -637,20 +642,18 @@ fn validate_selection<'a, TProfile: CompilationProfile>(
                     .with_span(nested.location),
                 )
                 .boxed(),
-                (Some(nested), SelectableKind::To(_)) => {
-                    selection_set_target(db, client, key.entity, key.selectable)
-                        .iter()
-                        .flat_map(move |target| {
-                            validate_selection_set(
-                                db,
-                                client,
-                                scope,
-                                target.dereference(),
-                                nested.item.reference(),
-                            )
-                        })
-                        .boxed()
-                }
+                (Some(nested), SelectableKind::To(_)) => selection_set_target(db, client, key)
+                    .iter()
+                    .flat_map(move |target| {
+                        validate_selection_set(
+                            db,
+                            client,
+                            scope,
+                            target.dereference(),
+                            nested.item.reference(),
+                        )
+                    })
+                    .boxed(),
             };
             arguments.into_iter().chain(nested).boxed()
         }

@@ -57,14 +57,14 @@ where
 {
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
         [
-            param_type::param_type_artifact(db, client, key.entity, key.selectable)
+            param_type::param_type_artifact(db, client, key.dereference())
                 .clone_err()
                 .wrap_some(),
-            parameters_type::parameters_type_artifact(db, client, key.entity, key.selectable)
+            parameters_type::parameters_type_artifact(db, client, key.dereference())
                 .clone_err()
                 .map(Option::as_ref)
                 .transpose(),
-            output_type::output_type_artifact(db, client, key.entity, key.selectable)
+            output_type::output_type_artifact(db, client, key.dereference())
                 .clone_err()
                 .wrap_some(),
         ]
@@ -73,8 +73,8 @@ where
     });
     let entrypoints = entrypoint_keys(db, client).iter().flat_map(|key| {
         [
-            execution_plan::execution_plan_artifact(db, client, key.entity, key.selectable),
-            entrypoint::entrypoint_artifact(db, client, key.entity, key.selectable),
+            execution_plan::execution_plan_artifact(db, client, key.dereference()),
+            entrypoint::entrypoint_artifact(db, client, key.dereference()),
         ]
     });
     let record_plans = record_plan_keys(db, client)

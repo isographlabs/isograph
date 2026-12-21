@@ -1,12 +1,11 @@
 use std::path::Path;
 
 use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, EntityName, EntityNameAndSelectableName,
-    RelativePathToSourceFile, SelectableName,
+    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, artifact_folder,
+    ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
     entity_literal_context, field_declaration, field_declaration_diagnostic,
 };
 use pico_macros::memo;
@@ -44,24 +43,17 @@ where
 pub(crate) fn field_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    entity: EntityName,
-    selectable: SelectableName,
+    field: SelectableKey,
 ) -> DiagnosticResult<SourceExport>
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let field = EntityNameAndSelectableName {
-        parent_entity_name: entity,
-        selectable_name: selectable,
-    };
     let declaration = field_declaration(db, client, field)
         .as_ref()
         .ok_or_else(|| field_declaration_diagnostic(field))?;
     let name = declaration.context.const_export_name.ok_or_else(|| {
         Diagnostic::new(
-            format!(
-                "The `field {entity}.{selectable}` literal is not assigned to an exported const."
-            ),
+            format!("The `field {field}` literal is not assigned to an exported const."),
             None,
         )
     })?;

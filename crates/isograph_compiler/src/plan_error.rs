@@ -1,6 +1,4 @@
-use common_lang_types::{
-    Diagnostic, EntityNameAndSelectableName, RelativePathToSourceFile, SelectionName, ValueKeyName,
-};
+use common_lang_types::{Diagnostic, RelativePathToSourceFile, SelectionName, ValueKeyName};
 use isograph_parser::{
     ConstructorPayload, NonConstantValue, SelectableDeclaration, Selection, SelectionSet,
     WrappedValue, items_that_parsed,
@@ -121,15 +119,7 @@ fn addressed_error_in_file<TProfile: CompilationProfile>(
     error: &WithAddress<AddressedPlanError>,
 ) -> Option<WithFileSpan<AddressedPlanError>> {
     let field = error.location.field();
-    let declaration = field_declaration(
-        db,
-        client,
-        EntityNameAndSelectableName {
-            parent_entity_name: field.entity,
-            selectable_name: field.selectable,
-        },
-    )
-    .as_ref()?;
+    let declaration = field_declaration(db, client, field).as_ref()?;
     if declaration.path != path {
         return None;
     }

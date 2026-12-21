@@ -31,7 +31,12 @@ pub fn selectable_for_selection_parent<TProfile: CompilationProfile>(
     selectable_name: SelectableName,
 ) -> DiagnosticResult<Selectable> {
     let entity_name = entity_for_selection_set_path(db, client, selection_set_path)?;
-    selectable_named(db, client, entity_name, selectable_name).clone()
+    selectable_named(
+        db,
+        client,
+        SelectableKey::bare(entity_name, selectable_name),
+    )
+    .clone()
 }
 
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
@@ -77,13 +82,17 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
             selectable_declaration_path.inner.parent_name().item
         }
     };
-    selectable_named(db, client, parent_type.0, selectable_name_path.inner.0).clone()
+    selectable_named(
+        db,
+        client,
+        SelectableKey::bare(parent_type.0, selectable_name_path.inner.0),
+    )
+    .clone()
 }
 
 #[cfg(test)]
 mod tests {
     use common_lang_types::{Diagnostic, DiagnosticResult};
-    use intern::string_key::Intern;
     use isograph_parser::{IsographResolutionNode, parse_iso_literal, resolve_offset};
     use prelude::Postfix;
     use span::Span;
@@ -134,7 +143,7 @@ mod tests {
         entity: &str,
         selectable: &str,
     ) -> Option<Diagnostic> {
-        selectable_named(db, CLIENT, entity.intern().to(), selectable.intern().to())
+        selectable_named(db, CLIENT, crate::test_profile::key(entity, selectable))
             .clone()
             .err()
     }
