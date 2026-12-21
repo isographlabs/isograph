@@ -394,24 +394,37 @@ pub enum NameProblem {
     UnknownEntity(UnknownEntityError),
     InvalidDeclaration(EntityName),
 }
+```
 
-/// `annotation` with each name resolved to a type parameter of
-/// `type_parameters`, then through `lookup`. A name problem is at the name,
-/// and an argument count is at the whole annotation.
-pub(crate) fn resolve_type(
-    lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
-    type_parameters: &BTreeSet<TypeParameterName>,
+The [type resolver](entity-shapes.md#type-resolution-errors) provides a failure category to the caller and sends each located diagnostic to `report`. Step 19 uses these signatures.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+pub(crate) fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-) -> Result<IsoType, CheckFailure<TypeProblem>>;
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Result<IsoType, TypeResolutionError>;
 
-/// Each type of a type argument list, resolved as `resolve_type` resolves
-/// one type.
-pub(crate) fn resolve_type_arguments(
-    lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
-    type_parameters: &BTreeSet<TypeParameterName>,
+pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TypeAnnotation>,
+    check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Result<IsoType, TypeResolutionError>;
+
+fn resolve_type_arguments(
     arguments: &TypeArgumentList,
-) -> Result<NonEmpty<IsoType>, CheckFailure<TypeProblem>>;
+    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Result<IsoType, TypeResolutionError>,
+) -> Result<Vec<IsoType>, TypeResolutionError>;
+```
 
+```rust
+// from crates/isograph_compiler/src/resolve_type.rs
 /// The lookup of every reader of a type outside the validation of a
 /// declaration: `named_type_head`, and `InvalidDeclaration` for a declared
 /// entity whose `entity_validity` is `Invalid`.
@@ -437,7 +450,7 @@ pub(crate) fn type_lookup_without<TProfile: CompilationProfile>(
 
 PR 10 resolves the name of `TypeAnnotation` (`crates/isograph_parser/src/types.rs:15-22`) against an empty type parameter scope and calls `EntityHead::apply` with no arguments. A declaration takes zero arguments at this step. `EntityHead::resolve` already gives each entry its arity, so `struct A(Array)` reports `TypeArgumentCount` with `declared: 1` and `passed: 0`. PR 16 adds `TypeArgumentList` to the parser. PR 17 adds `resolve_type_arguments`, `TypeProblem::TypeParameterArguments` and its `ValidationError` variant, and resolves each argument in the declaration's scope.
 
-`resolve_type` is the one function that resolves a written type, for every reader: a declaration, a field header, a value's type, a selection's type arguments and an entrypoint's record type. A type with a slot that did not parse is `CheckFailure::Unparsed` and reports nothing else, as decision W of iso-types-integration.md says for the earlier conversion: no check reads text that the user did not write. A type whose name has an error and whose arguments do not resolve reports each of those errors: `struct B(A<Missing>)`, where `A` has an error, reports `InvalidDeclaration` of `A` and `UnknownEntity` of `Missing`. A type whose name and arguments resolve and whose argument count is wrong reports the count, and a type parameter written with type arguments reports `TypeParameterArguments` at the whole annotation. An unknown name is i2's `UnknownEntityError`, "Entity `Missing` is not defined." (`crates/isograph_compiler/src/validation.rs:107-109`), which validation reports today for an unknown parent or target. `TypeProblem` and `NameProblem` are the narrow types of what a lookup and a resolution can return; "Errors" maps each variant onto the `ValidationError` variant of its condition.
+`resolve_type_with` resolves a name against the enclosing type parameters, then against the declared entities. `resolve_type_arguments` visits every argument in source order. The resolver returns `TypeResolutionError::Unparsed` when a slot fails to parse or contains trailing tokens. A semantic error takes precedence and yields `TypeResolutionError::Invalid`. In `struct B(A<Missing>)`, if the declaration of `A` has an error, the editor reports `InvalidDeclaration` at `A` and `UnknownEntity` at `Missing`. A type parameter with arguments receives `TypeParameterArguments` at the entire annotation. Once the outer name and its arguments resolve, `EntityHead::apply` checks the argument count.
 ## Declarations
 
 ```text
@@ -857,7 +870,7 @@ pub(crate) fn check_value<TProfile: CompilationProfile>(
 ) -> Option<ArgumentValue<VariableName>>;
 ```
 
-`check_value` pushes its problems, as AGENTS.md ("`&mut T`") prefers for a walk that finds them at every depth of a value, so its result holds only the value: `Some` when the value has no problem and every slot under it parsed. `resolve_type` returns its problems in `CheckFailure` instead, because `ArgumentDefinition::type_` and `FieldOfName::parent` store them in a memo's result. `check_arguments` collects the pushed problems of every argument and returns `CheckFailure::Problems` when one was pushed, and `CheckFailure::Unparsed` when none was pushed and an argument is `None`, so no reader needs to know which of the two made one value `None`. `check_value` resolves a value's written type with `resolve_type_arguments` and `type_lookup`, and reads the shape of an entity from `entity_shape` of the value's type name, then `NamedEntity::applied_shape`, so it looks no name up twice. A record value with an entry that did not parse reports no `MissingKey`, because that entry may write the key. The plan reads only the value that `check_value` returns, so a value with a problem is never lowered, and no function that lowers a value meets a value that was not checked. `Scope::field` and `selected` are read only by the two variable problems, whose messages name them, as the messages of i2's plan did (`crates/isograph_compiler/src/execution_plan.rs:198-216`).
+`check_value` pushes its problems, as AGENTS.md ("`&mut T`") prefers for a walk that finds them at every depth of a value, so its result holds only the value: `Some` when the value has no problem and every slot under it parsed. `resolve_type` reports located errors through a callback and returns `Result<IsoType, TypeResolutionError>` at step 19. Each `ArgumentDefinition` stores the type or the corresponding `ParameterTypeError`. `check_arguments` collects the pushed problems of every argument and returns `CheckFailure::Problems` when one was pushed, and `CheckFailure::Unparsed` when none was pushed and an argument is `None`, so no reader needs to know which of the two made one value `None`. `check_value` resolves a value's written type with `resolve_type_arguments` and `type_lookup`, and reads the shape of an entity from `entity_shape` of the value's type name, then `NamedEntity::applied_shape`, so it looks no name up twice. A record value with an entry that did not parse reports no `MissingKey`, because that entry may write the key. The plan reads only the value that `check_value` returns, so a value with a problem is never lowered, and no function that lowers a value meets a value that was not checked. `Scope::field` and `selected` are read only by the two variable problems, whose messages name them, as the messages of i2's plan did (`crates/isograph_compiler/src/execution_plan.rs:198-216`).
 
 ```rust
 // new in crates/isograph_compiler/src/check_value.rs
@@ -1224,7 +1237,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<IsoType, CheckFailure<TypeProblem>>,
+    pub type_: Result<IsoType, ParameterTypeError>,
 }
 
 /// Whether a selection can select the first declaration of `key`: every
@@ -2063,11 +2076,13 @@ pub fn entity_shape<TProfile: CompilationProfile>(
     client: ClientId,
     entity_name: EntityName,
 ) -> Result<NamedEntity, NameProblem>;
-pub(crate) fn resolve_type(
-    lookup: &impl Fn(EntityName) -> Result<EntityHead, NameProblem>,
-    type_parameters: &BTreeSet<TypeParameterName>,
+pub(crate) fn resolve_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
-) -> Result<IsoType, CheckFailure<TypeProblem>>;
+    report: &mut impl FnMut(WithSpan<ValidationError>),
+) -> Result<IsoType, TypeResolutionError>;
 
 // new in crates/iso_types/src/built_in.rs, after
 pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
@@ -2107,7 +2122,7 @@ pub enum Payload {
 }
 ```
 
-`Shape::Payload` is `Shape::Struct`, after its keyword, and the shape holds keys and variants by name, and the type parameters use an ordered slice from `indexmap`. `Entity` is `NamedEntity`, with `pub` fields and without `new` and getters. `Declarations` and `ValidatedDeclarations` are removed. `Declarations::entity` is `entity_shape`, `Declarations::entities` is `entity_names` with `entity_shape` of each, and `Declarations::resolve_type` is `resolve_type` with `type_lookup`. `is_built_in`, `primitive` and `built_in_enums` are removed: the definitions of a name are its entry of `BUILT_INS` and its declarations, in `source_entity_definitions`, and a declaration of a built-in name is a later definition of the name, where the earlier stack checked `is_built_in` before the declarations. `NamedEntity::applied_shape` becomes `pub`, because the compiler's value check reads it.
+`Shape::Payload` is `Shape::Struct`, after its keyword, and the shape holds keys and variants by name, and the type parameters use an ordered slice from `indexmap`. `Entity` is `NamedEntity`, with `pub` fields and without `new` and getters. `Declarations` and `ValidatedDeclarations` are removed. `Declarations::entity` is `entity_shape`, `Declarations::entities` is `entity_names` with `entity_shape` of each, and `Declarations::resolve_type` becomes `resolve_type` with a diagnostic callback. `is_built_in`, `primitive` and `built_in_enums` are removed: the definitions of a name are its entry of `BUILT_INS` and its declarations, in `source_entity_definitions`, and a declaration of a built-in name is a later definition of the name, where the earlier stack checked `is_built_in` before the declarations. `NamedEntity::applied_shape` becomes `pub`, because the compiler's value check reads it.
 
 `iso_types`, the errors of declarations and types, which PR 10 replaces:
 
@@ -2471,7 +2486,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<ArgumentDefinition>>;
 pub struct ArgumentDefinition {
     pub name: VariableName,
-    pub type_: Result<IsoType, CheckFailure<TypeProblem>>,
+    pub type_: Result<IsoType, ParameterTypeError>,
 }
 ```
 

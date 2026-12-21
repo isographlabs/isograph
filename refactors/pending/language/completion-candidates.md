@@ -100,11 +100,10 @@ fn target_type<TProfile: CompilationProfile>(
     if annotation_is_unparsed(annotation, errors).is_some() {
         return TargetTypeError::Unparsed.wrap_err();
     }
-    let mut failure = TargetTypeError::Unparsed;
-    resolve_type(db, client, annotation, &mut |_| {
-        failure = TargetTypeError::Invalid;
+    resolve_type(db, client, annotation, &mut |_| {}).map_err(|error| match error {
+        TypeResolutionError::Unparsed => TargetTypeError::Unparsed,
+        TypeResolutionError::Invalid => TargetTypeError::Invalid,
     })
-    .ok_or(failure)
 }
 ```
 

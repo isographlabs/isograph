@@ -364,7 +364,24 @@ pub(crate) fn annotation_is_unparsed(
 fn parse_error_in(span: Span, parse_errors: &[WithSpan<ParseError>]) -> Option<()>;
 ```
 
-`resolve_type_with` replaces the bare `resolve_type` in step 15. The same resolver accepts a dependency check and an error reporter. In local shape resolution the named head suffices and no diagnostic is emitted. File validation reads the validity of a dependency without visiting the declaration being diagnosed, caching the answer for repeated uses. In parameter validation the dependency check reads `entity_validity`. These callbacks keep the resolution independent of whether a reader needs located errors or only failure. A parsed annotation with an invalid name and a missing argument type reports both problems at their own names. A type parameter with arguments reports the error at the entire annotation. When the name and arguments resolve, `EntityHead::apply` reports the wrong argument count at the annotation. A malformed declaration header cannot create a resolved head. For an invalid header with a nonempty list, a diagnostic can still count all written slots, including duplicates and failed slots.
+### Type resolution errors
+
+`resolve_type_with` and `resolve_type_arguments` return a failure category to readers that need a type. The `report` callback receives each semantic error at its source span. The parameter reader can distinguish a failed parse from an invalid type even when it discards the detailed diagnostics.
+
+```rust
+// from crates/isograph_compiler/src/declaration.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum TypeResolutionError {
+    #[error("The type did not parse.")]
+    Unparsed,
+    #[error("The type has an error.")]
+    Invalid,
+}
+```
+
+`resolve_type_arguments` visits the slots in source order. A failed slot or a slot with trailing tokens contributes `Unparsed`. A name or arity error contributes `Invalid`. The fold continues after each failure so it reports errors in later arguments. If the resolver encounters both categories, `Invalid` takes precedence regardless of order. The same rule applies when the outer name is invalid and a nested slot fails to parse. Only a fully resolved argument list yields a vector.
+
+`resolve_type_with` replaces the bare `resolve_type` in step 15. The same resolver accepts a dependency check and an error reporter. Local shape resolution checks only the named head and passes an empty diagnostic callback. The closure passed to `resolve_body` converts the result with `.ok()` because either failure invalidates the declaration. File validation reads the validity of a dependency without visiting the declaration being diagnosed, caching the answer for repeated uses. In parameter validation the dependency check reads `entity_validity`. These callbacks keep the resolution independent of whether a reader needs located errors or only failure. A parsed annotation with an invalid name and a missing argument type reports both problems at their own names. A type parameter with arguments reports the error at the entire annotation. When the name and arguments resolve, `EntityHead::apply` reports the wrong argument count at the annotation. A malformed declaration header cannot create a resolved head. For an invalid header with a nonempty list, a diagnostic can still count all written slots, including duplicates and failed slots.
 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs
@@ -375,12 +392,12 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType>;
+) -> Result<IsoType, TypeResolutionError>;
 
 fn resolve_type_arguments(
     arguments: &TypeArgumentList,
-    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Option<IsoType>,
-) -> Option<Vec<IsoType>>;
+    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> Result<IsoType, TypeResolutionError>,
+) -> Result<Vec<IsoType>, TypeResolutionError>;
 
 fn invalid_header_count<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -417,7 +434,7 @@ After, `check_parsed_annotations` invokes the resolver once per intact subtree, 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs
         check_parsed_annotations(annotation, parse_errors, &mut |parsed| {
-            resolve_type_with(
+            let _ = resolve_type_with(
                 db,
                 client,
                 parameters.as_slice(),

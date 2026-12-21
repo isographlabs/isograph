@@ -248,7 +248,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .chain(declaration.target_type.iter().flatten())
         .for_each(|annotation| {
             check_parsed_annotations(annotation, errors, &mut |parsed| {
-                resolve_type(db, client, parsed, &mut |error| problems.push(error));
+                let _ = resolve_type(db, client, parsed, &mut |error| problems.push(error));
             });
         });
     problems
@@ -271,11 +271,11 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
             report(problem.validation_error().with_span(name.location));
         }
         check_parsed_annotations(annotation, errors, &mut |parsed| {
-            resolve_type(db, client, parsed, report);
+            let _ = resolve_type(db, client, parsed, report);
         });
         None
     } else {
-        let resolved = resolve_type(db, client, annotation, report);
+        let resolved = resolve_type(db, client, annotation, report).ok();
         if let Some(Ok(arguments)) = annotation.item.arguments.as_ref() {
             report(
                 ValidationError::UnsupportedIsoSyntax(IsoSyntax::ParentTypeArguments)
@@ -296,7 +296,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
         .chain(declaration.target_type.iter().flatten())
         .for_each(|annotation| {
             check_parsed_annotations(annotation, errors, &mut |parsed| {
-                resolve_type(db, client, parsed, report);
+                let _ = resolve_type(db, client, parsed, report);
             });
         });
     parent

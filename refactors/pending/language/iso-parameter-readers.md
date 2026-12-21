@@ -128,14 +128,22 @@ pub(crate) fn annotation_is_unparsed(
     parse_errors: &[WithSpan<ParseError>],
 ) -> Option<()>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum TypeResolutionError {
+    #[error("The type did not parse.")]
+    Unparsed,
+    #[error("The type has an error.")]
+    Invalid,
+}
+
 pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    type_parameters: &indexmap::set::Slice<TypeParameterName>,
+    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType>;
+) -> Result<IsoType, TypeResolutionError>;
 ```
 
 Step 19 adds the lookup for a use outside a declaration. It checks the validity of each referenced definition, including its dependencies. The declaration resolver keeps its separate recursion handling.
@@ -145,10 +153,10 @@ Step 19 adds the lookup for a use outside a declaration. It checks the validity 
 pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    type_parameters: &indexmap::set::Slice<TypeParameterName>,
+    type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType> {
+) -> Result<IsoType, TypeResolutionError> {
     resolve_type_with(
         db,
         client,
@@ -196,17 +204,18 @@ fn parameter_type<TProfile: CompilationProfile>(
     if slot.extra.is_some() || annotation_is_unparsed(annotation, errors).is_some() {
         return ParameterTypeError::Unparsed.wrap_err();
     }
-    let mut failure = ParameterTypeError::Unparsed;
-    resolve_type(db, client, Slice::new(), annotation, &mut |_| {
-        failure = ParameterTypeError::Invalid;
+    resolve_type(db, client, Slice::new(), annotation, &mut |_| {}).map_err(|error| match error {
+        TypeResolutionError::Unparsed => ParameterTypeError::Unparsed,
+        TypeResolutionError::Invalid => ParameterTypeError::Invalid,
     })
-    .ok_or(failure)
 }
 ```
 
-`parameter_type` returns `Unparsed` for a slot with `extra`, a parse error starting inside the annotation, or a failed list or slot. Otherwise it calls `resolve_type` with `indexmap::set::Slice::new()`. Fields have no type parameter scope yet. A failed resolution with a reported problem gives `Invalid`. A failed resolution without a reported problem gives `Unparsed`. The existing conversion to `Diagnostic` remains location-free. `field_argument_definitions` obtains the parse errors from `field_literal`. Each member holds its own result. A semantically invalid `x` in `field Root.f(x: Missing, y: Number)` cannot prevent a comparison involving only `y`.
+`parameter_type` returns `ParameterTypeError::Unparsed` immediately when a slot has trailing tokens or the parser reported an error inside the annotation. Otherwise it calls `resolve_type` in the empty field scope and maps each `TypeResolutionError` to the corresponding `ParameterTypeError`. The [resolver](entity-shapes.md#type-resolution-errors) returns the failure category even when the caller supplies an empty diagnostic callback.
 
-In `field Root.f(x: Result<Missing, 5>)`, `field_header_check` reports the unresolved `Missing` alongside the parse error on `5`. The type of `x` remains `Err(ParameterTypeError::Unparsed)`. The memoized parameter reader rejects a malformed annotation before looking up any names. Only file diagnostics need to resolve intact siblings. Step 19 makes the walk in `entity-shapes.md` visible inside the compiler crate.
+`field_argument_definitions` reads the parse errors from `field_literal` and stores a separate result for each parameter. In `field Root.f(x: Missing, y: Number)`, the type of `x` is `Err(ParameterTypeError::Invalid)`. A comparison involving only `y` can still use `Number`.
+
+In `field Root.f(x: Result<Missing, 5>)`, the parameter reader returns `Err(ParameterTypeError::Unparsed)` before looking up any names. File diagnostics use `check_parsed_annotations` to visit the intact arguments separately. The editor reports the unknown name `Missing` alongside the parse error on `5`. In `Result<Missing, OtherMissing>`, the resolver reports both unknown names and returns `Err(TypeResolutionError::Invalid)`.
 
 ```rust
 // from crates/isograph_compiler/src/declaration.rs, before
@@ -233,11 +242,11 @@ pub(crate) fn check_parsed_annotations(
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs, after
-            if slot.extra.is_none() {
-                check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
-                    resolve_type(db, client, Slice::new(), parsed, &mut |error| problems.push(error));
+            check_parsed_annotations(slot.item.item.type_.reference(), errors, &mut |parsed| {
+                let _ = resolve_type(db, client, Slice::new(), parsed, &mut |error| {
+                    problems.push(error)
                 });
-            }
+            });
 ```
 
 File diagnostics run on each declaration's parse. Step 17 supplies `parsed.errors.as_slice()` with the item at `validation.rs:183`. The locations stay in this path, outside the memoized parameter results.

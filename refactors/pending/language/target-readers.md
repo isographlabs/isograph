@@ -73,7 +73,7 @@ pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<IsoType>
+) -> Result<IsoType, TypeResolutionError>;
 ```
 
 ```rust
@@ -83,7 +83,7 @@ pub(crate) fn resolve_type<TProfile: CompilationProfile>(
     client: ClientId,
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<EntityType>
+) -> Result<EntityType, TypeResolutionError>;
 
 fn resolve_entity_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -92,10 +92,10 @@ fn resolve_entity_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     check: &mut impl FnMut(EntityName) -> Result<(), NameProblem>,
     report: &mut impl FnMut(WithSpan<ValidationError>),
-) -> Option<EntityType>
+) -> Result<EntityType, TypeResolutionError>;
 ```
 
-The extraction moves the name and argument reads and the block starting at `let head = named_type_head` from `resolve_type_with` into `resolve_entity_type_with`. The scoped resolver handles a parameter locally. For an entity it calls the extracted function and wraps the result in `IsoType::Entity`. The empty-scope wrapper passes `Slice::new()` and the full validity lookup directly to the extracted function. The parameter projection wraps its result in `IsoType::Entity`. The target projection and the diagnostic walk use the narrower result directly.
+The extraction moves the name and argument reads and the block starting at `let head = named_type_head` from `resolve_type_with` into `resolve_entity_type_with`. The scoped resolver handles a parameter locally. For an entity it calls the extracted function and wraps the result in `IsoType::Entity`. The empty-scope wrapper passes `Slice::new()` and the full validity lookup directly to the extracted function. The parameter reader wraps a successful result in `IsoType::Entity`. Both resolvers preserve [the two type resolution errors](entity-shapes.md#type-resolution-errors). The parameter and target readers map each failure to the corresponding variant of `ParameterTypeError` and `TargetTypeError` respectively. The diagnostic walk keeps the errors with their source locations.
 
 ## Resolve an application on demand
 
