@@ -4,13 +4,13 @@ use common_lang_types::{EntityName, ValueKeyName, VariableName};
 use intern::string_key::Intern;
 use iso_types::{IsoType, NamedEntity, Payload, Shape};
 use isograph_parser::{
-    ConstructorPayload, EntityNameWrapper, NonConstantValue, ObjectLiteral, ParseError, Selection,
+    ConstructorPayload, NonConstantValue, ObjectLiteral, ParseError, Selection, ValueType,
     VariantValue, WrappedValue, items_that_parsed,
 };
 use prelude::{Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::declaration::parse_error_in;
+use crate::declaration::{annotation_is_unparsed, parse_error_in};
 use crate::number::finite_number;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, Constructor,
@@ -179,10 +179,17 @@ fn check_value<TProfile: CompilationProfile>(
             ArgumentValue::Boolean(boolean.0)
         }
         NonConstantValue::Entity(entity) => {
-            let written = entity.entity.item.name;
-            let name = written.item.0;
-            let (named, arguments) = check_entity(db, client, written, expected, report)?;
-            let mismatch = match (named.shape.reference(), entity.payload.item.reference()) {
+            let name = entity.entity.item.name.item.0;
+            let (named, arguments) = check_entity(
+                db,
+                client,
+                entity.entity.reference(),
+                scope.parse_errors,
+                expected,
+                report,
+            )?;
+            let payload = entity.payload.as_ref().ok()?;
+            let mismatch = match (named.shape.reference(), payload.item.reference()) {
                 (
                     Shape::Struct(Payload::Wrapper(declared)),
                     ConstructorPayload::Wrapped(wrapped),
@@ -191,7 +198,7 @@ fn check_value<TProfile: CompilationProfile>(
                     let payload = check_wrapped(
                         Constructor::Entity(name),
                         wrapped,
-                        entity.payload.location,
+                        payload.location,
                         report,
                         |payload, report| {
                             check_value(
@@ -257,8 +264,14 @@ fn check_value<TProfile: CompilationProfile>(
             return None;
         }
         NonConstantValue::Variant(variant) => {
-            let (named, arguments) =
-                check_entity(db, client, variant.entity.item.name, expected, report)?;
+            let (named, arguments) = check_entity(
+                db,
+                client,
+                variant.entity.reference(),
+                scope.parse_errors,
+                expected,
+                report,
+            )?;
             let checked = check_variant(
                 variant,
                 value.location,
@@ -298,13 +311,30 @@ fn check_value<TProfile: CompilationProfile>(
 fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    written: WithSpan<EntityNameWrapper>,
+    written: &WithSpan<ValueType>,
+    parse_errors: &[WithSpan<ParseError>],
     expected: &'ty IsoType,
     report: &mut impl FnMut(WithSpan<ValidationError>),
 ) -> Option<(&'db NamedEntity, &'ty [IsoType])> {
-    let name = written.item.0;
+    if let Some(arguments) = written.item.arguments.as_ref() {
+        let arguments = arguments.as_ref().ok()?;
+        if annotation_is_unparsed(written, parse_errors).is_none() {
+            report(
+                ValidationError::UnsupportedIsoSyntax(crate::IsoSyntax::ValueTypeArguments)
+                    .with_span(arguments.location),
+            );
+        }
+        return None;
+    }
+    let name = written.item.name.item.0;
     let named = entity_shape(db, client, name)
-        .inspect_err(|problem| report(problem.validation_error().with_span(written.location)))
+        .inspect_err(|problem| {
+            report(
+                problem
+                    .validation_error()
+                    .with_span(written.item.name.location),
+            )
+        })
         .ok()?;
     let arguments = match expected {
         IsoType::Entity(expected) if expected.name() == name => expected.arguments(),
@@ -314,7 +344,7 @@ fn check_entity<'db, 'ty, TProfile: CompilationProfile>(
                     found: name,
                     expected: expected.clone(),
                 })
-                .with_span(written.location),
+                .with_span(written.item.name.location),
             );
             return None;
         }

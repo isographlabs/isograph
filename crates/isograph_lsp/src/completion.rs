@@ -103,7 +103,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::EntityValue(_)
         | IsographResolutionNode::VariantValue(_)
-        | IsographResolutionNode::ValueType(_)
         | IsographResolutionNode::WrappedValue(_)
         | IsographResolutionNode::PayloadValue(_)
         | IsographResolutionNode::PayloadValueSlot(_)

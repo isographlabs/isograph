@@ -168,7 +168,6 @@ pub(crate) fn entity_or_selectable_of_node<'a, TProfile: CompilationProfile>(
         | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::EntityValue(_)
         | IsographResolutionNode::VariantValue(_)
-        | IsographResolutionNode::ValueType(_)
         | IsographResolutionNode::WrappedValue(_)
         | IsographResolutionNode::PayloadValue(_)
         | IsographResolutionNode::PayloadValueSlot(_)
@@ -210,7 +209,9 @@ fn payload_declaration<'a>(annotation: &TypeAnnotationPath<'a>) -> Option<&'a En
             }
         }
         TypeAnnotationParent::SelectableDeclaration(_)
-        | TypeAnnotationParent::VariableDeclaration(_) => None,
+        | TypeAnnotationParent::VariableDeclaration(_)
+        | TypeAnnotationParent::Entity(_)
+        | TypeAnnotationParent::Variant(_) => None,
     }
 }
 

@@ -31,9 +31,9 @@ pub use arguments::{
     ObjectEntryPath, ObjectEntrySlotPath, ObjectLiteral, ObjectLiteralPath, PayloadValue,
     PayloadValuePath, PayloadValueSlotPath, StringLiteralValueWrapper,
     StringLiteralValueWrapperPath, ValueKeyNameWrapper, ValueKeyNameWrapperParent,
-    ValueKeyNameWrapperPath, ValueType, ValueTypeParent, ValueTypePath, VariableNameWrapper,
-    VariableNameWrapperParent, VariableNameWrapperPath, VariantValue, VariantValuePath,
-    WrappedValue, WrappedValueParent, WrappedValuePath,
+    ValueKeyNameWrapperPath, ValueType, VariableNameWrapper, VariableNameWrapperParent,
+    VariableNameWrapperPath, VariantValue, VariantValuePath, WrappedValue, WrappedValueParent,
+    WrappedValuePath,
 };
 pub use chunk::{
     Chunk, ChunkContentItem, ChunkContentItemParent, ChunkPath, ChunkSeparator, ChunkSeparatorPath,

@@ -278,12 +278,15 @@ fn argument_references(
 fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
     match value {
         NonConstantValue::Entity(entity) => {
-            let name = std::iter::once(entity_reference(entity.entity.item.name));
-            match entity.payload.item.reference() {
+            let names = type_references(entity.entity.item.reference()).map(entity_reference);
+            let Ok(payload) = entity.payload.as_ref() else {
+                return names.boxed();
+            };
+            match payload.item.reference() {
                 ConstructorPayload::Wrapped(wrapped) => {
-                    name.chain(wrapped_value_references(wrapped)).boxed()
+                    names.chain(wrapped_value_references(wrapped)).boxed()
                 }
-                ConstructorPayload::Record(record) => name
+                ConstructorPayload::Record(record) => names
                     .chain(items_that_parsed(record.0.reference()).flat_map(|entry| {
                         let key = entry.item.name;
                         let target = ReferenceTarget::Member(EntityMember {
@@ -304,7 +307,8 @@ fn value_references(value: &NonConstantValue) -> ReferenceIter<'_> {
                 })
                 .with_span(name.location)
             });
-            std::iter::once(entity_reference(variant.entity.item.name))
+            type_references(variant.entity.item.reference())
+                .map(entity_reference)
                 .chain(member)
                 .chain(
                     variant

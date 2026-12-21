@@ -116,6 +116,8 @@ pub enum TypeAnnotationParent<'a> {
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
     RecordKeyDeclaration(RecordKeyDeclarationPath<'a>),
     WrappedTypeItem(WrappedTypeItemPath<'a>),
+    Entity(crate::EntityValuePath<'a>),
+    Variant(crate::VariantValuePath<'a>),
 }
 
 #[derive(Debug)]
@@ -165,7 +167,7 @@ pub type VariantDeclarationPath<'a> =
 pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 
-pub(crate) fn parse_entity_name(
+fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityNameWrapper>, WithSpan<AstError>> {
     require_interned_identifier(

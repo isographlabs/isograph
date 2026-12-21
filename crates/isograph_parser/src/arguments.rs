@@ -4,14 +4,12 @@ use resolve_position_macros::ResolvePosition;
 use span::WithSpan;
 
 use crate::chunk_stream::ItemCursor;
-use crate::types::parse_entity_name;
 use crate::{
     AstError, BracketKind, ChunkContentItem, DeclarationOrReference, Expectation,
     IsographFieldDirectivePath, IsographResolutionNode, IsographSemanticToken, NonBracketToken,
-    NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, UnparsedChunkItems,
-    VariableDeclarationPath,
+    NonBracketTokenKind, RecordKeyDeclarationPath, SelectionPath, Slot, TypeAnnotation,
+    UnparsedChunkItems, VariableDeclarationPath, VariantNameWrapper, parse_type_annotation,
 };
-use crate::{EntityNameWrapper, VariantNameWrapper};
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -85,13 +83,7 @@ pub enum NonConstantValue {
     Variant(Box<VariantValue>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = ValueTypeParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct ValueType {
-    #[resolve_field]
-    #[parent_variant(ValueType)]
-    pub name: WithSpan<EntityNameWrapper>,
-}
+pub type ValueType = TypeAnnotation;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -99,8 +91,8 @@ pub struct EntityValue {
     #[resolve_field]
     #[parent_variant(Entity)]
     pub entity: WithSpan<ValueType>,
-    #[resolve_field]
-    pub payload: WithSpan<ConstructorPayload>,
+    #[resolve_field(ok)]
+    pub payload: Result<WithSpan<ConstructorPayload>, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -140,18 +132,11 @@ pub struct VariantValue {
 }
 
 #[derive(Debug)]
-pub enum ValueTypeParent<'a> {
-    Entity(EntityValuePath<'a>),
-    Variant(VariantValuePath<'a>),
-}
-
-#[derive(Debug)]
 pub enum WrappedValueParent<'a> {
     Entity(EntityValuePath<'a>),
     Variant(VariantValuePath<'a>),
 }
 
-pub type ValueTypePath<'a> = PositionResolutionPath<&'a ValueType, ValueTypeParent<'a>>;
 pub type EntityValuePath<'a> = PositionResolutionPath<&'a EntityValue, NonConstantValueParent<'a>>;
 pub type VariantValuePath<'a> =
     PositionResolutionPath<&'a VariantValue, NonConstantValueParent<'a>>;
@@ -348,8 +333,7 @@ fn parse_list_literal_value(
 fn parse_constructed_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<NonConstantValue, WithSpan<AstError>> {
-    let entity =
-        cursor.spanning(|cursor| parse_entity_name(cursor).map(|name| ValueType { name }))?;
+    let entity = parse_type_annotation(cursor)?;
     if cursor
         .consume_token_if(NonBracketTokenKind::Period, IsographSemanticToken::Period)
         .is_some()
@@ -386,7 +370,8 @@ fn parse_constructed_value(
                 },
             )
         })
-        .ok_or_else(|| cursor.expected(Expectation::Constructor))?;
+        .ok_or_else(|| cursor.expected(Expectation::Constructor))
+        .map_err(|error| cursor.report_error(error));
     NonConstantValue::Entity(EntityValue { entity, payload }.boxed()).wrap_ok()
 }
 
@@ -431,12 +416,13 @@ fn parse_non_constant_value(
                 Some(ChunkContentItem::Group(group))
                     if matches!(
                         group.opening.item.0,
-                        BracketKind::Parenthesis | BracketKind::Brace
+                        BracketKind::Parenthesis | BracketKind::Brace | BracketKind::Angle
                     ) =>
                 {
                     parse_constructed_value(cursor)
                 }
-                Some(ChunkContentItem::NonBracket(NonBracketToken(
+                Some(ChunkContentItem::UnclosedAngle(_))
+                | Some(ChunkContentItem::NonBracket(NonBracketToken(
                     NonBracketTokenKind::Period,
                 ))) => parse_constructed_value(cursor),
                 _ => parse_identifier_value(cursor),

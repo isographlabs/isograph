@@ -218,13 +218,16 @@ fn value_at_step(
             .ok()
             .map(|slot| slot.item.item.value.reference()),
         (NonConstantValue::Entity(entity), ValueStep::Payload) => {
-            let ConstructorPayload::Wrapped(wrapped) = entity.payload.item.reference() else {
+            let ConstructorPayload::Wrapped(wrapped) =
+                entity.payload.as_ref().ok()?.item.reference()
+            else {
                 return None;
             };
             wrapped_payload(wrapped)
         }
         (NonConstantValue::Entity(entity), ValueStep::Entry(key)) => {
-            let ConstructorPayload::Record(record) = entity.payload.item.reference() else {
+            let ConstructorPayload::Record(record) = entity.payload.as_ref().ok()?.item.reference()
+            else {
                 return None;
             };
             items_that_parsed(record.0.reference())
