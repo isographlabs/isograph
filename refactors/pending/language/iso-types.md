@@ -97,7 +97,7 @@ enum Result<T, E> { Ok(T), Err(E) }
 enum Never {}
 ```
 
-- `String`, `Number`, `Boolean` and `Array<T>` are opaque entities. What sets them apart from a declared opaque entity is data of their entries of `BUILT_INS`: the literal that has each as its type. Core checks use that data; the TypeScript backend owns its rendering choices.
+- `String`, `Number`, `Boolean` and `Array<T>` are opaque entities. The value checker determines each literal’s type. The host decides how to represent a value.
 - `Number` is an IEEE double. There is no other number type.
 - `Never` is an enum without variants. It has no values, and it is a type like any other: it is not a subtype of anything, and only `Never` fits `Never`.
 - There is no `null`, no tuple, no inline union, no inline object type and no literal type.
@@ -117,65 +117,37 @@ pub struct TypeArgumentList(
 );
 ```
 
-A resolved type is an `IsoType`:
+Upstream uses an enum for its type annotation (`../isograph/crates/isograph_lang_types/src/declarations/isograph_type_annotation_declaration.rs:26-30`). An iso type can name an entity with arguments or a parameter. The compiler resolves a parameter in its declaration's scope. Only an entity has an arity. Its head depends on its ordered parameters alone, so a recursive declaration need not resolve its own body to check an application.
 
 ```rust
 // from crates/iso_types/src/iso_type.rs
-/// A type whose names all refer to entities, each with the number of type
-/// arguments that it takes, or to type parameters in scope. Printed in the
-/// syntax of an iso literal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-#[display("{_0}")]
-pub struct IsoType(pub(crate) TypeKind);
+use std::collections::BTreeMap;
+use std::fmt;
 
-impl IsoType {
-    pub fn kind(&self) -> &TypeKind;
+use indexmap::set::Slice;
+use prelude::Postfix;
 
-    /// The entity of `head` applied to `arguments`, in order. `Err` when
-    /// `head` takes another number of type arguments.
-    pub fn apply(
-        head: EntityHead,
-        arguments: Vec<IsoType>,
-    ) -> Result<IsoType, TypeArgumentCountError>;
+use crate::{EntityName, TypeParameterName, built_in};
 
-    /// The type parameter `name`, which takes no type arguments.
-    pub fn parameter(name: TypeParameterName) -> IsoType;
-
-    /// `self` with each type parameter that `substitution` holds replaced
-    /// by its type. A type parameter that it does not hold stays.
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-pub enum TypeKind {
-    /// A named entity, built-in or declared, with its type arguments.
-    #[display("{_0}")]
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
+pub enum IsoType {
+    #[strum(transparent)]
     Entity(EntityType),
-    #[display("{_0}")]
+    #[strum(transparent)]
     Parameter(TypeParameterName),
 }
 
-/// An entity with its type arguments.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
+#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
 #[display("{name}{}", type_arguments_text(arguments))]
 pub struct EntityType {
-    pub(crate) name: EntityName,
-    pub(crate) arguments: Vec<IsoType>,
+    name: EntityName,
+    arguments: Vec<IsoType>,
 }
 
-impl EntityType {
-    pub fn name(&self) -> EntityName;
-    pub fn arguments(&self) -> &[IsoType];
-}
-
-/// What a name that no type parameter in scope has refers to: the entity
-/// of its first definition, with the number of type arguments that it
-/// takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityHead {
-    pub name: EntityName,
-    /// The number of type parameters of its first definition.
-    pub arity: usize,
+    name: EntityName,
+    arity: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -187,11 +159,86 @@ pub struct TypeArgumentCountError {
     pub declared: usize,
     pub passed: usize,
 }
+
+impl EntityHead {
+    pub fn resolve<'a>(
+        name: EntityName,
+        declared: impl FnOnce() -> Option<&'a Slice<TypeParameterName>>,
+    ) -> Option<Self> {
+        let parameters = built_in(name)
+            .map(|entry| entry.entity.type_parameters.as_ref())
+            .or_else(declared)?;
+        Self {
+            name,
+            arity: parameters.len(),
+        }
+        .wrap_some()
+    }
+
+    pub fn apply(self, arguments: Vec<IsoType>) -> Result<EntityType, TypeArgumentCountError> {
+        if self.arity != arguments.len() {
+            return TypeArgumentCountError {
+                entity: self.name,
+                declared: self.arity,
+                passed: arguments.len(),
+            }
+            .wrap_err();
+        }
+        EntityType {
+            name: self.name,
+            arguments,
+        }
+        .wrap_ok()
+    }
+}
+
+impl EntityType {
+    pub fn name(&self) -> EntityName {
+        self.name
+    }
+
+    pub fn arguments(&self) -> &[IsoType] {
+        self.arguments.as_slice()
+    }
+}
+
+impl IsoType {
+    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Self {
+        self.substitute_with(&|name| substitution.get(name))
+    }
+
+    pub(crate) fn substitute_with<'a>(
+        &self,
+        lookup: &impl Fn(&TypeParameterName) -> Option<&'a IsoType>,
+    ) -> Self {
+        match self {
+            Self::Parameter(name) => lookup(name).unwrap_or(self).clone(),
+            Self::Entity(entity) => Self::Entity(EntityType {
+                name: entity.name,
+                arguments: entity
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.substitute_with(lookup))
+                    .collect(),
+            }),
+        }
+    }
+}
+
+fn type_arguments_text(arguments: &[IsoType]) -> impl fmt::Display + '_ {
+    fmt::from_fn(move |f| {
+        if let Some((first, rest)) = arguments.split_first() {
+            write!(f, "<{first}")?;
+            rest.iter()
+                .try_for_each(|argument| write!(f, ", {argument}"))?;
+            f.write_str(">")?;
+        }
+        ().wrap_ok()
+    })
+}
 ```
 
-`IsoType::apply` and `IsoType::parameter` are the only constructors of an `IsoType` outside `iso_types`, so the arity of every entity in a type was checked against the head that resolved it, and a type parameter, which has no arity, is built by the function that cannot fail. Which head a name refers to is decided in the compiler, which reads the definitions, and `resolve_type` is the only caller of `IsoType::apply` and `IsoType::parameter` outside `iso_types` and the tests. The fields of `IsoType` and `EntityType` are `pub(crate)`, and the compiler and `typescript_artifacts` read them through `kind`, `name` and `arguments`. Two types are equal when they are the same entity with pairwise equal type arguments, or the same type parameter. Equality is the only relation between types: there is no subtyping, no promotion and no variance. `struct A(Array)` reports "Wrong number of type arguments: `Array` takes 1, and this type passes 0."
-
-`TypeKind` has no variant per built-in entity, because a built-in entity differs from a declared one only in data that its entry of `BUILT_INS` holds. Upstream's `String`, `Int`, `Float`, `Boolean` and `ID` are entities in the one map, each with its JavaScript type as data (`target_platform: STRING_JAVASCRIPT_TYPE`, `../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:50-135`), and its literal check compares entity names (`../isograph/crates/isograph_schema/src/validate_argument_types.rs:22-52`, `:173-223`). `IsoType::apply` takes an `EntityHead`, because only an entity has an arity to check, and a type parameter written with type arguments, `T<Number>`, is the resolve problem `TypeParameterArguments`, which holds the `TypeParameterName`, so no type parameter name is converted to an `EntityName`. `TypeArgumentCountError` is named for what it counts, and its fields and its message follow i2's count errors, `TooManyFieldArguments` and `ArgumentCountError` (`crates/isograph_compiler/src/validation.rs:91-105`): "`{field}` takes {declared}, and this selection passes {passed}."
+The first definition supplies the parameter list. A declaration of `Array` cannot override the built-in parameter count. `struct A(Array)` reports “Wrong number of type arguments: `Array` takes 1, and this type passes 0.” Only applications with the same name and equal arguments are equal. Substitution is simultaneous and preserves the number and order of arguments.
 
 The names:
 
@@ -230,63 +277,94 @@ string_key_newtype!(StringLiteralValue);
 string_key_newtype!(NumberLiteralText);
 ```
 
-The built-in entities are one list, `BUILT_INS`, and each language-level fact about a built-in entity is a field of its entry:
+Upstream registers default entities first (`../isograph/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs:36-47`). The same shape describes a built-in and a declaration. The host converts the built-in with [its TypeScript mapping](core-host-boundary.md). `DescriptionValue` moves from `common_lang_types` to `iso_types` with the same re-export as `EntityName`.
 
 ```rust
 // from crates/iso_types/src/built_in.rs
-/// A named entity that no literal declares.
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use indexmap::IndexSet;
+use intern::string_key::Intern;
+use prelude::Postfix;
+
+use crate::{DescriptionValue, EntityName, IsoType, NamedEntity, Shape, TypeParameterName};
+
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BuiltIn {
     pub name: EntityName,
-    /// A sentence that describes the entity.
-    pub description: &'static str,
-    pub type_parameters: Vec<TypeParameterName>,
-    pub shape: BuiltInShape,
-    pub literal_kinds: &'static [LiteralKind],
+    pub description: DescriptionValue,
+    pub entity: NamedEntity,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum BuiltInShape {
-    Opaque,
-    /// Each variant, with the type parameter that its payload is.
-    Enum(Vec<(VariantName, Option<TypeParameterName>)>),
+pub static BUILT_INS: LazyLock<[BuiltIn; 7]> = LazyLock::new(|| {
+    let t = "T".intern().to::<TypeParameterName>();
+    let e = "E".intern().to::<TypeParameterName>();
+    let define = |name: &str, description: &str, type_parameters: IndexSet<_>, shape| BuiltIn {
+        name: name.intern().to(),
+        description: description.intern().to(),
+        entity: NamedEntity {
+            type_parameters: type_parameters.into_boxed_slice(),
+            shape,
+        },
+    };
+    [
+        define(
+            "String",
+            "The built-in type of text.",
+            IndexSet::new(),
+            Shape::Opaque,
+        ),
+        define(
+            "Number",
+            "The built-in number type, an IEEE double.",
+            IndexSet::new(),
+            Shape::Opaque,
+        ),
+        define(
+            "Boolean",
+            "The built-in type of `true` and `false`.",
+            IndexSet::new(),
+            Shape::Opaque,
+        ),
+        define(
+            "Array",
+            "The built-in list of items of type `T`.",
+            IndexSet::from([t]),
+            Shape::Opaque,
+        ),
+        define(
+            "Option",
+            "The built-in enum of `Some(T)` and `None`.",
+            IndexSet::from([t]),
+            Shape::Enum(BTreeMap::from([
+                ("Some".intern().to(), IsoType::Parameter(t).wrap_some()),
+                ("None".intern().to(), None),
+            ])),
+        ),
+        define(
+            "Result",
+            "The built-in enum of `Ok(T)` and `Err(E)`.",
+            IndexSet::from([t, e]),
+            Shape::Enum(BTreeMap::from([
+                ("Ok".intern().to(), IsoType::Parameter(t).wrap_some()),
+                ("Err".intern().to(), IsoType::Parameter(e).wrap_some()),
+            ])),
+        ),
+        define(
+            "Never",
+            "The built-in enum without variants, which has no values.",
+            IndexSet::new(),
+            Shape::Enum(BTreeMap::new()),
+        ),
+    ]
+});
+
+pub fn built_in(name: EntityName) -> Option<&'static BuiltIn> {
+    BUILT_INS.iter().find(|entry| entry.name == name)
 }
-
-/// The kind of a literal value, whose type is a built-in entity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LiteralKind {
-    String,
-    Integer,
-    Float,
-    Boolean,
-    /// A list, `[1, 2]`. Its items have the expected array type's element type.
-    List,
-}
-
-impl LiteralKind {
-    /// The entry whose entity is the type of a literal of this kind.
-    pub fn built_in(self) -> &'static BuiltIn;
-}
-
-pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
-
-/// The entry named `name`.
-pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
-
-impl BuiltIn {
-    pub fn head(&self) -> EntityHead;
-    pub fn named_entity(&self) -> NamedEntity;
-}
-
 ```
-
-`BUILT_INS` holds `String`, `Number`, `Boolean` and `Array`, each with `BuiltInShape::Opaque`, then `Option`, `Result` and `Never` with the type parameters and the variants above. The [host boundary](core-host-boundary.md#typed-built-in-names) defines the initializer and TypeScript conversion. `built_in` compares interned entity names. `head` takes the arity from the length of `type_parameters`. `named_entity` copies the parameters in order and converts each enum payload parameter to an `IsoType`.
-
-Upstream checks each literal against an entity name in [the upstream argument check](https://github.com/isographlabs/isograph/blob/00f71267c/crates/isograph_schema/src/validate_argument_types.rs#L173). The iso type checker gets that name from the same entry that defines the entity. Each entry lists its `literal_kinds`. The entry for `Number` lists both `Integer` and `Float`. The entries for `String`, `Boolean` and `Array` list `String`, `Boolean` and `List` respectively. The enums have empty lists.
-
-`LiteralKind::built_in` finds the entry whose list contains the given kind. The lookup uses `expect("every literal kind belongs to a built-in entity")` because the type of a slice cannot express coverage of an enum. The test checks that each kind occurs exactly once and belongs to the expected entity.
-
-The TypeScript backend transforms each canonical built-in through `typescript_form(&BuiltIn)`. Its resulting `TypeScriptForm` determines both type conversion and wrapper representation. Declared entities take the backend alias branch; core built-in entries contain no host-language form. A later declaration of a built-in name is not its first definition.
 
 The resolution of a written type is in the compiler, because it walks the parse:
 
@@ -357,7 +435,7 @@ pub(crate) fn type_lookup_without<TProfile: CompilationProfile>(
 ) -> impl Fn(EntityName) -> Result<EntityHead, NameProblem> + '_;
 ```
 
-PR 10 resolves the name of `TypeAnnotation` (`crates/isograph_parser/src/types.rs:15-22`) against an empty type parameter scope and calls `IsoType::apply` with no arguments. A declaration takes zero arguments at this step. `BuiltIn::head` already gives each entry its arity, so `struct A(Array)` reports `TypeArgumentCount` with `declared: 1` and `passed: 0`. PR 16 adds `TypeArgumentList` to the parser. PR 17 adds `resolve_type_arguments`, `TypeProblem::TypeParameterArguments` and its `ValidationError` variant, and resolves each argument in the declaration's scope.
+PR 10 resolves the name of `TypeAnnotation` (`crates/isograph_parser/src/types.rs:15-22`) against an empty type parameter scope and calls `EntityHead::apply` with no arguments. A declaration takes zero arguments at this step. `EntityHead::resolve` already gives each entry its arity, so `struct A(Array)` reports `TypeArgumentCount` with `declared: 1` and `passed: 0`. PR 16 adds `TypeArgumentList` to the parser. PR 17 adds `resolve_type_arguments`, `TypeProblem::TypeParameterArguments` and its `ValidationError` variant, and resolves each argument in the declaration's scope.
 
 `resolve_type` is the one function that resolves a written type, for every reader: a declaration, a field header, a value's type, a selection's type arguments and an entrypoint's record type. A type with a slot that did not parse is `CheckFailure::Unparsed` and reports nothing else, as decision W of iso-types-integration.md says for the earlier conversion: no check reads text that the user did not write. A type whose name has an error and whose arguments do not resolve reports each of those errors: `struct B(A<Missing>)`, where `A` has an error, reports `InvalidDeclaration` of `A` and `UnknownEntity` of `Missing`. A type whose name and arguments resolve and whose argument count is wrong reports the count, and a type parameter written with type arguments reports `TypeParameterArguments` at the whole annotation. An unknown name is i2's `UnknownEntityError`, "Entity `Missing` is not defined." (`crates/isograph_compiler/src/validation.rs:107-109`), which validation reports today for an unknown parent or target. `TypeProblem` and `NameProblem` are the narrow types of what a lookup and a resolution can return; "Errors" maps each variant onto the `ValidationError` variant of its condition.
 ## Declarations
@@ -389,198 +467,65 @@ A declaration does not compile when it is a later definition of its name, when i
 
 The parse of a declaration is the parser's `EntityDeclaration`. Every literal whose item parsed is a definition of its name, whether or not a part under the name has a parse error, and the first definition in source order is the definition of the name (E1). The shape of an entity is resolved data in `iso_types`:
 
+An ordered set of parameter names preserves the order of arguments and excludes repeated names. The compiler reports duplicates at their source positions before producing the resolved entity. The boxed slice of an `IndexSet` compares names in order. The set itself would compare equal after a reorder. The value checker substitutes only when the argument count matches. Unused parameters cost no clones.
+
 ```rust
 // from crates/iso_types/src/shape.rs
-/// The type parameters and the shape of a named entity: a built-in entity,
-/// or a declaration that has no error.
+use std::collections::BTreeMap;
+
+use indexmap::set::Slice;
+use prelude::Postfix;
+
+use crate::{IsoType, TypeParameterName, ValueKeyName, VariantName};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedEntity {
-    pub type_parameters: Vec<TypeParameterName>,
+    pub type_parameters: Box<Slice<TypeParameterName>>,
     pub shape: Shape,
 }
 
-impl NamedEntity {
-    /// The shape of `self` with its type parameters replaced by
-    /// `arguments`. Panics when `arguments` does not have one type per type
-    /// parameter.
-    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape;
-}
-
-/// The types in a shape may be the entity's type parameters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shape {
-    /// `entity Clock`, and `String`, `Number`, `Boolean` and `Array`. The
-    /// host gives the self type of a declared opaque entity.
     Opaque,
-    /// `struct Cursor(String)` or `struct Range { from: Number, to: Number }`
     Struct(Payload),
-    /// Each variant, by name, and the type of its payload when it has one.
     Enum(BTreeMap<VariantName, Option<IsoType>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Payload {
     Wrapper(IsoType),
-    /// Each key, by name.
     Record(BTreeMap<ValueKeyName, IsoType>),
 }
-```
 
-`NamedEntity` has `pub` fields and no constructor, as `schema::Entity` does (`crates/isograph_compiler/src/schema.rs:18-22`), because no constructor of it would check anything. `applied_shape` asserts with `assert_eq!` that `arguments` has one type per type parameter, and the owner ruled that this impossible state panics: every `arguments` that a reader passes is the type arguments of an `EntityType`, which `IsoType::apply` counted against the arity of `named_type_head`, and `named_type_head` and `entity_shape` both read the one first definition of `entity_definitions`, so the arity and the number of type parameters agree. The type system cannot tie an `EntityType` to the `NamedEntity` of its name, because the two come from two memos. `NamedEntity` is the name of mental-model.md, "Entity", and it does not collide with the compiler's `schema::Entity`, which is a definition of an entity name. `Shape::Opaque` is the shape of every entity that the `entity` keyword declares, and in Rust an entity declared with `entity` is an opaque entity, so "entity" keeps one meaning: any node of the schema. `Struct` and `Enum` are named after their keywords.
-
-A shape holds its keys and its variants by name, because nothing that reads a shape depends on the order in which the source writes them, and no generated file follows declaration order (AGENTS.md, "Coding standards"). Reordering the keys of a struct or the variants of an enum in its literal gives an `==` shape, so no reader of `entity_shape` re-invokes. The order of a declaration's type parameters, of a field's parameters and of the items of a list is positional: a type argument binds the type parameter at its position, an argument fills the parameter at its position, and a list's items keep their order at run time, so these orders stay as written.
-
-### Substitution borrows type arguments
-
-Upstream builds a name index with references to entities (`../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:31-48`). Upstream has no equivalent for applying type arguments. Here the index lives only during `applied_shape`, so it can borrow from the argument slice.
-
-`NamedEntity::applied_shape` checks arity even for an opaque shape. An opaque shape needs no entries and allocates no index. A struct or enum indexes borrowed arguments by parameter name once per application. Both the public `IsoType::substitute` and `applied_shape` call the crate-private `IsoType::substitute_with`. The standard `std::borrow::Borrow` trait lets the same lookup read an owned or borrowed argument. Each parameter occurrence clones its replacement once for the owned output. A replacement keeps its own type parameters. An unused parameter contributes no clone.
-
-Before
-
-```rust
-// from crates/iso_types/src/shape.rs
 impl NamedEntity {
-    /// The shape of `self` with its type parameters replaced by
-    /// `arguments`.
-    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
-        assert_eq!(
-            arguments.len(),
-            self.type_parameters.len(),
-            "the type and shape must come from the same entity definition"
-        );
-        let substitution = self
-            .type_parameters
-            .iter()
-            .copied()
-            .zip(arguments.iter().cloned())
-            .collect::<BTreeMap<_, _>>();
-        let substitute = |type_: &IsoType| type_.substitute(substitution.reference());
-        match self.shape.reference() {
-            Shape::Opaque => Shape::Opaque,
-            Shape::Struct(Payload::Wrapper(payload)) => {
-                Shape::Struct(Payload::Wrapper(substitute(payload)))
-            }
-            Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
-                keys.iter()
-                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
-                    .collect(),
-            )),
-            Shape::Enum(variants) => Shape::Enum(
-                variants
-                    .iter()
-                    .map(|(variant, payload)| {
-                        (variant.dereference(), payload.as_ref().map(substitute))
-                    })
-                    .collect(),
-            ),
+    pub fn applied_shape(&self, arguments: &[IsoType]) -> Option<Shape> {
+        if arguments.len() != self.type_parameters.len() {
+            return None;
         }
-    }
-}
-```
-
-After
-
-```rust
-// from crates/iso_types/src/shape.rs
-impl NamedEntity {
-    /// The shape of `self` with its type parameters replaced by
-    /// `arguments`.
-    pub fn applied_shape(&self, arguments: &[IsoType]) -> Shape {
-        assert_eq!(
-            arguments.len(),
-            self.type_parameters.len(),
-            "the type and shape must come from the same entity definition"
-        );
-        let substitution = match self.shape {
-            Shape::Opaque => BTreeMap::new(),
-            Shape::Struct(_) | Shape::Enum(_) => self
-                .type_parameters
-                .iter()
-                .copied()
-                .zip(arguments)
-                .collect(),
+        let substitute = |ty: &IsoType| {
+            ty.substitute_with(&|name| {
+                self.type_parameters
+                    .iter()
+                    .position(|p| p == name)
+                    .and_then(|i| arguments.get(i))
+            })
         };
-        let substitute = |type_: &IsoType| type_.substitute_with(substitution.reference());
         match self.shape.reference() {
             Shape::Opaque => Shape::Opaque,
-            Shape::Struct(Payload::Wrapper(payload)) => {
-                Shape::Struct(Payload::Wrapper(substitute(payload)))
-            }
+            Shape::Struct(Payload::Wrapper(ty)) => Shape::Struct(Payload::Wrapper(substitute(ty))),
             Shape::Struct(Payload::Record(keys)) => Shape::Struct(Payload::Record(
                 keys.iter()
-                    .map(|(key, type_)| (key.dereference(), substitute(type_)))
+                    .map(|(key, ty)| (key.dereference(), substitute(ty)))
                     .collect(),
             )),
             Shape::Enum(variants) => Shape::Enum(
                 variants
                     .iter()
-                    .map(|(variant, payload)| {
-                        (variant.dereference(), payload.as_ref().map(substitute))
-                    })
+                    .map(|(name, ty)| (name.dereference(), ty.as_ref().map(substitute)))
                     .collect(),
             ),
         }
-    }
-}
-```
-
-Before
-
-```rust
-// from crates/iso_types/src/iso_type.rs
-impl IsoType {
-    /// Each replacement keeps its own type parameters.
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
-        match self.kind() {
-            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
-                name: entity.name,
-                arguments: entity
-                    .arguments
-                    .iter()
-                    .map(|argument| argument.substitute(substitution))
-                    .collect(),
-            })),
-            TypeKind::Parameter(name) => substitution
-                .get(name)
-                .cloned()
-                .unwrap_or_else(|| self.clone()),
-        }
-    }
-}
-```
-
-After
-
-```rust
-// from crates/iso_types/src/iso_type.rs
-use std::borrow::Borrow;
-
-impl IsoType {
-    /// Each replacement keeps its own type parameters.
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType {
-        self.substitute_with(substitution)
-    }
-
-    pub(crate) fn substitute_with(
-        &self,
-        substitution: &BTreeMap<TypeParameterName, impl Borrow<IsoType>>,
-    ) -> IsoType {
-        match self.kind() {
-            TypeKind::Entity(entity) => IsoType(TypeKind::Entity(EntityType {
-                name: entity.name,
-                arguments: entity
-                    .arguments
-                    .iter()
-                    .map(|argument| argument.substitute_with(substitution))
-                    .collect(),
-            })),
-            TypeKind::Parameter(name) => substitution
-                .get(name)
-                .map(Borrow::borrow)
-                .unwrap_or(self)
-                .clone(),
-        }
+        .wrap_some()
     }
 }
 ```
@@ -710,7 +655,7 @@ pub fn entity_declaration<TProfile: CompilationProfile>(
 /// What `name` refers to in a type where no type parameter in scope has
 /// the name: the head of its first definition. The head of a declaration
 /// has the number of slots of its type parameter list, and the head of an
-/// entry of `BUILT_INS` is `BuiltIn::head`. Reads no body and no validity.
+/// entry of `BUILT_INS` is `EntityHead::resolve`. Reads no body and no validity.
 /// `None` when no definition has the name.
 #[memo]
 pub fn named_type_head<TProfile: CompilationProfile>(
@@ -840,7 +785,7 @@ record-entries = name , ":" , value , { separator , name , ":" , value } , [ sep
 - The expected type is always known where a value appears: a parameter's type, a payload's declared type, a key's declared type, a list's item type. A selection has no expected type for its own type arguments, so `printId(user)` still writes `printId<User>`.
 - The checker accepts a list such as `[1, 2]` or `[]` when the enclosing parameter, record key, payload or array expects `Array<T>` and every item fits `T`. For any other expected type, the checker reports `LiteralMismatch` at the list.
 - The payload, items and keys are checked against the declared types with the type arguments substituted. There is no implicit `Option.Some` and no anonymous literal of a declared type: where `Cursor` is expected, `"abc"` is a `String` and does not fit.
-- The type of a literal is the entity of the entry of `BUILT_INS` that `LiteralKind::built_in` gives for its kind: a string is a `String`, an integer and a float are a `Number`, `true` and `false` are a `Boolean`, and the type of each list item is the one type argument of the expected `Array`.
+- A string has type `String`, both forms of number have type `Number`, and `true` and `false` have type `Boolean`.
 - A variable fits only its exact type. A `Never` variable fits only `Never`.
 - A number literal holds its text as written, `NumberLiteralText`. Integer text is retained through the plan and emitted unchanged; ordinary JavaScript number rounding applies, so `9007199254740993` is accepted. `-0` is negative zero. The existing finite-float policy remains: a float must be finite (`1e309` does not fit).
 - A bare name is a variable, except `true` and `false`. `null` is a variable name like any other.
@@ -1198,7 +1143,7 @@ pub struct Parameter {
 }
 ```
 
-The parent key is the part of a field's identity that tells apart two fields of one name on one entity (question 6 of iso-types-integration.md). A parent key is its own type and not an `IsoType`, so a parent type parameter is a `Position` and no name stands for it: the encoding writes `$` followed by the position, and reads no text of a type parameter. A key has the two variants of `TypeKind`, so a built-in entity's name is written once, by `parent_key`, as any entity's is, and `ParentKeyKind::Specific` borrows the `ParentKeyEntity` of the key.
+The parent key is the part of a field's identity that tells apart two fields of one name on one entity (question 6 of iso-types-integration.md). A parent key is its own type and not an `IsoType`, so a parent type parameter is a `Position` and no name stands for it: the encoding writes `$` followed by the position, and reads no text of a type parameter. A key has the two variants of `IsoType`, so a built-in entity's name is written once, by `parent_key`, as any entity's is, and `ParentKeyKind::Specific` borrows the `ParentKeyEntity` of the key.
 
 The memos of fields. The fields of one name are one memo, because `field<T> T.describe` overlaps a field of its name on any entity:
 
@@ -2116,13 +2061,13 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, ValidationError)
 fn resolved(db: &IsographDb<TestProfile>, type_: &str) -> IsoType;
 ```
 
-The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declarations.rs`, `values.rs`, `fields.rs`, `selections.rs` and `print.rs`, behind `#[cfg(test)]`. The tests of the TypeScript conversion are in `typescript_artifacts` and assert the swc output of the `module.rs` nodes, as its other tests do. They build each `IsoType` with `IsoType::apply`, `IsoType::parameter` and `built_in(..).head()`, and each `NamedEntity` with its `pub` fields, through the public API of `iso_types`, so no test helper is copied from `iso_types`. The tests of `match_parent`, `common_record` and `parent_key` are unit tests of `iso_types`, and the tests of `finite_number` are unit tests of the compiler's `number.rs`, because those functions read nothing but their arguments. No test asserts only what a `#[display]` attribute or a derive gives. Each unit test is in the core PR that adds its function, and it is the only reader of that function until the integration PR that calls it. The parser tests are in the parser PRs, and they assert the parsed tree. A test asserts `Eq` of the values that the memos return (AGENTS.md, "Tests"). Every test is an example of iso-types-examples.md.
+The tests live in `crates/isograph_compiler/src/iso_type_tests/`, in `declarations.rs`, `values.rs`, `fields.rs`, `selections.rs` and `print.rs`, behind `#[cfg(test)]`. The tests of the TypeScript conversion are in `typescript_artifacts` and assert the swc output of the `module.rs` nodes, as its other tests do. They build each `IsoType` with `EntityHead::apply`, `IsoType::parameter` and `built_in(..).head()`, and each `NamedEntity` with its `pub` fields, through the public API of `iso_types`, so no test helper is copied from `iso_types`. The tests of `match_parent`, `common_record` and `parent_key` are unit tests of `iso_types`, and the tests of `finite_number` are unit tests of the compiler's `number.rs`, because those functions read nothing but their arguments. No test asserts only what a `#[display]` attribute or a derive gives. Each unit test is in the core PR that adds its function, and it is the only reader of that function until the integration PR that calls it. The parser tests are in the parser PRs, and they assert the parsed tree. A test asserts `Eq` of the values that the memos return (AGENTS.md, "Tests"). Every test is an example of iso-types-examples.md.
 
 ## The PRs
 
 The PRs are listed with their contents in [iso-types-integration.md](iso-types-integration.md), "The PRs". Each item of this doc is added by one of them:
 
-- PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `TypeKind`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `BuiltInShape`, `LiteralKind` and `built_in`.
+- PR 4: `iso_type.rs`, `shape.rs` and `built_in.rs` of `iso_types`: `IsoType`, `EntityType`, `EntityHead`, `TypeArgumentCountError`, `NamedEntity`, `Shape`, `Payload`, and `BUILT_INS` with `BuiltIn`, `built_in`.
 - PR 5 is closed; integer literals have no exactness check. PR 34 adds `number.rs` with `finite_number` and `NotFinite`, because `FloatValue` is the parser's node of PR 33.
 - PR 6: `matching.rs`.
 - PR 7: `iso_type.rs` and `built_in.rs` of `typescript_artifacts`, including host-owned `TypeScriptForm`, `Primitive`, and the total `typescript_form(&BuiltIn)`, and the `module.rs` nodes it produces, and `parameter.rs` of `iso_types`, because `typescript_parameters` is the first reader of `Parameter`.
@@ -2239,7 +2184,7 @@ pub enum Payload {
 }
 ```
 
-`Shape::Payload` is `Shape::Struct`, after its keyword, and the shape holds keys and variants by name, so `iso_types` no longer depends on `indexmap`. `Entity` is `NamedEntity`, with `pub` fields and without `new` and getters. `Declarations` and `ValidatedDeclarations` are removed. `Declarations::entity` is `entity_shape`, `Declarations::entities` is `entity_names` with `entity_shape` of each, and `Declarations::resolve_type` is `resolve_type` with `type_lookup`. `is_built_in`, `primitive` and `built_in_enums` are removed: the definitions of a name are its entry of `BUILT_INS` and its declarations, in `source_entity_definitions`, and a declaration of a built-in name is a later definition of the name, where the earlier stack checked `is_built_in` before the declarations. `NamedEntity::applied_shape` becomes `pub`, because the compiler's value check reads it.
+`Shape::Payload` is `Shape::Struct`, after its keyword, and the shape holds keys and variants by name, and the type parameters use an ordered slice from `indexmap`. `Entity` is `NamedEntity`, with `pub` fields and without `new` and getters. `Declarations` and `ValidatedDeclarations` are removed. `Declarations::entity` is `entity_shape`, `Declarations::entities` is `entity_names` with `entity_shape` of each, and `Declarations::resolve_type` is `resolve_type` with `type_lookup`. `is_built_in`, `primitive` and `built_in_enums` are removed: the definitions of a name are its entry of `BUILT_INS` and its declarations, in `source_entity_definitions`, and a declaration of a built-in name is a later definition of the name, where the earlier stack checked `is_built_in` before the declarations. `NamedEntity::applied_shape` becomes `pub`, because the compiler's value check reads it.
 
 `iso_types`, the errors of declarations and types, which PR 10 replaces:
 
@@ -2311,38 +2256,7 @@ pub enum CheckFailure<TProblem> {
 }
 ```
 
-`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `ReservedName` and `Redeclared` are removed, because a declaration of a built-in name and a second declaration of a name are both later definitions, which `DuplicateDefinition` reports. `KindKey` is the TypeScript host's `KindKey`. `DuplicateKey` is `DuplicateRecordKey`, because a record value's duplicate key is i2's `DuplicateObjectKey`. `WrappedTypeCount` is new, because the parser of the earlier stack rejected a payload that does not hold one type, and `isograph_parser` reads a payload in parentheses as a list. `UnknownName` is `UnknownEntity` with i2's `UnknownEntityError`. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` is `TypeArgumentCountError` in `iso_types`, because `IsoType::apply` returns it, and `counted` is removed with it. None of these has a message: `ValidationError` has the message of each ("Errors").
-
-`iso_types`, `IsoType`, in PR 4:
-
-```rust
-// from crates/iso_types/src/iso_type.rs, in #1205
-impl IsoType {
-    pub fn kind(&self) -> &TypeKind;
-    pub(crate) fn parameter(name: TypeParameterName) -> IsoType;
-    pub(crate) fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType;
-}
-impl EntityType {
-    pub fn name(&self) -> &EntityName;
-    pub fn arguments(&self) -> &[IsoType];
-}
-```
-
-```rust
-// from crates/iso_types/src/iso_type.rs, after
-impl IsoType {
-    pub fn kind(&self) -> &TypeKind;
-    pub fn apply(head: EntityHead, arguments: Vec<IsoType>) -> Result<IsoType, TypeArgumentCountError>;
-    pub fn parameter(name: TypeParameterName) -> IsoType;
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> IsoType;
-}
-impl EntityType {
-    pub fn name(&self) -> EntityName;
-    pub fn arguments(&self) -> &[IsoType];
-}
-```
-
-`EntityHead` is new, and `IsoType::apply` and `IsoType::parameter` replace the private `Head`, `Applied`, `AppliedEntity`, `apply`, `head` and `primitive` of `declarations.rs`. `IsoType::parameter` becomes `pub`, because the compiler builds a type parameter in `resolve_type`. `TypeKind` loses `String`, `Number`, `Boolean` and `Array`, because those are entities of `BUILT_INS`. `type_arguments_text` writes `<A, B>`, or nothing for no arguments: `fn type_arguments_text<'a>(arguments: impl IntoIterator<Item = &'a IsoType>) -> String`. It is private to `iso_types` until the compiler PR that prints `WrittenValueType` makes it `pub`; it no longer takes a generic `T: Display` as #1205's `written.rs` did.
+`DeclarationError`, `Duplicate`, `DeclaredTypeError`, `TypePosition`, `PayloadPosition` and `TypeError` are removed, because each error is `WithSpan` at its node. `ReservedName` and `Redeclared` are removed, because a declaration of a built-in name and a second declaration of a name are both later definitions, which `DuplicateDefinition` reports. `KindKey` is the TypeScript host's `KindKey`. `DuplicateKey` is `DuplicateRecordKey`, because a record value's duplicate key is i2's `DuplicateObjectKey`. `WrappedTypeCount` is new, because the parser of the earlier stack rejected a payload that does not hold one type, and `isograph_parser` reads a payload in parentheses as a list. `UnknownName` is `UnknownEntity` with i2's `UnknownEntityError`. `TypeProblem` nests the two name problems in `NameProblem`, because the lookup of a name returns only those two. `ArgumentCountMismatch` is `TypeArgumentCountError` in `iso_types`, because `EntityHead::apply` returns it, and `counted` is removed with it. None of these has a message: `ValidationError` has the message of each ("Errors").
 
 `iso_types`, values, which PRs 5 and 24 replace:
 
