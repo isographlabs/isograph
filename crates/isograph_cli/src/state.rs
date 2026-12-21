@@ -3762,7 +3762,10 @@ mod tests {
             interned("src/x.ts"),
         )
         .clone()
-        .expect("client 1 has a buffer");
+        .expect("client 1 has a buffer")
+        .into_iter()
+        .map(|error| error.into_lsp(|_| None))
+        .collect::<Vec<_>>();
         perform_all(effects);
         let sent_1 = drained(rx_1.reference());
         let sent_2 = drained(rx_2.reference());

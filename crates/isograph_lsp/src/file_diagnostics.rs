@@ -1,22 +1,52 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralSpan, compiler_errors_in_file,
-    parsed_iso_literal,
+    ClientId, CompilationProfile, CompilerError, DefinitionLocation, DuplicateDefinitionError,
+    IsographDb, LiteralSpan, ValidationError, compiler_errors_in_file, entity_named,
+    parsed_iso_literal, selectable_named,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::iso_literal_line_index;
 use crate::markdown::document_iso_literals;
-use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileDiagnostic {
+    range: lsp_types::Range,
+    message: String,
+    related_definition: Option<DefinitionLocation>,
+}
+
+impl FileDiagnostic {
+    pub fn into_lsp(
+        self,
+        location: impl FnOnce(DefinitionLocation) -> Option<lsp_types::Location>,
+    ) -> lsp_types::Diagnostic {
+        lsp_types::Diagnostic {
+            range: self.range,
+            severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
+            source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
+            message: self.message,
+            related_information: self.related_definition.and_then(location).map(|location| {
+                lsp_types::DiagnosticRelatedInformation {
+                    location,
+                    message: "The earlier declaration.".to_owned(),
+                }
+                .wrap_vec()
+            }),
+            ..Default::default()
+        }
+    }
+}
 
 #[memo]
 pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
+) -> Option<Vec<FileDiagnostic>> {
     let errors = compiler_errors_in_file(db, client, path).as_ref()?;
     if errors.is_empty() {
         return Vec::new().wrap_some();
@@ -24,9 +54,37 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     errors
         .iter()
-        .map(|error| diagnostic(line_index, error.location, error.item.to_string()))
+        .map(|error| FileDiagnostic {
+            range: line_index.range(error.location),
+            message: error.item.to_string(),
+            related_definition: match error.item.reference() {
+                CompilerError::Validation(ValidationError::DuplicateDefinition(duplicate)) => {
+                    earlier_definition(db, client, duplicate)
+                }
+                _ => None,
+            },
+        })
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+fn earlier_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    duplicate: &DuplicateDefinitionError,
+) -> Option<DefinitionLocation> {
+    match duplicate {
+        DuplicateDefinitionError::Entity(name) => entity_named(db, client, name.dereference())
+            .as_ref()
+            .ok()
+            .map(|entity| entity.definition),
+        DuplicateDefinitionError::Selectable(field) => {
+            selectable_named(db, client, field.0.entity, field.0.selectable)
+                .as_ref()
+                .ok()
+                .map(|field| field.definition)
+        }
+    }
 }
 
 /// Returns the parse errors of the iso literals of a Markdown document.
@@ -35,7 +93,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<lsp_types::Diagnostic>> {
+) -> Option<Vec<FileDiagnostic>> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let line_index = iso_literal_line_index(db, client, path).as_ref()?;
     literals
@@ -44,30 +102,16 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
             parsed_iso_literal(db, literal.iso_literal_text.clone())
                 .errors
                 .iter()
-                .map(|error| {
-                    diagnostic(
-                        line_index,
+                .map(|error| FileDiagnostic {
+                    range: line_index.range(
                         LiteralSpan(error.location).in_file(literal.iso_literal_start_index),
-                        error.item.to_string(),
-                    )
+                    ),
+                    message: error.item.to_string(),
+                    related_definition: None,
                 })
         })
         .collect::<Vec<_>>()
         .wrap_some()
-}
-
-fn diagnostic(
-    line_index: &LineIndex,
-    location: FileSpan,
-    message: String,
-) -> lsp_types::Diagnostic {
-    lsp_types::Diagnostic {
-        range: line_index.range(location),
-        severity: lsp_types::DiagnosticSeverity::ERROR.wrap_some(),
-        source: DIAGNOSTIC_SOURCE.to_owned().wrap_some(),
-        message,
-        ..Default::default()
-    }
 }
 
 #[cfg(test)]
@@ -92,7 +136,7 @@ mod tests {
         s.intern().to()
     }
 
-    fn diagnostics_of(contents: &str) -> Vec<lsp_types::Diagnostic> {
+    fn diagnostics_of(contents: &str) -> Vec<super::FileDiagnostic> {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         db.insert_disk_file(path, SOURCE_FILE, contents.to_owned());
@@ -174,7 +218,8 @@ mod tests {
                 .map(|error| error.item.to_string())
                 .collect::<Vec<_>>()
         );
-        assert!(diagnostics.iter().all(|diagnostic| {
+        assert!(diagnostics.into_iter().all(|diagnostic| {
+            let diagnostic = diagnostic.into_lsp(|_| None);
             diagnostic.severity == lsp_types::DiagnosticSeverity::ERROR.wrap_some()
                 && diagnostic.source == "isograph".to_owned().wrap_some()
                 && diagnostic.code.is_none()

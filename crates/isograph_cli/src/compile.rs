@@ -294,6 +294,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             diagnostics
                 .into_iter()
+                .map(|error| error.into_lsp(|_| None))
                 .map(|diagnostic| (diagnostic.range, diagnostic.message))
                 .collect::<Vec<_>>()
         );

@@ -60,13 +60,13 @@ fn publish_to_client<TProfile: CompilationProfile>(
     client: ClientId,
     session: &mut LiveSession,
 ) -> Option<IsographEffect> {
-    session
+    let capabilities = session
         .capabilities
         .text_document
         .as_ref()
         .and_then(|text_document| text_document.publish_diagnostics.as_ref())?;
     let previous = std::mem::take(&mut session.published_diagnostics);
-    let mut current = client_diagnostics(db, client);
+    let mut current = client_diagnostics(db, client, capabilities);
     let outcomes = changed_diagnostics(previous.reference(), current.reference())
         .map(|(path, diagnostics)| (path, publish_notification(db, path, diagnostics)))
         .collect::<Vec<_>>();
@@ -103,6 +103,7 @@ fn publish_to_client<TProfile: CompilationProfile>(
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    capabilities: &lsp_types::PublishDiagnosticsClientCapabilities,
 ) -> BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>> {
     let markdown_paths = db
         .all_editor_buffer_paths_of_client(client)
@@ -111,15 +112,28 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             document_language(db, client, path.dereference()).dereference()
                 == DocumentLanguage::Markdown
         });
+    let location = |definition| {
+        if !matches!(capabilities.related_information, Some(true)) {
+            return None;
+        }
+        crate::adapter::definition_lsp_location(db, client, definition)
+            .inspect_err(|error| tracing::warn!(?error, "related definition"))
+            .ok()
+    };
     db.editor_buffer_paths_of_client(client)
         .into_iter()
         .chain(markdown_paths)
-        .map(|path| (path, document_diagnostics(db, client, path)))
-        .filter_map(|(path, diagnostics)| {
-            let diagnostics = diagnostics.as_ref()?;
-            (!diagnostics.is_empty())
-                .to_option()
-                .map(|()| (path, diagnostics.clone()))
+        .filter_map(|path| {
+            let errors = document_diagnostics(db, client, path).as_ref()?;
+            if errors.is_empty() {
+                return None;
+            }
+            let diagnostics = errors
+                .iter()
+                .cloned()
+                .map(|error| error.into_lsp(location))
+                .collect::<Vec<_>>();
+            (path, diagnostics).wrap_some()
         })
         .collect()
 }
@@ -128,7 +142,7 @@ fn document_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> &Option<Vec<lsp_types::Diagnostic>> {
+) -> &Option<Vec<isograph_lsp::FileDiagnostic>> {
     match document_language(db, client, path) {
         DocumentLanguage::Markdown => {
             isograph_lsp::lsp_diagnostics_for_markdown_file(db, client, path)
