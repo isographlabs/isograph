@@ -7,9 +7,9 @@ use super::print;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ResolvedImports};
 use crate::module::{
-    AsExpression, Expression, FunctionSignature, FunctionType, Import, ImportClause, ImportKind,
-    MemberKey, ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword,
-    TypeScriptModule, TypeScriptType, TypedName,
+    AsExpression, ConditionalType, Expression, FunctionSignature, FunctionType, Import,
+    ImportClause, ImportKind, IndexedAccess, MemberKey, ThrowingFunction, TypeAlias, TypeParam,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 
 fn id(name: &str) -> Identifier {
@@ -59,6 +59,43 @@ fn printed(name: &'static str, type_params: Vec<TypeParam>, types: Vec<TypeScrip
         TypeScriptType::UnlabelledTuple(types),
     ))
     .expect("the fixture is a valid module")
+}
+
+#[test]
+fn the_printer_preserves_type_operand_grouping() {
+    let function = TypeScriptType::Function(
+        FunctionType {
+            type_params: vec![],
+            params: vec![],
+            return_type: named("A"),
+        }
+        .boxed(),
+    );
+    let conditional = TypeScriptType::Conditional(
+        ConditionalType {
+            check: named("B"),
+            extends: named("C"),
+            true_type: named("D"),
+            false_type: named("E"),
+        }
+        .boxed(),
+    );
+    let indexed = TypeScriptType::IndexedAccess(
+        IndexedAccess {
+            object: TypeScriptType::Union(vec![
+                function,
+                TypeScriptType::Intersection(vec![conditional, named("F")]),
+            ]),
+            index: 0,
+        }
+        .boxed(),
+    );
+    let output = print(&mut module("Result", vec![], indexed)).expect("the test module prints");
+
+    assert_eq!(
+        output.trim(),
+        "export type Result = ((() => A) | (B extends C ? D : E) & F)[0];"
+    );
 }
 
 #[test]

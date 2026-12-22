@@ -210,6 +210,44 @@ fn type_alias(alias: &TypeAlias) -> Box<TsTypeAliasDecl> {
     .boxed()
 }
 
+/// SWC emits type operands without adding parentheses.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum TypePrecedence {
+    Conditional,
+    Function,
+    Union,
+    Intersection,
+    TypeOperator,
+    Postfix,
+}
+
+fn type_operand(ty: &TypeScriptType, minimum: TypePrecedence) -> Box<TsType> {
+    let precedence = match ty {
+        TypeScriptType::Conditional(_) => TypePrecedence::Conditional,
+        TypeScriptType::Function(_) => TypePrecedence::Function,
+        TypeScriptType::Union(_) => TypePrecedence::Union,
+        TypeScriptType::Intersection(_) => TypePrecedence::Intersection,
+        TypeScriptType::Tuple(_)
+        | TypeScriptType::UnlabelledTuple(_)
+        | TypeScriptType::TypeofQuery(_) => TypePrecedence::TypeOperator,
+        TypeScriptType::Keyword(_)
+        | TypeScriptType::Reference(_)
+        | TypeScriptType::StringLiteral(_)
+        | TypeScriptType::Object(_)
+        | TypeScriptType::IndexedAccess(_) => TypePrecedence::Postfix,
+    };
+    let type_ann = ts_type(ty);
+    if precedence < minimum {
+        TsType::TsParenthesizedType(TsParenthesizedType {
+            span: DUMMY_SP,
+            type_ann,
+        })
+        .boxed()
+    } else {
+        type_ann
+    }
+}
+
 fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
     match ty {
         TypeScriptType::Keyword(keyword) => TsType::TsKeywordType(TsKeywordType {
@@ -239,16 +277,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                 span: DUMMY_SP,
                 types: types
                     .iter()
-                    .map(|operand| match operand {
-                        TypeScriptType::Union(_) | TypeScriptType::Function(_) => {
-                            TsType::TsParenthesizedType(TsParenthesizedType {
-                                span: DUMMY_SP,
-                                type_ann: ts_type(operand),
-                            })
-                            .boxed()
-                        }
-                        _ => ts_type(operand),
-                    })
+                    .map(|operand| type_operand(operand, TypePrecedence::Intersection))
                     .collect(),
             }),
         ),
@@ -266,15 +295,18 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         }
         TypeScriptType::Conditional(conditional) => TsType::TsConditionalType(TsConditionalType {
             span: DUMMY_SP,
-            check_type: ts_type(conditional.check.reference()),
-            extends_type: ts_type(conditional.extends.reference()),
+            check_type: type_operand(conditional.check.reference(), TypePrecedence::Union),
+            extends_type: type_operand(conditional.extends.reference(), TypePrecedence::Union),
             true_type: ts_type(conditional.true_type.reference()),
             false_type: ts_type(conditional.false_type.reference()),
         }),
         TypeScriptType::Union(types) => {
             TsType::TsUnionOrIntersectionType(TsUnionOrIntersectionType::TsUnionType(TsUnionType {
                 span: DUMMY_SP,
-                types: types.iter().map(ts_type).collect(),
+                types: types
+                    .iter()
+                    .map(|operand| type_operand(operand, TypePrecedence::Union))
+                    .collect(),
             }))
         }
         TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
@@ -317,7 +349,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::IndexedAccess(access) => TsType::TsIndexedAccessType(TsIndexedAccessType {
             span: DUMMY_SP,
             readonly: false,
-            obj_type: ts_type(access.object.reference()),
+            obj_type: type_operand(access.object.reference(), TypePrecedence::Postfix),
             index_type: TsType::TsLitType(TsLitType {
                 span: DUMMY_SP,
                 lit: TsLit::Number(number(access.index)),
