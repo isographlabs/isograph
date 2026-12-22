@@ -4,6 +4,7 @@ export {
   executeEntrypoint,
   type ExecutionPlan,
   type NestedPlan,
+  readFields,
   type SelectionName,
   selectVariant,
 } from './executionPlan';

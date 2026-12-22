@@ -77,7 +77,7 @@ type ConstructDisposableOpaqueFieldStep = {
  */
 export type NestedPlan = {
   readonly steps: ExecutionPlan;
-  readonly selectionSets: ReadonlyArray<SelectionSet>;
+  readonly selectionSets: ReadonlyArray<Reader>;
 };
 
 declare const selectionNameBrand: unique symbol;
@@ -87,6 +87,8 @@ export type SelectionName = string & { readonly [selectionNameBrand]: true };
 type Args = ReadonlyArray<ArgumentValue>;
 
 type SelectionSet = ReadonlyArray<Selection>;
+
+type Reader = (values: ReadonlyArray<unknown>) => object;
 
 /**
  * The property `alias` of a selection set's object holds the value at
@@ -323,17 +325,14 @@ function pushSelectionSetResults(
   const [constructed, disposeConstructed] = constructedField.mergedSelectionSet(
     (record) => runPlan(steps, variables, record),
   );
-  for (const selectionSet of selectionSets) {
-    mutableValues.push(
-      constructedField.readerSelectionSet(
-        constructed,
-        function read(nestedValues: ReadonlyArray<unknown>) {
-          return selectionData(selectionSet, nestedValues);
-        },
-      ),
-    );
+  for (const read of selectionSets) {
+    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
   }
   return disposeConstructed;
+}
+
+export function readFields(selectionSet: SelectionSet): Reader {
+  return (values) => selectionData(selectionSet, values);
 }
 
 function selectionData(

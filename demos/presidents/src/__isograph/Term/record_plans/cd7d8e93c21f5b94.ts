@@ -1,4 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../../application/components/Card';
 import { Lineage as Term__Lineage__resolver } from '../../../application/components/Lineage';
 import {
@@ -86,7 +87,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
   ],
   selectionSets: [
-    [
+    readFields([
       {
         alias: 'Lineage' as SelectionName,
         valueIndex: 6,
@@ -95,6 +96,6 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'president' as SelectionName,
         valueIndex: 2,
       },
-    ],
+    ]),
   ],
 });

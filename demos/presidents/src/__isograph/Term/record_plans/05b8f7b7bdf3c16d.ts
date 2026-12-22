@@ -1,4 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
 import { Nameplate as Term__Nameplate__resolver } from '../../../application/components/Nameplate';
 import {
   number as Term__number__resolver,
@@ -55,7 +56,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
   ],
   selectionSets: [
-    [
+    readFields([
       {
         alias: 'Nameplate' as SelectionName,
         valueIndex: 4,
@@ -64,6 +65,6 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'president' as SelectionName,
         valueIndex: 2,
       },
-    ],
+    ]),
   ],
 });

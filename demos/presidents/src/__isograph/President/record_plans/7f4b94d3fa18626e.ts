@@ -1,4 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
 import {
   isFavorite as President__isFavorite__resolver,
@@ -65,7 +66,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
   ],
   selectionSets: [
-    [
+    readFields([
       {
         alias: 'Portrait' as SelectionName,
         valueIndex: 4,
@@ -74,6 +75,6 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'name' as SelectionName,
         valueIndex: 1,
       },
-    ],
+    ]),
   ],
 });

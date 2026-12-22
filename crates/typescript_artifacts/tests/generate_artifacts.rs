@@ -430,6 +430,9 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         "{plan}"
     );
     assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
+    let records = record_plan_paths(artifacts.as_slice());
+    let reader = without_whitespace(text_at(artifacts.as_slice(), records[0]));
+    assert!(reader.contains("readFields([])"), "{reader}");
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
         "Mode/fields/page/param_type.ts",

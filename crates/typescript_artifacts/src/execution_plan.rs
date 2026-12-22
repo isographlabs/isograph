@@ -334,6 +334,20 @@ fn selection_set_expression(
         .map(Expression::Array)
 }
 
+fn read_fields_expression(
+    selection_set: &PlanSelectionSet,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(RuntimeFunctionName::ReadFields)?,
+            args: selection_set_expression(selection_set, imports)?.wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
 fn field_target_properties<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     to: &ToStep,
@@ -381,7 +395,7 @@ fn nested_expression<TProfile: CompilationProfile>(
                 nested
                     .selection_sets
                     .iter()
-                    .map(|selection_set| selection_set_expression(selection_set, imports))
+                    .map(|selection_set| read_fields_expression(selection_set, imports))
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         )?,
