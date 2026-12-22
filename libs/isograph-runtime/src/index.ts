@@ -30,3 +30,4 @@ export {
   type Unbranded,
 } from './isoTypes';
 export { createValue, type Value } from './value';
+export { createLocalStorage } from './storage';
